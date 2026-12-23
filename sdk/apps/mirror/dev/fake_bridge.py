@@ -176,7 +176,6 @@ class Bridge:
             ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
             ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
             ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
-            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
@@ -350,7 +349,7 @@ class Bridge:
     def brain_demo(self) -> None:
         """--brain-demo: the Brain v3 story pai sim --brain-demo plays (sdk/python/src/pai/sim_brain.py, loaded from there
         so there is one story), on this bridge: skills/impulses, policy/decisions, mind/decision, robot/outcome, and
-        world/state with self and open beside this bridge's own fields."""
+        world/state with self, here and turn beside this bridge's own fields."""
         import importlib.util
 
         source = Path(__file__).resolve().parents[3] / "python" / "src" / "pai" / "sim_brain.py"
@@ -360,7 +359,8 @@ class Bridge:
         bridge = self
 
         class Here:  # the bridge the story's Feed plays on, as this one says it
-            kept: dict = {}
+            def __init__(self) -> None:
+                self.kept: dict = {}
 
             def add_topic(self, topic: str, schema: str = "json", **_: object) -> None:
                 bridge.channel(topic, schema)
@@ -528,9 +528,6 @@ class Bridge:
             speech = round(0.5 + 0.4 * math.sin(self.t() / 4), 2)
             self.publish("ears/classes", {"classes": [{"class": "speech", "score": speech}, {"class": "typing", "score": round(1 - speech, 2)}]})
 
-        def did(n: int) -> None:
-            self.publish("lamp/did", {"what": "shift" if n % 2 else "turn_to_call", "outcome": "done", "at_us": int(self.t() * 1e6)})
-
         def voice(_: int) -> None:
             self.publish("voice/state", {"state": self.voice})
 
@@ -538,7 +535,7 @@ class Bridge:
             self.publish("voice/privacy", {"private": False, "n": n})
 
         return [(1.0, air), (0.5, presence), (1.0, world), (0.1, level), (0.2, faces), (1.0, diagnostics), (3.0, gesture), (2.0, health),
-                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
+                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
 
 
 def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:
@@ -588,7 +585,7 @@ async def main() -> None:
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
-    ask.add_argument("--brain-demo", action="store_true", help="play the scripted Brain v3 story pai sim --brain-demo plays (self, open, impulses, decisions, outcomes)")
+    ask.add_argument("--brain-demo", action="store_true", help="play the scripted Brain v3 story pai sim --brain-demo plays (self, here, turn, impulses, decisions, outcomes)")
     ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
     ask.add_argument("--without-service", action="append", default=[], help="a service this bridge never has (again for more)")
     ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")

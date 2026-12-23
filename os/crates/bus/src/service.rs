@@ -181,7 +181,7 @@ impl Client {
         source: &str,
         servers: &'static [Writer],
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, None);
+        let servers = crate::writers::Writers::new(servers, None).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     /// [`Self::new_private_from`], each reply's sender named by `namer` in
@@ -195,7 +195,7 @@ impl Client {
         servers: &'static [Writer],
         namer: crate::Namer,
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, Some(namer));
+        let servers = crate::writers::Writers::new(servers, Some(namer)).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     fn open(
@@ -210,8 +210,8 @@ impl Client {
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let mut requests = bus.publisher_declared(&p.request, &p.question, source)?;
         requests.stamp_monotonic_clock();
-        let endpoint =
-            private.then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
+        let endpoint = (private || SIM_TABLE)
+            .then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
         let owners = servers.as_ref().map(crate::writers::Writers::owners);
         let replies = Subscriber::bind(
             &bus,
@@ -311,7 +311,17 @@ impl Client {
                 // request folder is the bus group's to make, so another
                 // program of the group could bind first and read what is
                 // sent, attachments too.
-                if let Some(owners) = &self.owners
+                // On the virtual lamp the table is read at each call: a part
+                // the container's entry script starts gets its row a moment
+                // after it starts, and a caller pooled before then would
+                // otherwise refuse it for good (#11774).
+                #[cfg(feature = "sim-paths")]
+                let now = self.replies.owners_now();
+                #[cfg(feature = "sim-paths")]
+                let owners = now.as_ref().or(self.owners.as_ref());
+                #[cfg(not(feature = "sim-paths"))]
+                let owners = self.owners.as_ref();
+                if let Some(owners) = owners
                     && !owners
                         .iter()
                         .any(|&uid| dir.owned_by("service.sock", id, uid).unwrap_or(false))
@@ -484,7 +494,8 @@ impl Calls {
             return Ok(client);
         }
         let servers =
-            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()));
+            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()))
+                .on(self.bus.root());
         Client::open(
             &self.bus,
             &self.name,
@@ -598,6 +609,13 @@ fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
     pids.next().is_none().then_some(pid)
 }
 
+/// Whether this build is the virtual lamp's (`sim-paths`) off Linux: then a
+/// caller is found by its reply socket, as for `Writer::same_user`, to be
+/// named by pai-sim's table (#11774), and a public service's caller names
+/// its reply socket as a private one's does (`body/move` is public and
+/// judges its callers). Never otherwise.
+const SIM_TABLE: bool = cfg!(all(feature = "sim-paths", not(target_os = "linux")));
+
 /// Whether a service's callers include its own user's processes
 /// (`Writer::same_user`).
 #[cfg(not(target_os = "linux"))]
@@ -614,6 +632,9 @@ pub struct Server {
     replies: Publisher,
     done: Option<Publisher>,
     allowed: Vec<(&'static str, Option<u32>)>,
+    /// Each allowed writer's unit and user, for pai-sim's table (#11774).
+    #[cfg(feature = "sim-paths")]
+    named: Vec<(&'static str, &'static str)>,
     #[cfg(any(test, feature = "test-seam"))]
     fixture: Option<Caller>,
     pending: Vec<Pending>,
@@ -724,6 +745,8 @@ impl Server {
         } else {
             None
         };
+        #[cfg(feature = "sim-paths")]
+        let named = allowed.iter().map(|w| (w.unit, w.user)).collect();
         let allowed = allowed
             .iter()
             .map(|w| {
@@ -748,6 +771,8 @@ impl Server {
             replies,
             done,
             allowed,
+            #[cfg(feature = "sim-paths")]
+            named,
             #[cfg(any(test, feature = "test-seam"))]
             fixture: None,
             pending: Vec::new(),
@@ -789,7 +814,7 @@ impl Server {
         // ([`GUESSES_SAME_USER_CALLERS`]).
         #[cfg(not(target_os = "linux"))]
         let (identity, kernel) = match kernel {
-            None if self.done.is_some() && takes_same_user(&self.allowed) => {
+            None if SIM_TABLE || (self.done.is_some() && takes_same_user(&self.allowed)) => {
                 match reply_pid(&self.bus, &self.replies, &header.boot) {
                     Some(pid) => {
                         let uid = rustix::process::geteuid().as_raw();
@@ -818,6 +843,30 @@ impl Server {
                 caller::is_unit_as(kernel.as_ref(), *uid, unit)
             }
         });
+        // The virtual lamp (#11774): a caller the kernel names by pid (or, off
+        // Linux, its reply socket names) is the part pai-sim's table names
+        // it, if it names it, and that part is listed by unit and user.
+        // Its request then says that unit, as a lamp's kernel would: a server
+        // that judges an ask by its caller's unit (`body/move`) judges the
+        // same here.
+        #[cfg(feature = "sim-paths")]
+        let (allowed, kernel) = {
+            let mut kernel = kernel;
+            let part = kernel
+                .as_ref()
+                .filter(|_| !allowed)
+                .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
+                .filter(|(unit, user)| {
+                    self.named
+                        .iter()
+                        .any(|(listed, as_user)| listed == unit && as_user == user)
+                });
+            let named = part.is_some();
+            if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
+                caller.unit = Some(unit);
+            }
+            (allowed || named, kernel)
+        };
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);

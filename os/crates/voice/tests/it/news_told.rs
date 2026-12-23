@@ -304,7 +304,6 @@ fn news_heard_whole_closes_the_harness_it_was_of() {
         place.tasks(),
         place.root.join("told"),
         None,
-        false,
         place.clock.voice,
     )
     .unwrap();
@@ -335,7 +334,6 @@ fn news_begun_but_not_heard_whole_closes_the_harness_it_was_of() {
         place.tasks(),
         place.root.join("told"),
         None,
-        false,
         place.clock.voice,
     )
     .unwrap();
@@ -367,7 +365,6 @@ fn news_heard_while_the_tasks_part_is_down_is_told_once_it_is_back() {
         place.tasks(),
         place.root.join("told"),
         None,
-        false,
         place.clock.voice,
     )
     .unwrap();

@@ -1,6 +1,8 @@
 name: Pinned lamp Gate authorization
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     paths:
       - '.github/workflows/lampos-gate-grant.yml'
       - '.github/scripts/lampos-gate-grant*.py'
@@ -33,6 +35,10 @@ on:
 permissions:
   actions: read
   contents: read
+
+concurrency:
+  group: lampos-gate-grant-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:

@@ -263,6 +263,84 @@ fn read_response(stream: &mut UnixStream, deadline: Instant) -> Result<Value, Er
     }
 }
 
+/// Schedule's private service on the bus, the twin of its socket
+/// (`docs/schedule.md`, #10152): one request object as the call's body, and
+/// the same answer object as the reply's.
+pub const SERVICE: &str = "schedule/call";
+/// The calls' type on the bus.
+pub const TYPE: &str = "pai_msgs/ScheduleCall";
+/// pai-schedule's unit, run as `pai`: the only one whose answers a caller
+/// takes (`pai_bus::service::Client::new_private_from`).
+pub const SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-schedule.service", "pai")];
+
+/// Calls to [`SERVICE`] as `source` (the caller's publisher name), from any
+/// number of threads, each on a caller of its own. Nothing is made until the
+/// first call.
+pub fn calls(bus: &pai_bus::Bus, source: &str) -> pai_bus::service::Calls {
+    pai_bus::service::Calls::new_private_from(bus, SERVICE, TYPE, source, SERVER)
+}
+
+/// A call id no other call has: this process, when it first called, and its count.
+fn call_id() -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// [`exchange`] on the bus: one request object to [`SERVICE`] and its answer
+/// object, under `deadline`, never retried. The same request checks, and the
+/// same `may_have_sent`: false only when nothing can have reached Schedule
+/// (no server, a server the bus or Schedule refused before acting, a request
+/// refused here), true once the request may have gone out, so a lost answer
+/// to a mutation is never taken as not done.
+pub fn call(
+    calls: &pai_bus::service::Calls,
+    request: &Value,
+    deadline: Instant,
+) -> Result<Value, Error> {
+    let left = remaining(deadline, false)?;
+    if !request.is_object() {
+        return Err(error(ErrorKind::InvalidRequest, false));
+    }
+    let mut encoded = Bounded(Vec::new());
+    serde_json::to_writer(&mut encoded, request).map_err(|_| error(ErrorKind::TooLong, false))?;
+    let answer = calls
+        .call_attached(&call_id(), request, None, 0, left)
+        .map_err(|e| match e.kind() {
+            // No service socket: nothing was sent.
+            io::ErrorKind::NotConnected => error(ErrorKind::Unavailable, false),
+            // A socket not Schedule's own (nothing sent), or Schedule
+            // refusing the caller before it reads the request.
+            io::ErrorKind::PermissionDenied => error(ErrorKind::Unavailable, false),
+            io::ErrorKind::InvalidInput => error(ErrorKind::InvalidRequest, false),
+            io::ErrorKind::TimedOut => error(ErrorKind::Timeout, true),
+            _ => error(ErrorKind::Io, true),
+        })?
+        .0;
+    if serde_json::to_vec(&answer).map_or(true, |bytes| bytes.len() > MAX_BYTES) {
+        return Err(error(ErrorKind::TooLong, true));
+    }
+    if answer.is_object() {
+        Ok(answer)
+    } else {
+        Err(error(ErrorKind::InvalidResponse, true))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

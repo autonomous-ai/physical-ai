@@ -316,31 +316,21 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     );
 }
 
-/// Brain v3 (`hearing.rs`), through the program on a bus: a voice that
-/// speaks, pauses and goes quiet, as `voice/activity` says it today, is said
-/// as the contract's `hearing/turn` (speaking, pausing, ended, one line id)
-/// and `hearing/line` (as it opens, and final with the voice's verdict); and
-/// the world view reads that turn, so it says `paused` while the person
-/// pauses.
+/// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
+/// pai-world only reads it. A turn said under the voice's name that pauses
+/// shows in the world view as it is, wakes a reader of `world/events` with
+/// the view already saying so, and pai-world says no turn or line of
+/// its own.
 #[test]
-fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
-    use pai_msgs::{
-        ClockStamp, HearingLine, HearingTurn, PersonActivity, TurnState, TurnVerdict, VoiceTurn,
-    };
+fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
+    use pai_msgs::{HearingLine, HearingTurn, TurnState, WorldEvent, WorldEventKind};
     let root = root("wbh");
     let bus = Bus::new(root.path()).unwrap();
     let mut heard_turns = bus.subscribe(HearingTurn::TOPIC, "test_turn").unwrap();
     let mut heard_lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
     let mut states = bus.subscribe(WorldState::TOPIC, "test_state").unwrap();
-    let mut activity = bus
-        .publisher_declared(
-            PersonActivity::TOPIC,
-            &PersonActivity::declaration(),
-            "voice",
-        )
-        .unwrap();
-    let mut verdicts = bus
-        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+    let mut voice = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
         .unwrap();
     let mut world = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-world"))
@@ -362,81 +352,154 @@ fn the_voices_activity_is_said_as_the_contracts_turn_and_line() {
             world.stderr()
         );
     }
-    let say = |activity: &mut pai_bus::Publisher, speaking: bool| {
-        let now = pai_bus::monotonic_us();
-        let value = PersonActivity {
-            stamp: ClockStamp {
-                clock_id: "boot".into(),
-                at_us: now,
-                sequence: now,
-            },
-            session_id: "voice-1".into(),
-            turn: 1,
-            request: 4,
-            speaking,
-        };
-        activity.publish_json(now, &value).unwrap();
-    };
-    let (mut turns, mut lines, mut opens) = (Vec::new(), Vec::new(), Vec::new());
-    let mut listen = |for_ms: u64,
-                      speaking: Option<bool>,
-                      turns: &mut Vec<HearingTurn>,
-                      lines: &mut Vec<HearingLine>,
-                      opens: &mut Vec<String>| {
-        let until = Instant::now() + Duration::from_millis(for_ms);
+    let mut news = bus
+        .subscribe_typed(WorldEvent::TOPIC, "test_news", WorldEvent::TYPE)
+        .unwrap();
+    let mut paused = 0;
+    let since = pai_bus::monotonic_us();
+    // Ten pauses, and the kept state read the instant each event comes: said
+    // the other way round, one of them would find the old state.
+    for round in 0..20 {
+        let state = [TurnState::Speaking, TurnState::Pausing][round % 2];
+        let until = Instant::now() + Duration::from_millis(300);
         while Instant::now() < until {
-            if let Some(speaking) = speaking {
-                say(&mut activity, speaking);
-            }
-            thread::sleep(Duration::from_millis(100));
-            while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
-                assert_eq!(message.header.source, pai_world::HEARING);
-                turns.push(message.parse::<HearingTurn>().unwrap());
-            }
-            while let Some(message) = heard_lines.recv(Duration::ZERO).unwrap() {
-                lines.push(message.parse::<HearingLine>().unwrap());
-            }
-            while let Some(message) = states.recv(Duration::ZERO).unwrap() {
-                let state: serde_json::Value = message.json().unwrap();
-                if let Some(open) = state["open"].as_str() {
-                    opens.push(open.to_owned());
+            let turn = HearingTurn {
+                line: "voice-line-1".into(),
+                state,
+                since_us: since,
+                request: Some(4),
+            };
+            voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
+            while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {
+                if message.parse::<WorldEvent>().unwrap().kind != WorldEventKind::Paused {
+                    continue;
                 }
+                paused += 1;
+                let kept = bus.latest(WorldState::TOPIC).unwrap().unwrap();
+                let kept: serde_json::Value = kept.json().unwrap();
+                assert_eq!(kept["turn"]["state"], "pausing", "{kept}");
             }
         }
+    }
+    assert_eq!(paused, 10, "one change, one event");
+    // Every turn heard is the voice's, and no line was said at all.
+    while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
+        assert_eq!(message.header.source, "voice");
+    }
+    assert!(heard_lines.recv(Duration::ZERO).unwrap().is_none());
+    assert!(world.0.try_wait().unwrap().is_none(), "{}", world.stderr());
+}
+
+/// One run of the real pai-world on `root`, given `extra` arguments, while a
+/// face is said on the scripted desk's clock (ten minutes ahead of this
+/// host's, under its own boot id, as `pai-sim scene` keeps it): the people
+/// in view pai-world says, read on that same clock.
+fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Option<u64> {
+    use pai_msgs::{Face, Faces};
+    let root = root(name);
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    let set = |clock: &std::path::Path| {
+        std::fs::write(
+            clock,
+            format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+        )
+        .unwrap();
     };
-    // Speaking for 0.5 s, paused for 0.7 s, then the voice says nothing more.
-    listen(500, Some(true), &mut turns, &mut lines, &mut opens);
-    listen(700, Some(false), &mut turns, &mut lines, &mut opens);
-    listen(1_500, None, &mut turns, &mut lines, &mut opens);
-    verdicts
-        .publish_json(
-            pai_bus::monotonic_us(),
-            &VoiceTurn {
-                request: 4,
-                verdict: TurnVerdict::Answered,
+    set(&clock);
+    let reading = clock.clone();
+    let monotonic = move || -> u64 {
+        std::fs::read_to_string(&reading)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let desk = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(|| 1_800_000_000_000, monotonic)
+        .boot_id(Some("pai-sim-scene"));
+    let mut moments = desk
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut eyes = desk
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    assert!(eyes.stamp_monotonic_clock());
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-world"));
+    command
+        .env_clear()
+        .args(["--zone", "UTC", "--bus-root"])
+        .arg(root.path().join("bus"));
+    if with_the_desks_clock {
+        command
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"]);
+    }
+    let mut world = Running(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = Face {
+        id: "f1".into(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.5,
+        confidence: 0.9,
+        yaw: None,
+        facing: Some(true),
+        pitch: None,
+        looking: None,
+        speaking: None,
+        follows: None,
+    };
+    // Long enough for a first moment with the face; without the desk's clock
+    // it never comes, so that run waits less.
+    let wait = if with_the_desks_clock { 10 } else { 3 };
+    let deadline = Instant::now() + Duration::from_secs(wait);
+    let mut seen = None;
+    while Instant::now() < deadline {
+        set(&clock);
+        eyes.publish_json(
+            desk.now().monotonic_us,
+            &Faces {
+                faces: vec![face.clone()],
             },
         )
         .unwrap();
-    listen(500, None, &mut turns, &mut lines, &mut opens);
-    let mut said: Vec<TurnState> = turns.iter().map(|turn| turn.state).collect();
-    said.dedup();
-    assert_eq!(
-        said,
-        [TurnState::Speaking, TurnState::Pausing, TurnState::Ended],
-        "{turns:?}"
-    );
-    assert!(
-        turns
-            .iter()
-            .all(|turn| turn.line == turns[0].line && turn.check().is_ok())
-    );
-    assert_eq!(
-        lines.iter().map(|line| line.r#final).collect::<Vec<_>>(),
-        [false, true],
-        "{lines:?}"
-    );
-    assert!(lines.iter().all(|line| line.line == turns[0].line));
-    assert!(lines[1].called.open, "answered: said to the lamp");
-    assert!(opens.iter().any(|open| open == "paused"), "{opens:?}");
-    assert!(world.0.try_wait().unwrap().is_none(), "{}", world.stderr());
+        while let Some(message) = moments.recv(Duration::from_millis(100)).unwrap() {
+            if message.header.source == pai_world::PUBLISHER {
+                let state: serde_json::Value = message.json().unwrap();
+                seen = state["people_in_view"].as_u64();
+                if seen == Some(1) {
+                    // Said on the desk's clock, as its own stamp says.
+                    assert_eq!(message.header.clock.as_deref(), Some("pai-sim-scene"));
+                    return seen;
+                }
+            }
+        }
+        if let Some(status) = world.0.try_wait().unwrap() {
+            panic!("pai-world ended, {status}: {}", world.stderr());
+        }
+    }
+    seen
+}
+
+/// Brain v3's rig, "the loop on the scene clock" (Brain Loop's 0 of 6): with
+/// `--clock-file` and `--boot-id`, pai-world takes the scripted desk's face,
+/// stamped on the desk's clock, and says the moment on that clock. Without
+/// them the face is another boot's, passed over as expired, and nobody is in
+/// view.
+#[test]
+fn on_the_desks_clock_pai_world_sees_the_desks_person() {
+    assert_eq!(people_seen_on_the_desks_clock("wsc1", true), Some(1));
+    assert_ne!(people_seen_on_the_desks_clock("wsc2", false), Some(1));
 }

@@ -4,6 +4,8 @@ name: Development lamps' feed grant
 # push run's dev-feed job did not reach. Stable and its grants are untouched.
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     paths:
       - '.github/workflows/lampos-dev-feed.yml'
       - '.github/workflows/lampos-arm64.yml'
@@ -18,6 +20,13 @@ on:
 permissions:
   actions: read
   contents: read
+
+# A pull request's check is cancelled by its next head. The hourly and hand
+# runs each have a group of their own, so none cancels another; publish's own
+# group below still runs them one at a time.
+concurrency:
+  group: lampos-dev-feed-run-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:

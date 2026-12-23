@@ -41,9 +41,10 @@ pub fn check_listen(address: SocketAddr) -> Result<SocketAddr, String> {
 pub type Identify = fn(SocketAddr, SocketAddr) -> crate::caller::Caller;
 
 /// Serves the door until the listener fails. A caller not on loopback is closed unanswered, and
-/// one that is not the voice is refused ([`crate::caller`]).
-pub async fn serve(listener: TcpListener, mind: Arc<Mind>) -> io::Result<()> {
-    serve_identifying(listener, mind, crate::caller::of).await
+/// one that is not the voice is refused ([`crate::caller`]); one in no service is taken only when
+/// `login_callers`.
+pub async fn serve(listener: TcpListener, mind: Arc<Mind>, login_callers: bool) -> io::Result<()> {
+    serve_identifying(listener, mind, crate::caller::of, login_callers).await
 }
 
 /// [`serve`], with callers named by `identify`: the tests' seam, since a test that runs inside a
@@ -52,6 +53,7 @@ pub async fn serve_identifying(
     listener: TcpListener,
     mind: Arc<Mind>,
     identify: Identify,
+    login_callers: bool,
 ) -> io::Result<()> {
     let lines = Arc::new(AtomicU64::new(0));
     loop {
@@ -59,7 +61,14 @@ pub async fn serve_identifying(
         if !peer.ip().is_loopback() {
             continue;
         }
-        tokio::spawn(checked(stream, peer, identify, mind.clone(), lines.clone()));
+        tokio::spawn(checked(
+            stream,
+            peer,
+            identify,
+            login_callers,
+            mind.clone(),
+            lines.clone(),
+        ));
     }
 }
 
@@ -77,6 +86,7 @@ async fn checked(
     mut stream: TcpStream,
     peer: SocketAddr,
     identify: Identify,
+    login_callers: bool,
     mind: Arc<Mind>,
     lines: Arc<AtomicU64>,
 ) {
@@ -86,7 +96,7 @@ async fn checked(
     let caller = tokio::task::spawn_blocking(move || identify(peer, local))
         .await
         .unwrap_or(crate::caller::Caller::Unknown);
-    if !crate::caller::allowed(&caller) {
+    if !crate::caller::allowed(&caller, login_callers) {
         eprintln!(
             "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
             crate::caller::VOICE_UNIT
@@ -204,7 +214,8 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         line: crate::new_id("h"),
         words,
         who: None,
-        start_us: pai_bus::monotonic_us(),
+        start_us: crate::clock::now_us(),
+        cut: None,
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
@@ -217,9 +228,18 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     let Some(first) = first else {
         let id = format!("mind-{n}");
         let status = match handler.await {
-            // It acted and had nothing to say: a whole answer with no words, not a failure the
-            // voice would say its failure line for.
-            Ok(heard) if heard.ended == crate::ended::WHOLE => {
+            // It acted and had nothing to say, or chose to say nothing, or the line had no words
+            // to answer (a sound, a touch): a whole answer with no words, which is staying quiet,
+            // not a failure the voice would say its failure line for.
+            Ok(heard)
+                if [
+                    crate::ended::WHOLE,
+                    quiet::NO_WORDS,
+                    quiet::PAUSED,
+                    quiet::STOPPED,
+                ]
+                .contains(&heard.ended) =>
+            {
                 let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
                 let _ = stream.write_all(head.as_bytes()).await;
                 let _ = stream.write_all(&finish(&id)).await;
@@ -227,7 +247,6 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
                 let _ = stream.shutdown().await;
                 return;
             }
-            Ok(heard) if heard.ended == quiet::NO_WORDS => 400,
             // Nothing said: a status, so the voice knows the mind failed this line.
             _ => 502,
         };

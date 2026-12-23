@@ -226,9 +226,10 @@ pub struct Lamp {
     /// told to it on the lease socket (`crate::body_lease`); none without
     /// one.
     follow: Option<crate::body_lease::Follower>,
-    /// pai-actions' call socket (`--actions-socket`), where the speaker's
-    /// volume is the person's own: the same as the voice and the app set.
-    actions: Option<PathBuf>,
+    /// pai-actions' `actions/call` on the bus ([`actions_calls`]), where the
+    /// speaker's volume is the person's own: the same as the voice and the
+    /// app set.
+    actions: Option<pai_bus::service::Calls>,
     /// The camera, read from `camera/image` (`--camera-image-folder`); none
     /// without it.
     camera: Option<crate::camera::Camera>,
@@ -375,6 +376,14 @@ impl Lamp {
         }
     }
 
+    /// `agent.task`'s reads of pai-tasks (`status`, `targets`) on the bus
+    /// at `bus` instead of `request.sock` (#10152), after
+    /// [`Self::telling_tasks`]; without it, nothing.
+    pub fn tasks_read_on_bus(mut self, bus: &pai_bus::Bus) -> Self {
+        self.agent_tasks = self.agent_tasks.take().map(|tasks| tasks.on_bus(bus));
+        self
+    }
+
     /// `agent.task` through pai-tasks' sockets in `dir`, and each task's
     /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
     /// and `task.done` to the computer that started it, by a thread of its
@@ -502,18 +511,24 @@ impl Lamp {
     /// never while `watch` says the lamp is private: after [`Self::watching`],
     /// whose watch it reads. Without a watch nothing tells the door the lamp
     /// is private, so the camera is refused.
-    pub fn seeing(
-        mut self,
-        topic: crate::camera_topic::Topic,
-        (mark, drawn): (crate::camera::Mark, crate::camera::Drawn),
-    ) -> Self {
+    pub fn seeing(mut self, topic: crate::camera_topic::Topic, mark: crate::camera::Mark) -> Self {
         let watch = self.watch.clone();
         let private: crate::camera::Private = Arc::new(move || {
             watch
                 .as_ref()
-                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.private()))
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.slide_shut()))
         });
-        self.camera = Some(crate::camera::Camera::new(topic, private).marking(mark, drawn));
+        let watch = self.watch.clone();
+        let muted: crate::camera::Muted = Arc::new(move || {
+            watch
+                .as_ref()
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.voice_muted()))
+        });
+        self.camera = Some(
+            crate::camera::Camera::new(topic, private)
+                .muting(muted)
+                .marking(mark),
+        );
         self
     }
 
@@ -550,9 +565,10 @@ impl Lamp {
         })))
     }
 
-    /// The `volume` op through pai-actions' call socket at `path`.
-    pub fn volume_through(mut self, path: PathBuf) -> Self {
-        self.actions = Some(path);
+    /// The `volume` op through pai-actions' `actions/call`, asked with
+    /// `calls` ([`actions_calls`]; a test's own names the server).
+    pub fn volume_through(mut self, calls: pai_bus::service::Calls) -> Self {
+        self.actions = Some(calls);
         self
     }
 
@@ -568,7 +584,7 @@ impl Lamp {
         step: Option<VolumeStep>,
         mute: Option<bool>,
     ) -> Result<Value, Error> {
-        let Some(path) = self.actions.as_ref() else {
+        let Some(calls) = self.actions.as_ref() else {
             return Err(not_here("the speaker's volume"));
         };
         let (name, args) = match (to, step, mute) {
@@ -578,7 +594,7 @@ impl Lamp {
             (_, _, Some(muted)) => ("volume_muted", json!({"muted": muted})),
             _ => return Err(Error::new(ErrorCode::BadRequest, "one of to, step or mute")),
         };
-        let answer = actions_call(path, name, args).map_err(|why| {
+        let answer = actions_call(calls, name, args).map_err(|why| {
             Error::new(ErrorCode::Refused, format!("the speaker's volume: {why}"))
         })?;
         volume_of(&answer).ok_or_else(|| {
@@ -598,7 +614,7 @@ impl Lamp {
     pub fn hearing(
         mut self,
         listen: crate::microphone::Listen,
-        (mark, drawn): (crate::camera::Mark, crate::camera::Drawn),
+        mark: crate::camera::Mark,
         sink: crate::camera::Sink,
         switched: bool,
     ) -> Self {
@@ -610,7 +626,9 @@ impl Lamp {
                     .is_none_or(|watch| watch.lock().map_or(true, |watch| says(&watch)))
             })
         };
-        let private = read(|watch| watch.private());
+        let private = read(|watch| watch.slide_shut());
+        // Without a watch the lamp is private already.
+        let muted = read(|watch| watch.voice_muted());
         let watch = self.watch.clone();
         let room: crate::microphone::Room = Arc::new(move || {
             watch
@@ -621,7 +639,8 @@ impl Lamp {
             crate::microphone::Microphone::new(listen, private, sink)
                 .switched(switched)
                 .room(room)
-                .marking(mark, drawn),
+                .muting(muted)
+                .marking(mark),
         );
         self
     }
@@ -930,6 +949,8 @@ impl Lamp {
             pattern,
             fade_ms,
             pixels,
+            id: None,
+            cause: None,
         };
         match out.publish(&request) {
             Ok(0) => Err(Error::new(
@@ -1554,27 +1575,58 @@ fn source(client: &str) -> String {
     format!("control:{client}")
 }
 
-/// How long a call to pai-actions may take, connecting, asking and the
-/// answer: an `amixer` write and its readback are tens of milliseconds.
+/// How long a call to pai-actions may take, asking and the answer: an
+/// `amixer` write and its readback are tens of milliseconds.
 pub const ACTIONS_WAIT: Duration = Duration::from_millis(1_500);
 
-/// One call on pai-actions' socket, its answer when `ok`, or why not.
-fn actions_call(path: &std::path::Path, name: &str, args: Value) -> Result<Value, String> {
-    let gone = |_| "pai-actions is not running".to_owned();
-    let mut stream = UnixStream::connect(path).map_err(gone)?;
-    stream.set_read_timeout(Some(ACTIONS_WAIT)).map_err(gone)?;
-    stream.set_write_timeout(Some(ACTIONS_WAIT)).map_err(gone)?;
-    writeln!(
-        stream,
-        "{}",
-        json!({"op": "call", "name": name, "args": args})
+/// `pai-actions`' private service on the bus, which admits
+/// `pai-control.service`: the same call and answer as its socket's line.
+pub const ACTIONS_SERVICE: &str = "actions/call";
+pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
+/// The only server `actions/call`'s answers are taken from: pai-actions'
+/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
+/// any part of the bus's group could answer otherwise.
+pub const ACTIONS_SERVER: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-actions.service", "pai")];
+
+/// The product's `actions/call` callers on `bus`: private, sending only to
+/// a service socket pai-actions' user owns and taking answers only from
+/// [`ACTIONS_SERVER`]. Nothing is made until the first call.
+pub fn actions_calls(bus: &pai_bus::Bus) -> pai_bus::service::Calls {
+    pai_bus::service::Calls::new_private_from(
+        bus,
+        ACTIONS_SERVICE,
+        ACTIONS_TYPE,
+        "control",
+        ACTIONS_SERVER,
     )
-    .map_err(gone)?;
-    let mut line = String::new();
-    std::io::BufRead::read_line(&mut BufReader::new(stream), &mut line)
-        .map_err(|_| "pai-actions did not answer".to_owned())?;
-    let answer: Value =
-        serde_json::from_str(&line).map_err(|_| "pai-actions said nonsense".to_owned())?;
+}
+
+/// One call on pai-actions' `actions/call`, its answer when `ok`, or why
+/// not. Each call has an id no other call has, this process's or an
+/// earlier one's with the same pid: pai-actions keeps its last answers by
+/// caller and id, and a reused id would be given the old answer.
+fn actions_call(calls: &pai_bus::service::Calls, name: &str, args: Value) -> Result<Value, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    let id = format!(
+        "volume.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    );
+    let call = json!({"op": "call", "name": name, "args": args});
+    let (answer, _) = calls
+        .call_attached(&id, &call, None, 0, ACTIONS_WAIT)
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::TimedOut => "pai-actions did not answer".to_owned(),
+            _ => "pai-actions is not running".to_owned(),
+        })?;
     if answer["ok"] == true {
         Ok(answer)
     } else {
@@ -1882,6 +1934,8 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
+            id: None,
+            cause: None,
         };
         // A ring that takes nothing (no light requests here) or an error is
         // no one's business: the cue is a courtesy, never a reason to fail.
@@ -2414,38 +2468,77 @@ mod tests {
 
     /// pai-actions' call socket answering `calls` the way it does: each
     /// asked line is kept, and the level moves as the voice's own steps do.
-    fn actions(name: &str, calls: usize) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
-        let dir = dir(name);
-        let path = dir.join("call.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    /// A bus with a stand-in pai-actions answering `calls` calls on
+    /// `actions/call` from pai-control with `answer`, the callers that ask
+    /// it (each answer named as pai-actions' own in the kernel's place,
+    /// both units root's here: `pai` has no uid on a Mac), and the bodies
+    /// it took.
+    fn actions(
+        calls: usize,
+        mut answer: impl FnMut(&Value) -> Value + Send + 'static,
+    ) -> (
+        crate::npu::tests::Dir,
+        pai_bus::service::Calls,
+        std::thread::JoinHandle<Vec<Value>>,
+    ) {
+        use pai_bus::service::{Caller, Server, Writer};
+        const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "root")];
+        const CONTROL: &[Writer] = &[Writer::new("pai-control.service", "root")];
+        let named = |unit: &str| Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let dir = crate::npu::tests::Dir::new();
+        let bus = pai_bus::Bus::new(&dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            ACTIONS_SERVICE,
+            ACTIONS_TYPE,
+            "actions",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
         let serving = std::thread::spawn(move || {
-            let (mut level, mut before) = (50u64, 50u64);
             let mut asked = Vec::new();
             for _ in 0..calls {
-                let (stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let call: Value = serde_json::from_str(&line).unwrap();
-                match (call["name"].as_str().unwrap(), &call["args"]) {
-                    ("volume_to", args) => level = args["volume"].as_u64().unwrap(),
-                    ("volume_step", args) if args["step"] == "up" => level = (level + 20).min(100),
-                    ("volume_step", _) => level = level.saturating_sub(20).max(10),
-                    ("volume_muted", args) if args["muted"] == true => (before, level) = (level, 0),
-                    ("volume_muted", _) => level = before,
-                    _ => {}
-                }
-                let mut out = &stream;
-                writeln!(
-                    out,
-                    "{}",
-                    json!({"ok": true, "level": {"volume": level, "raw": level, "max_volume": 100}})
-                )
-                .unwrap();
-                asked.push(call);
+                let call = loop {
+                    if let Some(call) = server.recv(Duration::from_secs(5)).unwrap() {
+                        break call;
+                    }
+                };
+                let said = answer(&call.body);
+                asked.push(call.body.clone());
+                server.reply(call, Ok(said)).unwrap();
             }
             asked
         });
-        (path, serving)
+        let calls = pai_bus::service::Calls::new_private_from_naming(
+            &bus,
+            ACTIONS_SERVICE,
+            ACTIONS_TYPE,
+            "control",
+            ACTIONS,
+            Arc::new(move || Box::new(move |_| Some(named("pai-actions.service")))),
+        );
+        (dir, calls, serving)
+    }
+
+    /// pai-actions' volume, as its executive answers the app's calls.
+    fn volume_level() -> impl FnMut(&Value) -> Value + Send + 'static {
+        let (mut level, mut before) = (50u64, 50u64);
+        move |call: &Value| {
+            match (call["name"].as_str().unwrap(), &call["args"]) {
+                ("volume_to", args) => level = args["volume"].as_u64().unwrap(),
+                ("volume_step", args) if args["step"] == "up" => level = (level + 20).min(100),
+                ("volume_step", _) => level = level.saturating_sub(20).max(10),
+                ("volume_muted", args) if args["muted"] == true => (before, level) = (level, 0),
+                ("volume_muted", _) => level = before,
+                _ => {}
+            }
+            json!({"ok": true, "level": {"volume": level, "raw": level, "max_volume": 100}})
+        }
     }
 
     /// `pose` (#7415): off without an NPU socket; never while the
@@ -2504,8 +2597,8 @@ mod tests {
 
     #[test]
     fn the_volume_op_sets_steps_and_mutes_through_lamp_actions_app_calls() {
-        let (path, serving) = actions("volume", 4);
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(path);
+        let (_dir, calls, serving) = actions(4, volume_level());
+        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
         let mut ask = |frame: &str| lamp.act("c_1", 1, &op(frame), 0).unwrap();
         assert_eq!(
             ask(r#"{"id":1,"op":"volume","to":35}"#),
@@ -2569,21 +2662,11 @@ mod tests {
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","to":10}"#), 0)
             .unwrap_err();
         assert!(error.why.contains("not reachable"), "{}", error.why);
-        let dir = dir("volume-refused");
-        let path = dir.join("call.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let actions = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let mut out = &stream;
-            writeln!(
-                out,
-                r#"{{"ok":false,"error":"this lamp has no volume control"}}"#
-            )
-            .unwrap();
-        });
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(path);
+        let (_dir, calls, actions) = actions(
+            1,
+            |_| json!({"ok": false, "error": "this lamp has no volume control"}),
+        );
+        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","step":"down"}"#), 0)
             .unwrap_err();

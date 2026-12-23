@@ -10,10 +10,11 @@ import time
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """actions control expression health memory mood npu
-policy schedule seen skills tasks update world""".split()
+schedule seen skills tasks update world
+attention choice gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
-# addons and peek are disabled without owner drop-ins. play is a compatibility stub.
-CLEAN_EXIT = {"addons", "peek", "play"}
+# peek is disabled without an owner drop-in. play is a compatibility stub.
+CLEAN_EXIT = {"peek", "play"}
 RECOVERY = {"update", "update-apply", "update-back"}
 UPDATE_ROOT = Path("/opt/lampOS/update")
 UPDATE_KEY = Path("/etc/lampOS/update/key.pub")
@@ -25,6 +26,7 @@ EXCLUDED = {
     "controls": "GPIO privacy switch and touch pads",
     "ears": "ALSA microphone array",
     "eyes": "USB camera and vision models",
+    "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
     "voice": "ALSA capture, playback and provisioned voice",
     "waking": "boot LED ring",
@@ -123,8 +125,6 @@ def install():
         folder = etc if name == "records" else etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
     (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
-    (etc / "policy").mkdir()
-    (etc / "policy/jev.key").write_text("offline-smoke\n")
     put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
     # Offline fixture only. No production key or network is available to the updater.
     UPDATE_KEY.parent.mkdir(parents=True)

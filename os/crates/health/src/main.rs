@@ -425,7 +425,7 @@ mod tests {
         fs::create_dir(&config).unwrap();
         assert_eq!(here(), expected);
         fs::write(config.join("robot.toml"), []).unwrap();
-        let core = ["board", "policy", "actions", "memory", "schedule", "tasks"];
+        let core = ["board", "actions", "memory", "schedule", "tasks"];
         assert_eq!(here(), core);
         fs::create_dir(&markers).unwrap();
         assert_eq!(here(), core);
@@ -433,7 +433,7 @@ mod tests {
         assert_eq!(
             here(),
             [
-                "board", "voice", "policy", "name", "actions", "memory", "schedule", "tasks"
+                "board", "voice", "name", "actions", "memory", "schedule", "tasks"
             ]
         );
         for part in [

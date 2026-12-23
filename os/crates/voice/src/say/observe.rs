@@ -27,7 +27,6 @@ impl Client {
         let operation = match request.words {
             Words::Note(_) => "note",
             Words::Text(_) => "text",
-            Words::Quoted(_) => "quoted",
             Words::Agent { .. } => "agent",
             Words::Made(_) => "made",
             Words::From(_) => "from",

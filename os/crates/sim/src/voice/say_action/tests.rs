@@ -1,0 +1,290 @@
+use super::*;
+use pai_msgs::{LineBy, SaidLine};
+
+/// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
+fn minds_claim(priority: &str, until_in_us: u64) -> Value {
+    json!({"source": "pai-mind", "priority": priority, "clock_id": host_clock(),
+        "until_us": pai_ipc::monotonic_us() + until_in_us})
+}
+
+/// What the mind asks of the voice at a moment: its words, caused by its decision.
+fn minds_words(cause: &str, claim: Value, start_within_us: u64) -> Value {
+    json!({"skill": "mind", "text": "Nice to see you.", "exact": true, "expires_in_ms": 10_000,
+        "start_before_us": pai_ipc::monotonic_us() + start_within_us,
+        "cause": cause, "claim": claim})
+}
+
+/// The first goal of a door just started: asked again while the door isn't bound yet. The client
+/// opens before the stand-in's thread has bound `voice/say`, and on a loaded machine (the full
+/// suite, 8x5090) the first ask then found no server (`NotConnected`).
+fn first_goal(
+    mind: &mut pai_bus::action::Client,
+    call_id: &str,
+    body: &Value,
+) -> Result<String, String> {
+    let began = std::time::Instant::now();
+    loop {
+        match mind.goal(call_id, body, Duration::from_secs(3)) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotConnected
+                    && began.elapsed() < Duration::from_secs(10) =>
+            {
+                thread::sleep(Duration::from_millis(20));
+            }
+            answered => return answered.unwrap(),
+        }
+    }
+}
+
+#[test]
+fn an_ask_is_checked_at_the_door_as_the_real_voice_checks_it() {
+    let now = pai_ipc::monotonic_us();
+    // Today's: neither a cause nor a claim.
+    assert_eq!(admit("c-1", &json!({"text": "Hi."}), now), Ok(None));
+    let taken = admit(
+        "d-1-s1",
+        &minds_words("d-1", minds_claim("skill", 10_000_000), 0),
+        now,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (taken.id.as_str(), taken.cause.as_deref()),
+        ("d-1-s1", Some("d-1"))
+    );
+    let refused = |call_id: &str, body: Value| admit(call_id, &body, now).unwrap_err();
+    assert_eq!(
+        refused("d-1-s1", json!({"cause": "not an id"})),
+        "invalid_cause"
+    );
+    assert_eq!(
+        refused("not an id", json!({"cause": "d-1"})),
+        "invalid_ask_id"
+    );
+    assert_eq!(
+        refused("d-1-s1", json!({"claim": {"source": "pai-mind"}})),
+        "invalid_claim"
+    );
+    assert_eq!(
+        refused(
+            "d-1-s1",
+            json!({"claim": minds_claim("person", 10_000_000)})
+        ),
+        "person_needs_cause"
+    );
+    let mut other = minds_claim("skill", 10_000_000);
+    other["clock_id"] = json!("pai-sim-scene");
+    assert_eq!(
+        refused("d-1-s1", json!({"cause": "d-1", "claim": other})),
+        "claim_other_clock"
+    );
+    let mut lapsed = minds_claim("skill", 0);
+    lapsed["until_us"] = json!(now);
+    assert_eq!(
+        refused("d-1-s1", json!({"cause": "d-1", "claim": lapsed})),
+        "claim_expired"
+    );
+    assert_eq!(
+        refused(
+            "d-1-s1",
+            json!({"cause": "d-1", "claim": minds_claim("skill", 60_000_000)})
+        ),
+        "claim_too_long"
+    );
+}
+
+#[test]
+fn a_say_ends_as_the_real_voice_tells_it() {
+    let ask = Ask {
+        id: "d-1-s1".into(),
+        cause: Some("d-1".into()),
+        claim: serde_json::from_value(minds_claim("skill", 10_000_000)).ok(),
+    };
+    let ended = |begun, stopped| went(Ended { begun, stopped }, &ask);
+    assert_eq!(ended(true, None), (Went::Did, None, None));
+    let by = Some("pai-mind".to_owned());
+    assert_eq!(
+        ended(true, Some("cancelled")),
+        (Went::Cut, Some("cancelled".into()), by.clone())
+    );
+    assert_eq!(
+        ended(false, Some("cancelled")),
+        (Went::Dropped, Some("cancelled".into()), by)
+    );
+    assert_eq!(
+        ended(false, Some("expired")),
+        (Went::Dropped, Some("expired".into()), None)
+    );
+}
+
+/// The stand-in voice's door on a scratch bus, and a client of it as the mind's.
+fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
+    let dir = crate::test_root().join(format!("lsa-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bus = Bus::new(dir.join("b")).unwrap();
+    let lines = Arc::new(Mutex::new(
+        bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap(),
+    ));
+    let state = super::super::standing(&bus, false, None).unwrap();
+    {
+        let bus = bus.clone();
+        thread::spawn(move || serve(&bus, &bus, lines, state, None));
+    }
+    let client = (0..100)
+        .find_map(|_| {
+            pai_bus::action::Client::new_private(&bus, NAME, TYPE, "mind")
+                .ok()
+                .or_else(|| {
+                    thread::sleep(Duration::from_millis(20));
+                    None
+                })
+        })
+        .unwrap();
+    (dir, bus, client)
+}
+
+/// The mind's words at a moment are said, told on `voice/line` under their ask, and ended with one
+/// `did` outcome that names the decision: the scenes' `said-once`.
+#[test]
+fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
+    let (dir, bus, mut mind) = door("said");
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    // The windows and waits are wide, for a busy machine (21 Dec).
+    let mut asked = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
+    // Its own expiry too, which `speak` judges from the take whatever the start window allows
+    // (Reviewer 4 on #12195).
+    asked["expires_in_ms"] = json!(25_000);
+    let goal = first_goal(&mut mind, "d-1-s1", &asked);
+    assert!(goal.is_ok(), "{goal:?}");
+    let line: SaidLine = heard
+        .recv(Duration::from_secs(25))
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        (line.by, line.ask.as_deref()),
+        (LineBy::Skill, Some("d-1-s1"))
+    );
+    let outcome: RobotOutcome = outcomes
+        .recv(Duration::from_secs(30))
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        (
+            outcome.ask.as_str(),
+            outcome.cause.as_deref(),
+            outcome.who,
+            outcome.what.as_str()
+        ),
+        ("d-1-s1", Some("d-1"), Actor::Voice, "say")
+    );
+    assert_eq!((outcome.outcome, outcome.why.as_deref()), (Went::Did, None));
+    assert!(outcome.check().is_ok());
+    // Words whose time to start is past when their turn comes are not said: `dropped`, `expired`.
+    let late = minds_words("d-2", minds_claim("skill", 10_000_000), 0);
+    assert!(
+        mind.goal("d-2-s1", &late, Duration::from_secs(3))
+            .unwrap()
+            .is_ok()
+    );
+    let outcome: RobotOutcome = outcomes
+        .recv(Duration::from_secs(25))
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        (
+            outcome.ask.as_str(),
+            outcome.outcome,
+            outcome.why.as_deref()
+        ),
+        ("d-2-s1", Went::Dropped, Some("expired"))
+    );
+    // A claim on another clock is refused at the door, with no outcome: never taken.
+    let mut other = minds_words("d-3", minds_claim("skill", 10_000_000), 3_000_000);
+    other["claim"]["clock_id"] = json!("pai-sim-scene");
+    assert_eq!(
+        mind.goal("d-3-s1", &other, Duration::from_secs(3)).unwrap(),
+        Err("claim_other_clock".to_owned())
+    );
+    // Today's say, with neither a cause nor a claim, is said as before and tells no outcome.
+    let today = json!({"skill": "mind", "text": "Hi.", "exact": true});
+    assert!(
+        mind.goal("c-1", &today, Duration::from_secs(3))
+            .unwrap()
+            .is_ok()
+    );
+    assert!(mind.result(Duration::from_secs(10)).unwrap().is_some());
+    assert!(outcomes.recv(Duration::from_millis(500)).unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The mind asks on the host's clock while the stand-in voice speaks on a scene's (contract 0.12).
+/// A scene's wall clock set an hour ahead (`pai-sim scene-clock --at`) left the mind's say judged
+/// stale and dropped unseen, so the moment read `quiet: late` (Bench M2 (b), scenes 5 and 7 at
+/// `1acbb2edeb`). The goal is taken on the host's clock, and the line is said on the scene's.
+#[test]
+fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes() {
+    let dir = crate::test_root().join(format!("lsa-clock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let host = Bus::new(dir.join("b")).unwrap();
+    let hour_us = 3_600_000_000;
+    let now = host.now();
+    let clock = crate::scene::Clock::create(
+        &dir.join("scene-clock"),
+        now.monotonic_us + hour_us,
+        now.unix_ms + hour_us / 1_000,
+    )
+    .unwrap();
+    let scene = clock.bus(&dir.join("b")).unwrap();
+    let lines = Arc::new(Mutex::new(
+        scene
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap(),
+    ));
+    let state = super::super::standing(&scene, false, None).unwrap();
+    {
+        let (asks, scene) = (Bus::new(dir.join("b")).unwrap(), scene.clone());
+        thread::spawn(move || serve(&asks, &scene, lines, state, None));
+    }
+    let mut heard = scene
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut mind = (0..100)
+        .find_map(|_| {
+            pai_bus::action::Client::new_private(&host, NAME, TYPE, "mind")
+                .ok()
+                .or_else(|| {
+                    thread::sleep(Duration::from_millis(20));
+                    None
+                })
+        })
+        .unwrap();
+    // Its start window and the wait for it are wide, for a busy machine (21 Dec): what it tests
+    // is the two clocks, not how soon.
+    let mut asked = minds_words("d-9", minds_claim("skill", 25_000_000), 20_000_000);
+    // Its own expiry too, which `speak` judges from the take whatever the start window allows
+    // (Reviewer 4 on #12195).
+    asked["expires_in_ms"] = json!(25_000);
+    let goal = first_goal(&mut mind, "d-9-s1", &asked);
+    assert!(goal.is_ok(), "{goal:?}");
+    let line: SaidLine = heard
+        .recv(Duration::from_secs(25))
+        .unwrap()
+        .expect("said on the scene's clock")
+        .parse()
+        .unwrap();
+    assert_eq!(line.ask.as_deref(), Some("d-9-s1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

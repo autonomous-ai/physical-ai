@@ -56,7 +56,6 @@
       "diagnostics":"Status reports from robot programs",
       "schedule/next":"The next scheduled task",
       "ears/classes":"Kinds of sound detected in the room",
-      "lamp/did":"The last thing the robot did",
       "tasks/status":"Progress of current tasks"
     }
   }

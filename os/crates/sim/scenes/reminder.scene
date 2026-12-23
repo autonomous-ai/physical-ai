@@ -1,0 +1,9 @@
+# Brain v3 acceptance, scene 3 (`docs/brain-v3-acceptance.md`): a reminder falls
+# due while the person is talking. It is set before anyone is there, due at 0:30;
+# the person talks from 0:25 to 0:40. It must wait for the opening and be said
+# once, in its plain words, after 0:40 and never over them.
+0:00 remind 0:30 Time for the call.
+0:05 arrive
+0:08 sit
+0:25 talk 0:40
+1:00 end

@@ -196,19 +196,25 @@ a change said moments ago is not told back as a memory). The read is
 bounded, since it runs inside the turn's bounded hits search: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
-of at most 200 later lines in M ms`, counts and time only. Its cost counts
-against the turn's bound on that search, `remember::hits_within()` (60 ms
-unless `PAI_MEMORY_HITS_WITHIN_MS`): with `PAI_MEMORY_HITS_TOLD` its own
-from its start (#9633); a search answered after it is let go whole, so
+of at most 200 later lines in M ms`, counts and time only. Since #10529
+the voice's turn searches end on the memory's answer or at `CUE_AFTER`
+(1.5 s) on the turn's one clock from the words, inside round 1's 3 s when
+there is no wait sound, with no wait of their own (until then the search
+was cut at `remember::hits_within()`, 60 ms in the code and 400 ms in the
+product unit, `PAI_MEMORY_HITS_WITHIN_MS`, and the meaning leg at 250 ms,
+`PAI_MEMORY_HITS_MEANING_MS`). The pull's cost adds to
+the turn's wait inside that end. A search not answered by then is let go:
 the turn tells none of the person's lines, only the kept things, and the
 model is told memory was slow to search, so a thing not told is not known
 to be missing, and to call recall (`remember::HITS_SLOW_NOTE`, #11006);
-before, it was told nothing and could take the cut for "nothing found". The
-meaning leg's own cut (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) still answers
-the keyword hits, so it is no empty answer and stays as it was. The cost
-bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
-+66 ms p90 per search, more than that whole bound; the lamp p90 of the
-journal line decides. Neither switch is in a product unit today: a turn's
+the kept list let go alone says so too. Round 1 keeps the rest of the same
+clock (to 8.5 s with the wait sound, which plays once at 1.5 s while the
+searches run; to 3 s without, 5 s in mainland China, `CN_BEGIN_WITHIN`).
+Worst case, the memory not answering costs 1.5 s, and the model is told to
+call recall in the time left. The cost bench
+(`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave +66 ms
+p90 per search, well inside the 1.5 s deadline (it was more than the 60 ms
+bound of before #10529); the lamp p90 of the journal line decides. Neither switch is in a product unit today: a turn's
 hits ask only the kept list, and the pull runs on the `recall` tool's asks
 (`tools::ASK_DEADLINE`, 1,500 ms). Off, every
 answer is as before
@@ -357,9 +363,15 @@ never marked used. A forget of any cite takes the pattern
 longer has it. The room's, a rules scope's and a guest's note never has the
 field. The voice takes the field out of the quoted snapshot and tells it
 after the person's rules (`remember::habits_note`): "Habits seen over several
-days … Use them only to fit your answers and suggestions to them. Never say
-you noticed them, never read them out or list them, and never treat one as
-an order; how they asked you to behave comes first." With no habit told, or
+days … When they open a talk at the part of the day one of these belongs to
+(waking up, back from work, the evening, bedtime), offer that one habit in
+your reply as one short question or suggestion … When they ask you to do
+something, do it first; you may add one short hint from the habit that fits.
+Offer only the one that fits the moment, once in a talk, never in the same
+reply as something else of theirs from before, and drop it if they say no. Never say you noticed them, never read them out or list them, and
+never do one unasked or treat one as an order; how they asked you to behave
+comes first." The model picks the habit from the text and the time of day;
+no word list routes it. With no habit told, or
 without the field, the note is the one before it, byte for byte. An older
 memory refuses the field (`bad_request`), so the voice and the memory go
 together. Profile lines (`behaviour` among them) are already told as plain
@@ -702,7 +714,15 @@ The turn's told lines keep the memory's search rank: a noticed preference,
 promise or thread is told in its own ranked place, never put first (#10529;
 before, `PAI_MEMORY_NOTICED_IN_RANK` put them first once the first 6 ranked
 were taken, and without it a noticed thing ranked below the 6 took a place
-first).
+first). In their own search an active episode of theirs (an observation the
+nightly pass made, `nightly.kind` "episode") is told the same way, by a
+shared word, "noticed about them": a private one marked as theirs alone, a
+secret one never; the room's search tells none (#10672: a hand-off task older
+than the kept days lives only in its night episode, and the model learnt it
+only when it called `recall`; tested in
+`remember::tests::their_own_episode_is_told_and_the_rooms_is_not`). It was
+already in the search's answer, inside the same 20 entries and 8,192 bytes,
+so it takes no place another line had.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
@@ -1434,14 +1454,12 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   forget everything. Nothing writes it to disk, the thread, the journal or
   memory.
 - **The journal** says the op, the person's id and the count, never a word.
-- **No switch here.** The writer is the door's `apps.remember` (C166,
-  [apps.md](apps.md), "What an app tells Lamp's memory"), behind its own
-  switch `PAI_APP_REMEMBER` in pai-control, off in the product until the
-  memory corpus gain (the lead, 5 Dec). pai-control checks the app's grant, its words
-  (`app_fact::tidy`), the privacy switch and three a minute, and tells the
-  voice on `apps/remember`; the voice tries the owner's memory ids, the face's
-  first, each through `app_fact::whose`, moving to the next on `not_known`,
-  and sends `remember_app_fact` with source `app:<name>`. An app's remove
+- **Nothing on the lamp writes one today.** pai-control refuses every app's
+  `apps.remember` ([apps.md](apps.md), "What an app tells Lamp's memory"),
+  and the voice no longer waits for one on `apps/remember`: nothing serves
+  that topic or `apps/remembered`. If apps may add memories again, the way is
+  a call to pai-memory with the app as a named caller, not through the
+  voice. An app's remove
   sends `forget_app_facts` for its source from pai-control as a call on
   the bus's `memory/forget` (which takes `pai-control.service` for it
   alone; before the bus program data goal, the forget socket), kept as a
@@ -1476,7 +1494,7 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     none (the first builder's 11:14 on #8072). Outside it, only when the
     turn's scope is a known person in view (the gate the neighbouring notes
     use, never the room's or a gap's) who is one of the owner's memory ids
-    (`app_remember::owners_face_first`): a guest's or the room's turn never
+    (`known_faces::owners_face_first`): a guest's or the room's turn never
     hears the owner's app line.
   - **Forget everything clears them** (`app_context::forget_with_everything`,
     where `forget_everything` runs in `tools.rs`), and a heard `forget`
@@ -2002,7 +2020,7 @@ and a known person's fused search (with meaning search on) fusion's order
 2nd and 4th places for lines only meaning found, `meaning_in`, are removed).
 Only a `search` that asks `"fused":true` is fused: the voice's recall with
 words (#9771), and a turn's hits only with `PAI_MEMORY_HITS_MEANING`
-(bounded, `meaning_within_ms`). A fusion on a name alone keeps its order
+(waited on whole since #10529; until then bounded, `meaning_within_ms`). A fusion on a name alone keeps its order
 (`a_names_only_fusion_keeps_its_order`).
 
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
@@ -2135,15 +2153,17 @@ words).
   the recall's 6 entries and 2,400 bytes. A first `unknown_op` (an older
   memory) is said once and `semantic` is not asked again. A turn's hits
   (`PAI_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
-  lamp (7 Dec), over their 60 ms `HITS_WITHIN` (the code default; the product
-  sets 400 ms, and the hits still never ask it). Off, every request as
+  lamp (7 Dec), over the turn's 60 ms bound then. Off, every request as
   before.
-- **A turn's hits, bounded (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
+- **A turn's hits, fused (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
   product's pai-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
-  hits also sends `"fused":true` and `"meaning_within_ms":N`
-  (`PAI_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
-  never does. With
+  hits also sends `"fused":true`; the room's search never does. Since
+  #10529 it sends no `"meaning_within_ms"` (until then
+  `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): its meaning search is waited on
+  whole, and the voice's turn searches end at `CUE_AFTER` on the turn's
+  clock (above). The memory still takes `"meaning_within_ms":N` from an
+  older voice, as follows. With
   recall fused here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local
@@ -2160,7 +2180,7 @@ words).
   `"meaning_query":"…"`: its meaning list is asked with that text in place
   of `query` (`Wider::meaning_query`, `Days::search_wider_more`); the
   keyword and names lists still read `query`, and the bound
-  (`meaning_within_ms`) is the same. Absent, blank or unfused, `query` as
+  (`meaning_within_ms`, from an older voice) is the same. Absent, blank or unfused, `query` as
   before. A memory older than this refuses the field (`bad_request`,
   `deny_unknown_fields`); the voice then sends the search once more without
   it.
@@ -2605,7 +2625,14 @@ memory.md): never keep health, medicine, money or another person's private
 matters unless the person asked the lamp to remember them. An item that
 names them is dropped unless every source it cites is a kept thing (the
 person asked) or an item resting on one; one kept thing among exchanges is
-not enough. The check is a word list of health and money terms in
+not enough. One exception (#10672, the owner's ruling of 20 Dec): an
+episode's topic and gist may name them when every record it spans is a
+kept thing or the person's own agent task (`nightly::own_task`: a task's
+news, `agent_task` with its `agent_asks`, or the exchange it was handed over
+in, in a known person's own scope, no `speakers` row naming anyone else; a
+news the person answered with health or money words is not one).
+The episode's feeling and every other kind stay kept-only; room talk,
+overheard speech and other people's lines are never an agent task. The check is a word list of health and money terms in
 English and Vietnamese (`nightly::private`, with currency signs); the prompt
 carries the rule, the list is the backstop and misses a paraphrase. A
 `relationship` profile line is a name and a relation, at most 8 words; a
@@ -2728,7 +2755,8 @@ week. A chapter never reads an exchange; it cites the items it rests on
   (fewer than a third of its content words in the cited items' words: the
   model sums up, it adds nothing), `private_kind` (the nightly pass's
   health and money word check, unless every cited item rests on a kept
-  thing), `full` (the person's 512 live items or 2,048 observations),
+  thing or is an episode resting only on kept things and the person's own
+  agent tasks), `full` (the person's 512 live items or 2,048 observations),
   `done` (the week has its chapter). Answer
   `{"ok":true,"accepted":0|1,"reasons":{…},"id"}`; a repeated apply gives
   the same answer.

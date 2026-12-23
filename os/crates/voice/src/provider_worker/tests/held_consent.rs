@@ -10,7 +10,7 @@
 //! journal says it was done, and nothing of it is said unasked; asked
 //! about reports, the model is told who stopped them and when (Third's
 //! read of #1880, the first builder on #1722, 18:44).
-use super::policy_holds::Desk;
+use super::executive::Desk;
 use super::*;
 use crate::provider_worker::seen_in_tests;
 use pai_msgs::{ReportsBy, ReportsRequest, ReportsState};
@@ -143,7 +143,7 @@ async fn line_with(
     // An id of the test's own: the record of what the room was told is
     // shared by every test in the binary.
     let id = format!("{tag}-c9");
-    let mut options = desk.options(false);
+    let mut options = desk.options();
     options.attention = Some(quiet);
     options.spoken_to = true;
     options.tools.reports_stop = allowlisted;
@@ -159,8 +159,7 @@ async fn line_with(
     let answer = rig.service_message(&mut dial).await;
     // What the model says after its call's answer ("I've stopped sending
     // reports."), watched for half a second with the worker's lease kept
-    // fresh: in this rig a turn that made a call is not completed
-    // (`policy_holds`' tests).
+    // fresh: in this rig a turn that made a call is not completed.
     dial.service.send(provider_audio(7, 240)).await;
     let mut played = false;
     let mut later = Vec::new();

@@ -1,11 +1,12 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
 use super::ChatTold;
+use super::mind_ask::{AgentLine, MindAsk};
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, SttStream, Tts,
     routes::{self, Routes},
 };
-use crate::second_config::{OwnChat, SecondConfig, Stt};
+use crate::second_config::{AgentUrl, OwnChat, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
     future::BoxFuture,
@@ -22,12 +23,27 @@ pub trait Services: Send + Sync + 'static {
     }
 
     /// A single admitted turn. Never retry a potentially side-effecting request.
-    fn agent_chat(&self, _words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
+    fn agent_chat(&self, _line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         handed_on(Err(net::Error::Protocol("no agent route")))
     }
 
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
+    /// [`Self::listen`] with `model`'s speech to text, for the speech split
+    /// ([`Self::splits`]); services that have one model listen with it.
+    fn listen_as(
+        &self,
+        _model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.listen()
+    }
+    /// Whether speech to text is the product owner's split
+    /// (`SttModel::Split`): Parakeet for the room, Nova for a conversation's
+    /// lines and to re-read a line called after it began. False for services
+    /// that have one model.
+    fn splits(&self) -> bool {
+        false
+    }
     /// The answer to `messages`, as it is written; a failure to connect is
     /// the stream's first item.
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>>;
@@ -194,11 +210,18 @@ impl Listener for SttStream {
     }
 }
 
+/// How this lamp's mind is reached (`PAI_SECOND_AGENT_URL`).
+#[derive(Clone)]
+enum Agent {
+    /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
+    Mind(MindAsk),
+}
+
 /// The real services, from the route's configuration.
 pub struct Net {
     config: Arc<SecondConfig>,
     chat: Arc<Chat>,
-    agent: Option<net::AgentChat>,
+    agent: Option<Agent>,
     tts: Arc<Tts>,
     /// `PAI_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
@@ -523,10 +546,31 @@ impl Net {
             .agent_url
             .as_ref()
             .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
-        let agent = net::AgentChat::new(url)?;
+        let agent = match url {
+            AgentUrl::Mind => Agent::Mind(MindAsk::default()),
+        };
         let mut net = Self::new(config, Arc::new(Vec::new))?;
         net.agent = Some(agent);
         Ok(net)
+    }
+
+    /// With the mind asked on the bus, where that bus is; nothing otherwise.
+    /// Without a bus the voice does not start: every line would fail.
+    pub(crate) fn asking_the_mind_on(
+        mut self,
+        root: Option<&std::path::Path>,
+    ) -> std::io::Result<Self> {
+        if let Some(Agent::Mind(_)) = self.agent {
+            let root = root.ok_or_else(|| {
+                std::io::Error::other(format!(
+                    "{}={} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
+                    crate::second_config::AGENT_URL_ENV,
+                    crate::second_config::MIND_ON_THE_BUS
+                ))
+            })?;
+            self.agent = Some(Agent::Mind(MindAsk::on(root)?));
+        }
+        Ok(self)
     }
 
     /// `declare` gives the lamp's tools as they stand, at each chat request.
@@ -1259,6 +1303,8 @@ const PHONON_START_WITHIN: std::time::Duration = std::time::Duration::from_secs(
 /// which the answer's player says with the next piece, so the turn goes on
 /// and no sentence is silently dropped (#1844's C: before, the second
 /// failure failed the whole turn; #4338: before, the sentence was dropped).
+/// One refused by the service's own usage limit ([`net::Error::UsageLimit`])
+/// is not asked again, unless the person's own voice has to give way.
 /// A sentence begun and then lost fails as any does. The person's own
 /// ElevenLabs voice failing a sentence twice gives way to the lamp's own,
 /// which is asked for it once, after the one notice, and says every one
@@ -1320,6 +1366,15 @@ fn in_one_voice_near(
         }
         match tried {
             Ok(speech) => Ok(speech),
+            // The service's own usage limit: asked again, it only refuses
+            // again. The person's own voice still gives way to the lamp's.
+            Err(error @ net::Error::UsageLimit(_)) if !voice.speaks_the_persons() => {
+                eprintln!(
+                    "pai-voice second: {} refused a sentence ({error}); not asked again, the sentence could not be started",
+                    voice.name()
+                );
+                Err(net::Error::Timeout(UNSAID))
+            }
             Err(error) => {
                 let how = if voice.asks_fresh(turn) {
                     ", on a connection of its own"
@@ -1462,54 +1517,68 @@ impl Net {
     }
 }
 
+/// A listener on `config`'s speech to text, near first when `near` is given.
+fn listen_on(
+    config: Arc<SecondConfig>,
+    near: Option<(Arc<SecondConfig>, String, Arc<Near>)>,
+) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+    // A line ending on "um" waits only if the service keeps it
+    // (`PAI_SECOND_UNFINISHED_WAIT`, #3126).
+    let fillers = crate::unfinished_words::on();
+    Box::pin(async move {
+        // Near, unless it fails on the link: then once at its own
+        // address (#2882).
+        if let Some((hearing, url, near)) = near {
+            match SttStream::connect_hearing_fillers(&hearing, fillers).await {
+                Ok(stream) => return Ok(Box::new(stream) as Box<dyn Listener>),
+                Err(error) => match routes::fallback_why(&error) {
+                    // Its own until the routes are next read (El's P2).
+                    Some(why) => {
+                        near.kept.hold("listening", &url);
+                        routes::fell_back("listening", &why);
+                    }
+                    None => return Err(error),
+                },
+            }
+        }
+        let stream = SttStream::connect_hearing_fillers(&config, fillers).await?;
+        Ok(Box::new(stream) as Box<dyn Listener>)
+    })
+}
+
 impl Services for Net {
     fn agent_route(&self) -> bool {
         self.agent.is_some()
     }
 
-    fn agent_chat(&self, words: String) -> BoxStream<'static, net::Result<ChatEvent>> {
-        let Some(agent) = self.agent.clone() else {
-            return handed_on(Err(net::Error::Protocol("no agent route")));
-        };
-        stream::once(async move { agent.send(words).await })
-            .map_ok(|answer| {
-                stream::try_unfold(answer, |mut answer| async move {
-                    let event = answer.next().await?;
-                    if answer.stopped_at_length() {
-                        return Err(net::Error::Protocol("incomplete agent reply"));
-                    }
-                    Ok(event.map(|event| (event, answer)))
-                })
-            })
-            .try_flatten()
-            .boxed()
+    fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
+        match self.agent.clone() {
+            Some(Agent::Mind(mind)) => mind.send(line),
+            None => handed_on(Err(net::Error::Protocol("no agent route"))),
+        }
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        let config = self.config.clone();
-        let near = self.near_hearing();
-        // A line ending on "um" waits only if the service keeps it
-        // (`PAI_SECOND_UNFINISHED_WAIT`, #3126).
-        let fillers = crate::unfinished_words::on();
-        Box::pin(async move {
-            // Near, unless it fails on the link: then once at its own
-            // address (#2882).
-            if let Some((hearing, url, near)) = near {
-                match SttStream::connect_hearing_fillers(&hearing, fillers).await {
-                    Ok(stream) => return Ok(Box::new(stream) as Box<dyn Listener>),
-                    Err(error) => match routes::fallback_why(&error) {
-                        // Its own until the routes are next read (El's P2).
-                        Some(why) => {
-                            near.kept.hold("listening", &url);
-                            routes::fell_back("listening", &why);
-                        }
-                        None => return Err(error),
-                    },
-                }
-            }
-            let stream = SttStream::connect_hearing_fillers(&config, fillers).await?;
-            Ok(Box::new(stream) as Box<dyn Listener>)
-        })
+        listen_on(self.config.clone(), self.near_hearing())
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        let mut config = (*self.config).clone();
+        config.stt_model = model;
+        let config = Arc::new(config);
+        let near = self.near_hearing().map(|(hearing, url, near)| {
+            let mut hearing = (*hearing).clone();
+            hearing.stt_model = model;
+            (Arc::new(hearing), url, near)
+        });
+        listen_on(config, near)
+    }
+
+    fn splits(&self) -> bool {
+        self.config.stt_model == crate::second_config::SttModel::Split
     }
 
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -1897,6 +1966,33 @@ pub(crate) mod tests {
             "not said, and said so: {results:?}"
         );
         assert_eq!(gemini_asked.await.unwrap(), 2, "asked twice, no more");
+    }
+
+    /// The service's usage limit in its own word (lamp-a63e, 23 Dec): a
+    /// sentence it refuses is not asked again, only [`UNSAID`].
+    #[tokio::test]
+    async fn a_sentence_refused_by_the_usage_limit_is_asked_once() {
+        const LIMIT: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n";
+        let body = br#"{"error":{"code":"usage_limit","message":"day used"}}"#;
+        let (openai, asked) = servers(
+            vec![(LIMIT, body.to_vec()), (PCM, bytes(&[100, -100]))],
+            "k-limit",
+        )
+        .await;
+        let tts = Arc::new(Tts::with(TtsProvider::OpenAi, &openai, "k-limit", None).unwrap());
+        let results: Vec<_> = in_one_voice(
+            Voice::Configured(tts, "OpenAI"),
+            "Hello there.".into(),
+            None,
+        )
+        .collect()
+        .await;
+        assert!(
+            matches!(results.as_slice(), [Err(error)] if unsaid(error)),
+            "not said, and said so: {results:?}"
+        );
+        // One asking: a second would have been answered, and said.
+        asked.abort();
     }
 
     /// The same for the configured voice: once more, then [`UNSAID`].
@@ -3882,7 +3978,7 @@ pub(crate) mod tests {
         let mut own = route
             .with_environment(|key| {
                 (key == crate::second_config::AGENT_URL_ENV)
-                    .then(|| "http://127.0.0.1:9876/v1".into())
+                    .then(|| crate::second_config::MIND_ON_THE_BUS.into())
             })
             .unwrap();
         own.hosted.own_deepseek = Some(own.llm_key.clone());
@@ -3893,80 +3989,6 @@ pub(crate) mod tests {
         own.hosted.own_deepseek = None;
         own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
         assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
-    }
-
-    #[tokio::test]
-    async fn agent_posts_only_one_user_line_without_tools_or_auth_and_never_falls_back() {
-        for status in [200, 307, 503] {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let base = format!("http://{}/v1", listener.local_addr().unwrap());
-            let config = config_at("agent-post", "relay-secret", &base, &base)
-                .with_environment(|key| {
-                    (key == crate::second_config::AGENT_URL_ENV).then(|| base.clone().into())
-                })
-                .unwrap();
-            let net = Net::with_agent(config).unwrap().warming_the_chat(true);
-            assert!(net.agent_route());
-            assert!(!net.warm_chat);
-            assert!(net.chat_client().is_none());
-            assert!(matches!(
-                net.chat(vec![]).next().await,
-                Some(Err(net::Error::Protocol(_)))
-            ));
-            assert!(matches!(
-                net.chat_without(vec![], &[]).next().await,
-                Some(Err(net::Error::Protocol(_)))
-            ));
-            let server = async {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let bytes = head_of(&mut socket).await.unwrap();
-                let split = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
-                let headers = std::str::from_utf8(&bytes[..split])
-                    .unwrap()
-                    .to_ascii_lowercase();
-                assert!(headers.starts_with("post /v1/chat/completions http/1.1\r\n"));
-                assert!(!headers.contains("authorization") && !headers.contains("relay-secret"));
-                let size = headers
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length: "))
-                    .unwrap()
-                    .parse::<usize>()
-                    .unwrap();
-                let mut data = bytes[split..].to_vec();
-                let have = data.len();
-                data.resize(size, 0);
-                socket.read_exact(&mut data[have..]).await.unwrap();
-                assert_eq!(
-                    serde_json::from_slice::<serde_json::Value>(&data).unwrap(),
-                    serde_json::json!({"model":"lamp-mind","stream":true,"messages":[{"role":"user","content":"One line."}]})
-                );
-                let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Reply.\"}}]}\n\ndata: [DONE]\n\n";
-                let response = format!(
-                    "HTTP/1.1 {status} Test\r\nlocation: {base}/other\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                socket.write_all(response.as_bytes()).await.unwrap();
-            };
-            let client = async {
-                let mut events = net.agent_chat("One line.".into());
-                if status == 200 {
-                    assert!(
-                        matches!(events.next().await, Some(Ok(ChatEvent::Text(t))) if t == "Reply.")
-                    );
-                    assert!(matches!(events.next().await, Some(Ok(ChatEvent::Done))));
-                } else {
-                    assert!(
-                        matches!(events.next().await, Some(Err(net::Error::Status(code))) if code == status)
-                    );
-                }
-                assert!(events.next().await.is_none());
-            };
-            tokio::time::timeout(std::time::Duration::from_secs(3), async {
-                tokio::join!(server, client)
-            })
-            .await
-            .unwrap();
-        }
     }
 
     const EVERY: Routable = Routable {

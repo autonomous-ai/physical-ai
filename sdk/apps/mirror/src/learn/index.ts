@@ -2,7 +2,7 @@ import { devices, type Device } from '../devices.ts';
 import './learn.css';
 import type { Link, Service } from '../link.ts';
 import { openPanel } from '../panels.ts';
-import { actions, catalog, connections, demo, descriptions, program, reading, simulations, type Part } from './catalog.ts';
+import { catalog, connections, demo, descriptions, functions, program, reading, simulations, type Part } from './catalog.ts';
 import { picking } from './model.ts';
 import { button, el, example, list, tour } from './ui.ts';
 
@@ -16,7 +16,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
   let names: string[] = [];
   let services: string[] = [];
   let advertisedTopics = new Set<string>();
-  let graph = catalog({ topics: [], services, actions: [] }, profile);
+  let graph = catalog({ topics: [], services, functions: [] }, profile);
   let selected: Part | string | undefined;
   let map = false;
   let query = '';
@@ -96,7 +96,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
       const search = el('input');
       search.type = 'search';
       search.placeholder = 'Find a program or topic';
-      search.setAttribute('aria-label', 'Search programs, topics, services and actions');
+      search.setAttribute('aria-label', 'Search programs, topics and services');
       search.value = query;
       const empty = el('p', 'No matching programs.');
       const groups = new Map<HTMLElement, string>();
@@ -123,8 +123,10 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
           lines.set(topic, line);
           group.append(edge);
         }
-        for (const call of [...ports.services, ...ports.actions]) group.append(el('small', '↳ ' + call + '()'));
-        groups.set(group, [name, ...ports.topics, ...ports.services, ...ports.actions].join(' ').toLowerCase());
+        for (const call of ports.services) group.append(el('small', '↳ ' + call + '()'));
+        // A function is a call of the actions/call service, so it is named as one.
+        for (const call of ports.functions) group.append(el('small', '↳ actions/call ' + call + '()'));
+        groups.set(group, [name, ...ports.topics, ...ports.services, ...ports.functions].join(' ').toLowerCase());
         box.append(group);
       }
       search.oninput = filter;
@@ -149,7 +151,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     services = [...link.services.values()].map(service => service.name);
     const topics = [...link.channels.values()].map(channel => channel.topic).sort();
     advertisedTopics = new Set(topics);
-    graph = catalog({ topics, services, actions: names }, profile);
+    graph = catalog({ topics, services, functions: names }, profile);
     draw();
   }
   const channels = link.onChannels;
@@ -185,7 +187,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
       names = [];
       if (current && discoverTools) void link.call(current.name, {}).then(reply => {
         if (current !== tools) return;
-        names = actions(reply);
+        names = functions(reply);
         refresh();
       }).catch(() => { /* topics and services remain usable */ });
     }

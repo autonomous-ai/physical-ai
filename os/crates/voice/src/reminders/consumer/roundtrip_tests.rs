@@ -326,7 +326,7 @@ impl RoundtripFixture {
             .freshness
             .read(&self.bus, CLOCK, monotonic_us())
             .unwrap();
-        let path = self.schedule.as_ref().unwrap().socket.clone();
+        let path = Link::Socket(self.schedule.as_ref().unwrap().socket.clone());
         self.consumer
             .as_mut()
             .unwrap()
@@ -404,7 +404,7 @@ impl RoundtripFixture {
 
     /// The person cancels the due item through Schedule, as the app does.
     pub(crate) fn cancel(&self) {
-        let socket = &self.schedule.as_ref().unwrap().socket;
+        let socket = &Link::Socket(self.schedule.as_ref().unwrap().socket.clone());
         let deadline = || Instant::now() + Duration::from_secs(2);
         let item = exchange(socket, &Request::Get { id: 1 }, deadline()).unwrap();
         let revision = item["revision"].as_u64().unwrap();
@@ -516,7 +516,7 @@ impl RoundtripFixture {
     }
     pub(crate) fn pending(&self) -> bool {
         let value = exchange(
-            &self.schedule.as_ref().unwrap().socket,
+            &Link::Socket(self.schedule.as_ref().unwrap().socket.clone()),
             &Request::Get { id: 1 },
             Instant::now() + Duration::from_secs(2),
         )

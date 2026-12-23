@@ -12,7 +12,7 @@ use std::{
 };
 
 const BINARY: &str = env!("CARGO_BIN_EXE_pai-memory");
-const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
+const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME] [--clock-file FILE --boot-id ID] [--owner-file ABSOLUTE_FILE]";
 const LOG_WAIT: Duration = Duration::from_secs(5);
 
 struct Scratch(PathBuf);

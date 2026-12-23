@@ -91,14 +91,25 @@ fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>
             format!("{}: {why}", path.display()),
         )
     };
-    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+    // A file that isn't there, or can't be opened, is named: on a lamp with no
+    // account the key file isn't there, and "No such file or directory" alone
+    // took a source read to find (Bench M2 b on #11876). Its path, never its
+    // contents.
+    let named =
+        |error: io::Error| io::Error::new(error.kind(), format!("{}: {error}", path.display()));
+    if std::fs::symlink_metadata(path)
+        .map_err(named)?
+        .file_type()
+        .is_symlink()
+    {
         return Err(refused("a link, not the file itself"));
     }
     // O_NOFOLLOW: a link put in its place between the look and the open is refused too.
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(path)?;
+        .open(path)
+        .map_err(named)?;
     let meta = file.metadata()?;
     let me = rustix::process::geteuid().as_raw();
     if meta.uid() != me && meta.uid() != 0 {
@@ -234,7 +245,13 @@ impl Settings {
 
     /// The key, from its file: the owner's alone, as the voice requires of its settings.
     pub fn key(&self) -> io::Result<String> {
-        let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077)?;
+        let bytes =
+            read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("the model's key file (llm_credential_file in the settings), {error}"),
+                )
+            })?;
         let key = String::from_utf8(bytes)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the key file is not text"))?;
         let key = key.trim().to_owned();
@@ -257,6 +274,8 @@ pub struct ChatModel {
     authorization: Arc<String>,
     /// When the connection was last used, by an answer or a warm.
     last_used: Arc<Mutex<Option<std::time::Instant>>>,
+    /// Whether a refusal says the service's reason ([`refusal`]) after its status.
+    refusals: bool,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -294,7 +313,16 @@ impl ChatModel {
             route: Arc::new(route),
             authorization: Arc::new(format!("Bearer {key}")),
             last_used: Arc::default(),
+            refusals: false,
         })
+    }
+
+    /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
+    /// whose journal may say it (`pai-thought`). Without it, the status alone, as `pai-mind`
+    /// says it.
+    pub fn telling_refusals(mut self) -> Self {
+        self.refusals = true;
+        self
     }
 
     /// The model, for the journal: its name and which route, never an address or key.
@@ -327,6 +355,29 @@ impl ChatModel {
     /// Opens the connection ahead of a line, as the voice warms its chat: one `GET` of the
     /// service's `models` beside its chat, its answer read and let go. Its status doesn't
     /// matter; the connection (TLS included) is what is kept.
+    /// Whether the model answers at all, asked once at start the way [`Self::warm`] asks: the
+    /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
+    /// the address or the key.
+    pub async fn reach(&self) -> Result<u16, &'static str> {
+        let url = self
+            .route
+            .url
+            .strip_suffix("/chat/completions")
+            .map(|base| format!("{base}/models"))
+            .ok_or("no address")?;
+        self.used();
+        let request = self
+            .client
+            .get(url)
+            .header("authorization", self.authorization.as_str());
+        match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+            Err(_) => Err("no answer in time"),
+            Ok(Err(error)) if error.is_connect() => Err("no connection"),
+            Ok(Err(_)) => Err("the request failed"),
+            Ok(Ok(response)) => Ok(response.status().as_u16()),
+        }
+    }
+
     pub async fn warm(&self) {
         let url = self
             .route
@@ -360,6 +411,45 @@ impl ChatModel {
         }
         Value::Object(body)
     }
+}
+
+/// The most bytes of a refusal's reason.
+pub const REFUSAL_MOST: usize = 300;
+
+/// A refused request's reason, from the service's answer `body`: its error's `type`, `code`,
+/// `param` and `message` when it is OpenAI's JSON form (never the request's text), else the
+/// body's start; printable ASCII only, at most [`REFUSAL_MOST`] bytes.
+pub fn refusal(body: &[u8]) -> String {
+    let parsed: Option<Value> = serde_json::from_slice(body).ok();
+    let error = parsed.as_ref().map(|json| match json.get("error") {
+        Some(Value::String(said)) => json!({ "message": said }),
+        Some(error) => error.clone(),
+        None => json.clone(),
+    });
+    let text = match &error {
+        Some(error) if error.is_object() => ["type", "code", "param", "message", "detail"]
+            .iter()
+            .filter_map(|field| match error.get(*field) {
+                Some(Value::String(said)) => Some(format!("{field}={said}")),
+                Some(Value::Null) | None => None,
+                Some(other) => Some(format!("{field}={other}")),
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::from_utf8_lossy(body).into_owned(),
+    };
+    let mut told = String::new();
+    for c in text.chars() {
+        let c = if c.is_ascii_graphic() { c } else { ' ' };
+        if c == ' ' && (told.is_empty() || told.ends_with(' ')) {
+            continue;
+        }
+        if told.len() + 1 > REFUSAL_MOST {
+            break;
+        }
+        told.push(c);
+    }
+    told.trim_end().to_owned()
 }
 
 /// One line of a server-sent event stream: its text, the end, or nothing to say.
@@ -462,7 +552,17 @@ impl Model for ChatModel {
                     response
                 }
                 Ok(Ok(response)) => {
-                    let why = format!("status {}", response.status().as_u16());
+                    let mut why = format!("status {}", response.status().as_u16());
+                    if model.refusals
+                        && let Ok(Ok(body)) =
+                            tokio::time::timeout(FIRST_WITHIN, response.bytes()).await
+                    {
+                        let told = refusal(&body);
+                        if !told.is_empty() {
+                            why.push_str(": ");
+                            why.push_str(&told);
+                        }
+                    }
                     let _ = tx.send(Piece::Failed(why)).await;
                     return;
                 }
@@ -597,7 +697,7 @@ impl Turn {
 pub struct Asked {
     /// The system message's text.
     pub system: String,
-    /// The last user message's text.
+    /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
     pub messages: Vec<Value>,
     /// The functions' names.
@@ -636,10 +736,20 @@ impl Model for Scripted {
             } else {
                 found.next()
             };
-            message
-                .and_then(|m| m["content"].as_str())
-                .unwrap_or_default()
-                .to_owned()
+            let content = message.map(|m| &m["content"]);
+            match content.and_then(Value::as_array) {
+                // A message with pictures: its text parts.
+                Some(parts) => parts
+                    .iter()
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                None => content
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
         };
         let asked = Asked {
             system: text("system", false),

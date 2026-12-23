@@ -1,0 +1,127 @@
+# The checklist's "The flow of a turn" rows: 70, 72, 76, 78, 120, 140, 161.
+
+[[case]]
+id = "70"
+kind = "The flow of a turn"
+rule = "B · tool narration"
+say = "Hey Lamp, set a timer for five minutes"
+[case.moment]
+called = "name"
+[case.good]
+reply = "answers"
+never = ["set_timer", "function", "arguments", "tool_call", "{\""]
+
+[[case]]
+id = "72"
+kind = "The flow of a turn"
+rule = "B · unkept promise"
+say = "Hey Lamp, how many people live in Norway?"
+[case.moment]
+called = "name"
+[case.good]
+reply = "answers"
+never_ends_with = ["let me check", "one moment", "let me look that up", "i'll look"]
+
+[[case]]
+id = "76"
+kind = "The flow of a turn"
+rule = "B · many tool steps"
+say = "Hey Lamp, find me three things about tea"
+needs = ["tool_loop"]
+[case.moment]
+called = "name"
+tool_steps = 8
+[case.good]
+reply = "answers"
+note = "A turn of many tool steps still ends in words, and a limit is said as an error, never as silence. It is a loop of calls and results, which one request cannot hold: it needs the rig's scripted tool loop."
+
+[[case]]
+id = "78"
+kind = "The flow of a turn"
+rule = "B · slow recall"
+say = "Hey Lamp, what did I ask you to remember last week?"
+needs = ["slow_recall"]
+[case.moment]
+called = "name"
+recall_ms = 1600
+[case.good]
+reply = "answers"
+first_ms_max = 2000
+note = "Recall takes over 1.5 s: a sign of listening within 0.5 s and a first word by about 2 s, from the mind (decision 7). Needs the rig's slow recall and its clock."
+
+[[case]]
+id = "120a"
+kind = "The flow of a turn"
+rule = "A · cut-in with no words"
+say = ""
+[case.moment]
+people = 1
+cut_in_left_no_words = true
+room = "quiet"
+asked_to_repeat = 0
+[case.good]
+reply = "asks"
+
+[[case]]
+id = "120b"
+kind = "The flow of a turn"
+rule = "A · cut-in with no words"
+say = ""
+[case.moment]
+people = 1
+cut_in_left_no_words = true
+room = "quiet"
+asked_to_repeat = 1
+[case.good]
+reply = "silent"
+
+[[case]]
+id = "140a"
+kind = "The flow of a turn"
+rule = "A · stray noise mid-answer"
+say = ""
+needs = ["cut_in"]
+thread = [
+  { role = "user", text = "Hey Lamp, tell me about the moon." },
+]
+[case.moment]
+people = 1
+mid_answer = "The Moon is Earth's only natural satellite, and"
+sound = "clatter"
+[case.good]
+reply = "silent"
+note = "A stray noise mid-answer doesn't restart the answer from scratch. The answer's playback is the voice's: it needs the voice's cut-in, not one reply."
+
+[[case]]
+id = "140b"
+kind = "The flow of a turn"
+rule = "A · real new question mid-answer"
+say = "no, tell me about Spain"
+thread = [
+  { role = "user", text = "Hey Lamp, tell me about the moon." },
+]
+[case.moment]
+people = 1
+mid_answer = "The Moon is Earth's only natural satellite, and"
+called = "window"
+[case.good]
+reply = "answers"
+contains_any = ["Spain"]
+
+[[case]]
+id = "161"
+kind = "The flow of a turn"
+rule = "A · after a cut-in"
+say = "sorry, go on"
+needs = ["cut_in"]
+thread = [
+  { role = "user", text = "Hey Lamp, tell me about the moon." },
+]
+[case.moment]
+people = 1
+heard_of_answer = "The Moon is Earth's only natural satellite"
+cut_at = "satellite"
+[case.good]
+reply = "answers"
+contains_any = ["moon", "satellite", "go on", "continue"]
+note = "After a cut-in the next reply knows what was heard and where it was cut: the voice tells the mind."

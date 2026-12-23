@@ -1,9 +1,11 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
-//! change are those `pai-actions`' catalog names.
+//! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
+//! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
+//! systemd runs (`pai_mind::caller::login_callers`).
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
@@ -14,26 +16,39 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str =
-    "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE]";
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
+                (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
 #[derive(Debug)]
 struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
+    skills: PathBuf,
+    /// Another clock to run on: its file and its boot id.
+    clock: Option<(PathBuf, String)>,
+    login_callers: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
+    let (mut clock_file, mut boot_id) = (None, None);
+    let mut login_callers = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--skills-dir" => skills = PathBuf::from(value()?),
+            "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
+            "--boot-id" => boot_id = Some(value()?),
+            "--login-callers" => login_callers = true,
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -41,14 +56,25 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
+    if !skills.is_absolute() {
+        return Err("--skills-dir must be absolute".into());
+    }
     let listen = listen
         .parse::<SocketAddr>()
         .map_err(|_| format!("--listen {listen}: not an address and port"))?;
     let listen = http::check_listen(listen)?;
+    let clock = match (clock_file, boot_id) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
     Ok(Args {
         bus_root,
         listen,
         second_config,
+        skills,
+        clock,
+        login_callers,
     })
 }
 
@@ -87,37 +113,95 @@ fn run(args: Args) -> Result<(), String> {
             Arc::new(Unset)
         }
     };
-    let bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
-    let decisions = BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?;
-    let mind = Mind::new(
+    let mut bus = pai_bus::Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // Asks, as caller and as server, and claims stay on the host's clock, the one every actor
+    // runs on: a server judges a request's time on its own clock, and drops one stamped on
+    // another boot's unseen (`pai_bus::service`). Only the topics follow another clock.
+    let asks = bus.clone();
+    // On another clock the bus takes the scene's messages as this boot's, and the mind's own
+    // times are that clock's (`pai_mind::clock`).
+    if let Some((file, boot)) = &args.clock {
+        let reading =
+            pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
+        eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
+    }
+    let decisions =
+        Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
+    {
+        let decisions = Arc::clone(&decisions);
+        std::thread::Builder::new()
+            .name("mind-alive".into())
+            // A third of the lease the mind's bus keeps (the default), so it stays listed.
+            .spawn(move || {
+                decisions.keep_alive(pai_bus::DEFAULT_LEASE / 3, &AtomicBool::new(false))
+            })
+            .map_err(|error| format!("mind/decision thread: {error}"))?;
+    }
+    let mind = Mind::with_tasks(
         model,
-        Arc::new(BusSenses::new(bus.clone())),
-        Arc::new(decisions),
-        Arc::new(BusActors::new(bus.clone())),
+        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
+        decisions,
+        Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
+        Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
     if let Some(chat) = warmed {
+        // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
+        // check) says plainly when the mind can't reach it rather than at the first line.
+        let first = chat.clone();
+        runtime.spawn(async move {
+            match first.reach().await {
+                Ok(status) if (200..300).contains(&status) => {
+                    eprintln!("pai-mind: its model answers (HTTP {status})");
+                }
+                Ok(status) => eprintln!("pai-mind: its model can't be reached: HTTP {status}"),
+                Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
+            }
+        });
         runtime.spawn(warm_ahead(bus.clone(), chat));
     }
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))
         .map_err(|error| format!("listen on {}: {error}", args.listen))?;
+    let login_callers = pai_mind::caller::login_callers(args.login_callers);
     eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus",
-        args.listen
+        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+        args.listen,
+        if login_callers {
+            "a caller in no service is taken too"
+        } else {
+            "the voice's service only"
+        }
     );
+    {
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
+        std::thread::Builder::new()
+            .name("mind-moment".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::moment::serve(&asks, mind, handle, &stop) {
+                    eprintln!("pai-mind: mind/moment stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&bus, mind, handle, &stop)
+                bus_door::serve_hear(&asks, mind, handle, &stop)
             })
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
     runtime.block_on(async {
         tokio::select! {
-            served = http::serve(listener, mind) => served.map_err(|error| format!("chat door: {error}")),
+            served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
@@ -127,41 +211,124 @@ fn run(args: Args) -> Result<(), String> {
     })
 }
 
-/// How often the world view is looked at for a talk beginning.
-const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+/// How often the world view is looked at for a talk beginning. A short line ("Hey Lamp, what time
+/// is it?") is over in under two seconds, and the connection takes part of that to open.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Someone who came this recently may speak next.
+const CAME_US: u64 = 10_000_000;
+
+/// Whether a talk with the lamp is under way or may begin: someone just came, a conversation is
+/// open, or a line is being said (the view keeps no `turn` once it has ended). Whom the line is to
+/// isn't known until it's over, so any line counts. Only for warming the connection.
+fn talk_near(world: &serde_json::Value) -> bool {
+    let came = world["here"]["someone"] == true
+        && world["here"]["since_us"]
+            .as_u64()
+            .zip(world["at_ms"].as_u64())
+            .is_some_and(|(since, at)| (at * 1_000).saturating_sub(since) <= CAME_US);
+    came || world["conversation_open"] == true
+        || world["talking_to"] == "lamp"
+        || world["turn"].is_object()
+}
 
 /// Warms the model's connection as a talk begins, as the voice warms its chat at a line's start:
-/// when the world view turns to someone arriving, a talk with the lamp or its pause, and the
-/// connection has been idle past `WARM_AFTER`. The answer's first word then waits for no TLS.
+/// while the world view has someone just come, a talk with the lamp or a line being said, whenever
+/// the connection has been idle past `WARM_AFTER`, so at most once in that time. The answer's first
+/// word then waits for no TLS.
 async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
-    let mut was_talk = false;
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
         // A file read: off the runtime that streams the answers.
         let reading = bus.clone();
-        let open = tokio::task::spawn_blocking(move || {
+        let talk = tokio::task::spawn_blocking(move || {
             reading
                 .latest(pai_mind::WORLD_TOPIC)
                 .ok()
                 .flatten()
                 .filter(|message| !message.expired)
                 .and_then(|message| message.json().ok())
-                .and_then(|world| world["open"].as_str().map(str::to_owned))
+                .is_some_and(|world: serde_json::Value| talk_near(&world))
         })
         .await
-        .ok()
-        .flatten();
-        let talk = matches!(open.as_deref(), Some("to_me" | "paused" | "arrived"));
-        if talk && !was_talk && chat.cold() {
+        .unwrap_or(false);
+        if talk && chat.cold() {
             chat.warm().await;
         }
-        was_talk = talk;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_connection_warms_as_someone_comes_or_a_talk_is_open() {
+        use serde_json::json;
+        let here = |since_us: u64| json!({"at_ms": 60_000, "here": {"someone": true, "since_us": since_us}});
+        assert!(talk_near(&here(55_000_000)), "just came");
+        assert!(!talk_near(&here(1)), "here a while");
+        assert!(!talk_near(
+            &json!({"at_ms": 60_000, "here": {"someone": false, "since_us": 55_000_000}})
+        ));
+        assert!(talk_near(&json!({"conversation_open": true})));
+        // Someone here a while says a line: as it begins, not only at its pause.
+        for state in ["speaking", "pausing", "resumed"] {
+            let mut line = here(1);
+            line["turn"] = json!({"state": state, "since_us": 1});
+            assert!(talk_near(&line), "{state}");
+        }
+        assert!(!talk_near(&json!({"conversation_open": false})));
+    }
+
+    /// The model's connection is opened while the line is still being said, so the answer, asked
+    /// once it has ended, doesn't wait for it.
+    #[tokio::test]
+    async fn a_line_begun_out_of_the_quiet_opens_the_connection() {
+        use serde_json::json;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
+        let mut world = bus
+            .publisher(pai_mind::WORLD_TOPIC, pai_bus::Kind::Latest, "world")
+            .unwrap();
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let chat = ChatModel::new(
+            pai_mind::model::Route {
+                url: format!("http://{}/v1/chat/completions", door.local_addr().unwrap()),
+                model: "m".to_owned(),
+                extra: serde_json::Map::new(),
+                deepseek: false,
+            },
+            "k",
+        )
+        .unwrap();
+        // Here for a minute, nothing said: nothing is opened.
+        let quiet = json!({"at_ms": 60_000, "here": {"someone": true, "since_us": 1}});
+        world.publish_json(pai_bus::monotonic_us(), &quiet).unwrap();
+        let warming = tokio::spawn(warm_ahead(bus.clone(), chat));
+        let opened = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
+        assert!(opened.is_err(), "opened with nothing said");
+        let mut line = quiet;
+        line["turn"] = json!({"state": "speaking", "since_us": 60_000_000});
+        world.publish_json(pai_bus::monotonic_us(), &line).unwrap();
+        let (mut stream, _) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), door.accept())
+                .await
+                .expect("opened as the line begins")
+                .unwrap();
+        let mut head = [0; 14];
+        stream.read_exact(&mut head).await.unwrap();
+        assert_eq!(&head, b"GET /v1/models");
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            .await
+            .unwrap();
+        // The line goes on: the connection is warm, and isn't asked again.
+        let again = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
+        assert!(again.is_err(), "opened twice for one line");
+        warming.abort();
+    }
 
     fn given(words: &[&str]) -> Result<Args, String> {
         args(words.iter().map(|word| (*word).to_owned()))
@@ -172,7 +339,18 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        // The door is the voice's alone unless opened by hand.
+        assert!(!args.login_callers);
+        assert!(
+            given(&["--bus-root", "/b", "--login-callers"])
+                .unwrap()
+                .login_callers
+        );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        assert_eq!(args.skills, PathBuf::from("/run/pai-skills"));
+        let skills = given(&["--bus-root", "/b", "--skills-dir", "/d/skills-tools"]).unwrap();
+        assert_eq!(skills.skills, PathBuf::from("/d/skills-tools"));
+        assert!(given(&["--bus-root", "/b", "--skills-dir", "rel"]).is_err());
         assert!(
             given(&["--bus-root", "rel"])
                 .unwrap_err()
@@ -186,6 +364,30 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+        let scene = given(&[
+            "--bus-root",
+            "/b",
+            "--clock-file",
+            "/d/scene-clock",
+            "--boot-id",
+            "pai-sim-scene",
+        ])
+        .unwrap();
+        assert_eq!(
+            scene.clock,
+            Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--clock-file", "/d/c"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--boot-id", "x"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(given(&["--bus-root", "/b"]).unwrap().clock.is_none());
         let v6 = given(&["--bus-root", "/b", "--listen", "[::1]:7"]).unwrap();
         assert_eq!(v6.listen.port(), 7);
     }

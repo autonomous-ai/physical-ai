@@ -4,8 +4,9 @@ name: lampOS no orphans
 # reader in another program, and every service a caller. On a pull request
 # into first/brain-v3 the check reads the code at the base and at the change,
 # and fails when the change has an orphan the base hasn't and
-# os/tools/no-orphans/awaited.tsv doesn't promise, or when a promised end has
-# come and its line is still there. On a push the
+# os/tools/no-orphans/awaited.tsv doesn't promise, when a promised end has
+# come and its line is still there, or when a row of sdk-read.tsv (topics the
+# SDK's apps read) is no longer needed. On a push the
 # report goes to the run's summary. Python only: nothing is built.
 
 on:
@@ -15,6 +16,9 @@ on:
       - 'os/crates/**'
       - 'os/deploy/package-binaries.json'
       - 'os/tools/no-orphans/**'
+      - 'skills/*/skill.toml'
+      - 'sdk/python/src/pai/catalog.json'
+      - 'sdk/js/src/catalog.json'
       - '.github/workflows/lampos-no-orphans.yml'
   push:
     branches: ['first/brain-v3']
@@ -22,6 +26,9 @@ on:
       - 'os/crates/**'
       - 'os/deploy/package-binaries.json'
       - 'os/tools/no-orphans/**'
+      - 'skills/*/skill.toml'
+      - 'sdk/python/src/pai/catalog.json'
+      - 'sdk/js/src/catalog.json'
       - '.github/workflows/lampos-no-orphans.yml'
 
 permissions:

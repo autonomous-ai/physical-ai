@@ -4950,7 +4950,10 @@ fn said_line(
 static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// One voice make under way, from its call until its line was given to
-/// its turn or, its turn cut, said through the say service: dropped then.
+/// its turn or, its turn cut, the make ended: dropped then, and after a cut
+/// only by lines with no words once its line was said through the say
+/// service (23 Dec, #10680, Lead; a cut by words says nothing). A make that
+/// waited its turn or was made again holds one until its line is said.
 /// While any is held, and at most [`MAKE_WITHIN`] after the make's call
 /// (the second route's `Shared::quiet_for_a_make`), a wordless cut-in is
 /// not asked "did anyone say something?" ([`pending`]).
@@ -4973,6 +4976,143 @@ impl Drop for Pending {
 /// ([`Pending`]).
 pub fn pending() -> bool {
     PENDING.load(std::sync::atomic::Ordering::Acquire) > 0
+}
+
+/// The heard lines since a voice make's turn, by request, for whether its
+/// turn was cut only by sound with no words ([`cut_only_by_wordless_lines`]).
+/// A line with 0 words is room noise, not a person cutting in, so it does
+/// not silence the made skill's line; a line with words does (23 Dec,
+/// #10680, Lead: on Finn, request 1's 108 s make was cut by request 2, heard
+/// 0 words, and the skill was made and put on with nothing said). Keyed on
+/// each line's settled word count alone, never on what the words are. Each
+/// line is tracked by its own request until its words are known, so one
+/// line heard never stands in for an older one still unheard. Per worker
+/// process: each service cycle starts a new second worker, its requests
+/// numbered from 1 again, so nothing is kept across cycles.
+pub struct LinesSince(std::sync::Mutex<Lines>);
+
+/// [`LinesSince`]'s record.
+struct Lines {
+    /// The newest request whose spoken line began.
+    newest: u64,
+    /// The lines begun whose words are not known yet, oldest first.
+    open: Vec<u64>,
+    /// The newest request heard with words, or taken as a person's: a
+    /// written line, the first line after a stop, a line whose words could
+    /// not be heard, or one let go unheard past [`MOST_OPEN`].
+    worded: u64,
+}
+
+/// The most lines [`LinesSince`] keeps open. One let go past it is taken as
+/// a person's, so nothing is said over it.
+const MOST_OPEN: usize = 64;
+
+impl Default for LinesSince {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LinesSince {
+    pub const fn new() -> Self {
+        Self(std::sync::Mutex::new(Lines {
+            newest: 0,
+            open: Vec::new(),
+            worded: 0,
+        }))
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Lines) -> T) -> T {
+        f(&mut self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
+    }
+
+    /// `request`'s spoken line began: its words are not known yet.
+    pub fn begun(&self, request: u64) {
+        self.with(|lines| {
+            lines.newest = lines.newest.max(request);
+            if !lines.open.contains(&request) {
+                lines.open.push(request);
+            }
+            if lines.open.len() > MOST_OPEN {
+                let old = lines.open.remove(0);
+                lines.worded = lines.worded.max(old);
+            }
+        });
+    }
+
+    /// `request`'s line was heard, its words settled at `words`.
+    pub fn heard(&self, request: u64, words: usize) {
+        self.with(|lines| {
+            lines.open.retain(|open| *open != request);
+            if words > 0 {
+                lines.worded = lines.worded.max(request);
+            }
+        });
+    }
+
+    /// `request` counts as a line with words, a person's.
+    pub fn worded(&self, request: u64) {
+        self.with(|lines| {
+            lines.open.retain(|open| *open != request);
+            lines.worded = lines.worded.max(request);
+        });
+    }
+
+    /// `request`'s sound goes again into a newer line, begun already: its
+    /// words are heard as that line's, and that line stays open until then.
+    pub fn goes_on_in_a_newer_line(&self, request: u64) {
+        self.with(|lines| lines.open.retain(|open| *open != request));
+    }
+
+    /// Whether `request`'s turn was cut only by lines with no words: a line
+    /// began after it, the words of every line begun after it are known,
+    /// and none of them had any. The make can finish before a line after it
+    /// is heard, so such a line is waited for, up to `wait`; still unheard
+    /// by then, it is taken as a person's and nothing is said. A line given
+    /// up before its words were known, and not gone on in a newer one, stays
+    /// unheard. The made line is never said while any later line's words
+    /// are not known.
+    pub fn only_wordless_after(&self, request: u64, wait: std::time::Duration) -> bool {
+        let until = std::time::Instant::now() + wait;
+        loop {
+            let known = self.with(|lines| {
+                if lines.worded > request {
+                    return Some(false);
+                }
+                (lines.newest > request && lines.open.iter().all(|open| *open <= request))
+                    .then_some(true)
+            });
+            if let Some(known) = known {
+                return known;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+}
+
+worker_global! {
+    /// This worker's heard lines ([`LinesSince`]), told by the second route
+    /// as each spoken line begins and is heard (one a test's thread).
+    pub fn lines_since() -> LinesSince = LinesSince::new();
+}
+
+/// How long a finished make waits for a line still being heard
+/// ([`LinesSince::only_wordless_after`]). The wordless lines that cut
+/// request 1 on Finn were heard 0.2 to 1.9 s after they ended (23 Dec,
+/// #10680).
+const WORDLESS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether the voice make of `request`, its turn cut, says its line through
+/// the say service: only when every line since had no words ([`LinesSince`],
+/// 23 Dec, #10680, Lead). Blocking, up to [`WORDLESS_WAIT`].
+pub fn cut_only_by_wordless_lines(request: u64) -> bool {
+    lines_since().only_wordless_after(request, WORDLESS_WAIT)
 }
 
 /// The requests whose make's work runs now in this process ([`MakeUnderWay`]),
@@ -5125,7 +5265,7 @@ fn made_and_journaled_by(
     // linked now for their own address.
     // The judge of a voice make (#7621): the
     // person's own line ([`OwnLine`], or the line given for a make called
-    // here directly), asked of the make's own chat in one short call.
+    // here directly), asked of the make's own chat, once more on a no.
     let own_line = OWN_LINE
         .with(std::cell::RefCell::take)
         .unwrap_or_else(|| heard.map(str::to_owned));
@@ -6591,46 +6731,37 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
     }
 }
 
-/// The longest the judge of a voice make is waited for (#7621): every
-/// English voice make that reaches `made_skill::packed_and_kept`'s keep
-/// waits on it since #10680 removed the word-overlap pass that spared most
-/// makes the call. The 1.5 s it was copied the
-/// voice's Live-era tool deadline and cut the very times the judge is to
-/// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
-/// 2 s, and a make already says it is making, so the person waits.
-/// Measuring bound for #10680's ROW; set to p90 + room from the judge
-/// journal line's ms (kit-10046j ARM=art).
+/// The longest the judge of a voice make is waited for (#7621, each of its
+/// answers): a measuring bound for #10680's ROW, to be set to p90 + room
+/// from the judge journal line's ms (why 6 s: docs/skills.md).
 pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 
 /// The most bytes of the judge's answer read, about 300 tokens.
 const JUDGE_MOST_BYTES: usize = 1_200;
 
-/// The judge's system prompt. It tells the judge what a watch's parts
-/// mean (#11340, 22385): conditional "tell me if/when" asks were judged
-/// unrelated, the middle form's own clock watch granted `net`
-/// (`make_no_cannot::skill_text_told`) among them, which a judge told only
-/// of colours and times can't read: a `task` step,
-/// a `clock/local` trigger's `known` and its cooldown or one-minute
-/// `during` (on its `days` when it names them), and
-/// [`crate::make_no_cannot::TELL_ONCE`]. It rules on what the skill does
-/// and when, never on its grants or whether the lamp can reach the data:
-/// the lamp's own checks and routes do (#8079's watch, the middle form's
-/// `net`), and a no here would end the make before them.
-const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked \
-                            for. The made skill is its name and its skill.toml: judge what it \
-                            does and when it runs, however its words differ from the ask (a \
-                            colour as a code, a time as a trigger). A [[do]] task step is the \
-                            lamp's agent doing the task's words each time the skill runs. Do \
-                            not rule on its grants or on whether the lamp can reach the data it \
-                            needs: the lamp's own checks do that. A trigger on clock/local with field known runs on the \
-                            lamp's clock: with a cooldown and no during, every cooldown; with a \
-                            one-minute during, once at that time each day, or only on its days \
-                            when it names them. tell = \
-                            \"once_while_holding\" tells the person once each time what the task \
-                            checks comes to hold. So \"tell me if\" or \"tell me when\" \
-                            something happens asks for a watch: a skill that checks it on the \
-                            clock or on an event and tells when it holds does what was asked. \
-                            Answer yes or no, one word.";
+/// The judge's system prompt: how to read a skill.toml (#11340's watch;
+/// #10680's `asks`, presence and light steps), never ruling on grants.
+const JUDGE_SYSTEM: &str = "\
+    You check whether a voice assistant made the skill a person asked for. The made skill is its \
+    name and its skill.toml: judge what it does and when it runs, however its words differ from \
+    the ask. asks lists phrases that start it: it runs each time the person says one, so a skill \
+    with asks and no trigger does \"when I say ...\" asks. Its phrase must be the very words the \
+    person named: \"study time\" for \"study hour\" is not what was asked. A trigger on \
+    room/presence or humans/faces/tracked runs when someone is at the desk (\"when I sit down\"). \
+    A trigger on clock/local with field known runs on the lamp's clock: with a cooldown and no \
+    during, every cooldown (\"1h\" is hourly); with a one-minute during, once at that time each \
+    day, or only on its days when it names them. A light step's colour must be the one the person \
+    named (\"the light\" is the lamp, never part of a colour's name), or a code for it: no other \
+    colour stands for a white. A note # written \"...\" beside \
+    a colour is the name the maker wrote, which the lamp keeps as its nearest colour: judge the \
+    two together. A colour may be a code. Its level is its brightness from 1 to 5, dim lowers it, \
+    out = true turns it off, and for is how long the step holds, never when it runs; light steps \
+    in a row flash, fade or flicker. cue = \"hum\" hums. A [[do]] task step is the lamp's agent \
+    doing the task's words each time the skill runs. tell = \"once_while_holding\" tells the \
+    person once each time what the task checks comes to hold, so \"tell me if\" or \"tell me \
+    when\" something happens asks for a watch: a skill that checks it on the clock or on an event \
+    and tells when it holds does what was asked. Do not rule on its grants or on whether the lamp \
+    can reach the data it needs: the lamp's own checks do that. Answer yes or no, one word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8314,16 +8445,19 @@ light = { dim = 1 }
                                 example.com web page and tell me what it says";
 
     /// #7621: moon-time, made of Fourteen's line, is
-    /// judged in one more call of the make's chat; its no refuses it with
-    /// no repair and no agent, nothing kept or put on, and the voice model
+    /// judged in one more call of the make's chat; its no, given again when
+    /// asked once more (#10680), refuses it with no repair and no agent, nothing kept or put on, and the voice model
     /// is told to say exactly the ask-again line, never the skill's name.
     #[test]
     fn a_make_judged_not_what_was_asked_is_asked_again_with_no_repair() {
         made_skill::set_english_here(Some(true));
         made_skill::set_asks_here(Some(true));
         let (root, keeping) = keeping("unrelated-judged");
-        let (url, served) =
-            service_sent(vec![(200, MOON_TIME.to_owned()), (200, "No.".to_owned())]);
+        let (url, served) = service_sent(vec![
+            (200, MOON_TIME.to_owned()),
+            (200, "No.".to_owned()),
+            (200, "No.".to_owned()),
+        ]);
         let told = make_with(
             7,
             Some(FOURTEEN),
@@ -8334,8 +8468,9 @@ light = { dim = 1 }
             || None,
         );
         let sent = served.join().unwrap();
-        assert_eq!(sent.len(), 2, "the make and its judge alone: {told}");
+        assert_eq!(sent.len(), 3, "the make and its judge, twice: {told}");
         assert!(sent[1].contains("Does the made skill do what was asked?"));
+        assert_eq!(sent[1], sent[2], "the same question asked once more");
         assert_eq!(told["error"], made_skill::UNRELATED, "{told}");
         assert_eq!(
             told["next"],
@@ -8415,6 +8550,17 @@ light = { dim = 1 }
             "Do not rule on its grants",
             "\"tell me if\"",
             "watch",
+            // #10680 (23756): a spoken phrase's start held to the person's
+            // words, presence, a colour held to the one named and an off light.
+            "asks lists phrases that start it",
+            "\"study time\" for \"study hour\" is not what was asked",
+            "room/presence",
+            "\"when I sit down\"",
+            "no other colour stands for a white",
+            // #10680 (Nova 22 Dec): "flash the light blue" is blue.
+            "\"the light\" is the lamp",
+            "out = true turns it off",
+            "never when it runs",
         ] {
             assert!(system.contains(meaning), "{meaning}: {system}");
         }
@@ -8432,7 +8578,7 @@ light = { dim = 1 }
     }
 
     /// #7621: what the judge adds to a make, printed: an answer at once
-    /// costs one short call; one that never comes is cut at
+    /// costs one short call (two on a first no); one that never comes is cut at
     /// [`JUDGE_WITHIN`] and read as a timeout. Every English voice make
     /// that reaches `made_skill::keep_asked`'s keep waits on it since #10680.
     #[test]
@@ -17911,7 +18057,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged() {
         let (told, sent, _, copy, root) =
-            a_conditional_ask_judged("judged-after-checks-yes", "Yes.");
+            a_conditional_ask_judged("judged-after-checks-yes", &["Yes."]);
         assert_eq!(sent.len(), 4, "{told}");
         assert!(
             sent[1].contains(made_skill::REPAIR_MARK),
@@ -17940,16 +18086,16 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// #11340 (b): the same make, its kept clock watch judged no, is
+    /// #11340 (b): the same make, its kept clock watch judged no twice, is
     /// refused with the ask-again line and nothing kept: the judge still
     /// decides the card that would be kept (#7621).
     #[test]
     fn a_kept_watch_judged_no_is_refused_and_nothing_kept() {
         let (told, sent, keeping, _, root) =
-            a_conditional_ask_judged("judged-after-checks-no", "No.");
-        assert_eq!(sent.len(), 4, "{told}");
+            a_conditional_ask_judged("judged-after-checks-no", &["No.", "No."]);
+        assert_eq!(sent.len(), 5, "{told}");
         assert!(
-            sent[3].contains("Does the made skill do what was asked?"),
+            sent[3].contains("Does the made skill do what was asked?") && sent[3] == sent[4],
             "{}",
             sent[3]
         );
@@ -17979,6 +18125,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             (200, untriggered(&watch)),
             (200, route_answer(&presence_say(), "sip-at-desk")),
             (200, "No.".to_owned()),
+            (200, "No.".to_owned()),
         ]);
         let told = make_with_by(
             0,
@@ -17993,7 +18140,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let sent = served.join().unwrap();
         lamp_c0a4_here(None);
         made_skill::set_english_here(None);
-        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert_eq!((sent.len(), tasks.hand_overs()), (4, 0), "{told}");
         assert!(
             sent[1].contains(made_skill::REPAIR_MARK),
             "the draft's repair: {}",
@@ -18118,7 +18265,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// keeping, the checked watch's copy and the root to remove.
     fn a_conditional_ask_judged(
         name: &str,
-        verdict: &str,
+        verdicts: &[&str],
     ) -> (Value, Vec<String>, Keeping, PathBuf, PathBuf) {
         made_skill::set_english_here(Some(true));
         lamp_c0a4_here(Some(true));
@@ -18129,12 +18276,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ..tasks.agent()
         };
         let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
-        let (url, served) = service_sent(vec![
+        let mut answers = vec![
             (200, untriggered(&watch)),
             (200, watch),
             (200, the_watch_answer()),
-            (200, verdict.to_owned()),
-        ]);
+        ];
+        answers.extend(verdicts.iter().map(|verdict| (200, (*verdict).to_owned())));
+        let (url, served) = service_sent(answers);
         let told = make_with_by(
             0,
             Some(BTC_RIGHT_AWAY),

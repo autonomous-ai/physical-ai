@@ -35,9 +35,9 @@ cooldown = "30m"
 # (docs/skills.md, "A say's priority, the voice's turns, and sleep").
 
 [ask]
-# The design's own act (§4). The Policy has no `warning` yet, so with
-# `PAI_SKILLS_ASK=policy` it is asked as `unprompted`; the product skips
-# the ask.
+# The design's own act (§4). On Brain v3 Smoky air never raises an
+# impulse: a warning is one of the four that ask their actor directly
+# (contract 0.7).
 policy = "warning"
 
 [[do]]

@@ -201,3 +201,30 @@ fn catalogue_and_clock_commands_need_no_bus_or_hardware() {
     let at = value["at_us"].as_u64().unwrap();
     assert!((before..=after).contains(&at));
 }
+
+/// Brain v3's one picture (the PM's 12:11 arrows, `docs/brain-v3.md`'s
+/// `pai-expression` row): a serving expression listens on `world/state`, and
+/// a world view said there is taken as one of its inputs.
+#[test]
+fn a_serving_expression_listens_to_the_world_view() {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let mut child = serve(&root);
+    let _ = state(&bus, &mut child, None);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let listening = bus
+            .subscribers(pai_msgs::WorldView::TOPIC)
+            .unwrap()
+            .into_iter()
+            .any(|l| l.listening && l.socket.starts_with("expression"));
+        if listening {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "expression never listened on world/state"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}

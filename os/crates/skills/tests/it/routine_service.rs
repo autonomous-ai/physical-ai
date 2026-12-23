@@ -36,6 +36,7 @@ impl Drop for Running {
 struct Fixture {
     // Kill the child before its sockets and private directory are dropped.
     child: Running,
+    _choice: crate::choice_standin::Choice,
     bus: Bus,
     input: Publisher,
     voice: Publisher,
@@ -159,7 +160,7 @@ rest = {{ op = "wake" }}
         command
             .env_clear()
             .env("PAI_SKILL_ROUTINES", "on")
-            .env("PAI_SKILLS_ASK", "skip")
+            .env(crate::choice_standin::ENV.0, crate::choice_standin::ENV.1)
             // As the product unit passes it (#2157): by environment, not flag.
             .env("PAI_SKILLS_DAILY_FILE", private.join("daily.json"))
             .arg("--trust-clock")
@@ -181,8 +182,11 @@ rest = {{ op = "wake" }}
             .stdout(Stdio::null())
             .stderr(fs::File::create(root.path().join("stderr")).unwrap());
         let child = Running(command.spawn().unwrap());
+        // The choice lets each impulse through at once.
+        let choice = crate::choice_standin::let_through(&root.path().join("bus"));
         let mut fixture = Self {
             child,
+            _choice: choice,
             bus,
             input,
             voice,

@@ -59,6 +59,7 @@ fn reply(text: &str, request: u64) -> SaidLine {
         request: Some(request),
         cut: false,
         scope: None,
+        ask: None,
     }
 }
 
@@ -71,6 +72,7 @@ fn fixed(text: &str) -> SaidLine {
         request: None,
         cut: false,
         scope: None,
+        ask: None,
     }
 }
 

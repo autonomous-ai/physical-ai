@@ -1,8 +1,10 @@
 # lampOS attention: who the lamp attends to, one focus from the eyes' faces on
-# humans/faces/tracked, the name heard on name/heard and whether a conversation is open on
-# world/state, said on the bus as attention/focus for pai-world (docs/attention-focus.md,
-# docs/brain-v3.md). A detector: it reads three topics and publishes one, with no servo,
-# camera, microphone or speaker of its own. It carries the eyes' passing face id, never a name.
+# humans/faces/tracked, the lamp's name rising on name/rising, a line called by the lamp's
+# name on hearing/line and whether a conversation is open on world/state, said on the bus as
+# attention/focus for pai-world, and after each look the head's aim on body/gaze_command for
+# pai-body (docs/attention-focus.md, docs/brain-v3.md). It reads four topics and publishes
+# two, with no servo, camera, microphone or speaker of its own. It carries the eyes' passing
+# face id, never a name.
 [Unit]
 Description=lampOS attention (pai-attention)
 PartOf=pai.target

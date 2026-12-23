@@ -40,7 +40,8 @@
 set -uo pipefail
 
 # PARKED (#10152): the voice no longer reads a `known` file beside a socket;
-# it asks the eyes who is known, so this file stand-in names nobody and every
+# it asks the eyes on the bus (eyes/who, and who is known waited on
+# eyes/known), so this file stand-in names nobody and every
 # line would be the room's. The run stops here, before it touches the lamp.
 # To turn it back on: give the stand-in a form the voice reads (the
 # simulator's `who_here` answers who is known on a bus), check the worker's
@@ -107,7 +108,7 @@ cmdline=$(worker cmdline)
 [[ -n $environ ]] ||
   { echo "no second worker runs (not the second route?); nothing measured" >&2; exit 4; }
 # Whose a turn is comes from `known` beside this socket, read every 200 ms
-# while it is under 3 s old, and only with the memory's socket.
+# while it is under 3 s old, and only with the memory's socket (builds before #11256).
 grep -A1 -x -- --who-socket <<<"$cmdline" | grep -qx "$RUN_DIR/who.sock" ||
   { echo "the second worker's --who-socket is not the stand-in's (another drop-in sets PAI_EYES_WHO_SOCKET?); nothing measured" >&2; exit 4; }
 grep -qx -- --memory-socket <<<"$cmdline" ||

@@ -20,12 +20,10 @@
 //! builder's 16:45 point 3); none is this module's own.
 
 //!
-//! No switch here: the door's `apps.remember` (pai-control) is behind its
-//! own, `PAI_APP_REMEMBER`, off in the product until the merged all-on
-//! memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec). The door tells the voice on the bus
-//! ([`AppRemember`]); the voice picks the person (the owner's ids, the
-//! face's first, each tried in turn past `not_known`), sends [`REMEMBER_OP`]
-//! to memory and says how it went ([`AppRemembered`]). A removed app's
+//! Not served today: pai-control refuses every app's `apps.remember`, and
+//! the voice no longer listens for one. [`AppRemember`] and
+//! [`AppRemembered`] stay only for the developer kit, which still names
+//! their topics; nothing on the lamp says or reads either. A removed app's
 //! [`FORGET_OP`] goes from pai-control to memory's forget socket, kept as a
 //! pending mark until memory says it was done.
 

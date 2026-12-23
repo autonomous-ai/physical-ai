@@ -19,3 +19,4 @@ mod rest_replay;
 mod rest_requests;
 mod speaking_engine;
 mod sudden_engine;
+mod world_view;

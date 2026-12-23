@@ -3,8 +3,7 @@
 //!
 //! The lamp hears its name in the room's sound (`docs/name.md`); the model
 //! mostly does not, and so it sometimes takes a called question for other
-//! people's talk. A second look (`crate::second_look`) mends that after
-//! the fact, seconds late. This is the same sign given in time: when the
+//! people's talk. This gives it the sign in time: when the
 //! name is heard plainly as a request begins, a short written note goes to
 //! the service inside that request, beside the sound, and the model has it
 //! in hand when it decides whether to answer.
@@ -20,8 +19,15 @@ pub const ENVIRONMENT: &str = "PAI_NAME_NOTE";
 /// about the room do, which the character file tells it nobody said.
 pub const NOTE: &str = "(For you to know, not to answer: your own ears caught your name, Lamp, just now. If what is being said is something a lamp on a desk could answer or chat about, it is said to you. Other people's own business still is not yours.)";
 
-/// The least a hearing scores to be passed on (`crate::second_look`).
-pub const LEAST_SCORE: f32 = crate::second_look::LEAST_SCORE;
+/// The least a hearing scores for the lamp to pass it on: the score from
+/// which the part that listens reports one at all (`docs/name.md`). It was
+/// 0.98 for a morning. On lamp-4ace on 2026-10-14 about a quarter of the
+/// hearings of played calls scored 0.91 to 0.98, and lines to a name like
+/// the lamp's ("Hey Lan") scored 1.000 as often as real calls did: the
+/// score does not tell the two apart, and what keeps the lamp out of other
+/// people's business is the note's own last sentence and the model's
+/// judgement.
+pub const LEAST_SCORE: f32 = 0.9;
 /// The name counts for a request if it began no longer than this before
 /// the request's sound began to be sent.
 pub const BEFORE_US: u64 = crate::attention::NAME_BEFORE_US;

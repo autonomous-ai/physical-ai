@@ -1,5 +1,11 @@
 # The policy: deciding what the lamp does
 
+**Removed from `first/brain-v3` (the owner's split, 20 Dec 2026).** Its choice became its own program, `pai-choice` ([choice.md](choice.md)), and what was left, the old decision model, is gone: its crate, its unit, its judges (Jev and the local judge), its questions (the hello, progress news, attention, the moment and goals) and their switches, and the three development binaries (`pai-policy-fit`, `pai-policy-judges`, `pai-policy-replay`). An install takes `pai-policy.service`, `/opt/pai/policy` and its log folder `/var/lib/pai-policy` off a lamp that has them (`install::RETIRED`; the migration retires `lamp-policy.service` the same way). Nothing read what it published by then:
+- `pai-skills` raised impulses for the choice in place of asking `skills/ask`;
+- `pai-voice`'s readers sat behind switches no product unit set, and its two writers for the policy alone (`attention/addressed`, and `goals/set` for goals set by voice) went with it.
+
+Not yet removed: the judge's key, which setup and install still write to `/etc/pai/policy/jev.key`. What follows is the design as it was built, kept for the record.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-policy` (`crates/policy`) is the part that decides what the lamp
@@ -67,8 +73,6 @@ owner's rules for this part:
 | `--rules` | The progress and hello questions, and with `--gate` the moment question, obey what the people at the lamp asked about it speaking first (`memory/rules`, [above](#a-persons-rules-about-speaking-first-813)). Needs `--progress` or `--hello` | not listened to |
 | `--gate` | Also answer a skill that asks (`skills/ask`) whether the lamp may say hello, tell news or start something itself ([below](#hello-on-arrival-say-hello-now-752)). Needs `--hello` and `--act hello` | not listened to |
 | `--gate-by-rule` | Every skill's ask (and add-on say) is decided by the rules alone, with no model asked (the core loop, #9152, [below](#the-core-loops-goals-and-nudge-budget-9152)): never while anyone talks to the lamp; with the lamp's local time known, nothing the lamp would start itself inside the person's quiet hours or a focus window (`goals/state`), a greeting included and a reminder they set aside; a nudge (`unprompted`, every skill and add-on counted) past the budget, 1 an hour and 6 a day unless `goals/set` changes it; the kept rules with `--rules`; then the rule. Needs `--gate` | the model is asked; no goals are read, kept, published or obeyed, and no nudge is counted |
-| `--addons` | Also answer an add-on's say past its judge (`addon/ask`, [addons.md](addons.md), #2530 part 2) by the moment question ([below](#hello-on-arrival-say-hello-now-752)), `about` `addon`. Needs `--gate` | not listened to |
-| `--act addon` | An add-on's say decisions act (`shadow` false). Needs `--addons` | shadow |
 
 A wrong or missing option prints the usage and exits with 2. So does a
 `--log-dir` that cannot be made, or that its group or everyone can enter. A
@@ -391,8 +395,8 @@ in conversation labelled as well (#873's `pai-policy-replay --again …
 and `attention::tests::the_next_judgement_raises_a_reply_to_the_lamp_in_conversation_only`.
 
 **The rule alone for kinds it is certain of: `--rule-decides` (#705).**
-A call the voice holds for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`)
-waits for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
+A call the voice held for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`,
+gone with the old Policy since) waited for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
 18 Oct, which left a held call waiting 0.18 s median and 0.47 s p90, and
 the rule (`attention::fallback`) would have said the same on 45 of the 51
 that waited. With `--rule-decides KIND[;KIND…]`, an attention question of
@@ -438,8 +442,8 @@ log, to be laid beside what the lamp did.
 With `--act attention` the attention decisions are published, and written
 down, with `shadow: false`; the start line says `shadow=false` and
 `act=attention`, and so does the diagnostics' `shadow`. The voice, with
-`PAI_POLICY_HOLDS_ACTIONS=on`
-([attention.md](attention.md#the-policy-holds-the-lamps-actions-800)), then
+`PAI_POLICY_HOLDS_ACTIONS=on` (gone since)
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)), then
 holds each call that changes the lamp (the volume, the light) or sets or
 takes away a timer or reminder until its turn's decision, paired by the
 turn's number (`request`): on `stay_quiet` with the lamp's name not heard
@@ -742,8 +746,8 @@ the service its own copy (`LoadCredential`); the log is in
 **The hello on a home lamp** (the first builder, 30 Oct, on the launch
 testers' findings and on #4625): the product unit passes `--zone system
 --hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-pai-skills asks on `skills/ask` even with `PAI_SKILLS_ASK=skip`
-([skills.md](skills.md)), is decided here by the hard rules alone (talking,
+pai-skills asked on `skills/ask` (on Brain v3 that ask switch is gone and
+`pai-choice` weighs every triggered run, [skills.md](skills.md)), is decided here by the hard rules alone (talking,
 twenty minutes since the last hello, one an hour to each person, kept
 rules): a pass is `say_now` at once, with no wait for the model. The judge
 is still asked for each pass, in shadow, off the answer's path, and its
@@ -961,8 +965,9 @@ the old executable; it does not produce a graceful receipt.
 
 ### Inputs and weights
 
-The single data file is [`local-weights.json`](../../models/policy/local-weights.json),
-with licence, SHA-256 and reproduction in its [SOURCE.md](../../models/policy/SOURCE.md).
+The single data file was `models/policy/local-weights.json`, with licence,
+SHA-256 and reproduction in its `SOURCE.md` beside it; both were removed with
+`pai-policy` (20 Dec 2026).
 Each question has an intercept and eight feature coefficients; a separate
 local choice head combines its seven probabilities after subtracting their
 all-unknown priors. Every unknown feature contributes **exactly zero**.
@@ -1250,8 +1255,9 @@ and test were not changed by this task.
 
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
 policy the one chooser for everything the lamp starts itself. The skills already
-propose on `skills/ask` and wait for the decision that names their ask
-(`PAI_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+propose on `skills/ask` and wait for the decision that names their ask (on
+Brain v3 the ask switch is gone and `pai-choice` weighs every triggered
+run, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
@@ -1282,10 +1288,10 @@ holds a greeting by the same goals.
      or the last day;
   5. `kept_rule`: with `--rules`, as before.
 
-  Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
+  Then the rule (`fallback`, in `crates/policy/src/moment.rs`, removed with
+  `pai-policy` on 20 Dec 2026) decides. A nudge
   spends the budget only when it is said for real (`say_now`, not shadow), so one
-  held while someone talked and said after the pause counts once, and an add-on's
-  say decided in shadow (without `--act addon`) spends nothing. Only the nudges
+  held while someone talked and said after the pause counts once. Only the nudges
   said in the last day are remembered, at most 255 (the largest budget a day).
 - **A greeting** (a skill's `hello`, such as welcome-back) is the lamp's own
   initiative too: after the hello question's own holds (`talking`,
@@ -1726,7 +1732,7 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acts on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on`
+- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since)
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does
@@ -2077,20 +2083,7 @@ and for a hello its minutes away and seconds there), and is answered by a
   `moment_journal_tests::a_moment_decision_is_one_journal_line_with_its_act_and_hold`.
 - An ask that fails its check (a skill's name, a known act, a hello
   without its minutes and seconds) is passed over.
-- **An add-on's say** (`--addons`, #2530 part 2): the add-ons' judge
-  (`pai-addons`) puts a say that passed its own rules to the policy as an
-  `AddonAsk` on `addon/ask`: the proposal's number, the add-on's name, its
-  `why` and how `sure` it is, never its words. It is put to the moment
-  question as something `unprompted`, with the same hard rule, kept rules,
-  question and fallback, shown the add-on's name and "say one short line an
-  add-on on the lamp suggests, about: `why`". Its decision has `about`
-  `addon`, names the `proposal` (no `ask`) and is `shadow` unless
-  `--act addon`. The judge acts only on `say_now` that is not shadow.
-  Counted as `addon_asks` in the diagnostics, with `--addons` only, and
-  the start line says `addons=true`. Like `skills/ask`, any publisher's
-  message is read; one not from the judge names no proposal it waits for,
-  so its answer acts on nothing. Tests: `moment::tests::an_add_ons_say_is_decided_about_addon_naming_its_proposal`,
-  `add_ons_are_answered_with_the_gate_and_act_when_asked`.
+- **An add-on's say**: gone with `pai-addons`, the add-ons' judge (Brain v3, 20 Dec 2026, [addons.md](addons.md)): `--addons` and `--act addon` are refused as unknown options, and `addon/ask` is not read.
 
 The diagnostics add `skill_asks` (asks taken), and `moment_decided`,
 `moment_said`, `moment_held_talking` and `moment_late`, with `--gate` only
@@ -2160,6 +2153,11 @@ itself within 5 s of a hello chosen in shadow (news, say) is taken for that
 greeting and counted once, not twice; and that the voice's own greeting
 begins its turn within those 5 s (it holds the hello up to 2 s for the
 decision, then begins).
+
+## Brain v3: the choice
+
+The choice is its own program now, `pai-choice` ([choice.md](choice.md)),
+split out of `pai-policy` on 20 Dec 2026, unchanged.
 
 ## Not shown
 

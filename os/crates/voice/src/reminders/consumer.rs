@@ -63,8 +63,23 @@ fn request_deadline() -> Instant {
     }
     Instant::now() + REQUEST_BUDGET
 }
-fn exchange(socket: &Path, request: &Request, deadline: Instant) -> io::Result<Value> {
-    client::exchange(socket, &serde_json::to_value(request)?, deadline).map_err(invalid)
+/// Where Schedule is asked: its private bus service `schedule/call` (as
+/// `voice`, answers taken only from pai-schedule's unit, #10152), or, in a
+/// test, a stand-in's socket.
+pub(super) enum Link {
+    Bus(pai_bus::service::Calls),
+    #[cfg(test)]
+    Socket(PathBuf),
+}
+
+fn exchange(socket: &Link, request: &Request, deadline: Instant) -> io::Result<Value> {
+    let value = serde_json::to_value(request)?;
+    match socket {
+        Link::Bus(calls) => client::call(calls, &value, deadline),
+        #[cfg(test)]
+        Link::Socket(path) => client::exchange(path, &value, deadline),
+    }
+    .map_err(invalid)
 }
 
 #[derive(Default)]
@@ -368,7 +383,7 @@ impl<P: Persistence> Consumer<P> {
     /// the walk reaches the store's end, the voice is told it if it changed.
     /// Only the items' ids and times are read out, never their words.
     /// The change is told by [`Self::upcoming_owed`].
-    fn upcoming(&mut self, socket: &Path, due: &ScheduleDue, now: u64, deadline: Instant) {
+    fn upcoming(&mut self, socket: &Link, due: &ScheduleDue, now: u64, deadline: Instant) {
         let Some(walk) = &mut self.upcoming else {
             return;
         };
@@ -879,7 +894,7 @@ impl<P: Persistence> Consumer<P> {
     }
     fn offer(
         &mut self,
-        socket: &Path,
+        socket: &Link,
         due: &ScheduleDue,
         expected: &DeliveryKey,
         now: u64,
@@ -1016,7 +1031,7 @@ impl<P: Persistence> Consumer<P> {
     /// (a reminder's line is a moment, a timer never is, #10683).
     fn join_late(
         &mut self,
-        socket: &Path,
+        socket: &Link,
         main: &DeliveryKey,
         main_timer: bool,
         mut room: usize,
@@ -1102,7 +1117,7 @@ impl<P: Persistence> Consumer<P> {
 
     /// Schedule told a line was heard after a reminder ([`Request::Noticed`]),
     /// once each one said is acknowledged, so the answer finds it kept.
-    fn tell_noticed(&mut self, socket: &Path, deadline: Instant) -> io::Result<()> {
+    fn tell_noticed(&mut self, socket: &Link, deadline: Instant) -> io::Result<()> {
         if !self.notice_owed {
             return Ok(());
         }
@@ -1128,7 +1143,7 @@ impl<P: Persistence> Consumer<P> {
         Ok(())
     }
 
-    fn tick(&mut self, socket: &Path, due: Option<&ScheduleDue>, now: u64) -> io::Result<()> {
+    fn tick(&mut self, socket: &Link, due: Option<&ScheduleDue>, now: u64) -> io::Result<()> {
         let deadline = request_deadline();
         self.tell_noticed(socket, deadline)?;
         let Some(due) = due else {
@@ -1230,7 +1245,7 @@ impl<P: Persistence> Consumer<P> {
     /// moves on to the next due item.
     fn offered(
         &mut self,
-        socket: &Path,
+        socket: &Link,
         due: &ScheduleDue,
         key: &DeliveryKey,
         now: u64,
@@ -1252,7 +1267,7 @@ impl<P: Persistence> Consumer<P> {
                 .item(key, format!("resolved ({resolution:?}), not offered"));
         }
     }
-    fn recover_one(&mut self, socket: &Path, deadline: Instant) -> io::Result<()> {
+    fn recover_one(&mut self, socket: &Link, deadline: Instant) -> io::Result<()> {
         let entries = self.ledger.entries().map_err(invalid)?;
         if entries.is_empty() {
             return Ok(());
@@ -1409,6 +1424,9 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
     // so every earlier voice has exited.
     consumer.retire_earlier_voices()?;
     let bus = Bus::new(root)?;
+    // Schedule is asked on the bus (#10152); `socket` stays the setting's
+    // check above, for a unit that still names one.
+    let link = Link::Bus(client::calls(&bus, "voice"));
     let mut freshness = Freshness::default();
     let mut next = Instant::now();
     loop {
@@ -1430,7 +1448,7 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
                     None
                 }
             };
-            consumer.tick(socket, due.as_ref(), now)?;
+            consumer.tick(&link, due.as_ref(), now)?;
             if let (Some(clips), Some(wanted)) = (&clips, consumer.clips_owed()) {
                 // One already waiting: this one is dropped, the next walk's
                 // taken in a second.

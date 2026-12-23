@@ -51,7 +51,7 @@ fn owners() -> Vec<String> {
     if let Some(owners) = OWNERS_FOR_TEST.with(|cell| cell.borrow().clone()) {
         return owners;
     }
-    crate::app_remember::owners_face_first()
+    crate::known_faces::owners_face_first()
 }
 
 /// What the voice knows of the running apps' tools and can ask of them:

@@ -8,7 +8,7 @@ Description=lampOS gate (pai-gate)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-controls.service pai-mood.service
+After=local-fs.target pai-controls.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -20,7 +20,14 @@ Slice=pai-parts.slice
 Nice=10
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus
+# A person's mute is kept here (contract 0.19, 0.27). The voice's root-owned record comes as a credential, a
+# blank one when it has none: the gate carries it over once as its own user, and reads it until then, never open.
+# One newline, never empty: systemd 252 fails an empty SetCredential= when the file is missing (lamp-75c9, 5 Nov).
+StateDirectory=pai-gate
+StateDirectoryMode=0700
+LoadCredential=voice-mute:/var/lib/pai/voice/mute/record.json
+SetCredential=voice-mute:\n
+ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate
 Restart=on-failure
 RestartSec=10s
 StandardInput=null

@@ -110,7 +110,7 @@ browser cannot send that header, so Mirror takes both.
   replace STAND's for those two.
 - `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
-  each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
+  each lasting 3 s (`crates/ring-loop/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
   nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
 - `mic1/audio`, `mic2/audio` (`pai_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
@@ -127,7 +127,7 @@ browser cannot send that header, so Mirror takes both.
 
 ### The Brain pane (Brain v3, `src/brain.ts`)
 
-A pane that shows why the lamp did what it did, from five topics, read only while the pane is open: `world/state` (`self`: what it is doing, its last acts, mood, needs, posture, what waits; and `open`), `skills/impulses` (what it would start by itself and has not yet), `policy/decisions` (the choice's verdict and reason; today's `about/choice/probability` shape too), `mind/decision` and `robot/outcome` (an outcome whose `cause` names a decision's impulse is told under it). Shapes are `os/docs/brain-v3-contract.md` 0.1; no topic carries a person's words, and what a feeling was (`felt`) is never shown. Keyed on the topic name, not the type name. A world view without `self`/`open` (today's) says so. Times on the bus are the host's monotonic clock, so every age is counted from when the page heard the message.
+A pane that shows why the lamp did what it did, from five topics, read only while the pane is open: `world/state` (`self`: what it is doing, its last acts, mood, needs, posture, what waits; `here`, whether someone is there; `turn`, the line they are saying; and `open` from a lamp before contract 0.35), `skills/impulses` (what it would start by itself and has not yet), `policy/decisions` (the choice's verdict and reason; today's `about/choice/probability` shape too), `mind/decision` and `robot/outcome` (an outcome whose `cause` names a decision's impulse is told under it). Shapes are `os/docs/brain-v3-contract.md` 0.1; no topic carries a person's words, and what a feeling was (`felt`) is never shown. Keyed on the topic name, not the type name. A world view with none of these (today's) says so. Times on the bus are the host's monotonic clock, so every age is counted from when the page heard the message.
 
 ## Build, run, test
 

@@ -134,6 +134,9 @@ pub struct Senses {
     /// Until when a played sound is in the level.
     loud_until_us: u64,
     real_voice: bool,
+    /// A scene says who is here (`scene.rs`): the stand-in's sitting says no
+    /// `room/activity` or `room/stood_up` ([`Senses::scene_says_people`]).
+    scene_people: bool,
 }
 
 impl Senses {
@@ -163,6 +166,7 @@ impl Senses {
             clapped: false,
             loud_until_us: 0,
             real_voice: false,
+            scene_people: false,
         })
     }
 
@@ -170,6 +174,16 @@ impl Senses {
     /// is still told on `ears/sudden`.
     pub fn beside_real_voice(mut self) -> Senses {
         self.real_voice = true;
+        self
+    }
+
+    /// On a scene's clock the scene says who is here, as the eyes would
+    /// (`scene.rs`: `room/activity`, `room/stood_up`), so the stand-in's
+    /// sitting says nothing: two sayers on one topic, one of them always at
+    /// the desk, would hide the scene's leaving. The room's sound is still
+    /// this one's.
+    pub fn scene_says_people(mut self) -> Senses {
+        self.scene_people = true;
         self
     }
 
@@ -235,6 +249,9 @@ impl Senses {
         {
             self.sitting.sat(now_us, minutes.saturating_mul(60));
             self.activity_said_us = None;
+        }
+        if self.scene_people {
+            return Ok(());
         }
         // A change is told at once, the rest once a second.
         let changed = (count > 0) != self.sitting.here;
@@ -468,6 +485,29 @@ mod tests {
             assert!(next::<SuddenSound>(&mut sudden).is_some());
         }
         assert!(next::<SuddenSound>(&mut sudden).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// On a scene's clock the scene says who is here: the stand-in's sitting
+    /// says no `room/activity` or `room/stood_up`, whoever is counted, and the
+    /// room's level is still said.
+    #[test]
+    fn when_a_scene_says_who_is_here_the_sitting_says_nothing() {
+        let (root, _dir, senses, mut levels, _sudden, now) = ears("scene");
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut activity = bus
+            .subscribe_typed(RoomActivity::TOPIC, "test", RoomActivity::TYPE)
+            .unwrap();
+        let mut stood = bus
+            .subscribe_typed(StoodUp::TOPIC, "test", StoodUp::TYPE)
+            .unwrap();
+        let mut senses = senses.scene_says_people();
+        for (tenth, count) in [(0, 1), (10, 1), (20, 0), (60, 0)] {
+            senses.step(now + tenth * 100_000, count).unwrap();
+        }
+        assert!(next::<RoomActivity>(&mut activity).is_none());
+        assert!(next::<StoodUp>(&mut stood).is_none());
+        assert!(next::<RoomSound>(&mut levels).is_some(), "the room's own");
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -1,4 +1,4 @@
-# Services and actions
+# Services
 
 Find what is available with `pai ls --services`. On the virtual lamp, try these in order.
 

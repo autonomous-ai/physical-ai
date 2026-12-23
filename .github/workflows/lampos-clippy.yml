@@ -24,7 +24,9 @@ name: lampOS clippy
 # found none.
 on:
   push:
-    branches: ['lamp-voice', 'main']
+    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
+    # A newer merge waits for the running one (concurrency, below), so each run finishes.
+    branches: ['lamp-voice', 'main', 'first/brain-v3']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
@@ -52,6 +54,7 @@ on:
       - '.github/scripts/lampos-source-times.py'
       - '.github/tools/lampos-promote/**'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     # Brain v3's draft pull requests (PM, 20 Dec 14:15) are built, linted and
     # tested too, at once and with no READ ASK, as voice-cascade-gemini's are.
     # Nothing on that branch is published: publishing runs on main's push only.
@@ -95,18 +98,22 @@ on:
 concurrency:
   group: lampos-clippy-${{ github.event.pull_request.number || github.ref }}
   # A newer push to a pull request makes the running one moot.
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.ref != 'refs/heads/first/brain-v3' }}
 
 jobs:
   clippy:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS — clippy, every crate and target (x86 Linux)
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Brain v3 changes about 30 crates against main, and their x86 tests alone pass 45 minutes: more on
+    # its branch, and on its pull request into main.
+    timeout-minutes: ${{ (github.ref == 'refs/heads/first/brain-v3' || github.head_ref == 'first/brain-v3') && 90 || 45 }}
     steps:
       - name: system packages
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -115,7 +122,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get --error-on=any update; then
+          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -176,6 +183,30 @@ jobs:
       - name: clippy (every crate and target, warnings as errors)
         working-directory: os
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # #11774: the virtual lamp names its parts by pai-sim's table, in
+      # pai-bus's `sim-paths` builds alone. No lamp build may turn it on; the
+      # self-test shows a build that does is caught.
+      - name: no lamp build turns on pai-bus sim-paths
+        run: |
+          python3 -B -I .github/scripts/no-sim-bus.py --self-test
+          python3 -B -I .github/scripts/no-sim-bus.py
+      - name: the virtual lamp's caller names (pai-bus sim-paths, its clippy and tests)
+        working-directory: os
+        run: |
+          cargo clippy --locked -p pai-bus -p pai-sim --all-targets --features pai-bus/sim-paths,pai-sim/sim-paths -- -D warnings
+          cargo test --locked -p pai-bus -p pai-sim --lib --features pai-bus/sim-paths,pai-sim/sim-paths -- sim_units units:: on_the_virtual_lamp
+      - name: the crates' tests that read every tool, on a pull request that changes one
+        # They keep what a person is doing, their body's sounds and what the lamp did out of
+        # every file of os/tools. The ARM64 run has them too, but not for the Python tools it leaves out.
+        if: github.event_name == 'pull_request'
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- os/tools; then echo "no tool changed"; exit 0; fi
+          cd os
+          cargo test --locked -p pai-msgs --test doing_now_stays_home --test lamp_did_stays_home
+          cargo test --locked -p pai-ears --test body_sounds_stay_home
       - name: test affected crates on ordinary pull requests
         if: github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch && !startsWith(github.head_ref, 'first/train-')
         # Only direct owners here. ARM64 covers reverse users and shared inputs.
@@ -183,6 +214,16 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: python3 -B -I .github/scripts/lampos-pr-crates.py --quick
+      - name: test the crates Brain v3's branch changes against main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/first/brain-v3'
+        # What the pull request into main tests above, on the branch itself.
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$MAIN"
+          python3 -B -I .github/scripts/lampos-pr-crates.py --quick --diff "$(git rev-parse FETCH_HEAD)" HEAD
       - name: save the cache
         if: >-
           ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

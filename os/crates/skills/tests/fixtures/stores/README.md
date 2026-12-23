@@ -10,7 +10,9 @@ Two parts read it, and every later build of each must keep the same skills
 off:
 - lamp-skills at a start, `keep_off_in`: `tests/it/skills.rs`'s
   `each_kept_off_file_keeps_its_skills_off`;
-- lamp-cloud for the app's skills page, `read_off`: `src/skills.rs`'s
+- pai-skills' `skills/state` (`kept::answer`, `read_names`), which pai-cloud
+  asks for the app's skills page since #10709, never reading the file
+  itself: pai-cloud's `src/skills.rs`'s
   `each_kept_off_file_reads_the_same_skills_off`.
 
 The folder is in `/var/lib`, so a restart in the same boot and one after a

@@ -103,7 +103,7 @@ robot.close();
 
 ## Key concepts
 
-**Programs** are the robot's apps, one job each: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves. Yours run beside them. They talk in three ways:
+**Programs** are the robot's apps, one job each: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves. Yours run beside them. They talk in two ways:
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
@@ -115,16 +115,9 @@ robot.close();
 
      pai-voice ───── schedule/call  "status" ──▶ pai-schedule
      pai-voice ◀──── 1 item ──────────────────── pai-schedule
-
-  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
-
-     pai-skills ──── voice/say  "Hi there" ────▶ pai-voice
-     pai-skills ◀─── accepted, with a goal ID ── pai-voice
-     pai-skills ◀─── feedback (begun) ────────── pai-voice
-     pai-skills ◀─── result (spoken) ─────────── pai-voice
 ```
 
-[More on topics, services and actions](os/docs/bus.md#services-and-actions)
+[More on topics and services](os/docs/bus.md#topics-and-services)
 
 ## How you build for it
 
@@ -212,4 +205,4 @@ Run it on the robot, no laptop needed.
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript SDK](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#topics-and-services) · [JavaScript SDK](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)

@@ -18,6 +18,7 @@ pai-ipc = { path = "../ipc" }
 pai-audio = { path = "../audio" }
 pai-camera = { path = "../camera" }
 pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
 pai-body = { path = "../body" }
 pai-gemini = { path = "../gemini" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
@@ -109,11 +110,11 @@ pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }
 # The early-end fixture shares its acquisition clock with the scripted service.
 pai-gemini = { path = "../gemini", features = ["fixture-clock"] }
+# The mind a line is handed to on the bus (`second_provider::mind_ask`):
+# tested against, never linked.
+pai-mind = { path = "../mind" }
 # The reader of what `expression_out` says: tested against, never linked.
 pai-expression = { path = "../expression" }
-# What decides progress news (`tests/progress_news.rs`): tested against,
-# never linked.
-pai-policy = { path = "../policy" }
 # The tasks part the news is told back to (`tests/news_told.rs`, #1390):
 # tested against, never linked.
 pai-tasks = { path = "../tasks" }

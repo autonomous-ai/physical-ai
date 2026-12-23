@@ -2151,12 +2151,13 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         Ok(response) => {
             // A `talk_notes` answer's are its notes: counted as `entries`
             // said 0 for each lookup on lamp-06c1 (30 Oct), found or not.
-            let count = response
+            let listed = response
                 .get("entries")
                 .or_else(|| response.get("talk_notes"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            let outcome = format!("ok entries={count}");
+                .and_then(Value::as_array);
+            let count = listed.map_or(0, Vec::len);
+            let mut outcome = format!("ok entries={count}");
+            outcome.push_str(&entry_ids_field(listed.map_or(&[], Vec::as_slice)));
             // Reads, maintenance and successful no-op removals must not
             // clear an earlier failure to add a record.
             let wrote = matches!(
@@ -2196,6 +2197,27 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         wrote,
         forgot,
     }
+}
+
+/// The most entry ids one journal line names (#10740).
+const LOGGED_IDS: usize = 32;
+
+/// ` ids=12,34,56` for an answer's entries, in answer order, so a kit can
+/// score which lines a recall returned (#10740). Ids only, never a word;
+/// past `LOGGED_IDS`, `,+N` counts the rest. Nothing when no entry has an id.
+/// An entry without a u64 id is skipped, so `entries=N` may then name fewer
+/// ids; no answer mixes the two today.
+fn entry_ids_field(entries: &[Value]) -> String {
+    let ids: Vec<u64> = entries.iter().filter_map(|e| e["id"].as_u64()).collect();
+    if ids.is_empty() {
+        return String::new();
+    }
+    let shown: Vec<String> = ids.iter().take(LOGGED_IDS).map(u64::to_string).collect();
+    let mut field = format!(" ids={}", shown.join(","));
+    if ids.len() > LOGGED_IDS {
+        field.push_str(&format!(",+{}", ids.len() - LOGGED_IDS));
+    }
+    field
 }
 
 #[cfg(test)]
@@ -3503,6 +3525,39 @@ mod tests {
             assert!(response.get("wrote").is_none());
             assert!(response.get("storage_fault").is_none());
         }
+    }
+
+    /// #10740: a lookup's journal line names the ids it answered, in answer
+    /// order, never a word; past `LOGGED_IDS` the rest are counted.
+    #[test]
+    fn a_lookup_log_line_names_its_entry_ids_and_no_words() {
+        let (_scratch, mut store) = Scratch::new("lookup-ids-log");
+        for text in [
+            "the spare key is under the blue pot",
+            "the car key hangs by the door",
+        ] {
+            let request = json!({"op":"remember","at_unix_ms":NOW,"text":text});
+            answer(&mut store, request.to_string().as_bytes(), NOW);
+        }
+        let found = answer(&mut store, br#"{"op":"search","query":"key"}"#, NOW);
+        let response: Value = serde_json::from_str(&found.line).unwrap();
+        let ids: Vec<String> = response["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].to_string())
+            .collect();
+        assert_eq!(ids.len(), 2, "{}", found.line);
+        assert_eq!(
+            found.log,
+            format!("search person=everyone ok entries=2 ids={}", ids.join(","))
+        );
+        assert!(!found.log.contains("pot") && !found.log.contains("door"));
+        let many: Vec<Value> = (1..=34).map(|id| json!({"id":id,"text":"x"})).collect();
+        let field = entry_ids_field(&many);
+        assert!(field.starts_with(" ids=1,2,3,"), "{field}");
+        assert!(field.ends_with(",31,32,+2"), "{field}");
+        assert_eq!(entry_ids_field(&[json!({"text":"no id"})]), "");
     }
 
     /// #2176, `PAI_MEMORY_REMEMBER_ONCE`: with `once`, what this person

@@ -4,7 +4,9 @@
 //! `actions/done`. Each ask seen ends with exactly one outcome. When an actor
 //! comes to write `robot/outcome` itself, its part here is deleted: the body
 //! writes its own since #11816, so `body/gesture` only says what it is
-//! playing now. Only closed names and codes are kept: never a word said.
+//! playing now, and `pai-actions`, `pai-tasks` and `pai-skills` write theirs
+//! (`pai_ipc::robot_outcome`), so their receipts are not turned into one
+//! here. Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
@@ -37,21 +39,11 @@ pub const DECIDED_KEPT: usize = 16;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
 
-/// Operations of `pai-actions` that only read: not acts.
-const ACTION_READS: [&str; 5] = [
-    "volume_level",
-    "list_reminders",
-    "caps_get",
-    "caps_put",
-    "caps_remove",
-];
 /// The body door's operations whose busy refusal the body tells itself on
 /// `robot/outcome` (#11816). Any other refusal of them (a malformed move
 /// never reaches the body's choice of a gesture) and a failure are told
 /// here.
 const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
-/// Operations of `pai-tasks` that are acts; the rest only read.
-const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
 
 /// The bridge's state: what began and has not ended.
 #[derive(Debug, Default)]
@@ -285,7 +277,10 @@ impl Outcomes {
     }
 
     /// `voice/line`: a reply when it played to its end or was cut; any
-    /// other line as it begins.
+    /// other line as it begins. A line that says a Brain v3 ask (its `ask`)
+    /// is the voice's to end with its own outcome (#11909), so it is not
+    /// begun here, though the line before it still ends as it begins; it
+    /// takes no decision of the mind's as its cause.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         if line.source == LineSource::Reply {
             let Some(request) = line.request else {
@@ -297,6 +292,7 @@ impl Outcomes {
                 .position(|(held, _, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
                 .map_or((None, None), |(_, began, cause)| (Some(began), cause));
+            let cause = cause.or_else(|| began.and_then(|began| self.cause_after(began)));
             let outcome = if line.cut { Went::Cut } else { Went::Did };
             let ask = format!("voice-{request}");
             self.end_caused(
@@ -326,6 +322,13 @@ impl Outcomes {
                 Some(began),
             );
         }
+        if line.ask.as_deref().is_some_and(pai_msgs::is_id) {
+            // Its cause is the voice's outcome's, from the ask. A pending
+            // decision of the mind's is left alone: `voice/line` can't say
+            // whose a claimed line is, and a skill's would take the cause
+            // of the mind's answer (Reviewer 4's P2 on #11928).
+            return;
+        }
         let kind = match line.source {
             LineSource::Exact => "exact",
             LineSource::Cached => "cached",
@@ -349,6 +352,23 @@ impl Outcomes {
         }
     }
 
+    /// The cause of a reply that began at `began` and ends with none: the
+    /// mind's decision, still held, that went out after its words had
+    /// begun, within [`DECISION_US`]. The mind hands its first words over
+    /// before its decision is published (#11952), so in a stall the voice
+    /// speaks first. Asked at the reply's end, so a decision the next reply
+    /// takes as it begins stays that reply's.
+    fn cause_after(&mut self, began: u64) -> Option<String> {
+        let (id, _) = self
+            .decision
+            .take_if(|(_, at)| *at >= began && *at - began <= DECISION_US)?;
+        self.decided.push_back(id.clone());
+        while self.decided.len() > DECIDED_KEPT {
+            self.decided.pop_front();
+        }
+        Some(id)
+    }
+
     /// The cause of a line beginning at `at_us`: the mind's newest decision
     /// that said something, once.
     fn cause(&mut self, at_us: u64) -> Option<String> {
@@ -362,17 +382,15 @@ impl Outcomes {
         Some(id)
     }
 
-    /// `actions/done`: a command server's receipt. `pai-actions`' acts are
-    /// told here whatever their end; the voice's and the tasks' doors, and
-    /// the body's for a mood or a gaze, only when they refused or failed,
-    /// since their own topics tell how a taken ask went. The body tells its
-    /// gestures and moves itself, and a busy refusal of one (#11816).
+    /// `actions/done`: a command server's receipt. The voice's door, and the
+    /// body's for a mood or a gaze, are told here only when they refused or
+    /// failed, since their own topics tell how a taken ask went. The body
+    /// tells its gestures and moves itself, and a busy refusal of one
+    /// (#11816); `pai-actions` and `pai-tasks` tell every act of theirs
+    /// themselves (`pai_ipc::robot_outcome`), so their receipts give none.
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         let taken = done.outcome == ActionOutcome::Done;
         let who = match done.server {
-            ActionServer::Actions if !ACTION_READS.contains(&done.operation.as_str()) => {
-                Actor::Actions
-            }
             ActionServer::BodyMood
                 if done.outcome == ActionOutcome::Refused
                     && done.reason == Some(ActionReason::Busy)
@@ -382,9 +400,6 @@ impl Outcomes {
             }
             ActionServer::BodyMood | ActionServer::BodyGaze if !taken => Actor::Body,
             ActionServer::Say if !taken => Actor::Voice,
-            ActionServer::Tasks if !taken && TASK_ACTS.contains(&done.operation.as_str()) => {
-                Actor::Tasks
-            }
             _ => return,
         };
         let outcome = match done.outcome {

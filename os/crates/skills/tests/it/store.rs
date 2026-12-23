@@ -1056,6 +1056,8 @@ fn the_real_helper_refuses_on_its_own() {
         command.env("PAI_SKILLS_ANY_ASKER", "on");
         command.env_remove(package::STORE_SWITCH);
         command.env(package::ANY_ASKER, "on");
+        // Its skills/folder on a bus of its own (#10709).
+        command.env("PAI_BUS_ROOT", dir.path().join("bus"));
         if let Some(store) = store {
             command.env(package::STORE_SWITCH, store);
         }

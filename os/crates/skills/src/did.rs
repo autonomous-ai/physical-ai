@@ -231,3 +231,88 @@ impl Teller {
 
 #[cfg(test)]
 mod tests;
+
+/// A did as Brain v3's `robot/outcome` names it (`docs/brain-v3-contract.md`):
+/// the act, `say`, `move`, `light` or `task`, and the skill that did it when
+/// its name is one (`say.sip-of-water`); a made skill, whose name may be
+/// anything, is `say.made`. Done is `did`, refused `dropped`, cut `cut`.
+pub fn robot_outcome_of(did: &LampDid) -> (String, pai_msgs::Went) {
+    let act = match did.what {
+        DidWhat::Spoke => "say",
+        DidWhat::Moved => "move",
+        DidWhat::Lit => "light",
+        DidWhat::StartedTask => "task",
+    };
+    let skill = did
+        .who
+        .strip_prefix("pai-skills:")
+        .filter(|skill| pai_msgs::is_skill(skill))
+        .unwrap_or("made");
+    let went = match did.outcome {
+        DidOutcome::Done => pai_msgs::Went::Did,
+        DidOutcome::Refused => pai_msgs::Went::Dropped,
+        DidOutcome::Cut => pai_msgs::Went::Cut,
+    };
+    // A skill's name may take all 64 characters an act's name has, so one
+    // that would not fit after its act is named by the act alone (Core
+    // Loop's P3 on #11829).
+    let what = format!("{act}.{skill}");
+    let what = if pai_msgs::is_name(&what) {
+        what
+    } else {
+        act.to_owned()
+    };
+    (what, went)
+}
+
+#[cfg(test)]
+mod outcome_tests {
+    use super::*;
+
+    fn did(who: &str, what: DidWhat, outcome: DidOutcome) -> LampDid {
+        LampDid {
+            who: who.into(),
+            what,
+            why: "it ran without a trigger's facts".into(),
+            at_us: 1,
+            outcome,
+        }
+    }
+
+    #[test]
+    fn a_did_is_named_by_its_act_and_skill_and_keeps_how_it_went() {
+        assert_eq!(
+            robot_outcome_of(&did(
+                "pai-skills:sip-of-water",
+                DidWhat::Spoke,
+                DidOutcome::Done
+            )),
+            ("say.sip-of-water".to_owned(), pai_msgs::Went::Did)
+        );
+        assert_eq!(
+            robot_outcome_of(&did("pai-skills:dance", DidWhat::Moved, DidOutcome::Cut)),
+            ("move.dance".to_owned(), pai_msgs::Went::Cut)
+        );
+        assert_eq!(
+            robot_outcome_of(&did(
+                "pai-skills:My Skill!",
+                DidWhat::Lit,
+                DidOutcome::Refused
+            )),
+            ("light.made".to_owned(), pai_msgs::Went::Dropped)
+        );
+        let long = "a".repeat(64);
+        assert_eq!(
+            robot_outcome_of(&did(
+                &format!("pai-skills:{long}"),
+                DidWhat::Spoke,
+                DidOutcome::Done
+            ))
+            .0,
+            "say"
+        );
+        let (what, _) =
+            robot_outcome_of(&did("pai-skills:x", DidWhat::StartedTask, DidOutcome::Done));
+        assert!(pai_msgs::is_name(&what), "{what}");
+    }
+}

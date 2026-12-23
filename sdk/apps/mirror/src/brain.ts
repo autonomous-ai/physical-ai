@@ -1,6 +1,7 @@
 // Brain: one panel that shows why the lamp did what it did, live from the bus (Brain v3 contract 0.1,
 // os/docs/brain-v3-contract.md). It reads five topics and keeps nothing of them past this page:
-//   world/state        `self` (what it is doing, its last acts, mood, needs, posture, what waits) and `open`
+//   world/state        `self` (what it is doing, its last acts, mood, needs, posture, what waits), `here` (whether someone is there) and `turn`
+//                      (the line they are saying); `open` only from a lamp before contract 0.35
 //   skills/impulses    what the lamp would start by itself, held until the choice lets it through
 //   policy/decisions   the choice's verdict on each impulse, with its reason
 //   mind/decision      what the mind decided to do or keep quiet about, with its reason
@@ -29,14 +30,14 @@ export type Self = {
   health?: string; waiting: string[]; last: LastAct[];
 };
 export type LastAct = { ask: string; cause?: string; act: string; outcome: string; why?: string };
-export type Held = { current: boolean; id: string; skill: string; kind: string; words: boolean; plain?: string; heldMs: number; facts: string };
+export type Held = { current: boolean; id: string; skill: string; kind: string; words: boolean; plain: boolean; heldMs: number; facts: string };
 export type Entry = {
   at: number; kind: 'decision' | 'mind' | 'outcome'; label: string; verdict: string; why?: string;
   /** The ask or impulse this is about: an outcome whose `cause` names it is joined here. */
   ref?: string; cause?: string; followed: string[];
 };
 export type View = {
-  world: { heard: boolean; stale: boolean; open?: string; holds: string[]; self?: Self; grown: boolean };
+  world: { heard: boolean; stale: boolean; open?: string; here?: boolean; turn?: string; holds: string[]; self?: Self; grown: boolean };
   held: Held[];
   /** Whether any impulse message was ever heard (a lamp whose loop does not publish them says so). */
   impulsesHeard: boolean;
@@ -164,6 +165,7 @@ export class BrainModel {
   view(): View {
     const now = this.now();
     const world = this.world;
+    const here = obj(world?.message.here)?.someone;
     const stale = !!world && now - world.at > WORLD_STALE_MS;
     // A kept topic that goes quiet is not forgotten: its last word is shown as the last one, not as current.
     const impulses = this.impulses;
@@ -172,17 +174,19 @@ export class BrainModel {
       world: {
         heard: !!world, stale,
         open: text(world?.message.open),
+        here: typeof here === 'boolean' ? here : undefined,
+        turn: text(obj(world?.message.turn)?.state),
         holds: list(world?.message.hold).map(item => { const h = obj(item); return [text(h?.scope), text(h?.why)].filter(Boolean).join(': '); }).filter(Boolean),
         self: readSelf(world?.message.self),
         // Today's world view has neither: the panel says this lamp's does not carry them yet.
-        grown: !!world && (obj(world.message.self) !== undefined || text(world.message.open) !== undefined),
+        grown: !!world && (obj(world.message.self) !== undefined || here !== undefined || text(world.message.open) !== undefined),
       },
       impulsesHeard: !!impulses,
       held: list(impulses?.message.impulses).flatMap((item): Held[] => {
         const row = obj(item);
         const id = text(row?.id), skill = text(row?.skill);
         if (!row || !id || !skill) return [];
-        return [{ current, id, skill, kind: text(row.kind) ?? 'own', words: row.words === true, plain: text(row.plain),
+        return [{ current, id, skill, kind: text(row.kind) ?? 'own', words: row.words === true, plain: row.plain === true || text(row.plain) !== undefined,
           heldMs: Math.max(0, now - (impulses!.seen.get(id) ?? impulses!.at)), facts: plainFacts(row.facts) }];
       }),
       trace: this.entries.map(entry => ({ ...entry, followed: [...entry.followed] })),
@@ -206,6 +210,8 @@ export function renderBrain(root: HTMLElement, view: View): void {
   const self = world.self;
   const head = make('p', 'brain-head');
   head.append(make('span', 'chip', !world.heard ? 'world view not heard yet' : world.stale ? 'world view quiet' : 'world view live'));
+  if (world.here !== undefined) head.append(make('span', 'chip', world.here ? 'someone here' : 'nobody here'));
+  if (world.turn) head.append(make('span', 'chip', 'their line: ' + world.turn));
   if (world.open) head.append(make('span', 'chip', 'opening: ' + world.open));
   for (const hold of world.holds) head.append(make('span', 'chip brain-hold', 'hold ' + hold));
   out.push(head);
@@ -216,7 +222,7 @@ export function renderBrain(root: HTMLElement, view: View): void {
     for (const [k, v] of pairs) dl.append(make('dt', '', k), make('dd', '', v));
     out.push(dl);
   };
-  if (world.heard && !world.grown) out.push(make('p', 'muted', 'Its world view does not hold the lamp itself or the opening on this lamp'));
+  if (world.heard && !world.grown) out.push(make('p', 'muted', 'Its world view does not hold the lamp itself or who is here on this lamp'));
   if (self) {
     rows('Itself', [
       ...(self.posture ? [['posture', self.posture + (self.share === undefined ? '' : ' ' + self.share + '%')] as [string, string]] : []),
@@ -239,7 +245,7 @@ export function renderBrain(root: HTMLElement, view: View): void {
     for (const item of held) {
       const li = make('li', '', item.skill + ' · ' + item.kind + (item.words ? ' · needs words' : '') + ' · held ' + seconds(item.heldMs));
       if (item.facts) li.append(make('span', 'muted', ' · ' + item.facts));
-      if (item.plain) li.append(make('span', 'muted', ' · if the mind is late: “' + item.plain + '”'));
+      if (item.plain) li.append(make('span', 'muted', ' · its skill can say it plainly if the mind is late'));
       ul.append(li);
     }
     out.push(ul);

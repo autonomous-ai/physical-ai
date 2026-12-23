@@ -177,6 +177,13 @@
       "minLength": 1,
       "maxLength": 256
     },
+    "brief": {
+      "description": "Brain v3 (contract 0.7): how the mind words this skill's impulses, given to pai-mind alone by the private skills/brief. One line, no control characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+    },
     "most_a_day": {
       "type": "integer",
       "minimum": 1,
@@ -858,6 +865,7 @@
           "items": {
             "enum": [
               "onboarding",
+              "own_move",
               "prepare_unplug",
               "sleep",
               "startle"

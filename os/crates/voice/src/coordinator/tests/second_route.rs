@@ -216,6 +216,9 @@ struct Script {
     /// The body says it is pushed (`body/hand`, #2904), from then on, on
     /// the bus `TEST_HAND_IN` reads.
     push: Option<When>,
+    /// `pai-call` says a line is a pause then, or `pai-gate` a stop, on the
+    /// bus `TEST_PAUSES` reads.
+    pause: Option<When>,
     /// Alone, the first look's turn is answered only this many capture
     /// frames after the push, as a model thinks over a picture: the push
     /// lands while the answer is awaited.
@@ -376,6 +379,7 @@ impl Script {
             murmur: None,
             hand_stop: None,
             push: None,
+            pause: None,
             answer_after_push: None,
             first_look_waits: false,
             first_look_holds: 0,
@@ -570,6 +574,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::StepCall { request, .. }
         | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
+        | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::LookHeld { request, .. }
         | ProviderInput::LookLetGo { request, .. }
@@ -618,6 +623,16 @@ thread_local! {
     /// The body, saying `body/hand` on the bus `TEST_HAND_IN` reads
     /// (`Script::push`), and whether it is pushed yet.
     static TEST_BODY_HAND: std::cell::RefCell<Option<(bool, pai_bus::Publisher)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Says a verdict or a stop at that time.
+type Says = Box<dyn FnMut(u64)>;
+
+thread_local! {
+    /// What says it, at a time, on the bus `TEST_PAUSES` reads
+    /// (`Script::pause`).
+    static TEST_CALL: std::cell::RefCell<Option<Says>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -826,6 +841,12 @@ impl Peers {
                     }
                 });
             }
+        }
+        if let Some(When::Accepted(count)) = self.script.pause
+            && self.accepted >= count
+        {
+            self.script.pause = None;
+            TEST_CALL.with(|slot| slot.borrow_mut().as_mut().unwrap()(monotonic_us()));
         }
         if let (Some(after), Some(at)) = (self.script.answer_after_push, self.pushed_at)
             && self.frames >= at + after
@@ -3007,6 +3028,100 @@ fn pushed_search_answering(
     run
 }
 
+/// `pai-call` judges a line a pause while the lamp answers (#12464), or
+/// `pai-gate` says a stop: the speech is cut at once, each with its own
+/// reason, and the conversation stays open. Without one the answer is played
+/// whole.
+#[test]
+fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
+    use crate::receipt_history::{SPOKEN_PAUSE, SPOKEN_STOP};
+    let _one = super::pilot_faults::one_session();
+    let session = |stop: bool, when: Option<When>| {
+        let root = PathBuf::from(format!("/tmp/lv-pause-loop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let says: Says = if stop {
+            let mut gate = bus
+                .publisher_declared(
+                    pai_msgs::GateStop::TOPIC,
+                    &pai_msgs::GateStop::declaration(),
+                    "gate",
+                )
+                .unwrap();
+            Box::new(move |at_us| {
+                let stop = pai_msgs::GateStop {
+                    id: "line-2".into(),
+                    by: pai_msgs::StopBy::Said,
+                    at_us,
+                };
+                gate.publish_json(at_us, &stop).unwrap();
+            })
+        } else {
+            let mut call = bus
+                .publisher_declared(
+                    pai_msgs::CallVerdict::TOPIC,
+                    &pai_msgs::CallVerdict::declaration(),
+                    "call",
+                )
+                .unwrap();
+            Box::new(move |at_us| {
+                let verdict = pai_msgs::CallVerdict {
+                    line: "line-2".into(),
+                    called: pai_msgs::Called {
+                        open: false,
+                        why: None,
+                    },
+                    score: None,
+                    waited_ms: 0,
+                    at_us,
+                    kind: Some(pai_msgs::CallKind::Pause),
+                    unsure: false,
+                };
+                call.publish_json(at_us, &verdict).unwrap();
+            })
+        };
+        TEST_CALL.with(|slot| *slot.borrow_mut() = Some(says));
+        TEST_PAUSES.with(|slot| {
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
+        });
+        let run = run(Script {
+            only: true,
+            second: false,
+            pause: when,
+            mute_at_frame: Some(1_100),
+            written: Written::Said(6),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_PAUSES.with(|slot| *slot.borrow_mut() = None);
+        TEST_CALL.with(|slot| *slot.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(&root);
+        run
+    };
+    let cuts = |run: &Run| {
+        [SPOKEN_PAUSE, SPOKEN_STOP].map(|reason| {
+            run.events("hand_control_cancel")
+                .iter()
+                .filter(|event| event["reason"] == reason)
+                .count()
+        })
+    };
+    let whole = session(false, None);
+    whole.assert_clean();
+    assert_eq!(cuts(&whole), [0, 0], "{}", whole.summary());
+    for (stop, told) in [(false, [1, 0]), (true, [0, 1])] {
+        let cut = session(stop, Some(When::Accepted(3)));
+        cut.assert_clean();
+        assert_eq!(cuts(&cut), told, "{}", cut.summary());
+        assert!(
+            cut.played(1).len() < whole.played(1).len(),
+            "{}",
+            cut.summary()
+        );
+    }
+    assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
+}
+
 /// #2904: a push on the body while the lamp says it will look ends the
 /// search for the voice, as pai-skills ends it for the body: the held
 /// look's picture never goes to the model. With the
@@ -3704,7 +3819,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
                 key: "s1:2:4".into(),
                 note: NOTE.into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -3791,7 +3905,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
                 key: "s1:2:4".into(),
                 note: NOTE.into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: Some(short.clone()),
@@ -3868,7 +3981,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
             key: key.into(),
             note: NEWS_8783.into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short,
@@ -4163,7 +4275,6 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
                 key: key.into(),
                 note: "Harness asks whether to sign this lamp in.".into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -4214,7 +4325,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
             key: "s1:2:4".into(),
             note: "Claude Code just finished the story you asked for.".into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short: None,
@@ -4243,164 +4353,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     );
 }
 
-/// A still-working beat (`PAI_PROGRESS_NEWS=still`) never talks over
-/// anyone: it waits for 15 s with nothing said by or to the lamp even with
-/// `PAI_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
-/// that is not a beat is told at the first pause after the answer, as
-/// before.
-#[test]
-fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
-    let _one = super::pilot_faults::one_session();
-    let told = |beat: Option<u32>| {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:progress-1-1-b0".into(),
-                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
-                until: None,
-                progress: Some(crate::task_news::ProgressOf {
-                    store: "s1".into(),
-                    task: 2,
-                    change: 1,
-                    run: 1,
-                    beat,
-                }),
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(1),
-        );
-        let news = news.status_for_test(pai_msgs::TaskStatus {
-            store_id: "s1".into(),
-            run: 1,
-            unread: vec![],
-            settled: Vec::new(),
-            tasks: vec![pai_msgs::TaskProgress {
-                task: 2,
-                engine: "openclaw".into(),
-                state: pai_msgs::AgentState::Working,
-                working_s: Some(30),
-                last_active_unix_ms: None,
-                read_unix_ms: 0,
-                changes: 1,
-                changed: false,
-                new_share: 0.0,
-                signs: Vec::new(),
-                signs_seen: Vec::new(),
-            }],
-        });
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        // A face there: a beat waits for someone there (#8783).
-        TEST_FACE_THERE.with(|there| there.set(true));
-        let run = run(Script {
-            second: false,
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(2_500),
-            limit: Duration::from_secs(40),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_FACE_THERE.with(|there| there.set(false));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let run = told(None);
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert!(
-        news[0]["since_turn_ms"].as_u64().unwrap() < crate::task_news::QUIET_US / 1_000,
-        "{}",
-        run.summary()
-    );
-    let run = told(Some(0));
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
-    for news in news {
-        assert!(
-            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
-            "{}",
-            run.summary()
-        );
-    }
-}
-
-/// lamp-ee17 (28 Nov): with no face in view, a still-working beat after
-/// the room's talk is told once the talk is over
-/// (`task_news::TALK_OVER_US`, 10 s), while the speakers still count as
-/// there (15 s, `task_news::HEARD_WITHIN_US`); waiting the full 15 s quiet
-/// it never was. Held once nobody is there:
-/// `task_news::tests::a_beat_after_talk_meets_the_speakers_there_or_is_held`.
-#[test]
-fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
-    let _one = super::pilot_faults::one_session();
-    let told = || {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:progress-1-1-b0".into(),
-                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
-                until: None,
-                progress: Some(crate::task_news::ProgressOf {
-                    store: "s1".into(),
-                    task: 2,
-                    change: 1,
-                    run: 1,
-                    beat: Some(0),
-                }),
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(1),
-        );
-        let news = news.status_for_test(pai_msgs::TaskStatus {
-            store_id: "s1".into(),
-            run: 1,
-            unread: vec![],
-            settled: Vec::new(),
-            tasks: vec![pai_msgs::TaskProgress {
-                task: 2,
-                engine: "openclaw".into(),
-                state: pai_msgs::AgentState::Working,
-                working_s: Some(30),
-                last_active_unix_ms: None,
-                read_unix_ms: 0,
-                changes: 1,
-                changed: false,
-                new_share: 0.0,
-                signs: Vec::new(),
-                signs_seen: Vec::new(),
-            }],
-        });
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        let run = run(Script {
-            second: false,
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(2_500),
-            limit: Duration::from_secs(40),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let run = told();
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
-    let at = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::TALK_OVER_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&at),
-        "{at} ms: {}",
-        run.summary()
-    );
-}
-
 /// The reviewer-lead's P2 on #2642: with `PAI_TASK_NEWS_AT_PAUSE=on`, as
 /// on product lamps, a sign-in's news waiting behind a task's is told
 /// first, at the first pause after the answer.
@@ -4411,7 +4363,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
         key: key.into(),
         note: note.into(),
         until: None,
-        progress: None,
         finished: None,
         also: Vec::new(),
         short: None,
@@ -4469,7 +4420,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
                 key: "s1:2:4".into(),
                 note: "Claude Code just finished the story you asked for.".into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -5041,140 +4991,6 @@ fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
             run.summary()
         );
     }
-}
-
-/// the lamp's own line over talk (#2602's design): a skill's say spoken over by
-/// room talk, with no name and no face turned to the lamp, in a room busy as
-/// it began, is let go as the room's (`busy_room`) and said whole: `spoken`.
-/// Without the switch, or in a room that isn't busy, the talk cuts it as
-/// before and it is `dropped`.
-#[test]
-fn talk_over_a_say_in_a_busy_room_is_let_go_with_the_switch() {
-    use crate::say::{Answer, Outcome};
-    let _one = super::pilot_faults::one_session();
-    let said = |on: bool, busy: bool| {
-        let (says, answered) = crate::say::Says::note_for_test(
-            "stretch",
-            "Remind the person to stretch.",
-            crate::say::URGENT_FROM,
-        );
-        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_OWN_LINE_OVER_TALK.with(|over| over.set(on));
-        TEST_ROOM_BUSY.with(|room| room.set(busy));
-        let run = run(Script {
-            second: false,
-            only: true,
-            // The person's answer is 48 chunks, the say 120: the room's
-            // talk begins 30 chunks into the say.
-            written: Written::Said(30),
-            speak_again: Some(When::Accepted(78)),
-            turn_taking: TurnTaking::VadOnly,
-            mute_at_frame: Some(1_200),
-            limit: Duration::from_secs(20),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_ROOM_BUSY.with(|room| room.set(false));
-        TEST_OWN_LINE_OVER_TALK.with(|over| over.set(false));
-        TEST_SAYS.with(|given| given.borrow_mut().take());
-        (run, answered.try_iter().collect::<Vec<_>>())
-    };
-    for (on, busy) in [(false, true), (true, false), (true, true)] {
-        let (run, answered) = said(on, busy);
-        run.assert_clean();
-        let let_go = run
-            .events("input_let_go_own_line")
-            .into_iter()
-            .filter(|event| event["why"] == "busy_room")
-            .count();
-        if on && busy {
-            assert!(let_go > 0, "{}", run.summary());
-            assert!(
-                matches!(
-                    answered.as_slice(),
-                    [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
-                ),
-                "{answered:?}: {}",
-                run.summary()
-            );
-        } else {
-            assert_eq!(let_go, 0, "on {on}, busy {busy}");
-            assert!(
-                matches!(
-                    answered.as_slice(),
-                    [Answer::Begun(_), Answer::Done(Outcome::Dropped(_))]
-                ),
-                "on {on}, busy {busy}: {answered:?}: {}",
-                run.summary()
-            );
-        }
-    }
-}
-
-/// #3051's review: the same say under the duplex policy, through the loop.
-/// The mask plays on through the talk while it waits for the name
-/// (`ForName`): no yield. Talk with no name is let go only once
-/// `OWN_LINE_NAME_LAG_US` after its trigger is past, never taken, and the
-/// say is `spoken`.
-#[test]
-fn talk_over_a_say_in_a_busy_room_waits_for_the_name_then_is_let_go_under_duplex() {
-    use crate::say::{Answer, Outcome};
-    let _one = super::pilot_faults::one_session();
-    let (says, answered) = crate::say::Says::note_for_test(
-        "stretch",
-        "Remind the person to stretch.",
-        crate::say::URGENT_FROM,
-    );
-    TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-    TEST_OWN_LINE_OVER_TALK.with(|over| over.set(true));
-    TEST_ROOM_BUSY.with(|room| room.set(true));
-    let run = run(Script {
-        second: false,
-        only: true,
-        written: Written::Said(30),
-        speak_again: Some(When::Accepted(78)),
-        turn_taking: TurnTaking::Duplex,
-        echo_evidence: true,
-        mute_at_frame: Some(1_200),
-        limit: Duration::from_secs(20),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_ROOM_BUSY.with(|room| room.set(false));
-    TEST_OWN_LINE_OVER_TALK.with(|over| over.set(false));
-    TEST_SAYS.with(|given| given.borrow_mut().take());
-    let answered: Vec<_> = answered.try_iter().collect();
-    run.assert_clean();
-    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
-    let triggers: std::collections::HashMap<String, u64> = run
-        .events("input_candidate")
-        .into_iter()
-        .map(|event| {
-            (
-                event["candidate"]["id"].to_string(),
-                event["candidate"]["trigger_read_at_us"].as_u64().unwrap(),
-            )
-        })
-        .collect();
-    let let_go: Vec<_> = run
-        .events("input_let_go_own_line")
-        .into_iter()
-        .filter(|event| event["why"] == "busy_room")
-        .collect();
-    assert!(!let_go.is_empty(), "{}", run.summary());
-    for event in &let_go {
-        let trigger = triggers[&event["candidate"].to_string()];
-        assert!(
-            event["at_us"].as_u64().unwrap() >= trigger + OWN_LINE_NAME_LAG_US,
-            "let go before the name could be said: {event}"
-        );
-    }
-    assert!(
-        matches!(
-            answered.as_slice(),
-            [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
-        ),
-        "{answered:?}: {}",
-        run.summary()
-    );
 }
 
 /// The holding answers on the second route (the first builder's 22:54 on
@@ -5767,6 +5583,69 @@ fn a_computers_turn_opens_at_once_after_a_line_that_drew_no_answer() {
         "{answered:?} {}",
         run.summary()
     );
+}
+
+/// The lamp says a line of its own, played by the coordinator, and a person
+/// speaks some seconds later: the route is told with that line's Start when
+/// the lamp was last heard, so its rule can take the line as the reply. A
+/// line with no words (a sound) is not told.
+#[test]
+fn a_line_after_the_lamps_own_line_tells_the_route_when_it_was_last_heard() {
+    let _one = super::pilot_faults::one_session();
+    let _thread = crate::provider_worker::tests::one_thread();
+    for words in [true, false] {
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        let (says, line, answered) = crate::say::Says::exact_line_for_test(
+            crate::say::MIND_SKILL,
+            words.then_some("Is that a new guitar?"),
+            vec![400; 24_000],
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            second: false,
+            only: true,
+            speech_frames: 0,
+            say_at_frame: Some((100, line)),
+            speak_at: &[600],
+            written: Written::Said(12),
+            mute_at_frame: Some(1_100),
+            limit: Duration::from_secs(20),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        let answered: Vec<_> = answered.try_iter().collect();
+        assert!(
+            matches!(
+                answered.as_slice(),
+                [
+                    crate::say::Answer::Begun(_),
+                    crate::say::Answer::Done(crate::say::Outcome::Spoken)
+                ]
+            ),
+            "{words}: {answered:?} {:?}",
+            run.events("exact_line")
+        );
+        // The line in hand, told once, between its Start and its End, when
+        // the rule judges it.
+        let told: Vec<_> = run
+            .seen
+            .second
+            .iter()
+            .filter_map(|input| match input {
+                ProviderInput::Start { request, .. } => Some(("start", *request)),
+                ProviderInput::LampSaid { request, .. } => Some(("lamp said", *request)),
+                ProviderInput::End { request, .. } => Some(("end", *request)),
+                _ => None,
+            })
+            .collect();
+        let expected = if words {
+            vec![("start", 2), ("lamp said", 2), ("end", 2)]
+        } else {
+            vec![("start", 2), ("end", 2)]
+        };
+        assert_eq!(told, expected, "{words}: {}", run.summary());
+    }
+    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
 
 /// A computer's turn asked while the room talks, with no conversation with
@@ -6592,7 +6471,7 @@ fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadlin
         drop((call, stream));
     });
     runtime.block_on(async move {
-        let runner = crate::second_provider::worker::tool_runner(settings, None, None, false);
+        let runner = crate::second_provider::worker::tool_runner(settings, None, None);
         tokio::spawn(runner(1, false, "light_on".into(), serde_json::json!({})));
         tokio::spawn(async move {
             use tokio::io::AsyncReadExt;
