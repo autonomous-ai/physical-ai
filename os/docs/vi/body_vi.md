@@ -104,8 +104,9 @@ các động tác: trong lượt, `pai-act` trả `busy` cho động tác của 
 và cắt động tác đang chạy bằng cách xin `look_at_face` ở `conversation`, cao hơn mức `skill`
 mà nó gửi động tác của dòng suy nghĩ. Body cắt theo luật của mình (claim mạnh hơn thì thắng):
 động tác đang chạy kết thúc `cut`, `by` bên đã xin nó, và đầu quay về khuôn mặt. Hai giới hạn,
-đều theo luật hiện có: động tác ở `conversation` (của chính mind) ngang hạng nên giữ thân, và
-lượt quay bị bỏ, `by` bên đang giữ; khi Body không thấy khuôn mặt nào, `look_at_face` bị bỏ
+đều theo luật hiện có: một động tác khác ở `conversation` (như của chính `pai-act`) ngang hạng
+nên giữ thân, và lượt quay bị bỏ, `by` bên đang giữ (động tác người dùng xin bằng giọng thì mind
+xin ở `person`, cao hơn lượt quay, nên vẫn chạy tiếp); khi Body không thấy khuôn mặt nào, `look_at_face` bị bỏ
 `no_face` ngay khi đến nên không cắt gì, và động tác đang chạy chạy hết. Test:
 `pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với

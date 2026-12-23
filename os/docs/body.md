@@ -1972,8 +1972,9 @@ stream's and the reflexes' moves `busy` while it holds, and cuts one under way b
 `look_at_face` at `conversation` over the `skill` it sends the stream's moves at. The body's
 own rule does the cut (a stronger claim wins): the move under way ends `cut`, `by` its asker,
 and the head turns to the face. Two limits, both the body's rule as it stands:
-- **A tie keeps the holder.** A move at `conversation`, the mind's own, isn't cut: the turn is
-  the ask dropped, `by` the holder.
+- **A tie keeps the holder.** Another move at `conversation`, such as one of `pai-act`'s own,
+  isn't cut: the turn is the ask dropped, `by` the holder. A move a person asked for by voice
+  is above the turn, not tied with it: the mind asks those at `person`, and it plays on.
 - **No face, no cut.** A `look_at_face` with no face in the body's sight is dropped `no_face`
   as it comes, so it cuts nothing, and the move under way plays out.
 

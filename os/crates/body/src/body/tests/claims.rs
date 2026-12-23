@@ -675,9 +675,11 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
 /// Turning to someone (the PM's 14:50 on #12464, Peter-actor's A): `pai-act` grants
 /// attention's turn and cuts a move of the stream's under way by asking `look_at_face` at
 /// `conversation`, over the `skill` it sends the stream's moves at. The body's own rule does
-/// it: the stronger claim wins, and the lean is told `cut`. A move at `conversation` itself,
-/// the mind's own, ties the turn and keeps the body: the turn is the one dropped. And a turn
-/// with no face to turn to is dropped `no_face` as it comes, so it cuts nothing.
+/// it: the stronger claim wins, and the lean is told `cut`. Another move at `conversation`,
+/// such as one of `pai-act`'s own, ties the turn and keeps the body: the turn is the one
+/// dropped. (A move a person asked for by voice comes from the mind at `person`, above the
+/// turn, and plays on.) And a turn with no face to turn to is dropped `no_face` as it comes,
+/// so it cuts nothing.
 #[test]
 fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face() {
     // (what plays, a face in view, the lean's end, the turn's end and why)
