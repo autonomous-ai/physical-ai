@@ -171,6 +171,47 @@ pub mod quiet {
     pub const ACTED: &str = "acted";
 }
 
+/// One line the lamp said, as the talker is told it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Own {
+    pub ago: Duration,
+    pub text: String,
+    /// Cut short: `text` is what was written, not all of what was said.
+    pub cut: bool,
+}
+
+/// How long the lamp's own lines are told to the talker, how many, and how many characters of
+/// each: as the stream tells them to itself (`pai-thought`'s `SAID_KEEPS`, `SAID_MOST`,
+/// `SAID_CHARS`), so both know the same of what was said.
+pub const OWN_KEEPS: Duration = Duration::from_secs(600);
+pub const OWN_MOST: usize = 12;
+pub const OWN_CHARS: usize = 300;
+
+/// The lamp's own last lines as the talker is told them, each with how long ago, so it goes on
+/// from what it said and asked (the product owner heard "what kind" four times, 23 Dec). Nothing
+/// when it said nothing.
+pub fn own_lines_note(lines: &[Own]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from("\n\nWhat you said in the last 10 minutes, oldest first:");
+    for line in lines {
+        let ago = line.ago.as_secs();
+        let ago = if ago < 60 {
+            format!("{ago} s ago")
+        } else {
+            format!("{} min ago", ago / 60)
+        };
+        let words: String = line.text.chars().take(OWN_CHARS).collect();
+        text.push_str(&format!(
+            "\n- {ago}: \"{}\"{}",
+            words.replace('"', "'").replace(['\n', '\r'], " "),
+            if line.cut { " (cut short)" } else { "" }
+        ));
+    }
+    text
+}
+
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
     /// The kept world view, if one is there and in date.
@@ -206,6 +247,11 @@ pub trait Senses: Send + Sync + 'static {
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
         None
+    }
+    /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
+    /// default, or where they can't be read.
+    fn own_lines(&self) -> Vec<Own> {
+        Vec::new()
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
@@ -571,14 +617,15 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered, aware) = tokio::join!(
+        let (world, time, recalled, offered, aware, own) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
             timed(self.settings()),
-            timed(self.aware())
+            timed(self.aware()),
+            timed(self.own_lines())
         );
-        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1]);
+        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
             (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -588,6 +635,7 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&own_lines_note(&own.0));
         if let Some(aware) = aware {
             system.push_str(&aware_note(&aware));
         }
@@ -1138,6 +1186,12 @@ impl Mind {
             .find(|(id, _)| id == line)
             .map(|(_, words)| words.clone())
     }
+    async fn own_lines(&self) -> Vec<Own> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.own_lines())
+            .await
+            .unwrap_or_default()
+    }
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.aware())
@@ -1242,7 +1296,7 @@ struct Round {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 5] = ["world", "time", "memory", "settings", "stream"];
+const READS: [&str; 6] = ["world", "time", "memory", "settings", "stream", "own lines"];
 
 /// What `read` gave, and how long it took.
 async fn timed<T>(read: impl Future<Output = T>) -> (T, std::time::Duration) {

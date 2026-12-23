@@ -82,6 +82,46 @@ pub struct BusSenses {
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
     /// step began.
     steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
+    said: Mutex<SaidLately>,
+}
+
+/// `voice/line` and memory's forgets, read as a line is answered, and the lamp's lines of the
+/// last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
+struct SaidLately {
+    lines: Option<pai_bus::Subscriber>,
+    forgets: Option<pai_bus::Subscriber>,
+    kept: VecDeque<(u64, String, bool)>,
+}
+
+impl SaidLately {
+    /// Subscribed from the start: both are events, which keep no value to read later. With no
+    /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
+    fn new(bus: &Bus) -> Self {
+        use pai_msgs::SaidLine;
+        let forgets = subscribe_forgets(bus).ok();
+        Self {
+            lines: forgets.as_ref().and_then(|_| {
+                bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
+                    .ok()
+            }),
+            forgets,
+            kept: VecDeque::new(),
+        }
+    }
+}
+
+/// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgot;
+    bus.subscribe_from(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE, &[MEMORY])
+}
+
+/// Off Linux no kernel names a writer: typed only.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgot;
+    bus.subscribe_typed(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE)
 }
 
 /// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
@@ -152,7 +192,9 @@ impl BusSenses {
             .ok();
         // Subscribed from the start too: a step is an event, which keeps no value to read later.
         let steps = subscribe_steps(&bus).ok();
+        let said = SaidLately::new(&bus);
         Self {
+            said: Mutex::new(said),
             bus,
             asks,
             recall: Mutex::new(None),
@@ -322,6 +364,45 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn own_lines(&self) -> Vec<crate::Own> {
+        let Ok(mut said) = self.said.lock() else {
+            return Vec::new();
+        };
+        let SaidLately {
+            lines,
+            forgets,
+            kept,
+        } = &mut *said;
+        if let Some(lines) = lines {
+            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
+                }
+            }
+        }
+        // Read after the lines, so a line is never kept past a forget that came after it.
+        if let Some(forgets) = forgets {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
+            }
+        }
+        let now_us = crate::clock::now_us();
+        let keeps = crate::OWN_KEEPS.as_micros() as u64;
+        kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
+        while kept.len() > crate::OWN_MOST {
+            kept.pop_front();
+        }
+        kept.iter()
+            .map(|(at_us, text, cut)| crate::Own {
+                ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                text: text.clone(),
+                cut: *cut,
+            })
+            .collect()
     }
 
     fn aware(&self) -> Option<String> {
