@@ -124,11 +124,11 @@ impl Artifact {
     fn new(root: &Path, release: u64, actual: bool) -> Self {
         let original = if actual {
             PathBuf::from(
-                std::env::var_os(format!("LAMP_COMPAT_SURROUND_{release}"))
+                std::env::var_os(format!("PAI_COMPAT_SURROUND_{release}"))
                     .expect("explicit released artifact"),
             )
         } else {
-            PathBuf::from(env!("CARGO_BIN_EXE_lamp-surround"))
+            PathBuf::from(env!("CARGO_BIN_EXE_pai-surround"))
         };
         assert!(original.is_absolute());
         // Cargo may hard-link its current executable into target/deps on Linux.
@@ -451,7 +451,7 @@ impl Case {
                     .skip(1)
                     .all(|l| l.split_whitespace().nth(1) != Some("00000000"))
             );
-            PathBuf::from(std::env::var_os("LAMP_COMPAT_OUTPUT").expect("explicit evidence parent"))
+            PathBuf::from(std::env::var_os("PAI_COMPAT_OUTPUT").expect("explicit evidence parent"))
         } else {
             fs::canonicalize("/tmp").unwrap()
         };

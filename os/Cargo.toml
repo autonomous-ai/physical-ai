@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/sound-fixtures", "crates/checked-replace", "crates/turn-owner", "crates/ipc", "crates/audio", "crates/ring", "crates/gemini", "crates/voice", "crates/weather-skill", "crates/turn-end-wire", "crates/turn-end", "crates/observer", "crates/body", "crates/robot-file", "crates/camera", "crates/eyes", "crates/environment", "crates/voice-eval", "crates/vision-eval", "crates/memory", "crates/memory-bench", "crates/memory-tiers", "crates/bus", "crates/msgs", "crates/actions", "crates/policy", "crates/name", "crates/health", "crates/expression", "crates/controls", "crates/records", "crates/lean", "crates/surround", "crates/keeper", "crates/ears", "crates/schedule", "crates/tasks", "crates/air", "crates/mood", "crates/update", "crates/setup", "crates/settings", "crates/same-voice", "crates/selftest", "crates/skills", "crates/local-time", "crates/voice-processes", "crates/cloud", "crates/near-call", "crates/station", "crates/peek", "crates/addons", "crates/control", "crates/services", "crates/sim", "crates/seen", "crates/apps", "crates/npu", "crates/play", "crates/agent-gateway", "crates/phonon", "crates/world", "../sdk/bridge"]
+members = ["crates/pai-env", "crates/sound-fixtures", "crates/checked-replace", "crates/turn-owner", "crates/ipc", "crates/audio", "crates/ring", "crates/gemini", "crates/voice", "crates/weather-skill", "crates/turn-end-wire", "crates/turn-end", "crates/observer", "crates/body", "crates/robot-file", "crates/camera", "crates/eyes", "crates/environment", "crates/voice-eval", "crates/vision-eval", "crates/memory", "crates/memory-bench", "crates/memory-tiers", "crates/bus", "crates/msgs", "crates/actions", "crates/policy", "crates/name", "crates/health", "crates/expression", "crates/controls", "crates/records", "crates/lean", "crates/surround", "crates/keeper", "crates/ears", "crates/schedule", "crates/tasks", "crates/air", "crates/mood", "crates/update", "crates/setup", "crates/settings", "crates/same-voice", "crates/selftest", "crates/skills", "crates/local-time", "crates/voice-processes", "crates/cloud", "crates/near-call", "crates/station", "crates/peek", "crates/addons", "crates/control", "crates/services", "crates/sim", "crates/seen", "crates/apps", "crates/npu", "crates/play", "crates/agent-gateway", "crates/phonon", "crates/world", "../sdk/bridge"]
 resolver = "3"
 exclude = ["vendor/tough", "third_party/sonora"]
 
@@ -16,7 +16,13 @@ publish = false
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.10"
+# `asm`: on aarch64 it turns on sha2's own SHA2-instruction code (ARMv8's
+# SHA2 on the lamp's A55 and A76), used where the CPU has them, found at run
+# time, the portable code where not: the same digest, about five times
+# faster on a lamp. It also builds `sha2-asm`, which aarch64 doesn't use (the
+# linker drops it). On x86 sha2 uses SHA-NI with or without it. The eyes
+# hash every camera/image frame (about 104 KB, 25 a second).
+sha2 = { version = "0.10", features = ["asm"] }
 hound = "3.5"
 cpal = { git = "https://github.com/RustAudio/cpal.git", rev = "79275c2313da30e9f8b1ad8168385d091a2c9ada" }
 rtrb = "0.4.0"

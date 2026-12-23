@@ -107,12 +107,12 @@ pub async fn once(
 /// reply moved to, before it is sent on. `heard` is given each reply, for
 /// its region (`ping::Region`, #6414) and its WSS address (#6256 F9):
 /// neither is part of the account, so neither moves the broker. With
-/// `LAMP_SERVICES=on`, `login` is told what each
+/// `PAI_SERVICES=on`, `login` is told what each
 /// ping's answer says of the login. `engines`, the lamp's bus with
 /// (#8881), is where each ping reads
 /// lamp-update's kept `update/status` for OpenClaw's and Hermes's install
 /// states and Harness's version ([`Payload::with_engines`]), the last
-/// said kept for a stale status; lamp-tasks is asked for the default's
+/// said kept for a stale status; pai-tasks is asked for the default's
 /// gateway (#9210, [`crate::engine_default::gateway`]) on a blocking
 /// thread, the ping awaiting it within its short wait.
 #[allow(clippy::too_many_arguments)]
@@ -172,11 +172,15 @@ pub async fn pings(
                 .as_ref()
                 .and_then(|engines| serde_json::to_value(engines).ok())
             {
+                // On the bus with one (#10152), else pai-tasks' app socket.
+                let tasks = match engines.as_ref() {
+                    Some(bus) => crate::engine_default::Tasks::on_bus(bus),
+                    None => {
+                        crate::engine_default::Tasks::Socket(crate::harness_sign_in::SOCKET.into())
+                    }
+                };
                 let asked = tokio::task::spawn_blocking(move || {
-                    crate::engine_default::gateway(
-                        std::path::Path::new(crate::harness_sign_in::SOCKET),
-                        &agents,
-                    )
+                    crate::engine_default::gateway(&tasks, &agents)
                 });
                 if let Ok(gateway) = asked.await {
                     payload = payload.with_gateway(gateway);
@@ -616,14 +620,14 @@ mod tests {
     }
 
     /// #8874: a switch under a running pinger, and its next ping names the
-    /// new build. lamp-cloud started on build A; lamp-update then says the
-    /// lamp runs B, with no restart of lamp-cloud, and the next ping says B.
+    /// new build. pai-cloud started on build A; lamp-update then says the
+    /// lamp runs B, with no restart of pai-cloud, and the next ping says B.
     #[tokio::test]
     async fn a_switch_under_a_running_pinger_and_its_next_ping_names_the_new_build() {
         let dir = tempfile::tempdir().unwrap();
         let bus = pai_bus::Bus::new(dir.path()).unwrap();
         let places = crate::lamp::Places {
-            actions: dir.path().join("call.sock"),
+            actions: crate::lamp::actions_client,
             proc: dir.path().join("proc"),
             sys: dir.path().join("sys"),
             etc: dir.path().join("etc"),
@@ -701,7 +705,7 @@ mod tests {
 
     /// #8884: a quiet lamp-update never makes the ping name an older build.
     /// After a switch to B, lamp-update says nothing for 200 s (its status
-    /// has expired), and the pings still name B, never the build lamp-cloud
+    /// has expired), and the pings still name B, never the build pai-cloud
     /// started with.
     #[tokio::test]
     async fn a_quiet_lamp_update_never_makes_the_ping_name_an_older_build() {
@@ -718,7 +722,7 @@ mod tests {
             )
             .boot_id(Some("boot-a"));
         let places = crate::lamp::Places {
-            actions: dir.path().join("call.sock"),
+            actions: crate::lamp::actions_client,
             proc: dir.path().join("proc"),
             sys: dir.path().join("sys"),
             etc: dir.path().join("etc"),

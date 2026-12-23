@@ -38,7 +38,7 @@ const WAITING: [&str; 2] = ["until", "now"];
 /// A "Product unit" cell for a switch on by its code's default, which no
 /// product file sets: the one place the notes take the row's cell, since no
 /// file states that default (Second on #3976, 30 Oct 02:0x, for
-/// `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
+/// `PAI_FORGET_ASKED`, then `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
 pub const ON_UNSET: &str = "on (unset)";
 /// The column of a switch table that says what the product unit does.
 const PRODUCT_COLUMN: &str = "Product unit";
@@ -77,7 +77,7 @@ fn switch_of(cell: &str) -> Option<String> {
     cell.split(|c: char| c.is_whitespace() || c == '/' || c == ',')
         .map(|word| word.trim_matches('`'))
         .find(|word| {
-            (word.starts_with("LAMP_") || word.starts_with("--"))
+            (word.starts_with("LAMP_") || word.starts_with("PAI_") || word.starts_with("--"))
                 && word.len() > 2
                 && word
                     .chars()
@@ -147,7 +147,13 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
                 continue;
             }
             if let Some(rest) = line.strip_prefix("ExecStart=") {
-                for word in rest.split_whitespace().filter(|w| w.starts_with("--")) {
+                let mut words = rest.split_whitespace().peekable();
+                while let Some(word) = words.next() {
+                    if !word.starts_with("--")
+                        || (word == "--visits" && words.peek() == Some(&"environment"))
+                    {
+                        continue;
+                    }
                     on.insert(word.to_owned(), name.clone());
                 }
                 continue;
@@ -166,17 +172,6 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
                 }
             }
         }
-    }
-    // lamp-seen writes LAMP_EYES_VISITS=--visits on before the eyes start
-    // (seen/src/visits.rs). The eyes alone have an empty fallback.
-    if let (Some(seen), Some(eyes)) = (files.get("lamp-seen.service"), files.get("lamp-eyes.service"))
-        && seen.lines().any(|line| line == "Before=lamp-eyes.service")
-        && seen.lines().any(|line| line == "ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen")
-        && eyes.lines().any(|line| line == "EnvironmentFile=-/run/lampos-seen/eyes-visits.env")
-        && eyes.lines().filter_map(|line| line.strip_prefix("ExecStart="))
-            .any(|args| args.split_whitespace().any(|arg| arg == "$LAMP_EYES_VISITS"))
-    {
-        on.insert("--visits".into(), "lamp-seen.service".into());
     }
     on
 }
@@ -396,7 +391,7 @@ pub fn product_files(lamp_os: &Path) -> io::Result<BTreeMap<String, String>> {
 /// last part of the path install writes them to. lamp-update's own switch
 /// file (`update.env`) is not written by install but carried by every round
 /// to every lamp, and lamp-update reads it at its start, so it turns a
-/// switch on in the product as a unit does (`LAMP_HERMES_GATEWAY`).
+/// switch on in the product as a unit does (`PAI_HERMES_GATEWAY`).
 fn installed(name: &str, text: &str) -> bool {
     use pai_update::install::{
         EXIT_NOTE, PRODUCT, SETTINGS, STORE_SETTINGS, TMPFILES, TMPFILES_PATH, UPDATE_SETTING,

@@ -92,7 +92,7 @@ pub(crate) struct FakeState {
 #[derive(Clone, Default)]
 pub(crate) struct Fake(Arc<Mutex<FakeState>>);
 
-/// lamp-tasks' engine for the fake's.
+/// pai-tasks' engine for the fake's.
 fn kind(engine: Engine) -> EngineKind {
     engine_kind(engine)
 }
@@ -374,6 +374,7 @@ both_engines!(
     a_skill_do_task_whose_start_was_never_claimed_fails_closed,
     a_make_goes_through_the_kept_session,
     not_ready_then_ready_tells_getting_ready_once,
+    readiness_on_the_bus_follows_not_ready_switch_reset_and_ready,
     never_ready_is_not_sent_as_not_ready,
     lost_then_the_next_task_after_reconnect,
     lost_then_resynced_run_is_still_answered,
@@ -419,6 +420,8 @@ both_engines!(
     a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
     a_stop_whose_abort_reply_is_lost_stays_the_persons,
+    a_stalled_bus_never_holds_a_turn,
+    a_stop_is_said_on_brain_cut,
 );
 
 pub(crate) struct Started {
@@ -499,7 +502,7 @@ fn launch(engine: EngineKind, words: &str) -> Launch {
         prompt: words.into(),
         target: Target {
             machine_id: MACHINE.into(),
-            project: "/var/lib/lampos-tasks/work".into(),
+            project: "/var/lib/pai-tasks/work".into(),
             engine,
         },
         session: None,
@@ -668,7 +671,7 @@ fn about_leaves_out_paths_and_done_words() {
     progress.plan.iter_mut().for_each(|item| item.done = true);
     progress.last_tool = Some(ToolStep {
         name: "write".into(),
-        brief: "/home/lampos/notes.md finished, done.".into(),
+        brief: "/home/pai/notes.md finished, done.".into(),
         running: false,
     });
     let line = about(&progress).unwrap();
@@ -732,6 +735,148 @@ fn a_spoken_task_is_handed_over_and_answered(engine: Engine) {
     let seen = lamp.direct.observe(&agent).unwrap();
     assert_eq!(seen.answer, "Hanoi on the 3rd, 120 dollars.");
     assert!(!seen.truncated);
+}
+
+/// The module's mirrors queue held full and never read (a bus that never
+/// takes a message), shared by every test in this binary.
+fn stalled_mirrors() -> &'static crate::brain_bus::Mirrors {
+    crate::brain_bus::test_mirrors(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel(crate::brain_bus::QUEUE);
+        // Never read: the worker of a bus that never answers.
+        std::mem::forget(receive);
+        let mirrors = crate::brain_bus::Mirrors::new(send);
+        while mirrors.dropped() == 0 {
+            mirrors.tell(crate::brain_bus::Mirror::Run(pai_msgs::BrainRun {
+                engine: "hermes".into(),
+                agent: "a".into(),
+                hop: pai_msgs::BrainHop::Spoken,
+                phase: "tool".into(),
+                tool: String::new(),
+                running: false,
+                tools_done: 0,
+                at_unix_ms: 0,
+            }));
+        }
+        mirrors
+    })
+}
+
+/// #10724 step 5: each approval prompt the fence policy answers is said on
+/// `tasks/approvals`, its answer unchanged.
+#[test]
+fn an_approval_answered_is_said_on_tasks_approvals() {
+    use pai_agent_gateway::hermes::{ApprovalRequest, Decision};
+    let mirrors = stalled_mirrors();
+    let approvals = || {
+        mirrors
+            .told
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|told| **told == ("tasks/approvals", Some("hermes".to_string())))
+            .count()
+    };
+    let before = approvals();
+    let policy = crate::brain_bus::said_policy(
+        EngineKind::Hermes,
+        pai_agent_gateway::hermes::fence_policy("/usr/local/lib/pai/skill-start".into()),
+        Decision::Once,
+    );
+    let ask = ApprovalRequest {
+        request_id: "r1".into(),
+        command: "rm -rf /".into(),
+        description: String::new(),
+        pattern_keys: Vec::new(),
+        choices: vec!["once".into(), "deny".into()],
+        raw: serde_json::Value::Null,
+    };
+    assert_eq!(policy(&ask), Decision::Deny);
+    assert_eq!(approvals(), before + 1);
+}
+
+/// #10724 step 5: the person's stop's abort is said on `brain/cut` with
+/// its turn's agent, after the engine took it, and a stalled bus costs the
+/// stop nothing.
+fn a_stop_is_said_on_brain_cut(engine: Engine) {
+    let mirrors = stalled_mirrors();
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    let began = Instant::now();
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Stopped
+    );
+    assert!(began.elapsed() < Duration::from_secs(5));
+    let told: Vec<&'static str> = mirrors
+        .told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+        .map(|(topic, _)| *topic)
+        .collect();
+    assert_eq!(
+        told.iter().filter(|topic| **topic == "brain/cut").count(),
+        1,
+        "{told:?}"
+    );
+}
+
+/// #10724 step 3: the turn, its run's step and its end are each copied to
+/// the bus mirrors' queue, and a queue held full (a bus that never takes a
+/// message, the same as a slow one) costs the turn nothing: it is handed
+/// over and answered as ever, each copy dropped, never waited on.
+fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
+    let mirrors = stalled_mirrors();
+    let before = mirrors.dropped();
+    let lamp = started(Fake::of(engine));
+    until("ready", || lamp.direct.is_ready());
+    let began = Instant::now();
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Find a flight")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    let run = lamp.fake.run_of(1);
+    lamp.fake.set(&run, |progress| {
+        *progress = Progress {
+            started_at: progress.started_at,
+            ..mid_run(run.clone())
+        };
+    });
+    until("progress", || {
+        lamp.direct.listed()[0]
+            .about
+            .as_deref()
+            .is_some_and(|a| a.contains("web_search"))
+    });
+    lamp.fake.answer(&run, "Hanoi on the 3rd.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().state == "idle"
+    });
+    assert!(began.elapsed() < Duration::from_secs(5));
+    // This turn's own copies (other tests share the queue): its turn, its
+    // run's step and its reply, each tried and dropped.
+    assert!(
+        mirrors.dropped() >= before + 3,
+        "{} after {before}",
+        mirrors.dropped()
+    );
+    let told: Vec<&'static str> = mirrors
+        .told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+        .map(|(topic, _)| *topic)
+        .collect();
+    assert_eq!(told.first(), Some(&"brain/turn"), "{told:?}");
+    assert!(told.contains(&"brain/run"), "{told:?}");
+    assert_eq!(told.last(), Some(&"brain/reply"), "{told:?}");
+    assert_eq!(
+        told.iter().filter(|topic| **topic == "brain/reply").count(),
+        1
+    );
 }
 
 /// U3: "how is it going?" mid-run: the tracker (`get_progress`), the work
@@ -1005,6 +1150,70 @@ fn not_ready_then_ready_tells_getting_ready_once(engine: Engine) {
         vec![Error::NotReady("the gateway is starting".into()).to_string()]
     );
     until("sent", || lamp.fake.state().sent.len() == 1);
+}
+
+/// #10724 step 1: `tasks/engines`' readiness of a session, as codes and
+/// times, never the gateway's words: not ready with its code and since
+/// when, ready with neither, not ready again through an agent switch and
+/// a reset of the kept session.
+fn readiness_on_the_bus_follows_not_ready_switch_reset_and_ready(engine: Engine) {
+    use pai_msgs::EngineNotReady;
+    let fake = Fake::of(engine);
+    fake.state().not_ready = u32::MAX;
+    let lamp = started(fake);
+    let name = kind(engine).bus_name();
+    until("not ready read", || {
+        lamp.direct.readiness().why == Some(EngineNotReady::NotReady)
+    });
+    let down = lamp.direct.readiness();
+    assert_eq!((down.engine.as_str(), down.ready), (name.as_str(), false));
+    let since = down.since_unix_ms.expect("since when");
+    // The same stretch says the same time: nothing to publish again.
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(lamp.direct.readiness().since_unix_ms, Some(since));
+    lamp.fake.state().not_ready = 0;
+    until("ready", || lamp.direct.readiness().ready);
+    let up = lamp.direct.readiness();
+    assert_eq!((up.why, up.since_unix_ms), (None, None));
+    // A reset of the kept session running: not ready, `resetting`.
+    let at = Instant::now();
+    lamp.direct.lock().resetting_since = Some(at);
+    let resetting = lamp.direct.readiness();
+    assert!(!resetting.ready);
+    assert_eq!(resetting.why, Some(EngineNotReady::Resetting));
+    assert_eq!(resetting.since_unix_ms, wall_ms(at));
+    lamp.direct.lock().resetting_since = None;
+    // An agent switch to it: not ready from the switch's start until its
+    // gateway answers again.
+    lamp.fake.state().not_ready = u32::MAX;
+    lamp.direct.look_again_for_switch();
+    let switching = lamp.direct.readiness();
+    assert!(!switching.ready);
+    assert_eq!(switching.why, Some(EngineNotReady::NotReady));
+    assert!(switching.since_unix_ms.is_some());
+    lamp.fake.state().not_ready = 0;
+    until("ready after the switch", || lamp.direct.readiness().ready);
+    let json = serde_json::to_string(&lamp.direct.readiness()).unwrap();
+    assert_eq!(json, format!(r#"{{"engine":"{name}","ready":true}}"#));
+}
+
+/// Each gateway error is a code from the fixed list, never its words.
+#[test]
+fn a_gateway_error_is_a_code_never_its_words() {
+    use pai_msgs::EngineNotReady as Why;
+    for (error, code) in [
+        (
+            Error::NotReady("the gateway is starting".into()),
+            Why::NotReady,
+        ),
+        (Error::Refused("bad token for Leo".into()), Why::Refused),
+        (Error::Lost("reset by peer".into()), Why::Lost),
+        (Error::TimedOut, Why::TimedOut),
+        (Error::Busy("sessions.reset".into()), Why::Busy),
+        (Error::Unsupported("abort"), Why::Other),
+    ] {
+        assert_eq!(not_ready_code(&error), code, "{error}");
+    }
 }
 
 /// Never ready within the spoken bound: not sent, `openclaw_gateway_not_ready`,
@@ -1724,7 +1933,7 @@ fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
     );
 }
 
-/// The rebase of #8996 onto lamp-voice's pump: `hand_over` claims the turn
+/// The rebase of #8996 onto pai-voice's pump: `hand_over` claims the turn
 /// (`sending`), then finds the session full and leaves it queued while the
 /// rotation's reset runs on its own thread. Not being sent there, it is
 /// safely queued again: a stop meanwhile drops it at once, `stopped`, and
@@ -2259,10 +2468,10 @@ fn a_running_tool_is_stuck_only_at_six_times_the_base_limit() {
     assert!(quiet_past(base, &progress, at + Duration::from_secs(1800)));
 }
 
-/// `LAMP_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
+/// `PAI_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
 #[test]
 fn the_stuck_limit_override_is_read() {
-    assert_eq!(STUCK_SWITCH, "LAMP_TASKS_DIRECT_STUCK_S");
+    assert_eq!(STUCK_SWITCH, "PAI_TASKS_DIRECT_STUCK_S");
     assert_eq!(stuck_after_of(Some("60")), Some(Duration::from_secs(60)));
     assert_eq!(stuck_after_of(Some(" 10 ")), Some(Duration::from_secs(10)));
     for bad in [
@@ -2702,7 +2911,7 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
 
 /// #9210: with no switch, the default's gateway down or still starting
 /// (here never ready: a crash and its restart, a try again from the app,
-/// or lamp-tasks' own start) reads `switching` with since when, never
+/// or pai-tasks' own start) reads `switching` with since when, never
 /// `ready`, until it answers; then `ready` with no time. lamp-ee17, 1 Dec:
 /// `ready` was said while a restarted gateway still booted, and a task in
 /// between was held 199 s.
@@ -3322,7 +3531,7 @@ fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
     );
 }
 
-/// A virtual lamp's own gateway (lamp-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
+/// A virtual lamp's own gateway (pai-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
 #[test]
 fn a_desk_gateway_is_loopback_only() {
     assert_eq!(
@@ -3452,36 +3661,36 @@ fn a_person_stops_a_running_codex_or_claude_task() {
 /// at a3d4a70c31, now its `OLD_WRAPPER_TEXT`, which a round rewrites): no
 /// namespace, so never one that takes runs.
 pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
-# lampOS: Codex on the lamp, installed on the app's tap only (#9646; os/docs/install.md, "Codex and Claude Code on
-# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
+# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, pai-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
-T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
+T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "codex: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it with OpenClaw on" >&2
   exit 1
 }
-export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"
+export PAI_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/pai-codex/home PATH="/var/lib/pai-openclaw/node/bin:$PATH"
 unset T OPENAI_API_KEY
-exec /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
+exec /var/lib/pai-openclaw/node/bin/node /var/lib/pai-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
 "#;
 
 /// lamp-update's namespaced wrapper for `engine`, as [`fenced`] reads it.
 pub(crate) fn fenced_wrapper(engine: EngineKind) -> String {
     let name = engine.argument();
     format!(
-        "#!/bin/sh\n{}T=$(cat /var/lib/lampos-cloud/hermes-token)\n{FENCED_UNSET}{}",
+        "#!/bin/sh\n{}T=$(cat /var/lib/pai-cloud/hermes-token)\n{FENCED_UNSET}{}",
         FENCED_MARK.replace("@E@", name),
         FENCED_EXEC.replace("@E@", name)
     )
 }
 
 /// A namespace script showing the skill-start folder.
-pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n";
+pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/pai-skill-start\n";
 
 /// Puts `wrapper` and `script` for `engine` under `root`, as on a lamp.
 pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
     let name = engine.argument();
     let bin = root.join("usr/local/bin");
-    let lib = root.join("usr/local/lib/lampos");
+    let lib = root.join("usr/local/lib/pai");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::write(bin.join(name), wrapper).unwrap();
@@ -3577,7 +3786,7 @@ fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
 /// only when the launcher claimed the start and the fence said the script
 /// started, else [`crate::gateway::NEVER_STARTED`]. Their words tell them
 /// to wait for the launcher in the foreground; the launcher the Claude
-/// Code allow-list names is lamp-tasks' own.
+/// Code allow-list names is pai-tasks' own.
 #[test]
 fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
     assert_eq!(

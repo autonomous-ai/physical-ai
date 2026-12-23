@@ -333,7 +333,7 @@ fn head_pat_wiggle_is_small_quick_and_the_bases_alone() {
     let skill = skills_root().join("head-pat-wiggle");
     assert_eq!(load(&skill).unwrap().kind, SkillKind::Core);
     let wiggle = read(&skill.join("moves/pat-wiggle.json")).unwrap();
-    // The body's own check, as lamp-skills makes it at load and the body
+    // The body's own check, as pai-skills makes it at load and the body
     // again on the mood socket.
     check(&wiggle).unwrap();
     // The base (yaw, joint 2) alone: the head stays still under the hand.
@@ -574,6 +574,7 @@ fn every_skill_folder_says_its_kind_and_version() {
     assert_eq!(
         named(SkillKind::Installable),
         [
+            "ask-grok",
             "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",
@@ -823,14 +824,60 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"voice/exchange\"]",
             "[permissions] topics: voice/exchange is never a skill's to read",
         ),
-        // What the lamp did, and why, is told on lamp/did and read by the
+        // What the lamp did, and why, is told on robot/did and read by the
         // voice's keeper alone (#7757): a skill that read it would be
         // triggered by its own runs.
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"lamp/did\"]",
-            "[permissions] topics: lamp/did is never a skill's to read",
+            "\"voice/state\", \"robot/did\"]",
+            "[permissions] topics: robot/did is never a skill's to read",
+        ),
+        // A task handed to a brain and the engines' readiness are the
+        // owner's brain state, and a skill whose run hands work over would
+        // be woken by its own hand-over (#10724).
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/events\"]",
+            "[permissions] topics: brain/events is never a skill's to read",
+        ),
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"tasks/engines\"]",
+            "[permissions] topics: tasks/engines is never a skill's to read",
+        ),
+        // A run's phases and its tools' names, which a skill's own do.task
+        // makes (#10724): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/run\"]",
+            "[permissions] topics: brain/run is never a skill's to read",
+        ),
+        // A receipt of a skill's own start or tool call: the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/calls\"]",
+            "[permissions] topics: brain/calls is never a skill's to read",
+        ),
+        // How the near face seems is read on the lamp for Mood and never
+        // sent out (#1671): a skill can send what it reads.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"humans/seems\"]",
+            "[permissions] topics: humans/seems is never a skill's to read",
+        ),
+        // What the person at the desk is doing, as the lamp's eyes read it,
+        // stays on the lamp (#10529): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"humans/doing_now\"]",
+            "[permissions] topics: humans/doing_now is never a skill's to read",
         ),
         (
             "welcome-back",
@@ -953,7 +1000,7 @@ fn a_read_step_reads_only_what_its_permissions_list() {
             "",
             CALENDAR,
             // A write is #6066's, and only with its switch on.
-            "a skill's writes are off on this lamp (LAMP_SKILL_WRITES is not on)",
+            "a skill's writes are off on this lamp (PAI_SKILL_WRITES is not on)",
         ),
         (
             "send-only",
@@ -1155,6 +1202,13 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
     assert_eq!(skill.permissions.refuses_reading("room/stood_up"), None);
     assert!(skill.permissions.refuses_reading("voice/heard").is_some());
+    // The brain's mirrors and receipts, whatever a skill lists (#10724).
+    assert!(
+        skill
+            .permissions
+            .refuses_reading("brain/calls")
+            .is_some_and(|why| why.contains("never a skill's"))
+    );
     assert!(skill.permissions.said().contains("look"));
     assert!(!skill.permissions.said().contains("camera"));
     assert!(
@@ -1782,7 +1836,7 @@ struct Seen {
 /// How the program is to light (#940).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ring {
-    /// Without `LAMP_LIGHT_REQUESTS`: through the actions part.
+    /// Without `PAI_LIGHT_REQUESTS`: through the actions part.
     Off,
     /// With it, and a ring that takes `light/request`.
     Asked,
@@ -1996,9 +2050,9 @@ fn the_program_timed(
             }
         }
     });
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     command.args([
         "--dir".as_ref(),
         root.join("skills").as_os_str(),
@@ -2014,13 +2068,13 @@ fn the_program_timed(
         root.join("say.sock").as_os_str(),
     ]);
     command.args(clock.args());
-    command.env_remove("LAMP_SKILLS_ASK");
+    command.env_remove("PAI_SKILLS_ASK");
     if skip {
-        command.env("LAMP_SKILLS_ASK", "skip");
+        command.env("PAI_SKILLS_ASK", "skip");
     }
-    command.env_remove("LAMP_LIGHT_REQUESTS");
+    command.env_remove("PAI_LIGHT_REQUESTS");
     if lighting != Ring::Off {
-        command.env("LAMP_LIGHT_REQUESTS", "on");
+        command.env("PAI_LIGHT_REQUESTS", "on");
         command.args(["--boot-id", "boot-test"]);
     }
     let mut requests =
@@ -2292,7 +2346,7 @@ fn with_the_switch_and_nothing_to_take_it_the_light_is_left_and_the_run_says_why
     assert!(seen.lights.is_empty(), "{:?}", seen.lights);
     let done = &seen.events[3].why;
     assert!(
-        done.contains("light warm: left alone, since nothing takes light/request (the ring needs LAMP_LIGHT_REQUESTS=on)"),
+        done.contains("light warm: left alone, since nothing takes light/request (the ring needs PAI_LIGHT_REQUESTS=on)"),
         "{done}"
     );
     assert!(!done.contains("given back"), "{done}");
@@ -2382,10 +2436,11 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     assert!(done.contains("light warm: done"), "{done}");
     assert!(done.contains("say: spoken"), "{done}");
     assert!(done.contains("light given back to on blue at 3"), "{done}");
+    // A trigger run's own note is asked as a moment (#10683).
     assert_eq!(
         seen.asked.as_deref(),
         Some(
-            "{\"expires_in_ms\":30000,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
+            "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
         )
     );
     assert_eq!(
@@ -2622,14 +2677,13 @@ fn a_skill_sees_where_a_face_looks_only_with_the_expressions_yes() {
          field = \"looking\"\nequals = false\nwhen = \"appears\"\n\
          [ask]\npolicy = \"news\"\n[[do]]\nbody = { gesture = \"nod\" }\n",
     );
-    let yes = dir.path().join("face-expressions.json");
     let away = r#"{"faces":[{"id":"a","xmin":0.25,"ymin":0.25,"xmax":0.75,"ymax":0.5,"confidence":0.9,"pitch":0.6,"looking":false}]}"#;
     let toward = away.replace("false", "true");
     // Looking at the lamp first, then away: what was there at the start is
-    // not news.
-    let seen = |yes: &Path| {
+    // not news. The yes as `consent/state` holds it (`ConsentFollow`).
+    let seen = |yes: bool| {
         let [first, then] = [toward.as_bytes(), away.as_bytes()]
-            .map(|payload| Faces::for_skills(Faces::TOPIC, payload, yes, false).into_owned());
+            .map(|payload| Faces::for_skills(Faces::TOPIC, payload, || yes).into_owned());
         let text = |payload: &[u8]| String::from_utf8(payload.to_vec()).unwrap();
         runs_at(
             &skill,
@@ -2639,9 +2693,8 @@ fn a_skill_sees_where_a_face_looks_only_with_the_expressions_yes() {
             ],
         )
     };
-    assert!(seen(&yes).is_empty(), "no yes, no looking");
-    fs::write(&yes, r#"{"version":1,"face_expressions":"yes"}"#).unwrap();
-    assert_eq!(seen(&yes).len(), 1, "with the yes, looking");
+    assert!(seen(false).is_empty(), "no yes, no looking");
+    assert_eq!(seen(true).len(), 1, "with the yes, looking");
 }
 
 /// Someone at the desk each minute from `from` to `to` seconds, gone for
@@ -3059,7 +3112,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
 
 /// #6543: Stretch break's `[[while]]` on `humans/doing` waits for 30
 /// minutes of no stretch seen. Its yawn sooner is dropped (#9053, the
-/// owner, 30 Nov: "drop it", yawns seen while they talked): with lamp-seen
+/// owner, 30 Nov: "drop it", yawns seen while they talked): with pai-seen
 /// saying nothing seen, a yawn no longer brings the stretch forward, it
 /// comes at its own 50 minutes; a stretch seen at 26 minutes holds it past
 /// the sitting's end at 55.
@@ -3070,7 +3123,7 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
     let runs = |stretched_at: Option<u64>| {
         let mut messages: Vec<(u64, &str, String)> =
             vec![(0, "voice/state", r#"{"state":"resting"}"#.into())];
-        // lamp-seen's word first at each 30 s, before the faces of that second.
+        // pai-seen's word first at each 30 s, before the faces of that second.
         for at in (0..=3300).step_by(30) {
             let stretch = stretched_at.filter(|seen| at >= *seen);
             let break_s = stretch.map_or(at, |seen| at - seen);
@@ -3695,7 +3748,7 @@ fn a_comfort_break_never_names_the_bathroom() {
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
     let mut told = vec![skill.name.clone(), markdown];
-    // Its steps, and those its `[present]` gives with LAMP_NUDGES_PRESENT=on (#5207).
+    // Its steps, and those its `[present]` gives with PAI_NUDGES_PRESENT=on (#5207).
     for step in toml["do"]
         .as_array()
         .unwrap()
@@ -3776,7 +3829,7 @@ fn a_meal_check_names_no_food_and_takes_no_picture() {
             );
         }
     }
-    // `humans/doing` (#6543) is lamp-seen's timers, never a picture: a meal
+    // `humans/doing` (#6543) is pai-seen's timers, never a picture: a meal
     // seen only holds the question.
     assert_eq!(
         toml["permissions"]["topics"].as_array().unwrap(),
@@ -3930,7 +3983,7 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
 /// Posture (#6543, the owner's call of 23 Nov: split from Sit back): V1's
 /// posture reminder from the cloud's posture reading alone, one trigger a
 /// region `humans/posture` names, each its own line with one concrete fix,
-/// and lamp-seen's minute full (`window_s` past 59, two checks) and at
+/// and pai-seen's minute full (`window_s` past 59, two checks) and at
 /// least 0.6 bad (`above` 0.5999, as `above` is strict: both checks). It
 /// reads no picture and no leaning in; its lines give no number and name no
 /// condition. The owner's calls of 27 Nov (#8377): a 15m cooldown for
@@ -4230,7 +4283,7 @@ fn a_folder_beginning_with_a_dot_is_passed_over() {
 }
 
 /// A skill folder copied from a Mac (`tar` without `COPYFILE_DISABLE=1`)
-/// has a binary `._NAME` beside each file, and `lamp-skills test` failed on
+/// has a binary `._NAME` beside each file, and `pai-skills test` failed on
 /// them on lamp-4ace (2026-10-16): they are passed over, and the skill loads
 /// and passes as before.
 #[test]
@@ -4337,7 +4390,7 @@ fn a_case_calls_the_skills_tool_at_its_time_and_needs_no_recording_for_it() {
     // voice/state: resting at 0, speaking at 10 s.
     let header = |seq: u64, at: u64| {
         format!(
-            r#"{{"header":{{"topic":"voice/state","kind":"latest","enc":"json","type":"lamp_msgs/VoiceState","source":"test","boot":"b","seq":{seq},"at_us":{at},"at_unix_ms":{}}},"payload_b64":"{}"}}"#,
+            r#"{{"header":{{"topic":"voice/state","kind":"latest","enc":"json","type":"pai_msgs/VoiceState","source":"test","boot":"b","seq":{seq},"at_us":{at},"at_unix_ms":{}}},"payload_b64":"{}"}}"#,
             1_792_000_000_000 + at / 1_000,
             if seq == 1 {
                 "eyJzdGF0ZSI6InJlc3RpbmcifQ=="
@@ -4350,7 +4403,7 @@ fn a_case_calls_the_skills_tool_at_its_time_and_needs_no_recording_for_it() {
         case.join("voice_state.jsonl"),
         format!(
             "{}\n{}\n{}\n",
-            r#"{"topic":"voice/state","declaration":{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest"}}"#,
+            r#"{"topic":"voice/state","declaration":{"type":"pai_msgs/VoiceState","version":1,"kind":"latest"}}"#,
             header(1, 0),
             header(2, 10_000_000)
         ),
@@ -4517,8 +4570,8 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let mut running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 skills.as_os_str(),
@@ -4566,8 +4619,8 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     };
     settled(&["dance"]);
     let command = |args: &[&OsStr]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        let out = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args(args)
             .output()
             .unwrap();
@@ -4633,7 +4686,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     assert_eq!((code, said.as_str()), (Some(1), ""));
     assert_eq!(
         error.trim(),
-        "lamp-skills: dance is a core skill: it comes with the lamp and can't be removed"
+        "pai-skills: dance is a core skill: it comes with the lamp and can't be removed"
     );
     let (code, said, error) = command(&[
         "remove".as_ref(),
@@ -4649,7 +4702,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
     assert!(running.0.try_wait().unwrap().is_none());
     let (code, _, error) = command(&["install".as_ref()]);
     assert_eq!(code, Some(2));
-    assert!(error.contains("lamp-skills install [--dir DIR]"), "{error}");
+    assert!(error.contains("pai-skills install [--dir DIR]"), "{error}");
 }
 
 #[test]
@@ -4696,8 +4749,8 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -5126,8 +5179,8 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
         let _cancel = CancelActionReply(Arc::clone(&cancelled));
         let worker = scope.spawn(move || one_action_reply(actions, &cancelled, None));
         running = Some(Running(
-            Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-                .env("LAMP_SKILLS_ANY_ASKER", "on")
+            Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+                .env("PAI_SKILLS_ANY_ASKER", "on")
                 .args([
                     "--dir".as_ref(),
                     root.join("skills").as_os_str(),
@@ -5225,10 +5278,10 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
-            .env_remove("LAMP_LIGHT_REQUESTS")
-            .env_remove("LAMP_BODY_REQUESTS")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
+            .env_remove("PAI_LIGHT_REQUESTS")
+            .env_remove("PAI_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
                 "--dir".as_ref(),
@@ -5345,7 +5398,7 @@ fn hello_after_a_second() -> String {
         .replace("near = 0.14", "absent_for = \"1s\"")
 }
 
-/// The program with `LAMP_SKILLS_ASK=policy` on a bus of its own in `root`,
+/// The program with `PAI_SKILLS_ASK=policy` on a bus of its own in `root`,
 /// once its hello is loaded, and the voice's say service stood in for: each
 /// line it is asked to say, and when.
 fn asking_the_policy_in(
@@ -5364,8 +5417,9 @@ fn asking_the_policy_with(
     asking_with(root, clock, hello, "policy")
 }
 
-/// [`asking_the_policy_with`] with `LAMP_SKILLS_ASK` as `ask` says, and the
-/// eyes' known file at `known` in `root` (none there unless a test puts it).
+/// [`asking_the_policy_with`] with `PAI_SKILLS_ASK` as `ask` says, and the
+/// eyes asked on its bus (no eyes there unless a test puts them:
+/// [`KnownEyes`]).
 fn asking_with(
     root: &Path,
     clock: &Clock,
@@ -5402,9 +5456,9 @@ fn asking_with_env(
     if on_the_host {
         skill_with(&root.join("skills"), "hello", hello);
     }
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     command
         .args([
             "--dir".as_ref(),
@@ -5419,8 +5473,7 @@ fn asking_with_env(
             root.join("actions.sock").as_os_str(),
         ])
         .args(clock.args())
-        .env("LAMP_SKILLS_ASK", ask)
-        .env("LAMP_SKILLS_KNOWN_FILE", root.join("known"))
+        .env("PAI_SKILLS_ASK", ask)
         .envs(envs.iter().copied());
     let running = Running(command.spawn().unwrap());
     clock.started();
@@ -5468,7 +5521,7 @@ fn next_answer(events: &mut pai_bus::Subscriber, deadline: Instant) -> SkillEven
     panic!("no answer in time");
 }
 
-/// With `LAMP_SKILLS_ASK=policy` a skill asks on `skills/ask` (#958's
+/// With `PAI_SKILLS_ASK=policy` a skill asks on `skills/ask` (#958's
 /// `SkillAsk`) and acts only on a `say_now` not in shadow that names its
 /// ask while its trigger still holds: a hello with its minutes away and
 /// seconds there (after an answer to another ask, passed over), then a
@@ -5592,7 +5645,7 @@ fn asking_the_policy_a_skill_acts_only_on_a_say_now_that_names_its_ask() {
 }
 
 /// The first builder, 30 Oct, on the launch testers' findings: with
-/// `LAMP_SKILLS_ASK=skip` a hello (`[ask] policy = "hello"`) is still asked
+/// `PAI_SKILLS_ASK=skip` a hello (`[ask] policy = "hello"`) is still asked
 /// of the Policy on `skills/ask`, for whom it is by the memory's id of the
 /// known face (never the name), and acts only on its `say_now`: a `wait`
 /// leaves it undone, as does no answer.
@@ -5619,8 +5672,9 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
     let mut eyes = bus
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
-    // A known face at the lamp, as the eyes write it.
-    fs::write(root.join("known"), "Alpha\n").unwrap();
+    // A known face at the lamp, as the eyes answer it.
+    let known = KnownEyes::at(&root.join("bus"));
+    known.know(Some("Alpha"));
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut answered = Vec::new();
     let mut put = Vec::new();
@@ -5668,7 +5722,7 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
     assert_eq!(said.try_iter().count(), 0, "only the say_now was said");
 }
 
-/// With `LAMP_SKILLS_ASK=skip`, a skill whose `[ask]` is not the hello acts
+/// With `PAI_SKILLS_ASK=skip`, a skill whose `[ask]` is not the hello acts
 /// at once, as before: nothing is asked on `skills/ask`, though the Policy
 /// listens there.
 #[test]
@@ -6324,17 +6378,17 @@ struct StandInBody {
 #[derive(Clone, Copy, PartialEq)]
 enum Says {
     /// `began`, then `over` when it has played, or at once when a hand
-    /// pushes it (`body/hand`), as lamp-body does.
+    /// pushes it (`body/hand`), as pai-body does.
     BeganOver,
     /// `dropped`, and plays nothing: paused, or a hand holds it.
     Dropped,
     /// `began`, and nothing when it ends: a body without the topic.
     NoOver,
     /// `began`, then, a step later, `dropped`: ended for a higher ask
-    /// (#1239, `ended: by conversation`), as lamp-body says it (#1230).
+    /// (#1239, `ended: by conversation`), as pai-body says it (#1230).
     EndedBy,
     /// `dropped` as [`Says::Dropped`], naming the asker, why and who holds
-    /// the body, as lamp-body says it under `--arbitration on` (#940).
+    /// the body, as pai-body says it under `--arbitration on` (#940).
     Busy,
     /// As [`Says::BeganOver`], with another skill's `nod` said dropped
     /// first, which is not the run's.
@@ -6578,7 +6632,7 @@ fn the_dance_saying(
     the_dance_asking(push, ending, says, false)
 }
 
-/// The same, with `LAMP_BODY_REQUESTS=on` when `body_requests` (#940).
+/// The same, with `PAI_BODY_REQUESTS=on` when `body_requests` (#940).
 fn the_dance_asking(
     push: bool,
     ending: Line,
@@ -6630,9 +6684,9 @@ fn the_dance_asking(
     let (took, taken) = mpsc::channel();
     StandInBody::run(mood, &bus, says, clock.clone(), took, moved, lost);
     let tools = root.join("tools");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     command
         .args([
             "--dir".as_ref(),
@@ -6647,9 +6701,9 @@ fn the_dance_asking(
             tools.as_os_str(),
         ])
         .args(clock.args())
-        .env_remove("LAMP_BODY_REQUESTS");
+        .env_remove("PAI_BODY_REQUESTS");
     if body_requests {
-        command.env("LAMP_BODY_REQUESTS", "on");
+        command.env("PAI_BODY_REQUESTS", "on");
     }
     let _running = Running(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -6899,7 +6953,7 @@ fn with_no_over_from_the_body_the_second_clip_is_not_sent() {
     );
 }
 
-/// #940's skills half: with `LAMP_BODY_REQUESTS=on`, each gesture a skill
+/// #940's skills half: with `PAI_BODY_REQUESTS=on`, each gesture a skill
 /// sends says who asks, `skill:<name>` at `skill`, as a body with
 /// `--arbitration on` weighs it. Without it, as before (the test above).
 #[test]
@@ -6978,7 +7032,7 @@ body = { gesture = "acknowledge" }
 "#;
 
 /// #8475 (the first builder's P3 on #8550): a call refused after the
-/// engine marked its tool run (the named-ask gate in lamp-skills'
+/// engine marked its tool run (the named-ask gate in pai-skills'
 /// `tool_call`) is taken back, its last run's time as it was, so an
 /// `[again]` skill's next named ask runs, never told its again line; a
 /// tool that had run before keeps that run's time.
@@ -7226,8 +7280,8 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -7256,7 +7310,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
         let asked = heard
             .publish_json(1, &serde_json::json!({"text": text, "finished": finished}))
             .unwrap();
-        assert_eq!(asked.delivered, 1, "the words reached lamp-skills");
+        assert_eq!(asked.delivered, 1, "the words reached pai-skills");
     };
     let call = || {
         let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
@@ -7437,7 +7491,7 @@ fn without_the_ring_the_light_is_never_put_out() {
         .expect("done");
     assert!(
         done.why.contains(
-            "light out: left alone, since only the ring puts it out (LAMP_LIGHT_REQUESTS=on)"
+            "light out: left alone, since only the ring puts it out (PAI_LIGHT_REQUESTS=on)"
         ),
         "{}",
         done.why
@@ -8045,7 +8099,7 @@ fn a_reload_ends_a_held_run_whose_skill_or_trigger_is_gone() {
     }
 }
 
-/// Task news (#1021) with `LAMP_SKILLS_ASK` not set, as the program answers
+/// Task news (#1021) with `PAI_SKILLS_ASK` not set, as the program answers
 /// with neither the skip nor the Policy's gate (#958): each done is asked
 /// about on its own, and nothing is done.
 #[test]
@@ -8486,9 +8540,9 @@ fn the_program_with_items(
             }
         }
     });
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     command.args([
         "--dir".as_ref(),
         root.join("skills").as_os_str(),
@@ -8497,7 +8551,7 @@ fn the_program_with_items(
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
-    command.env("LAMP_SKILLS_ASK", "skip");
+    command.env("PAI_SKILLS_ASK", "skip");
     let _running = Running(command.spawn().unwrap());
     skill_with(
         &root.join("skills"),
@@ -8640,11 +8694,11 @@ fn quiet_hours_keep_their_clock_hours_across_summer_time_in_the_lamps_zone() {
     assert_eq!(stuffy_droops_in(&skill, &air, &new_york, WINTER_0815), 1);
 }
 
-/// `lamp-skills` with `args`: its exit code and what it said, if it ended
+/// `pai-skills` with `args`: its exit code and what it said, if it ended
 /// within 5 s. One that starts serving instead is ended and fails the test.
 fn refused(args: &[&str]) -> (Option<i32>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-        .env("LAMP_SKILLS_ANY_ASKER", "on")
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+        .env("PAI_SKILLS_ANY_ASKER", "on")
         .args(args)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
@@ -8655,7 +8709,7 @@ fn refused(args: &[&str]) -> (Option<i32>, String) {
         if Instant::now() >= until {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("lamp-skills {args:?} started instead of refusing");
+            panic!("pai-skills {args:?} started instead of refusing");
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -8664,6 +8718,37 @@ fn refused(args: &[&str]) -> (Option<i32>, String) {
         output.status.code(),
         String::from_utf8_lossy(&output.stderr).into_owned(),
     )
+}
+
+#[test]
+fn installed_offset_uses_the_legacy_value_only_if_the_new_key_is_absent() {
+    // The second option stops the process before it serves. Its diagnostic
+    // distinguishes a valid offset from a missing or invalid first value.
+    for (current, legacy, valid) in [
+        (None, "420", true),
+        (Some("420"), "900", true),
+        (Some(""), "420", false),
+        (Some("900"), "420", false),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+        cmd.env_clear()
+            .env(concat!("LAMP_", "UTC_OFFSET_MINUTES"), legacy);
+        if let Some(value) = current {
+            cmd.env("PAI_UTC_OFFSET_MINUTES", value);
+        }
+        let output = cmd
+            .args(["--utc-offset-minutes", "environment", "--zone", "system"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected = if valid {
+            "are one or the other"
+        } else {
+            "is a whole number"
+        };
+        assert!(stderr.contains(expected), "{current:?}: {stderr}");
+    }
 }
 
 /// #1391's start path (the reviewer and Nine): the zone flags are refused
@@ -8702,7 +8787,7 @@ fn the_zone_flags_are_refused_before_the_start_when_they_cannot_stand() {
     }
 }
 
-/// The tools' folder looked after under a running lamp-skills (lamp-4ace,
+/// The tools' folder looked after under a running pai-skills (lamp-4ace,
 /// 19 Oct 04:33: systemd removed it with the actions part's at each of
 /// actions' restarts). Its socket gone from a folder still there: at the
 /// next look the socket and the file are made again, and a call on the new
@@ -8725,8 +8810,8 @@ fn the_tools_socket_lost_is_made_again_and_the_folder_gone_ends_lamp_skills() {
     fs::create_dir(&run).unwrap();
     let tools = run.join("tools");
     let clock = Clock::at(root);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-        .env("LAMP_SKILLS_ANY_ASKER", "on")
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+        .env("PAI_SKILLS_ANY_ASKER", "on")
         .args([
             "--dir".as_ref(),
             root.join("skills").as_os_str(),
@@ -8779,7 +8864,7 @@ fn the_tools_socket_lost_is_made_again_and_the_folder_gone_ends_lamp_skills() {
         }
         if Instant::now() > deadline {
             let _ = child.kill();
-            panic!("lamp-skills went on with its folder gone");
+            panic!("pai-skills went on with its folder gone");
         }
         std::thread::sleep(Duration::from_millis(20));
     };
@@ -8788,7 +8873,7 @@ fn the_tools_socket_lost_is_made_again_and_the_folder_gone_ends_lamp_skills() {
     let mut said = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
     assert!(said.contains("is gone; ending"), "{said}");
-    assert!(!tools.exists(), "not made again by lamp-skills");
+    assert!(!tools.exists(), "not made again by pai-skills");
 }
 
 /// #6543: `humans/doing_more` reaches a skill only with the owner's
@@ -8936,7 +9021,7 @@ struct ToolProgram {
     /// [`ToolProgram::restart_voice`].
     heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
-    /// The body's gaze socket, bound as lamp-body binds it with a measured
+    /// The body's gaze socket, bound as pai-body binds it with a measured
     /// `--gaze`; `None` for a body whose gaze is not measured (#5766's P2).
     _gaze: Option<UnixDatagram>,
 }
@@ -8990,7 +9075,7 @@ impl ToolProgram {
     }
 
     /// As [`ToolProgram::with`], beside a body with no measured gaze: its
-    /// gaze socket is not listened on, as lamp-body runs without `--gaze`.
+    /// gaze socket is not listened on, as pai-body runs without `--gaze`.
     fn without_gaze(name: &str, toml: &str) -> Self {
         Self::start(name, toml, &[], &[], false)
     }
@@ -9048,8 +9133,8 @@ impl ToolProgram {
         let tools = root.join("tools");
         let clock = Clock::at(&root);
         let running = Running(
-            Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-                .env("LAMP_SKILLS_ANY_ASKER", "on")
+            Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+                .env("PAI_SKILLS_ANY_ASKER", "on")
                 .args(["--boot-id", "boot-test"])
                 .args([
                     "--dir".as_ref(),
@@ -10612,7 +10697,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
 }
 
 /// lamp-c0a4 (#1871, 21 Oct): the voice started again during a search's
-/// life, numbering its turns from 1, while lamp-skills ran on. A person's
+/// life, numbering its turns from 1, while pai-skills ran on. A person's
 /// words of that new boot end the search, though their turn number is
 /// lower than the one that asked.
 #[test]
@@ -10929,7 +11014,7 @@ say = {{ text = "The air near me just got smoky. If something's burning, please 
 
 /// A reading of `air/state` every 5 s from `from` up to `to` seconds, its
 /// PM2.5 what `pm` gives at each second: a number, or `None` for a reading
-/// the sensor does not know (`null`, as `lamp-air` sends it).
+/// the sensor does not know (`null`, as `pai-air` sends it).
 fn air_from(
     from: u64,
     to: u64,
@@ -11980,7 +12065,7 @@ fn a_skills_stop_snoozes_it_until_the_morning_or_turns_it_off_until_asked() {
 }
 
 /// #1685: a `[stop]` is one function a skill, in its tools file beside the
-/// skill's own, so a session's 32 count it once; `lamp-skills list` counts
+/// skill's own, so a session's 32 count it once; `pai-skills list` counts
 /// it. Its name is one skill's, as a tool's is. It is held to its rules:
 /// only in a skill with a trigger, not with `each`, a function's name not
 /// the skill's own tool, and an `about` that says when to call it.
@@ -12012,8 +12097,8 @@ fn a_skills_stop_is_one_function_held_to_its_rules() {
             .starts_with("When someone asks you to stop")
     );
     fs::remove_dir_all(dir.path().join("zz-other")).unwrap();
-    let listed = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-        .env("LAMP_SKILLS_ANY_ASKER", "on")
+    let listed = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+        .env("PAI_SKILLS_ANY_ASKER", "on")
         .args(["list".as_ref(), "--dir".as_ref(), dir.path().as_os_str()])
         .output()
         .unwrap();
@@ -12146,11 +12231,11 @@ fn each_kept_off_file_keeps_its_skills_off() {
 }
 
 /// Writes the off file as this build keeps it, with `sip` turned off by
-/// voice, to `LAMP_SKILLS_OFF_FIXTURE`, for the kept stores.
+/// voice, to `PAI_SKILLS_OFF_FIXTURE`, for the kept stores.
 #[test]
 #[ignore = "writes a fixture"]
 fn write_an_off_fixture() {
-    let target = std::env::var_os("LAMP_SKILLS_OFF_FIXTURE").expect("LAMP_SKILLS_OFF_FIXTURE");
+    let target = std::env::var_os("PAI_SKILLS_OFF_FIXTURE").expect("PAI_SKILLS_OFF_FIXTURE");
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()], true);
@@ -12166,8 +12251,8 @@ fn stop_program(root: &Path, start: u32) -> (Running, Bus, PathBuf) {
     let bus = Bus::new(root.join(format!("bus{start}"))).unwrap();
     let tools = root.join(format!("tools{start}"));
     let running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -12180,7 +12265,7 @@ fn stop_program(root: &Path, start: u32) -> (Running, Bus, PathBuf) {
                 "--actions-socket".as_ref(),
                 root.join("actions.sock").as_os_str(),
             ])
-            .env("LAMP_SKILLS_ASK", "skip")
+            .env("PAI_SKILLS_ASK", "skip")
             .spawn()
             .unwrap(),
     );
@@ -12421,7 +12506,7 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         ),
         (
             "\"voice/privacy\"",
-            "\"lamp/pause\"",
+            "\"robot/pause\"",
             "a watch reads voice/privacy",
         ),
         ("level = 1 }", "level = 3 }", "a faint light"),
@@ -12555,12 +12640,138 @@ fn shows_again_after_expiry(
     still_shows(reached, mark, events, "refresh after expiry");
 }
 
+/// A stand-in for the eyes on the bus's `eyes/who` and `eyes/known`
+/// (#10152): each `{"known_wait":REV}` on `eyes/known`, and each ask on
+/// `eyes/who`, answered with the one known it is given, renewed
+/// just now, or nobody: at once for a count not its own, else at its next
+/// change or heartbeat, as the eyes answer the waits.
+struct KnownEyes {
+    /// The one known, and the count of its changes.
+    known: Arc<std::sync::Mutex<(Option<String>, u64)>>,
+    /// The waits held now.
+    waiting: Arc<std::sync::atomic::AtomicUsize>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for KnownEyes {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+impl KnownEyes {
+    /// On the bus at `root`, the program's own (`--bus-root`).
+    fn at(root: &Path) -> Self {
+        use pai_bus::service::{Caller, Server, Writer};
+        let bind = |service, type_name| {
+            Server::bind_private_for_test(
+                &Bus::new(root).unwrap(),
+                service,
+                type_name,
+                "eyes",
+                &[Writer::new("pai-skills.service", "root")],
+                Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-skills.service".to_owned()),
+                },
+            )
+            .unwrap()
+        };
+        // The asks on eyes/who, the waits on eyes/known.
+        let mut servers = [
+            bind(pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE),
+            bind(pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE),
+        ];
+        let known: Arc<std::sync::Mutex<(Option<String>, u64)>> = Arc::default();
+        let waiting: Arc<std::sync::atomic::AtomicUsize> = Arc::default();
+        let stop: Arc<AtomicBool> = Arc::default();
+        let (said, held, stopping) = (Arc::clone(&known), Arc::clone(&waiting), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            let mut waits = Vec::new();
+            while !stopping.load(Ordering::SeqCst) {
+                let (name, rev) = said.lock().unwrap().clone();
+                let answer = |rev: Option<u64>| {
+                    serde_json::to_value(pai_msgs::known::KnownAnswer {
+                        age_ms: name.as_ref().map(|_| 0),
+                        name: name.clone(),
+                        rev,
+                        ..pai_msgs::known::KnownAnswer::default()
+                    })
+                    .unwrap()
+                };
+                for server in &mut servers {
+                    let Ok(Some(call)) = server.recv(Duration::from_millis(3)) else {
+                        continue;
+                    };
+                    match call.body.get(pai_msgs::known::KNOWN_WAIT) {
+                        Some(after) if after.as_u64() == Some(rev) => {
+                            waits.push((call, Instant::now()));
+                        }
+                        Some(_) => {
+                            let _ = server.reply(call, Ok(answer(Some(rev))));
+                        }
+                        None => {
+                            let _ = server.reply(call, Ok(answer(None)));
+                        }
+                    }
+                    server.forget_kept();
+                }
+                let mut kept = Vec::new();
+                for (call, since) in waits.drain(..) {
+                    if call.body[pai_msgs::known::KNOWN_WAIT].as_u64() != Some(rev)
+                        || since.elapsed() >= pai_msgs::known::SUBSCRIBE_HEARTBEAT
+                    {
+                        let _ = servers[1].reply(call, Ok(answer(Some(rev))));
+                    } else {
+                        kept.push((call, since));
+                    }
+                }
+                waits = kept;
+                held.store(waits.len(), Ordering::SeqCst);
+            }
+        });
+        Self {
+            known,
+            waiting,
+            stop,
+        }
+    }
+
+    /// From now on, `name` is the one known; none, nobody: answered to the
+    /// program's wait at once, and waited for until it has heard it.
+    fn know(&self, name: Option<&str>) {
+        {
+            let mut known = self.known.lock().unwrap();
+            known.0 = name.map(str::to_owned);
+            known.1 += 1;
+        }
+        self.heard();
+    }
+
+    /// Until the program has heard what the eyes now say: it waits on them
+    /// (it asks again within 2 s of the eyes appearing) and had a moment to
+    /// read the last answer.
+    fn heard(&self) {
+        let until = Instant::now() + Duration::from_secs(10);
+        while self.waiting.load(Ordering::SeqCst) == 0 {
+            assert!(
+                Instant::now() < until,
+                "the program did not wait on the eyes"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// Guard mode through the program, on a bus of its own (#1685): a call
 /// with nothing heard at the lamp is refused; asked out loud, its faint mark
 /// is asked of the ring, a visit gives one text on `messages/out`, and the
-/// face of the person who asked, back in the eyes' known file, ends it and
-/// gives the mark back, with no text, and "I'm off guard" said aloud
-/// through the voice's say service (#2562).
+/// face of the person who asked, known by the eyes again, ends it and gives
+/// the mark back, with no text, and "I'm off guard" said aloud through the
+/// voice's say service (#2562). The eyes are asked on the bus (`eyes/who`)
+/// (#10152); an older unit's `--known-file` is taken and ignored.
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     use pai_msgs::{LightReached, MessageOut, RoomPresence};
@@ -12588,6 +12799,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
     let known = root.join("known");
+    let eyes = KnownEyes::at(&root.join("bus"));
     let tools = root.join("tools");
     // The voice's say service: each ask, said at once.
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
@@ -12602,8 +12814,8 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     });
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -12619,8 +12831,8 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
-            .env_remove("LAMP_SKILLS_ASK")
+            .env("PAI_LIGHT_REQUESTS", "on")
+            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -12652,6 +12864,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -12680,7 +12893,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     );
     assert!(next(&mut requests, Duration::from_millis(300)).is_none());
     // A, whose face the eyes know, asks out loud.
-    fs::write(&known, "known-a\n").unwrap();
+    eyes.know(Some("known-a"));
     let asked = heard
         .publish_json(
             1,
@@ -12692,7 +12905,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             },
         )
         .unwrap();
-    assert_eq!(asked.delivered, 1, "the words reached lamp-skills");
+    assert_eq!(asked.delivered, 1, "the words reached pai-skills");
     let on = call("on");
     assert_eq!(on["ok"], true, "{on}");
     assert!(
@@ -12727,7 +12940,8 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         "initial or re-asked mark",
     );
     // A leaves; someone comes and stays two minutes, then goes.
-    fs::remove_file(&known).unwrap();
+    eyes.know(None);
+    eyes.heard();
     say(&mut presence, true);
     say(&mut presence, false);
     say(&mut presence, true);
@@ -12748,7 +12962,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     assert!(!text.text.contains("known-a"));
     // A back, known again: the watch ends, its mark given back.
     say(&mut presence, true);
-    fs::write(&known, "known-a\n").unwrap();
+    eyes.know(Some("known-a"));
     let mut back = None;
     let until = Instant::now() + Duration::from_secs(10);
     while back.is_none() && Instant::now() < until {
@@ -12904,8 +13118,8 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -12917,8 +13131,8 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
-            .env_remove("LAMP_SKILLS_ASK")
+            .env("PAI_LIGHT_REQUESTS", "on")
+            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -12947,6 +13161,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -12973,7 +13188,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             },
         )
         .unwrap();
-    assert_eq!(asked.delivered, 1, "the words reached lamp-skills");
+    assert_eq!(asked.delivered, 1, "the words reached pai-skills");
     // Taken in before the call: the skip's answer says so.
     clock.skip(Duration::ZERO);
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
@@ -13107,8 +13322,8 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -13120,8 +13335,8 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
-            .env_remove("LAMP_SKILLS_ASK")
+            .env("PAI_LIGHT_REQUESTS", "on")
+            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13150,6 +13365,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13177,7 +13393,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 },
             )
             .unwrap();
-        assert_eq!(asked.delivered, 1, "the words reached lamp-skills");
+        assert_eq!(asked.delivered, 1, "the words reached pai-skills");
         // Taken in before the call: the skip's answer says so.
         clock.skip(Duration::ZERO);
     };
@@ -13335,8 +13551,8 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -13348,8 +13564,8 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("LAMP_LIGHT_REQUESTS", "on")
-            .env_remove("LAMP_SKILLS_ASK")
+            .env("PAI_LIGHT_REQUESTS", "on")
+            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13378,6 +13594,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13396,7 +13613,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             },
         )
         .unwrap();
-    assert_eq!(asked.delivered, 1, "the words reached lamp-skills");
+    assert_eq!(asked.delivered, 1, "the words reached pai-skills");
     // Taken in before the call: the skip's answer says so.
     clock.skip(Duration::ZERO);
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
@@ -13512,7 +13729,7 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
 /// the other in view, no need", "drop all the share budget, there should be
 /// no shared budget", "drop all the quiet hour 8-22 or anything, user can
 /// work late". The eight wellbeing nudges in the product, Posture's too
-/// (#8377), with `LAMP_NUDGES_PRESENT` on and off alike: no budget, no daily most, no
+/// (#8377), with `PAI_NUDGES_PRESENT` on and off alike: no budget, no daily most, no
 /// rest after ignored nudges, no quiet hours or hours (Wind down keeps its
 /// 22:00 to 23:00 window), no "nobody else in view", and the lamp's own
 /// last words 10 s back, not 30. Their one `wellbeing_nudges` is shared by
@@ -13593,7 +13810,7 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
 
 /// The owner, 27 Nov: "there should be no shared budget". Two wellbeing
 /// nudges due within minutes of each other both speak, with
-/// `LAMP_NUDGES_PRESENT` on and off: Rest your eyes and A sip of water, both
+/// `PAI_NUDGES_PRESENT` on and off: Rest your eyes and A sip of water, both
 /// due at 30 minutes, both speak, and Stretch break at 50, Stand up at 70.
 /// The owner, 27 Nov (rule 8, never a machine reading out a list): two
 /// different wellbeing nudges never start within a minute of each other
@@ -13674,11 +13891,11 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
 }
 
 /// The owner, 27 Nov: "the sip of water, make it 30m cooldown". With
-/// `LAMP_NUDGES_PRESENT=on`, as the product runs, A sip of water comes at 30
+/// `PAI_NUDGES_PRESENT=on`, as the product runs, A sip of water comes at 30
 /// minutes at the desk, not at 29, and again an hour later, not sooner: its
 /// cooldown held to the wellbeing lines' hour, which holds the same skill
 /// too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062),
-/// with the eyes' `sitting_s` and lamp-seen's `drank_s_ago` (no drink seen)
+/// with the eyes' `sitting_s` and pai-seen's `drank_s_ago` (no drink seen)
 /// counting the same sitting.
 #[test]
 fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
@@ -14053,7 +14270,7 @@ fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
 }
 
 /// Faces at the desk every second from 0 to `minutes`, the voice resting,
-/// lamp-seen's sitting and its drink `drank_at_s` (none before it): each
+/// pai-seen's sitting and its drink `drank_at_s` (none before it): each
 /// skill that said a line, at its second. With `posture_from_s`, a neck
 /// bad over the whole window from then, each 30 s.
 fn wellbeing_sitting(
@@ -16169,7 +16386,7 @@ fn unplug_words_are_the_granted_skills_own() {
 /// #940's second move: guard mode's words are its own `[watch.words]`. A
 /// copy from before them, which a lamp keeps since guard mode is
 /// installable, says the built-in ones for one release, marked so
-/// lamp-skills' journal says so.
+/// pai-skills' journal says so.
 #[test]
 fn a_watch_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let dir = tempfile::tempdir().unwrap();
@@ -16188,7 +16405,7 @@ fn a_watch_from_before_its_words_says_the_built_in_ones_for_one_release() {
 /// #940's third move: who was here's words are its own `[history.words]`.
 /// A copy from before them, which a lamp keeps since who was here is
 /// installable, says the built-in ones for one release, marked so
-/// lamp-skills' journal says so; a line with a slot not its own is refused.
+/// pai-skills' journal says so; a line with a slot not its own is refused.
 #[test]
 fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let dir = tempfile::tempdir().unwrap();
@@ -16218,7 +16435,7 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
 
 /// #940's next move: Task news' and Reminders' words are their own
 /// `[news.words]` and `[reminder.words]`, which the voice reads from the
-/// installed file. lamp-skills holds them to the voice's own check: a copy
+/// installed file. pai-skills holds them to the voice's own check: a copy
 /// from before them still loads (the voice says its built-in words, for
 /// one release), a line with a slot not its own is refused, and so is the
 /// table in a skill whose say is not from its source.
@@ -16360,8 +16577,8 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 skills.as_os_str(),
@@ -16370,7 +16587,7 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
                 "--tools-dir".as_ref(),
                 tools.as_os_str(),
             ])
-            .env_remove("LAMP_UNPLUG")
+            .env_remove("PAI_UNPLUG")
             .spawn()
             .unwrap(),
     );
@@ -16423,8 +16640,8 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     let say = UnixListener::bind(&say_socket).unwrap();
     say.set_nonblocking(true).unwrap();
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 skills.as_os_str(),
@@ -16435,7 +16652,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
                 "--say-socket".as_ref(),
                 say_socket.as_os_str(),
             ])
-            .env("LAMP_UNPLUG", "on")
+            .env("PAI_UNPLUG", "on")
             .spawn()
             .unwrap(),
     );
@@ -16549,7 +16766,7 @@ const UPDATING: &str = "ask me again once it's done";
 /// The change helper's refusal while an update installs.
 const INSTALLING: &str = "an update is being installed: try again once it is done";
 
-/// A lamp-skills with `LAMP_UNPLUG=on` and a turn-off socket (the product's
+/// A pai-skills with `PAI_UNPLUG=on` and a turn-off socket (the product's
 /// setup change helper, #5763's P1), driven to a confirmed fold: a running
 /// lamp, its storage still written, must never say "You can unplug me now".
 /// The helper answers each line with the next of `answers` (the last again
@@ -16586,8 +16803,8 @@ fn unplug_with_turn_off(
     let helper = UnixListener::bind(&off_socket).unwrap();
     helper.set_nonblocking(true).unwrap();
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
             .args([
                 "--dir".as_ref(),
                 skills.as_os_str(),
@@ -16598,7 +16815,7 @@ fn unplug_with_turn_off(
                 "--say-socket".as_ref(),
                 say_socket.as_os_str(),
             ])
-            .env("LAMP_UNPLUG", "on")
+            .env("PAI_UNPLUG", "on")
             .env(pai_skills::unplug::OFF_SOCKET_ENVIRONMENT, &off_socket)
             .spawn()
             .unwrap(),
@@ -16832,7 +17049,7 @@ fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
 }
 
 /// #5777's P2: an update holds the turn-off, and an install round restarts
-/// lamp-skills, so no wait for it may live in lamp-skills (one did: after
+/// pai-skills, so no wait for it may live in pai-skills (one did: after
 /// "keep me plugged in" a restart left the lamp folded, never off and never
 /// up). Refused for an update, the lamp says it can't turn off yet, stands
 /// up at once and asks to be told again: nothing is left waiting, so a
@@ -18105,7 +18322,7 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
         });
         lines.push(
             serde_json::json!({
-                "header": {"topic": "ears/classes", "kind": "latest", "enc": "json", "type": "lamp_msgs/SoundClasses", "source": "ears", "boot": "5e1f0a7c3b9d2e41", "seq": seq, "at_us": at_us, "at_unix_ms": 1_792_400_000_000u64 + at_us / 1_000, "expires_ms": 1500},
+                "header": {"topic": "ears/classes", "kind": "latest", "enc": "json", "type": "pai_msgs/SoundClasses", "source": "ears", "boot": "5e1f0a7c3b9d2e41", "seq": seq, "at_us": at_us, "at_unix_ms": 1_792_400_000_000u64 + at_us / 1_000, "expires_ms": 1500},
                 "payload_b64": base64::engine::general_purpose::STANDARD.encode(payload.to_string()),
             })
             .to_string(),

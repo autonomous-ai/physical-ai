@@ -1,4 +1,4 @@
-//! The desk as the bus says it, read as `lamp-seen serve` reads it
+//! The desk as the bus says it, read as `pai-seen serve` reads it
 //! ([`crate::watch::Readings`]), for the keep's, posture's and the hold's
 //! tests.
 use crate::gate::{Closed, may_request};
@@ -99,9 +99,11 @@ impl Scene {
         self.readings.presence(
             &RoomPresence {
                 someone: true,
+                someone_now: None,
                 nobody_s: 0,
                 by: Some(SeenBy::Face),
             },
+            at,
             at,
         );
         self.readings.expression(&state(self.asleep), at);

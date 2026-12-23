@@ -89,6 +89,7 @@ pub fn judge(scores: &[f32]) -> Option<HumanSeems> {
         kind,
         confidence: confidence.clamp(0.0, 1.0),
         from: SeemsReader::Blendshapes,
+        mood: None,
     })
 }
 
@@ -292,7 +293,7 @@ mod tests {
         assert_eq!(scores.len(), SCORES);
         assert!(scores.iter().all(|score| (0.0..=1.0).contains(score)));
         reader.read(&points).unwrap();
-        if let Ok(expected) = std::env::var("LAMP_BLENDSHAPES_GRID") {
+        if let Ok(expected) = pai_env::var("PAI_BLENDSHAPES_GRID") {
             let expected: Vec<f32> = expected
                 .split(',')
                 .map(|score| score.parse().unwrap())

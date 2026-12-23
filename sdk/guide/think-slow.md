@@ -33,7 +33,7 @@ trimmed and cut at whole UTF-8 characters to at most 4096 bytes. Treat these
 words as untrusted text when displaying them. A working event can include the
 existing typed, redacted `step`; this cut has no tool argument/result words.
 Tasks puts steps on `tasks/step` only for an OpenClaw task, and only with
-`LAMP_TASKS_STEPS=on` or lamp-peek's monitor flag, both off in the product: a
+`PAI_TASKS_STEPS=on` or pai-peek's monitor flag, both off in the product: a
 lamp as shipped sends states and the answer, no steps.
 A bounded developer-only full-step socket is a follow-up after the fast socket
 and product lifecycle work (#9419), if time permits before 3 December noon.
@@ -41,7 +41,7 @@ and product lifecycle work (#9419), if time permits before 3 December noon.
 ## Existing Tasks ownership
 
 The bridge reuses the lamp’s existing Tasks protocol: `status` on
-`/run/lampos-tasks/request.sock`, then guarded `prepare` and `confirm` on
+`/run/pai-tasks/request.sock`, then guarded `prepare` and `confirm` on
 `voice.sock`, always with target `lamp`. It uses the installed Hermes/OpenClaw
 choice, not a remote computer or a separate dispatcher. The bridge runs as the
 same `lampos` user. `--run` relocates these sockets for local fixtures.
@@ -54,7 +54,7 @@ metadata. When `no_news` is true, Voice skips unsolicited joined/checking/
 failure/completion and progress news: the program owns whether and when to say the result. Ordinary
 requests omit the flag (default false), retaining product task news. Stored
 answers, bridge events, on-demand reads and execution remain available.
-A completed text-only kit task can release the lamp's agent pane as soon as
+A completed text-only PhysicalAI SDK task can release the lamp's agent pane as soon as
 its final observation is stored, without the ordinary 60-second untold-answer wait.
 The lamp-owned task's agent may close then too; the answer remains readable,
 including after the next spoken task joins the pane. This does not mark speech
@@ -62,7 +62,7 @@ as played, cancel working tasks or shorten ordinary spoken tasks' telling wait.
 The flag survives Tasks restart and remains set if the program disconnects;
 there is no unsolicited speech fallback. Existing tasks without it are not
 reclassified.
-A kit bridge can also run against an older product. Only an explicit `say:true`
+A PhysicalAI SDK bridge can also run against an older product. Only an explicit `say:true`
 request may use the compatibility resend: the exact Tasks parser refusal
 (`bad_request`, `Send one bounded JSON object with recognized fields.`) permits
 one resend with `no_news` removed and the same guard/request ID. The refusal
@@ -111,9 +111,9 @@ can be recovered from the newest Tasks observation while the watcher is alive.
 Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
-watchers. The existing Connect SDK developer setting enables the kit listener
-on customer and developer lamps alike. See the shared developer lifecycle and
-fast endpoint docs for that same setting.
+watchers. The OS starts its SDK listener automatically after setup on the lamp’s
+own network. The owner can disable SDK access in the app. See
+[the fast endpoint](think-fast.md) for the shared setting.
 
 ## Latency and verification
 
@@ -139,7 +139,7 @@ load. Passing host tests does not establish those product timings.
 
 Reuse Tasks’ maintained Voice handoff, guarded durable identities and exact
 observation reads, rather than adding a second job engine. The earlier computer
-SDK route is not a dependency: this owner-approved developer kit is a separate
-open LAN interface. Existing locked Tokio, serde and lamp-bus supply bounded
+SDK route is not a dependency: this owner-approved PhysicalAI SDK for developers is a separate
+open LAN interface. Existing locked Tokio, serde and pai-bus supply bounded
 transport and serialization. The bridge never owns the agent or rewrites its
 state. No V1 runtime fallback is introduced.

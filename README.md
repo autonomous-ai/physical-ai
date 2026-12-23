@@ -1,155 +1,167 @@
-https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
-
-# PhysicalAI
-
-**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control.
-
 <p align="center">
-  <b>Works with your agent:</b>
-  <a href="https://claude.com/claude-code">Claude Code</a> ·
-  <a href="https://github.com/openai/codex">Codex</a> ·
-  <a href="https://github.com/openclaw/openclaw">OpenClaw</a> ·
-  <a href="https://nousresearch.com">Hermes</a>
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="900"></a>
 </p>
 
-<p align="center"><b>Runs on these robots</b> · <a href="robots/_template">Bring your own robot</a></p>
-<table align="center">
-  <tr>
-    <td align="center"><a href="robots/lamp"><img src="robots/lamp/images/lamp-white.webp" alt="Lamp, a white desk lamp on a jointed arm" height="160"><br><b>Lamp</b></a><br>available</td>
-    <td align="center"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b><br>coming</td>
-    <td align="center"><a href="robots/reachy-mini"><img src="robots/reachy-mini/images/reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" height="160"><br><b>Reachy Mini</b></a><br>preview</td>
-    <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a><br>in development</td>
-  </tr>
-</table>
+> **Hack a robot & win a real robot ($1,000 value).** We're launching an online hackathon for Lamp, our little robot: Dec 26 → Jan 10. No Lamp needed. You'll build in the Lamp Simulator. **Sign up: [autonomous.ai/lamp-hackathon](https://www.autonomous.ai/lamp-hackathon)**
 
-## Build a physical skill (no coding required)
+---
 
-Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them on the [full virtual lamp](#1-set-up) first.
+https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
-1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
-4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
-6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
+AI agents have a mind but no body. Robots have a body but no mind.
 
-## Build with the PhysicalAI SDK
+**PhysicalAI** is the open-source operating system that brings them together. **Give any agent a body**: eyes, ears, voice, and joints. **Give any robot a mind**: it sees, hears, talks, thinks, and acts.
 
-Use `pai` to discover your robot, read its sensors and call its services.
-The desk lamp is the worked example. You can also follow along with the simulator.
+Welcome to the age of agentic robotics.
+
+<p><b>Supported agents</b> · <a href="agents">Bring your own</a></p>
+<p>
+  <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
+  <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
+  <a href="https://github.com/openclaw/openclaw"><img src="sdk/media/cards/agent-openclaw.webp" alt="OpenClaw" width="24%"></a>
+  <a href="https://nousresearch.com"><img src="sdk/media/cards/agent-hermes.webp" alt="Hermes" width="24%"></a>
+</p>
+
+<p><b>Supported robots</b> · <a href="robots/_template">Bring your own</a></p>
+<p>
+  <a href="robots/lamp"><img src="sdk/media/cards/robot-lamp.webp" alt="Lamp, a white desk lamp on a jointed arm" width="24%"></a>
+  <a href="https://autonomous.ai/intern"><img src="sdk/media/cards/robot-intern.webp" alt="Intern, a black pyramid with a glowing tip" width="24%"></a>
+  <a href="robots/reachy-mini"><img src="sdk/media/cards/robot-reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" width="24%"></a>
+  <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
+</p>
 
 <a id="1-set-up"></a>
 
-### Set up (5 minutes)
+## Set up your robot
 
-**Install the kit** in a new Python 3.10+ virtual environment.
-Another Python package also installs a module named `pai`, so use separate environments.
+On Windows, open PowerShell and run `python -m pip install physical-ai-sdk==0.1.113rc9` with Python 3.10 or newer.
+
+On macOS or Linux, install the CLI:
 
 ```sh
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-. "$HOME/.local/bin/env" 2>/dev/null || true
+curl -LsSf https://autonomous.ai/pai | sh
+```
+
+Open a new terminal and run `pai robot ls`. If the installer predates this command, follow the [checkout setup](sdk/README.md#1-set-up). A virtual lamp is available by default.
+To make your own, choose an unused name. Creating a robot starts it. Selecting it asks it to nod.
+
+```sh
+pai robot new lamp desk
+pai robot use desk
+pai robot doctor
+```
+
+**Try an environment.** Let the lamp DJ a night at FILAMENT. Open the viewer, enable sound and test the starter.
+
+```sh
+pai env open dj-club --robot desk
+cd dj-club
+pai env test --speed 4
+pai env replay
+cd ..
+```
+
+**Connect your own robot.** On a trusted network, replace the example host with the one on your robot.
+Anyone on this network can control it after setup. Clear room for the nod before selecting it.
+
+```sh
+pai robot add kitchen-lamp lamp-1a2b.local
+pai robot use kitchen-lamp
+pai env open live --robot kitchen-lamp
+```
+
+## Write your first program
+
+From the CLI:
+
+```sh
+pai say "Hello, world"
+pai think "Say good morning"    # its quick mind answers
+pai think --slow "Plan my evening"     # its agent takes the task
+```
+
+In Python (3.10+), make a project environment and install the SDK ([other ways](sdk/guide/python-setup.md)):
+
+```sh
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc2
+uv pip install physical-ai-sdk==0.1.113rc9
 ```
 
-This installs release candidate 2 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+Save this as `hello.py`, run `python hello.py` and watch Mirror for the nod:
 
-Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
+```python
+import pai
 
-**Connect a robot.** Put the computer and robot on the same network and enable the SDK bridge.
-On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
-Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
+robot = pai.connect()
+robot.say("Hello, world")
+robot.gesture("nod")
+```
 
-Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
+In JavaScript (Node.js 22+), install the SDK:
 
-<!-- checked: read-only -->
 ```sh
-export ROBOT=lamp-1a2b.local
-pai find
+npm install @autonomous-ai/physical-ai@0.1.113-rc.8
 ```
 
-It prints:
+For JavaScript, set `ROBOT` to the bridge address from `pai robot info desk` before running `node first.mjs`.
 
-```text
-lamp-1a2b.local  192.168.1.42
+```js
+import * as pai from "@autonomous-ai/physical-ai";
+
+const robot = await pai.connect();
+await robot.call("voice/say", { text: "Hello, world" });
+await robot.call("body/mood", { gesture: "nod" });
+robot.close();
 ```
 
-For one command, use `pai --robot NAME doctor`. To save a CLI default, run `pai use NAME`.
-The explicit target wins over `ROBOT`, which wins over the saved choice. Clear it with `pai use --clear`.
-Use `pai ls --services` and `pai ls --topics` to see what your robot offers.
+## Key concepts
 
-Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
-then reopen it.
-
-**No hardware?** Run `pai sim` in a second terminal with the same environment active.
-Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
-Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
-`pai robots` lists network devices. A local simulator uses the address it prints.
-`pai find` omits the port when it is the default, 8765.
-
-**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
-sample data. You can publish events from another terminal. For browser camera and microphone
-input, room controls such as **They leave**, or running Physical Skills, use the
-[full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
-
-### How your robot works
+**Programs** are the robot's apps, one job each: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves. Yours run beside them. They talk in three ways:
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
 
-     lamp-eyes ──▶ room/presence ──┬──▶ a skill
+     pai-eyes ───▶ room/presence ──┬──▶ a skill
                                    └──▶ your program
 
   SERVICES  One program asks and waits for one answer.
 
-     lamp-voice ──── schedule/call  "status" ──▶ lamp-schedule
-     lamp-voice ◀─── 1 item ──────────────────── lamp-schedule
+     pai-voice ───── schedule/call  "status" ──▶ pai-schedule
+     pai-voice ◀──── 1 item ──────────────────── pai-schedule
 
   ACTIONS   Start work, follow it and get one result. You can ask it to stop.
 
-     lamp-skills ─── voice/say  "Hi there" ────▶ lamp-voice
-     lamp-skills ◀── accepted, with a goal ID ── lamp-voice
-     lamp-skills ◀── feedback (begun) ────────── lamp-voice
-     lamp-skills ◀── result (spoken) ─────────── lamp-voice
+     pai-skills ──── voice/say  "Hi there" ────▶ pai-voice
+     pai-skills ◀─── accepted, with a goal ID ── pai-voice
+     pai-skills ◀─── feedback (begun) ────────── pai-voice
+     pai-skills ◀─── result (spoken) ─────────── pai-voice
 ```
 
-| Use | When | Does the sender wait? |
-|---|---|---|
-| A **topic** | Share a change or the latest state | No |
-| A **service** | Ask one program for a short answer | Yes, up to a time limit |
-| An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
+[More on topics, services and actions](os/docs/bus.md#services-and-actions)
 
-#### How you build for it
+## How you build for it
 
 ```text
   YOUR LAPTOP                                 YOUR ROBOT
  ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
- │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ │  your program  (Python)    │              │           ┌─▶ pai-eyes     │
+ │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ pai-voice    │
+ │  Mirror        (browser)   │              │           └─▶ pai-body …   │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
-               └─────────────── pai deploy ─────────────────┘
+               └─────────────── pai program deploy ─────────────────┘
                      your program then runs on the robot, no laptop needed
 ```
-[More about topics, services and actions](os/docs/bus.md#services-and-actions).
 
-- Use Python or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
-- Play moves and gestures, or borrow the light ring and give it back.
-- Ask the robot’s chat model for a quick reply in character.
-- Give longer tasks to the robot’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
+Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
 
-The motion lesson uses the lamp’s five joints. On a robot without an arm or a matching
-`body/mood` service, skip the move. On a robot without a ring, skip light commands.
-A missing service returns an error, and publishing a topic alone does not confirm a physical change.
+## Tutorials
 
 ### Part 1: CLI
 
-No code: the `pai` command, about 5 minutes a step.
+Control your robot from the terminal. No code.
 
-1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): find your robot, see what it has.
+1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): run `pai robot ls`, say hello and open Mirror.
 2. [Topics](sdk/guide/tutorials/cli/02-topics.md): read what the robot senses, live.
 3. [Services](sdk/guide/tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](sdk/guide/tutorials/cli/04-your-topic.md): publish your own messages.
@@ -157,10 +169,22 @@ No code: the `pai` command, about 5 minutes a step.
 6. [Think fast](sdk/guide/tutorials/cli/06-think-fast.md): a quick line from your robot's chat model.
 7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
 8. [Mirror](sdk/guide/tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
+9. [What your robot senses](sdk/guide/tutorials/cli/09-senses.md): pat the head for a nod.
 
-### Part 2: Code your robot
+### Part 2: Physical Skills
 
-Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
+Make your robot move, light up and speak with two small files. No code. No robot? Use the [virtual lamp](os/crates/sim/README.md#without-a-build-or-docker).
+
+1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
+4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): a late departure triggers a minute of warm light and a rest request.
+6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
+
+### Part 3: Code your robot
+
+The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sdk/reference/wire.md).
 
 1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
 2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -171,47 +195,34 @@ Each step does in Python what its Part 1 twin did. [Other languages](sdk/referen
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs PhysicalAI SDK rc6): speak when the air turns stuffy.
 
-### Part 3: Build full programs
+### Part 4: Build full programs
 
-Complete programs, simple to advanced, in [showcase/](sdk/examples/showcase/) and [examples/](sdk/examples/).
-Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
-[play the room yourself](sdk/guide/concepts.md#real-lamp-and-simulated-lamp-pai-sim).
+Complete programs in [examples/](sdk/examples/), simple to advanced.
 
-1. [Hello nod](sdk/examples/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+1. [Hello nod](sdk/examples/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](sdk/examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](sdk/examples/showcase/clap-light/README.md): two claps switch the light, in your colour.
-4. [See you](sdk/examples/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+3. [Clap twice for light](sdk/examples/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](sdk/examples/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
 5. [Light that listens](sdk/examples/sound_light.py): the room's loudness gently brightens the light.
 6. [Stretch reminder](sdk/examples/sitting_nudge.py): one nudge after a long sitting.
 7. [Look this way](sdk/examples/turn_to_face.py): it turns toward your face.
 8. [Replay a minute](sdk/examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](sdk/examples/showcase/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](sdk/examples/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](sdk/examples/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+9. [A little dance](sdk/examples/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](sdk/examples/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](sdk/examples/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
 **Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
-### Part 4: Deploy on your robot
+### Deploy on your robot
 
-It runs on the lamp, no laptop needed.
+Run it on the robot, no laptop needed.
 
-1. **A Physical Skill:** `pai skill push pep-talk` ([Build a physical skill](#build-a-physical-skill-no-coding-required)).
-2. **A program:** save [heartbeat.py](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp), then
-   `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
-3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
+1. **A Physical Skill:** `pai skill deploy pep-talk` ([Part 2](#part-2-physical-skills)).
+2. **A program:** `pai program deploy hello.py`. Then `pai program logs hello` and `pai program stop hello` ([guide](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp)).
+3. **No hardware:** the same on the SDK simulator (programs only).
 
-### Concepts
+https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-[How a lamp program fits together](sdk/guide/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-robot-works).
-
-### Reference
-
-- [The Python library](sdk/python/README.md): every call.
-- [The `pai` command](sdk/guide/cli.md): every command.
-- [For coding agents](sdk/AGENTS.md): one page for an AI coding agent.
-- [Bridge topics and services](sdk/reference/) and [on-lamp topics, services and actions](os/docs/bus.md#services-and-actions).
-- [Any language](sdk/reference/wire.md): the bridge's wire, with a whole program in Node.
-
-- [Repository layout](os/README.md#repository-layout)
-- [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript SDK](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)

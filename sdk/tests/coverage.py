@@ -1,6 +1,6 @@
 """How much of the reference a robot serves, by group: python coverage.py ADDRESS.
 
-ADDRESS is any robot the kit can reach: a robot, the virtual lamp or `pai sim` (the line it prints).
+ADDRESS is any robot the kit can reach: a robot, the virtual lamp or `python -m pai.sim_worker` (the line it prints).
 It only lists and listens: nothing is published or called, and no message is printed or kept,
 only which topics spoke and the names of fields the reference does not document. Sound,
 pictures, and what carries people's words, faces or memory (``personal``) are not listened to:
@@ -16,7 +16,7 @@ import time
 import pai
 from pai._catalog import catalog
 
-MEDIA = ("lamp_msgs/Audio", "foxglove.CompressedImage", "lamp_msgs/ImageRef")
+MEDIA = ("pai_msgs/Audio", "foxglove.CompressedImage", "pai_msgs/ImageRef")
 # By the start of the name: what a person said, looks like, does or had remembered.
 PERSONAL = ("humans/", "memory/", "privacy/observation", "voice/heard", "voice/said", "voice/exchange",
             "voice/line", "voice/turn", "voice/remarked", "voice/tone", "voice/arrival", "apps/context",

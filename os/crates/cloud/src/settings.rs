@@ -1,18 +1,18 @@
 //! Names and the time zone changed from the app after setup, without a reset
 //! (#1959, `docs/cloud.md`, "Changed after setup"). Off unless
-//! `LAMP_SETTINGS_CHANGE=on`, with `LAMP_CLOUD=on`; without it each kind is
+//! `PAI_SETTINGS_CHANGE=on`, with `PAI_CLOUD=on`; without it each kind is
 //! answered as any this lamp lacks.
 //!
-//! `lamp-cloud` writes nothing itself: it hands one line to root's helper,
-//! `lamp-setup change`, on the socket systemd holds for it, and the helper
+//! `pai-cloud` writes nothing itself: it hands one line to root's helper,
+//! `pai-setup change`, on the socket systemd holds for it, and the helper
 //! checks the request again and writes with setup's own writers. Each kind
 //! is answered `starting` at once, as V1's `timezone.set`, and `success` or
 //! `failure` once the helper has answered, on a thread of its own so the
 //! broker's loop never waits on it.
 //!
 //! The Wi-Fi (`wifi.set`, #1959's second piece) has a switch and a helper of
-//! its own, `LAMP_SETTINGS_WIFI=on` beside the one above and
-//! `lamp-setup wifi` on [`WIFI_SOCKET`]: it is the one change that can take
+//! its own, `PAI_SETTINGS_WIFI=on` beside the one above and
+//! `pai-setup wifi` on [`WIFI_SOCKET`]: it is the one change that can take
 //! the lamp off the network the app reaches it on. Its result may be ready
 //! only once the lamp is back online, so results are taken only while
 //! connected and kept until the broker has acknowledged them
@@ -21,7 +21,7 @@
 //!
 //! The owner's approximate place (`owner.place`, `owner.place.clear`,
 //! #4333, `docs/owner-place.md`) goes to the same helper as the names, with
-//! `LAMP_OWNER_PLACE=on` beside the switch above, rounded here first
+//! `PAI_OWNER_PLACE=on` beside the switch above, rounded here first
 //! ([`place_line`]). Its clear needs only the helper ([`PLACE_CLEAR_KIND`]).
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -31,14 +31,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// `on` takes the kinds below, with `LAMP_CLOUD=on`.
-pub const ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
+/// `on` takes the kinds below, with `PAI_CLOUD=on`.
+pub const ENVIRONMENT: &str = "PAI_SETTINGS_CHANGE";
 
 /// The kinds, each answered `starting` and then its result. `control.set`
 /// (`{"on": bool}`) is the owner's developer setting: root's helper writes
-/// or removes lamp-control's drop-in and restarts it (`docs/control.md`).
+/// On or Off for Bridge and Control and restarts the readers (`docs/control.md`).
 /// `control.set_agent` (`{"on": bool}`) is the owner's local agent switch:
-/// the same helper writes or removes lamp-control's second drop-in, fixed
+/// the same helper writes or removes pai-control's second drop-in, fixed
 /// text, and only while developer access is on (`docs/control.md`, "The
 /// local agent").
 pub const KINDS: [&str; 8] = [
@@ -81,21 +81,21 @@ pub fn quiet_now(file: &std::path::Path) -> Value {
 /// only for Update now (`{"on": bool}`).
 pub const AUTO_UPDATE_KIND: &str = "update.auto";
 
-/// The owner's developer setting: lamp-control on or off (`{"on": bool}`).
+/// The owner's developer setting: pai-control on or off (`{"on": bool}`).
 pub const CONTROL_KIND: &str = "control.set";
 
-/// The owner's local agent switch: lamp-control's socket for the one fixed
+/// The owner's local agent switch: pai-control's socket for the one fixed
 /// user, on or off (`{"on": bool}`); no user is ever named in the request.
 pub const AGENT_KIND: &str = "control.set_agent";
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`WIFI_KIND`].
-pub const WIFI_ENVIRONMENT: &str = "LAMP_SETTINGS_WIFI";
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`WIFI_KIND`].
+pub const WIFI_ENVIRONMENT: &str = "PAI_SETTINGS_WIFI";
 
 /// The Wi-Fi changed from the app: `{"ssid", "password"[, "request_id"]}`.
 pub const WIFI_KIND: &str = "wifi.set";
 
-/// The Wi-Fi helper's socket (`deploy/product/lamp-setup-wifi.socket`).
-pub const WIFI_SOCKET: &str = "/run/lampos-setup-wifi/wifi.sock";
+/// The Wi-Fi helper's socket (`deploy/product/pai-setup-wifi.socket`).
+pub const WIFI_SOCKET: &str = "/run/pai-setup-wifi/wifi.sock";
 
 /// How long the Wi-Fi helper is waited on for each of its lines: 60 s for
 /// the new network, 60 s for the link back over it and 120 s for the app's
@@ -117,11 +117,11 @@ pub const WIFI_CONFIRM_KIND: &str = "wifi.confirm";
 /// that does not know this kind never confirms, and the lamp goes back.
 pub const WIFI_JOINED_KIND: &str = "wifi.joined";
 
-/// How much sooner than the helper's `online_within_ms` lamp-cloud stops
+/// How much sooner than the helper's `online_within_ms` pai-cloud stops
 /// waiting for the broker's ack of [`WIFI_JOINED_KIND`] (the first
 /// builder's follow-up 2 on #2617): the helper's wait starts before its
-/// line is written, lamp-cloud's after it is read, so lamp-cloud's is the
-/// helper's less this, and an ack lamp-cloud takes is one the helper still
+/// line is written, pai-cloud's after it is read, so pai-cloud's is the
+/// helper's less this, and an ack pai-cloud takes is one the helper still
 /// waits for.
 pub const WIFI_ONLINE_MARGIN: Duration = Duration::from_secs(1);
 
@@ -131,17 +131,41 @@ pub const WIFI_ONLINE_MARGIN: Duration = Duration::from_secs(1);
 /// would notice only after 60 to 120 s.
 pub const WIFI_RESULT_ACK_WAIT: Duration = Duration::from_secs(5);
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`KEYS_KINDS`]: a
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`KEYS_KINDS`]: a
 /// person's own DeepSeek and Deepgram keys (#2094, `docs/own-keys.md`).
-pub const KEYS_ENVIRONMENT: &str = "LAMP_OWN_KEYS";
+pub const KEYS_ENVIRONMENT: &str = "PAI_OWN_KEYS";
 
 /// A key checked and kept (`{"service", "key"[, "base_url"][, "model"][, "request_id"]}`),
 /// removed (`{"service"[, "request_id"]}`), or whose each service uses.
 pub const KEYS_KINDS: [&str; 3] = ["keys.set", "keys.remove", "keys.get"];
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`PLACE_KINDS`]: the
+/// The reasoning agents' own model (#10758, the contract on #10762), taken
+/// with [`KEYS_KINDS`] (`PAI_OWN_KEYS`) by the same keys helper: set (`{"for": "agents", "auth": "api_key",
+/// "service", "key", "model"?, "base_url"?, "request_id"?}`), removed
+/// (`{"for": "agents", "request_id"?}`, back to shared) and read. `for` may
+/// name one engine instead (#10758 part 2, `pai_msgs::own_model::ENGINES`):
+/// that engine's own model, refused `engine_not_installed` by the helper
+/// while its install record does not say installed.
+pub const AGENT_MODEL_KINDS: [&str; 3] = [
+    "agents.model.set",
+    "agents.model.remove",
+    "agents.model.get",
+];
+
+/// Whether `kind` goes to root's keys helper: [`KEYS_KINDS`] or
+/// [`AGENT_MODEL_KINDS`] (#10758). The one rule `answer`, `online`'s
+/// `starting` and [`Changes::start_keys`] read.
+pub fn is_keys_kind(kind: &str) -> bool {
+    KEYS_KINDS.contains(&kind) || AGENT_MODEL_KINDS.contains(&kind)
+}
+
+/// `system.info`'s `agent_model_version` while [`AGENT_MODEL_KINDS`] are
+/// taken, and `agents.model.get`'s `version`.
+pub const AGENT_MODEL_VERSION: u32 = 1;
+
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`PLACE_KINDS`]: the
 /// owner's approximate place, for "near me" (#4333, `docs/owner-place.md`).
-pub const PLACE_ENVIRONMENT: &str = "LAMP_OWNER_PLACE";
+pub const PLACE_ENVIRONMENT: &str = "PAI_OWNER_PLACE";
 
 /// The owner's place set (`owner.place`, `{"name", "lat", "lon", "set_at"}` with
 /// `set_at` in ISO 8601 UTC, rounded to
@@ -154,7 +178,7 @@ pub const PLACE_KINDS: [&str; 2] = ["owner.place", PLACE_CLEAR_KIND];
 /// left behind when it is turned off (#4356). Listed in `can` only with it.
 pub const PLACE_CLEAR_KIND: &str = "owner.place.clear";
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`VOICE_KINDS`]: the
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`VOICE_KINDS`]: the
 /// owner's chosen voice and character words (#5394, `docs/chosen-voice.md`).
 pub const VOICE_ENVIRONMENT: &str = pai_msgs::chosen_voice::ENVIRONMENT;
 
@@ -171,7 +195,7 @@ pub const VOICE_KINDS: [&str; 2] = ["voice.set", "character.set"];
 pub const VOICE_GET_KIND: &str = "voice.get";
 
 /// The chosen voice and character words kept in `dir` (the product's
-/// `/etc/lampOS/setup`, 0644, read as the language is), as `voice.get`
+/// `/etc/pai/setup`, 0644, read as the language is), as `voice.get`
 /// answers them: `{"provider": "elevenlabs", "voice", "text", "energy"}`
 /// (`energy` 1 to 5, 1 when none is kept, #6893), `""` for
 /// none kept and for a value that does not fit the rules, as the voice
@@ -277,7 +301,7 @@ pub async fn tell_energy(
     }
 }
 
-/// Whether [`VOICE_KINDS`] are taken: [`gates`] and `LAMP_CHOSEN_VOICE=on` too.
+/// Whether [`VOICE_KINDS`] are taken: [`gates`] and `PAI_CHOSEN_VOICE=on` too.
 pub fn voice_gates(cloud: Option<&str>, change: Option<&str>, voice: Option<&str>) -> bool {
     gates(cloud, change) && voice == Some("on")
 }
@@ -285,9 +309,9 @@ pub fn voice_gates(cloud: Option<&str>, change: Option<&str>, voice: Option<&str
 /// [`voice_gates`] as the environment says.
 pub fn voice_on_from_environment() -> bool {
     voice_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(VOICE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(VOICE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -333,35 +357,37 @@ pub fn voice_line(kind: &str, data: &Value) -> Result<String, String> {
 /// The app's voice preview (#7485, V1's `tts.preview`:
 /// `{"text", "provider"?, "voice"?, "language"?, "speed"?}`), with the same
 /// switch as [`VOICE_KINDS`]: the lamp says `text` once in that voice
-/// through the voice's say service, and nothing is kept. Answered
+/// through the voice's say action on the bus (`voice/say`), and nothing is
+/// kept. Answered
 /// `starting`, then `success` once played whole or `failure` with why.
 pub const PREVIEW_KIND: &str = "tts.preview";
 
-/// The asker's name on the say socket.
+/// The asker's name in the say line.
 pub const PREVIEW_SKILL: &str = "voice-preview";
 
 /// How long a preview may wait to begin: the voice holds an exact line
 /// while someone is talking with the lamp, and past this it is `busy`.
 pub const PREVIEW_EXPIRES_MS: u64 = 15_000;
 
-/// How long the say service is waited on in all: the wait to begin, the
-/// speech service's render (`lamp-voice`'s 30 s at most) and the line.
+/// How long the say action is waited on in all: the wait to begin, the
+/// speech service's render (`pai-voice`'s 30 s at most) and the line.
 const PREVIEW_WAIT: Duration = Duration::from_millis(PREVIEW_EXPIRES_MS + 30_000 + 30_000);
 
 /// The longest preview text, in characters, as the character words are.
 pub const PREVIEW_MOST: usize = 200;
 
-/// The voice's say socket, `LAMP_SAY_SOCKET` unless the default.
-pub const SAY_SOCKET: &str = "/run/lampos-say/say.sock";
+/// The voice's say socket, `PAI_SAY_SOCKET` unless the default: the app's
+/// mute lift alone ([`crate::lamp`]); the preview asks on the bus.
+pub const SAY_SOCKET: &str = "/run/pai-say/say.sock";
 
 /// Why a preview that couldn't begin in time failed.
 pub const PREVIEW_BUSY: &str = "the lamp is busy; try again in a moment";
 
-/// The say service's line for the app's `tts.preview` `data`, or why not.
+/// The say line for the app's `tts.preview` `data`, or why not.
 /// `language` is taken and left alone; `speed` is checked as V1 does
 /// (0.25 to 4.0) and the line said at the voice's own. No error holds the
 /// text.
-pub fn preview_line(data: &Value) -> Result<String, String> {
+pub fn preview_line(data: &Value) -> Result<Value, String> {
     if !matches!(data.get("provider"), None | Some(Value::Null))
         && data.get("provider").and_then(Value::as_str) != Some("elevenlabs")
     {
@@ -400,55 +426,76 @@ pub fn preview_line(data: &Value) -> Result<String, String> {
     if let Some(voice) = voice {
         line["voice"] = json!(voice);
     }
-    Ok(line.to_string())
+    Ok(line)
 }
 
-/// The say service's answer to a preview, as the app's result: `spoken` is
-/// a success, anything else a failure with why.
-pub fn preview_result(answer: &str) -> Result<Option<Value>, String> {
-    let answer: Value =
-        serde_json::from_str(answer).map_err(|_| "the lamp's voice did not answer".to_owned())?;
-    let why = || {
-        answer["why"]
-            .as_str()
-            .unwrap_or("no reason given")
-            .to_owned()
-    };
-    match answer["outcome"].as_str() {
-        Some("spoken") => Ok(None),
-        Some("expired") => Err(PREVIEW_BUSY.into()),
-        Some("dropped") => Err(format!("not played whole: {}", why())),
-        Some("refused") => Err(format!("not played: {}", why())),
+/// The say action's end of a preview (its result's `outcome`), as the
+/// app's result: `spoken` is a success, `expired` is busy, anything else a
+/// failure. The action's result holds a fixed outcome name alone, never the
+/// voice's reason (its topics are public), so a failure names none.
+pub fn preview_result(outcome: &str) -> Result<Option<Value>, String> {
+    match outcome {
+        "spoken" => Ok(None),
+        "expired" => Err(PREVIEW_BUSY.into()),
+        "dropped" | "cancelled" => Err("not played whole".into()),
+        "refused" | "unsaid" => Err("not played".into()),
         _ => Err("the lamp's voice did not answer".into()),
     }
 }
 
-/// Hands a preview's `line` to the say socket and waits for its outcome,
-/// past its `begun`, at most [`PREVIEW_WAIT`].
-fn say_preview(socket: &std::path::Path, line: &str) -> Result<Option<Value>, String> {
-    let gone = |_| "the lamp's voice is not running".to_owned();
-    let mut stream = UnixStream::connect(socket).map_err(gone)?;
-    stream
-        .set_read_timeout(Some(PREVIEW_WAIT))
-        .and_then(|()| stream.set_write_timeout(Some(Duration::from_secs(2))))
-        .map_err(gone)?;
-    stream
-        .write_all(format!("{line}\n").as_bytes())
-        .map_err(gone)?;
-    let mut lines = BufReader::new(stream);
-    let mut answer = String::new();
-    loop {
-        answer.clear();
-        match lines.read_line(&mut answer) {
-            Ok(0) | Err(_) => return Err("the lamp's voice did not answer".into()),
-            Ok(_) if answer.contains("\"event\"") => continue,
-            Ok(_) => return preview_result(answer.trim()),
-        }
+/// A goal the say action refused before taking it, as the app's result:
+/// `busy` (its queue is full) and `expired` are busy, any other names why.
+fn preview_refused(reason: &str) -> Result<Option<Value>, String> {
+    match reason {
+        "busy" | "expired" => Err(PREVIEW_BUSY.into()),
+        reason => Err(format!("not played: {reason}")),
     }
 }
 
-/// The keys helper's socket (`deploy/product/lamp-setup-keys.socket`).
-pub const KEYS_SOCKET: &str = "/run/lampos-setup-keys/keys.sock";
+/// Asks a preview's `line` as a goal on the voice's say action on `bus`
+/// (`voice/say`, which takes `pai-cloud.service` as `pai`) and waits for
+/// its result, past its `begun`, at most [`PREVIEW_WAIT`]. With no bus, or
+/// no action to ask, the voice is not running.
+fn say_preview(bus: Option<&pai_bus::Bus>, line: &Value) -> Result<Option<Value>, String> {
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let gone = || "the lamp's voice is not running".to_owned();
+    let bus = bus.ok_or_else(gone)?;
+    // The result is subscribed here, before the goal, so it can't be missed.
+    let mut client = pai_bus::action::Client::new_private(
+        bus,
+        crate::onboarding_page::SAY_ACTION,
+        crate::onboarding_page::SAY_STEM,
+        crate::onboarding_page::SAY_SOURCE,
+    )
+    .map_err(|_| gone())?;
+    let call = format!(
+        "cloud-preview-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    let goal = match client.goal(&call, line, Duration::from_secs(5)) {
+        Ok(Ok(goal)) => goal,
+        Ok(Err(reason)) => return preview_refused(&reason),
+        Err(_) => return Err(gone()),
+    };
+    let until = Instant::now() + PREVIEW_WAIT;
+    while Instant::now() < until {
+        match client.result(Duration::from_millis(50)) {
+            Ok(Some(result)) if result.goal_id == goal => {
+                return preview_result(result.body["outcome"].as_str().unwrap_or(""));
+            }
+            Ok(_) => {}
+            // A read that fails at once would spin this loop for the whole
+            // wait (hear-m2's P3 on #11787): it waits as a quiet one does.
+            Err(_) => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    Err("the lamp's voice did not answer".into())
+}
+
+/// The keys helper's socket (`deploy/product/pai-setup-keys.socket`).
+pub const KEYS_SOCKET: &str = "/run/pai-setup-keys/keys.sock";
 
 /// How long the keys helper is waited on: its one check (5 s) and a write.
 pub const KEYS_WAIT: Duration = Duration::from_secs(15);
@@ -461,11 +508,11 @@ const VOICE_ID_MOST: usize = 64;
 /// The longest `request_id` echoed back, in bytes.
 const REQUEST_ID_MOST: usize = 64;
 
-/// The helper's socket (`deploy/product/lamp-setup-change.socket`).
-pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
+/// The helper's socket (`deploy/product/pai-setup-change.socket`).
+pub const SOCKET: &str = "/run/pai-setup-change/change.sock";
 
 /// The lamp's name in the app, as the helper writes it.
-pub const DISPLAY_NAME: &str = "/etc/lampOS/setup/display-name";
+pub const DISPLAY_NAME: &str = "/etc/pai/setup/display-name";
 
 /// How long the helper is waited on: it writes a few small files and
 /// answers before anything it restarts later, except the developer lifecycle
@@ -479,7 +526,7 @@ pub const DEVELOPER_WAIT: Duration = Duration::from_secs(120);
 /// bound (64 characters) fits in it.
 const TEXT_MOST: usize = 512;
 
-/// Whether the switch is on: both `LAMP_CLOUD` and `LAMP_SETTINGS_CHANGE` are `on`.
+/// Whether the switch is on: both `PAI_CLOUD` and `PAI_SETTINGS_CHANGE` are `on`.
 pub fn gates(cloud: Option<&str>, change: Option<&str>) -> bool {
     cloud == Some("on") && change == Some("on")
 }
@@ -487,17 +534,17 @@ pub fn gates(cloud: Option<&str>, change: Option<&str>) -> bool {
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// Whether `wifi.set` is taken: [`gates`] and `LAMP_SETTINGS_WIFI=on` too.
+/// Whether `wifi.set` is taken: [`gates`] and `PAI_SETTINGS_WIFI=on` too.
 pub fn wifi_gates(cloud: Option<&str>, change: Option<&str>, wifi: Option<&str>) -> bool {
     gates(cloud, change) && wifi == Some("on")
 }
 
-/// Whether [`KEYS_KINDS`] are taken: [`gates`] and `LAMP_OWN_KEYS=on` too.
+/// Whether [`KEYS_KINDS`] are taken: [`gates`] and `PAI_OWN_KEYS=on` too.
 pub fn keys_gates(cloud: Option<&str>, change: Option<&str>, keys: Option<&str>) -> bool {
     gates(cloud, change) && keys == Some("on")
 }
@@ -505,13 +552,13 @@ pub fn keys_gates(cloud: Option<&str>, change: Option<&str>, keys: Option<&str>)
 /// [`keys_gates`] as the environment says.
 pub fn keys_on_from_environment() -> bool {
     keys_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(KEYS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(KEYS_ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// Whether [`PLACE_KINDS`] are taken: [`gates`] and `LAMP_OWNER_PLACE=on` too.
+/// Whether [`PLACE_KINDS`] are taken: [`gates`] and `PAI_OWNER_PLACE=on` too.
 pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str>) -> bool {
     gates(cloud, change) && place == Some("on")
 }
@@ -519,15 +566,15 @@ pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str
 /// [`place_gates`] as the environment says.
 pub fn place_on_from_environment() -> bool {
     place_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(PLACE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(PLACE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
 /// The helper's request line for one of [`PLACE_KINDS`] with the app's
 /// `data`, or why not: the place checked and rounded
-/// ([`pai_msgs::owner_place::fit`]), so what leaves lamp-cloud is never
+/// ([`pai_msgs::owner_place::fit`]), so what leaves pai-cloud is never
 /// finer than the grid; `null` clears it. No error holds a value.
 pub fn place_line(kind: &str, data: &Value) -> Result<String, String> {
     match kind {
@@ -644,12 +691,72 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
     Ok((line.to_string(), request_id))
 }
 
+/// The keys helper's request line for one of [`AGENT_MODEL_KINDS`] with the
+/// app's `data` (#10758), or why not with its `data.code`. `for:
+/// "agents"` or one engine's name (`pai_msgs::own_model::level`, #10758
+/// part 2) with `auth: "api_key"`; a subscription is `auth_not_supported`.
+/// A set is `keys.set`'s line, with its checks, for a model service alone,
+/// marked with its `for` so the helper keeps it apart from the fast brain's
+/// key. No error holds a value.
+pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'static str)> {
+    let bad = |why: &str| (why.to_owned(), "bad_field");
+    request_id(data).map_err(|why| bad(&why))?;
+    if kind == AGENT_MODEL_KINDS[2] {
+        return Ok(json!({"for": "agents", "which": true}).to_string());
+    }
+    let Some(level) = data
+        .get("for")
+        .and_then(Value::as_str)
+        .and_then(pai_msgs::own_model::level)
+    else {
+        return Err(bad("for must be agents or an agent's name"));
+    };
+    match (kind, data.get("auth").and_then(Value::as_str)) {
+        ("agents.model.remove", _) => {
+            return Ok(json!({"for": level, "remove": true}).to_string());
+        }
+        ("agents.model.set", Some("api_key")) => {}
+        ("agents.model.set", Some("subscription")) => {
+            return Err((
+                "not yet: a subscription sign-in".into(),
+                "auth_not_supported",
+            ));
+        }
+        ("agents.model.set", _) => return Err(bad("auth must be api_key or subscription")),
+        _ => return Err((crate::wire::not_here(kind), "bad_field")),
+    }
+    let model_service = data
+        .get("service")
+        .and_then(Value::as_str)
+        .is_some_and(|s| {
+            pai_msgs::own_model::PRECEDENCE
+                .iter()
+                .any(|model| model.id() == s)
+        });
+    if !model_service {
+        let ids: Vec<_> = pai_msgs::own_model::PRECEDENCE
+            .iter()
+            .map(|model| model.id())
+            .collect();
+        return Err(bad(&format!("service must be one of {}", ids.join(", "))));
+    }
+    let mut asked = data.clone();
+    if let Some(asked) = asked.as_object_mut() {
+        asked.remove("for");
+        asked.remove("auth");
+    }
+    let (line, _) = keys_line("keys.set", &asked).map_err(|why| bad(&why))?;
+    let mut line: Value = serde_json::from_str(&line).map_err(|_| bad("not a request"))?;
+    line["for"] = json!(level);
+    Ok(line.to_string())
+}
+
 /// [`wifi_gates`] as the environment says.
 pub fn wifi_on_from_environment() -> bool {
     wifi_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(WIFI_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(WIFI_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -806,7 +913,7 @@ pub fn ask_line(socket: &std::path::Path, line: &str, wait: Duration) -> Result<
     Ok(reply)
 }
 
-/// A Wi-Fi change's hold on `lamp-cloud`'s link to the broker (the
+/// A Wi-Fi change's hold on `pai-cloud`'s link to the broker (the
 /// reviewer-lead's P2 and the first builder's P2-1 on #2617, Mobile's lost
 /// result on #1959): the network under the link changes, so the old link
 /// is dropped and made again at once, and a change's result is said only
@@ -825,7 +932,7 @@ enum Relink {
 /// The app's confirmation, as the change's thread waits for it.
 #[derive(Debug)]
 enum Confirm {
-    /// Handed to the change until `by`, the helper's window as lamp-cloud
+    /// Handed to the change until `by`, the helper's window as pai-cloud
     /// keeps it, started before the helper's own so never ending after it;
     /// with the change's `request_id`, if the app gave one.
     Waiting(std::sync::mpsc::Sender<Event>, Instant, Option<String>),
@@ -1174,9 +1281,9 @@ impl Outcome {
 pub struct Changes {
     pub socket: PathBuf,
     pub wait: Duration,
-    /// The Wi-Fi helper's socket and wait, with `LAMP_SETTINGS_WIFI=on`.
+    /// The Wi-Fi helper's socket and wait, with `PAI_SETTINGS_WIFI=on`.
     pub wifi: Option<(PathBuf, Duration)>,
-    /// The keys helper's socket and wait, with `LAMP_OWN_KEYS=on` (#2094).
+    /// The keys helper's socket and wait, with `PAI_OWN_KEYS=on` (#2094).
     pub keys: Option<(PathBuf, Duration)>,
     /// The broker the lamp is on now, `host:port`, for the Wi-Fi helper.
     broker: Mutex<String>,
@@ -1187,12 +1294,13 @@ pub struct Changes {
     wifi_link: Arc<WifiLink>,
     /// A keys request is under way: a second fails `busy` (#2094).
     keys_busy: Arc<AtomicBool>,
-    /// [`PLACE_KINDS`] are taken, with `LAMP_OWNER_PLACE=on` (#4333).
+    /// [`PLACE_KINDS`] are taken, with `PAI_OWNER_PLACE=on` (#4333).
     place: bool,
-    /// [`VOICE_KINDS`] are taken, with `LAMP_CHOSEN_VOICE=on` (#5394).
+    /// [`VOICE_KINDS`] are taken, with `PAI_CHOSEN_VOICE=on` (#5394).
     voice: bool,
-    /// The voice's say socket, for [`PREVIEW_KIND`] (#7485).
-    say_socket: PathBuf,
+    /// The bus the voice's say action is asked on, for [`PREVIEW_KIND`]
+    /// (#7485): none, and a preview fails as the voice not running.
+    say_bus: Option<pai_bus::Bus>,
     /// A preview is under way: a second fails `busy`.
     preview_busy: Arc<AtomicBool>,
     done: Arc<Mutex<Vec<Outcome>>>,
@@ -1234,8 +1342,7 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
-            say_socket: std::env::var_os("LAMP_SAY_SOCKET")
-                .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
+            say_bus: None,
             preview_busy: Arc::default(),
             done: Arc::default(),
             result_ack_wait: WIFI_RESULT_ACK_WAIT,
@@ -1296,11 +1403,11 @@ impl Changes {
         self.voice
     }
 
-    /// Previews go to the say socket at `socket`, as
+    /// Previews are asked of the voice's say action on `bus`, as
     /// [`Changes::taking_the_place`].
-    pub fn previewing_through(mut self: Arc<Self>, socket: impl Into<PathBuf>) -> Arc<Self> {
+    pub fn previewing_on(mut self: Arc<Self>, bus: Option<pai_bus::Bus>) -> Arc<Self> {
         if let Some(changes) = Arc::get_mut(&mut self) {
-            changes.say_socket = socket.into();
+            changes.say_bus = bus;
         }
         self
     }
@@ -1314,13 +1421,13 @@ impl Changes {
         if self.preview_busy.swap(true, Ordering::SeqCst) {
             return Err(PREVIEW_BUSY.into());
         }
-        let (socket, busy, done) = (
-            self.say_socket.clone(),
+        let (bus, busy, done) = (
+            self.say_bus.clone(),
             self.preview_busy.clone(),
             self.done.clone(),
         );
         std::thread::spawn(move || {
-            let result = say_preview(&socket, &line);
+            let result = say_preview(bus.as_ref(), &line);
             busy.store(false, Ordering::SeqCst);
             if let Ok(mut done) = done.lock() {
                 done.push(Outcome {
@@ -1345,10 +1452,13 @@ impl Changes {
     /// follows, a failure with its code (#2094, the contract on #2094 at
     /// 11:1x): `bad_field` and `busy` at once, the helper's after. The key
     /// goes into the helper's line, nowhere else.
+    /// [`AGENT_MODEL_KINDS`] go the same way (#10758).
     pub fn start_keys(&self, kind: &str, data: &Value) -> Result<(), String> {
+        let agents = AGENT_MODEL_KINDS.contains(&kind);
         let (socket, wait) = self
             .keys
             .clone()
+            .filter(|_| is_keys_kind(kind))
             .ok_or_else(|| crate::wire::not_here(kind))?;
         let request_id = request_id(data).ok().flatten();
         let fail = |why: String, code: &str| {
@@ -1361,10 +1471,17 @@ impl Changes {
                 });
             }
         };
-        let line = match keys_line(kind, data) {
-            Ok((line, _)) => line,
-            Err(why) => {
-                fail(why, "bad_field");
+        let line = if agents {
+            agent_model_line(kind, data)
+        } else {
+            keys_line(kind, data)
+                .map(|(line, _)| line)
+                .map_err(|why| (why, "bad_field"))
+        };
+        let line = match line {
+            Ok(line) => line,
+            Err((why, code)) => {
+                fail(why, code);
                 return Ok(());
             }
         };
@@ -1824,6 +1941,91 @@ mod tests {
         ] {
             let why = keys_line("keys.set", &data).unwrap_err();
             assert_eq!(why, "model must be text", "{data}");
+        }
+    }
+
+    /// #10758: the agents' model kinds only with the keys helper
+    /// (`PAI_OWN_KEYS`); without it, each says "not on this lamp", as an older lamp.
+    /// On, a set is `keys.set`'s line marked `for: agents` or an engine's
+    /// (#10758 part 2); a name neither, a subscription and a hearing or
+    /// voice service are refused at once with their code; no refusal or
+    /// result holds the key.
+    #[test]
+    fn the_agents_model_needs_its_switch_and_its_lines_hold_the_key_for_the_helper_alone() {
+        let keys = Some((PathBuf::from("/nowhere/keys.sock"), Duration::from_secs(1)));
+        let set = json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "openai/gpt-5", "request_id": "a-1"});
+        // Without the keys helper (`PAI_OWN_KEYS` off): an older lamp's words.
+        let off = Changes::new("/nowhere.sock", Duration::from_secs(1));
+        for kind in AGENT_MODEL_KINDS {
+            assert_eq!(
+                off.start_keys(kind, &set),
+                Err(format!("not on this lamp: {kind}"))
+            );
+        }
+        let on = Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys);
+        assert!(on.keys_on());
+        assert_eq!(
+            serde_json::from_str::<Value>(&agent_model_line("agents.model.set", &set).unwrap())
+                .unwrap(),
+            json!({"for": "agents", "set": "openrouter", "key": "sk-planted-10758", "model": "openai/gpt-5"})
+        );
+        assert_eq!(
+            agent_model_line("agents.model.remove", &json!({"for": "agents"})).unwrap(),
+            r#"{"for":"agents","remove":true}"#
+        );
+        assert_eq!(
+            agent_model_line("agents.model.get", &json!({})).unwrap(),
+            r#"{"for":"agents","which":true}"#
+        );
+        // One engine's own model (#10758 part 2): the same line, its name
+        // as `for`; whether it is installed is the helper's to say.
+        let engine = json!({"for": "codex", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"});
+        assert_eq!(
+            serde_json::from_str::<Value>(&agent_model_line("agents.model.set", &engine).unwrap())
+                .unwrap(),
+            json!({"for": "codex", "set": "openrouter", "key": "sk-planted-10758", "model": "m"})
+        );
+        assert_eq!(
+            agent_model_line("agents.model.remove", &json!({"for": "grok"})).unwrap(),
+            r#"{"for":"grok","remove":true}"#
+        );
+        let identity = identity();
+        for (data, code) in [
+            (
+                json!({"for": "hermes", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"}),
+                "bad_field",
+            ),
+            (
+                json!({"for": "claude", "auth": "subscription", "token": "sk-planted-10758"}),
+                "auth_not_supported",
+            ),
+            (
+                json!({"for": "agents", "auth": "subscription", "token": "sk-planted-10758"}),
+                "auth_not_supported",
+            ),
+            (
+                json!({"for": "agents", "auth": "api_key", "service": "deepgram", "key": "sk-planted-10758"}),
+                "bad_field",
+            ),
+            (
+                json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": 7}),
+                "bad_field",
+            ),
+            (
+                json!({"auth": "api_key", "service": "openrouter", "key": "sk-planted-10758"}),
+                "bad_field",
+            ),
+        ] {
+            assert_eq!(
+                agent_model_line("agents.model.set", &data).unwrap_err().1,
+                code,
+                "{data}"
+            );
+            on.start_keys("agents.model.set", &data).unwrap();
+            let reply = on.take()[0].reply(&identity, "t");
+            assert_eq!(reply["status"], "failure");
+            assert_eq!(reply["data"]["code"], code);
+            assert!(!reply.to_string().contains("sk-planted"), "{reply}");
         }
     }
 
@@ -2577,7 +2779,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// #4333: what leaves lamp-cloud is already on the grid, never finer
+    /// #4333: what leaves pai-cloud is already on the grid, never finer
     /// than the phone's; a clear is `null`; no refusal holds a value.
     #[test]
     fn the_owners_place_is_rounded_before_it_leaves_and_a_clear_is_null() {
@@ -2814,9 +3016,9 @@ mod tests {
     }
 
     /// A Wi-Fi helper on `path` that proves the new network, waits for
-    /// `lamp-cloud`'s word that the app was told, opens its window of
+    /// `pai-cloud`'s word that the app was told, opens its window of
     /// `window` only then, and keeps the network only with a confirmation
-    /// within it, as `lamp-setup wifi` does; it hands back the lines it took
+    /// within it, as `pai-setup wifi` does; it hands back the lines it took
     /// after its request, and how long after its window opened each came.
     fn wifi_helper(
         path: &std::path::Path,
@@ -2911,7 +3113,7 @@ mod tests {
             (&reply["kind"], &reply["status"]),
             (&json!(WIFI_JOINED_KIND), &json!("success"))
         );
-        // The helper's window, not a constant of lamp-cloud's.
+        // The helper's window, not a constant of pai-cloud's.
         assert_eq!(
             reply["data"],
             json!({"ssid": "New Home", "confirm_within_s": 2, "request_id": "r-8"})
@@ -3011,7 +3213,7 @@ mod tests {
     }
 
     /// A Wi-Fi helper on `path` that says `joined` with `online_ms` and
-    /// `confirm_ms`, takes what `lamp-cloud` says for `listen`, then answers
+    /// `confirm_ms`, takes what `pai-cloud` says for `listen`, then answers
     /// `last`; it hands back the lines it took.
     fn joined_helper(
         path: &std::path::Path,
@@ -3062,7 +3264,7 @@ mod tests {
         }
     }
 
-    /// The first builder's follow-up 2 on #2617: lamp-cloud's wait for the
+    /// The first builder's follow-up 2 on #2617: pai-cloud's wait for the
     /// broker's ack of `wifi.joined` ends before the helper's, which started
     /// first: an ack after it is not told the helper as `online`.
     #[test]
@@ -3076,7 +3278,7 @@ mod tests {
             .unwrap();
         link_back(&changes);
         let joined = next(&changes);
-        // Inside the helper's 1.5 s, past lamp-cloud's own, the margin less.
+        // Inside the helper's 1.5 s, past pai-cloud's own, the margin less.
         std::thread::sleep(
             Duration::from_millis(1_500).saturating_sub(WIFI_ONLINE_MARGIN)
                 + Duration::from_millis(300),
@@ -3328,12 +3530,11 @@ mod tests {
     }
 
     /// #7485: `tts.preview` in V1's shape becomes one exact line for the
-    /// say service, in the voice named or the one in use; a bad field is
+    /// say action, in the voice named or the one in use; a bad field is
     /// refused with no text in the reason.
     #[test]
     fn a_preview_becomes_one_exact_line_in_the_voice_named() {
-        let line =
-            |data: Value| -> Value { serde_json::from_str(&preview_line(&data).unwrap()).unwrap() };
+        let line = |data: Value| -> Value { preview_line(&data).unwrap() };
         assert_eq!(
             line(
                 json!({"text": " Hello there. ", "voice": "Adam", "speed": 1.5, "language": "en"})
@@ -3380,55 +3581,71 @@ mod tests {
         }
     }
 
-    /// #7485: the say service's outcome is the app's result: spoken is a
-    /// success, expired is busy, anything else a failure with why.
+    /// #7485: the say action's outcome is the app's result: spoken is a
+    /// success, expired is busy, anything else a failure. A goal refused
+    /// before it is taken is busy for `busy` and `expired`, else names why.
     #[test]
     fn a_previews_outcome_is_the_apps_result() {
-        assert_eq!(preview_result(r#"{"outcome":"spoken"}"#), Ok(None));
+        assert_eq!(preview_result("spoken"), Ok(None));
+        assert_eq!(preview_result("expired"), Err(PREVIEW_BUSY.into()));
+        assert_eq!(preview_result("refused"), Err("not played".into()));
+        assert_eq!(preview_result("unsaid"), Err("not played".into()));
+        assert_eq!(preview_result("dropped"), Err("not played whole".into()));
         assert_eq!(
-            preview_result(r#"{"outcome":"expired"}"#),
-            Err(PREVIEW_BUSY.into())
-        );
-        assert_eq!(
-            preview_result(r#"{"outcome":"refused","why":"muted"}"#),
-            Err("not played: muted".into())
-        );
-        assert_eq!(
-            preview_result(r#"{"outcome":"dropped","why":"cut short"}"#),
-            Err("not played whole: cut short".into())
-        );
-        assert_eq!(
-            preview_result("nonsense"),
+            preview_result("unavailable"),
             Err("the lamp's voice did not answer".into())
+        );
+        assert_eq!(preview_refused("busy"), Err(PREVIEW_BUSY.into()));
+        assert_eq!(preview_refused("expired"), Err(PREVIEW_BUSY.into()));
+        assert_eq!(
+            preview_refused("invalid say line"),
+            Err("not played: invalid say line".into())
         );
     }
 
-    /// #7485: a preview asks the say socket, waits past `begun` for its
-    /// outcome and keeps the result for the app; a second one while it
-    /// plays is busy at once, and a voice not running is a failure.
+    /// #7485, on the bus: a preview is the say line, word for word, as a
+    /// goal on `voice/say`; it waits past `begun` for the result and keeps
+    /// it for the app; a second one while it plays is busy at once, a
+    /// refused goal says why, and no bus is the voice not running.
     #[test]
-    fn a_preview_is_said_through_the_say_socket_one_at_a_time() {
-        let socket = std::env::temp_dir().join(format!("lco-{}-say.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
-        let (release, held) = std::sync::mpsc::channel::<()>();
-        let voice = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            stream
-                .write_all(b"{\"event\":\"begun\",\"at_us\":1}\n")
-                .unwrap();
-            held.recv().unwrap();
-            stream.write_all(b"{\"outcome\":\"spoken\"}\n").unwrap();
-            line
-        });
+    fn a_preview_is_said_on_the_say_action_one_at_a_time() {
+        use pai_bus::action::{Outcome as Ended, Server};
+        use pai_bus::service::{Caller, Writer};
+        let root = format!("/tmp/lcoprev{}", std::process::id());
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        // Bound private, as pai-voice binds it. The product's writer is
+        // `pai-cloud.service` as `pai`; `root` is a user every test
+        // machine has.
+        let mut voice = Server::bind_private_for_test(
+            &bus,
+            crate::onboarding_page::SAY_ACTION,
+            crate::onboarding_page::SAY_STEM,
+            "voice",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap();
         let changes = Changes::new("/nowhere/settings.sock", WAIT)
             .taking_the_voice(true)
-            .previewing_through(&socket);
+            .previewing_on(Some(bus.clone()));
         let identity = identity();
+        let wait = Duration::from_secs(10);
+        let take = |changes: &Changes| {
+            let started = Instant::now();
+            loop {
+                if let Some(outcome) = changes.take().pop() {
+                    break outcome;
+                }
+                assert!(started.elapsed() < Duration::from_secs(10));
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
         changes
             .start_preview(&json!({"text": "Hello there.", "voice": "Adam"}))
             .unwrap();
@@ -3437,37 +3654,44 @@ mod tests {
             Err(PREVIEW_BUSY.into()),
             "one at a time"
         );
-        release.send(()).unwrap();
-        let asked: Value = serde_json::from_str(&voice.join().unwrap()).unwrap();
-        assert_eq!(asked["voice"], "Adam");
-        assert_eq!(asked["exact"], true);
-        let started = Instant::now();
-        let outcome = loop {
-            if let Some(outcome) = changes.take().pop() {
-                break outcome;
-            }
-            assert!(started.elapsed() < Duration::from_secs(5));
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let reply = outcome.reply(&identity, "t");
+        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
+        assert_eq!(
+            goal.body,
+            json!({"skill": PREVIEW_SKILL, "text": "Hello there.", "exact": true,
+                   "expires_in_ms": PREVIEW_EXPIRES_MS, "voice": "Adam"})
+        );
+        let id = voice.accept(goal).unwrap();
+        voice
+            .feedback(&id, &json!({"event": "begun", "at_us": 1}))
+            .unwrap();
+        voice
+            .finish(&id, Ended::Succeeded, &json!({"outcome": "spoken"}))
+            .unwrap();
+        let reply = take(&changes).reply(&identity, "t");
         assert_eq!(reply["kind"], PREVIEW_KIND);
         assert_eq!(reply["status"], "success");
         assert!(!reply.to_string().contains("Hello there."));
-        // Free again, and a voice not running is a failure.
-        let _ = std::fs::remove_file(&socket);
+        // Free again; a refused goal says why.
         changes.start_preview(&json!({"text": "Hi."})).unwrap();
-        let started = Instant::now();
-        let outcome = loop {
-            if let Some(outcome) = changes.take().pop() {
-                break outcome;
-            }
-            assert!(started.elapsed() < Duration::from_secs(5));
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
+        voice.refuse(goal, "not allowed").unwrap();
+        assert_eq!(take(&changes).result, Err("not played: not allowed".into()));
+        // Taken, then failed: no reason rides the result.
+        changes.start_preview(&json!({"text": "Hi."})).unwrap();
+        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
+        let id = voice.accept(goal).unwrap();
+        voice
+            .finish(&id, Ended::Failed, &json!({"outcome": "refused"}))
+            .unwrap();
+        assert_eq!(take(&changes).result, Err("not played".into()));
+        // With no bus, the voice is not running.
+        let off = Changes::new("/nowhere/settings.sock", WAIT).taking_the_voice(true);
+        off.start_preview(&json!({"text": "Hi."})).unwrap();
         assert_eq!(
-            outcome.result,
+            take(&off).result,
             Err("the lamp's voice is not running".into())
         );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// #7438: a level the app keeps is said on `character/energy` within a

@@ -182,9 +182,9 @@ impl EngineKind {
     }
 
     /// Whether this is an engine lamp-update installs on the lamp and
-    /// lamp-tasks writes settings for: Hermes (#5978) or OpenClaw (#6226).
+    /// pai-tasks writes settings for: Hermes (#5978) or OpenClaw (#6226).
     /// Not the lamp's list of engines: the target
-    /// [`crate::runtime::LAMP_TARGET`] runs any engine Harness reports on
+    /// [`crate::runtime::PAI_TARGET`] runs any engine Harness reports on
     /// the lamp and starts with a task (#6492,
     /// [`crate::runtime::lamp_order`]).
     pub fn on_lamp(self) -> bool {
@@ -292,28 +292,28 @@ pub struct JoinedOn {
 /// The machines a named hand-over to the lamp's own target looks among
 /// for the session (#5978): the lamp's own first,
 /// then each computer target's, by alias, with its engine. Kept by
-/// lamp-tasks from its targets as it reads them.
+/// pai-tasks from its targets as it reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionMachines {
     pub lamp: Option<String>,
     pub computers: Vec<(String, String, EngineKind)>,
     /// The computers the last `harness machines` look said are offline
-    /// (`status: offline`), kept by lamp-tasks as it lists the machines:
+    /// (`status: offline`), kept by pai-tasks as it lists the machines:
     /// their sessions are not listed ([`Cli::reply_named`]).
     pub offline: BTreeSet<String>,
 }
 
 impl SessionMachines {
-    /// From the targets: the lamp's own ([`crate::runtime::LAMP_TARGET`],
+    /// From the targets: the lamp's own ([`crate::runtime::PAI_TARGET`],
     /// with Hermes or OpenClaw, or any engine Harness runs there in the
     /// lamp's own folder, #6492) and every other on a computer (not a
     /// cloud agent), each machine once.
     pub fn from_targets(targets: &BTreeMap<String, Target>) -> Self {
         let lamp = targets
-            .get(crate::runtime::LAMP_TARGET)
+            .get(crate::runtime::PAI_TARGET)
             .filter(|target| {
                 target.engine.on_lamp()
-                    || (!target.engine.cloud() && target.project == crate::runtime::LAMP_PROJECT)
+                    || (!target.engine.cloud() && target.project == crate::runtime::PAI_PROJECT)
             })
             .map(|target| target.machine_id.clone());
         let mut computers: Vec<(String, String, EngineKind)> = Vec::new();
@@ -721,10 +721,10 @@ const FIRST_MESSAGE_LOOK: Duration = Duration::from_millis(500);
 pub const OPENCLAW_PROOF_WITHIN: Duration = Duration::from_secs(45);
 
 /// Where the Gateway keeps agent `main`'s sessions under its state folder
-/// `state` (`OPENCLAW_STATE_DIR`, `/var/lib/lampos-openclaw/state` on the
+/// `state` (`OPENCLAW_STATE_DIR`, `/var/lib/pai-openclaw/state` on the
 /// lamp): OpenClaw 2026.11.2's agent database, schema 27, as Harness reads
 /// it (openharness `engines/openclaw/contract.ts`, `openclawAgentDb`;
-/// lamp-c0a4's own file list on #6343). lamp-tasks runs as `lampos`, the
+/// lamp-c0a4's own file list on #6343). pai-tasks runs as `lampos`, the
 /// Gateway's own user, and the Gateway's namespace shows this folder at
 /// the same path, so it is read here directly: no OpenClaw CLI call (a
 /// Node start of about 10 s on the lamp) is made.
@@ -1035,17 +1035,9 @@ pub fn this_computer(value: &str) -> bool {
     uuid(value)
 }
 
-/// An agent's id as Harness gives it: a UUID for one on a computer, or
-/// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27).
-pub fn agent_id(value: &str) -> bool {
-    uuid(value)
-        || value.strip_prefix("cloud_").is_some_and(|hex| {
-            hex.len() == 16
-                && hex
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-}
+/// An agent's id as Harness gives it ([`pai_msgs::harness_agent_id`],
+/// shared with the voice, which names a kept one for a follow-up, #10738).
+pub use pai_msgs::harness_agent_id as agent_id;
 
 /// What Harness's `state` for agent `id` means here, with its `answer` when
 /// it was read (`show`; `None` for `wait` and `ps`, which only wake and list).
@@ -1067,16 +1059,7 @@ fn state_of(id: &str, state: String, answer: Option<&str>) -> String {
     }
 }
 
-fn uuid(value: &str) -> bool {
-    value.len() == 36
-        && value.bytes().enumerate().all(|(index, byte)| {
-            if matches!(index, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-            }
-        })
-}
+use pai_msgs::harness_uuid as uuid;
 
 impl Target {
     pub fn validate(&self) -> Result<(), String> {
@@ -1165,13 +1148,13 @@ pub struct CliConfig {
     /// `harness resume` (openharness#3606) and the words typed into it then
     /// ([`Cli::reply_named`]), when the installed Harness has it
     /// ([`Cli::has_resume`], 0.5.98 or newer). Off unless set
-    /// (in lamp-tasks,
+    /// (in pai-tasks,
     /// [`RESUME_CLOSED_SWITCH`]): `not_sent` with `session_closed` or
     /// `session_stopped`.
     pub resume_closed: bool,
     /// Harness's env file ([`crate::hold::FILE`]) was written with other
     /// words while its daemon was running (#5978): the daemon reads it
-    /// only at its start, so lamp-tasks starts it again once
+    /// only at its start, so pai-tasks starts it again once
     /// ([`Cli::restart_daemon`]), when no task is busy.
     pub restart_daemon: bool,
     /// File recording the machines project folder seen on each computer.
@@ -1223,7 +1206,7 @@ pub const USER_RUNTIME_ROOT: &str = "/run/user";
 /// not already set is taken from the user's own runtime folder,
 /// `/run/user/<uid>`, and its `bus`, only where they exist; one already set
 /// is kept as it is. It is looked at for each call ([`Cli::child_environment`]),
-/// not once at start: after a reboot lamp-tasks may start before logind has
+/// not once at start: after a reboot pai-tasks may start before logind has
 /// made the lingering user's folder (#5393's reads).
 pub fn with_user_bus(
     mut environment: BTreeMap<String, OsString>,
@@ -1258,7 +1241,7 @@ impl CliConfig {
             read_timeout: Duration::from_secs(10),
             environment: ENVIRONMENT
                 .iter()
-                .filter_map(|name| std::env::var_os(name).map(|value| ((*name).into(), value)))
+                .filter_map(|name| pai_env::var_os(name).map(|value| ((*name).into(), value)))
                 .collect(),
             user_runtime_root: PathBuf::from(USER_RUNTIME_ROOT),
             cancel: None,
@@ -1284,7 +1267,9 @@ pub struct Cli {
     caller_session: String,
     operation: Mutex<()>,
     poisoned: AtomicBool,
-    executable: ExecutableIdentity,
+    /// The program's identity each call checks; a stable new one from
+    /// lamp-update's install is followed ([`follow_executable`], #11288).
+    executable: Mutex<ExecutableIdentity>,
     /// Folders seen on each computer.
     folders: Mutex<NewFolder>,
     /// Whether the installed Harness has `resume` (openharness#3606,
@@ -1297,7 +1282,7 @@ fn invalid(code: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, code)
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ExecutableIdentity {
     dev: u64,
     ino: u64,
@@ -1327,7 +1312,62 @@ fn executable_identity(path: &Path) -> io::Result<ExecutableIdentity> {
     })
 }
 
+/// Whether a call may run the program now, with `held` the identity it last
+/// ran. The same file: yes. A changed one (#11288: lamp-update rewrote the
+/// wrapper seconds after lamp-tasks started, Nova 17 Dec, and every call
+/// was `executable_changed` until a restart) is read once more and
+/// followed, with its line, only when it is still a valid program
+/// ([`executable_identity`]: a regular, executable file of root or the
+/// service user, no group/other write, no set-ID), of the same owner and
+/// mode as the one held (lamp-update writes each the same way), and the
+/// same at two back-to-back reads. A file whose identity differs between
+/// those two reads, gone, unsafe, or of another owner or mode is refused,
+/// as before.
+fn follow_executable(
+    held: &mut ExecutableIdentity,
+    mut read: impl FnMut() -> io::Result<ExecutableIdentity>,
+) -> Result<Option<String>, &'static str> {
+    let now = read().map_err(|_| "executable_changed")?;
+    if now == *held {
+        return Ok(None);
+    }
+    if now.uid != held.uid || now.mode != held.mode || read().ok() != Some(now) {
+        return Err("executable_changed");
+    }
+    let shown = |id: &ExecutableIdentity| {
+        format!(
+            "ino={} bytes={} mtime={}.{:09}",
+            id.ino, id.bytes, id.modified, id.nanos
+        )
+    };
+    let line = format!(
+        "tasks: harness: the executable changed ({} → {}); following it",
+        shown(held),
+        shown(&now)
+    );
+    *held = now;
+    Ok(Some(line))
+}
+
 impl Cli {
+    /// The program is the one last checked, or a stable valid replacement
+    /// of it now followed ([`follow_executable`]); every spawn asks this
+    /// right before it. Its line goes to the journal and the call lines.
+    fn executable_current(&self) -> bool {
+        let mut held = self.executable.lock().unwrap_or_else(|e| e.into_inner());
+        match follow_executable(&mut held, || executable_identity(&self.config.executable)) {
+            Ok(None) => true,
+            Ok(Some(line)) => {
+                eprintln!("{line}");
+                if let Some(calls) = &self.config.calls {
+                    calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+                }
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// The wait for the OpenClaw Gateway before an OpenClaw launch
     /// ([`crate::gateway`]), with `CliConfig::openclaw_gateway`; none
     /// without.
@@ -1444,7 +1484,7 @@ impl Cli {
             caller_session,
             operation: Mutex::new(()),
             poisoned: AtomicBool::new(false),
-            executable,
+            executable: Mutex::new(executable),
             folders,
             resume: std::sync::OnceLock::new(),
         })
@@ -1770,17 +1810,23 @@ impl Cli {
         // computers each answering DISCONNECTED after about 2.2 s and the
         // person's Mac listing in about 4 s, all after the lamp's own list.
         // A person who named a machine has a computer's target here, and
-        // only that machine is looked at.
+        // only that machine is looked at. A Harness agent id the memory kept
+        // for a past task (#10738) is looked for on every computer, the
+        // target's first, whichever agent is the default now: the id is
+        // one session's alone.
         let mut machines: Vec<(String, Option<JoinedOn>)> = vec![(target.machine_id.clone(), None)];
         let mut offline: BTreeSet<String> = BTreeSet::new();
         if let Some(shared) = &self.config.session_machines
             && let Ok(known) = shared.lock()
-            // The lamp's own target, whatever its engine (#6492).
             && !target.engine.cloud()
-            && known.lamp.as_ref() == Some(&target.machine_id)
+            // The lamp's own target, whatever its engine (#6492).
+            && (known.lamp.as_ref() == Some(&target.machine_id) || agent_id(session.trim()))
         {
             offline = known.offline.clone();
             for (alias, machine_id, engine) in &known.computers {
+                if *machine_id == target.machine_id {
+                    continue;
+                }
                 machines.push((
                     machine_id.clone(),
                     Some(JoinedOn {
@@ -2133,7 +2179,7 @@ impl Cli {
     /// #7246: `words` typed into the lamp's one
     /// standing pane, `agent_id` on `machine`, with `harness reply`, the
     /// verb [`Cli::reply_named`] types with, but by the pane's own id:
-    /// lamp-tasks opened that pane, so nothing is looked up by name. One
+    /// pai-tasks opened that pane, so nothing is looked up by name. One
     /// try under the operation lock; never typed twice here. Harness has
     /// no steer and no turn id, so a busy pane is `NotIdle` (its
     /// `NOT_IDLE`, retryable) and the caller waits for idle first.
@@ -3622,11 +3668,11 @@ impl Cli {
         self.close_with(machine, agent_id, within, false, false)
     }
 
-    /// Stop a skill run lamp-tasks itself started, at its deadline or its
+    /// Stop a skill run pai-tasks itself started, at its deadline or its
     /// end (#6510 step 2): `harness close --now`, which Harness carries out
     /// even while the session is working. Never for a harness the person
     /// asked for: those go through [`Cli::close`], which never passes
-    /// `--now`. The session's conversation is not kept by lamp-tasks: the
+    /// `--now`. The session's conversation is not kept by pai-tasks: the
     /// caller removes the run's folder. The same checks as
     /// [`Cli::close_within`]: ids that aren't one start no process, a cloud
     /// harness is refused, and the time is never more than one
@@ -3795,7 +3841,7 @@ impl Cli {
     }
 
     /// Each harness on one machine with its name and folder, from one `ps`
-    /// (#6691: lamp-tasks' start finds the skill runs an earlier start
+    /// (#6691: pai-tasks' start finds the skill runs an earlier start
     /// left by their `skill-<run-id>` names in their own folders). A read
     /// only; a row with no name is left out.
     pub fn named(&self, machine: &str) -> Result<Vec<PsSession>, String> {
@@ -4038,9 +4084,7 @@ impl Cli {
         if self.poisoned.load(Ordering::Acquire) {
             return Err("cleanup_incomplete".into());
         }
-        if !executable_identity(&self.config.executable)
-            .is_ok_and(|identity| identity == self.executable)
-        {
+        if !self.executable_current() {
             return Err("executable_changed".into());
         }
         let mut command = Command::new(&self.config.executable);
@@ -4163,6 +4207,7 @@ impl Cli {
         let mut sink = |line: &[u8]| match parse_watch_line(line, agent) {
             Ok(WatchLine::Event(event)) => {
                 on_event(event);
+                crate::brain_bus::harness_watch(agent, event);
                 matches!(event, WatchEvent::Done | WatchEvent::Failed)
             }
             Ok(WatchLine::Error(code)) => {
@@ -4218,6 +4263,7 @@ impl Cli {
         let result = self.run_once(args, timeout, line_limit, also, Some(sink));
         let line = call_line(args, &result, began.elapsed());
         eprintln!("{line}");
+        mirror_call(args, &result, began.elapsed());
         if let Some(calls) = &self.config.calls {
             calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
         }
@@ -4250,6 +4296,7 @@ impl Cli {
         let result = self.run_once(args, timeout, stdout_limit, also, None);
         let line = call_line(args, &result, began.elapsed());
         eprintln!("{line}");
+        mirror_call(args, &result, began.elapsed());
         if let Some(calls) = &self.config.calls {
             calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
         }
@@ -4271,9 +4318,7 @@ impl Cli {
         if self.cancelled(also) {
             return Err(error("cancelled", false));
         }
-        if !executable_identity(&self.config.executable)
-            .is_ok_and(|identity| identity == self.executable)
-        {
+        if !self.executable_current() {
             return Err(error("executable_changed", false));
         }
         let deadline = Instant::now() + timeout;
@@ -4871,14 +4916,14 @@ pub fn parse_engines(bytes: &[u8], machine: &str) -> Result<Vec<EngineRow>, &'st
 }
 
 /// A hand-over `new` refused as no Harness daemon runs on this computer
-/// (Harness's `NOT_RUNNING`): `not_sent`, nothing started. lamp-tasks starts
+/// (Harness's `NOT_RUNNING`): `not_sent`, nothing started. pai-tasks starts
 /// the daemon and hands the task over once more on it ([`DaemonOnce`]).
 pub const HARNESS_NOT_RUNNING: &str = "harness_not_running";
 
 /// "Not running here → start Harness's daemon → try once more", shared by
-/// every `harness new` caller in lamp-tasks. The product install starts
+/// every `harness new` caller in pai-tasks. The product install starts
 /// no daemon at boot (`update/src/harness_install.rs`), and one that died
-/// is never started again otherwise, so lamp-tasks is the only starter
+/// is never started again otherwise, so pai-tasks is the only starter
 /// (build 13373, a product lamp signed out).
 ///
 /// - The spoken hand-over (`Cli::launch`, `runtime.rs`' owner loop) asks
@@ -4889,7 +4934,7 @@ pub const HARNESS_NOT_RUNNING: &str = "harness_not_running";
 /// - A caller that runs `new` itself and can wait on the daemon there (a
 ///   pane opened on one session, #7258; a make runner, #7245) uses
 ///   [`DaemonOnce::run`] with [`DaemonGate::shared`]: it waits for a start
-///   lamp-tasks' owner has due or under way (the one at boot, say, for a
+///   pai-tasks' owner has due or under way (the one at boot, say, for a
 ///   make seconds after it) and never fires a second; then its own `new`,
 ///   and on a not-running answer the daemon's start (or the wait for one
 ///   already starting) and that `new` once more; a second not-running
@@ -4954,7 +4999,7 @@ pub const DAEMON_GATE_WAIT: Duration = Duration::from_secs(30);
 
 /// Whether a start of Harness's daemon is due or under way in this
 /// process, so a `harness new` caller waits for it and fires no second one
-/// ([`DaemonOnce::run`]). lamp-tasks' owner loop marks its own starts
+/// ([`DaemonOnce::run`]). pai-tasks' owner loop marks its own starts
 /// (`runtime.rs`: due, or its job in flight) with [`DaemonGate::starting`];
 /// counted per starter, so services in one process (tests) keep apart.
 #[derive(Debug, Default)]
@@ -5509,6 +5554,16 @@ fn error_code(value: &str) -> &str {
     }
 }
 
+/// The call on the bus, after it answered ([`crate::brain_bus::harness_call`]).
+fn mirror_call(args: &[OsString], result: &Result<Reply, RunError>, took: Duration) {
+    let (outcome, bytes) = match result {
+        Ok(reply) if reply.success => ("ok", reply.stdout.len()),
+        Ok(reply) => ("exit", reply.stdout.len()),
+        Err(error) => (error.code, 0),
+    };
+    crate::brain_bus::harness_call(args, outcome, bytes, took);
+}
+
 /// One Harness call's journal line, whatever its outcome (proposal L1 and
 /// L2), so a slow or failed call can be found on a lamp and matched to
 /// Harness's own log: `tasks: harness VERB: [machine=M] [agent=A |
@@ -5806,7 +5861,7 @@ fn named_session(bytes: &[u8], session: &str) -> Named {
     // worked on ("the book program one"), found in what it was asked and
     // what it says it did (the owner, 9 Nov: a person remembers the work,
     // never a session's name or id).
-    let by_work = fits.is_empty();
+    let by_work = fits.is_empty() && names_work(session);
     let fits = if by_work {
         by_its_work(rows, &said_words)
     } else {
@@ -5948,8 +6003,17 @@ fn unix_now_ms() -> u64 {
 /// none is, each of whose words said begins one of its words, in order
 /// (three letters said at least): [`named_session`]'s name rules, which the
 /// index of the sessions the lamp started is matched by too (#6274,
-/// [`Cli::find_named`]).
+/// [`Cli::find_named`]). A Harness agent id (#10738: one the memory kept
+/// for a past task, which a deeper follow-up names) fits only the row of
+/// that id.
 fn by_name<'a>(rows: &'a [Value], session: &str) -> Vec<&'a Value> {
+    let session_id = session.trim();
+    if agent_id(session_id) {
+        return rows
+            .iter()
+            .filter(|row| row["id"].as_str() == Some(session_id))
+            .collect();
+    }
     let said = session_words(session);
     if said.is_empty() {
         return Vec::new();
@@ -6328,11 +6392,13 @@ fn stopped_newest(bytes: &[u8]) -> Vec<Value> {
 }
 
 /// Whether the words said name any work at all ([`NOT_THE_WORK`] left
-/// out): with none, no stopped session's last ask is read.
+/// out): with none, no stopped session's last ask is read. A Harness agent
+/// id names its session only ([`by_name`], #10738), never work.
 fn names_work(session: &str) -> bool {
-    words_of(session)
-        .iter()
-        .any(|word| !NOT_THE_WORK.contains(&word.as_str()))
+    !agent_id(session.trim())
+        && words_of(session)
+            .iter()
+            .any(|word| !NOT_THE_WORK.contains(&word.as_str()))
 }
 
 /// Whether `harness reply --json` took the words for `agent_id`: queued in
@@ -7336,4 +7402,67 @@ pub fn iso_unix_ms(text: &str) -> Option<u64> {
     let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
     let days = (era * 146_097 + of_era_days).checked_sub(719_468)?;
     Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1_000 + millis)
+}
+
+#[cfg(test)]
+mod follow_executable_tests {
+    use super::*;
+
+    fn id(ino: u64, mode: u32, uid: u32) -> ExecutableIdentity {
+        ExecutableIdentity {
+            dev: 1,
+            ino,
+            bytes: 1325,
+            modified: 1_797_400_000,
+            nanos: 0,
+            mode,
+            uid,
+        }
+    }
+
+    /// Each read in turn, as the file gives it.
+    fn reads(
+        mut ids: Vec<io::Result<ExecutableIdentity>>,
+    ) -> impl FnMut() -> io::Result<ExecutableIdentity> {
+        ids.reverse();
+        move || ids.pop().expect("read more than given")
+    }
+
+    /// #11288: one change, the same at the second read, is followed with
+    /// its line; one that changes again between the two reads, or comes
+    /// back with another owner or mode, or is gone, is refused and the
+    /// identity held stays the old one.
+    #[test]
+    fn a_stable_replacement_is_followed_and_a_moving_one_refused() {
+        let old = id(1, 0o100755, 0);
+        let mut held = old;
+        assert_eq!(follow_executable(&mut held, reads(vec![Ok(old)])), Ok(None));
+        let new = id(2, 0o100755, 0);
+        let line = follow_executable(&mut held, reads(vec![Ok(new), Ok(new)]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(held, new);
+        assert!(
+            line.starts_with("tasks: harness: the executable changed (ino=1 "),
+            "{line}"
+        );
+        assert!(line.contains(" → ino=2 "), "{line}");
+        assert!(line.ends_with("); following it"), "{line}");
+        for second in [
+            vec![Ok(id(3, 0o100755, 0)), Ok(id(4, 0o100755, 0))],
+            vec![
+                Ok(id(3, 0o100755, 0)),
+                Err(invalid("unavailable_executable")),
+            ],
+            vec![Ok(id(3, 0o100700, 0))],
+            vec![Ok(id(3, 0o100755, 1000))],
+            vec![Err(invalid("invalid_executable"))],
+        ] {
+            assert_eq!(
+                follow_executable(&mut held, reads(second)),
+                Err("executable_changed")
+            );
+            assert_eq!(held, new);
+        }
+    }
 }

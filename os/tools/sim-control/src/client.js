@@ -44,14 +44,14 @@ const SPEAKER_LEAD_MS = 100;
 // takes a few seconds; an update about a minute).
 export const RECONNECT_PAUSES = Object.freeze([1, 2, 5, 10]);
 
-// The actions lamp-control answers `{"to":"body"}` with no `done` after
+// The actions pai-control answers `{"to":"body"}` with no `done` after
 // (docs/control.md): a wait for them ends at that answer. `say` and
 // `turn.start` answer `{"to":"voice"}` and their `done` does follow.
-// Ended at their answer by a lamp-control that doesn't say `motion_done` in
+// Ended at their answer by a pai-control that doesn't say `motion_done` in
 // hello's limits (from before #4209): it hands them to the body and says
 // nothing back.
 export const ENDS_AT_REPLY = new Set(['gesture', 'move', 'express', 'play']);
-// A phrase's floor in letters and digits, lamp-control's PHRASE_MIN_LETTERS.
+// A phrase's floor in letters and digits, pai-control's PHRASE_MIN_LETTERS.
 // The SDK's check is a pre-check: it may let through what the lamp refuses,
 // never the other way.
 export const PHRASE_MIN_LETTERS = 8;
@@ -64,18 +64,20 @@ function shortPhrase(phrases) {
   return new byCode.bad_request(`phrases: ${JSON.stringify(short)} is too short: ${PHRASE_MIN_LETTERS} letters at least`);
 }
 
-// lamp-control's control socket for a skill's run (docs/control.md, "The control socket"), not the local agent's.
-const LOCAL_SOCKET = '/run/lampos-control/control.sock';
+// pai-control's control socket for a skill's run (docs/control.md, "The control socket"), not the local agent's.
+const LOCAL_SOCKET = '/run/pai-control/control.sock';
 
 // The local agent's socket (docs/control.md, "The local agent"): where a program of
 // the user the owner named, on the lamp itself, reaches the door with no pairing.
-// `LAMPOS_AGENT_SOCKET` names another place.
-export const AGENT_SOCKET = '/run/lampos-agent/agent.sock';
+// `PAI_AGENT_SOCKET` names another place.
+export const AGENT_SOCKET = '/run/pai-agent/agent.sock';
+const AGENT_SOCKET_ENV = 'PAI_AGENT_SOCKET';
 
 // An installed app's socket (#7415): the lamp makes one for each Store app and names it in the app's own
-// `LAMP_APP_SOCKET`; the kernel's word on who connects is the trust, so no pairing, key or token.
-export const APP_SOCKET = '/run/lampos-apps/apps.sock';
-// What an app's panel takes (lamp-control checks them again).
+// `PAI_APP_SOCKET`; the kernel's word on who connects is the trust, so no pairing, key or token.
+export const APP_SOCKET = '/run/pai-apps/apps.sock';
+const APP_SOCKET_ENV = 'PAI_APP_SOCKET';
+// What an app's panel takes (pai-control checks them again).
 const PANEL_TITLE_MAX = 40;
 const PANEL_LINES_MAX = 6;
 const PANEL_LINE_MAX = 80;
@@ -83,8 +85,32 @@ const PANEL_LINE_MAX = 80;
 // (at most 120 characters, 1 ms to 10 minutes), as it judges a fact's words (`remember`, 280 once tidied).
 const CONTEXT_FOR_MS = 60_000;
 
+// A setting by its name, or by its name before the rename when the new one is absent (one release). An empty new
+// value is a value: it never revives an older one.
+function setting(name, legacy) {
+  return Object.hasOwn(process.env, name) ? process.env[name] : process.env[legacy];
+}
+
+// The run's one-run token: `PAI_CONTROL_TOKEN`, or the older `LAMP_CONTROL_TOKEN`.
+function runToken() {
+  return setting('PAI_CONTROL_TOKEN', 'LAMP_CONTROL_TOKEN');
+}
+
+// Only fall back for a missing default: a lamp not yet moved to the new names has its socket under `/run/lampos-*`.
+// Never retry a configured peer or a refused grant.
+function socketPath(path, name, legacy, fallback) {
+  const configured = path || setting(name, legacy);
+  if (configured) return configured;
+  try {
+    statSync(fallback);
+  } catch (error) {
+    if (error.code === 'ENOENT') return fallback.replace('/run/pai-', '/run/lampos-');
+  }
+  return fallback;
+}
+
 function agentSocket() {
-  const path = process.env.LAMPOS_AGENT_SOCKET || AGENT_SOCKET;
+  const path = socketPath(undefined, AGENT_SOCKET_ENV, 'LAMPOS_AGENT_SOCKET', AGENT_SOCKET);
   try { return statSync(path).isSocket() ? path : null; } catch { return null; }
 }
 
@@ -103,7 +129,7 @@ function open(host, port, pin, socketPath) {
     }
     // The lamp's certificate is its own, self-signed: it is checked against its
     // pin (the full SHA-256 the owner's app shows), not a CA.
-    // With `socketPath` (lamp-control's control socket on the lamp itself) the door is a unix socket: no TLS, no
+    // With `socketPath` (pai-control's control socket on the lamp itself) the door is a unix socket: no TLS, no
     // pin; the socket's owner check and the run's token are the trust.
     const ws = socketPath
       ? new WebSocket(`ws+unix://${socketPath}:/v${schema.VERSION}`, { maxPayload: 1 << 20 })
@@ -129,7 +155,7 @@ function open(host, port, pin, socketPath) {
     ws.on('error', (error) => {
       // Nothing answered at the address: say where, why, and what to check (as the Python SDK does), not a bare errno.
       if (!socketPath && UNREACHABLE.has(error.code)) {
-        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}): check the lamp's address, that the owner turned developer access on in the app, and that this computer is on the lamp's network; for a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
+        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}). Check the lamp's address and make sure this computer is on the lamp's network. Developer access is on by default after setup. Check whether the owner disabled Connect SDK. For a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
       } else reject(error);
     });
     const next = async (ms = 10_000) => {
@@ -167,7 +193,7 @@ function hex(colour) {
 }
 
 // The longest say's text in UTF-8 bytes: the voice's own cap, which
-// lamp-control holds too (protocol.rs SAY_MAX_BYTES, lamp-voice's
+// pai-control holds too (protocol.rs SAY_MAX_BYTES, pai-voice's
 // MOST_WORDS_BYTES), checked here at the same bytes, never stricter.
 export const SAY_MAX_BYTES = 900;
 
@@ -393,9 +419,9 @@ export class Lease {
 }
 
 // The head following a hand (`look` at `'hand'`), under a body lease of its
-// own. lamp-body follows on the lamp, waiting while the hand is gone, until
+// own. pai-body follows on the lamp, waiting while the hand is gone, until
 // `stop()`, the client's `stop`, another look, or the lamp taking the body
-// back (a hand on the head, a conversation). lamp-control answers
+// back (a hand on the head, a conversation). pai-control answers
 // `{"to":"body","follow":"hand"}` and says no `done`, so `ended` is told
 // here: `{ how: 'finished', why: 'stopped' }`, or `{ how: 'cut_short', why:
 // 'stop' | 'another look' | the lease's why }`. The client's `stop` lets go of
@@ -440,7 +466,7 @@ export class Following {
       throw error;
     }
     if (reply.follow !== 'hand') {
-      // A lamp that took the look but doesn't say it follows (a lamp-control
+      // A lamp that took the look but doesn't say it follows (a pai-control
       // from before #4183): let go rather than claim it does.
       await this.finish();
       throw new byCode.refused("this lamp doesn't follow a hand yet");
@@ -583,15 +609,15 @@ export class Lamp {
     return pairing;
   }
 
-  // Connect to lamp-control's control socket on the lamp itself, as a skill's run: the same door as a paired
-  // computer's, over a unix socket, let in by the run's one-run `token` (default `LAMP_CONTROL_TOKEN`) with exactly
-  // the grants the owner's yes for that skill named. `path` defaults to `LAMP_CONTROL_SOCKET`, then
-  // `/run/lampos-control/control.sock`. No pairing and no pin. A missing, wrong or ended token is refused
+  // Connect to pai-control's control socket on the lamp itself, as a skill's run: the same door as a paired
+  // computer's, over a unix socket, let in by the run's one-run `token` (default `PAI_CONTROL_TOKEN`) with exactly
+  // the grants the owner's yes for that skill named. `path` defaults to `PAI_CONTROL_SOCKET`, then
+  // `/run/pai-control/control.sock`. No pairing and no pin. A missing, wrong or ended token is refused
   // `no_grant`; `lamp.run` is the run the lamp says this is.
   static async local(token, { path } = {}) {
-    token ??= process.env.LAMP_CONTROL_TOKEN;
-    if (!token) throw new byCode.no_grant('no token for this run: pass one, or set LAMP_CONTROL_TOKEN');
-    path ??= process.env.LAMP_CONTROL_SOCKET || LOCAL_SOCKET;
+    token ??= runToken();
+    if (!token) throw new byCode.no_grant('no token for this run: pass one, or set PAI_CONTROL_TOKEN (formerly LAMP_CONTROL_TOKEN)');
+    path = socketPath(path, 'PAI_CONTROL_SOCKET', 'LAMP_CONTROL_SOCKET', LOCAL_SOCKET);
     const { ws, welcome, next, frames } = await open(undefined, undefined, undefined, path);
     let reply;
     try {
@@ -606,15 +632,15 @@ export class Lamp {
   }
 
   // Connect, as an app the owner installed from the Store, to the socket the lamp made for it: `path`, or
-  // `LAMP_APP_SOCKET`, or `/run/lampos-apps/apps.sock`. No pairing, key or token: the lamp knows the app by its
+  // `PAI_APP_SOCKET`, or `/run/pai-apps/apps.sock`. No pairing, key or token: the lamp knows the app by its
   // cgroup, so hello is client c_0 and a zero signature, neither read, and the grants are the installed manifest's.
   // `lamp.app` and `lamp.appVersion` are the app's name and version. No socket is `no_app_socket`.
   static async connectApp({ path } = {}) {
-    path ??= process.env.LAMP_APP_SOCKET || APP_SOCKET;
+    path = socketPath(path, 'PAI_APP_SOCKET', 'LAMP_APP_SOCKET', APP_SOCKET);
     let isSocket = false;
     try { isSocket = statSync(path).isSocket(); } catch { /* none */ }
     if (!isSocket) {
-      throw new LampError(`no app socket at ${path}: pass \`path\`, or set LAMP_APP_SOCKET (the lamp sets it for an installed app)`, { code: 'no_app_socket' });
+      throw new LampError(`no app socket at ${path}: pass \`path\`, or set ${APP_SOCKET_ENV} (the lamp sets it for an installed app)`, { code: 'no_app_socket' });
     }
     const { ws, welcome, next, frames } = await open(undefined, undefined, undefined, path);
     let reply;
@@ -629,12 +655,12 @@ export class Lamp {
   }
 
   // Connect to a paired lamp (by its id, or the only one paired) and say hello. With no pairing and no `host`,
-  // inside a skill's run on the lamp (`LAMP_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`: the run's
+  // inside a skill's run on the lamp (`PAI_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`: the run's
   // own grants. A pairing, when there is one, wins as before.
   static async connect(lamp, { host, keyring = new Keyring() } = {}) {
     const pairing = keyring.pairing(lamp);
     if (!pairing && !host) {
-      const token = (process.env.LAMP_CONTROL_TOKEN ?? '').trim();
+      const token = (runToken() ?? '').trim();
       if (token) return Lamp.local(token);
     }
     // With no pairing, on the lamp itself, as the user the owner turned on: the
@@ -922,7 +948,7 @@ export class Lamp {
   }
 
   // The owner's value for every key of the manifest's settings, by key. A change comes as the event `app.settings`
-  // (`changed`, and every value now); lamp-control checked each value against the schema first.
+  // (`changed`, and every value now); pai-control checked each value against the schema first.
   async settings() { return (await this.request('app.settings.get')).settings ?? {}; }
 
   // The app's panel in the owner's app: a title (40 characters at most) and up to 6 lines of 80, plain text, no
@@ -1007,10 +1033,10 @@ export class Lamp {
   // door takes it; with `wait`, the body's `done` instead: `finished` with
   // where the head got to, or `dropped` with why ('the body is not held' while
   // a conversation suspends your lease). A look at 'hand' has no `done`
-  // (followHand). Taken, another look ends a following (lamp-control's rule).
+  // (followHand). Taken, another look ends a following (pai-control's rule).
   async look(at, { wait = false } = {}) {
     if (wait && at === 'hand') throw new LampError('a look at hand is followed until it ends, with no done: use followHand', { code: 'bad_request' });
-    // Taken, another look ends a following (lamp-control's own rule), at
+    // Taken, another look ends a following (pai-control's own rule), at
     // once, not after its `done`.
     return this.act('look', { at }, wait, () => this.#anotherLook());
   }
@@ -1041,7 +1067,7 @@ export class Lamp {
   play(name, { skill, wait = false } = {}) { return this.act('play', { name, ...(skill !== undefined ? { skill } : {}) }, wait); }
   // Aim the joints named, in degrees, under `lease`. Its answer when the door
   // takes it; with `wait`, the body's `done`, as look's.
-  // lamp-control sends yaw and pitch as the holder's look, so taking it ends a
+  // pai-control sends yaw and pitch as the holder's look, so taking it ends a
   // following too (parts.rs `joints`).
   joints(lease, withinMs, targets, { wait = false } = {}) { return this.act('joints', { lease: lease.id, targets, within_ms: withinMs }, wait, () => this.#anotherLook()); }
   // A named colour ('yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm') at `level` 1-5
@@ -1133,7 +1159,7 @@ export class Lamp {
    * picture's own pixels, or null with no person. At most 150 KiB of JPEG
    * (`POSE_JPEG_MAX_BYTES`, so the request stays under the 256 KiB frame): a
    * 640x480 frame at high quality fits. Needs the camera grant and the
-   * lamp's own network; off unless the lamp's LAMP_NPU is on. `preparing`
+   * lamp's own network; off unless the lamp's PAI_NPU is on. `preparing`
    * (with `retryMs`) while the lamp fetches its model on first use;
    * `unavailable` with no model or no NPU. */
   async pose(jpeg) {
@@ -1169,7 +1195,7 @@ export class Lamp {
    * lost since the last one sent). Until `microphoneStream(false)`, `stop`, or
    * a `microphone.ended` event: the lamp turned private, someone else came
    * into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s (the
-   * lamp doesn't share its microphone, `LAMP_BUS_AUDIO`). */
+   * lamp doesn't share its microphone, `PAI_BUS_AUDIO`). */
   microphoneStream(on = true) {
     return this.request('microphone.stream', { on });
   }
@@ -1247,7 +1273,7 @@ export class Lamp {
     return rest;
   }
   // A skill run's linked services (the control socket only, #6432): one read of `service` (a lamp-services code,
-  // such as `gmail`) with `service_read`'s own `args`; lamp-services' `result`. Needs `<service>-read`.
+  // such as `gmail`) with `service_read`'s own `args`; pai-services' `result`. Needs `<service>-read`.
   async serviceRead(service, args = {}) { return (await this.request('service.read', { service, args })).result; }
   // A write to `service`, only prepared: `result` holds its `read_back` and `held: true`, and the person's spoken
   // yes sends it, never the run. Needs `<service>-write`.
@@ -1268,7 +1294,7 @@ export class Lamp {
   // "a hand on the head", names the request that held it
   // (`lamp.on('done', ...)`). A `stop` doesn't lift it. Needs hear.
   setListening(on) { return this.act('listen.set', { on }); }
-  // Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them.
+  // Test task events with `pai-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them.
   async agentTask(text) {
     const { task, engine } = await this.act('agent.task', { text });
     return { task, engine };

@@ -2,15 +2,15 @@
 # The virtual lamp on this computer with no Docker and no build:
 #
 #     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
-#     os/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
-#     ... | bash -s -- --from=TAG    the bundle on that release instead: a build to try, which no default ever picks
+#     os/tools/native-sim.sh [BUNDLE.tar.gz] [pai-sim run options...]
+#     ... | bash -s -- --from=TAG    the bundle on that exact release, without listing tags
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
-# 127.0.0.1:8765: `export ROBOT=127.0.0.1:8765`, then `pai hello`. For the lamp's camera, microphone
+# 127.0.0.1:8765: `pai robot add native-sim 127.0.0.1:8765`, then `pai robot use native-sim`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 #
-# The lamp's agent answers with a stand-in until you give it your relay key (`LAMP_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
+# The lamp's agent answers with a stand-in until you give it your relay key (`PAI_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
 # then the next start fetches OpenClaw and its Node once and runs the real one, with no command or file tool.
 set -euo pipefail
 repo=autonomous-ai/physical-ai
@@ -20,11 +20,36 @@ repo=autonomous-ai/physical-ai
 kit_versions() {
   local refs
   refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
-    echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
-  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-sdk-//; s/"$//' \
-    | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
+    echo "native-sim: cannot list kit versions. For the published simulator, append -s -- --from=lampos-kit-0.1.106 to bash" >&2; return 1; }
+  # Compare the release components numerically, then final before rc, then rc number.
+  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?"' \
+    | sed 's/.*physical-ai-sdk-//; s/"$//' \
+    | awk -F '[.]|rc' '{print $1, $2, $3, (NF == 3), ($4 + 0), $0}' \
+    | sort -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5nr | cut -d' ' -f6 || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+# private_folders DIR: the lamp's body keeps its locks under DIR and refuses any folder from there up that group or others can
+# write, or that another user owns. Said before the download, with a fix that is on every PATH.
+private_folders() {
+  local folder mode owner
+  folder=$(cd "$1" && pwd -P)
+  while :; do
+    read -r mode owner < <(stat -c '%a %u' "$folder") || return 0
+    if [ "$owner" != 0 ] && [ "$owner" != "$(id -u)" ]; then
+      echo "native-sim: the full virtual lamp needs folders that are yours alone, and $folder is another user's. Run pai robot start instead, or run this with a HOME of your own" >&2
+      return 1
+    elif [ $(( 8#$mode & 8#22 )) -ne 0 ]; then
+      if [ "$owner" = 0 ]; then
+        echo "native-sim: the full virtual lamp needs folders only you can write, and everyone can write $folder. Run pai robot start instead, or run this with a HOME outside it" >&2
+      else
+        echo "native-sim: the full virtual lamp needs folders only you can write, and others can write $folder. Fix it with: chmod go-w '$folder'  (or run pai robot start instead)" >&2
+      fi
+      return 1
+    fi
+    [ "$folder" != / ] || return 0
+    folder=$(dirname "$folder")
+  done
+}
 # get URL TO: a large download that died (a computer that slept, a reset stream) goes on from where it stopped, five tries in all.
 get() {
   local url=$1 to=$2 try code
@@ -74,7 +99,7 @@ agent_venv() {
   get_uv "the agent's Python" && "$uv" venv --quiet --seed --python 3.12 "$1"
 }
 
-# The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
+# The agent's parts, once, into $cache/agent (pai-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
 # start until it installs.
 agent_parts() {
@@ -192,13 +217,13 @@ main() { # all of it in a function: a download cut short through `curl | bash` r
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=macos-arm64 ;;
-  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); run pai sim" >&2; exit 2 ;;
+  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); Physical Skills need Apple silicon or x86-64 Linux. Use pai robot start for SDK lessons only." >&2; exit 2 ;;
 esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
-# A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
-full= # `--full`: also the MuJoCo body, memory, the policy and (lamp-sim's) real faces, whose two models it fetches once (5 MB)
+# A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays pai-sim's).
+full= # `--full`: also the MuJoCo body, memory, the policy and (pai-sim's) real faces, whose two models it fetches once (5 MB)
 mujoco=
 from_tag=
 options=()
@@ -223,9 +248,11 @@ if [ -n "$log" ]; then
   : >"$log"
   chmod 600 "$log"
   exec 2>>"$log"
-  # An end before lamp-sim takes over is one line on the terminal.
+  # An end before pai-sim takes over is one line on the terminal.
   trap 'status=$?; [ $status = 0 ] || { last=$(tail -n 1 "$log"); echo "native-sim: the lamp did not start: ${last#native-sim: } (log: $log)" >&3; }' EXIT
 fi
+
+[ "$platform" != linux-x64 ] || private_folders "$dir" || exit 1
 
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift
@@ -251,23 +278,25 @@ else
   versions=$(kit_versions)
   mkdir -p "$cache"
   bundle=
-  for version in $(printf '%s\n' "$versions" | head -n 20); do
-    url=https://github.com/$repo/releases/download/physical-ai-sdk-$version/$name.tar.gz
+  # The last pre-rename bundle supports Physical Skills. Try it only after
+  # every newer candidate lacks the platform checksum, never on a network error.
+  for tag in $(printf '%s\n' "$versions" | head -n 20 | sed '/^$/d; s/^/physical-ai-sdk-/') lampos-kit-0.1.106; do
+    url=https://github.com/$repo/releases/download/$tag/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
     code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
-      200) bundle=$cache/$version/$name.tar.gz; break ;;
+      200) bundle=$cache/$tag/$name.tar.gz; break ;;
       404) ;;
-      *) echo "native-sim: could not read physical-ai-sdk-$version from GitHub ($code)" >&2; exit 1 ;;
+      *) echo "native-sim: could not read $tag from GitHub ($code)" >&2; exit 1 ;;
     esac
   done
   [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
-  mkdir -p "$cache/$version"
+  mkdir -p "$cache/$tag"
   mv "$cache/sum" "$bundle.sha256"
   want=$(cut -d' ' -f1 < "$bundle.sha256")
   if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
-    echo "native-sim: downloading the virtual lamp of kit $version" >&2
-    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of kit $version" >&2; exit 1; }
+    echo "native-sim: downloading the virtual lamp of $tag" >&2
+    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of $tag" >&2; exit 1; }
     [ "$(sum_of "$bundle")" = "$want" ] \
       || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
@@ -275,6 +304,24 @@ fi
 mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
 tar -C "$cache/bin" -xzf "$bundle"
+sim="$cache/bin/$name/pai-sim"
+relay_var=PAI_RELAY_KEY
+if [ ! -x "$sim" ]; then
+  sim="$cache/bin/$name/lamp-sim"
+  relay_var=LAMP_RELAY_KEY
+fi
+if [ "$(basename "$(dirname "$bundle")")" = lampos-kit-0.1.106 ]; then
+  tell "Using the 0.1.106 virtual lamp. For pai, replace LAMP with ROBOT in the export line it prints."
+fi
+ears="$cache/bin/$name/pai-ears"
+[ -x "$ears" ] || ears="$cache/bin/$name/lamp-ears"
+if [ "$platform" = linux-x64 ] && [ -x "$ears" ] && command -v ldd >/dev/null; then
+  if ldd "$ears" 2>&1 | grep -F 'libasound.so.2 => not found' >/dev/null; then
+    echo "native-sim: missing libasound.so.2. Install libasound2 on Debian 12 or libasound2t64 on Ubuntu 24.04." >&2
+    exit 1
+  fi
+fi
+[ -x "$sim" ] || { echo "native-sim: no simulator executable in $name" >&2; exit 1; }
 if [ -n "$mujoco" ]; then
   if mujoco_ready "$bundle" "$cache"; then
     set -- "$@" --mujoco-world "$mujoco_world" --mujoco-python "$mujoco_python"
@@ -283,13 +330,13 @@ if [ -n "$mujoco" ]; then
   fi
 fi
 kit=--kit
-page=--page # the browser as the lamp's camera, microphone and speaker; lamp-sim prints its link
+page=--page # the browser as the lamp's camera, microphone and speaker; pai-sim prints its link
 mic= # the person gave a microphone of their own choosing
 for _ in "$@"; do
   option=$1; shift
   case $option in --page | --page=* | --page-audio) mic=yes ;; --microphone) [ "$(uname -s)" != Linux ] || mic=yes ;; esac
   case $option in
-    --no-page) page=; continue ;; # this script's own, not lamp-sim's
+    --no-page) page=; continue ;; # this script's own, not pai-sim's
     --kit | --kit=*) kit= ;;
     --page | --page=* | --page-audio | --microphone | --camera | --camera=*) page= ;;
   esac
@@ -300,13 +347,13 @@ if [ -n "$full" ] && extra full "memory and the policy (about 13 MB)"; then
 fi
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
 # Talking: with a relay key, the lamp's real voice (its own download) and, in the background so it never delays the start, the agent.
-# A bundle with the forwarder has the agent; with no relay key lamp-sim stands in.
+# A bundle with the forwarder has the agent; with no relay key pai-sim stands in.
 agent=
 voice=
 if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   agent=--agent
   # voice-keys names which keys are set, never a value.
-  have=$("$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null || true)
+  have=$("$sim" voice-keys 2>/dev/null || true)
   if printf '%s\n' "$have" | grep -q '^relay\.key: set'; then
     if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
       voice=--real-voice=second
@@ -320,18 +367,18 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
     ) >>"${log:-/dev/stderr}" 2>&1 &
     agent_in "$cache/bin/$name" || echo $! > "$cache/agent.fetching"
   else
-    # Only a lamp-sim that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
+    # Only a simulator that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
     if printf '%s\n' "$have" | grep -q '^\.env:'; then
-      how="put LAMP_RELAY_KEY=... in .env here, run this again"
+      how="put $relay_var=... in .env here, run this again"
     else
-      how="$cache/bin/$name/lamp-sim keys set relay"
+      how="$sim keys set relay"
     fi
     tell "native-sim: no relay key: the lamp hears \"Hey Lamp\" and room sounds, not words ($how)"
   fi
 fi
 trap - EXIT
-exec 2>&3 3>&- # lamp-sim keeps the terminal for its few lines
-exec "$cache/bin/$name/lamp-sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
+exec 2>&3 3>&- # pai-sim keeps the terminal for its few lines
+exec "$sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
 }
 
 main "$@"

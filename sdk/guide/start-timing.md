@@ -1,56 +1,42 @@
-# Timing `start.sh` to a nod on a real lamp
+# Timing the PhysicalAI CLI installer
 
-The setup goal (#9674): one command on a clean computer, and the lamp moves in 120 s or less, with
-no account step on the computer and no Docker in the developer's way. [`start-test.sh`](../start-test.sh)
-checks this in CI against the simulated lamp; this is the same on a real one. (The phone app's
-sign-in belongs to the lamp's own setup, before this.)
+Measure from pressing Enter on the [install command](../../README.md#set-up-your-robot)
+to the last line of installer output. Repeat in the same home
+directory to measure a warm install. [The Ubuntu check](../start-test.sh)
+allows 120 seconds for each run.
 
-## What is timed
+## 17 December 2026 · macOS with the released 0.1.113rc4 CLI
 
-From pressing Enter on the one command to, in its output:
+| Run | Install reported done | Last line |
+|---|---:|---:|
+| Clean home | 9.433 s | 22.829 s |
+| Same home, second run | 0.308 s | 1.524 s |
 
-| point | line | meaning |
-|---|---|---|
-| found | `found lamp-1a2b.local` | the kit is installed and has reached the lamp; the nod is asked next |
-| nodded | `it nodded.` | the lamp says the nod has played |
+These are single runs with no robots detected. The timer used a monotonic clock
+from launching `curl | sh` to reading each output line. The script was served
+over loopback from the working tree, so the public redirect and its network
+latency are excluded. The first home had no uv, installed PhysicalAI SDK or cached packages.
+Both runs used the system PATH and included the PATH hint.
 
-The first move is between the two, so `nodded` is its upper bound.
+The Ubuntu 24.04 container check took 6.557 s and 1.685 s with a locally built
+0.1.113rc5 wheel. Those figures time the script from local stdin through exit,
+excluding the wheel build and download of the installer.
 
-## Steps
+## Historical measurements on real lamps
 
-1. One lamp, awake, on the computer's network, with **Connect SDK** on in its app (on the lamp
-   itself: `sudo lamp-setup kit on`; `kit off` after). **Check it is awake first:**
-   `ROBOT=lamp-1a2b.local pai echo voice/mute --once` must not say `reason: sleep`. A lamp put to
-   sleep is woken by a tap on its head, or by unmuting it in its app. Nothing published from the
-   kit wakes it: the voice takes a tap only from the lamp's own controls, and its body takes
-   `voice/mute` only from the voice.
-2. A clean computer: here, a throwaway Ubuntu 24.04 container on the host's network. Docker only
-   makes the machine clean; a developer does not need it. What a desktop already has is put in
-   first and not timed: `curl`, `ip` and `.local` name lookup.
+Earlier installers accepted a lamp name and requested a nod. The results below
+measure that earlier behavior. They include motion and use a different endpoint.
 
-```sh
-docker run --rm -it --network host -v /run/avahi-daemon/socket:/run/avahi-daemon/socket ubuntu:24.04 bash
-# inside: not timed
-apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates iproute2 libnss-mdns
-export HOME=/tmp/new && mkdir -p $HOME    # no uv, no Python, nothing of the kit's
-# timed, each output line stamped with the seconds since Enter
-began=$(date +%s.%N)
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/start.sh | sh -s -- lamp-1a2b 2>&1 |
-    while IFS= read -r line; do echo "$(echo "$(date +%s.%N) $began" | awk '{printf "%.1f", $1-$2}') s | $line"; done
-```
+The old test used a clean Ubuntu 24.04 container with host networking, curl,
+iproute2 and libnss-mdns. The tester verified the lamp was awake, passed its
+label to the installer and timestamped the output from launch to `found` and
+`it nodded.` The second run reused the same container.
 
-3. Run the timed command a second time in the same container: the repeat case.
+### 9 December 2026, PhysicalAI SDK 0.1.87, our own lamp awake: 6.8 s, with the released PhysicalAI SDK
 
-Name the lamp (`-- lamp-1a2b`). With no name, `pai hello` moves nothing (kit 0.1.89 and older nodded a lamp
-when it was the only one with Connect SDK on), which is by design.
-
-## Results
-
-### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
-
-The same steps on our own lamp (the 8 December lamp), with the kit the start script pinned that day, 0.1.87,
+The same steps on our own lamp (the 8 December lamp), with the PhysicalAI SDK version the start script pinned that day, 0.1.87,
 not the earlier pin. The lamp was awake (`muted: false`) and nobody was in the room for the 10 minutes
-before the run (`room/presence` every 20 s: `someone: false`). The kit was turned on for the run and off
+before the run (`room/presence` every 20 s: `someone: false`). SDK access was turned on for the run and off
 after, and the bridge was `inactive` before and after. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -66,12 +52,12 @@ The figures are read from the run's own stamped output, kept in
 [tutorials/evidence/start-timing-0.1.87-20261209.txt](tutorials/evidence/start-timing-0.1.87-20261209.txt)
 (the lamp's name replaced). Its `== start` and `== end` stamps are one clock and its idle and run stamps another, seven hours apart (Vietnam time and UTC); the seconds in the tables are the script's own, not read from either clock.
 
-### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
+### 9 December 2026, PhysicalAI SDK 0.1.58, a second team lamp: 8.7 s on a clean computer
 
 The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;
-diagnostics passed for 111 topics and 24 services). Its owner turned **Connect SDK** on in the app
-before the run and off after; neither is timed. The CLI did not print the lamp's build and we did not
-use SSH to check it, so we cannot tell whether it was a test build. Kit 0.1.58, the
+diagnostics passed for 111 topics and 24 services). Its owner enabled SDK access in the app
+before the run and disabled it afterward. Neither action was timed. The CLI did not print the lamp's build and we did not
+use SSH to check it, so we cannot tell whether it was a test build. PhysicalAI SDK 0.1.58, the
 start script's pin on `lamp-voice` at the time. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -87,14 +73,14 @@ The figures are read from the run's own stamped output, kept in
 [tutorials/evidence/start-timing-second-lamp-20261209.txt](tutorials/evidence/start-timing-second-lamp-20261209.txt)
 (the lamp's name and address replaced).
 
-### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
+### 8 December 2026, PhysicalAI SDK 0.1.56, our own lamp awake: 12 s on one lamp
 
 - **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
-  Python, no uv or pip cache, nothing of the kit's. `curl`, `ca-certificates`, `ip` and `.local`
+  Python, no uv or pip cache, nothing of the PhysicalAI SDK's. `curl`, `ca-certificates`, `ip` and `.local`
   lookup were put in first, not timed. Everything else came over the network inside the timed part.
 - **Clock:** starts as the one command is run; each output line is stamped. The lamp's first move
   falls between `found` and `it nodded.`, so it moved between 9 and 12.2 s on a clean computer.
-- **Kit:** 0.1.56, the start script's pin on `lamp-voice` at the time.
+- **PhysicalAI SDK:** 0.1.56, the start script's pin on `lamp-voice` at the time.
 
 Three containers, each with the command run twice.
 
@@ -107,11 +93,11 @@ Three containers, each with the command run twice.
 | 2 | again, warm | 0.7 s | 3.8 s |
 | 3 | again, warm | 0.8 s | 3.9 s |
 
-The goal is 120 s. Connect SDK was turned on before the first run and off after; neither is timed.
+The goal is 120 s. The timing excludes enabling SDK access before the first run and disabling it afterward.
 "Nodded" is the lamp's own report of the gesture; no one timed the motion by eye. One lamp, one
 network and one computer; a second lamp is above.
 
-### 7 December 2026, kit 0.1.53, our own lamp: found in time, no nod
+### 7 December 2026, PhysicalAI SDK 0.1.53, our own lamp: found in time, no nod
 
 | run | found | nodded |
 |---|---|---|

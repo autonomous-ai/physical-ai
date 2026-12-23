@@ -1,8 +1,8 @@
 # lib.sh (3 Nov 15:4x, for the Reviewer-lead's read of #5068): what train-bot.sh and still-eligible.sh share, sourced
 # by both (zsh). Every fetch writes a file and returns non-zero on an error, so a caller can fail closed: a PR whose
 # comments or body can't be read is not eligible, and nothing is eligible while the Queue or the writers can't be read.
-# Needs TOOLS_DIR; sets defaults for SP ($LAMP_COORD_STATE), REPO and PYTHON.
-SP="${SP:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; PYTHON="${PYTHON:-python3}"
+# Needs TOOLS_DIR; sets defaults for SP ($PAI_COORD_STATE), REPO and PYTHON.
+SP="${SP:-${PAI_COORD_STATE:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}}"; PYTHON="${PYTHON:-python3}"
 
 # Keep local tools on the canonical repository, even when run outside Actions.
 # Local tools run in the checkout they manage. Ignore a parent workflow's
@@ -59,10 +59,11 @@ coord_pr_comments() {
 
 # The Queue's issues, oldest first: #4710 hit GitHub's 2,500-comment limit on 5 Nov and the Queue went on in #5385,
 # which hit it on 10 Nov, and #6059, which hit it on 13 Nov; then #6811 (#6809, opened beside it the same minute, is
-# read too), which hit it on 19 Nov at about 00:26 GMT+7, and #7814, which hit it on 30 Nov at 13:07 GMT+7; the
-# Queue goes on in #9075.
+# read too), which hit it on 19 Nov at about 00:26 GMT+7, and #7814, which hit it on 30 Nov at 13:07 GMT+7; then
+# #9075, #10592, and the Queue goes on in #11258 ("continued from #10592"). Until 20 Dec this list stopped at #9075,
+# so a HOLD on #10592 or #11258 was never read here.
 # The one place their numbers live: every one is read, so a HOLD on an older one still counts; the bot posts on the last.
-COORD_QUEUE_ISSUES=(4710 5385 6059 6809 6811 7814 9075)
+COORD_QUEUE_ISSUES=(4710 5385 6059 6809 6811 7814 9075 10592 11258)
 COORD_QUEUE_POST=${COORD_QUEUE_ISSUES[-1]}
 
 # coord_queue OUT: the comments of the last 3 days on every Queue issue, where Queue HOLDs are posted, as one list of
@@ -84,15 +85,17 @@ coord_body() {
 }
 
 # coord_switch_on HEAD: prints "on" when the PR's own diff (from its merge base with origin/lamp-voice) adds a line
-# `Environment=LAMP_…=on` to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
+# `Environment=PAI_…=on` (or the old `LAMP_…`) to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
 # the diff can't be read (fail closed). 14 Nov (the readers' P3s on #7034): such a PR needs a real lamp row (rows.py
 # --switch-on), not a reader's "no row needed". A git pathspec's * crosses folders, so units in subfolders count too.
 # 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (os/deploy/product/settings/*.env, lines
-# `LAMP_X=value` with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
-# words ("LAMP_NAMES=checked", "LAMP_ATTENTION=busy-near"). A value may be quoted, the assignment too
-# (`Environment="LAMP_X=on"`); a comment line (`#…`) never counts.
+# `PAI_X=value`, or the old `LAMP_X=value`, with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
+# words ("PAI_NAMES=checked", "PAI_ATTENTION=busy-near"). A value may be quoted, the assignment too
+# (`Environment="PAI_X=on"`); a comment line (`#…`) never counts.
 # 14 Nov (the second reader's P3 on #7041): every assignment on an added line is read, not only the first
-# (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
+# (`Environment=FOO=1 PAI_X=on`, `Environment="A=1" "PAI_X=on"`), up to a `#` word.
+# 18 Dec (the rename, #9961): product switches are `PAI_` now (19 of 28 lines in os/deploy/product on main); both
+# prefixes count, since a `PAI_` switch-on read as "off" let a reader's "no row needed" carry it.
 coord_switch_on() {
   local d
   d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
@@ -104,8 +107,8 @@ coord_switch_on() {
              for (i = 1; i <= n; i++) {
                x = t[i]; if (x ~ /^#/) break
                sub(/^Environment=/, "", x); gsub(trim, "", x)
-               if (x !~ /^LAMP_[A-Z0-9_]+=/) continue
-               v = x; sub(/^LAMP_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
+               if (x !~ /^(PAI|LAMP)_[A-Z0-9_]+=/) continue
+               v = x; sub(/^(PAI|LAMP)_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
                if (v != "off" && v != "0" && v != "false" && v != "") on = 1 } }
     END { print (on ? "on" : "off") }' <<< "$d"
 }

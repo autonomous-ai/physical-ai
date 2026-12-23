@@ -1,4 +1,4 @@
-//! Real faces for the virtual lamp, on request (`lamp-sim run --faces`): the lamp's own picture (`sight.jpg`: the host's webcam through `--camera=always`)
+//! Real faces for the virtual lamp, on request (`pai-sim run --faces`): the lamp's own picture (`sight.jpg`: the host's webcam through `--camera=always`)
 //! is read by the eyes' own code, as a lamp's eyes read their camera's, and what they find is said on the bus in the place of the stand-in's one
 //! fixed face (people.rs).
 //!
@@ -8,7 +8,7 @@
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
 //!
-//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and their request socket, so that the real
+//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and the eyes on the run's bus (`eyes/who`, `eyes/known`), so that the real
 //!   voice's `remember_my_face` and `forget_my_face` work (who_here.rs). It is the one word that keeps anything about a person, so it is its own.
 //!
 //! Without `who`, no picture, print or name is kept or said: a box, a number and a yes or no, as on a lamp. Nothing here steers the body: the head does not follow a
@@ -118,7 +118,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn load(folder: &Path, switches: Switches, who_dir: Option<&Path>) -> Result<Worker, String> {
+    fn load(
+        folder: &Path,
+        switches: Switches,
+        who_dir: Option<(&Path, &Path)>,
+    ) -> Result<Worker, String> {
         let detector = Detector::load(&models::ensure(folder, models::DETECTOR)?)
             .map_err(|error| format!("the face detector: {error}"))?;
         let mesh = if switches.mouth {
@@ -138,15 +142,15 @@ impl Worker {
             None
         };
         let who = match who_dir.filter(|_| switches.who) {
-            Some(dir) => Some((
+            Some((dir, bus_root)) => Some((
                 Recogniser::load(&models::ensure(folder, models::SFACE)?)
                     .map_err(|error| format!("the face recogniser: {error}"))?,
-                Recognition::open(dir)?,
+                Recognition::open(dir, bus_root)?,
             )),
             None => None,
         };
         let mut ids = Ids::default();
-        // The speaking judge, as `LAMP_EYES_SPEAKING=on` makes it, when there is a mesh to read lips from.
+        // The speaking judge, as `PAI_EYES_SPEAKING=on` makes it, when there is a mesh to read lips from.
         ids.mouths = mesh.is_some().then(Mouths::default);
         Ok(Worker {
             detector,
@@ -247,14 +251,16 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`. An error says what is missing and how to have it.
+    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`; with `who`, recognition answers the voice on
+    /// the run's bus at `bus_root`. An error says what is missing and how to have it.
     pub fn start(
         sight: &Path,
         models_folder: &Path,
         switches: Switches,
         lamp_dir: &Path,
+        bus_root: &Path,
     ) -> Result<Eyes, String> {
-        let mut worker = Worker::load(models_folder, switches, Some(lamp_dir))?;
+        let mut worker = Worker::load(models_folder, switches, Some((lamp_dir, bus_root)))?;
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let (sight, shared, flag) = (sight.to_owned(), Arc::clone(&latest), Arc::clone(&stop));
@@ -285,7 +291,7 @@ impl Eyes {
                     };
                     match worker.look(&jpeg, pai_ipc::monotonic_us()) {
                         Ok(looked) => *lock(&shared) = Some(looked),
-                        Err(error) => eprintln!("lamp-sim: faces: {error}"),
+                        Err(error) => eprintln!("pai-sim: faces: {error}"),
                     }
                 }
             })
@@ -321,7 +327,7 @@ impl Drop for Eyes {
 /// What is said when `--faces` cannot be had: why, that the lamp runs on without it, and what to do.
 pub fn off_line(why: &str, models: &Path, who: bool) -> String {
     format!(
-        "lamp-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
+        "pai-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
         if who {
             ", and `who` is off too: the voice has no face to remember or forget"
         } else {

@@ -21,7 +21,7 @@ const MAX_DATABASE_BYTES: u64 = 32 * 1_048_576;
 const PAGE_SIZE: u64 = 4_096;
 // Rollback journals may contain database pages plus one complete snapshot.
 const MAX_JOURNAL_BYTES: u64 = MAX_DATABASE_BYTES + MAX_STATE_BYTES as u64;
-const DATABASE: &str = "tasks.sqlite3";
+pub(crate) const DATABASE: &str = "tasks.sqlite3";
 const INITIALIZING: &str = ".tasks.sqlite3.init";
 const SCHEMA: &str = "CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), snapshot BLOB NOT NULL CHECK (length(snapshot) BETWEEN 1 AND 8388608)) STRICT";
 
@@ -631,12 +631,12 @@ mod tests {
     }
 
     /// Writes this build's store, holding the state fixture's snapshot, as
-    /// SQL to the path in `LAMP_TASKS_STORE_FIXTURE`. Run by hand when the
+    /// SQL to the path in `PAI_TASKS_STORE_FIXTURE`. Run by hand when the
     /// database's shape changes, keeping the fixtures already kept.
     #[test]
-    #[ignore = "writes a store fixture: run by hand with LAMP_TASKS_STORE_FIXTURE set"]
+    #[ignore = "writes a store fixture: run by hand with PAI_TASKS_STORE_FIXTURE set"]
     fn write_a_store_fixture() {
-        let path = std::env::var_os("LAMP_TASKS_STORE_FIXTURE").expect("LAMP_TASKS_STORE_FIXTURE");
+        let path = pai_env::var_os("PAI_TASKS_STORE_FIXTURE").expect("PAI_TASKS_STORE_FIXTURE");
         let root = tempfile::tempdir().unwrap();
         let mut store = Store::open(&root.path().join("private")).unwrap();
         store

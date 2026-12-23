@@ -1,6 +1,6 @@
 {
   "name": "@autonomous-ai/physical-ai",
-  "version": "0.1.113-rc.2",
+  "version": "0.1.113-rc.10",
   "description": "Connect to your robot, read topics and call services over WebSocket from JavaScript or TypeScript",
   "type": "module",
   "license": "Apache-2.0",
@@ -32,6 +32,7 @@
     "src"
   ],
   "scripts": {
+    "prepack": "node scripts/pai-library.mjs",
     "test": "node --test --test-timeout=60000 test/*.test.js"
   },
   "types": "./src/index.d.ts",

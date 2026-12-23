@@ -3,6 +3,7 @@ name: lampOS robot compliance
 # A robot-only PR does not trigger the lampOS workspace build.
 on:
   push:
+    branches: [main]
     paths:
       - 'robots/**'
       - 'os/crates/robot-file/**'
@@ -10,6 +11,7 @@ on:
       - 'os/crates/selftest/**'
       - '.github/workflows/lampos-robot-cts.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'robots/**'
       - 'os/crates/robot-file/**'
@@ -20,8 +22,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lampos-robot-cts-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   robots:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -32,4 +39,4 @@ jobs:
         working-directory: os
         run: |
           cargo test --locked -p pai-robot-file
-          cargo test --locked -p pai-selftest --test robots --bin lamp-selftest
+          cargo test --locked -p pai-selftest --test robots --bin pai-selftest

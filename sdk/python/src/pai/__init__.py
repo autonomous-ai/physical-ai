@@ -1,4 +1,4 @@
-"""lamp: develop for your robot from your laptop.
+"""pai: develop for your robot from your laptop.
 
     import pai
 
@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NoReturn
 
@@ -61,6 +62,8 @@ from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout,
 from .jpeg import thumbnail
 
 __all__ = [
+    "now",
+    "sleep",
     "COLOURS",
     "DEFAULT_PORT",
     "GESTURES",
@@ -112,8 +115,9 @@ _default: Lamp | None = None
 
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
-    """Connect to the bridge on the robot at ``host`` (ws://host:8765), or at $ROBOT when no host is
-    given, and return the connection.
+    """Connect to the bridge on the robot at ``host`` (ws://host:8765), or use ROBOT,
+    the selected robot, in that order. A program deployed to a
+    lamp that has not migrated is given its address as LAMP (beside its app's name), read when ROBOT is unset.
 
     The first connection open becomes the default one, which robot.listen(), pai.call() and the
     module's other functions use; connect again for a second lamp, and use the Lamp it returns.
@@ -122,11 +126,19 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
     Raises NotConnected when the robot can't be reached or doesn't answer as a bridge.
     """
     global _default
+    if host is None and not os.environ.get("ROBOT", "").strip() and (os.environ.get("PAI_APP") or os.environ.get("LAMP_APP")):
+        host = os.environ.get("LAMP", "").strip() or None
     if host is None:
-        from .robots import environment
-        host = environment()
+        from .robots import default
+
+        try:
+            host, _ = default()
+        except ValueError as error:
+            raise NotConnected(str(error)) from error
         if not host:
             raise NotConnected('which robot? pai.connect("lamp-xxxx.local"), or set ROBOT=lamp-xxxx.local')
+    if timeout == 5.0 and os.environ.get("PAI_ENV_PRACTICE") == "1" and host == os.environ.get("ROBOT"):
+        timeout = 12.0
     connection = client.connect(host, port, timeout=timeout)
     with client._this_process().default_lock:  # this process's own: never one a parent held as it forked
         if _default is None or _default.closed:  # a parent's is closed here, untouched
@@ -137,6 +149,9 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
 def _the_lamp() -> Lamp:
     connection = _default
     if connection is None:
+        robot = os.environ.get("ROBOT")
+        if robot:
+            raise NotConnected(f"no robot connected: call pai.connect() first (it takes {robot} from ROBOT)")
         raise NotConnected('no robot connected: call pai.connect("lamp-xxxx.local") first')
     return connection
 
@@ -293,3 +308,34 @@ for _name in (
 ):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
 del _name
+
+def _room_clock() -> Lamp | None:
+    lamp = _default
+    if lamp is not None and not lamp.closed and lamp.server_info.get("name") == client.SIMULATED_BRIDGE:
+        if any(t["topic"] == "sim/clock" for t in lamp.topics()):
+            return lamp
+    return None
+
+
+def now() -> float:
+    """Seconds on the connected simulator's room clock, or Unix time elsewhere."""
+    lamp = _room_clock()
+    return lamp.latest("sim/clock")["s"] if lamp else time.time()
+
+
+def sleep(seconds: float) -> None:
+    """Wait in room seconds, following pauses and rate changes during playback."""
+    import math
+
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError("Expected a finite, nonnegative duration.")
+    lamp = _room_clock()
+    if lamp is None:
+        time.sleep(seconds)
+        return
+    with lamp.listen("sim/clock") as ticks:
+        deadline = next(ticks)["s"] + seconds
+        if seconds:
+            for tick in ticks:
+                if tick["s"] >= deadline:
+                    return

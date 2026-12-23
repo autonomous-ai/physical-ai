@@ -2,10 +2,10 @@
 
 ## Background
 
-A Proactive Skill: leave your desk late at night, and the robot dims its light and lies down to rest.
+When you leave late at night, Goodnight requests a low warm light and a rest.
 The trigger's `during` sets its hours: 22:30 to 03:00.
 
-Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. The SDK simulator can store folders but omits the permission summary and cannot run the skills.
 
 **A real robot:** leave at night. Simulated lamp: at night, press **They leave** on its page.
 
@@ -16,7 +16,7 @@ Make a folder named `goodnight` with these two files.
 ```markdown
 ---
 name: goodnight
-description: Late in the evening, when the person leaves the desk, the robot dims its light and lies down to rest until morning. It starts itself; nobody calls it.
+description: When someone leaves the desk late at night, the robot shows a low warm light for one minute and requests rest. It starts itself.
 ---
 
 # Goodnight
@@ -51,20 +51,10 @@ light = { colour = "warm", level = 1, for = "1m" }
 rest = { op = "rest", during = { from = "22:30", to = "06:30" } }
 ```
 
-Check and push it:
+Deploy it:
 
 ```sh
-pai skill check goodnight
-```
-
-It prints:
-
-```text
-goodnight 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
-```
-
-```sh
-pai skill push goodnight
+pai skill deploy goodnight
 ```
 
 It prints:
@@ -74,6 +64,13 @@ pushed goodnight 1.0.0 (on)
   it moves the robot's body; changes the light
 ```
 
-To try it, leave your desk after 22:30.
+Try this between 22:30 and 03:00 in the robot’s local time. Start with someone present.
+Leave the desk or open **Make something happen** and press **They leave**.
+Check `pai topic sub room/presence` for `someone: false`. The simulator can take about 20 seconds to report it.
+
+Watch for a warm level 1 light for one minute. If the light was off, it turns **on**
+for that minute, then goes off again. The rest request has a separate window ending
+at 06:30. The simulator can fold simply because nobody is present, so folding alone
+does not prove that the rest request took effect or will last until morning.
 
 Next → [Plan my evening](06-plan-my-evening.md)

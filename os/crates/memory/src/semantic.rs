@@ -1,10 +1,10 @@
 //! Finding a known person's kept things by meaning (#9388, chunk 1), off
-//! unless `LAMP_MEMORY_SEMANTIC=on`: "what am I allergic to?" finds
+//! unless `PAI_MEMORY_SEMANTIC=on`: "what am I allergic to?" finds
 //! "allergic to peanuts" though they share few words.
 //!
 //! [`Semantic`] is the only thing the rest of memory calls. It takes ids,
 //! words and a person, never vectors: a backend keeps its own. The backend
-//! is chosen in one place, [`from_env`], by `LAMP_MEMORY_SEMANTIC_BACKEND`
+//! is chosen in one place, [`from_env`], by `PAI_MEMORY_SEMANTIC_BACKEND`
 //! (`local`, the default, or `cloud`): [`local::Local`] runs a model on the
 //! lamp and keeps its vectors in the Days database; [`cloud::Cloud`] is the
 //! place a relay-backed hosted memory goes, not connected yet.
@@ -26,15 +26,15 @@ use rusqlite::Connection;
 use std::path::Path;
 
 /// `on` turns it on; unset, empty or `off` leaves it off.
-pub const SWITCH: &str = "LAMP_MEMORY_SEMANTIC";
+pub const SWITCH: &str = "PAI_MEMORY_SEMANTIC";
 /// `local` (the default) or `cloud`; the app sets it later.
-pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
+pub const BACKEND: &str = "PAI_MEMORY_SEMANTIC_BACKEND";
 /// The local model's directory: [`local::MODEL_FILE`] and
 /// [`local::TOKENIZER_FILE`].
-pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
+pub const MODEL: &str = "PAI_MEMORY_SEMANTIC_MODEL";
 /// Their pinned SHA-256s, lower-case hex.
-pub const MODEL_SHA256: &str = "LAMP_MEMORY_SEMANTIC_MODEL_SHA256";
-pub const TOKENIZER_SHA256: &str = "LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256";
+pub const MODEL_SHA256: &str = "PAI_MEMORY_SEMANTIC_MODEL_SHA256";
+pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
 
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
@@ -65,7 +65,7 @@ pub trait Semantic: Send {
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
     /// [`Self::find`], its question waited on at most `within` (a turn's
-    /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
+    /// hits, `PAI_MEMORY_HITS_MEANING`): none when it is not ready by
     /// then. A backend that can't cut answers whole.
     fn find_within(
         &mut self,
@@ -1023,19 +1023,19 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// With a real model at `LAMP_MEMORY_SEMANTIC_TEST_MODEL` (a directory
+    /// With a real model at `PAI_MEMORY_SEMANTIC_TEST_MODEL` (a directory
     /// of `model.onnx` and `tokenizer.json`, with their SHA-256s in
-    /// `LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
-    /// `LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
+    /// `PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
+    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
     #[test]
     fn the_real_model_finds_by_meaning_when_present() {
-        let get = |key: &str| std::env::var(key).ok();
+        let get = |key: &str| pai_env::var(key).ok();
         let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
-            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL"),
-            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
-            get("LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_MODEL"),
+            get("PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
         ) else {
-            eprintln!("skipped: no LAMP_MEMORY_SEMANTIC_TEST_MODEL");
+            eprintln!("skipped: no PAI_MEMORY_SEMANTIC_TEST_MODEL");
             return;
         };
         let (mut store, dir) = open("model");
@@ -1145,104 +1145,6 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Ranked by match count, ten lines sharing an asked word fill the answer
-    /// and the lines only meaning finds go last, past it; with
-    /// the interleave the best two take the 2nd and 4th
-    /// places, and the line holding most of the asked words keeps the 1st.
-    #[test]
-    fn fused_interleave_puts_meaning_only_lines_in_the_top_five() {
-        const SOAP: &str = "the dish soap is under the sink";
-        const MEAL: &str = "crab salad for dinner, a lovely meal";
-        const CLASS: &str = "a cooking class on Tuesday evening";
-        for interleave in [false, true] {
-            let (mut store, dir) = open(&format!("fused-interleave-{interleave}"));
-            on(&mut store);
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            if interleave {
-                store.enable_fused_interleave();
-            }
-            store.remember(&olivia(), NOW, SOAP).unwrap();
-            for n in 0..12 {
-                let line = format!("dish rack number {n} by the window needs a screw");
-                store.remember(&olivia(), NOW, &line).unwrap();
-            }
-            store.remember(&olivia(), NOW, MEAL).unwrap();
-            store.remember(&olivia(), NOW, CLASS).unwrap();
-            ready(&mut store);
-            let found = searched(&mut store, &olivia(), "dish soap", 10);
-            assert_eq!(found.len(), 10);
-            assert_eq!(found[0], SOAP, "{found:?}");
-            if interleave {
-                assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
-            } else {
-                assert!(
-                    !found.iter().any(|text| text == MEAL || text == CLASS),
-                    "{found:?}"
-                );
-            }
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-    }
-
-    /// #9773 (pre-review of #9923, P3-1): with the interleave, the fused
-    /// re-rank counts an `also` word's matches as the query's, so a line only
-    /// an `also` word found ranks by its count, above lines holding fewer of
-    /// the words. Without `also` (the recall's other words off) it is not
-    /// found, as before.
-    #[test]
-    fn fused_interleave_counts_also_words_like_the_query_s() {
-        const SOAP: &str = "the dish soap is under the sink";
-        const SPONGE: &str = "the green sponge is by the tap";
-        const MEAL: &str = "crab salad for dinner, a lovely meal";
-        const CLASS: &str = "a cooking class on Tuesday evening";
-        for also in [vec![], vec!["sponge".to_owned(), "green".to_owned()]] {
-            let (mut store, dir) = open(&format!("fused-also-{}", also.len()));
-            on(&mut store);
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            store.enable_fused_interleave();
-            store.remember(&olivia(), NOW, SOAP).unwrap();
-            store.remember(&olivia(), NOW, SPONGE).unwrap();
-            for n in 0..12 {
-                let line = format!("dish rack number {n} by the window needs a screw");
-                store.remember(&olivia(), NOW, &line).unwrap();
-            }
-            store.remember(&olivia(), NOW, MEAL).unwrap();
-            store.remember(&olivia(), NOW, CLASS).unwrap();
-            ready(&mut store);
-            let ask = crate::store::Ask {
-                query: Some("dish soap"),
-                day: None,
-                limit: 5,
-                max_bytes: 2400,
-            };
-            let recall = crate::days::Wider {
-                fused: true,
-                ..Default::default()
-            };
-            let found: Vec<String> = store
-                .search_wider_more(&olivia(), &ask, &also, false, recall)
-                .unwrap()
-                .0
-                .into_iter()
-                .map(|record| record.text)
-                .collect();
-            assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
-            if also.is_empty() {
-                assert_eq!(found[0], SOAP, "{found:?}");
-                assert!(!found.iter().any(|text| text == SPONGE), "{found:?}");
-            } else {
-                let mut top = [found[0].as_str(), found[2].as_str()];
-                top.sort();
-                assert_eq!(top, [SOAP, SPONGE], "{found:?}");
-            }
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-    }
-
     /// #9773 (pre-review of #9923, P3-1): a query of only common words,
     /// searched for its `also` words, asks no meaning search (fusion reads
     /// the query alone and needs its own words); a query with a word of its
@@ -1286,23 +1188,20 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The product's pairing (pre-review of #9924, P2-3): with
-    /// the correction pull on too, it runs after the
-    /// interleave. The change goes just before its line, the lines after it
-    /// (the 2nd and 4th meaning places included) move down by the pulled
-    /// count, and the tail is cut back to the limit.
+    /// The product's pairing (pre-review of #9924, P2-3): a fused search with
+    /// the correction pull on. The change goes just before its line, and the
+    /// tail is cut back to the limit (#10529: fusion's order, no match-count
+    /// re-rank nor fixed meaning places).
     #[test]
-    fn a_correction_pull_after_the_interleave_moves_the_meaning_places_down() {
+    fn a_correction_pull_in_a_fused_search_puts_the_change_before_its_line() {
         const SOAP: &str = "the dish soap is under the sink";
         const CHANGE: &str = "I moved it from the sink to the cupboard instead";
         const MEAL: &str = "crab salad for dinner, a lovely meal";
         const CLASS: &str = "a cooking class on Tuesday evening";
         const DAY: u64 = 86_400_000;
-        let (mut store, dir) = open("fused-interleave-pull");
+        let (mut store, dir) = open("fused-pull");
         on(&mut store);
         store.enable_recall_fused();
-        store.enable_rank_match_first();
-        store.enable_fused_interleave();
         store.enable_correction_pull();
         store.remember(&olivia(), NOW - 2 * DAY, SOAP).unwrap();
         // An exchange: its words are `heard`, so `searched` gives its empty
@@ -1319,43 +1218,28 @@ mod tests {
         ready(&mut store);
         let found = searched(&mut store, &olivia(), "dish soap", 5);
         assert_eq!(found.len(), 5, "{found:?}");
-        assert_eq!([&found[0], &found[1]], ["", SOAP], "{found:?}");
-        assert_eq!([&found[2], &found[4]], [MEAL, CLASS], "{found:?}");
+        let soap = found.iter().position(|text| text == SOAP).unwrap();
+        assert!(soap > 0 && found[soap - 1].is_empty(), "{found:?}");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
 
     /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
-    /// meaning search finding nothing above 0, keeps fusion's order with
-    /// the interleave on as off. By match count alone the
-    /// boat line (two asked words) would go first; fusion puts the line the
-    /// name and a word both found first.
+    /// meaning search finding nothing above 0, keeps fusion's order: the line
+    /// the name and a word both found first.
     #[test]
-    fn a_names_only_fusion_keeps_its_order_with_the_interleave_on() {
+    fn a_names_only_fusion_keeps_its_order() {
         const BOAT: &str = "a long boat trip on the lake, the boat trip of the year";
         const ODILE: &str = "Odile came along with us";
-        let mut orders = vec![];
-        for interleave in [false, true] {
-            let (mut store, dir) = open(&format!("names-only-{interleave}"));
-            let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
-            store.remember(&olivia(), NOW, ODILE).unwrap();
-            store.enable_semantic(Box::new(Unlike(boat))).unwrap();
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            if interleave {
-                store.enable_fused_interleave();
-            }
-            orders.push(searched(
-                &mut store,
-                &olivia(),
-                "Did Odile enjoy the boat trip",
-                5,
-            ));
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-        assert_eq!(orders[0], [ODILE, BOAT]);
-        assert_eq!(orders[1], orders[0]);
+        let (mut store, dir) = open("names-only");
+        let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
+        store.remember(&olivia(), NOW, ODILE).unwrap();
+        store.enable_semantic(Box::new(Unlike(boat))).unwrap();
+        store.enable_recall_fused();
+        let order = searched(&mut store, &olivia(), "Did Odile enjoy the boat trip", 5);
+        assert_eq!(order, [ODILE, BOAT]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A meaning search whose one line is no closer than unrelated (0).
@@ -1542,7 +1426,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A turn's hits with `LAMP_MEMORY_HITS_MEANING` (`meaning_within_ms`)
+    /// A turn's hits with `PAI_MEMORY_HITS_MEANING` (`meaning_within_ms`)
     /// for a store holding [`CRAB`] and "my car is blue", Olivia's own:
     /// `extra` is added to the request.
     fn hits(store: &mut Days, extra: &str) -> Vec<u64> {
@@ -1680,10 +1564,10 @@ mod tests {
     /// journalled. The test runs itself again to read its own journal.
     #[test]
     fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
-        if std::env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+        if pai_env::var("PAI_TEST_HITS_MEANING_CHILD").is_err() {
             let ran = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
-                .env("LAMP_TEST_HITS_MEANING_CHILD", "1")
+                .env("PAI_TEST_HITS_MEANING_CHILD", "1")
                 .output()
                 .unwrap();
             let (stdout, stderr) = (
@@ -1693,7 +1577,7 @@ mod tests {
             assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
             assert!(stdout.contains("1 passed"), "did not run\n{stdout}{stderr}");
             assert!(
-                stderr.contains("lamp-memory: hits meaning cut at 250 ms, keywords told"),
+                stderr.contains("pai-memory: hits meaning cut at 250 ms, keywords told"),
                 "{stderr}"
             );
             return;

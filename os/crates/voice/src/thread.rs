@@ -57,10 +57,24 @@ const EXCHANGES: usize = 12;
 /// oldest exchanges go, whoever's they were.
 const PEOPLE: usize = 4;
 const PERSON_BYTES: usize = 300;
-const LAMP_BYTES: usize = 400;
+const PAI_BYTES: usize = 400;
+/// The most of what the lamp said that is handed on to its memory
+/// ([`Thread::finished`]): the memory's own bound on an exchange's `said`,
+/// past the [`PAI_BYTES`] a new session is told. Cut at [`PAI_BYTES`], a
+/// long answer ("what do you know about me") lost its end from memory, so a
+/// later recall never had it (54 of 4,137 stored answers were exactly 400
+/// bytes, 23 more 397-399, none longer, in the kit-corpus17f row batches of
+/// 10-15 Dec, 192 runs: `kit-corpus17f/out-rowbatch-*/answers.tsv`). The memory's
+/// `pai_memory::store::SAID_BYTES`, tested against, never linked.
+const SAID_BYTES: usize = 800;
+/// The same for what the person said: the memory's own bound on an
+/// exchange's `heard`, past the [`PERSON_BYTES`] a new session is told.
+/// The memory's `pai_memory::store::HEARD_BYTES`, tested against, never
+/// linked.
+const HEARD_BYTES: usize = 600;
 /// The end of what the lamp said that is kept beside it, for whether it
 /// asked ([`Thread::lamp_asked_by_its_end`]): a read-back longer than
-/// [`LAMP_BYTES`] keeps its question here.
+/// [`PAI_BYTES`] keeps its question here.
 const TAIL_BYTES: usize = 160;
 /// What a person said counts as the question to an answer that begins within
 /// this long of it.
@@ -99,7 +113,7 @@ const SAME_EXCHANGE_WITHIN: Duration = Duration::from_millis(250);
 
 /// A running note's lineage and version
 /// ([`crate::conversation_summary`]'s `Note`): the note a turn is told, and
-/// the one an exchange was folded into (`LAMP_HISTORY_AFTER_NOTE`).
+/// the one an exchange was folded into (#6218, always on).
 pub type NoteVersion = (u64, u64);
 
 struct Exchange {
@@ -111,9 +125,17 @@ struct Exchange {
     /// the file: an older build reads the file with `deny_unknown_fields`,
     /// and would drop the whole thread after a rollback (#1505). A thread
     /// read back from the file takes its kept start for it, so after a
-    /// restart a read-back longer than [`LAMP_BYTES`] is known to have
+    /// restart a read-back longer than [`PAI_BYTES`] is known to have
     /// asked only once the lamp speaks again (Fourth on #1499).
     tail: String,
+    /// What the lamp said, at most [`SAID_BYTES`]: the `said` handed on to
+    /// its memory ([`Thread::finished`]), never told to a session nor kept
+    /// in the file. Empty for an exchange read back from the file, which
+    /// the process that wrote it handed on already.
+    said: String,
+    /// What the person said, at most [`HEARD_BYTES`]: the `heard` handed on
+    /// to the memory, as `said` is.
+    heard: String,
     /// Handed on to the lamp's memory, or not for it to have.
     journalled: bool,
     /// Given to the conversation's running summary
@@ -122,9 +144,10 @@ struct Exchange {
     /// Held by the scope's running note of this lineage, from this version
     /// on: a job that gave it had its note kept ([`Thread::folded`]); never
     /// set as it is given, so a job dropped, failed or forgotten leaves it
-    /// unset. With `LAMP_HISTORY_AFTER_NOTE`, left out of what a turn told
-    /// that note, of this version or a later one, is told
-    /// ([`Thread::recall_after_note`]). Never kept in the file: the
+    /// unset. Since #6218 (always on), left out of the thread text
+    /// of a turn told that note, of this version or a later one
+    /// ([`Thread::recall_after_note`]); never out of its history, which
+    /// tells its window whatever the note holds (#11506). Never kept in the file: the
     /// note lives in this process's memory alone, so a thread read back
     /// after a restart, which has no note, tells every exchange in full.
     folded: Option<NoteVersion>,
@@ -191,6 +214,9 @@ pub struct Thread {
     answered_recent: Option<RecentTurn>,
     /// What has been heard since the last answer, and when.
     heard: String,
+    /// What has been heard, at most [`HEARD_BYTES`]: an exchange's `heard`
+    /// for the memory.
+    heard_whole: String,
     heard_at: Option<Instant>,
     heard_done: bool,
     /// An answer has grown since the thread was last saved.
@@ -209,7 +235,7 @@ pub struct Thread {
     named: Option<String>,
     /// Whom the newest session was opened for: the only exchanges it is told.
     opened_for: Option<String>,
-    /// With `LAMP_LIVE_SCOPED_SESSION`, each known person a spoken line was
+    /// With `PAI_LIVE_SCOPED_SESSION`, each known person a spoken line was
     /// admitted for in the last two minutes, with their newest such line
     /// ([`Self::admitted`]).
     admitted: Vec<(String, Instant)>,
@@ -244,7 +270,7 @@ pub struct Thread {
     /// after it ([`Self::close_conversation_with`]).
     closed_request: Option<u64>,
     /// A look asked by the route's own call, kept with its question
-    /// (`LAMP_LOOK_KEPT_WITH_ASK`, [`Self::look_asked`]): the asking request,
+    /// (`PAI_LOOK_KEPT_WITH_ASK`, [`Self::look_asked`]): the asking request,
     /// and the look's own request once its turn begins. Its exchange is
     /// handed on with the look's words, at the look's end.
     look: Option<(u64, Option<u64>)>,
@@ -293,10 +319,10 @@ impl Exchange {
 }
 
 /// Which of the room's exchanges a known person's turn is told beside their
-/// own ([`Thread::recent_told_after_note`]). `lines`: those of their
-/// conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339). `lamps`: the
+/// own ([`Thread::recent_told`]). `lines`: those of their
+/// conversation (`PAI_CONVERSATION_ROOM_LINES_TOLD`, #4339). `lamps`: the
 /// lines the lamp began itself, a skill's say, a reminder, task news
-/// (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364), within the same window as
+/// (`PAI_CONVERSATION_LAMP_LINES_TOLD`, #9364), within the same window as
 /// their own, whenever said: aloud to whoever was in the room. Neither:
 /// their own alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -351,7 +377,7 @@ pub struct Recent {
     /// was played.
     pub cut: bool,
     /// The functions its turn ran, in the order they ran
-    /// (`LAMP_HISTORY_KEEPS_CALLS`, [`Thread::called`]); none when it called
+    /// (`PAI_HISTORY_KEEPS_CALLS`, [`Thread::called`]); none when it called
     /// nothing.
     pub calls: Vec<KeptCall>,
 }
@@ -458,6 +484,7 @@ impl Thread {
             pending_recent: None,
             answered_recent: None,
             heard: String::new(),
+            heard_whole: String::new(),
             heard_at: None,
             heard_done: false,
             changed: false,
@@ -568,7 +595,7 @@ impl Thread {
     }
 
     /// A spoken line was admitted for `person`, a memory id
-    /// (`LAMP_LIVE_SCOPED_SESSION`, [`crate::scoped_session`]): for the next
+    /// (`PAI_LIVE_SCOPED_SESSION`, [`crate::scoped_session`]): for the next
     /// two minutes the session is theirs, or the room's while someone else
     /// known has spoken too, and a session opened otherwise is opened again
     /// between turns. Returns whether the session now open is someone
@@ -790,7 +817,7 @@ impl Thread {
             }
             let (mut person, mut lamp) = (String::new(), String::new());
             add(&mut person, &kept.person, PERSON_BYTES);
-            add(&mut lamp, &kept.lamp, LAMP_BYTES);
+            add(&mut lamp, &kept.lamp, PAI_BYTES);
             thread.exchanges.push_back(Exchange {
                 // Never the number of a request this process will make.
                 request: u64::MAX - index as u64,
@@ -800,6 +827,8 @@ impl Thread {
                 cut: lamp.trim_end().ends_with(crate::said_as_heard::CUT),
                 tail: lamp.clone(),
                 lamp,
+                said: String::new(),
+                heard: String::new(),
                 // The process that wrote the file handed it on.
                 journalled: true,
                 summarized: false,
@@ -850,6 +879,7 @@ impl Thread {
             .is_some_and(|at| now.saturating_duration_since(at) > ASKED_WITHIN);
         if self.heard_done || stale {
             self.heard.clear();
+            self.heard_whole.clear();
             self.heard_done = false;
         }
         // A new line begins: a write waiting for its "send" counts it
@@ -859,9 +889,11 @@ impl Thread {
             crate::services::line_began(None, now);
         }
         add(&mut self.heard, text, PERSON_BYTES);
+        add(&mut self.heard_whole, text, HEARD_BYTES);
         // Scrubbed joined too: a code or an account split across pieces is
         // whole only here (Jarvis's P2 on #2137).
         self.heard = crate::sign_in::scrub_piece(&self.heard);
+        self.heard_whole = crate::sign_in::scrub_piece(&self.heard_whole);
         self.heard_at = Some(now);
         self.heard_done = finished;
     }
@@ -1120,7 +1152,7 @@ impl Thread {
         }
         // A look's words go on in the exchange that asked it, as one, when
         // it is still the newest, not handed on, and in the same scope
-        // (`LAMP_LOOK_KEPT_WITH_ASK`): what was asked, "Let me look.", and
+        // (`PAI_LOOK_KEPT_WITH_ASK`): what was asked, "Let me look.", and
         // what the lamp saw.
         let goes_on_in_ask = self.look.is_some_and(|(asking, look)| {
             look == Some(request)
@@ -1134,7 +1166,7 @@ impl Thread {
             self.unsaid = Some(request);
             // Nothing of this answer is kept: said so (#9674's no-answer rows).
             eprintln!(
-                "lamp-voice provider: {}",
+                "pai-voice provider: {}",
                 crate::remember::exchange_lost_text(
                     Some(request),
                     "its answer opened with a function's name",
@@ -1156,12 +1188,16 @@ impl Thread {
             let asked = self
                 .heard_at
                 .is_some_and(|at| now.saturating_duration_since(at) <= ASKED_WITHIN);
-            let person = if asked {
-                std::mem::take(&mut self.heard)
+            let (person, heard) = if asked {
+                (
+                    std::mem::take(&mut self.heard),
+                    std::mem::take(&mut self.heard_whole),
+                )
             } else {
-                String::new()
+                (String::new(), String::new())
             };
             self.heard.clear();
+            self.heard_whole.clear();
             self.heard_at = None;
             self.heard_done = false;
             // Each person's last EXCHANGES; with nobody ever known, the
@@ -1217,6 +1253,8 @@ impl Thread {
                 person,
                 lamp: String::new(),
                 tail: String::new(),
+                said: String::new(),
+                heard,
                 journalled: false,
                 summarized: false,
                 folded: None,
@@ -1238,17 +1276,19 @@ impl Thread {
                 self.changed = true;
                 return;
             }
-            add(&mut last.lamp, text, LAMP_BYTES);
+            add(&mut last.lamp, text, PAI_BYTES);
             keep_end(&mut last.tail, text, TAIL_BYTES);
+            add(&mut last.said, text, SAID_BYTES);
             // Scrubbed joined too (Jarvis's P2 on #2137).
             last.lamp = crate::sign_in::scrub_piece(&last.lamp);
             last.tail = crate::sign_in::scrub_piece(&last.tail);
+            last.said = crate::sign_in::scrub_piece(&last.said);
             self.changed = true;
         }
     }
 
     /// Request `request`'s turn ran function `name` with `args` (an empty
-    /// object for none), and it was not refused (`LAMP_HISTORY_KEEPS_CALLS`,
+    /// object for none), and it was not refused (`PAI_HISTORY_KEEPS_CALLS`,
     /// `Engine::keeping_calls`): kept with the request's exchange, so a
     /// later turn is told the call, with those arguments, and the lamp's
     /// words ([`Recent::calls`]). Arguments past [`KEPT_ARGS_BYTES`] are
@@ -1308,7 +1348,7 @@ impl Thread {
     }
 
     /// Request `request`'s line, the room's, kept or corrected a thing in
-    /// `person`'s memory by the one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`,
+    /// `person`'s memory by the one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`,
     /// [`crate::memory_scope::ScopeLease::take_by_one_face`]): its exchange
     /// is told in their later turns too, as said in the room
     /// ([`Self::recent_with_room_lines`]), so what their memory now holds
@@ -1352,7 +1392,7 @@ impl Thread {
             })
     }
 
-    /// `LAMP_LOOK_KEPT_WITH_ASK`: request `asking`'s spoken turn asked for
+    /// `PAI_LOOK_KEPT_WITH_ASK`: request `asking`'s spoken turn asked for
     /// a look by the route's own call. Its exchange waits, while it is the
     /// newest, for the look's words ([`Self::look_turn`]), and is handed on
     /// with them as one exchange at the look's end ([`Self::finished`]):
@@ -1421,8 +1461,8 @@ impl Thread {
                     FinishedExchange {
                         request: exchange.request,
                         age: now.saturating_duration_since(exchange.at),
-                        heard: exchange.person.trim().to_owned(),
-                        said: exchange.lamp.trim().to_owned(),
+                        heard: exchange.heard.trim().to_owned(),
+                        said: exchange.said.trim().to_owned(),
                         whose: exchange.whose.clone(),
                     }
                 })
@@ -1449,11 +1489,17 @@ impl Thread {
             self.unsaid = None;
         }
         let mut heard = exchange.person;
+        let mut whole = exchange.heard;
         if !self.heard.is_empty() {
             add(&mut heard, " ", PERSON_BYTES);
             add(&mut heard, &self.heard, PERSON_BYTES);
         }
+        if !self.heard_whole.is_empty() {
+            add(&mut whole, " ", HEARD_BYTES);
+            add(&mut whole, &self.heard_whole, HEARD_BYTES);
+        }
         self.heard = heard;
+        self.heard_whole = whole;
         self.heard_at = Some(self.heard_at.map_or(exchange.at, |at| at.max(exchange.at)));
         // Whatever comes next of what they say belongs with it.
         self.heard_done = false;
@@ -1496,7 +1542,9 @@ impl Thread {
         let said = &crate::sign_in::scrub_piece(said);
         exchange.lamp.clear();
         exchange.tail.clear();
-        add(&mut exchange.lamp, said, LAMP_BYTES);
+        exchange.said.clear();
+        add(&mut exchange.lamp, said, PAI_BYTES);
+        add(&mut exchange.said, said, SAID_BYTES);
         keep_end(&mut exchange.tail, said, TAIL_BYTES);
         self.changed = true;
     }
@@ -1525,6 +1573,7 @@ impl Thread {
         self.look = None;
         self.note = None;
         self.heard.clear();
+        self.heard_whole.clear();
         self.heard_at = None;
         self.heard_done = false;
         self.changed = true;
@@ -1648,7 +1697,7 @@ impl Thread {
     /// ended as it was said, not by what is kept of it: its last sentence
     /// ends with `?` or begins as a question does
     /// ([`crate::remarks::lamp_asked`]). A read-back longer
-    /// than [`LAMP_BYTES`] lost its `?`, and Gemini's transcript of the
+    /// than [`PAI_BYTES`] lost its `?`, and Gemini's transcript of the
     /// lamp's words often has none.
     pub fn lamp_asked_by_its_end(&self, request: u64) -> bool {
         self.exchanges
@@ -1716,9 +1765,9 @@ impl Thread {
         self.pending_recent = None;
         self.answered_recent = None;
         // The events a calendar read kept expire with it
-        // (`LAMP_SERVICE_READ_IDS_KEPT`).
+        // (`PAI_SERVICE_READ_IDS_KEPT`).
         crate::service_read_ids::conversation_ended();
-        // A look's asking exchange waits no longer (`LAMP_LOOK_KEPT_WITH_ASK`,
+        // A look's asking exchange waits no longer (`PAI_LOOK_KEPT_WITH_ASK`,
         // Twelve's P2 on #8019): the close drops the look.
         self.look = None;
         self.closed_at = Some(self.closed_at.map_or(now, |closed| closed.max(now)));
@@ -1789,7 +1838,7 @@ impl Thread {
     /// was the lamp's question, and when that answer ended as played), the
     /// conversation's [`GOING_ON_FOR`] counts from that end, not the
     /// exchange's start, when that exchange is the newest: a skill's yes
-    /// awaited after its say-back (`LAMP_SKILL_YES_CARRY`, #7148, as #6749
+    /// awaited after its say-back (`PAI_SKILL_YES_CARRY`, #7148, as #6749
     /// C's thread window). Any newer exchange is judged as before.
     pub fn going_on_asked(
         &self,
@@ -1872,7 +1921,7 @@ impl Thread {
     /// or a Stop cut last ([`Self::heard_only`]): its kept words,
     /// [`crate::said_as_heard::CUT`] for none, empty for a private one.
     /// `None` for any other request. What a held face rename reads to tell a
-    /// question cut before its name was heard (`LAMP_NAME_LEARN_FIX`, #7331).
+    /// question cut before its name was heard (`PAI_NAME_LEARN_FIX`, #7331).
     pub fn cut_played(&self, request: u64) -> Option<String> {
         (self.cut == Some(request)).then(|| {
             self.exchanges
@@ -1926,7 +1975,7 @@ impl Thread {
     /// room's), each its kept start and its end: those of the conversation
     /// going on, back to the first quiet of more than `quiet` (one is going
     /// on only if its newest is within `quiet` of `now`), and those before
-    /// it (`LAMP_KEEP_QUIETLY`: what the lamp already offered to keep).
+    /// it (`PAI_KEEP_QUIETLY`: what the lamp already offered to keep).
     pub fn lamp_words_for(
         &self,
         request: u64,
@@ -2022,9 +2071,9 @@ impl Thread {
     #[cfg(test)]
     pub(crate) const KEPT_A_SCOPE: usize = EXCHANGES;
 
-    /// With `LAMP_CONVERSATION_SUMMARY` ([`crate::conversation_summary`]):
+    /// With `PAI_CONVERSATION_SUMMARY` ([`crate::conversation_summary`]):
     /// each scope's exchanges older than its newest `keep`, with words, not
-    /// yet summarised and not held ([`Self::held_for`]), once they are about to leave what a turn is told:
+    /// yet summarised and not held ([`Self::held_for`]), once they are about to leave the thread:
     /// [`EXCHANGES`] less `keep` less one of them, before the thread drops
     /// the oldest, or the oldest of them three quarters of
     /// [`REMEMBERED_FOR`] old. Each is marked as given, oldest first, as
@@ -2086,7 +2135,7 @@ impl Thread {
         due
     }
 
-    /// A conversation's end (`LAMP_CONVERSATION_SUMMARY`): the exchanges of
+    /// A conversation's end (`PAI_CONVERSATION_SUMMARY`): the exchanges of
     /// scope `whose`, made by `until`, with words, not yet summarised and
     /// not held ([`Self::held_for`]), each marked as given, oldest first; for its talk note.
     pub fn summary_rest(
@@ -2157,7 +2206,7 @@ impl Thread {
     /// The running note of scope `whose` was kept, of lineage and version
     /// `lineage`, from a job that gave it `given` ([`Self::summary_due`]'s (request,
     /// what the person said, what the lamp said)): those exchanges are held
-    /// by it (`LAMP_HISTORY_AFTER_NOTE`, [`Self::recall_after_note`]). Only
+    /// by it (#6218, always on; [`Self::recall_after_note`]). Only
     /// the very exchanges given: the scope's, given to the summary, not
     /// held, the same request and the same words. A thread read again from
     /// the file meanwhile numbers its exchanges anew, so a request's number
@@ -2203,7 +2252,7 @@ impl Thread {
     }
 
     /// Whether `exchange` is held by the note of lineage and version
-    /// `lineage`, told to the turn (`LAMP_HISTORY_AFTER_NOTE`): folded into
+    /// `lineage`, told to the turn (#6218, always on): folded into
     /// that lineage at that version or an earlier one. Lineages are unique
     /// across scopes, so another scope's note never holds it; one folded
     /// into a later version, kept after the turn read its note, is not in
@@ -2237,6 +2286,9 @@ impl Thread {
 
     /// Read an explicit admitted scope without changing session ownership.
     /// None selects only the room, never the person currently in view.
+    /// The newest `most` of the last `within`, whatever a running note
+    /// holds (#11506): a note may fold older turns, never take one out of
+    /// this window.
     pub fn recent_for(
         &self,
         scope: Option<&str>,
@@ -2244,36 +2296,19 @@ impl Thread {
         within: Duration,
         most: usize,
     ) -> Vec<Recent> {
-        self.recent_after_note(scope, now, within, most, None)
-    }
-
-    /// [`Self::recent_for`], less the exchanges held by the scope's running
-    /// note of lineage `lineage`, told to the turn (`LAMP_HISTORY_AFTER_NOTE`,
-    /// [`Self::folded`]): the same newest `most` are chosen, and those
-    /// leave; with none, exactly [`Self::recent_for`].
-    pub fn recent_after_note(
-        &self,
-        scope: Option<&str>,
-        now: Instant,
-        within: Duration,
-        most: usize,
-        lineage: Option<NoteVersion>,
-    ) -> Vec<Recent> {
-        self.recent_of(
-            &self.recent_picks_for(scope, now, within, most, lineage),
-            false,
-        )
+        self.recent_of(&self.recent_picks_for(scope, now, within, most), false)
     }
 
     /// Chat history alone may include the newest admitted line up to 4 KiB.
-    /// Scope, age, note and room selection remain the ordinary history's.
+    /// Scope, age and room selection remain the ordinary history's, and,
+    /// as it, every exchange of the window is told word for word whatever
+    /// the running note holds (#11506).
     pub(crate) fn recent_for_chat(
         &self,
         scope: Option<&str>,
         now: Instant,
         within: Duration,
         most: usize,
-        lineage: Option<NoteVersion>,
         room_lines: impl Into<RoomTold>,
     ) -> Vec<Recent> {
         let room_lines = room_lines.into();
@@ -2282,15 +2317,12 @@ impl Thread {
         // put back whole (up to [`recent_turn::BYTES`]) where it was cut.
         let (mut recent, picks) = match scope {
             Some(person) if room_lines.lines || room_lines.lamps => (
-                self.recent_told_after_note(person, now, within, most, lineage, room_lines),
-                self.recent_picks_noted(person, now, within, most, lineage, room_lines)
-                    .into_iter()
-                    .map(|(index, _)| index)
-                    .collect::<Vec<_>>(),
+                self.recent_told(person, now, within, most, room_lines),
+                self.recent_picks_told(person, now, within, most, room_lines),
             ),
             _ => (
-                self.recent_after_note(scope, now, within, most, lineage),
-                self.recent_picks_for(scope, now, within, most, lineage),
+                self.recent_for(scope, now, within, most),
+                self.recent_picks_for(scope, now, within, most),
             ),
         };
         if let Some(line) = self
@@ -2328,17 +2360,17 @@ impl Thread {
         }
     }
 
-    /// The indexes in the thread of the exchanges [`Self::recent_after_note`]
+    /// The indexes in the thread of the exchanges [`Self::recent_for`]
     /// gives, newest first: what a turn's history tells as messages, so
     /// its thread text can leave them out
-    /// ([`Self::recall_for_leaving_out`], `LAMP_HISTORY_SAID_ONCE`).
+    /// ([`Self::recall_for_leaving_out`], `PAI_HISTORY_SAID_ONCE`). Never
+    /// fewer for a running note (#11506).
     pub fn recent_picks_for(
         &self,
         scope: Option<&str>,
         now: Instant,
         within: Duration,
         most: usize,
-        lineage: Option<NoteVersion>,
     ) -> Vec<usize> {
         self.exchanges
             .iter()
@@ -2350,7 +2382,6 @@ impl Thread {
                     && (exchange.lamp.chars().any(char::is_alphanumeric) || exchange.unheard)
             })
             .take(most)
-            .filter(|(_, exchange)| !Self::in_note(exchange, lineage))
             .map(|(index, _)| index)
             .collect()
     }
@@ -2377,19 +2408,24 @@ impl Thread {
 
     /// [`Self::recent_for`] `person` (a memory id), with the room's exchanges
     /// of the same conversation among them, each marked as the room's
-    /// (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339: on lamp-3e83 on 30 Oct one
+    /// (`PAI_CONVERSATION_ROOM_LINES_TOLD`, #4339: on lamp-3e83 on 30 Oct one
     /// conversation went line by line to the person's thread or the room's,
     /// on whether the mouth was read speaking, so a search answered in the
     /// room's was unknown to their next turn). The same conversation: back
     /// from `now`, over their exchanges and the room's only, each within
     /// [`GOING_ON_FOR`] of the one after it; another person's exchange or a
-    /// longer quiet ends it, and only the room's at or after their own first
-    /// exchange in it are told. Within the same `within` and `most`, the
-    /// newest of both, oldest first. One way only: a turn of the room's, or
-    /// another person's, is never told theirs ([`Self::recent_for`]). A
-    /// forget drops the room's with the rest ([`Self::forget`]). A room's
-    /// line narrowed because another voice spoke it is told too: said
-    /// aloud beside them, the accepted risk (`docs/memory.md`).
+    /// longer quiet ends it, as does a room's line kept for another person
+    /// ([`Self::kept_for`]). Every room's line of it is told, those before
+    /// their own first exchange in it too (#11506: a face placed partway
+    /// through a talk, on lamp-52e6 on 18 Dec, lost the six room exchanges
+    /// before it from "what did I just say"). This is the turn's history
+    /// only, in memory: nothing is moved into their saved memory. Within the
+    /// same `within` and `most`, the newest of both, oldest first. One way
+    /// only: a turn of the room's, or another person's, is never told
+    /// theirs ([`Self::recent_for`]). A forget drops the room's with the
+    /// rest ([`Self::forget`]). A room's line narrowed because another voice
+    /// spoke it is told too: said aloud beside them, the accepted risk
+    /// (`docs/memory.md`).
     pub fn recent_with_room_lines(
         &self,
         person: &str,
@@ -2397,38 +2433,20 @@ impl Thread {
         within: Duration,
         most: usize,
     ) -> Vec<Recent> {
-        self.recent_with_room_lines_after_note(person, now, within, most, None)
+        self.recent_told(person, now, within, most, true.into())
     }
 
-    /// [`Self::recent_with_room_lines`], less the person's exchanges held by
-    /// their running note of lineage `lineage`, told to the turn
-    /// (`LAMP_HISTORY_AFTER_NOTE`): the same newest `most` are chosen, and
-    /// those leave. The room's lines among them are held by the room's note
-    /// at most, never told to a person's turn, so they stay; with none,
-    /// exactly [`Self::recent_with_room_lines`].
-    pub fn recent_with_room_lines_after_note(
+    /// [`Self::recent_with_room_lines`] with the room's exchanges `told`
+    /// ([`RoomTold`]), each marked as the room's.
+    pub fn recent_told(
         &self,
         person: &str,
         now: Instant,
         within: Duration,
         most: usize,
-        lineage: Option<NoteVersion>,
-    ) -> Vec<Recent> {
-        self.recent_told_after_note(person, now, within, most, lineage, true.into())
-    }
-
-    /// [`Self::recent_with_room_lines_after_note`] with the room's
-    /// exchanges `told` ([`RoomTold`]), each marked as the room's.
-    pub fn recent_told_after_note(
-        &self,
-        person: &str,
-        now: Instant,
-        within: Duration,
-        most: usize,
-        lineage: Option<NoteVersion>,
         told: RoomTold,
     ) -> Vec<Recent> {
-        let picks = self.recent_picks_noted(person, now, within, most, lineage, told);
+        let picks = self.recent_picks_noted(person, now, within, most, told);
         let indexes: Vec<usize> = picks.iter().map(|&(index, _)| index).collect();
         let mut recent = self.recent_of(&indexes, true);
         // A line the lamp began, told only as one of its lines: the words
@@ -2443,31 +2461,16 @@ impl Thread {
         recent
     }
 
-    /// The indexes in the thread of the exchanges
-    /// [`Self::recent_with_room_lines_after_note`] gives, newest first
-    /// ([`Self::recent_picks_for`]).
-    pub fn recent_picks_with_room_lines(
-        &self,
-        person: &str,
-        now: Instant,
-        within: Duration,
-        most: usize,
-        lineage: Option<NoteVersion>,
-    ) -> Vec<usize> {
-        self.recent_picks_told(person, now, within, most, lineage, true.into())
-    }
-
-    /// The indexes [`Self::recent_told_after_note`] gives, newest first.
+    /// The indexes [`Self::recent_told`] gives, newest first.
     pub fn recent_picks_told(
         &self,
         person: &str,
         now: Instant,
         within: Duration,
         most: usize,
-        lineage: Option<NoteVersion>,
         told: RoomTold,
     ) -> Vec<usize> {
-        self.recent_picks_noted(person, now, within, most, lineage, told)
+        self.recent_picks_noted(person, now, within, most, told)
             .into_iter()
             .map(|(index, _)| index)
             .collect()
@@ -2485,15 +2488,20 @@ impl Thread {
         now: Instant,
         within: Duration,
         most: usize,
-        lineage: Option<NoteVersion>,
         told: RoomTold,
     ) -> Vec<(usize, bool)> {
+        // Where their conversation begins: the oldest of the unbroken run
+        // back from now of their exchanges and the room's. A room's line
+        // kept for another person by the one-face rule ([`Self::kept_for`])
+        // is that person's, and ends it as their own exchange would
+        // (#11506: never their line and its calls to a face placed after).
         let mut later = now;
         let mut start = self.exchanges.len();
         for (index, exchange) in self.exchanges.iter().enumerate().rev() {
             if exchange
                 .whose
                 .as_deref()
+                .or(exchange.kept_for.as_deref())
                 .is_some_and(|whose| whose != person)
                 || later.saturating_duration_since(exchange.at) > GOING_ON_FOR
             {
@@ -2502,17 +2510,13 @@ impl Thread {
             later = exchange.at;
             start = index;
         }
-        let first_theirs = (start..self.exchanges.len())
-            .find(|&index| self.exchanges[index].whose.as_deref() == Some(person));
         self.exchanges
             .iter()
             .enumerate()
             .rev()
             .filter_map(|(index, exchange)| {
                 let theirs = exchange.whose.as_deref() == Some(person);
-                let rooms = told.lines
-                    && exchange.whose.is_none()
-                    && first_theirs.is_some_and(|first| index >= first);
+                let rooms = told.lines && exchange.whose.is_none() && index >= start;
                 // A room's line that kept for them by the one-face rule
                 // ([`Self::kept_for`]), in this conversation or an earlier
                 // one; or a line the lamp began for them (a reminder they set).
@@ -2533,9 +2537,6 @@ impl Thread {
                     .then_some((index, exchange, noted))
             })
             .take(most)
-            .filter(|(_, exchange, _)| {
-                exchange.whose.as_deref() != Some(person) || !Self::in_note(exchange, lineage)
-            })
             .map(|(index, _, noted)| (index, noted))
             .collect()
     }
@@ -2555,7 +2556,7 @@ impl Thread {
 
     /// [`Self::recall_for`], less the exchanges held by the scope's running
     /// note of lineage `lineage`, told to the turn before these lines
-    /// (`LAMP_HISTORY_AFTER_NOTE`, [`Self::folded`]): the lines that fit as
+    /// (#6218, always on; [`Self::folded`]): the lines that fit as
     /// they do today, those held by the note left out, so what is told of
     /// the rest is as before; with none, exactly [`Self::recall_for`].
     pub fn recall_after_note(
@@ -2571,7 +2572,7 @@ impl Thread {
     /// [`Self::recall_after_note`] without the exchanges at `told_already`
     /// (indexes in the thread, as [`Self::recent_picks_for`] gives them):
     /// those a turn's history already tells as messages
-    /// (`LAMP_HISTORY_SAID_ONCE`, #6218), so each is said to the model
+    /// (`PAI_HISTORY_SAID_ONCE`, #6218), so each is said to the model
     /// once. The note stays the one for the scope's newest exchange, told
     /// or not: how long ago the talk was. None when nothing else is left.
     /// With `told_already` empty, the same as [`Self::recall_after_note`],
@@ -2650,13 +2651,14 @@ const GOING_ON: &str = "\n\nA moment ago\nThis is what you and the person at you
 /// The provider worker's flag for the file, and where the coordinator
 /// reads its path. Unset: the thread is in memory only.
 pub const FILE_FLAG: &str = "--thread-file";
-pub const FILE_ENVIRONMENT: &str = "LAMP_THREAD_FILE";
+pub const FILE_ENVIRONMENT: &str = "PAI_THREAD_FILE";
 
 /// An exchange's lamp words replaced by [`PRIVATE_SAID`], held from the
 /// running summary ([`Thread::private_for`]).
 fn hide(exchange: &mut Exchange) {
     exchange.lamp = PRIVATE_SAID.to_owned();
     exchange.tail = PRIVATE_SAID.to_owned();
+    exchange.said = PRIVATE_SAID.to_owned();
     exchange.held = true;
 }
 
@@ -2670,7 +2672,7 @@ pub(crate) fn usable(path: &Path) -> bool {
 
 /// The provider worker's arguments for the path in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    std::env::var(FILE_ENVIRONMENT)
+    pai_env::var(FILE_ENVIRONMENT)
         .ok()
         .filter(|path| usable(Path::new(path)))
         .map(|path| vec![FILE_FLAG.to_owned(), path])
@@ -2712,12 +2714,12 @@ fn set_aside(path: &Path, why: &str, bytes: usize) {
     SET_ASIDE_SAID.lock().unwrap().push(path.to_path_buf());
     match std::fs::rename(path, &kept) {
         Ok(()) => eprintln!(
-            "lamp-voice: the thread file {} could not be read ({why}; {bytes} bytes); set aside as {}, and the thread starts empty",
+            "pai-voice: the thread file {} could not be read ({why}; {bytes} bytes); set aside as {}, and the thread starts empty",
             path.display(),
             kept.display()
         ),
         Err(error) => eprintln!(
-            "lamp-voice: the thread file {} could not be read ({why}; {bytes} bytes), nor set aside ({error}); the thread starts empty",
+            "pai-voice: the thread file {} could not be read ({why}; {bytes} bytes), nor set aside ({error}); the thread starts empty",
             path.display()
         ),
     }
@@ -2789,7 +2791,7 @@ mod test_closes {
 /// thread, closes nothing while this one holds it: with a process-wide
 /// switch such a session closed the conversation
 /// `a_stop_said_over_the_lamps_answer_closes_the_conversation` was judging
-/// (failing 3 of 3 full runs on lamp-voice `0b984d554`).
+/// (failing 3 of 3 full runs on pai-voice `0b984d554`).
 #[cfg(test)]
 pub(crate) struct ClosesForTest(std::marker::PhantomData<*const ()>);
 
@@ -2837,7 +2839,7 @@ pub fn current<R>(file: Option<&Path>, told: impl FnOnce(&Thread) -> R) -> Optio
     if let Some(path) = file
         && thread.reload(path, Instant::now(), SystemTime::now())
     {
-        eprintln!("lamp-voice: took the thread another voice route wrote");
+        eprintln!("pai-voice: took the thread another voice route wrote");
     }
     Some(told(&thread))
 }
@@ -2867,7 +2869,7 @@ pub struct Recalling {
 
 /// Whether a Live connect may present its resumption handle: as the session
 /// allows, and never while the memory wants a fresh context after
-/// journalling stopped (`LAMP_MEMORY_JOURNAL_RESUMES`, Friday's P1 and P3 on
+/// journalling stopped (`PAI_MEMORY_JOURNAL_RESUMES`, Friday's P1 and P3 on
 /// #2226): what the provider held of the earlier session, forgotten words
 /// included, is then left behind.
 pub(crate) fn presents_resumption(allowed: bool) -> bool {
@@ -2933,7 +2935,7 @@ impl Recalling {
                 let told = format!("{}{line}", config.instruction_text());
                 config.clone().instruction(&told).unwrap_or_else(|_| {
                     eprintln!(
-                        "lamp-voice: the session is not told what it can't do right now, nor its skills: its instruction is full"
+                        "pai-voice: the session is not told what it can't do right now, nor its skills: its instruction is full"
                     );
                     config
                 })
@@ -2943,7 +2945,7 @@ impl Recalling {
         let (kept, left_out) = crate::tools::admitted(tools);
         if !left_out.is_empty() {
             eprintln!(
-                "lamp-voice: left out of the session, which the link would refuse, keeping the other {}: {}",
+                "pai-voice: left out of the session, which the link would refuse, keeping the other {}: {}",
                 kept.len(),
                 left_out.join(", ")
             );
@@ -3330,7 +3332,7 @@ mod tests {
             format!("You are a lamp.{}{none}", crate::session_tools::NO_LIGHT)
         );
         assert!(told(&recalling).contains("Never say you changed it."));
-        // The catalog gone (lamp-actions down): told it can't change its
+        // The catalog gone (pai-actions down): told it can't change its
         // light or its voice either (the first builder's lamp run on #1513:
         // "I've turned my voice down" with no function at all).
         std::fs::remove_file(folder.join(crate::tools::CATALOG_FILE)).unwrap();
@@ -3906,14 +3908,13 @@ mod tests {
     }
 
     /// Writes this build's thread file to the path in
-    /// `LAMP_VOICE_THREAD_FIXTURE`: the room's exchange, then a known
+    /// `PAI_VOICE_THREAD_FIXTURE`: the room's exchange, then a known
     /// person's (A, made up) spoken one and written one. Run by hand when the
     /// file's shape changes, keeping the ones kept.
     #[test]
-    #[ignore = "writes a thread fixture: run by hand with LAMP_VOICE_THREAD_FIXTURE set"]
+    #[ignore = "writes a thread fixture: run by hand with PAI_VOICE_THREAD_FIXTURE set"]
     fn write_a_thread_fixture() {
-        let target =
-            std::env::var_os("LAMP_VOICE_THREAD_FIXTURE").expect("LAMP_VOICE_THREAD_FIXTURE");
+        let target = pai_env::var_os("PAI_VOICE_THREAD_FIXTURE").expect("PAI_VOICE_THREAD_FIXTURE");
         let start = Instant::now() + Duration::from_secs(3_600);
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         // 21 Oct 2026, 02:40 UTC.
@@ -4009,25 +4010,21 @@ mod tests {
         assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
         std::fs::remove_dir_all(&directory).unwrap();
         // And its flag.
-        let flags: Vec<String> = [
-            FILE_FLAG,
-            "/run/lampos-voice/thread.json",
-            "--camera-context",
-        ]
-        .iter()
-        .map(|flag| (*flag).to_owned())
-        .collect();
+        let flags: Vec<String> = [FILE_FLAG, "/run/pai-voice/thread.json", "--camera-context"]
+            .iter()
+            .map(|flag| (*flag).to_owned())
+            .collect();
         let (file, rest) = take_file(&flags).unwrap();
         assert_eq!(
             file,
-            Some(std::path::PathBuf::from("/run/lampos-voice/thread.json"))
+            Some(std::path::PathBuf::from("/run/pai-voice/thread.json"))
         );
         assert_eq!(rest, &flags[2..]);
         assert_eq!(take_file(&flags[2..]).unwrap(), (None, &flags[2..]));
         assert!(take_file(&flags[..1]).is_err());
     }
 
-    /// `LAMP_LOOK_KEPT_WITH_ASK`: on lamp-06c1 (17 Nov) a look was kept as
+    /// `PAI_LOOK_KEPT_WITH_ASK`: on lamp-06c1 (17 Nov) a look was kept as
     /// two exchanges, the question with "Let me look." in the person's, and
     /// what the lamp saw with nothing said in the room's. Now one exchange,
     /// in the asker's scope: the question, "Let me look." and what it saw,
@@ -4270,6 +4267,106 @@ mod tests {
         assert!(saved.contains("public_marker"));
     }
 
+    /// The memory is handed what the lamp said up to its own bound
+    /// ([`SAID_BYTES`]), not the [`PAI_BYTES`] a new session is told: on
+    /// the 10-15 Dec corpus row batches a "what do you know about me" answer was
+    /// stored cut mid-word at byte 400, its last facts gone from memory.
+    /// A cut answer hands on only what was played, and past the bound the
+    /// rest is left out as the memory would.
+    #[test]
+    fn a_long_answer_is_handed_on_whole_while_a_session_is_told_its_start() {
+        let start = Instant::now();
+        let mut thread = Thread::new();
+        thread.person("What do you know about me?", true, start);
+        let answer = format!(
+            "{}and you play the cello in a quartet.",
+            "You swim at the lido most mornings. ".repeat(12)
+        );
+        assert!(answer.len() > PAI_BYTES && answer.len() < SAID_BYTES);
+        // In pieces, as the route sends it.
+        for piece in answer.split_inclusive(". ") {
+            thread.lamp(1, piece, start);
+        }
+        let told = thread.recall(start, ROOM).unwrap();
+        assert!(told.contains("You: You swim at the lido"));
+        assert!(!told.contains("cello"), "a session is told its start only");
+        let done = thread.finished(1, start);
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].said, answer);
+
+        // Played only in part: only what was played.
+        thread.person("And my name?", true, start);
+        thread.lamp(2, &answer, start);
+        thread.heard_only(2, "You swim at the lido");
+        assert_eq!(thread.finished(2, start)[0].said, "You swim at the lido");
+
+        // Past the memory's bound: cut there, at a character.
+        thread.person("Tell me everything.", true, start);
+        thread.lamp(3, &"Ê lido. ".repeat(200), start);
+        let said = &thread.finished(3, start)[0].said;
+        assert!(said.len() <= SAID_BYTES && said.len() > SAID_BYTES - 8);
+        assert!(said.starts_with("Ê lido. Ê lido."));
+        assert_eq!(
+            SAID_BYTES,
+            pai_memory::store::SAID_BYTES,
+            "the memory's bound"
+        );
+    }
+
+    /// What the person said is handed on the same way: up to the memory's
+    /// [`HEARD_BYTES`], not the [`PERSON_BYTES`] a new session is told; an
+    /// answer given up puts the whole line back for the answer that follows,
+    /// and a forget drops it.
+    #[test]
+    fn a_long_line_is_handed_on_whole_while_a_session_is_told_its_start() {
+        let start = Instant::now();
+        let mut thread = Thread::new();
+        let line = format!(
+            "{}and my sister plays the cello.",
+            "I swim at the lido every morning before work. ".repeat(8)
+        );
+        assert!(line.len() > PERSON_BYTES && line.len() < HEARD_BYTES);
+        for piece in line.split_inclusive(". ") {
+            thread.person(piece, false, start);
+        }
+        thread.person("", true, start);
+        thread.lamp(1, "Lovely.", start);
+        let told = thread.recall(start, ROOM).unwrap();
+        assert!(told.contains("I swim at the lido"));
+        assert!(!told.contains("cello"), "a session is told its start only");
+        let done = thread.finished(1, start);
+        assert_eq!(done[0].heard, line);
+
+        // Given up before it was said: the whole line waits again, the
+        // next words after it, and goes with the answer that follows.
+        thread.person(&line, false, start);
+        thread.lamp(2, "Let me", start);
+        thread.unsay(2);
+        thread.person("What do I play?", true, start);
+        thread.lamp(3, "Nothing yet.", start);
+        let done = thread.finished(3, start);
+        assert!(done[0].heard.contains("sister plays the cello."));
+        assert!(done[0].heard.len() <= HEARD_BYTES);
+
+        // Past the memory's bound: cut there, at a character.
+        thread.person(&"Ê lido. ".repeat(200), true, start);
+        thread.lamp(4, "Yes.", start);
+        let heard = &thread.finished(4, start)[0].heard;
+        assert!(heard.len() <= HEARD_BYTES && heard.len() > HEARD_BYTES - 8);
+
+        // A forget drops what was heard, whole too.
+        thread.person(&line, false, start);
+        thread.forget_talk();
+        thread.person("Hello.", true, start);
+        thread.lamp(5, "Hi.", start);
+        assert_eq!(thread.finished(5, start)[0].heard, "Hello.");
+        assert_eq!(
+            HEARD_BYTES,
+            pai_memory::store::HEARD_BYTES,
+            "the memory's bound"
+        );
+    }
+
     #[test]
     fn it_forgets_what_is_old_and_holds_only_so_much() {
         let mut thread = Thread::new();
@@ -4294,7 +4391,7 @@ mod tests {
         let recalled = thread.recall(at(730), usize::MAX).unwrap();
         assert_eq!(recalled.matches("Person: ").count(), EXCHANGES);
         assert_eq!(recalled.matches("You: ").count(), EXCHANGES);
-        assert!(recalled.len() < EXCHANGES * (PERSON_BYTES + LAMP_BYTES + 20) + 400);
+        assert!(recalled.len() < EXCHANGES * (PERSON_BYTES + PAI_BYTES + 20) + 400);
         assert!(!recalled.contains('\0') && !recalled.contains("  "));
         // With less room, the latest that fit, still in order; with none, nothing.
         let whole = recalled.len();
@@ -4608,7 +4705,7 @@ mod tests {
         assert!(read.recall(at(202), ROOM).unwrap().contains("2468"));
     }
 
-    /// What a name is kept from (`LAMP_NAMES=checked`, #1057): the turn in
+    /// What a name is kept from (`PAI_NAMES=checked`, #1057): the turn in
     /// hand is what is being heard, or, once the lamp has begun to answer
     /// it, the newest exchange; the exchanges before it come with what the
     /// lamp said back.
@@ -4740,7 +4837,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_LIVE_SCOPED_SESSION`: a line admitted for someone known makes
+    /// `PAI_LIVE_SCOPED_SESSION`: a line admitted for someone known makes
     /// the session theirs before the count catches up, refuses only another
     /// known person's session, and stops counting two minutes on or once
     /// the camera closes.
@@ -4918,13 +5015,14 @@ mod tests {
             ],
             "the room's turn as before"
         );
-        // A forget drops it, and what was held for a line not yet open.
+        // A forget drops it, and what was held for a line not yet open:
+        // asked past the conversation's 45 s, so only a keep would tell it.
         thread.kept_for(9, &a);
         thread.forget();
         thread.lamp_for(9, "After the forget.", at(260), None);
         assert!(
             thread
-                .recent_with_room_lines(&a, at(270), REMEMBERED_FOR, EXCHANGES)
+                .recent_with_room_lines(&a, at(310), REMEMBERED_FOR, EXCHANGES)
                 .is_empty()
         );
     }
@@ -4933,11 +5031,14 @@ mod tests {
     /// exchange before the line in hand is A's and began within
     /// [`GOING_ON_FOR`]; someone else's in between, a quiet, or only the
     /// line's own exchange, and they are not.
-    /// #4339 (`LAMP_CONVERSATION_ROOM_LINES_TOLD`): the room's exchanges
-    /// told to A's turn are those of A's conversation only: from A's first
-    /// exchange in it, each within the conversation's 45 s of the next, no
-    /// other person's between, within the chat's window; marked as the
-    /// room's. B's exchanges never, and nothing for the room's turn.
+    /// #4339 (`PAI_CONVERSATION_ROOM_LINES_TOLD`), #11506: the room's
+    /// exchanges told to A's turn are those of A's conversation only: the
+    /// unbroken run back from now, each within the conversation's 45 s of
+    /// the next, no other person's between, within the chat's window; those
+    /// before A's first exchange in it too (A's face placed partway
+    /// through); marked as the room's. A room's line of an earlier
+    /// conversation never, B's exchanges never, and nothing for the room's
+    /// turn.
     #[test]
     fn room_lines_told_to_a_person_are_their_conversations_only() {
         let a = crate::remember::person_id("A");
@@ -4953,7 +5054,8 @@ mod tests {
         let mut thread = Thread::new();
         // An earlier conversation of the room's, then a quiet past 45 s.
         thread.lamp_for(1, "Old room talk.", at(0), None);
-        // A's conversation: the room's before A's first is not A's.
+        // A's conversation: the room's before A's first is A's too, the
+        // earlier conversation's is not.
         thread.lamp_for(2, "Room before A.", at(100), None);
         thread.lamp_for(3, "A one.", at(110), Some(&a));
         thread.lamp_for(4, "Room in A's.", at(120), None);
@@ -4962,6 +5064,7 @@ mod tests {
         assert_eq!(
             lamps(&told),
             [
+                ("Room before A.".to_owned(), true),
                 ("A one.".to_owned(), false),
                 ("Room in A's.".to_owned(), true),
                 ("A two.".to_owned(), false),
@@ -4995,14 +5098,19 @@ mod tests {
                 .iter()
                 .all(|said| !said.lamp.starts_with('A'))
         );
-        // A quiet past 45 s: a new conversation, the room's line after it
-        // not A's.
+        // A quiet past 45 s: a new conversation. The room's line of it,
+        // just before A's turn, is A's (their face placed only now); the
+        // earlier conversation's room lines are not.
         thread.lamp_for(6, "Room later.", at(200), None);
         let later = thread.recent_with_room_lines(&a, at(205), REMEMBERED_FOR, EXCHANGES);
         assert_eq!(
             lamps(&later),
-            [("A one.".to_owned(), false), ("A two.".to_owned(), false)],
-            "another conversation's room line is not told"
+            [
+                ("A one.".to_owned(), false),
+                ("A two.".to_owned(), false),
+                ("Room later.".to_owned(), true),
+            ],
+            "the room's line of the talk going on is told, the earlier talk's not"
         );
         // Another person's exchange between ends A's conversation.
         thread.lamp_for(7, "A three.", at(210), Some(&a));
@@ -5010,9 +5118,14 @@ mod tests {
         thread.lamp_for(9, "Room after B.", at(220), None);
         thread.lamp_for(10, "A four.", at(225), Some(&a));
         let after_b = thread.recent_with_room_lines(&a, at(230), REMEMBERED_FOR, EXCHANGES);
-        assert!(
-            after_b.iter().all(|said| !said.room),
-            "a room line after another person's is not A's conversation's: {after_b:?}"
+        assert_eq!(
+            after_b
+                .iter()
+                .filter(|said| said.room)
+                .map(|said| said.lamp.as_str())
+                .collect::<Vec<_>>(),
+            ["Room after B."],
+            "only the room's line after B's is A's conversation's: {after_b:?}"
         );
         assert!(after_b.iter().all(|said| said.lamp != "B one."));
         // A forget drops the room's lines too.
@@ -5024,7 +5137,7 @@ mod tests {
         );
     }
 
-    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
+    /// #9364 (`PAI_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
     /// 2 Dec: the lamp told him to sit up straight, and "what did you just
     /// say?" found nothing. A line the lamp began itself (a written note:
     /// task news, a reminder, a skill's say such as a wellbeing nudge) is the
@@ -5067,8 +5180,7 @@ mod tests {
             ("Time to water the plants.".to_owned(), true),
             ("Sit up straight.".to_owned(), true),
         ];
-        let told =
-            thread.recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        let told = thread.recent_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, both);
         assert_eq!(lamps(&told), own, "A's turn: the lamp's own lines");
         assert!(
             told.iter().all(|said| said.written.is_none()),
@@ -5080,38 +5192,23 @@ mod tests {
             lamps: true,
         };
         assert_eq!(
-            lamps(&thread.recent_told_after_note(
-                &a,
-                at(180),
-                REMEMBERED_FOR,
-                EXCHANGES,
-                None,
-                alone
-            )),
+            lamps(&thread.recent_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, alone)),
             own
         );
         // The picks are the lines told.
-        let picks = thread.recent_picks_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        let picks = thread.recent_picks_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, both);
         assert_eq!(
             picks,
             [4, 3, 0],
             "newest first: the nudge, the reminder, the news"
         );
         // B's turn: B's own, and the lamp's, never another's.
-        let theirs =
-            thread.recent_told_after_note(&b, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        let theirs = thread.recent_told(&b, at(180), REMEMBERED_FOR, EXCHANGES, both);
         assert!(theirs.iter().any(|said| said.lamp == "B's private answer."));
         assert!(theirs.iter().any(|said| said.lamp == "Sit up straight."));
         // Within the window only: 30 s back, the nudge alone.
         assert_eq!(
-            lamps(&thread.recent_told_after_note(
-                &a,
-                at(180),
-                Duration::from_secs(30),
-                EXCHANGES,
-                None,
-                both
-            )),
+            lamps(&thread.recent_told(&a, at(180), Duration::from_secs(30), EXCHANGES, both)),
             [("Sit up straight.".to_owned(), true)]
         );
         // The room's turn is told them, as before.
@@ -5121,28 +5218,22 @@ mod tests {
                 .iter()
                 .any(|said| said.lamp == "Sit up straight.")
         );
-        // Off: exactly the room's conversation lines, none of the lamp's.
+        // Off: exactly the room's conversation lines: the nudge alone, 10 s
+        // before A's turn, A's conversation's (#11506); none of the lamp's
+        // older lines.
         assert_eq!(
-            thread.recent_told_after_note(
-                &a,
-                at(180),
-                REMEMBERED_FOR,
-                EXCHANGES,
-                None,
-                true.into()
-            ),
+            thread.recent_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, true.into()),
             thread.recent_with_room_lines(&a, at(180), REMEMBERED_FOR, EXCHANGES)
         );
-        assert!(
-            thread
-                .recent_with_room_lines(&a, at(180), REMEMBERED_FOR, EXCHANGES)
-                .is_empty()
+        assert_eq!(
+            lamps(&thread.recent_with_room_lines(&a, at(180), REMEMBERED_FOR, EXCHANGES)),
+            [("Sit up straight.".to_owned(), true)]
         );
         // A forget drops them with the rest.
         thread.forget();
         assert!(
             thread
-                .recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both)
+                .recent_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, both)
                 .is_empty()
         );
     }
@@ -5167,12 +5258,11 @@ mod tests {
         thread.kept_for(1, &b);
         thread.called(1, "reminder_read", &args);
         thread.lamp_for(1, "Time for your call.", at(0), None);
-        let theirs =
-            thread.recent_told_after_note(&a, at(60), REMEMBERED_FOR, EXCHANGES, None, both);
+        let theirs = thread.recent_told(&a, at(60), REMEMBERED_FOR, EXCHANGES, both);
         assert_eq!(theirs.len(), 1, "A's turn: the words said");
         assert_eq!(theirs[0].written, None);
         assert!(theirs[0].calls.is_empty(), "A's turn: never its calls");
-        let bs = thread.recent_told_after_note(&b, at(60), REMEMBERED_FOR, EXCHANGES, None, both);
+        let bs = thread.recent_told(&b, at(60), REMEMBERED_FOR, EXCHANGES, both);
         assert_eq!(bs.len(), 1);
         assert_eq!(bs[0].calls.len(), 1, "B's turn: B's own call");
         assert_eq!(bs[0].calls[0].args, args);
@@ -5184,7 +5274,7 @@ mod tests {
     /// Told to A's turn, each is the words said aloud only, never its note.
     /// A note kept for one person ([`Thread::kept_for`]: a reminder's
     /// creator) is told in full to that person alone. Within their own
-    /// conversation's room lines, as before (`LAMP_CONVERSATION_ROOM_LINES_TOLD`).
+    /// conversation's room lines, as before (`PAI_CONVERSATION_ROOM_LINES_TOLD`).
     #[test]
     fn a_line_the_lamp_began_is_told_to_another_person_as_its_words_only() {
         let a = crate::remember::person_id("A");
@@ -5213,8 +5303,7 @@ mod tests {
                 lamps: true,
             },
         ] {
-            let theirs =
-                thread.recent_told_after_note(&a, at(120), REMEMBERED_FOR, EXCHANGES, None, told);
+            let theirs = thread.recent_told(&a, at(120), REMEMBERED_FOR, EXCHANGES, told);
             assert_eq!(
                 theirs
                     .iter()
@@ -5224,8 +5313,7 @@ mod tests {
                 "A's turn: the words said"
             );
             assert_eq!(notes(&theirs), [None, None], "A's turn: never a note");
-            let bs =
-                thread.recent_told_after_note(&b, at(120), REMEMBERED_FOR, EXCHANGES, None, told);
+            let bs = thread.recent_told(&b, at(120), REMEMBERED_FOR, EXCHANGES, told);
             assert_eq!(
                 notes(&bs),
                 [
@@ -5245,7 +5333,7 @@ mod tests {
         );
     }
 
-    /// Inside A's own conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD` on,
+    /// Inside A's own conversation (`PAI_CONVERSATION_ROOM_LINES_TOLD` on,
     /// as the product ships), a line the lamp began for B, or for no one, is
     /// still told to A as its words only: a room line by the conversation
     /// rule, never its note (the Reviewer-lead's HOLD on #9392 at
@@ -5270,8 +5358,7 @@ mod tests {
             lines: true,
             lamps: true,
         };
-        let theirs =
-            thread.recent_told_after_note(&a, at(60), REMEMBERED_FOR, EXCHANGES, None, told);
+        let theirs = thread.recent_told(&a, at(60), REMEMBERED_FOR, EXCHANGES, told);
         assert_eq!(
             theirs
                 .iter()
@@ -5292,7 +5379,7 @@ mod tests {
             [None, None],
             "A's turn: the lamp's lines in A's conversation are their words only"
         );
-        let bs = thread.recent_told_after_note(&b, at(60), REMEMBERED_FOR, EXCHANGES, None, told);
+        let bs = thread.recent_told(&b, at(60), REMEMBERED_FOR, EXCHANGES, told);
         assert!(
             bs.iter()
                 .any(|said| said.written.as_deref()
@@ -5415,7 +5502,7 @@ mod tests {
         assert!(thread.recall_for(Some(&a), now, 4096).is_none());
     }
 
-    /// `LAMP_HISTORY_SAID_ONCE` (#6218): the recall leaves out the
+    /// `PAI_HISTORY_SAID_ONCE` (#6218): the recall leaves out the
     /// exchanges the history picked, by their place in the thread; the
     /// older ones stay, another scope's are never told, nothing left is
     /// none, and nothing left out is the recall as before.
@@ -5435,7 +5522,7 @@ mod tests {
             thread.recall_for_leaving_out(Some(&a), now, 4096, None, &[]),
             thread.recall_for(Some(&a), now, 4096)
         );
-        let picks = thread.recent_picks_for(Some(&a), now, REMEMBERED_FOR, 2, None);
+        let picks = thread.recent_picks_for(Some(&a), now, REMEMBERED_FOR, 2);
         let told = thread.recent_for(Some(&a), now, REMEMBERED_FOR, 2);
         assert_eq!(picks.len(), 2);
         assert_eq!(told[0].person, "A asks 3");
@@ -5449,7 +5536,7 @@ mod tests {
         );
         assert!(!rest.contains("A asks 3") && !rest.contains("A asks 4"));
         assert!(!rest.contains("B "), "never another scope's");
-        let all = thread.recent_picks_for(Some(&a), now, REMEMBERED_FOR, 12, None);
+        let all = thread.recent_picks_for(Some(&a), now, REMEMBERED_FOR, 12);
         assert!(
             thread
                 .recall_for_leaving_out(Some(&a), now, 4096, None, &all)
@@ -5457,10 +5544,10 @@ mod tests {
         );
     }
 
-    /// `LAMP_HISTORY_AFTER_NOTE` and `LAMP_HISTORY_SAID_ONCE` together
-    /// (#6218): the folded exchanges leave the history's picks and the
-    /// thread text, the history's picks leave the thread text too, and
-    /// what is left is the scope's older, unfolded exchanges alone.
+    /// The note's exchanges left out of the thread text (#6218, always on)
+    /// and `PAI_HISTORY_SAID_ONCE` together: the folded exchanges leave the thread text, never the
+    /// history's picks (#11506); the history's picks leave the thread text
+    /// too, and what is left is the scope's older, unfolded exchanges alone.
     #[test]
     fn recall_after_note_and_said_once_together_tells_neither_twice() {
         let now = Instant::now();
@@ -5473,8 +5560,8 @@ mod tests {
         let due = thread.summary_due(crate::conversation_summary::KEEP_VERBATIM, now);
         thread.folded(tom, &due[0].exchanges, (9, 1));
         // The history's newest two, none of them folded.
-        let picks = thread.recent_picks_for(tom, now, REMEMBERED_FOR, 2, Some((9, 1)));
-        let history = thread.recent_after_note(tom, now, REMEMBERED_FOR, 2, Some((9, 1)));
+        let picks = thread.recent_picks_for(tom, now, REMEMBERED_FOR, 2);
+        let history = thread.recent_for(tom, now, REMEMBERED_FOR, 2);
         assert_eq!(history.len(), 2);
         assert_eq!(history[0].person, "Line number 10");
         let told = thread
@@ -5490,10 +5577,10 @@ mod tests {
             ),
             "{told}"
         );
-        // The folded among the history's places leave it, not the picks
-        // of another: all eleven asked, the newest four told, none twice.
-        let all = thread.recent_picks_for(tom, now, REMEMBERED_FOR, EXCHANGES, Some((9, 1)));
-        assert_eq!(all.len(), 4);
+        // The folded keep their places in the history (#11506): all eleven
+        // asked, all eleven told as history, none in the thread text.
+        let all = thread.recent_picks_for(tom, now, REMEMBERED_FOR, EXCHANGES);
+        assert_eq!(all.len(), 11);
         assert!(
             thread
                 .recall_for_leaving_out(tom, now, usize::MAX, Some((9, 1)), &all)
@@ -5621,8 +5708,8 @@ mod tests {
         assert!(!read.recall(now, ROOM).unwrap().contains("Tell them"));
     }
 
-    /// #7694: a wellbeing nudge's note, with the sitting lamp-skills put
-    /// first in it (`LAMP_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
+    /// #7694: a wellbeing nudge's note, with the sitting pai-skills put
+    /// first in it (`PAI_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
     /// kept whole with its answer, so the follow-up "how long have I been
     /// at my desk?" has the minutes the nudge was about.
     #[test]
@@ -5987,7 +6074,7 @@ mod tests {
         assert!(thread.answered_last_but_cut(2, now).unwrap().2);
     }
 
-    /// `LAMP_KEEP_QUIETLY`: the lamp's words of the conversation going on,
+    /// `PAI_KEEP_QUIETLY`: the lamp's words of the conversation going on,
     /// back to the first long quiet, apart from those before it; only the
     /// asker's scope, and never the request in hand.
     #[test]
@@ -6027,7 +6114,7 @@ mod tests {
             .collect()
     }
 
-    /// `LAMP_HISTORY_KEEPS_CALLS` (lamp build 9699: "Lamp, you're a bit
+    /// `PAI_HISTORY_KEEPS_CALLS` (lamp build 9699: "Lamp, you're a bit
     /// loud." answered "Turning myself down a step." with no call, 4 of 14
     /// action lines): the functions a turn ran are kept with its exchange,
     /// in the order they ran and once each, whether they ran before the
@@ -6260,9 +6347,10 @@ mod tests {
         assert_eq!(thread.said_last_ago(at(12)), Some(Duration::from_secs(2)));
     }
 
-    /// #6218 (`LAMP_HISTORY_AFTER_NOTE`): an exchange held by a running
+    /// #6218 (always on): an exchange held by a running
     /// note is marked only for that note's lineage, and only the exact
-    /// exchanges given. Off (no lineage) every exchange is told as before.
+    /// exchanges given, and left out of the thread text only, never the
+    /// history (#11506). Off (no lineage) every exchange is told as before.
     /// The note lives in this process's memory alone: the file keeps no
     /// mark, so a thread read back after a restart (no note) tells every
     /// exchange; a reload in this process (its notes still here) keeps it.
@@ -6315,11 +6403,12 @@ mod tests {
             before.0
         );
         assert_eq!(
-            thread.recent_after_note(tom, now, REMEMBERED_FOR, EXCHANGES, None),
+            thread.recent_for(tom, now, REMEMBERED_FOR, EXCHANGES),
             before.1
         );
         assert_eq!(thread.recall_for(tom, now, usize::MAX), before.0);
-        // On, its own lineage told: the seven left out, the newest four told.
+        // On, its own lineage told: the seven left out of the thread text,
+        // the newest four told there.
         let told = thread
             .recall_after_note(tom, now, usize::MAX, Some((9, 1)))
             .unwrap();
@@ -6332,9 +6421,13 @@ mod tests {
                 "{told}"
             );
         }
-        let recent = thread.recent_after_note(tom, now, REMEMBERED_FOR, EXCHANGES, Some((9, 1)));
-        assert_eq!(recent.len(), 4);
-        assert_eq!(recent[0].person, "Line number 08");
+        // The history keeps all eleven word for word whatever the note
+        // holds (#11506).
+        assert_eq!(
+            thread.recent_for(tom, now, REMEMBERED_FOR, EXCHANGES),
+            before.1
+        );
+        assert_eq!(before.1.len(), 11);
         // The file keeps no mark: read back after a restart, all eleven
         // are told, whatever lineage a new note may have.
         let saved = thread.save(now, wall).unwrap();

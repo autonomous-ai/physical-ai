@@ -5,14 +5,16 @@ using `foxglove.websocket.v1`. Keep it on a trusted network. A program
 uses the names the bridge advertises, without opening local bus sockets.
 
 ```sh
-pai ls
-pai echo room/presence --once
-pai pub demo/status '{"phase":"ready"}' --latest
-pai echo demo/status --once
+pai topic ls
+pai topic sub room/presence --once
+pai topic pub demo/status '{"phase":"ready"}' --latest
+pai topic sub demo/status --once
 ```
 
 - **Latest** topics keep a value. Read `room/presence` with `pai.latest`.
-  An absent value is unknown. Treat an explicit `someone: false` as absence.
+  An absent value is unknown. `someone: false` is nobody now; to act on a
+  leaving, wait for `nobody_s` 20 or more after someone, since `someone` can
+  end 5 s after a person turns away.
 - **Event** topics such as `ears/sudden` have no backlog. Start a listener
   first. Close it with a context manager or close the subscription you created.
 - **Publishing** uses an event by default. Choose `latest=True` for state.

@@ -3,6 +3,10 @@
 Written 2026-11-18. Purpose: explain why V2 (SFace) recognises people worse
 than V1, by comparing the two pipelines step by step.
 
+Since #10152 the eyes' `known` file and its siblings are an ask on the bus,
+`{"known":true}` on `eyes/who` and the waits on `eyes/known`, answered from memory ([eyes.md](eyes.md#who-is-known-asked-10152));
+the file named here is as it was then.
+
 Sources:
 
 - **V1**: `origin/v1` at `40fce18cd9`,
@@ -16,7 +20,7 @@ Sources:
   not lampOS V2.
 - **V2**: `main` at `ec8317fe2e`, `os/crates/eyes/src/{main,who,faces,picture,sight}.rs`,
   `os/crates/voice/src/known_faces.rs`, `os/docs/eyes.md` ("Who is
-  there"), `os/deploy/product/lamp-eyes.service`.
+  there"), `os/deploy/product/pai-eyes.service`.
 
 Every number is from code or from a measurement those sources cite. Anything
 marked **unmeasured** has no measurement behind it.
@@ -98,7 +102,7 @@ flowchart TD
     sface --> mode{"enrolling?"}
     mode -- yes --> take["Taking.look: count print only if<br>exactly one near face; 5 prints = done"]
     mode -- no --> who{"best cosine over each person's<br>5 prints >= 0.363?"}
-    who -- yes --> known["write name to /run/lampos-eyes/known"]
+    who -- yes --> known["write name to /run/pai-eyes/known"]
     who -- no --> clear
     known --> voice["voice reads file if <= 3 s old,<br>notes 'this is NAME' once a session"]
 ```
@@ -207,7 +211,7 @@ copes with small, upscaled, badly aligned crops, and nobody has measured that.
 | | V1 | V2 |
 |---|---|---|
 | Events | `presence.enter` / `presence.leave` to os-server; `current_user`; `detected_faces` with `emotion_box` for FER | `known` file; `{"who":true}` reply with `likeness` |
-| Agent sees | "Person detected — new: friend (a)…" plus snapshot paths | "The person at the lamp now is NAME: you know their face." once a session; hello by name |
+| Agent sees | "Person detected — new: friend (a)…" plus snapshot paths | "The person at the lamp now is NAME, the lamp's owner: you know their face." (or "…, someone the lamp knows, not its owner" outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role) once a session; hello by name |
 | Per-person memory | shared `/root/local/users/<label>/` with speaker ID | memory scope per known person (#764) |
 
 ### 3.10 Privacy and storage
@@ -218,7 +222,7 @@ copes with small, upscaled, badly aligned crops, and nobody has measured that.
 | Pictures kept | enrolment photos, extended view JPEGs | none |
 | Leaves the lamp | no (FER crops only with opt-in) | no |
 | Model integrity | downloaded from GCS on first use; no hash check found | size + SHA-256 pinned before parsing |
-| Failure mode | a failed weight download stops **all** sensing (Notion, open) | a wrong-size or wrong-hash SFace file makes `lamp-eyes` exit at start (`Recogniser::load(model)?`, `main.rs:341`), so face following stops too |
+| Failure mode | a failed weight download stops **all** sensing (Notion, open) | a wrong-size or wrong-hash SFace file makes `pai-eyes` exit at start (`Recogniser::load(model)?`, `main.rs:341`), so face following stops too |
 
 ### 3.11 Debugging and evidence
 

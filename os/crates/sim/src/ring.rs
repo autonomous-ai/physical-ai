@@ -14,19 +14,20 @@ pub const PIXELS: usize = 32;
 /// The ring's own name on the bus.
 const SOURCE: &str = "ring";
 
-/// What the lamp shows when nothing asks: off.
+/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
+/// the app's "default") and as `pai robot start`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
-        on: false,
+        on: true,
         colour: "warm".to_owned(),
         level: 1,
     }
 }
 
-/// At most this many askers are kept at once (lamp-voice `ring_requests.rs` `MOST_SOURCES`).
+/// At most this many askers are kept at once (pai-voice `ring_requests.rs` `MOST_SOURCES`).
 const MOST_SOURCES: usize = 16;
 
-/// One asker's claim: each asker (`claim.source`) has one, its newest, as lamp-voice's ring keeps them (`ring_requests.rs`).
+/// One asker's claim: each asker (`claim.source`) has one, its newest, as pai-voice's ring keeps them (`ring_requests.rs`).
 struct Held {
     request: LightRequest,
     /// The order the claim was taken in: the newest of equal priority is shown, and a renewal keeps its place.
@@ -38,13 +39,13 @@ struct Held {
 }
 
 /// A claim below a person's own gives way to the person's light asked after the claim began (or read in the same look, sent before it); its
-/// asker's renewals do not bring it back, its next claim after it lapsed does (lamp-voice `ring_requests.rs` `given_way`).
+/// asker's renewals do not bring it back, its next claim after it lapsed does (pai-voice `ring_requests.rs` `given_way`).
 fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
     held.request.claim.priority < Priority::Person
         && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
 }
 
-/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`lamp-voice`'s ring does the same,
+/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-voice`'s ring does the same,
 /// ring_light.rs); another asker, light or pattern starts afresh.
 struct Moving {
     source: String,
@@ -111,7 +112,7 @@ impl Ring {
         })
     }
 
-    /// Take a request read at `now` (lamp-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
+    /// Take a request read at `now` (pai-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
     /// still holds it is the same claim, from when it began; with a time already passed it gives the light back.
     fn take(&mut self, request: LightRequest, clock_id: &str, now: u64, before_person: bool) {
         if request.check().is_err() || request.claim.clock_id != clock_id {
@@ -316,7 +317,7 @@ const CANDLE_DIP: f32 = 0.2;
 const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
-/// drawn. The shapes, periods and bounds are lamp-voice's own:
+/// drawn. The shapes, periods and bounds are pai-voice's own:
 /// `crates/voice/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times
@@ -556,6 +557,45 @@ mod tests {
     }
 
     #[test]
+    fn a_lamp_nobody_has_asked_anything_rests_lit_warm() {
+        let (mut ring, _asker, clock, root) = asked("rest");
+        ring.step(&clock).unwrap();
+        let view = ring.view();
+        assert_eq!(view["on"], true);
+        assert_eq!(view["colour"], "warm");
+        assert_eq!(view["level"], 1);
+        assert!(bright(ring.pixels[0]) > 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `light_off` is the person's own light, off: it holds against the lit rest, and after a program's light has come and gone.
+    #[test]
+    fn a_light_turned_off_stays_off() {
+        let (mut ring, mut asker, mut person, clock, root) = with_person("stays-off");
+        let off = Light {
+            on: false,
+            colour: "warm".to_owned(),
+            level: 1,
+        };
+        person.publish_json(1, &off).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["on"], false);
+        assert_eq!(ring.pixels, [[0; 3]; PIXELS]);
+        // A request made after it shows while it holds, and leaves the light off when it lapses.
+        std::thread::sleep(Duration::from_millis(30));
+        asker
+            .publish_json(1, &request(light("blue", 3), None, 300, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["colour"], "blue");
+        std::thread::sleep(Duration::from_millis(400));
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["on"], false);
+        assert_eq!(ring.pixels, [[0; 3]; PIXELS]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_light_without_a_pattern_is_the_steady_view_it_always_was() {
         let (mut ring, mut asker, clock, root) = asked("steady");
         let l = light("warm", 3);
@@ -610,7 +650,11 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         ring.step(&clock).unwrap();
         assert!(ring.view().get("pattern").is_none());
-        assert_eq!(bright(ring.pixels[0]), 0, "the light is off again");
+        assert_eq!(
+            ring.pixels,
+            [colour_of(&rest()); PIXELS],
+            "the light is back at rest"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

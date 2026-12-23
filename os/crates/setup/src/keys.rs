@@ -2,9 +2,9 @@
 //! given at setup or from the app, checked once against the service before
 //! they are kept, and kept only in the voice's credential folder.
 //!
-//! Off unless `LAMP_OWN_KEYS=on`. Root writes them: setup itself, which runs
-//! as root, and after setup `lamp-setup keys`, root's helper on its own
-//! socket (`lamp-setup-keys.socket`), which `lamp-cloud` asks for the app.
+//! Off unless `PAI_OWN_KEYS=on`. Root writes them: setup itself, which runs
+//! as root, and after setup `pai-setup keys`, root's helper on its own
+//! socket (`pai-setup-keys.socket`), which `pai-cloud` asks for the app.
 //! It has the network the check needs, which the names' helper does not.
 //!
 //! A key is in the request line, the check's header and its file, nowhere
@@ -20,11 +20,11 @@ use std::{
     time::Duration,
 };
 
-/// The switch, on setup, `lamp-cloud` and the voice. The helper does not
+/// The switch, on setup, `pai-cloud` and the voice. The helper does not
 /// read it: its unit passes `--enable`, and it is closed while the switch is
-/// off because its units are not installed, `lamp-cloud` answers "not on
-/// this lamp" and only `lamp-cloud` may ask (the reviewer's P3 3 on #2167).
-pub const ENVIRONMENT: &str = "LAMP_OWN_KEYS";
+/// off because its units are not installed, `pai-cloud` answers "not on
+/// this lamp" and only `pai-cloud` may ask (the reviewer's P3 3 on #2167).
+pub const ENVIRONMENT: &str = "PAI_OWN_KEYS";
 
 /// Whether the switch is on, as `var` gives it.
 pub fn on(var: Option<&str>) -> bool {
@@ -32,7 +32,7 @@ pub fn on(var: Option<&str>) -> bool {
 }
 
 /// The folder the voice loads whole (`LoadCredential=own:<folder>`).
-pub const FOLDER: &str = "/etc/lampOS/voice/own";
+pub const FOLDER: &str = "/etc/pai/voice/own";
 
 /// The longest request line read, in bytes.
 pub const LINE_MOST: usize = 4_096;
@@ -61,7 +61,7 @@ pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// The most an OpenAI-compatible endpoint's model list is read (#8362).
 pub const MODELS_MOST: usize = 1 << 20;
 /// How long the agent's tool check may take (#8735), after the key's own
-/// check: with [`CHECK_WITHIN`] still under `lamp-cloud`'s 15 s wait.
+/// check: with [`CHECK_WITHIN`] still under `pai-cloud`'s 15 s wait.
 pub const TOOLS_WITHIN: Duration = Duration::from_secs(6);
 /// The tool check's `max_tokens`: a call to a tool with no arguments, and
 /// Gemini's minimal thinking before it.
@@ -81,44 +81,44 @@ pub const GEMINI_VOICE_API: &str = pai_msgs::own_voice::GEMINI_API;
 /// The speech model the check asks, the one the voice speaks in.
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
-pub const VOICE_UNIT: &str = "lamp-voice.service";
+pub const VOICE_UNIT: &str = "pai-voice.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
 /// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the
 /// journal and is left as it is.
-pub const PHONON_UNIT: &str = "lamp-phonon.service";
+pub const PHONON_UNIT: &str = "pai-phonon.service";
 
 /// The one unit whose processes may ask the helper (Third's privacy read on
-/// #2094): `lamp-cloud`, which carries the app's request. It runs as
+/// #2094): `pai-cloud`, which carries the app's request. It runs as
 /// `lampos` like the other parts, so its user can't tell it apart; its
 /// cgroup can, which only root can move a process into.
-pub const ASKER_UNIT: &str = "lamp-cloud.service";
+pub const ASKER_UNIT: &str = "pai-cloud.service";
 
-/// Where the system's manager puts [`ASKER_UNIT`] (`Slice=lampos-parts.slice`
+/// Where the system's manager puts [`ASKER_UNIT`] (`Slice=pai-parts.slice`
 /// in its product unit): the asker's cgroup is this or one under it, never a
-/// `lamp-cloud.service` elsewhere, such as one a user's own manager could
+/// `pai-cloud.service` elsewhere, such as one a user's own manager could
 /// make under `user@<uid>.service` (the reviewer's P3 1 on #2167).
-pub const ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
+pub const ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 
 /// The refusal to any other peer, before its line is read.
 pub const NOT_THE_ASKER: &str = "only the app's link may change the lamp's keys";
 
 /// The one other unit that may ask the change helper, and only for the
-/// turn-off (#5747): `lamp-skills`, whose unplug turns the lamp off after a
+/// turn-off (#5747): `pai-skills`, whose unplug turns the lamp off after a
 /// confirmed fold and a spoken yes (unplug.md). Told apart from
-/// `lamp-cloud` by its cgroup, as [`ASKER_UNIT`] is.
-pub const TURN_OFF_UNIT: &str = "lamp-skills.service";
+/// `pai-cloud` by its cgroup, as [`ASKER_UNIT`] is.
+pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 
 /// Where the system's manager puts [`TURN_OFF_UNIT`]
-/// (`Slice=lampos-parts.slice` in its product unit), as [`ASKER_CGROUP`].
-pub const TURN_OFF_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.service";
+/// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
+pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
-/// Where the system's manager puts [`VOICE_UNIT`] (`Slice=lampos-voice.slice`
+/// Where the system's manager puts [`VOICE_UNIT`] (`Slice=pai-voice.slice`
 /// in its product unit): the voice may ask the change helper for the
 /// language or the voice alone, as the person at the lamp asked them out loud
 /// (`pai_voice::language_asked`), told apart by its cgroup as
 /// [`ASKER_UNIT`] is.
-pub const VOICE_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
+pub const VOICE_CGROUP: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in [`ASKER_UNIT`]
 /// at the system's place for it, [`ASKER_CGROUP`] (or a cgroup under it):
@@ -273,7 +273,7 @@ impl Service {
     /// The services that are the lamp's model: one own key among them is
     /// kept at a time, so the model in use is never a guess (#8362). In
     /// `pai_msgs::own_model::PRECEDENCE`'s order, which the voice and
-    /// lamp-cloud's forwarder take (a test holds them the same, #8735).
+    /// pai-cloud's forwarder take (a test holds them the same, #8735).
     pub const MODELS: [Service; 5] = [
         Service::OpenAiCompatible,
         Service::OpenRouter,
@@ -606,7 +606,7 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
     })
 }
 
-/// The one line `lamp-cloud` sends: `{"set": service, "key", "base_url"?,
+/// The one line `pai-cloud` sends: `{"set": service, "key", "base_url"?,
 /// "voice_id"?}`, a voice service's `{"set": "elevenlabs" | "gemini_voice",
 /// "voice_id"}` alone,
 /// `{"remove": service}` or `{"which": true}`. Never echoes a key or a
@@ -857,7 +857,7 @@ pub struct HttpCheck {
     /// Gemini's native API root for the voice's check, a test's local
     /// server in place of it.
     pub gemini_voice: String,
-    /// A test lamp's `LAMP_OWN_ELEVENLABS_URL`, read only under its gate
+    /// A test lamp's `PAI_OWN_ELEVENLABS_URL`, read only under its gate
     /// (`pai_msgs::own_voice`, #8394's P2): the check goes there, as the
     /// voice's speech will.
     pub switched: Option<String>,
@@ -1310,9 +1310,9 @@ impl Store {
     }
 
     /// Remove a service's key, and its endpoint, model or voice after it.
-    /// One that is not there is removed already.
-    pub fn remove(&self, service: Service) -> io::Result<()> {
-        remove(&self.0.join(service.key_file()))?;
+    /// One that is not there is removed already. Whether any file was there.
+    pub fn remove(&self, service: Service) -> io::Result<bool> {
+        let mut removed = remove(&self.0.join(service.key_file()))?;
         for file in [
             service.url_file(),
             service.model_file(),
@@ -1321,10 +1321,10 @@ impl Store {
         .into_iter()
         .flatten()
         {
-            remove(&self.0.join(file))?;
+            removed |= remove(&self.0.join(file))?;
         }
-        remove(&self.0.join(service.checked_file()))?;
-        Ok(())
+        removed |= remove(&self.0.join(service.checked_file()))?;
+        Ok(removed)
     }
 
     /// The `.checked` record's two lines: the key's check, then a model
@@ -1468,16 +1468,18 @@ impl Store {
     }
 }
 
-fn remove(path: &Path) -> io::Result<()> {
+/// Remove `path`; one that is not there is removed already. Whether it was
+/// there.
+fn remove(path: &Path) -> io::Result<bool> {
     match fs::remove_file(path) {
         Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     }
     if let Some(parent) = path.parent() {
         fs::File::open(parent)?.sync_all()?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Check a key and keep it only if it works. The plain answer, and whether
@@ -1504,7 +1506,7 @@ pub fn check_and_keep(given: &Given, store: &Store, check: &mut impl Check) -> (
 }
 
 /// The refusal's code for Phonon chosen on a lamp without
-/// `lamp-phonon.service` (#8754).
+/// `pai-phonon.service` (#8754).
 pub const NOT_ON_THIS_LAMP: &str = "not_on_this_lamp";
 
 /// A refusal in the contract's shape: the person's words and its code.
@@ -1517,19 +1519,21 @@ pub fn refused(why: &str, code: &str) -> Value {
 pub struct Done {
     /// The voice must take the change at its next start.
     pub restart_voice: bool,
-    /// `lamp-cloud` must take it too: a model key changed (#8735), which
-    /// #8742's forwarder loads by `LoadCredential=`, copied only at its start.
+    /// `pai-cloud` must take it: a model key changed (#8735), which #8742's
+    /// forwarder loads by `LoadCredential=`, copied only at its start. After
+    /// the voice's restart when `restart_voice` is set too, else alone (the
+    /// agents' model, #10758).
     pub restart_cloud: bool,
-    /// `lamp-phonon` must start or stop (#8754): Phonon was chosen or
+    /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
     pub restart_phonon: bool,
     /// The journal's line: which service and what happened, never a key.
     pub said: String,
 }
 
-/// How long after the voice's restart returns `lamp-cloud` restarts, when a
-/// model key changed: the reply is written and flushed to lamp-cloud before
-/// [`restart_after`] starts, and lamp-cloud publishes it on its 50 ms online
+/// How long after the voice's restart returns `pai-cloud` restarts, when a
+/// model key changed: the reply is written and flushed to pai-cloud before
+/// [`restart_after`] starts, and pai-cloud publishes it on its 50 ms online
 /// tick while connected. A fixed wait, not a rest: a room with sound never
 /// gives 45 s of rest (kit-8735 runs 2 and 3, option (b) on #8741).
 pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_secs(5);
@@ -1541,10 +1545,11 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// (#8754): it starts only while the person's choice exists and reads it as
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
-/// here and the voice still restarts. `lamp-cloud`, when `done.restart_cloud`, restarts
-/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
-/// rest waited for, so its reply is relayed first while the link is up. With
-/// the link down at the change, the reply held in lamp-cloud's memory is lost
+/// here and the voice still restarts. `pai-cloud`, when `done.restart_cloud`, restarts
+/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns (with no
+/// voice owed, the agents' model of #10758, 5 s after the quiet wait and the
+/// lock), with no further rest waited for, so its reply is relayed first while the link is up. With
+/// the link down at the change, the reply held in pai-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
 /// lines.
 ///
@@ -1566,13 +1571,14 @@ pub fn restart_after(
     ) {
         Ok(lock) => lock,
         Err(why) => {
+            let owed = Owed::of(done);
             return vec![format!(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
-                if done.restart_cloud {
-                    "the voice and lamp-cloud take them"
-                } else {
-                    "the voice takes them"
+                match (owed.voice, owed.cloud) {
+                    (true, true) => "the voice and pai-cloud take them",
+                    (false, true) => "pai-cloud takes them",
+                    _ => "the voice takes them",
                 }
             )];
         }
@@ -1590,7 +1596,7 @@ pub fn restart_after(
 
 /// One unit a key or voice change may owe a restart, in the order they
 /// restart: Phonon first, so the voice after it says what Phonon can't until
-/// it is ready; `lamp-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
+/// it is ready; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Phonon,
@@ -1626,7 +1632,7 @@ impl Unit {
 
     /// Phonon's `restart` starts it on a choice and leaves it stopped
     /// without one (its `ConditionPathExists=`); the voice's and
-    /// lamp-cloud's `try-restart` leaves a stopped one stopped, to take the
+    /// pai-cloud's `try-restart` leaves a stopped one stopped, to take the
     /// change when it starts.
     fn verb(self) -> &'static str {
         match self {
@@ -1642,13 +1648,13 @@ impl Unit {
             (Self::Voice, Restart::Done) => {
                 "the voice restarted to take them, at a quiet moment".to_owned()
             }
-            (Self::Cloud, Restart::Done) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
+            (Self::Cloud, Restart::Done) => "pai-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
             (Self::Phonon, Restart::Failed(why)) => format!("Phonon could not be restarted: {why}"),
             (Self::Voice, Restart::Failed(why)) => {
                 format!("the voice could not be restarted: {why}")
             }
             (Self::Cloud, Restart::Failed(why)) => format!(
-                "lamp-cloud could not be restarted to load the person's model key: {why}"
+                "pai-cloud could not be restarted to load the person's model key: {why}"
             ),
             (unit, Restart::NotHere) => format!(
                 "{} is not on this lamp: nothing to restart, nothing owed",
@@ -1701,7 +1707,7 @@ pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart
 /// (which starts every part on what is kept now) clears it. Root's, 0600, in
 /// the folder of the socket the helper is started on, which its unit may
 /// write. Never in the keys' folder: the voice loads that whole.
-pub const OWED_FILE: &str = "/run/lampos-setup-keys/restart-owed";
+pub const OWED_FILE: &str = "/run/pai-setup-keys/restart-owed";
 
 /// How long after a blocked or failed restart the next try comes, doubled
 /// each time.
@@ -1710,7 +1716,7 @@ pub const RETRY_FIRST: Duration = Duration::from_secs(5);
 pub const RETRY_LONGEST: Duration = Duration::from_secs(5 * 60);
 
 /// Which units a change owes a restart: the voice, the Phonon unit,
-/// `lamp-cloud`. The voice and Phonon read a person's choice only as they
+/// `pai-cloud`. The voice and Phonon read a person's choice only as they
 /// start, so a change counts as made only once they have restarted; until
 /// then it is owed, and kept in [`OWED_FILE`] so a later request, or the
 /// same helper's next try, pays it.
@@ -1931,7 +1937,10 @@ pub fn publish_then_reply(
     owed_file: &Path,
     out: &mut impl io::Write,
 ) -> (Option<Done>, Published, io::Result<()>) {
-    let published = publish(done.as_ref().filter(|done| done.restart_voice), owed_file);
+    let published = publish(
+        done.as_ref().filter(|done| !Owed::of(done).is_empty()),
+        owed_file,
+    );
     let delivered = writeln!(out, "{reply}").and_then(|()| out.flush());
     (done, published, delivered)
 }
@@ -2195,7 +2204,7 @@ pub fn answer(
 }
 
 /// Where systemd keeps units a lamp has installed: a test lamp's
-/// `lamp-phonon.service` is copied into the first (`docs/phonon.md`), and
+/// `pai-phonon.service` is copied into the first (`docs/phonon.md`), and
 /// the product's install would put it in one of them.
 pub const UNIT_FOLDERS: [&str; 3] = [
     "/etc/systemd/system",
@@ -2204,7 +2213,7 @@ pub const UNIT_FOLDERS: [&str; 3] = [
 ];
 
 /// Whether Phonon can be offered on this lamp (#8754, the Reviewer-lead's
-/// HOLD on #8768): only where `lamp-phonon.service` is installed, since a
+/// HOLD on #8768): only where `pai-phonon.service` is installed, since a
 /// choice with no service would remove the person's ElevenLabs voice and
 /// leave every sentence to the lamp's own; and only in English.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2213,7 +2222,7 @@ pub enum PhononHere {
     Offered,
     /// Installed, but the lamp speaks another language.
     NotEnglish,
-    /// `lamp-phonon.service` is in none of the unit folders.
+    /// `pai-phonon.service` is in none of the unit folders.
     NotInstalled,
 }
 
@@ -2234,8 +2243,8 @@ impl PhononHere {
     }
 }
 
-/// The owner's language, one code (`/etc/lampOS/setup/language`, #4473).
-pub const LANGUAGE_FILE: &str = "/etc/lampOS/setup/language";
+/// The owner's language, one code (`/etc/pai/setup/language`, #4473).
+pub const LANGUAGE_FILE: &str = "/etc/pai/setup/language";
 
 /// Whether the lamp speaks English ([`LANGUAGE_FILE`] missing, empty or
 /// `en`), the only language Phonon 31m speaks (#8754).
@@ -2275,7 +2284,13 @@ pub fn answer_speaking(
             None,
         );
     }
-    let asked = match parse(line.trim_end_matches(['\n', '\r'])) {
+    let line = line.trim_end_matches(['\n', '\r']);
+    // The reasoning agents' own model (#10758), or one engine's: its own
+    // lines, kept apart.
+    if let Some(answered) = answer_agents_line(line, store, check, Path::new(ENGINE_RECORDS)) {
+        return answered;
+    }
+    let asked = match parse(line) {
         Ok(asked) => asked,
         Err(why) => return (refused(&why, "bad_field"), None),
     };
@@ -2330,7 +2345,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Phonon(None) => match remove(&store.0.join(pai_msgs::phonon::CHOSEN_FILE)) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": pai_msgs::phonon::SERVICE, "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2348,7 +2363,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Remove(service) => match store.remove(service) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": service.id(), "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2404,7 +2419,7 @@ pub fn answer_speaking(
 /// Check `given`, keep it if it works, and the reply and the journal's line.
 fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Done>) {
     let service = given.service;
-    // A voice kept in Phonon's place stops `lamp-phonon` too (#8754).
+    // A voice kept in Phonon's place stops `pai-phonon` too (#8754).
     let had_phonon = service.is_voice() && store.phonon().is_some();
     let (verdict, changed) = check_and_keep(&given, store, check);
     let said = format!(
@@ -2443,12 +2458,324 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
     }
 }
 
+/// The reasoning agents' own model (#10758, the contract on #10762): kept
+/// in this folder, the keys' folder's sibling ([`Store::agents`]), root's,
+/// 0700, with the same file names as the fast brain's. Outside [`FOLDER`],
+/// which the voice loads whole by `LoadCredential=`, so the voice never
+/// loads it. `for: "agents"` is every reasoning agent's; `for: "<engine>"`
+/// (#10758 part 2, `pai_msgs::own_model::ENGINES`) one task engine's, kept
+/// the same way in its own folder here, `<AGENTS_FOLDER>/<engine>`.
+pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
+
+/// lamp-update's records, where each task engine's install record
+/// `<engine>-install.json` says `"install": "installed"` once it is.
+/// Only read here.
+pub const ENGINE_RECORDS: &str = "/var/lib/lampos-update";
+
+/// Whether `engine`'s install record in `records` says it is installed.
+pub fn engine_installed(records: &Path, engine: &str) -> bool {
+    fs::read(records.join(format!("{engine}-install.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|record| record["install"] == "installed")
+}
+
+/// What an `agents.model.*` line asks: pai-cloud's `{"for": "agents", …}`
+/// or `{"for": "<engine>", …}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentsAsked {
+    /// A model service's key, as `keys.set`'s, checked before it is kept.
+    Set(Given),
+    /// Back to shared: the agents follow the fast brain again.
+    Remove,
+    /// What the fast brain and the agents use (`agents.model.get`).
+    Which,
+}
+
+/// An `agents.model.*` line (`{"for": level, "set": service, "key",
+/// "base_url"?, "model"?}`, `{"for": level, "remove": true}` or `{"for":
+/// level, "which": true}`), with its level (`agents` or an engine,
+/// `pai_msgs::own_model::level`), or `None` for any other line. A set is
+/// [`parse`]d as `keys.set`'s, for a model service alone. Never echoes a key.
+pub fn parse_agents(line: &str) -> Option<Result<(&'static str, AgentsAsked), String>> {
+    let Ok(Value::Object(mut object)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+    let named = object.remove("for")?;
+    let Some(level) = named.as_str().and_then(pai_msgs::own_model::level) else {
+        return Some(Err(
+            "for must be agents or one of the engines taken on this lamp".into(),
+        ));
+    };
+    if object.len() == 1 && object.get("remove") == Some(&Value::Bool(true)) {
+        return Some(Ok((level, AgentsAsked::Remove)));
+    }
+    if object.len() == 1 && object.get("which") == Some(&Value::Bool(true)) {
+        return Some(Ok((level, AgentsAsked::Which)));
+    }
+    Some(match parse(&Value::Object(object).to_string()) {
+        Ok(Asked::Set(given)) if Service::MODELS.contains(&given.service) => {
+            Ok((level, AgentsAsked::Set(given)))
+        }
+        Ok(_) => Err("the agents' model is a model service's key".into()),
+        Err(why) => Err(why),
+    })
+}
+
+/// An `agents.model.*` line answered (#10758), as [`answer`] answers it,
+/// with each engine's install record read in `records` ([`ENGINE_RECORDS`]
+/// on a lamp); `None` for any other line.
+pub fn answer_agents_line(
+    line: &str,
+    store: &Store,
+    check: &mut impl Check,
+    records: &Path,
+) -> Option<(Value, Option<Done>)> {
+    Some(match parse_agents(line)? {
+        Ok((level, asked)) => answer_agents(level, asked, store, check, records),
+        Err(why) => (refused(&why, "bad_field"), None),
+    })
+}
+
+impl Store {
+    /// The reasoning agents' own model's folder: this folder's sibling
+    /// `agents` ([`AGENTS_FOLDER`] beside [`FOLDER`]).
+    pub fn agents(&self) -> Store {
+        Store(self.0.with_file_name("agents"))
+    }
+
+    /// A level's own model's folder: [`Store::agents`] for `agents`, its
+    /// `<engine>` folder for an engine (#10758 part 2).
+    pub fn level(&self, level: &str) -> Store {
+        match level {
+            "agents" => self.agents(),
+            engine => Store(self.agents().0.join(engine)),
+        }
+    }
+
+    /// The model service whose key is kept here, in the shared precedence.
+    fn model_in_use(&self) -> Option<Service> {
+        Service::MODELS
+            .into_iter()
+            .find(|service| self.has(*service))
+    }
+
+    /// `agents.model.get`'s block for the model kept here, or the relay's:
+    /// `{"uses", "service", "model", "host"}`. Never a key.
+    fn model_block(&self) -> Value {
+        let Some(service) = self.model_in_use() else {
+            return relay_block();
+        };
+        let read = |file: Option<&str>| {
+            fs::read_to_string(self.0.join(file?))
+                .ok()
+                .map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty())
+        };
+        let url = read(service.url_file()).or(service.endpoint().map(str::to_owned));
+        json!({
+            "uses": "own",
+            "service": service.id(),
+            "model": read(service.model_file()).unwrap_or_else(|| DEEPSEEK_MODEL.to_owned()),
+            "host": url.as_deref().map(host),
+        })
+    }
+
+    /// Why the model kept here does not serve an agent, as `keys.get`'s
+    /// `agent_why` (#8735): `None` when its tool check passed.
+    fn agent_why(&self, service: Service) -> Option<&'static str> {
+        match self.checked_lines(service) {
+            (Some(code), Some(tools)) if code == "works" && tools == "tools" => None,
+            (_, Some(tools)) if tools == "no_tools" => Some("no_tool_calls"),
+            (Some(code), _) if code == "refused" => Some("refused"),
+            _ => Some("unchecked"),
+        }
+    }
+}
+
+/// `agents.model.get`'s block for the relay: the lamp's own model.
+fn relay_block() -> Value {
+    json!({"uses": "relay", "service": null, "model": DEEPSEEK_MODEL, "host": null})
+}
+
+/// `agents.model.get`'s block for a level's own model kept in `own`, with
+/// `mode: own`; `None` when none is kept there.
+fn own_block(own: &Store) -> Option<Value> {
+    let service = own.model_in_use()?;
+    let mut block = own.model_block();
+    block["mode"] = json!("own");
+    block["auth"] = json!("api_key");
+    block["why"] = json!(own.agent_why(service));
+    Some(block)
+}
+
+/// `agents.model.get`'s answer (#10758): what the fast brain uses, and what
+/// the reasoning agents use, as pai-cloud's forwarder routes them: their own
+/// model when one is kept, else the fast brain's when its tool check
+/// passed, else the relay. `engines`: each task engine, whether its install
+/// record in `records` says installed, and its own model when one is kept,
+/// else the agents' block (`mode: shared`). Never a key.
+pub fn agent_models(store: &Store, records: &Path) -> Value {
+    let fast = store.model_block();
+    let block = match own_block(&store.agents()) {
+        Some(block) => block,
+        None => {
+            let why = store
+                .model_in_use()
+                .and_then(|service| store.agent_why(service));
+            let mut block = if why.is_none() {
+                fast.clone()
+            } else {
+                relay_block()
+            };
+            block["mode"] = json!("shared");
+            block["auth"] = json!(if block["uses"] == "own" {
+                "api_key"
+            } else {
+                "relay"
+            });
+            block["why"] = json!(why);
+            block
+        }
+    };
+    let engines: Vec<Value> = pai_msgs::own_model::ENGINES
+        .into_iter()
+        .map(|engine| {
+            let mut own = own_block(&store.level(engine)).unwrap_or_else(|| {
+                let mut shared = block.clone();
+                shared["mode"] = json!("shared");
+                shared
+            });
+            own["engine"] = json!(engine);
+            own["installed"] = json!(engine_installed(records, engine));
+            own
+        })
+        .collect();
+    json!({"version": 1, "fast": fast, "agents": block, "engines": engines})
+}
+
+/// A check whose verdict is already known.
+struct Checked(Verdict);
+
+impl Check for Checked {
+    fn check(&mut self, _: &Given) -> Verdict {
+        self.0
+    }
+}
+
+/// [`AgentsAsked`] answered (#10758): a set checked as `keys.set`'s, but a
+/// model that made no tool call refused (`no_tool_calls`) and nothing kept;
+/// a remove with nothing kept changes nothing and restarts nothing; each
+/// change restarts pai-cloud alone, whose forwarder reads it at its
+/// start. The voice never reads this folder, so it does not restart. An
+/// engine's (#10758 part 2) the same, in its own folder; its set refused
+/// (`engine_not_installed`) before any check while its install record in
+/// `records` does not say installed.
+fn answer_agents(
+    level: &'static str,
+    asked: AgentsAsked,
+    store: &Store,
+    check: &mut impl Check,
+    records: &Path,
+) -> (Value, Option<Done>) {
+    let agents = store.level(level);
+    let whose = match level {
+        "agents" => "the reasoning agents'".to_owned(),
+        engine => format!("the {engine} agent's"),
+    };
+    let done = |said: String| {
+        Some(Done {
+            restart_voice: false,
+            restart_cloud: true,
+            restart_phonon: false,
+            said,
+        })
+    };
+    match asked {
+        AgentsAsked::Which => (json!({"done": agent_models(store, records)}), None),
+        AgentsAsked::Remove => {
+            // Every service removed, so `?` before `||`; pai-cloud is owed a
+            // restart only when a file was there.
+            match Service::MODELS
+                .into_iter()
+                .try_fold(false, |removed, service| {
+                    Ok::<_, io::Error>(agents.remove(service)? || removed)
+                }) {
+                Ok(removed) => (
+                    json!({"done": {"for": level, "mode": "shared"}}),
+                    removed
+                        .then(|| done(format!("{whose} own model was removed: shared again")))
+                        .flatten(),
+                ),
+                Err(error) => (
+                    refused(
+                        &format!("the agents' model could not be removed: {}", error.kind()),
+                        "unavailable",
+                    ),
+                    None,
+                ),
+            }
+        }
+        AgentsAsked::Set(_) if level != "agents" && !engine_installed(records, level) => (
+            refused(
+                &format!("{level} is not installed on this lamp; nothing changed"),
+                "engine_not_installed",
+            ),
+            None,
+        ),
+        AgentsAsked::Set(given) => {
+            let service = given.service;
+            let verdict = match check.check(&given) {
+                Verdict::WorksNoTools => {
+                    return (
+                        refused(
+                            "that key works, but its model made no tool call, so the agents can't use it; nothing changed",
+                            "no_tool_calls",
+                        ),
+                        None,
+                    );
+                }
+                verdict => verdict,
+            };
+            let (verdict, changed) = check_and_keep(&given, &agents, &mut Checked(verdict));
+            let said = format!(
+                "{whose} own {} key: {}",
+                service.said_name(),
+                match verdict {
+                    Verdict::Works => "it works, kept",
+                    Verdict::NotKept => "it works but could not be written, shared again",
+                    _ => "not kept",
+                }
+            );
+            let done = changed.then(|| done(said)).flatten();
+            if verdict == Verdict::Works {
+                let block = agents.model_block();
+                (
+                    json!({"done": {
+                        "for": level,
+                        "uses": "own",
+                        "auth": "api_key",
+                        "service": service.id(),
+                        "model": block["model"],
+                        "host": block["host"],
+                        "code": verdict.code(),
+                        "answer": verdict.words(&given),
+                    }}),
+                    done,
+                )
+            } else {
+                (refused(&verdict.words(&given), verdict.code()), done)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Read, Write};
 
-    /// The model in use is the one the voice and lamp-cloud's forwarder
+    /// The model in use is the one the voice and pai-cloud's forwarder
     /// take (#8735): the same services in the same order.
     #[test]
     fn the_models_are_in_the_shared_precedence() {

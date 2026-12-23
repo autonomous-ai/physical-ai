@@ -2,17 +2,21 @@ name: Script helper and simulator checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'os/tools/conversation-scorer/**'
       - 'os/crates/sim/src/audio.mjs'
       - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
+      - 'os/crates/apps/launcher/**'
       - 'os/tools/sim-control/**'
       - 'os/docs/control*'
       - 'os/docs/skill-format*'
       - 'skills/**'
       - 'sdk/examples/**'
+      - 'sdk/agent-skill/**'
+      - 'sdk/mcp/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
   push:
@@ -22,16 +26,23 @@ on:
       - 'os/crates/sim/src/audio.mjs'
       - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
+      - 'os/crates/apps/launcher/**'
       - 'os/tools/sim-control/**'
       - 'os/docs/control*'
       - 'os/docs/skill-format*'
       - 'skills/**'
       - 'sdk/examples/**'
+      - 'sdk/agent-skill/**'
+      - 'sdk/mcp/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: lampos-sdk-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   copies:
@@ -67,6 +78,7 @@ jobs:
   # 20.11), and a current one, so the floor stays tested (harness-reviewer's
   # P3s on #3823 and #3830).
   python:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: Script helper — Python ${{ matrix.python }} (pytest)
     runs-on: ubuntu-24.04
     strategy:
@@ -86,6 +98,7 @@ jobs:
       - run: python -m pytest -q tests
 
   apps:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: Conversation scorer — Python ${{ matrix.python }} (pytest)
     runs-on: ubuntu-24.04
     strategy:
@@ -101,6 +114,7 @@ jobs:
       - run: python -m pytest -q os/tools/conversation-scorer/tests
 
   js:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: Simulator — JavaScript, Node ${{ matrix.node }} (node --test)
     runs-on: ubuntu-24.04
     strategy:

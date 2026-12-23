@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the six-folder layout. Replay from a clean post-#10943 root with --apply.
+"""Check the workspace layout. Replay from a clean post-#10943 root with --apply.
 
 The script may itself be the only modified file. Review the staged diff.
 For the earlier nine-folder move use the version at 1313848029.
@@ -31,6 +31,16 @@ OLD = re.compile(
 )
 SKIP = ("os/crates/tasks/script-helper/", "os/tools/sim-control/", "os/crates/update/tests/fixtures/", "os/docs/verification/", "os/docs/vi/verification/", "os/third_party/",
         "os/vendor/", "os/tools/guide-parity/runs/", "os/tools/reply-eval/data/", "sdk/tests/goal1-", "sdk/apps/mirror/dist/")
+
+
+
+def as_shipped(name):
+    """The product's unit files: a lamp installs them byte for byte, so the path in one of their comments is
+    left as stable ships it. A rewritten comment rewrites the unit on every lamp and leaves the updater no way
+    back to the build before it (build 21365, 16 Dec 2026)."""
+    if name.startswith(("os/deploy/lamp-4ace/", "os/deploy/lamp-52e6/")) and name.endswith(".service"):
+        return True
+    return name.startswith("os/deploy/product/") and name.endswith((".service", ".socket", ".timer", ".path", ".slice", ".target", ".conf"))
 
 
 def git(*args):
@@ -159,7 +169,6 @@ def kit_dev(name, text):
 
 
 import os
-import hashlib
 
 GUIDES = "concepts.md cli.md models.md python-setup.md think-fast.md think-slow.md ship.md start-timing.md ideas.md tutorials".split()
 SDK = {
@@ -201,7 +210,7 @@ def tools(name, text):
     if name == "os/tools/native-sim-bundle.sh":
         text = text.replace("LAMP=127.0.0.1:8799", "ROBOT=127.0.0.1:8799")
         text = text.replace("python3 -m lamp.cli", "python3 -m pai")
-        text = text.replace("lm hello failed", "pai hello failed").replace("lm skill push failed", "pai skill push failed")
+        text = text.replace("lm hello failed", "pai robot info failed").replace("lm skill push failed", "pai skill deploy failed")
     if name.startswith("os/tools/guide-parity/"):
         text = text.replace('/ "dev"', '/ "sdk"').replace('"tutorials/', '"guide/tutorials/')
     if name == "os/tools/pai-packages.py":
@@ -242,8 +251,8 @@ def developer_paths(before, name, text):
         text = re.sub(r"(?<![\w-])" + re.escape(source) + r"(?![\w.-])", dest, text)
     # The original kit directory is the last move. Limit /dev substitutions
     # to kit names, leaving Unix devices, dev dependencies and /run/lamp-dev.
-    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
-    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
+    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
+    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
     text = text.replace('crates.join("../../dev")', 'crates.join("../../sdk")')
     text = text.replace("((dev/[^)#]", "((sdk/[^)#]")
     text = re.sub(r"autonomous-ai/(?:lampOS|physical-ai)/((?:blob/|tree/)?)lamp-voice/sdk/", r"autonomous-ai/physical-ai/\1main/sdk/", text)
@@ -252,25 +261,10 @@ def developer_paths(before, name, text):
 
 
 def renew():
-    # Follow test_version.py, including Mirror's source path in the digest.
-    root = Path("sdk/python")
-    test = root / "tests/test_version.py"
-    recorded = test.read_text()
-    version, previous = re.search(r'BUILD = \("([^"]+)", "([0-9a-f]+)"\)', recorded).groups()
-    package = root / "src" / ("pai" if (root / "src/pai").is_dir() else "lamp")
-    # This is still the same unpublished release candidate. Preserve both
-    # package versions and the install pins while recording the new paths.
-    sources = [root / "pyproject.toml", root / "setup.py"]
-    for folder in (package, root / "vendor", Path("sdk/apps/mirror/dist")):
-        sources.extend(p for p in folder.rglob("*") if p.is_file() and p.name != "_version.py"
-                       and "__pycache__" not in p.parts and not p.name.startswith("."))
-    digest = hashlib.sha256()
-    for path in sorted(sources):
-        digest.update(path.relative_to("sdk").as_posix().encode() + b"\0")
-        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
-    test.write_text(recorded.replace(f'BUILD = ("{version}", "{previous}")',
-                                     f'BUILD = ("{version}", "{digest.hexdigest()[:16]}")'))
-    return [str(test)]
+    # sdk/python/tests/test_version.py records a digest only for a release (RELEASED), written by the
+    # release commit; a layout move between releases changes the development build, which records
+    # nothing, so there is no line to renew.
+    return []
 
 
 
@@ -293,7 +287,7 @@ def files():
     # relative paths inside moved files and literal references elsewhere.
     paths = git("ls-files", "-z").decode().split("\0")
     for name in paths:
-        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts:
+        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts or as_shipped(name):
             continue
         path = Path(name)
         if path.is_symlink() or not path.is_file():
@@ -365,7 +359,10 @@ def main():
         git("mv", "dev", "sdk")
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
-    if roots != {"os", "sdk", "models", "robots", "skills", "team"}:
+    expected = {"os", "sdk", "models", "robots", "skills", "team"}
+    if not apply:  # The historical migration predates agents and environments.
+        expected.update({"agents", "environments"})
+    if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():
         if not Path(mapped(mapped(new, SDK), {"dev": "sdk"})).is_dir():
@@ -388,7 +385,7 @@ def main():
             if name in ("os/tools/virtual-lamp.sh", "os/tools/native-sim-bundle.sh") and tools(name, text) != text:
                 print(name, "stale simulator kit inputs")
                 changed.append(name)
-            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|root_readme|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
+            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
                 print(name, "stale SDK path")
                 changed.append(name)
             for match in OLD.finditer(text):
@@ -407,8 +404,7 @@ def main():
         if rust:
             subprocess.run(["rustfmt", "--edition", "2024", "--config", "skip_children=true", *rust], check=True)
         changed.extend(renew())
-        subprocess.run([sys.executable, "sdk/root_readme.py"], check=True)
-        git("add", "--", SELF, "README.md", *sorted(set(changed)))
+        git("add", "--", SELF, *sorted(set(changed)))
         print(f"Updated {len(set(changed))} files for the six-folder layout")
     else:
         errors = list(readme_errors())
@@ -416,7 +412,7 @@ def main():
             print(error)
         if changed or errors:
             sys.exit("Found stale paths")
-        print("Six-folder layout OK")
+        print("Workspace layout OK")
 
 
 if __name__ == "__main__":

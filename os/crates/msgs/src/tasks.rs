@@ -6,7 +6,33 @@ use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
-/// No more tasks than the tasks part keeps (`lamp-tasks`, `MAX_TASKS`).
+/// An agent's id as Harness gives it: a UUID for one on a computer, or
+/// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27). The tasks
+/// part's check of every agent id, and the voice's of one the memory kept
+/// for a past task, which a follow-up names as its session (#10738).
+pub fn harness_agent_id(value: &str) -> bool {
+    harness_uuid(value)
+        || value.strip_prefix("cloud_").is_some_and(|hex| {
+            hex.len() == 16
+                && hex
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+}
+
+/// A UUID as Harness writes one: 36 characters, lowercase hex and hyphens.
+pub fn harness_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
+            }
+        })
+}
+
+/// No more tasks than the tasks part keeps (`pai-tasks`, `MAX_TASKS`).
 pub const TASK_STATUS_MOST_TASKS: usize = 16;
 /// Last millisecond of 9999-12-31 UTC.
 const MOST_UNIX_MS: u64 = 253_402_300_799_999;
@@ -32,7 +58,7 @@ pub enum AgentState {
 /// A cheap sign, read without any model from the agent's progress line,
 /// that its work took a step forward. Words matched, not understood: a
 /// sign is a hint for the policy, never a claim that the step happened.
-/// The phrases behind each are in `lamp-tasks` (`progress::SIGNS`).
+/// The phrases behind each are in `pai-tasks` (`progress::SIGNS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sign {
@@ -87,7 +113,7 @@ pub struct TaskProgress {
 }
 
 /// Every task the tasks part is watching, as last read
-/// (`lamp-tasks serve --progress`). Published at start with none, after
+/// (`pai-tasks serve --progress`). Published at start with none, after
 /// every read, when one joins or leaves the watch, and when one joins or
 /// leaves `settled` (at the end of its two minutes with nothing else
 /// happening), so the one kept value always holds all of them and an empty
@@ -214,7 +240,7 @@ impl TaskProgress {
 }
 
 impl TaskStatus {
-    pub const TYPE: &str = "lamp_msgs/TaskStatus";
+    pub const TYPE: &str = "pai_msgs/TaskStatus";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/status";
 
@@ -288,10 +314,10 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// One step an agent took on a task handed over (`tasks/step`, #7267), from
 /// the engine's own session transcript: the tool it called and the start
 /// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Published by `lamp-tasks` with
-/// lamp-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
+/// is the agent's answer (#9211). Published by `pai-tasks` with
+/// pai-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
 /// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to lamp-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
+/// words go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.
@@ -321,7 +347,7 @@ pub struct TaskStep {
     /// The store whose task it is, as `tasks/status` names it: a store
     /// made again counts its tasks from 1 again, so the number alone may
     /// name another store's task (the Reviewer's P2 on #9130). Absent from
-    /// a lamp-tasks before it; a reader that routes a step privately
+    /// a pai-tasks before it; a reader that routes a step privately
     /// takes one without it as no task's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_id: Option<String>,
@@ -342,13 +368,13 @@ pub enum StepKind {
     Call,
     Reply,
     Error,
-    /// Step 0: the task's prompt as lamp-tasks handed it over (#9211,
+    /// Step 0: the task's prompt as pai-tasks handed it over (#9211,
     /// `VERSION` 2).
     Prompt,
 }
 
 impl TaskStep {
-    pub const TYPE: &str = "lamp_msgs/TaskStep";
+    pub const TYPE: &str = "pai_msgs/TaskStep";
     /// 2 since #9211: step 0, `prompt`.
     pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "tasks/step";
@@ -406,10 +432,196 @@ impl TaskStep {
     }
 }
 
+/// The most engines [`TaskEngines`] lists: the lamp's own (OpenClaw,
+/// Hermes, Codex, Claude Code), with room for the next ones.
+pub const TASK_ENGINES_MOST: usize = 8;
+
+/// Why an engine's kept session is not ready, from a fixed list
+/// (pai-tasks' `pai_agent_gateway::Error`, #10724). Never the gateway's
+/// own words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineNotReady {
+    /// Not up or not serving yet (starting, or down).
+    NotReady,
+    /// Up, but it refused the session (sign-in, protocol, scope).
+    Refused,
+    /// The connection broke.
+    Lost,
+    /// The look ran out of time.
+    TimedOut,
+    /// Serving, its kept session busy with a change.
+    Busy,
+    /// The kept session is being made again (a reset).
+    Resetting,
+    /// Any other.
+    Other,
+}
+
+/// One engine of the lamp's own, as pai-tasks last looked at it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineReadiness {
+    /// As `tasks/status` names engines: `openclaw`, `hermes`, `codex` or
+    /// `claude`.
+    pub engine: String,
+    /// Its session is up and takes turns now.
+    pub ready: bool,
+    /// Why not, when not ready and looked at; absent when ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<EngineNotReady>,
+    /// Since when not ready, in milliseconds since 1970 UTC; absent when
+    /// ready or not looked at yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_unix_ms: Option<u64>,
+}
+
+/// The lamp's own engines' health and readiness and the engine choice
+/// (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for
+/// each engine with a session in pai-tasks, whether it is ready, why not
+/// and since when. Published by `pai-tasks serve --progress` at start and
+/// on each change, never on a timer. Names from fixed lists and numbers only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskEngines {
+    /// The engine the lamp's work runs on (the owner's choice in the app,
+    /// else the build's), as pai-tasks last read one; absent until one is
+    /// read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// Each engine with a session in pai-tasks, in pai-tasks' order.
+    pub engines: Vec<EngineReadiness>,
+}
+
+impl TaskEngines {
+    pub const TYPE: &str = "pai_msgs/TaskEngines";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/engines";
+
+    /// A kept value, replaced when it changes: no period, as `tasks/status`.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self
+            .default
+            .as_deref()
+            .is_some_and(|name| !engine_named(name))
+        {
+            return Err(Invalid(
+                "an engine is 1..32 lowercase letters, digits or underscores".into(),
+            ));
+        }
+        if self.engines.len() > TASK_ENGINES_MOST {
+            return Err(Invalid(format!(
+                "{} engines: at most {TASK_ENGINES_MOST}",
+                self.engines.len()
+            )));
+        }
+        for (at, one) in self.engines.iter().enumerate() {
+            if !engine_named(&one.engine) {
+                return Err(Invalid(
+                    "an engine is 1..32 lowercase letters, digits or underscores".into(),
+                ));
+            }
+            if self.engines[..at].iter().any(|e| e.engine == one.engine) {
+                return Err(Invalid("engines are listed once each".into()));
+            }
+            if one.ready && (one.why.is_some() || one.since_unix_ms.is_some()) {
+                return Err(Invalid("a ready engine has no why and no since".into()));
+            }
+            if one.since_unix_ms.is_some_and(|ms| ms > MOST_UNIX_MS) {
+                return Err(Invalid("a time is within years 1970 through 9999".into()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where a task's hand-over stands (pai-tasks' dispatch states).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandOver {
+    Prepared,
+    Queued,
+    Attempting,
+    Accepted,
+    Pending,
+    NotSent,
+    Uncertain,
+    Cancelled,
+    Invalidated,
+}
+
+/// A task's newest result kept (an observation), without its words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskResult {
+    /// The observation's number, as `get_observation` takes it.
+    pub observation: u64,
+    /// The agent's state in it: `idle` is finished with an answer.
+    pub state: AgentState,
+    /// The answer's size in bytes; never its words.
+    pub answer_bytes: u32,
+}
+
+/// A task handed to a brain changed (`brain/events`, #10724 step 2): its
+/// store revision moved (its hand-over, a new result kept, or anything else
+/// of it). The voice reads its news on the tasks part's socket at once (the
+/// words stay there) instead of every ten seconds. Published by
+/// `pai-tasks serve --progress` once for every task at its start and then
+/// once each change. Ids, numbers and fixed lists only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrainEvent {
+    /// The tasks part's store, as `tasks/status` names it.
+    pub store_id: String,
+    /// The task's number in it.
+    pub task: u64,
+    /// Who has the work, as `tasks/status` names it.
+    pub engine: String,
+    /// The store's revision at the task's last change: a later one is
+    /// newer.
+    pub revision: u64,
+    pub hand_over: HandOver,
+    /// The newest result kept; absent when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<TaskResult>,
+}
+
+impl BrainEvent {
+    pub const TYPE: &str = "pai_msgs/BrainEvent";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "brain/events";
+
+    /// One a change, as it happens: no period.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !store_named(&self.store_id) {
+            return Err(Invalid(
+                "a store_id is 32 lowercase hexadecimal characters".into(),
+            ));
+        }
+        if self.task == 0 || self.result.is_some_and(|result| result.observation == 0) {
+            return Err(Invalid(
+                "a task's and an observation's numbers are positive".into(),
+            ));
+        }
+        if !engine_named(&self.engine) {
+            return Err(Invalid(
+                "an engine is 1..32 lowercase letters, digits or underscores".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The tasks part's optional topics, apart from the first topics.
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
         (TaskStep::TOPIC, TaskStep::declaration()),
+        (TaskEngines::TOPIC, TaskEngines::declaration()),
+        (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
 }

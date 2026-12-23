@@ -3,20 +3,16 @@
 ## Background
 
 A reflex reacts to a message, with no model in between.
-This one nods when someone sits down.
+This one nods when someone sits down. It counts the room empty only after nobody for 20 seconds
+(`nobody_s`), so someone who turns away for a moment and back gets no nod.
 
 ## Before you start
 
 Finish [Publish](04-publish.md).
 
-- **With a robot:** stand it fully (100% in the app), space clear. Start the program, leave until it
-  sees nobody, then come back within a minute.
-- **With `pai sim`:** start the program and wait for its first message. In a second terminal with the same `ROBOT`, publish each transition after the listener starts.
-
-```sh
-pai pub room/presence '{"someone":false,"nobody_s":90}'
-pai pub room/presence '{"someone":true,"nobody_s":0}'
-```
+- **With a robot:** stand it fully (100% in the app), space clear. Start the program, leave for half a
+  minute, then come back within the minute.
+- **With the SDK simulator:** start the program and wait for its first message. In a second terminal with the same `ROBOT`, publish each transition after the listener starts.
 
 ## React once
 
@@ -38,8 +34,8 @@ def main():
                 if time.monotonic() >= deadline:
                     print("No transition in the window")
                     break
-                if message.get("someone") is False:
-                    saw_empty = True
+                if message.get("someone") is False and message.get("nobody_s", 0) >= 20:
+                    saw_empty = True  # Nobody for 20 s: a glance away is not a leaving.
                 elif saw_empty and message.get("someone") is True:
                     reply = pai.call("body/mood", {"gesture": "nod"}, timeout=5)
                     if reply.get("sent") is not True:
@@ -51,6 +47,18 @@ def main():
 
 
 pai.run(main)  # Ctrl-C stops it quietly
+```
+
+## Send the simulated events
+
+With the SDK simulator, wait for `Waiting for empty, then occupied` in the program terminal.
+Leave the program and simulator running. In a second terminal, set the same `ROBOT`
+and run both commands within 60 seconds. This stands in for the simulator's missing sensor;
+never publish `room/presence` on a real robot.
+
+```sh
+pai topic pub room/presence '{"someone":false,"nobody_s":90}'
+pai topic pub room/presence '{"someone":true,"nobody_s":0}'
 ```
 
 ## Check

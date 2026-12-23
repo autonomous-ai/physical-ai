@@ -1,13 +1,20 @@
 // The client against the simulated robot: connect, the lists, a call, a topic of its own read back.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import * as pai from "@autonomous-ai/physical-ai";
 import { startSim } from "./sim.js";
 
+const home = mkdtempSync(join(tmpdir(), "pai-js-"));
+process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = home;
+process.env.PAI_HOME = home;
+process.env.PAI_PYTHON ??= "python3";
 let sim;
 before(async () => { sim = await startSim(); });
-after(async () => { await sim?.stop(); });
+after(async () => { await sim?.stop(); rmSync(home, { recursive: true, force: true }); });
 
 test("connect lists the sim's topics and services", async () => {
   const l = await pai.connect(sim.at);
@@ -56,7 +63,7 @@ test("an unknown service is refused by name, with a near one", async () => {
   }
 });
 
-test("ROBOT supplies the default host and an explicit host wins", async (t) => {
+test("registered robot, ROBOT and explicit host in increasing priority", async (t) => {
   const { ROBOT, LAMP } = process.env;
   t.after(() => {
     for (const [key, value] of Object.entries({ ROBOT, LAMP })) {
@@ -66,7 +73,15 @@ test("ROBOT supplies the default host and an explicit host wins", async (t) => {
   });
   process.env.LAMP = sim.at;
   delete process.env.ROBOT;
-  await assert.rejects(pai.connect(), (error) => error instanceof pai.RobotError && /ROBOT/.test(error.message));
+  const missing = () => assert.rejects(pai.connect(), (e) => e instanceof pai.RobotError && /ROBOT/.test(e.message));
+  await missing();
+  const select = (host) => writeFileSync(join(home, "robots.json"), JSON.stringify({
+    current: "desk", robots: { desk: { host, model: "lamp" } },
+  }));
+  select(sim.at);
+  (await pai.connect()).close();
+  select("127.0.0.1:1");
+  t.after(() => rmSync(join(home, "robots.json"), { force: true }));
 
   process.env.ROBOT = sim.at;
   const robot = await pai.connect();
@@ -80,6 +95,44 @@ test("ROBOT supplies the default host and an explicit host wins", async (t) => {
 
   process.env.ROBOT = "127.0.0.1:1";
   (await pai.connect(sim.at)).close();
+});
+
+test("a program deployed to a lamp that has not migrated connects with a plain connect()", async (t) => {
+  // Such a lamp's bridge (build 21233) gives a program LAMP and LAMP_APP, and no ROBOT.
+  const before = { ROBOT: process.env.ROBOT, LAMP: process.env.LAMP, LAMP_APP: process.env.LAMP_APP, XDG_STATE_HOME: process.env.XDG_STATE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.ROBOT;
+  process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = join(home, "nothing-saved");  // no saved robot, no local sim to fall back on
+  process.env.LAMP = sim.at;
+  delete process.env.LAMP_APP;
+  await assert.rejects(pai.connect(), pai.RobotError);  // LAMP alone is not an address
+  process.env.LAMP_APP = "hello";
+  const robot = await pai.connect();
+  assert.equal(robot.url, `ws://${sim.at}`);
+  robot.close();
+});
+
+test("a program given LAMP and its app's name as PAI_APP connects too", async (t) => {
+  const before = { ROBOT: process.env.ROBOT, LAMP: process.env.LAMP, PAI_APP: process.env.PAI_APP, LAMP_APP: process.env.LAMP_APP, XDG_STATE_HOME: process.env.XDG_STATE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.ROBOT;
+  delete process.env.LAMP_APP;
+  process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = join(home, "nothing-saved");
+  process.env.LAMP = sim.at;
+  process.env.PAI_APP = "hello";
+  const robot = await pai.connect();
+  assert.equal(robot.url, `ws://${sim.at}`);
+  robot.close();
 });
 
 test("the public API exports only the robot names for connections and errors", () => {

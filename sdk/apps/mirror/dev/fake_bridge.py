@@ -1,30 +1,30 @@
-"""A fake lamp-bridge: Mirror built and tested with no lamp.
+"""A fake pai-bridge: Mirror built and tested with no lamp.
 
-On one port, as lamp-bridge does on the lamp (~/lamp-tools/lamp-sdk/DESIGN.md), it serves Mirror's built page (dist/)
+On one port, as pai-bridge does on the lamp (~/lamp-tools/lamp-sdk/DESIGN.md), it serves Mirror's built page (dist/)
 over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, JSON payloads), with made-up data:
 
-  body/joint_states   every joint sweeping (lamp_msgs/JointState: radians from each servo's middle, count 2048), 12.5/s
+  body/joint_states   every joint sweeping (pai_msgs/JointState: radians from each servo's middle, count 2048), 12.5/s
   body/limits         the reference lamp's (lamp-75c9's) bounds and stand, every 10 s
-  light/state         the ten colours in turn, a level from 3 to 5 (lamp_msgs/Light), and light/drawn the same, as a
+  light/state         the ten colours in turn, a level from 3 to 5 (pai_msgs/Light), and light/drawn the same, as a
                       ring at rest draws the person's light (--no-drawn: a ring that never says what it drew)
   camera/jpeg         a test picture, 5 a second (foxglove.CompressedImage, a base64 JPEG)
   mic1/audio          a 440 Hz tone, and mic2/audio a 660 Hz one (its sequence its own, 1000 on): 20 ms blocks, 16 kHz
-                      mono S16LE, sent as lamp-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
+                      mono S16LE, sent as pai-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
                       mic2/sleep_audio is advertised and says nothing
-  voice/heard, voice/said, voice/state   a short exchange every few seconds (lamp_msgs/Speech, words coming then whole)
+  voice/heard, voice/said, voice/state   a short exchange every few seconds (pai_msgs/Speech, words coming then whole)
   voice/privacy       92 a second, as a real lamp says it (its `n` counts them)
   and a dozen more JSON topics (air/state, room/presence, ears/level, humans/faces/tracked, ...)
 
 Services: dev/echo (answers with what it was sent), voice/say (says it on voice/said), body/mood, lamp/socket.
 A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new; a topic that
-is no topic name (an empty part, as in invalid//topic) is refused with a status, as lamp-bridge refuses what the bus
-will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
+is no topic name (an empty part, as in invalid//topic) is refused with a status, as pai-bridge refuses what the bus
+will not take. As in pai-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
 every capture that much older; --lamp-rates sends the camera as a real lamp does, 1.67 a second (about 5 KB each,
 as always). --without TOPIC starts a bridge that never has that topic (a microphone gone), and
 --without-service NAME one that never has that service. --refuse-subscribe TOPIC refuses the first two subscribes to
-it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-capacity TOPIC holds back the first
-subscribe to it and says, --late-by seconds later (6 by default), lamp-bridge's "256 subscriptions are held already,
-the most", which names no subscription, as a refusal can come late. As lamp-bridge does (sdk/bridge/src/origin.rs),
+it with pai-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-capacity TOPIC holds back the first
+subscribe to it and says, --late-by seconds later (6 by default), pai-bridge's "256 subscriptions are held already,
+the most", which names no subscription, as a refusal can come late. As pai-bridge does (sdk/bridge/src/origin.rs),
 a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403;
 --own-origin-only takes its own page's only, to show a page what a lamp's refusal looks like; --hold-page S, for its
 first S seconds, refuses every browser's WebSocket and never answers a page request (a lamp whose page doesn't answer
@@ -163,17 +163,19 @@ class Bridge:
             3: "body/mood",
             4: "lamp/socket",
         }
+        # The names the bridge's crate gives its types: pai_msgs/. (A browser cannot ask a bridge for them while its
+        # default is still the older ones, so Mirror takes both.)
         for topic, schema in [
-            ("body/joint_states", "lamp_msgs/JointState"), ("body/limits", "lamp_msgs/BodyLimits"),
-            ("light/state", "lamp_msgs/Light"), ("light/drawn", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
-            ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
-            ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
+            ("body/joint_states", "pai_msgs/JointState"), ("body/limits", "pai_msgs/BodyLimits"),
+            ("light/state", "pai_msgs/Light"), ("light/drawn", "pai_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
+            ("mic1/audio", "pai_msgs/Audio"), ("mic2/audio", "pai_msgs/Audio"), ("mic2/sleep_audio", "pai_msgs/Audio"),
+            ("voice/heard", "pai_msgs/Speech"), ("voice/said", "pai_msgs/Speech"), ("voice/state", "pai_msgs/VoiceState"),
             ("voice/privacy", "json"),
-            ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
-            ("humans/faces/tracked", "lamp_msgs/Faces"), ("diagnostics", "lamp_msgs/Diagnostic"),
-            ("body/gesture", "lamp_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
-            ("schedule/next", "json"), ("controls/state", "lamp_msgs/ControlsState"), ("ears/classes", "lamp_msgs/SoundClasses"),
-            ("lamp/did", "lamp_msgs/LampDid"),
+            ("air/state", "pai_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "pai_msgs/Level"),
+            ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
+            ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
+            ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
+            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
@@ -236,7 +238,7 @@ class Bridge:
         self.clients.add(client)
         writer = asyncio.create_task(client.write())
         try:
-            client.send_json({"op": "serverInfo", "name": "fake lamp-bridge (Mirror dev/fake_bridge.py)", "capabilities": ["clientPublish", "services"],
+            client.send_json({"op": "serverInfo", "name": "fake pai-bridge (Mirror dev/fake_bridge.py)", "capabilities": ["clientPublish", "services"],
                               "supportedEncodings": ["json"], "metadata": {}, "sessionId": str(time.time_ns())})
             client.send_json({"op": "advertise", "channels": list(self.channels.values())})
             side = {"encoding": "json", "schemaName": "json", "schemaEncoding": "jsonschema", "schema": "{}"}
@@ -449,7 +451,7 @@ class Bridge:
                                        "co2_ppm": int(640 + 40 * math.sin(t / 20)), "sample": n})
 
         def presence(_: int) -> None:
-            # As the reference says it (lamp_msgs/RoomPresence, crates/msgs/src/presence.rs, lamp.testing): someone
+            # As the reference says it (pai_msgs/RoomPresence, crates/msgs/src/presence.rs, lamp.testing): someone
             # at the desk 40 s of every minute, seen by face, then nobody, for how long.
             away = self.t() % 60 - 40
             self.publish("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if away < 0 else {"someone": False, "nobody_s": int(away)})
@@ -459,7 +461,7 @@ class Bridge:
                                          "voice": self.voice, "light": self.colour})
 
         def level(_: int) -> None:
-            # As the reference says it (lamp_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
+            # As the reference says it (pai_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
             # room's quiet, in dBFS, and whether the lamp's own voice is in it.
             self.publish("ears/level", {"level_db": round(-48 + 6 * random.random(), 1), "floor_db": -51.0,
                                         "own_voice": self.voice == "speaking"})
@@ -507,7 +509,7 @@ class Bridge:
 
 def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:
     """Whether a WebSocket upgrade from a page of `origin` is taken, at the bridge reached as `host` (host:port), as
-    lamp-bridge's sdk/bridge/src/origin.rs takes it: no origin (no browser), this machine's loopback at any port, or
+    pai-bridge's sdk/bridge/src/origin.rs takes it: no origin (no browser), this machine's loopback at any port, or
     the bridge's own address and port."""
     if origin is None:
         return True
@@ -582,7 +584,7 @@ async def main() -> None:
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
                      max_size=8 * 1024 * 1024, compression=None, open_timeout=None if args.hold_page > 0 else 10):
-        print(f"fake lamp-bridge: http://{args.host}:{args.port}/ (the page from {args.dist})", flush=True)
+        print(f"fake pai-bridge: http://{args.host}:{args.port}/ (the page from {args.dist})", flush=True)
         await asyncio.gather(*tasks)
 
 

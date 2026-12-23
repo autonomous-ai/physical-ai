@@ -1,7 +1,7 @@
-//! Seeing someone speak, used (`LAMP_SECOND_SPEAKING_FACE=on`, the second
+//! Seeing someone speak, used (`PAI_SECOND_SPEAKING_FACE=on`, the second
 //! route): whose a heard line is takes one more input, the face seen
 //! speaking through it. #1917's admitted scope gives the line the person the
-//! eyes know at the lamp. When the eyes (`LAMP_EYES_SPEAKING=on`) see a face
+//! eyes know at the lamp. When the eyes (`PAI_EYES_SPEAKING=on`) see a face
 //! speaking through the line that is not that person's face, the line may be
 //! someone else's, and its scope narrows to the room: nobody's memory goes to
 //! a stranger, and the answer is not held up. Two faces speaking, one of them
@@ -16,12 +16,12 @@
 use pai_msgs::{Faces, SpeakingState};
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
+    path::Path,
     sync::Mutex,
     time::{Duration, Instant, SystemTime},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_SECOND_SPEAKING_FACE";
+pub const ENVIRONMENT: &str = "PAI_SECOND_SPEAKING_FACE";
 /// How often the eyes' faces are read, off the audio path.
 pub const EVERY: Duration = Duration::from_millis(100);
 /// How long a look is kept: longer than any line.
@@ -37,7 +37,7 @@ pub const EYES_EVERY: Duration = Duration::from_millis(500);
 /// ([`SpeakingFaces::in_view_at`]): two of the eyes' frames at their slowest.
 pub const IN_VIEW_BEFORE: Duration = Duration::from_millis(1200);
 
-/// The eyes' own speaking window (`lamp-eyes` `speaking::WINDOW_US`): each
+/// The eyes' own speaking window (`pai-eyes` `speaking::WINDOW_US`): each
 /// look's `yes` already reads the mouth over the 2 s before it.
 pub const SHORT_LINE_WINDOW: Duration = Duration::from_secs(2);
 
@@ -50,11 +50,11 @@ pub const SHORT_LINE_WINDOW: Duration = Duration::from_secs(2);
 /// [`FEWEST_LOOKS`] looks. Off: every look of the line counts, so a face
 /// read `yes` in 3 of 8 looks, `no` in 3, was no face seen speaking it,
 /// though the eyes marked it speaking (#7442, #7419: lamp-52e6, request 22).
-pub const READ_LOOKS_ENVIRONMENT: &str = "LAMP_SPEAKING_READ_LOOKS";
+pub const READ_LOOKS_ENVIRONMENT: &str = "PAI_SPEAKING_READ_LOOKS";
 
 /// Whether [`READ_LOOKS_ENVIRONMENT`] is `on`, and nothing else.
 pub fn read_looks_from_environment() -> bool {
-    std::env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// How a line's looks are read for who spoke it: [`SHORT_LINE_ENVIRONMENT`]
@@ -80,33 +80,33 @@ impl Reading {
 }
 
 /// Where the voice reads that the eyes judge whether a face is speaking at
-/// this lamp (`LAMP_EYES_SPEAKING=on`, the eyes' own switch, set in the
+/// this lamp (`PAI_EYES_SPEAKING=on`, the eyes' own switch, set in the
 /// voice's unit too): a held forget's yes then counts only from the held
 /// person's face seen speaking it (#2377).
-pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING";
+pub const EYES_ENVIRONMENT: &str = "PAI_EYES_SPEAKING";
 
 /// Whether [`EYES_ENVIRONMENT`] is `on`, and nothing else.
 pub fn eyes_from_environment() -> bool {
-    std::env::var(EYES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(EYES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Whether the person `person` was seen saying a line: some face read
 /// speaking through it ([`SpeakingFaces::speakers`]), and every face that
-/// did is theirs, the known person's face beside the eyes' known file
+/// did is theirs, the known person's face beside the eyes' known answer
 /// (`known`, [`known_with_face`]) while the eyes know them. No reading, a
-/// stale known file or another face speaking is not seen (#2377).
+/// stale known answer or another face speaking is not seen (#2377).
 pub fn seen_saying(speakers: &[String], person: &str, known: Option<(String, String)>) -> bool {
     !speakers.is_empty() && !someone_elses(speakers, person, known)
 }
 
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Who the eyes saw saying one heard line, read at its end
-/// (`LAMP_EYES_SPEAKING=on`): its request, the faces seen speaking through
+/// (`PAI_EYES_SPEAKING=on`): its request, the faces seen speaking through
 /// it, and the known person with their face ([`known_with_face`]), fresh
-/// as the known file was when the line was heard, not when a call ran.
+/// as the known answer was when the line was heard, not when a call ran.
 /// The engine keeps each id with the eyes' boot (`boot/f3`,
 /// [`SpeakingFaces::speakers_with_boot`], [`SpeakingFaces::known_with_boot`]).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -232,7 +232,7 @@ struct Look {
     /// ([`SpeakingFaces::in_view_at`]).
     tracked: Vec<String>,
     /// Of those, the ones counted as people at the lamp
-    /// (`LAMP_FACES_AT_DESK_ONLY`, [`crate::known_faces::at_desk`]): every
+    /// (`PAI_FACES_AT_DESK_ONLY`, [`crate::known_faces::at_desk`]): every
     /// one with the switch off. Whether another person was in view
     /// ([`SpeakingFaces::alone_in_view`], [`SpeakingFaces::one_face_in_view`],
     /// [`SpeakingFaces::no_other_face_in_view`]) is read from these.
@@ -254,7 +254,7 @@ struct Look {
     turned_unread: Vec<String>,
     /// Of the faces turned to the lamp, the one read speaking, when the eyes
     /// gave its head pitch or gaze: its `pitch` (radians, down positive) and
-    /// `looking`, both from that face (`LAMP_EYES_PITCH_GAZE`,
+    /// `looking`, both from that face (`PAI_EYES_PITCH_GAZE`,
     /// [`SpeakingFaces::turned_pose_between`]); none with two such faces.
     turned_pose: (Option<f32>, Option<bool>),
     /// The speaker's `pitch` and `looking`, turned to the lamp or not: the
@@ -293,7 +293,7 @@ impl Looks {
     /// too), or its new id in view without the eyes saying it (the
     /// Reviewer-lead's P1 on #4917). A link the eyes ended is gone at once.
     /// The voice keeps a pair longer than the eyes do: they drop a link
-    /// 1.5 s after the old id was lost (`lamp-eyes` bus_out.rs), it lasts
+    /// 1.5 s after the old id was lost (`pai-eyes` bus_out.rs), it lasts
     /// here for the looks kept ([`KEPT`]) unless a look cuts it.
     fn links_at(&self, at: Instant) -> Vec<(String, String)> {
         let mut links: Vec<(String, String)> = Vec::new();
@@ -343,7 +343,7 @@ const MOST_BOOTS: usize = 8;
 pub struct SpeakingFaces {
     looks: Mutex<Looks>,
     /// The newest pair [`Self::known_with_boot`] read, name and `boot/f3`,
-    /// with when it was read: [`Self::known_lately`]'s, once the known file
+    /// with when it was read: [`Self::known_lately`]'s, once the known answer
     /// has gone stale with the face out of view. Memory only; dropped by
     /// [`Self::forget`].
     named: Mutex<Option<(String, String, Instant)>>,
@@ -351,11 +351,11 @@ pub struct SpeakingFaces {
 
 /// The near-face bar: a face at least this share of the frame tall is
 /// near the lamp ([`SpeakingFaces::one_near_face`]), as the eyes' own
-/// (`lamp-eyes` who.rs `NEAR_ENOUGH`).
+/// (`pai-eyes` who.rs `NEAR_ENOUGH`).
 pub const NEAR_FACE_HEIGHT: f32 = 0.10;
 
 /// How long [`SpeakingFaces::known_lately`] keeps a pair read from the
-/// known file: a conversation's going on (`thread::GOING_ON_FOR`, 45 s).
+/// known answer: a conversation's going on (`thread::GOING_ON_FOR`, 45 s).
 pub const NAMED_FOR: Duration = Duration::from_secs(45);
 
 impl SpeakingFaces {
@@ -368,7 +368,7 @@ impl SpeakingFaces {
         self.look_at_desk(at, frame, crate::known_faces::at_desk_only());
     }
 
-    /// [`Self::look`] with `LAMP_FACES_AT_DESK_ONLY` given: with
+    /// [`Self::look`] with `PAI_FACES_AT_DESK_ONLY` given: with
     /// `desk_only`, a face too small or too unsure to be someone at the desk
     /// ([`crate::known_faces::at_desk`]) is still tracked and still read
     /// speaking, but is no other person in view.
@@ -487,14 +487,18 @@ impl SpeakingFaces {
         // The pose of the one turned face read speaking, pitch and gaze
         // from that face alone: a bystander turned to the lamp says nothing
         // about the speaker (Seventh's P2 on #7457). None with no such face
-        // or two of them.
+        // or two of them. The eyes' `looking` (#10529) is not read: no line
+        // is held, or counted fewer facing looks, on where its eyes look
+        // until that is its own change, measured per line on a lamp against
+        // both of the voice's goals (scholes, 15 Dec 2026); unread, every
+        // line is judged as before the eyes said it.
         let speaking_poses: Vec<_> = turned_faces
             .iter()
             .filter(|face| state(face) == Some(SpeakingState::Yes))
-            .filter(|face| face.pitch.is_some() || face.looking.is_some())
+            .filter(|face| face.pitch.is_some())
             .collect();
         let turned_pose = match speaking_poses.as_slice() {
-            [face] => (face.pitch, face.looking),
+            [face] => (face.pitch, None),
             _ => (None, None),
         };
         let speaker = match speaking_faces.as_slice() {
@@ -505,7 +509,8 @@ impl SpeakingFaces {
             }),
             _ => None,
         };
-        let speaker_pose = speaker.map_or((None, None), |face| (face.pitch, face.looking));
+        // As the turned pose: the speaker's pitch, never its `looking`.
+        let speaker_pose = speaker.map_or((None, None), |face| (face.pitch, None));
         let speaker_lone = speaking_faces.is_empty();
         let boot = frame
             .map(|((boot, _), _)| boot.to_owned())
@@ -590,7 +595,7 @@ impl SpeakingFaces {
     /// As [`Self::speakers_with_boot`], a line shorter than
     /// [`SHORT_LINE_WINDOW`] always judged by the short-line rule
     /// ([`Self::line_counted`]), whatever [`SHORT_LINE_ENVIRONMENT`] says:
-    /// for a held face rename's yes with `LAMP_NAME_LEARN_FIX` (#7419).
+    /// for a held face rename's yes with `PAI_NAME_LEARN_FIX` (#7419).
     pub fn short_line_speakers_with_boot(&self, from: Instant, to: Instant) -> Speakers {
         self.speakers_with_boot_padded(from, to, true, read_looks_from_environment())
     }
@@ -721,10 +726,10 @@ impl SpeakingFaces {
         Some(pair)
     }
 
-    /// [`Self::known_with_boot`], or, with the known file stale or naming
+    /// [`Self::known_with_boot`], or, with the known answer stale or naming
     /// nobody, the pair it last read (within [`NAMED_FOR`]) when that face
     /// left view: in some look from `since` to `to`, and not in the
-    /// newest look by `to`. The eyes stop writing the known file
+    /// newest look by `to`. The eyes stop writing the known answer
     /// once the face is gone and it is fresh only [`crate::known_faces::FRESH`]
     /// (4 s), so a line said just after it left, or by it before it left,
     /// read at the line's end, named no one (lamp-06c1, 5 Nov, S4: requests
@@ -846,7 +851,7 @@ impl SpeakingFaces {
     /// Reviewer-lead's P3 2 on #8903). A mouth unread, or read still by its
     /// corners only, is no evidence: the product's eyes mesh the largest
     /// face only, and a smaller face's corners hold still while it talks
-    /// (`lamp-eyes` mesh.rs).
+    /// (`pai-eyes` mesh.rs).
     pub fn read_still_by_mesh(&self, face: &str, from: Instant, to: Instant) -> bool {
         let Ok(looks) = self.looks.lock() else {
             return false;
@@ -868,7 +873,7 @@ impl SpeakingFaces {
 
     /// Whether the known face `face` (`boot/f3`, [`Self::known_with_boot`])
     /// was the one face the eyes saw through a line from `from` to `to`
-    /// (`LAMP_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on #3997):
+    /// (`PAI_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on #3997):
     /// tracked in at least [`FEWEST_LOOKS`] of the eyes' own looks in it,
     /// and no look of it with any other face. A look with nobody in it is
     /// no other face. Unlike [`Self::alone_in_view`] the mouth is not read:
@@ -926,7 +931,7 @@ impl SpeakingFaces {
     /// The one near face in view at `at` (`boot/f3`): the eyes' newest own
     /// look from [`IN_VIEW_BEFORE`] before `at` to `at`, with exactly one
     /// face at least [`NEAR_FACE_HEIGHT`] tall. `None` for no look then, no
-    /// near face, or two (`LAMP_FACE_QUESTION_NOT_ASK`'s reused name,
+    /// near face, or two (`PAI_FACE_QUESTION_NOT_ASK`'s reused name,
     /// `known_faces::reused_name`).
     pub fn one_near_face(&self, at: Instant) -> Option<String> {
         let from = at.checked_sub(IN_VIEW_BEFORE).unwrap_or(at);
@@ -954,7 +959,7 @@ impl SpeakingFaces {
 
     /// Whether the eyes made any look of their own from `from` to `to`,
     /// whoever it tracked: a line carried past silent faces
-    /// (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`, #4339) needs the eyes to
+    /// (`PAI_CONVERSATION_CARRIES_PAST_SILENT`, #4339) needs the eyes to
     /// have looked through it, so no face seen speaking it means one was
     /// watched for. The eyes stalled or the camera covered is not.
     pub fn looked_between(&self, from: Instant, to: Instant) -> bool {
@@ -993,7 +998,7 @@ impl SpeakingFaces {
     /// ([`Looks::links_at`], #4885), as [`Self::no_other_face_in_view`]
     /// reads them: a look of a passing id the eyes say follows `face`, or
     /// that `face` follows, is a look of `face`. For the session person
-    /// (`LAMP_SESSION_PERSON`) only; every other rule reads the raw ids.
+    /// (`PAI_SESSION_PERSON`) only; every other rule reads the raw ids.
     pub fn face_followed_between(&self, face: Option<&str>, since: Instant, to: Instant) -> bool {
         let Some(face) = face else {
             return false;
@@ -1037,7 +1042,7 @@ impl SpeakingFaces {
             yes += usize::from(own(look, &look.speaking));
             still += usize::from(own(look, &look.still));
         }
-        // Faces not at the desk (`LAMP_FACES_AT_DESK_ONLY`), told only when
+        // Faces not at the desk (`PAI_FACES_AT_DESK_ONLY`), told only when
         // there were any, so the line is as before without them.
         let dropped = if dropped > 0 {
             format!("; {dropped} faces not at the desk")
@@ -1125,7 +1130,7 @@ impl SpeakingFaces {
     /// How many looks from `from` to `to` read a face turned to the lamp
     /// speaking while it faced the lamp: the turned face read `yes`, its
     /// pitch inside `said_to_me::PITCH_DEG` and not looking away when the
-    /// eyes give them (unknown blocks nothing) (`LAMP_SAID_TO_ME`, #7891).
+    /// eyes give them (unknown blocks nothing) (`PAI_SAID_TO_ME`, #7891).
     pub fn turned_speaking_facing_looks(&self, from: Instant, to: Instant) -> usize {
         self.looks.lock().map_or(0, |looks| {
             looks
@@ -1142,7 +1147,7 @@ impl SpeakingFaces {
 
     /// Whether a face was seen speaking from `from` to `to`: read `yes` in
     /// at least one look, a face turned to the lamp with `turned`
-    /// (`LAMP_SAID_TO_ME`, #7442). One `yes` suffices without [`FEWEST_LOOKS`], so
+    /// (`PAI_SAID_TO_ME`, #7442). One `yes` suffices without [`FEWEST_LOOKS`], so
     /// a short line's one or two looks still tell. A mouth never read, or no
     /// look at all, is no face seen speaking.
     pub fn seen_speaking_between(&self, from: Instant, to: Instant, turned: bool) -> bool {
@@ -1157,7 +1162,7 @@ impl SpeakingFaces {
 
     /// Whether a face in view was read silent from `from` to `to`: some look
     /// had a face whose mouth read `no`, and no look a face read `yes`. No
-    /// look, no face or a mouth never read is not (`LAMP_SAID_TO_ME`, the
+    /// look, no face or a mouth never read is not (`PAI_SAID_TO_ME`, the
     /// first builder's HOLD on #7457: unknown blocks nothing).
     pub fn read_silent_between(&self, from: Instant, to: Instant) -> bool {
         self.looks.lock().is_ok_and(|looks| {
@@ -1177,7 +1182,7 @@ impl SpeakingFaces {
     /// [`Self::speaker_pose_between`] reads the speaker's: the median pitch
     /// (radians, down positive), `looking` false when more looks read it
     /// false than true, and the number of looks that gave either; `None`
-    /// when none did, which is unknown (`LAMP_SAID_TO_ME`, #7442). Over the
+    /// when none did, which is unknown (`PAI_SAID_TO_ME`, #7442). Over the
     /// line, not its newest look (#7891: three looks head down to a phone
     /// and a last one level were read as facing). The eyes' lost marks stay
     /// a pitch here, outside `said_to_me::PITCH_DEG`, as before.
@@ -1203,7 +1208,7 @@ impl SpeakingFaces {
     /// down positive) of the looks that gave one, the eyes' lost marks
     /// ([`crate::said_to_me::LOST_DEG`]) left out, so most looks down is
     /// down, and `looking` false when more looks read it false than true;
-    /// `None` when no look gave it, which is unknown (`LAMP_SAID_TO_ME` in a
+    /// `None` when no look gave it, which is unknown (`PAI_SAID_TO_ME` in a
     /// conversation's window, #7721); with the number of looks that gave
     /// either, for the journal. Without `lone`, a look whose pose is only
     /// the lone face's ([`Look::speaker_lone`]) gives none: another voice
@@ -1331,7 +1336,7 @@ fn half_of(during: &[&Look], of: impl Fn(&Look) -> Vec<String>) -> Speakers {
 /// The ids `id` names among each look's speaking faces that read `yes` in
 /// at least half of the looks of `during` in which their mouth was read: a
 /// look where the face was tracked but its mouth was neither `yes` nor `no`
-/// is left out of its count (`LAMP_SPEAKING_READ_LOOKS`).
+/// is left out of its count (`PAI_SPEAKING_READ_LOOKS`).
 fn half_of_read(during: &[&Look], id: impl Fn(&Look, &[String]) -> Vec<String>) -> Speakers {
     half_of_read_by(
         during,
@@ -1425,49 +1430,49 @@ pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Rea
     })
 }
 
-/// Beside the eyes' known file: the known person's face's passing id
-/// (`lamp-eyes`' `who::known_face_of`).
-pub fn known_face_of(known: &Path) -> PathBuf {
-    let mut beside = known.as_os_str().to_owned();
-    beside.push("-face");
-    PathBuf::from(beside)
-}
-
-/// The known person's name and their face's passing id, read together:
-/// the face, the name, then the face again, so a name is never paired with
-/// another's face as the eyes replace both. Each fresh as the known file is.
+/// The known person's name and their face's passing id, from one answer of
+/// the eyes' (`crate::eyes_known`), so a name is never paired with
+/// another's face. Each fresh as the name is.
 pub fn known_with_face(known: &Path) -> Option<(String, String)> {
     known_with_face_written(known).map(|(name, face, _)| (name, face))
 }
 
-/// [`known_with_face`], with when the face's file was last written.
+/// [`known_with_face`], with when the eyes last wrote the face.
 fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)> {
-    let beside = known_face_of(known);
-    let (first, _) = face_in(&beside)?;
-    let name = crate::known_faces::known_now(known)?;
-    let (again, written) = face_in(&beside)?;
-    (again == first).then_some((name, first, written))
+    let seen = crate::eyes_known::now(known);
+    let named = seen.named.as_ref()?;
+    let face = face_in(named)?;
+    let name = if crate::onboarding::walk_v2::on() {
+        crate::known_faces::known_now(known)?
+    } else {
+        crate::known_faces::FaceObservation::of_named(Some(named))?
+            .name()
+            .to_owned()
+    };
+    Some((name, face, named.written_wall))
 }
 
-fn face_in(path: &Path) -> Option<(String, SystemTime)> {
-    // As one regular file in the eyes' folder, of at most 64 bytes (`others_file`).
-    let (text, written) = crate::others_file::read_text_with_time(path, 64).ok()??;
-    let age = SystemTime::now().duration_since(written).ok()?;
-    if age >= crate::known_faces::FRESH {
+/// The face beside a named record, while fresh, of the shape the eyes give
+/// (`f` and up to ten digits).
+fn face_in(named: &crate::eyes_known::Named) -> Option<String> {
+    if !named.fresh(Instant::now()) {
         return None;
     }
-    let id = text.trim();
+    let id = named.face.as_deref()?.trim();
     let digits = id.strip_prefix('f')?;
     (!digits.is_empty() && digits.len() <= 10 && digits.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| (id.to_owned(), written))
+        .then(|| id.to_owned())
 }
 
-/// How long past a line's end the eyes' known file is waited for when a
+/// How long past a line's end the eyes' answer is waited for when a
 /// follow of the known face is pending ([`known_once_decided`], #4966): the
 /// eyes check a new near id at the first look at least `REFOUND_RETRY`
 /// (0.5 s) after their last check (`who::recognise_due_near`), a print
-/// takes 152 ms on the lamp (eyes.md), then the known file is written
-/// (`keep_held`) or removed. 0.5 s, a look and the print, with margin.
+/// takes 152 ms on the lamp (eyes.md), then the one known is kept
+/// (`keep_held`) or let go: 0.5 s, a look and the print, with margin, 1 s.
+/// The eyes push each change to this process at the turn of their loop
+/// that made it (#10152, [`crate::eyes_known`]), as the file was written
+/// then, so nothing is added for hearing it.
 pub const FOLLOW_DECIDED_WITHIN: Duration = Duration::from_secs(1);
 
 /// The known person and face (`known`, as [`SpeakingFaces::known_with_boot`]
@@ -1475,11 +1480,11 @@ pub const FOLLOW_DECIDED_WITHIN: Duration = Duration::from_secs(1);
 /// follow of that face (#4966, the Reviewer-lead's P2 on #4967). A link is
 /// position only: someone else may sit where they were. So the known face
 /// is never mapped through it; when the eyes' links as of `to` still say
-/// a new id follows it ([`SpeakingFaces::follow_of`]), the known file is read again every [`EVERY`] until it
+/// a new id follows it ([`SpeakingFaces::follow_of`]), the known answer is read again every [`EVERY`] until it
 /// names another face or none, at most `within` past `to`. A file moved to
 /// the new id, once its print passed the eyes' hold, makes the line theirs;
 /// one still on the old id at the bound, or gone, leaves it the room's.
-/// With `LAMP_FACE_KNOWN_HOLD` or `LAMP_FACE_REFOUND` off no link is said,
+/// With `PAI_FACE_KNOWN_HOLD` or `PAI_FACE_REFOUND` off no link is said,
 /// and nothing waits.
 pub async fn known_once_decided(
     eyes: &std::sync::Arc<SpeakingFaces>,
@@ -1499,7 +1504,7 @@ pub async fn known_once_decided(
     while known.as_ref().is_some_and(|(_, now)| *now == face) {
         if Instant::now() >= until {
             eprintln!(
-                "lamp-voice second: the eyes did not decide a follow of the known face within {within:?} of the line's end: the known file as it stands"
+                "pai-voice second: the eyes did not decide a follow of the known face within {within:?} of the line's end: the eyes' answer as it stands"
             );
             break;
         }
@@ -1513,48 +1518,24 @@ pub async fn known_once_decided(
     known
 }
 
-/// Beside the eyes' known file: `-unsure`, the known file's words moved
-/// there (its face to `-unsure-face`) while the eyes hold the one known
-/// with no print read as theirs since a gap (`lamp-eyes`'
-/// `who::hold_unsure`, #5738). The known file is
-/// gone meanwhile: every reader of it sees nobody known.
-pub fn known_unsure_of(known: &Path) -> PathBuf {
-    let mut beside = known.as_os_str().to_owned();
-    beside.push("-unsure");
-    PathBuf::from(beside)
-}
-
-/// The file the second voice's face cache reads for the known person
-/// (#5738): the known file, or while the eyes hold them unsure and it is
-/// gone, the held name beside it ([`known_unsure_of`]), so a hold that
-/// moves aside and comes back is no change of who is known and the cache
-/// stays warm. A line is still tied to them only once a print decides
-/// ([`known_once_printed`]); every other reader reads the known file alone.
-pub fn known_or_held(known: &Path) -> PathBuf {
-    if !known.exists() && known_unsure(known) {
-        known_unsure_of(known)
-    } else {
-        known.to_owned()
-    }
-}
-
-/// Whether the eyes' hold is unsure now: the mark there, written within
-/// [`crate::known_faces::FRESH`] as the known file is.
+/// Whether the eyes' hold is unsure now (#5738):
+/// the one known moved aside in their answer (`KnownNow::hold_unsure`),
+/// renewed within [`crate::known_faces::FRESH`] as the name is. Every reader
+/// of the name sees nobody known meanwhile; only the second voice's face
+/// cache reads the one held ([`crate::known_faces::FaceObservation::read_or_unsure`]).
 pub fn known_unsure(known: &Path) -> bool {
-    std::fs::metadata(known_unsure_of(known))
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|written| SystemTime::now().duration_since(written).ok())
-        .is_some_and(|age| age < crate::known_faces::FRESH)
+    crate::eyes_known::now(known)
+        .unsure_fresh(Instant::now())
+        .is_some()
 }
 
 /// The known person and face (`known`, read at the line's end `to`), once
 /// a print has decided an unsure hold (#5738, the Reviewer-lead's condition
 /// on #5546 as the first builder widened it): while the eyes hold it
 /// unsure ([`known_unsure`]: nobody near, or a near face not printed since
-/// a gap), the known file is gone and the line is tied to no one; the mark
+/// a gap), the known answer is gone and the line is tied to no one; the mark
 /// is read every [`EVERY`] until it goes, then the pair is read again
-/// (`read`): the known file written back by a print of theirs keeps it, a
+/// (`read`): the known answer written back by a print of theirs keeps it, a
 /// let-go leaves none. Still unsure `within` past `to`, the line is the
 /// room's. No mark, nothing waits.
 pub async fn known_once_printed<R>(
@@ -1583,7 +1564,7 @@ where
     while unsure().await {
         if Instant::now() >= until {
             eprintln!(
-                "lamp-voice second: the eyes' hold of the known face stayed unsure, no print within {within:?} of the line's end: the room's line"
+                "pai-voice second: the eyes' hold of the known face stayed unsure, no print within {within:?} of the line's end: the room's line"
             );
             return None;
         }
@@ -1609,7 +1590,7 @@ pub fn someone_elses(speakers: &[String], person: &str, known: Option<(String, S
 /// not theirs to be told, kept or forgotten for: the one rule every person
 /// scope taken from a line goes through (the line's own admission and a
 /// late look's keeper, `second_provider`). With `seen_only`
-/// (`LAMP_PERSON_SCOPE_SEEN=on`), unless their own face alone was seen
+/// (`PAI_PERSON_SCOPE_SEEN=on`), unless their own face alone was seen
 /// speaking it ([`seen_saying`]): no face seen speaking is not theirs
 /// (reviewer-three's P1 and P2 on #3435). Without it, only when another
 /// face was ([`someone_elses`]), as before. A line narrowed so whose face
@@ -1651,7 +1632,7 @@ pub fn named_alone(
         && known.is_some_and(|(name, _)| crate::known_faces::memory_person(name) == person)
 }
 
-/// [`named_alone`] without the mouth read (`LAMP_SECOND_NAME_ONE_FACE`, the
+/// [`named_alone`] without the mouth read (`PAI_SECOND_NAME_ONE_FACE`, the
 /// memory owner's call of 5 Nov: "the 'talking' detection is not
 /// trustable"): no face was seen speaking it, the known face, theirs, was
 /// the `one_face` in view through it ([`SpeakingFaces::one_face_in_view`],
@@ -1678,7 +1659,7 @@ pub fn named_one_face(
 /// seen speaking it and it stayed theirs (the switch off): nothing to tell.
 /// With `known_face` the known face as read for the line (`boot/f3`), or
 /// none: a face seen speaking that is that face, kept as the room's, was
-/// the known face while the eyes' known file named someone else, not
+/// the known face while the eyes' known answer named someone else, not
 /// another face (lamp-29e7, 28 Oct 18:54:27, request 35: the file changed
 /// just before).
 pub fn seen_speaking_note(
@@ -1688,13 +1669,13 @@ pub fn seen_speaking_note(
 ) -> Option<String> {
     match (speakers, theirs) {
         ([id], false) if known_face == Some(id.as_str()) => Some(format!(
-            "seen speaking it: the known face (id {id}), but the eyes' known file named someone else when read"
+            "seen speaking it: the known face (id {id}), but the eyes named someone else when read"
         )),
         ([id], false) if known_face.is_none() => Some(format!(
             "seen speaking it: a face (id {id}), with no known face read for this boot of the eyes"
         )),
         ([], true) => None,
-        ([], false) => Some("no face was seen speaking it (LAMP_PERSON_SCOPE_SEEN)".to_owned()),
+        ([], false) => Some("no face was seen speaking it (PAI_PERSON_SCOPE_SEEN)".to_owned()),
         ([id], true) => Some(format!(
             "seen speaking it: the known person's face (id {id})"
         )),
@@ -1863,12 +1844,12 @@ mod tests {
         assert!(!eyes.looked_between(after, Instant::now()), "no look since");
     }
 
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` (the launch testers' item 1 on #3997):
+    /// `PAI_PERSON_SCOPE_ONE_FACE` (the launch testers' item 1 on #3997):
     /// the known face in at least `FEWEST_LOOKS` looks and no other face in
     /// any, its mouth never read speaking; empty looks between are no other
     /// face. One look with a second face, an unknown face alone, too few
     /// looks, or another boot's `f1`, and it is not.
-    /// The a0ae name-forget report (2 Nov): with `LAMP_FACES_AT_DESK_ONLY`,
+    /// The a0ae name-forget report (2 Nov): with `PAI_FACES_AT_DESK_ONLY`,
     /// a tiny, unsure face that comes and goes beside the known face is no
     /// other person, so the one-face keep and the carry's no other face
     /// act; a second person at the desk still stops both, and off, the tiny
@@ -2055,17 +2036,17 @@ mod tests {
         );
         assert_eq!(
             note(&[]).as_deref(),
-            Some("no face was seen speaking it (LAMP_PERSON_SCOPE_SEEN)")
+            Some("no face was seen speaking it (PAI_PERSON_SCOPE_SEEN)")
         );
         // Off, no face seen leaves it theirs: nothing to tell.
         assert_eq!(seen_speaking_note(&[], true, None), None);
         // lamp-29e7's request 35: the known face itself, kept as the room's
-        // because the known file named someone else as it was read; and a
+        // because the known answer named someone else as it was read; and a
         // face with no known face read at all.
         assert_eq!(
             seen_speaking_note(&ids(&["b/f1"]), false, Some("b/f1")).as_deref(),
             Some(
-                "seen speaking it: the known face (id b/f1), but the eyes' known file named someone else when read"
+                "seen speaking it: the known face (id b/f1), but the eyes named someone else when read"
             )
         );
         assert_eq!(
@@ -2164,7 +2145,7 @@ mod tests {
     }
 
     /// The session person's face seen under a linked id (Twelve's note 2 on
-    /// #8401): the known file still names `f1`, the line's looks show only
+    /// #8401): the known answer still names `f1`, the line's looks show only
     /// `f2`, which the eyes say follows `f1`. The raw ids miss it; the
     /// linked read sees it. An unlinked `f2` is someone else.
     #[test]
@@ -2225,7 +2206,7 @@ mod tests {
 
     /// #4966 (lamp-52e6, try 7): one face re-found twice through a line,
     /// `f15` to `f16` to `f17`, the eyes saying only the last hop in the
-    /// last look; their known file moved on to `f17`. The line is theirs:
+    /// last look; their known answer moved on to `f17`. The line is theirs:
     /// each hop the eyes said is kept until they end it.
     #[test]
     fn a_line_on_a_face_re_found_twice_is_the_known_persons() {
@@ -2251,7 +2232,7 @@ mod tests {
         assert!(!eyes.no_other_face_in_view(Some("b/f17"), from, to));
     }
 
-    /// #4966: a known file in a fresh folder naming A on `f1`, and the
+    /// #4966: a known answer in a fresh folder naming A on `f1`, and the
     /// eyes' looks through a line: `f1` speaking (with `on_f1`), then `f2`
     /// speaking, which with `link` the eyes say follows `f1`. Gives the
     /// line's end.
@@ -2259,7 +2240,12 @@ mod tests {
         tag: &str,
         link: bool,
         on_f1: bool,
-    ) -> (std::sync::Arc<SpeakingFaces>, PathBuf, Instant, Instant) {
+    ) -> (
+        std::sync::Arc<SpeakingFaces>,
+        std::path::PathBuf,
+        Instant,
+        Instant,
+    ) {
         let dir = std::env::temp_dir().join(format!(
             "speaking-faces-decided-{tag}-{}",
             std::process::id()
@@ -2277,8 +2263,8 @@ mod tests {
             }
             eyes.look(from + EVERY * index, Some((("b", u64::from(index)), &look)));
         }
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         (eyes, known, from, from + EVERY * 4)
     }
 
@@ -2305,7 +2291,7 @@ mod tests {
 
     /// #4966, the Reviewer-lead's P2 on #4967: A (known, on `f1`) gets up
     /// and B sits in the same spot as `f2`, which the eyes say follows
-    /// `f1`; B's print never passes, so the known file stays on `f1`. B's
+    /// `f1`; B's print never passes, so the eyes stay on `f1`. B's
     /// line spoken on `f2` alone, or one begun on `f1`, is the room's. The
     /// line is the room's: not told or kept as A's, so its reply reads none
     /// of A's memory. The link alone never makes it A's.
@@ -2322,12 +2308,12 @@ mod tests {
         assert_eq!(face.as_deref(), Some("b/f1"));
         assert!(!theirs);
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
-        // The eyes let them go (no print, or under 0.30): the file goes.
+        // The eyes let them go (no print, or under 0.30): the face goes.
         let (eyes, known, from, to) = follow_seen("let-go", true, true);
         let file = known.clone();
         let gone = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
-            std::fs::remove_file(known_face_of(&file)).unwrap();
+            crate::eyes_known::face(&file, None);
         });
         let (face, theirs) = decided(&eyes, &known, from, to, FOLLOW_DECIDED_WITHIN).await;
         gone.join().unwrap();
@@ -2346,7 +2332,7 @@ mod tests {
         let file = known.clone();
         let carried = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
-            std::fs::write(known_face_of(&file), "f2\n").unwrap();
+            crate::eyes_known::face(&file, Some("f2"));
         });
         let (face, theirs) = decided(&eyes, &known, from, to, FOLLOW_DECIDED_WITHIN).await;
         carried.join().unwrap();
@@ -2356,8 +2342,15 @@ mod tests {
     }
 
     /// The known face `f1` seen speaking through four looks, the line
-    /// ending now, and the eyes' known file naming them on `f1`.
-    fn held_seen(tag: &str) -> (std::sync::Arc<SpeakingFaces>, PathBuf, Instant, Instant) {
+    /// ending now, and the eyes naming them on `f1`.
+    fn held_seen(
+        tag: &str,
+    ) -> (
+        std::sync::Arc<SpeakingFaces>,
+        std::path::PathBuf,
+        Instant,
+        Instant,
+    ) {
         let dir = std::env::temp_dir().join(format!(
             "speaking-faces-unsure-{tag}-{}",
             std::process::id()
@@ -2371,8 +2364,8 @@ mod tests {
             let look = faces(&[("f1", Yes)]);
             eyes.look(from + EVERY * index, Some((("b", u64::from(index)), &look)));
         }
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         (eyes, known, from, from + EVERY * 4)
     }
 
@@ -2401,22 +2394,17 @@ mod tests {
         (face, theirs)
     }
 
-    /// The eyes' unsure hold as `who::hold_unsure` leaves it: the known file
-    /// and its face moved to `-unsure` and `-unsure-face`.
+    /// The eyes' unsure hold as `KnownNow::hold_unsure` leaves it: the name
+    /// and its face moved aside.
     fn hold_unsure(known: &Path) {
-        let unsure = known_unsure_of(known);
-        std::fs::rename(known, &unsure).unwrap();
-        std::fs::rename(known_face_of(known), known_face_of(&unsure)).unwrap();
+        crate::eyes_known::unsure(known, Some(("Lan", Some("f1"))));
     }
 
-    /// The eyes' print kept them: the known file written back, then the
-    /// hold's files removed (`who::keep_known`).
+    /// The eyes' print kept them: the name back, and the hold decided
+    /// (`KnownNow::keep`).
     fn print_keeps(known: &Path) {
-        std::fs::write(known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(known), "f1\n").unwrap();
-        let unsure = known_unsure_of(known);
-        std::fs::remove_file(known_face_of(&unsure)).unwrap();
-        std::fs::remove_file(unsure).unwrap();
+        crate::eyes_known::name(known, "Lan", None);
+        crate::eyes_known::face(known, Some("f1"));
     }
 
     /// #5738: with no unsure hold nothing waits, and a line spoken by the
@@ -2432,32 +2420,37 @@ mod tests {
     }
 
     /// #5738, the Reviewer-lead's P2 on #5743: while the eyes hold A unsure,
-    /// a reader of the known file (the first voice's name note, memory's
-    /// person, the second voice's face cache) sees nobody known.
+    /// a reader of the eyes' name (the first voice's name note, memory's
+    /// person) sees nobody known.
     #[test]
-    fn an_unsure_hold_names_nobody_to_a_reader_of_the_known_file() {
+    fn an_unsure_hold_names_nobody_to_a_reader_of_the_name() {
+        use crate::memory_scope::Naming;
         let (_eyes, known, ..) = held_seen("reader");
+        let sure = Naming::read(&known, false);
         hold_unsure(&known);
         assert!(known_unsure(&known));
         assert_eq!(crate::known_faces::known_now(&known), None);
         assert_eq!(known_with_face(&known), None);
         // The second voice's face cache alone reads the held name, so the
         // hold moving aside and back is no change there (V2's point on #5743).
-        let held = known_or_held(&known);
-        assert_eq!(held, known_unsure_of(&known));
-        assert_eq!(crate::known_faces::known_now(&held).as_deref(), Some("Lan"));
-        assert_eq!(crate::known_faces::KnownMark::read(&held), {
-            std::fs::write(known.with_file_name("probe"), "Lan\n").unwrap();
-            crate::known_faces::KnownMark::read(&known.with_file_name("probe"))
-        });
+        let held = Naming::read(&known, false);
+        assert_eq!(held.naming, Naming::HeldUnsure);
+        assert!(held.there);
+        assert_eq!(
+            held.observation.as_ref().map(|seen| seen.name()),
+            Some("Lan")
+        );
+        assert_eq!(held.mark, sure.mark);
         print_keeps(&known);
-        assert_eq!(known_or_held(&known), known);
+        let back = Naming::read(&known, false);
+        assert_eq!(back.naming, Naming::Fresh);
+        assert_eq!(back.mark, sure.mark);
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
 
     /// #5738, the Reviewer-lead's condition on #5546: the eyes hold A
     /// unsure (their face near after a gap, not printed yet). A's line
-    /// waits; the next print reads A and the known file is back: the line
+    /// waits; the next print reads A and the name is back: the line
     /// is A's. The print reads someone else and the eyes let go: the room's.
     #[tokio::test]
     async fn an_unsure_hold_waits_for_the_print_that_decides_it() {
@@ -2478,15 +2471,79 @@ mod tests {
         let file = known.clone();
         let let_go = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
-            let unsure = known_unsure_of(&file);
-            std::fs::remove_file(known_face_of(&unsure)).unwrap();
-            std::fs::remove_file(unsure).unwrap();
+            crate::eyes_known::unsure(&file, None);
         });
         let (face, theirs) = printed_pair(&eyes, &known, from, to, FOLLOW_DECIDED_WITHIN).await;
         let_go.join().unwrap();
         assert_eq!(face, None);
         assert!(!theirs);
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+    }
+
+    /// #10152, the review's P2 on #10686: the eyes push each change, so an
+    /// unsure hold set just before the line ends is seen at its end (an ask
+    /// every 250 ms could leave the one held named for 0.75 s and tie the
+    /// line to them). The print never comes: the wait ends at the 1 s bound
+    /// and the line is the room's. The print keeps them: theirs.
+    #[tokio::test]
+    async fn an_unsure_hold_pushed_just_before_the_line_ends_is_seen_at_its_end() {
+        assert_eq!(FOLLOW_DECIDED_WITHIN, Duration::from_secs(1));
+        let named = |name: Option<&str>| pai_msgs::known::KnownAnswer {
+            name: name.map(str::to_owned),
+            face: name.map(|_| "f1".to_owned()),
+            age_ms: name.map(|_| 0),
+            ..pai_msgs::known::KnownAnswer::default()
+        };
+        let unsure = pai_msgs::known::KnownAnswer {
+            unsure: Some(pai_msgs::known::KnownUnsure {
+                name: "Lan".to_owned(),
+                id: None,
+                face: Some("f1".to_owned()),
+                age_ms: 0,
+            }),
+            ..pai_msgs::known::KnownAnswer::default()
+        };
+        for kept in [false, true] {
+            let (eyes, file, from, _) = held_seen(if kept { "pushed-kept" } else { "pushed" });
+            let push = crate::eyes_known::PushEyes::at(if kept { "line-kept" } else { "line" });
+            let known = push.socket.clone();
+            push.push(&named(Some("Lan")));
+            crate::eyes_known::watch_for_test(&known);
+            assert!(crate::eyes_known::until(
+                || eyes.known_with_boot(&known).is_some(),
+                Duration::from_secs(3)
+            ));
+            // The hold, 20 ms before the line ends.
+            push.push(&unsure);
+            std::thread::sleep(Duration::from_millis(20));
+            let to = Instant::now();
+            // The print that keeps them, 150 ms after the line's end.
+            let printed = async {
+                if kept {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    push.push(&named(Some("Lan")));
+                }
+            };
+            let ((face, theirs), ()) = tokio::join!(
+                printed_pair(&eyes, &known, from, to, FOLLOW_DECIDED_WITHIN),
+                printed
+            );
+            let past = Instant::now().saturating_duration_since(to);
+            if kept {
+                assert_eq!(face.as_deref(), Some("b/f1"));
+                assert!(theirs);
+                assert!(past < FOLLOW_DECIDED_WITHIN, "{past:?}");
+            } else {
+                assert_eq!(face, None, "never the one held");
+                assert!(!theirs);
+                assert!(
+                    past >= FOLLOW_DECIDED_WITHIN
+                        && past < FOLLOW_DECIDED_WITHIN + Duration::from_millis(300),
+                    "{past:?}"
+                );
+            }
+            std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+        }
     }
 
     /// #5738: no print at the bound (nobody near, or a face turned away):
@@ -2504,14 +2561,8 @@ mod tests {
         );
         assert_eq!(face, None);
         assert!(!theirs);
-        // A mark the eyes stopped writing is no hold of theirs.
-        let stale = std::fs::File::options()
-            .write(true)
-            .open(known_unsure_of(&known))
-            .unwrap();
-        stale
-            .set_modified(SystemTime::now() - crate::known_faces::FRESH)
-            .unwrap();
+        // A hold the eyes stopped renewing is no hold of theirs.
+        crate::eyes_known::age(&known, crate::known_faces::FRESH);
         assert!(!known_unsure(&known));
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
@@ -2533,7 +2584,7 @@ mod tests {
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
 
-    /// #4966: with `LAMP_FACE_KNOWN_HOLD` or `LAMP_FACE_REFOUND` off no
+    /// #4966: with `PAI_FACE_KNOWN_HOLD` or `PAI_FACE_REFOUND` off no
     /// `follows` is said: nothing waits, the known face is as read, and a
     /// line spoken on a new id is the room's as before. A link only in an
     /// older look, or whose old id is in the last look, waits for nothing.
@@ -2630,7 +2681,7 @@ mod tests {
         assert!(!eyes.alone_in_view("b/f1", from, to));
     }
 
-    /// lamp-06c1 (5 Nov 11:12, request 6, `LAMP_SECOND_NAME_ONE_FACE`): the
+    /// lamp-06c1 (5 Nov 11:12, request 6, `PAI_SECOND_NAME_ONE_FACE`): the
     /// test face alone in 11 of 11 looks, read speaking in 5 and still in 6,
     /// so [`SpeakingFaces::alone_in_view`] failed and the lamp had no name for
     /// her. [`named_one_face`] reads only the one-face count: their face the
@@ -2813,7 +2864,7 @@ mod tests {
     }
 
     /// #7891, request 65: a turned face unread in all eight looks supplies
-    /// no speaking evidence for `LAMP_SAID_TO_ME`, even beside a still face.
+    /// no speaking evidence for `PAI_SAID_TO_ME`, even beside a still face.
     #[test]
     fn a_turned_face_never_read_speaking_is_not_seen_speaking() {
         let evidence = |looks: &[&[TurnedFace]]| {
@@ -2864,7 +2915,7 @@ mod tests {
     /// looks, `no` in 3 and left its mouth unread in 2 (as request 22 on
     /// lamp-52e6: "3 of 8"). Counted over every look, unread ones count
     /// against it, so no face was seen speaking it, though the faces topic
-    /// had it speaking. With `LAMP_SPEAKING_READ_LOOKS` the unread looks say
+    /// had it speaking. With `PAI_SPEAKING_READ_LOOKS` the unread looks say
     /// nothing: it read `yes` in half the looks its mouth was read, so it
     /// spoke the line. A face read `yes` less often than `no` still did not,
     /// and too few looks are still too few.
@@ -2974,10 +3025,8 @@ mod tests {
         look(1, true, Some(0.75), None);
         look(2, false, Some(-0.9), Some(false));
         let to = from + EVERY * 3;
-        assert_eq!(
-            eyes.turned_pose_between(from, to),
-            (Some(0.5), Some(true), 2)
-        );
+        // The eyes' `looking` is not read (#10529).
+        assert_eq!(eyes.turned_pose_between(from, to), (Some(0.5), None, 2));
         assert_eq!(eyes.turned_pose_between(to, to), (None, None, 0));
         let phone = SpeakingFaces::default();
         let down = |index: u32, degrees: f32| {
@@ -2993,6 +3042,45 @@ mod tests {
         assert_eq!(
             (pitch.map(f32::to_degrees), looking, looks),
             (Some(40.0), None, 4)
+        );
+    }
+
+    /// #10529: the eyes now fill `looking`, and the voice reads none of it
+    /// yet: a speaker read looking away in every look gives
+    /// no pose, holds nothing, and counts every turned look as facing, as
+    /// when the eyes said nothing of it.
+    #[test]
+    fn the_eyes_looking_is_not_read_and_changes_no_line() {
+        let eyes = SpeakingFaces::default();
+        let unsaid = SpeakingFaces::default();
+        let from = Instant::now();
+        for index in 0..4u32 {
+            for (eyes, looking) in [(&eyes, Some(false)), (&unsaid, None)] {
+                let mut seen = faces(&[("f1", Yes)]);
+                seen.faces[0].facing = Some(true);
+                seen.faces[0].looking = looking;
+                eyes.look(from + EVERY * index, Some((("b", index.into()), &seen)));
+            }
+        }
+        let to = from + EVERY * 4;
+        assert_eq!(eyes.turned_pose_between(from, to), (None, None, 0));
+        assert_eq!(eyes.speaker_pose_between(from, to, true), (None, None, 0));
+        assert_eq!(eyes.turned_speaking_facing_looks(from, to), 4);
+        for (said, not) in [
+            (
+                eyes.turned_pose_between(from, to),
+                unsaid.turned_pose_between(from, to),
+            ),
+            (
+                eyes.speaker_pose_between(from, to, true),
+                unsaid.speaker_pose_between(from, to, true),
+            ),
+        ] {
+            assert_eq!(said, not);
+        }
+        assert_eq!(
+            eyes.turned_speaking_facing_looks(from, to),
+            unsaid.turned_speaking_facing_looks(from, to)
         );
     }
 
@@ -3013,10 +3101,7 @@ mod tests {
         seen.faces[1].looking = Some(true);
         eyes.look(from, Some((("b", 0), &seen)));
         let to = from + EVERY;
-        assert_eq!(
-            eyes.turned_pose_between(from, to),
-            (Some(0.1), Some(true), 1)
-        );
+        assert_eq!(eyes.turned_pose_between(from, to), (Some(0.1), None, 1));
         let both = SpeakingFaces::default();
         seen.faces[0].speaking.as_mut().unwrap().state = Yes;
         both.look(from, Some((("b", 0), &seen)));
@@ -3048,7 +3133,7 @@ mod tests {
         let to = from + EVERY * 3;
         assert_eq!(
             eyes.speaker_pose_between(from, to, true),
-            (Some(0.7), Some(false), 3)
+            (Some(0.7), None, 3)
         );
         assert_eq!(
             eyes.turned_pose_between(from, to),
@@ -3068,7 +3153,7 @@ mod tests {
         );
         assert_eq!(
             eyes.speaker_pose_between(from, to, false),
-            (Some(0.7), Some(false), 3)
+            (Some(0.7), None, 3)
         );
         let still = SpeakingFaces::default();
         look(&still, 0, No, 0.7, Some(false));
@@ -3193,34 +3278,31 @@ mod tests {
         assert!(!someone_elses(&ids(&[]), &lan, known()));
     }
 
-    /// The face's file is read with the name, only while fresh and only as
-    /// a passing id; a missing face file leaves no pair.
+    /// The face is read with the name, only while fresh and only as a
+    /// passing id; no face leaves no pair.
     #[test]
     fn the_known_face_is_read_with_the_name_and_only_as_an_id() {
-        let dir = std::env::temp_dir().join(format!("speaking-faces-known-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let known = dir.join("known");
-        std::fs::write(&known, "Lan\n").unwrap();
+        let known =
+            std::env::temp_dir().join(format!("speaking-faces-known-{}", std::process::id()));
+        crate::eyes_known::name(&known, "Lan", None);
         assert_eq!(known_with_face(&known), None);
-        std::fs::write(known_face_of(&known), "f12\n").unwrap();
+        crate::eyes_known::face(&known, Some("f12"));
         assert_eq!(
             known_with_face(&known),
             Some(("Lan".to_owned(), "f12".to_owned()))
         );
         for wrong in ["12", "f", "fx1", "f12345678901", "Lan"] {
-            std::fs::write(known_face_of(&known), wrong).unwrap();
+            crate::eyes_known::face(&known, Some(wrong));
             assert_eq!(known_with_face(&known), None, "{wrong}");
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// #4885, the Reviewer-lead's P1 on #4917: A is known on `f1`; for one
     /// look A goes undetected and a stranger shows beside them as `f2`,
     /// which the eyes say follows `f1`; A comes back on `f1`, which ends the
-    /// link. The known file's `f1` is A's, never mapped to B's `f2`, and a
-    /// line over those looks is not one face. Only the eyes' own file moves
-    /// the known face to a new id, once its print passes the hold's bar.
+    /// link. The eyes' `f1` is A's, never mapped to B's `f2`, and a line
+    /// over those looks is not one face. Only the eyes' own answer moves the
+    /// known face to a new id, once its print passes the hold's bar.
     #[test]
     fn a_link_the_eyes_ended_never_maps_the_known_face_to_the_follower() {
         let dir =
@@ -3232,14 +3314,14 @@ mod tests {
         let eyes = SpeakingFaces::default();
         let from = now - Duration::from_secs(1);
         eyes.look(from, Some((("b", 0), &faces(&[("f1", Yes)]))));
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let read = || eyes.known_with_boot(&known).map(|(_, face)| face);
         assert_eq!(read().as_deref(), Some("b/f1"));
         let mut stranger = faces(&[("f2", Yes)]);
         stranger.faces[0].follows = Some("f1".to_owned());
         eyes.look(from + EVERY, Some((("b", 1), &stranger)));
-        // The link is said, but the eyes' file still names f1: so is A.
+        // The link is said, but the eyes still name f1: so is A.
         assert_eq!(read().as_deref(), Some("b/f1"));
         // A back on f1 beside B: the eyes end the link.
         eyes.look(
@@ -3254,7 +3336,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// lamp-06c1, 5 Nov, S4: the known file goes stale once the face has
+    /// lamp-06c1, 5 Nov, S4: the eyes' name goes stale once the face has
     /// left; the pair last read still names it for a line within the
     /// window after it left. Not once the face is out of the window, not
     /// for a face still in view the eyes stopped naming, not past
@@ -3271,14 +3353,14 @@ mod tests {
         let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
         eyes.look(at(6.0), Some((("b", 0), &faces(&[("f1", Yes)]))));
         std::thread::sleep(Duration::from_millis(5));
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let lan = Some(("Lan".to_owned(), "b/f1".to_owned()));
         assert_eq!(eyes.known_with_boot(&known), lan);
         // In view until 3 s ago, then gone; the eyes stop naming it.
         eyes.look(at(3.0), Some((("b", 1), &faces(&[("f1", No)]))));
         eyes.look(at(2.5), Some((("b", 2), &faces(&[]))));
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         let to = Instant::now();
         assert_eq!(eyes.known_with_boot(&known), None);
         assert_eq!(eyes.known_lately(&known, at(5.0), to), lan, "left 3 s ago");
@@ -3304,7 +3386,7 @@ mod tests {
     }
 
     /// Thirteen's P3 on #5448: the pair [`SpeakingFaces::known_lately`]
-    /// keeps once the known file is stale also feeds [`not_theirs`] and
+    /// keeps once the eyes' name is stale also feeds [`not_theirs`] and
     /// [`named_alone`]. Her face gone, nobody seen speaking: the line is not
     /// hers and not named (not alone in view). Her own passing id seen
     /// speaking it before she left: hers, one tracked id being one face.
@@ -3321,8 +3403,8 @@ mod tests {
         let at = |seconds: f32| now - Duration::from_secs_f32(seconds);
         eyes.look(at(6.0), Some((("b", 0), &faces(&[("f1", No)]))));
         std::thread::sleep(Duration::from_millis(5));
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         assert!(eyes.known_with_boot(&known).is_some());
         let lan = crate::known_faces::memory_person("Lan");
         // Seen speaking, then gone; the eyes stop naming her.
@@ -3332,7 +3414,7 @@ mod tests {
         for (seq, ago) in [(4, 2.0), (5, 1.0), (6, 0.5), (7, 0.1)] {
             eyes.look(at(ago), Some((("b", seq), &faces(&[]))));
         }
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
         let to = Instant::now();
         // A line begun after she left: nobody seen speaking it.
         let (from, since) = (at(1.5), at(6.5));
@@ -3354,11 +3436,11 @@ mod tests {
     }
 
     /// #7146, lamp-52e6 on 15 Nov (row-5485y's u4): at the yes's end the
-    /// known file was 1.13 s old and its face 3.01 s old, the face still in
-    /// view, and the line was taken as another face's. The eyes rewrite both
-    /// once a check, every two seconds and later on a slow look, so the face
-    /// stands as long as the name ([`crate::known_faces::FRESH`]); past it,
-    /// it is nobody's.
+    /// known answer was 1.13 s old and its face 3.01 s old, the face still in
+    /// view, and the line was taken as another face's. The eyes renew both
+    /// at once, once a check, every two seconds and later on a slow look, so
+    /// the face stands as long as the name ([`crate::known_faces::FRESH`]);
+    /// past it, it is nobody's.
     #[test]
     fn a_known_face_written_3_01_s_ago_with_the_face_in_view_is_the_known_persons() {
         let dir =
@@ -3372,44 +3454,36 @@ mod tests {
         for (seq, ago) in [(0, 6.0), (1, 3.0), (2, 0.1)] {
             eyes.look(at(ago), Some((("b", seq), &faces(&[("f1", Yes)]))));
         }
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
-        let aged = |path: &Path, age: Duration| {
-            std::fs::File::options()
-                .write(true)
-                .open(path)
-                .unwrap()
-                .set_modified(SystemTime::now() - age)
-                .unwrap();
-        };
-        aged(&known, Duration::from_millis(1_130));
-        aged(&known_face_of(&known), Duration::from_millis(3_010));
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
+        let aged = |age: Duration| crate::eyes_known::age(&known, age);
+        aged(Duration::from_millis(3_010));
         let lan = Some(("Lan".to_owned(), "b/f1".to_owned()));
         assert_eq!(eyes.known_with_boot(&known), lan, "3.01 s old: hers");
         // Just under the bound, with room for the test's own time.
         let just_under = crate::known_faces::FRESH - Duration::from_millis(300);
-        aged(&known_face_of(&known), just_under);
+        aged(just_under);
         assert_eq!(eyes.known_with_boot(&known), lan, "just under FRESH: hers");
-        aged(&known_face_of(&known), crate::known_faces::FRESH);
+        aged(crate::known_faces::FRESH);
         assert_eq!(eyes.known_with_boot(&known), None, "at the bound: nobody's");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// #3037: the known face's id is compared with its boot. The eyes'
-    /// `-face` file holds the bare id, so it takes the boot whose first frame
-    /// was read before it was written: a file still fresh from before the
-    /// eyes started again names none of the new boot's faces, though their
-    /// ids are the same, until the new eyes write it again.
+    /// answer holds the bare id, so it takes the boot whose first frame was
+    /// read before it was written: a face still fresh from before the eyes
+    /// started again names none of the new boot's faces, though their ids
+    /// are the same, until the new eyes write it again.
     #[test]
     fn the_known_face_takes_the_boot_it_was_written_under() {
         let dir = std::env::temp_dir().join(format!("speaking-faces-boot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let known = dir.join("known");
-        std::fs::write(&known, "Lan\n").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        crate::eyes_known::name(&known, "Lan", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let eyes = SpeakingFaces::default();
-        // No boot read before the file was written: no pair.
+        // No boot read before the face was written: no pair.
         assert_eq!(eyes.known_with_boot(&known), None);
         let now = Instant::now();
         let ago = |seconds: f32| now - Duration::from_secs_f32(seconds);
@@ -3426,12 +3500,10 @@ mod tests {
             );
         }
         let written = |seconds: f32| {
-            std::fs::File::options()
-                .write(true)
-                .open(known_face_of(&known))
-                .unwrap()
-                .set_modified(SystemTime::now() - Duration::from_secs_f32(seconds))
-                .unwrap();
+            crate::eyes_known::written_at(
+                &known,
+                SystemTime::now() - Duration::from_secs_f32(seconds),
+            );
         };
         let lan = crate::known_faces::memory_person("Lan");
         let said = eyes.speakers_with_boot(ago(1.0), now);
@@ -3459,12 +3531,7 @@ mod tests {
         let first = eyes.first_frame_of("b").unwrap();
         let ms = Duration::from_millis;
         let at = |time: SystemTime| {
-            std::fs::File::options()
-                .write(true)
-                .open(known_face_of(&known))
-                .unwrap()
-                .set_modified(time)
-                .unwrap();
+            crate::eyes_known::written_at(&known, time);
             eyes.known_with_boot(&known)
         };
         for before in [ms(250), ms(100), ms(1), Duration::ZERO] {
@@ -3482,12 +3549,12 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #2807 on lamp-c0a4: a line armed only by the eyes' known file
+    /// #2807 on lamp-c0a4: a line armed only by the eyes' known answer
     /// changing mid-line keeps for the known face only if that face's
     /// passing id was in view as the line began. Lan's `f1` tracked (not
     /// speaking, unknown yet) from before the line: in view. El's walk-in on
     /// #3108: `f2` first tracked mid-line is not; nor is a face of another
-    /// boot, another name in the known file, or a moment with no look within
+    /// boot, another name in the known answer, or a moment with no look within
     /// [`IN_VIEW_BEFORE`] before it. An empty look (nothing fresh) shows
     /// nobody.
     #[test]
@@ -3513,8 +3580,8 @@ mod tests {
         let begun = ago(1.5);
         let lan = crate::known_faces::memory_person("Lan");
         let named = |name: &str, face: &str| {
-            std::fs::write(&known, format!("{name}\n")).unwrap();
-            std::fs::write(known_face_of(&known), format!("{face}\n")).unwrap();
+            crate::eyes_known::name(&known, name, None);
+            crate::eyes_known::face(&known, Some(face));
         };
         named("Lan", "f1");
         assert!(eyes.in_view_at("b/f1", begun));

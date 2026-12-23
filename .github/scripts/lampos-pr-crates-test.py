@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -119,7 +120,9 @@ class Planning(unittest.TestCase):
         for prefix in selector.SHARED_INPUTS:
             self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
             for workflow in (ARM, CLIPPY):
-                self.assertIn("      - '" + prefix + "**'", workflow)
+                # Only SDK inputs consumed by Rust trigger the workflow.
+                admitted = "sdk/bridge/" if prefix == "sdk/" else prefix
+                self.assertIn("      - '" + admitted + "**'", workflow)
         with patch.object(selector, "changes", return_value=[("M", ("sdk/bridge/src/main.rs",)),
                                                              ("M", ("os/crates/station/production/matrix-v1.toml",))]), patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
@@ -238,28 +241,81 @@ class Contracts(unittest.TestCase):
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
         self.assertTrue(reads <= selector.READ_DOCS)
 
+    def test_push_keeps_embedded_kit_inputs_without_releasing_the_whole_kit(self):
+        push = ARM.split("  pull_request:", 1)[0]
+        paths = set(re.findall(r"^      - '([^']+)'$", push.split("  push:")[1], re.M))
+        self.assertTrue({"os/**", "skills/**", "models/**", "!os/docs/**/*.md",
+                         "sdk/bridge/**", "sdk/product/**", "sdk/apps/mirror/dist/**",
+                         "sdk/python/pyproject.toml", "sdk/python/src/pai/**",
+                         "sdk/python/vendor/websockets/**", "sdk/python/tests/jpeg/**",
+                         "sdk/examples/relaxing-music/**", "sdk/examples/*/skill.toml",
+                         "sdk/guide/tutorials/skills/*/**"} <= paths)
+        self.assertTrue({"!os/tools/virtual-lamp/Dockerfile", "!os/tools/virtual-lamp/robot/**",
+                         "!os/tools/virtual-lamp/smoke.sh", "!os/tools/fleet-health/okr.js"} <= paths)
+        self.assertFalse(paths & {"!os/tools/virtual-lamp/**", "sdk/**", "team/**", "team/builders/**",
+                                  ".github/scripts/**", "README.md"})
+
+    def test_kit_and_product_admissions(self):
+        checks = runpy.run_path(str(ROOT / ".github/scripts/lampos-required.py"))
+
+        def admits(name, path):
+            workflow = (ROOT / f".github/workflows/lampos-{name}.yml").read_text()
+            return checks["taken"](checks["pr_paths"](workflow), [path])
+
+        for name in ("arm64", "clippy", "virtual-image", "guide-parity-container"):
+            for path in ("sdk/README.md", "sdk/js/src/index.mjs", "sdk/python/tests/test_guide.py"):
+                self.assertFalse(admits(name, path), (name, path))
+            for path in ("sdk/bridge/src/lib.rs", "sdk/python/src/pai/sim_senses.py"):
+                self.assertTrue(admits(name, path), (name, path))
+        for name in ("dev", "guide-parity", "guide-parity-container"):
+            self.assertFalse(admits(name, "os/crates/voice/src/lib.rs"))
+            self.assertTrue(admits(name, "sdk/guide/tutorials/01-connect.md"))
+        self.assertTrue(admits("dev", "os/crates/robot-file/src/lib.rs"))
+        self.assertTrue(admits("arm64", "sdk/python/tests/jpeg/sample.jpg"))
+        self.assertTrue(admits("virtual-image", "sdk/mcp/src/lamp_mcp/server.py"))
+        self.assertTrue(admits("guide-parity-container", "os/crates/sim/src/lib.rs"))
+
+
     def test_admissions_and_gates(self):
         for workflow in (ARM, CLIPPY):
             for script in ("lampos-pr-crates.py", "lampos-pr-crates-test.py"):
                 for section in ("push", "pull_request"):
                     block = workflow.split("  " + section + ":\n")[1].split("\n  ", 1)[0] if section == "push" else workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0]
-                    # push inline paths span the first indented lines.
+                    # Push paths may use either an inline or a block list.
                     if section == "push":
                         block = workflow.split("  push:\n")[1].split("  pull_request:")[0]
                     self.assertIn(".github/scripts/" + script, block)
         self.assertIn("cargo nextest archive --locked --release --workspace", ARM)
         self.assertIn("cargo clippy --locked --workspace --all-targets -- -D warnings", CLIPPY)
         self.assertIn("if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'first/train-')", ARM)
+        # No failure is hidden: the only step that may go on after failing is an
+        # artifact upload whose next step uploads it once more when it failed,
+        # and that retry itself fails the job (trains 29 and 39's stalled uploads on Mac 3).
         for job, following in (("arm64", "arm64-release"), ("arm64-test", "cache")):
             block = ARM.split("  " + job + ":\n")[1].split("  " + following + ":\n")[0]
-            self.assertNotIn("continue-on-error:", block)
+            steps = re.split(r"\n(?=      - )", block)
+            for at, step in enumerate(steps):
+                if "continue-on-error:" not in step:
+                    continue
+                self.assertIn("uses: actions/upload-artifact@", step, step)
+                self.assertIn("continue-on-error: true", step, step)
+                upload = re.search(r"\n        id: (upload-[a-z-]+)\n", step)
+                self.assertIsNotNone(upload, step)
+                retry = steps[at + 1]
+                self.assertIn("uses: actions/upload-artifact@", retry, retry)
+                self.assertIn("if: steps." + upload.group(1) + ".outcome == 'failure'", retry, retry)
+                self.assertNotIn("continue-on-error:", retry, retry)
+                with_ = lambda text: text.split("        with:\n")[1]
+                for key in ("name:", "path:"):
+                    line = lambda text: next(l for l in with_(text).splitlines() if l.strip().startswith(key))
+                    self.assertEqual(line(step), line(retry))
         self.assertIn("--no-tests=pass", ARM)
         build = ARM.split("  arm64:\n")[1].split("\n  arm64-release:")[0]
         self.assertLess(build.index("lampos-pr-crates-test.py"), build.index("- name: Rust"))
         self.assertGreater(build.index("lampos-pr-crates-test.py"), build.index("actions/checkout@"))
         self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]*):$", ARM.split("jobs:\n")[1], re.M),
                          ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
-                          "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
+                          "publish", "dev-feed", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
     def test_quick_check_only_runs_direct_owners(self):
         name = "test affected crates on ordinary pull requests"
@@ -298,6 +354,31 @@ class Contracts(unittest.TestCase):
         run.assert_not_called()
         notice.assert_called_once()
         self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
+
+    def test_quick_budget_counts_voice_and_preserves_standalone_tests(self):
+        limit = selector.QUICK_OWNER_LIMIT
+        voice = ("os", ["-p", "pai-voice", "--no-run"])
+        others = ["-p", "pai-bus"]
+        tools = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
+        args = [arg for i in range(limit - 1) for arg in ("-p", f"pkg-{i}")]
+        with patch.object(selector, "quick_tests") as quick, patch.object(
+                selector.subprocess, "run") as run, patch("builtins.print") as notice:
+            quick.return_value = [voice, ("os", args)]
+            selector.main(["--quick"])
+            self.assertEqual(run.call_count, 3)  # clean, link voice, test others
+            run.reset_mock()
+            notice.reset_mock()
+            quick.return_value = [voice, ("os", args + others)]
+            selector.main(["--quick"])
+            run.assert_not_called()
+            notice.assert_called_once()
+            self.assertIn(f"Skipping x86 workspace tests for {limit + 1} packages",
+                          notice.call_args.args[0])
+            quick.return_value.append((".", tools))
+            selector.main(["--quick"])
+            run.assert_called_once_with(
+                ["cargo", "test", "--locked", *tools, "--", "--test-threads=1"],
+                cwd=".", check=True)
 
     def test_quick_test_failures_still_fail_the_job(self):
         with patch.object(selector, "quick_tests", return_value=[("os", ["-p", "pai-bus"])]), patch.object(

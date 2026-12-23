@@ -44,8 +44,34 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     named = headings("topics.md", "###")
     kept_home = named - set(TOPICS)
     assert set(TOPICS) <= named
-    assert len(kept_home) == catalog()["stays_on_the_robot"] == 2
+    assert len(kept_home) == catalog()["stays_on_the_robot"] == 4
     assert set(catalog()["services"]) == headings("services.md", "##")
+
+
+def test_sensor_fields_explain_each_reading_and_its_unit():
+    units = {
+        "air/state": {
+            "pm1_0": "µg/m³", "pm2_5": "µg/m³", "pm4_0": "µg/m³", "pm10": "µg/m³",
+            "humidity": "%", "temperature": "°C", "co2_ppm": "ppm",
+        },
+        "controls/touch": {
+            "began_us": "µs", "observed_us": "µs", "released_us": "µs",
+            "position": "0 to 1", "distance": "strip spans", "speed": "strip spans/s",
+        },
+        "controls/pet": {
+            "began_us": "µs", "petted_us": "µs", "observed_us": "µs",
+            "swaps": "swaps", "swaps_per_second": "swaps/s",
+        },
+        "ears/level": {"level_db": "dBFS", "floor_db": "dBFS"},
+        "ears/sudden": {"peak_db": "dBFS", "floor_db": "dBFS", "loud_ms": "ms", "ago_ms": "ms"},
+        "room/presence": {"nobody_s": "s"},
+        "eyes/near": {"size": "0 to 1"},
+        "board/heat": {"c": "°C", "trip_c": "°C"},
+    }
+    for topic, expected in units.items():
+        fields = TOPICS[topic]["fields"]
+        assert not [f["name"] for f in fields if f["meaning"] in ("", "—")], topic
+        assert {f["name"]: f["unit"] for f in fields if f["unit"] != "—"} == expected, topic
 
 
 def test_the_sim_does_not_serve_what_stays_on_the_robot(sim):
@@ -75,7 +101,7 @@ def test_a_topic_is_reached_by_name(sim, name):
 
 
 def test_no_catalog_text_has_half_a_code_mark():
-    """A backtick the generator dropped or a cut left open shows in `pai info` as broken text."""
+    """A backtick the generator dropped or a cut left open shows in `pai topic info` as broken text."""
     for kind in ("topics", "services"):
         for name, entry in catalog()[kind].items():
             texts = [entry["summary"]]
@@ -85,7 +111,7 @@ def test_no_catalog_text_has_half_a_code_mark():
 
 
 def test_a_flattened_part_is_in_the_catalog_as_its_own_fields():
-    """`pai info` and coverage.py read these names: each must be one a message has."""
+    """`pai topic info` and coverage.py read these names: each must be one a message has."""
     for name, topic in catalog()["topics"].items():
         assert not [field["name"] for field in topic["fields"] if field["name"].startswith("(")], name
     assert {"turn", "state", "held"} <= {field["name"] for field in catalog()["topics"]["voice/progress"]["fields"]}

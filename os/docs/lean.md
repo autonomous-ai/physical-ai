@@ -1,6 +1,6 @@
 # Lean: static balance before a planned movement
 
-`lamp-lean` computes the modelled centre of mass of five lamp joints and its
+`pai-lean` computes the modelled centre of mass of five lamp joints and its
 signed distance from the base's footprint after an inward margin. It is an
 arithmetic library with no motor access, service or environment switch of its
 own. Body uses its model for V1's anti-tip rule only
@@ -222,7 +222,7 @@ or live gaze. Passing arbitrary samples to `check_movement` only establishes
 its declared joint-linear interpolation, not an unsampled composed curve.
 
 Today's [Body adapter](../crates/body/src/expression_in.rs) accepts only yaw,
-head roll and head pitch under `LAMP_EXPRESSION_BODY=on`, ignoring shoulder,
+head roll and head pitch under `PAI_EXPRESSION_BODY=on`, ignoring shoulder,
 elbow and requested gaze. An abstract five-joint catalogue check is separate
 from that applied mask. Body's older recorded clips and `Standing.pose` use
 `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: reorder to
@@ -378,7 +378,7 @@ cargo fmt --all --check
 cargo clippy -p pai-lean --all-targets --offline --locked -- -D warnings
 cargo test -p pai-lean --all-targets --offline --locked
 cargo build --workspace --offline --locked
-cargo tree -i lamp-lean --offline --locked
+cargo tree -i pai-lean --offline --locked
 cargo +stable clippy -p pai-lean --all-targets --target aarch64-unknown-linux-gnu --offline --locked -- -D warnings
 ```
 

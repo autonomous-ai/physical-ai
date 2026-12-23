@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import struct
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pai  # noqa: E402
-from pai.testing import FakeRing, lamp_bridge  # noqa: E402
+from pai.testing import FakeBody, FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
@@ -183,10 +186,10 @@ def test_a_known_row_never_fails_and_an_exit_the_real_lamp_had_too_is_not_broken
 
 def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
-    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "pai sim")
-    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (pai sim against the recordings)\n")
+    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "python -m pai.sim_worker")
+    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (python -m pai.sim_worker against the recordings)\n")
     assert (tmp_path / "summary.md").read_text() == (
-        "**1 of 2 match** (pai sim against the recordings)\n\n- py08: DIFFERS: exit\n")
+        "**1 of 2 match** (python -m pai.sim_worker against the recordings)\n\n- py08: DIFFERS: exit\n")
 
 
 @pytest.mark.parametrize("kept_value, refused", [({"share": 30}, True), ({"share": 100}, False), (None, False)])
@@ -234,7 +237,7 @@ def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_pa
     kept = json.loads((run.HERE / "real" / "py07.json").read_text())
     monkeypatch.setattr(run, "record", lambda *_: {**kept, "exit": 1})
     monkeypatch.setattr(run, "fill_room", lambda: None)
-    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("pai sim"))
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("python -m pai.sim_worker"))
     monkeypatch.setattr(sys, "argv", ["run.py", *argv, "py07"])
     assert run.main() == failed
     assert ("(known:" in capsys.readouterr().out) == (not failed)
@@ -247,7 +250,7 @@ def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differ
     extra = {**kept, "actions": [*kept["actions"], {"t": 9.0, "kind": "publish", "name": "focus/state", "payload": {}}]}
     monkeypatch.setattr(run, "record", lambda *_: extra)
     monkeypatch.setattr(run, "fill_room", lambda: None)
-    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("pai sim"))
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("python -m pai.sim_worker"))
     monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "py01"])
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setenv("GITHUB_ACTIONS", "true") if on_github else monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
@@ -347,16 +350,54 @@ def test_a_programs_own_words_stay_when_the_models_answer_is_in_them():
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
     lines = source(next(p for p in PROGRAMS if p.id == "cli01")).splitlines()
-    assert lines == ["pai doctor", "pai ls"]
-    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "pai mirror --no-open\n"
+    assert lines == ["pai robot doctor", "pai topic ls", "pai service ls"]
+    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "pai env open live --robot kitchen-lamp\n"
 
 
-def test_every_row_has_its_program_and_every_lesson_a_row():
+# These two lessons require a second terminal changing live sensors. Exercise
+# their reflexes here and in sdk/guide/tutorials/tests/test_tutorials.py.
+SENSES_CLI = "guide/tutorials/cli/09-senses.md"
+SENSES_PYTHON = "guide/tutorials/10-senses.md"
+
+
+def test_every_row_has_its_program_and_every_lesson_a_row_or_interactive_test():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
-    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("0*.md")}
-    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("0*.md")}
-    assert lessons | pages <= {p.path for p in PROGRAMS}
+    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("[0-9][0-9]-*.md")}
+    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("[0-9][0-9]-*.md")}
+    assert lessons | pages <= {p.path for p in PROGRAMS} | {SENSES_CLI, SENSES_PYTHON}
+
+
+def test_terminal_senses_only_a_pet_triggers_the_nod():
+    page = (DEV / SENSES_CLI).read_text()
+    readings, reflex = re.findall(r"^```sh\n(.*?)^```", page, re.M | re.S)
+    bridge = lamp_bridge(fast=True)
+    try:
+        FakeBody(bridge)
+        bridge.add_topic("ears/level", kept={"level_db": -58}, kind="latest")
+        bridge.add_topic("controls/touch", kind="event")
+        bridge.add_topic("controls/pet", kind="event")
+        env = dict(os.environ, ROBOT=f"127.0.0.1:{bridge.port}")
+        result = subprocess.run(["bash", "-ec", readings], env=env, text=True,
+                                capture_output=True, check=True, timeout=15)
+        assert "co2_ppm" in result.stdout and "level_db" in result.stdout
+        with subprocess.Popen(["bash", "-ec", reflex], env=env, text=True, stdout=subprocess.PIPE) as proc:
+            try:
+                deadline = time.monotonic() + 10
+                while "controls/pet" not in bridge.subscribed():
+                    assert proc.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.01)
+                bridge.emit("controls/touch", {"source": "head"})
+                assert not bridge.calls
+                bridge.emit("controls/pet", {"contact_id": 4})
+                out, _ = proc.communicate(timeout=15)
+                assert proc.returncode == 0 and "played nod" in out
+                assert bridge.calls == [("body/mood", {"gesture": "nod"})]
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        bridge.close()
 
 
 def test_a_cli_page_counts_the_lm_commands_in_each_gap_between_actions():
@@ -396,7 +437,89 @@ def test_renamed_command_keeps_only_the_same_arguments(monkeypatch):
     program = next(p for p in PROGRAMS if p.id == "cli01")
     monkeypatch.setattr(run, "source", lambda _: "lm doctor\n")
     old = run.digest(program)
-    monkeypatch.setattr(run, "source", lambda _: "pai doctor\n")
+    monkeypatch.setattr(run, "source", lambda _: "pai robot doctor\n")
     assert run.matches_recording(program, old, run.digest(program))
-    monkeypatch.setattr(run, "source", lambda _: "pai doctor --features\n")
+    monkeypatch.setattr(run, "source", lambda _: "pai robot doctor --features\n")
     assert not run.matches_recording(program, old, run.digest(program))
+
+
+@pytest.mark.parametrize("case", ["steady", "warning", "lowered", "volume", "words", "changed", "drift"])
+def test_py07_capture_is_a_fresh_checked_pair(monkeypatch, tmp_path, case):
+    import capture_py07 as capture
+
+    calls = []
+    target = tmp_path / "pair"
+
+    def fake(command, **kwargs):
+        assert command[1:5] == [str(run.HERE / "run.py"), "--lamp", "fake:8765", "--real"]
+        assert command[-1] == "py07"
+        folder = Path(command[-2])
+        assert folder != run.REAL and folder not in calls
+        calls.append(folder)
+        row = json.loads((run.REAL / "py07.json").read_text())
+        row["source"] = run.digest(capture.ROW)
+        if case == "words":
+            row["output"] = ["private"]
+        if case == "changed":
+            row["source"] = "stale"
+        if case == "drift" and len(calls) == 2:
+            row["end"]["joints"]["base_yaw"] += 1
+        (folder / "py07.json").write_text(json.dumps(row))
+        return subprocess.CompletedProcess(command, 0, stderr=b"warning" if case == "warning" else b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: case == "lowered")
+    monkeypatch.setattr(capture, "state", lambda _: 40 if calls and case == "volume" else 30)
+    if case == "steady":
+        capture.capture("fake:8765", target)
+        assert len(calls) == 2
+        assert (target / "first/py07.json").read_bytes() == (target / "second/py07.json").read_bytes()
+        with pytest.raises(FileExistsError):
+            capture.capture("fake:8765", target)
+    else:
+        with pytest.raises(ValueError):
+            capture.capture("fake:8765", target)
+        if case != "drift":
+            assert not list(target.iterdir())
+        if case == "lowered":
+            assert not calls
+    assert all(not folder.exists() for folder in calls)
+
+
+@pytest.mark.parametrize("topic", ["speaker/volume", "voice/privacy", "voice/mute"])
+def test_py07_stops_before_motion_for_privacy_or_mute(monkeypatch, tmp_path, topic):
+    import capture_py07 as capture
+
+    class Lamp:
+        def latest(self, name, timeout):
+            return {"muted": name == topic, "volume": 50, "permitted": name != topic}
+
+    monkeypatch.setattr(pai, "connect", lambda *a, **kw: nullcontext(Lamp()))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("started a capture"))
+    with pytest.raises(ValueError):
+        capture.capture("fake:8765", tmp_path / "blocked")
+
+
+@pytest.mark.parametrize("pinned,failed", [("recorded", 0), ("another", 1)])
+def test_a_known_stale_row_fails_no_run_only_while_its_recording_is_the_pinned_one(
+        monkeypatch, tmp_path, capsys, pinned, failed):
+    kept = json.loads((run.HERE / "real" / "py01.json").read_text())
+    (tmp_path / "py01.json").write_text(json.dumps({**kept, "source": "0123456789abcdef"}))
+    monkeypatch.setattr(run, "record", lambda *_: kept)
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    pin = "0123456789abcdef" if pinned == "recorded" else "fedcba9876543210"
+    monkeypatch.setattr(run, "KNOWN_STALE", {"py01": (pin, "an older lesson 1")})
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "--virtual", "ws://lamp", "--real", str(tmp_path), "py01"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == failed
+    out = capsys.readouterr().out
+    assert ("py01: STALE (known: an older lesson 1)" in out) == (not failed)
+    assert ("1 row(s) failed this run:" in out) == bool(failed)
+
+
+def test_the_known_stale_marks_name_each_rows_current_recording():
+    for row, (pinned, why) in run.KNOWN_STALE.items():
+        assert row in {p.id for p in PROGRAMS} and why
+        assert json.loads((run.HERE / "real" / f"{row}.json").read_text())["source"] == pinned, (
+            f"{row} was recorded again: take its KNOWN_STALE line out")

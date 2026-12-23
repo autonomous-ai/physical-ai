@@ -2,6 +2,7 @@ name: lampOS developer kit
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'README.md'
@@ -11,7 +12,8 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   push:
     branches: [lamp-voice, main]
@@ -23,9 +25,15 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Run just the Windows first program
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +43,26 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
+    name: Windows — install the kit and run the first program
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install from this checkout with Mirror in the wheel
+        run: python -m pip install ./sdk/python pytest
+      - name: Try the front page with no robot selected
+        run: python -m pytest -vs sdk/python/windows_start.py sdk/python/tests/test_sim_background.py
+
   kit:
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') }}
     name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -66,7 +93,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # The front page too: a guide test reads it.
+      # The front page too: a guide test and the version test read it.
       - name: Export committed lampOS and the front page, outside the parent checkout
         run: |
           mkdir "$RUNNER_TEMP/kit-source"
@@ -76,12 +103,14 @@ jobs:
           python -m venv "$RUNNER_TEMP/kit-venv"
           echo "$RUNNER_TEMP/kit-venv/bin" >> "$GITHUB_PATH"
       # From the checkout, not through a source distribution: the wheel takes Mirror's pages from ../mirror/dist (setup.py).
+      # From the git checkout, as the release builds it: a release version's build checks Mirror's
+      # pages against their sources, the environments included, and pins the environments' commit
+      # by git. The tests below still run from the export.
       - name: Build a wheel
         run: |
-          cd "$KIT_ROOT"
-          # jsonschema: the kit's [check] extra, which pai app check's skill.toml tests need.
-          python -m pip install build pytest jsonschema
-          python -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
+          # jsonschema: the kit's [check] extra, which the skill.toml tests need.
+          python -m pip install build pytest jsonschema "setuptools>=77"
+          python -m build --wheel "$GITHUB_WORKSPACE/sdk/python" --outdir "$RUNNER_TEMP/kit-dist"
           python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
           python -m pip check
       - name: Check installed module, type marker and kit-only console scripts
@@ -116,33 +145,27 @@ jobs:
           python -m pip install "$KIT_ROOT/sdk/mcp[test]"
           python -m pip check
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
-      - name: Hackathon starter examples, using the installed wheel
+      - name: All examples, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
-      - name: Showcase programs, using the installed wheel and local fake lamp
-        run: |
-          cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
-      - name: Require every example and showcase test module, without skips
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+      - name: Require every example test module, without skips
         run: |
           python -I - <<'PY'
           import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for suite in ('examples', 'showcase'):
-              subdir = 'examples/showcase' if suite == 'showcase' else suite
-              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir / 'tests'
-              expected = {path.name for path in folder.glob('test_*.py')}
-              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
-              cases = list(root.iter('testcase'))
-              covered = {Path(case.get('file', '')).name for case in cases}
-              assert expected and cases, f'{suite}: missing suite or no cases'
-              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
-              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
-              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
-              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          folder = Path(os.environ['KIT_ROOT']) / 'sdk/examples/tests'
+          expected = {path.name for path in folder.glob('test_*.py')}
+          root = ET.parse(Path(os.environ['RUNNER_TEMP']) / 'kit-examples.xml').getroot()
+          cases = list(root.iter('testcase'))
+          covered = {Path(case.get('file', '')).name for case in cases}
+          assert expected and cases, 'missing example suite or no cases'
+          assert expected <= covered, f'modules not run: {sorted(expected - covered)}'
+          assert not any(case.find('skipped') is not None for case in cases), 'required cases skipped'
+          assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), 'failed cases'
+          print(f'{len(cases)} cases across {len(expected)} required modules, no skips')
           PY
       - name: Keep required-suite results, including failed attempts
         if: always()
@@ -156,16 +179,15 @@ jobs:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
           path: |
             ${{ runner.temp }}/kit-examples.xml
-            ${{ runner.temp }}/kit-showcase.xml
           retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
       - name: Fresh source installation using the guide package path
         run: |
           python -m venv "$RUNNER_TEMP/guide-venv"
-          "$RUNNER_TEMP/guide-venv/bin/python" -m pip install "$KIT_ROOT/sdk/python"
+          "$RUNNER_TEMP/guide-venv/bin/python" -m pip install "$GITHUB_WORKSPACE/sdk/python"  # from the git checkout, as above
           "$RUNNER_TEMP/guide-venv/bin/python" -m pip check
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/guide-venv/bin/python" -I kit-import-check.py
@@ -188,11 +210,11 @@ jobs:
           cargo +1.96.0 fmt -p lamp-bridge --check
           cargo +1.96.0 clippy --locked -q -p lamp-bridge --all-targets -- -D warnings
           cargo +1.96.0 test --locked -q -p lamp-bridge
-          cargo +1.96.0 build --locked -q -p lamp-bridge --bin lamp-bridge
+          cargo +1.96.0 build --locked -q -p lamp-bridge --bin pai-bridge
       - name: Bridge/client transport against local fake producers
         if: matrix.bridge
         env:
-          LAMP_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/lamp-bridge
+          PAI_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/pai-bridge
         run: |
           cd "$RUNNER_TEMP"
           # Required suite: a missing directory/no tests is a failure, never a skip.
@@ -208,6 +230,7 @@ jobs:
           PY
 
   kit-js:
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') }}
     name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -243,14 +266,14 @@ jobs:
           echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
           echo "PAI_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
-      # The simulated robot the tests run against is the kit's own pai sim, from its wheel.
-      - name: Install the kit's wheel for pai sim
+      # The simulated robot the tests run against is the virtual lamp from the installed wheel.
+      - name: Install the kit's wheel for a virtual lamp
         run: |
           cd "$KIT_ROOT"
           "$PAI_PYTHON" -m pip install build
-          "$PAI_PYTHON" -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
+          "$PAI_PYTHON" -m build --wheel "$GITHUB_WORKSPACE/sdk/python" --outdir "$RUNNER_TEMP/kit-dist"  # from the git checkout, as the kit's
           "$PAI_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
-      - name: Every topic and service by name against pai sim, and the two libraries together
+      - name: Every topic and service by name against the virtual lamp, and the two libraries together
         run: |
           cd "$KIT_ROOT/sdk/js"
           node --test --test-timeout=60000 test/*.test.js
@@ -261,7 +284,7 @@ jobs:
           npm pack --dry-run --json | node -e '
             const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
             const extra = files.filter((f) => !/^(package\.json|README\.md|LICENSE|src\/[^/]+)$/.test(f));
-            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json"].filter((f) => !files.includes(f));
+            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json", "src/pai_library.json"].filter((f) => !files.includes(f));
             if (extra.length || missing.length) { console.error({ extra, missing }); process.exit(1); }'
           cp package.json "$RUNNER_TEMP/package.json.as-committed"
           npm pkg fix

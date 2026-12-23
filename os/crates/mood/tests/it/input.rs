@@ -173,7 +173,7 @@ fn every_input_requires_the_exact_current_declaration() {
         };
         assert!(!spec.accepts_declaration(&declared));
         declared.kind = spec.kind;
-        declared.type_name = "lamp_msgs/AFutureType".into();
+        declared.type_name = "pai_msgs/AFutureType".into();
         assert!(!spec.accepts_declaration(&declared));
     }
 }
@@ -186,7 +186,7 @@ fn malformed_envelopes_are_rejected_before_payload_parsing() {
         |m| m.header.kind = Kind::Latest,
         |m| m.header.enc = "none".into(),
         |m| m.header.type_name = None,
-        |m| m.header.type_name = Some("lamp_msgs/Speech".into()),
+        |m| m.header.type_name = Some("pai_msgs/Speech".into()),
         |m| m.header.boot = String::new(),
         |m| m.header.boot = "G".repeat(16),
         |m| m.header.boot = "a".repeat(17),
@@ -1151,6 +1151,33 @@ fn with_both_face_readers_only_blendshapes_is_taken() {
         )
         .unwrap();
     assert_eq!(events[0].kind, EventKind::Seems(Some(SeemsKind::Negative)));
+    // The expression read is the product's, as Blendshape V2's: its kind
+    // is taken, and FER+ is not while it reads (#1671).
+    let mut input = adapter();
+    let mut taken = Vec::new();
+    for (n, (kind, from)) in [("negative", "expression"), ("positive", "fer_plus")]
+        .into_iter()
+        .enumerate()
+    {
+        let elapsed = n as u64 * 2_000;
+        let events = input
+            .ingest(
+                &read(kind, from, n as u64 + 1, elapsed),
+                NOW + elapsed * 1_000,
+                WALL + elapsed,
+            )
+            .unwrap();
+        taken.push(
+            events
+                .iter()
+                .map(|event| event.kind.clone())
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(
+        taken,
+        [vec![EventKind::Seems(Some(SeemsKind::Negative))], vec![]]
+    );
     // FER+ alone, with no `from` (its messages before the field): taken.
     let alone = message(
         10,

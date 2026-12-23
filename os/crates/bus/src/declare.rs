@@ -26,7 +26,7 @@ const TRIES: usize = 4;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Declaration {
     /// The type's name: its package, then its own name
-    /// (`lamp_msgs/JointState`).
+    /// (`pai_msgs/JointState`).
     #[serde(rename = "type")]
     pub type_name: String,
     /// Which version of that type the publisher writes. A subscriber is not
@@ -106,11 +106,12 @@ pub(crate) fn read(path: &Path) -> io::Result<Option<Declaration>> {
     let Some(bytes) = crate::files::read_regular(path, MOST_BYTES)? else {
         return Ok(None);
     };
-    let declaration: Declaration = serde_json::from_slice(&bytes)
+    let mut declaration: Declaration = serde_json::from_slice(&bytes)
         .map_err(|error| invalid(format!("{}: not a declaration: {error}", path.display())))?;
     declaration
         .check()
         .map_err(|error| invalid(format!("{}: {error}", path.display())))?;
+    crate::compat::normalize(&mut declaration.type_name);
     Ok(Some(declaration))
 }
 
@@ -125,6 +126,19 @@ pub(crate) fn expected(topic: &str, declared: &Declaration, expected: &str) -> i
          {expected}: the two programs disagree about the topic",
         declared.type_name, declared.version
     )))
+}
+
+// The installed products share one volatile bus. On a cold candidate
+// boot there may be no old declaration to reuse. A later same-boot
+// return must let the old publisher read the file without an alias map.
+fn disk_declaration(root: &Path, topic: &str, value: &Declaration) -> Declaration {
+    let mut disk = value.clone();
+    if crate::compat::shared_with_releases(root)
+        && crate::compat::topic_for(topic, false) == crate::compat::topic_for(topic, true)
+    {
+        disk.type_name = crate::compat::schema_for(&value.type_name, false).into_owned();
+    }
+    disk
 }
 
 /// Make `declaration` the topic's, in `directory`, unless the topic already
@@ -144,7 +158,7 @@ pub(crate) fn write(
     // No topic's directory begins with a dot, and no two publishers have
     // one `boot`.
     let writing = directory.join(format!(".declaration.{boot}.new"));
-    let mut line = serde_json::to_vec(declaration)?;
+    let mut line = serde_json::to_vec(&disk_declaration(root, topic, declaration))?;
     line.push(b'\n');
     // Made new each time, its folder reached through its handle (`files`).
     let put = || crate::files::write_new(root, &writing, &line, FILE_MODE);
@@ -207,19 +221,66 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cold_shared_declaration_allows_a_stock_publisher_to_return() {
+        let current = Declaration::new("pai_msgs/SpeakerState", 1, Kind::Latest)
+            .every(Duration::from_secs(1))
+            .lasting(Duration::from_secs(3));
+        for name in [crate::DEFAULT_ROOT, "/run/lampos-bus"] {
+            let root = Path::new(name);
+            let mut disk = disk_declaration(root, "speaker/state", &current);
+            assert_eq!(disk.type_name, "lamp_msgs/SpeakerState");
+            crate::compat::normalize(&mut disk.type_name);
+            assert_eq!(disk, current);
+            assert_eq!(disk_declaration(root, "robot/health", &current), current);
+            let foreign = Declaration::new("other/SpeakerState", 1, Kind::Latest);
+            assert_eq!(disk_declaration(root, "speaker/state", &foreign), foreign);
+        }
+        assert_eq!(
+            disk_declaration(Path::new("/tmp/custom"), "speaker/state", &current),
+            current
+        );
+    }
+
+    #[test]
+    fn a_root_shared_with_releases_for_a_test_is_written_as_the_installed_bus() {
+        let current = Declaration::new("pai_msgs/BodyGesture", 1, Kind::Event);
+        let root = Path::new("/tmp/release-pair-shared");
+        assert_eq!(disk_declaration(root, "body/gesture", &current), current);
+        assert_eq!(
+            crate::compat::header_type(root, &current.type_name),
+            current.type_name
+        );
+        crate::compat::share_with_releases_for_test(root);
+        let disk = disk_declaration(root, "body/gesture", &current);
+        assert_eq!(disk.type_name, "lamp_msgs/BodyGesture");
+        assert_eq!(
+            crate::compat::header_type(root, &current.type_name),
+            "lamp_msgs/BodyGesture"
+        );
+        assert_eq!(
+            disk_declaration(
+                Path::new("/tmp/release-pair-other"),
+                "body/gesture",
+                &current
+            ),
+            current
+        );
+    }
+
+    #[test]
     fn a_declaration_is_one_line_of_json_and_says_only_what_is_promised() {
-        let bare = Declaration::new("lamp_msgs/Speech", 1, Kind::Event);
+        let bare = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
         assert_eq!(
             serde_json::to_string(&bare).unwrap(),
-            "{\"type\":\"lamp_msgs/Speech\",\"version\":1,\"kind\":\"event\"}"
+            "{\"type\":\"pai_msgs/Speech\",\"version\":1,\"kind\":\"event\"}"
         );
-        let full = Declaration::new("lamp_msgs/JointState", 2, Kind::Latest)
+        let full = Declaration::new("pai_msgs/JointState", 2, Kind::Latest)
             .every(Duration::from_millis(50))
             .lasting(Duration::from_millis(500));
         let text = serde_json::to_string(&full).unwrap();
         assert_eq!(
             text,
-            "{\"type\":\"lamp_msgs/JointState\",\"version\":2,\"kind\":\"latest\",\
+            "{\"type\":\"pai_msgs/JointState\",\"version\":2,\"kind\":\"latest\",\
              \"period_ms\":50,\"lifespan_ms\":500}"
         );
         assert_eq!(serde_json::from_str::<Declaration>(&text).unwrap(), full);
@@ -227,7 +288,7 @@ mod tests {
         assert_eq!(full.lifespan(), Some(Duration::from_millis(500)));
         assert_eq!((bare.period(), bare.lifespan()), (None, None));
         // A field a later version adds is passed over.
-        let later = "{\"type\":\"lamp_msgs/Speech\",\"version\":3,\"kind\":\"event\",\"depth\":5}";
+        let later = "{\"type\":\"pai_msgs/Speech\",\"version\":3,\"kind\":\"event\",\"depth\":5}";
         assert_eq!(
             serde_json::from_str::<Declaration>(later).unwrap().version,
             3
@@ -237,15 +298,15 @@ mod tests {
     #[test]
     fn a_declaration_needs_a_type_name_and_a_period_that_promises_something() {
         assert!(
-            Declaration::new("lamp_msgs/Speech", 1, Kind::Event)
+            Declaration::new("pai_msgs/Speech", 1, Kind::Event)
                 .check()
                 .is_ok()
         );
-        for name in ["", "Speech", "lamp_msgs/speech", "lamp msgs/Speech"] {
+        for name in ["", "Speech", "pai_msgs/speech", "lamp msgs/Speech"] {
             let error = Declaration::new(name, 1, Kind::Event).check().unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
         }
-        let never = Declaration::new("lamp_msgs/Speech", 1, Kind::Event).every(Duration::ZERO);
+        let never = Declaration::new("pai_msgs/Speech", 1, Kind::Event).every(Duration::ZERO);
         assert!(never.check().unwrap_err().to_string().contains("period"));
     }
 }

@@ -1,6 +1,6 @@
 //! Each answer's wait told on the bus (`voice/turn_time`, #6256 F8): the
 //! same milliseconds the trace's `answer_first_audio` records as
-//! `after_decision_ms`, for `lamp-cloud`'s opt-in report counters. A number
+//! `after_decision_ms`, for `pai-cloud`'s opt-in report counters. A number
 //! only. Publication requires an explicit bus.
 use pai_msgs::VoiceTurnTime;
 
@@ -28,7 +28,10 @@ impl TurnTimeOut {
     /// decided.
     pub fn told(&mut self, after_ms: u64) {
         if let Some(out) = self.0.as_mut() {
-            let _ = out.publish_json(pai_ipc::monotonic_us(), &VoiceTurnTime { after_ms });
+            crate::bus_out::loud(
+                out.publish_json(pai_ipc::monotonic_us(), &VoiceTurnTime { after_ms }),
+                out.topic(),
+            );
         }
     }
 }

@@ -1,6 +1,34 @@
 # The Python library
 
-`import pai`: [Set up](../README.md#1-set-up), with a lamp or a simulated one.
+`import pai`: [Set up](https://github.com/autonomous-ai/physical-ai/blob/main/sdk/README.md#1-set-up), with a lamp or a simulated one.
+
+## Local practice with Reachy Mini
+
+Use Python 3.11 to 3.13. The lamp works on Python 3.10 to 3.13 and on 3.14
+without physics. Both robots use MuJoCo in FILAMENT.
+
+```sh
+python -m pip install "physical-ai-sdk[reachy]"
+hash -r
+pai robot new reachy-mini pip
+pai env ls
+pai env open dj-club --robot pip
+(cd dj-club && pai env test)
+```
+
+The extra installs the kinematics extension. First use downloads Pollen
+Robotics’ verified Reachy Mini 1.16.0 wheel from PyPI (about 22 MB). The SDK
+caches the model files and upstream licence under
+`$XDG_CACHE_HOME/physical-ai/reachy-mini/1.16.0` or
+`~/.cache/physical-ai/reachy-mini/1.16.0` for offline use. If the official
+package is already installed at that version, the SDK uses its verified files.
+No hardware connection is required. See the [upstream attribution and hardware
+design note](src/pai/third_party/reachy-mini/NOTICE).
+
+Create a lamp once with `pai robot new lamp desk`. Reopen from the parent folder with `pai env open dj-club --robot desk` to
+keep your program and change robots. Reachy Mini has no ring light. Use
+`pai.latest("body/capabilities")` to choose a gesture instead.
+Replay uses the body from the recorded run. In a scored environment, use `pai env submit --dry-run` to review the working folder. Submit only when the site supports the selected model.
 
 ## A first program
 
@@ -27,7 +55,9 @@ the ring shows it: True
 ```
 
 - A simulated lamp sends no light receipt: `glow.shown` is `None`.
-- `pai.connect()` uses `ROBOT`, or the name you give; the `with` block closes it. A connection is
+- `pai.connect()` uses the name you give, then `ROBOT`. With rc3, copy the simulator’s `export ROBOT=…` line.
+  The rc4 checkout also tries your saved robot, then a single local simulator on macOS or Linux.
+  The `with` block closes the connection. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
   `pai.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
@@ -49,7 +79,7 @@ the ring shows it: True
 | `pai.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `pai.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `pai.flush()` | Waits until all published so far has gone out |
-| `pai.deploy(path, always=False)` | Runs your program on a real lamp, as `pai deploy`, with this library if its own is older (`["library"]` says) |
+| `pai.deploy(path, always=False)` | Runs your program on a real lamp, as `pai program deploy`, with this library if its own is older (`["library"]` says) |
 | `pai.call(service, request)` | Any service, with its answer |
 | `pai.topics()`, `pai.services()` | What this lamp has; `pai.features()`, what its bridge says it does |
 | `pai.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |

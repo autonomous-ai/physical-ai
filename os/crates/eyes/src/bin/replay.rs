@@ -1,4 +1,4 @@
-//! `lamp-eyes-replay`: a recording made with `lamp-eyes --record on` run
+//! `pai-eyes-replay`: a recording made with `pai-eyes --record on` run
 //! through the eyes' own code on a laptop, so a change to detection,
 //! recognition or the identity decision can be measured on the lamp's own
 //! frames (scholes-P1, `docs/vision-eval.md`, "Replay").
@@ -9,7 +9,7 @@
 //! recognition check, reads the near face's print and decides with
 //! `identity::check`. Clocks come from each look's `at_us`. It writes one
 //! line per look in the recording's own format, beside a copy of the
-//! session's `timeline.jsonl`, so `lamp-vision-eval score` and `agree` read
+//! session's `timeline.jsonl`, so `pai-vision-eval score` and `agree` read
 //! the replay as they read the lamp.
 
 use std::{
@@ -31,25 +31,27 @@ use pai_eyes::{
 };
 use serde::Deserialize;
 
-const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
-lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
+const USAGE: &str = "pai-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--decode zune|turbo] [--out DIR]
+pai-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
 
-Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
+Runs a recording made with pai-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
 look had one, clocks from each look's at_us. --people is the session's people file as it was
 after its enrolment: with someone remembered in the recording, nobody is known until the look
 after the last one that was taking their prints (the eyes keep them as that look ends),
 everyone in the file from then on; with none, everyone from the start. --models holds face_detection_yunet_2023mar.onnx and
 face_recognition_sface_2021dec.onnx. --unit is the eyes' unit file whose Environment= lines
-set the switches the decision reads (LAMP_FACE_STICKY and the rest); without it they are read
-from this process's environment, as the eyes read them. --gate turns LAMP_FACE_MISMATCH_LETS_GO
+set the switches the decision reads (PAI_FACE_STICKY and the rest); without it they are read
+from this process's environment, as the eyes read them. --gate turns PAI_FACE_MISMATCH_LETS_GO
 on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
 tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor),
 anyeyes=PX and anyturn=DEG (the front it counts, 8 and 45; 0 and 180 count any),
 awayms=MS (a face away from the one held uncounted while they were seen within it, 3000; 0 counts it), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
 0.363), rematch=L (T7's, 0.30), hold=L (a miss still like them, and the mismatch's bar, 0.30),
 sticky=S (the sticky hold from the held face's last sighting, 30), each optional, over
-LAMP_FACE_STRICT_MATCH's when the unit turns that on. --cache FILE
+PAI_FACE_STRICT_MATCH's when the unit turns that on. --decode turbo decodes each frame whole with
+libjpeg-turbo (pai_eyes::look_decode::whole, the look's decode with the gaze on) in place of
+zune-jpeg's (zune, the default). --cache FILE
 keeps each look's faces and the near face's print at a check (owner-only; prints are a
 person's): read when it is there, so detection and recognition run once per recording, written
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
@@ -58,7 +60,7 @@ likeness and path, a copy of timeline.jsonl and of the people file, in --out (DI
 default, made new).
 
 With --asd, a recording at 25 frames a second (DIR/frames.bin, DIR/faces.jsonl and DIR/mfcc.f32,
-pai_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
+pai_eyes::asd::replay) goes through the lamp's own Light-ASD read (PAI_EYES_SPEAKING_ASD), its
 two encoders run by tract from their ONNX files and its head from asd_head_f32.bin; it writes
 scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
 --lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
@@ -74,7 +76,7 @@ fn main() {
     // (`pai_eyes::asd::replay`), the lamp's own code with tract's encoders.
     if args.first().map(String::as_str) == Some("--asd") {
         if let Err(error) = pai_eyes::asd::replay::main(&args) {
-            eprintln!("lamp-eyes-replay --asd: {error}");
+            eprintln!("pai-eyes-replay --asd: {error}");
             std::process::exit(2);
         }
         return;
@@ -95,12 +97,12 @@ struct Switches {
     follow_near: bool,
     session_person: bool,
     takeover_score: bool,
-    /// `LAMP_EYES_SPEAKING`: passing ids are given out only while speaking
+    /// `PAI_EYES_SPEAKING`: passing ids are given out only while speaking
     /// is judged (`BusOut::speaking_id`).
     speaking: bool,
-    /// `LAMP_FACE_MISMATCH_LETS_GO` (`identity::Mismatch`).
+    /// `PAI_FACE_MISMATCH_LETS_GO` (`identity::Mismatch`).
     mismatch: bool,
-    /// `LAMP_FACE_STRICT_MATCH` (`identity::Bars::STRICT`).
+    /// `PAI_FACE_STRICT_MATCH` (`identity::Bars::STRICT`).
     strict: bool,
 }
 
@@ -171,6 +173,13 @@ struct Recorded {
     path: Option<String>,
     #[serde(default)]
     taking: bool,
+    /// Made from the picture lifted (`dark::Made::Lifted`): no check.
+    #[serde(default)]
+    lifted: bool,
+    /// A plain try passed over in the dark (`dark::Looked::PassedOver`):
+    /// the look made nothing.
+    #[serde(default)]
+    passed_over: bool,
     #[serde(default)]
     dropped: u64,
 }
@@ -196,6 +205,8 @@ struct Options {
     bars: Tuning,
     cache: Option<PathBuf>,
     out: Option<PathBuf>,
+    /// `--decode turbo`: libjpeg-turbo's whole frame (`look_decode::whole`).
+    turbo: bool,
 }
 
 /// `--bars`: the bars and the sticky hold, the product's unless set.
@@ -217,7 +228,7 @@ impl Default for Tuning {
 }
 
 /// The bars the replay decides at: `--bars` when given, else
-/// `LAMP_FACE_STRICT_MATCH`'s with the switch on, else the product's.
+/// `PAI_FACE_STRICT_MATCH`'s with the switch on, else the product's.
 fn resolved(switches: Switches, bars: Tuning) -> Tuning {
     if bars != Tuning::default() || !switches.strict {
         return bars;
@@ -293,7 +304,7 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
 
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut recording, mut people, mut models, mut unit, mut out) = (None, None, None, None, None);
-    let (mut limits, mut bars, mut cache) = (None, Tuning::default(), None);
+    let (mut limits, mut bars, mut cache, mut turbo) = (None, Tuning::default(), None, false);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let value = rest
@@ -309,6 +320,13 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--bars" => bars = tuning(&value?.to_string_lossy())?,
             "--cache" => cache = Some(value?),
             "--out" => out = Some(value?),
+            "--decode" => {
+                turbo = match value?.to_str() {
+                    Some("turbo") => true,
+                    Some("zune") => false,
+                    _ => return Err(format!("--decode is zune or turbo\n\n{USAGE}")),
+                }
+            }
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
     }
@@ -324,6 +342,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         bars,
         cache,
         out,
+        turbo,
     })
 }
 
@@ -334,7 +353,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(unit) => Switches::from_unit(&fs::read_to_string(unit).map_err(|e| say(unit, &e))?),
         None => Switches::from_environment(),
     };
-    eprintln!("lamp-eyes-replay: switches {switches:?}");
+    eprintln!("pai-eyes-replay: switches {switches:?}");
     let detector = Detector::load(&options.models.join("face_detection_yunet_2023mar.onnx"))
         .map_err(|error| format!("the detector: {error}"))?;
     let recogniser = Recogniser::load(&options.models.join("face_recognition_sface_2021dec.onnx"))
@@ -384,12 +403,13 @@ fn run(args: &[String]) -> Result<(), String> {
             ..gate
         });
     if tuned != Tuning::default() {
-        eprintln!("lamp-eyes-replay: bars {tuned:?}");
+        eprintln!("pai-eyes-replay: bars {tuned:?}");
     }
     if let Some(gate) = gate {
-        eprintln!("lamp-eyes-replay: LAMP_FACE_MISMATCH_LETS_GO on, {gate:?}");
+        eprintln!("pai-eyes-replay: PAI_FACE_MISMATCH_LETS_GO on, {gate:?}");
     }
     let mut replay = Replay::new(switches, gate, tuned, &detector, &recogniser);
+    replay.turbo = options.turbo;
     let cached = match &options.cache {
         Some(path) if path.exists() => Some(read_cache(path)?),
         _ => None,
@@ -428,7 +448,7 @@ fn run(args: &[String]) -> Result<(), String> {
         text.push('\n');
         write_private(path, text.as_bytes())?;
         eprintln!(
-            "lamp-eyes-replay: the faces and prints kept in {}",
+            "pai-eyes-replay: the faces and prints kept in {}",
             path.display()
         );
     }
@@ -437,7 +457,7 @@ fn run(args: &[String]) -> Result<(), String> {
     text.push('\n');
     write_private(&checked, text.as_bytes())?;
     eprintln!(
-        "lamp-eyes-replay: {count} looks, {checks} checks, written to {}",
+        "pai-eyes-replay: {count} looks, {checks} checks, written to {}",
         written.display()
     );
     Ok(())
@@ -571,6 +591,8 @@ struct Replay<'a> {
     start: Option<(u64, Instant)>,
     /// One JSON line per check: the near face's measures, likeness, path.
     checks: Vec<String>,
+    /// Each frame decoded whole by libjpeg-turbo (`--decode turbo`).
+    turbo: bool,
 }
 
 impl<'a> Replay<'a> {
@@ -604,6 +626,7 @@ impl<'a> Replay<'a> {
             mismatch: identity::Mismatch::new(gate),
             start: None,
             checks: Vec::new(),
+            turbo: false,
         }
     }
 
@@ -620,7 +643,11 @@ impl<'a> Replay<'a> {
     fn sight(&self, frame: Option<&[u8]>, check: bool) -> Option<Sight> {
         let full_crop = self.held.on();
         let (picture, full) = frame.and_then(|bytes| {
-            if full_crop {
+            if self.turbo {
+                pai_eyes::look_decode::whole(bytes)
+                    .ok()
+                    .map(|(picture, full, _)| (picture, full_crop.then_some(full)))
+            } else if full_crop {
                 Picture::from_jpeg_full(bytes)
                     .ok()
                     .map(|(picture, full)| (picture, Some(full)))
@@ -670,10 +697,13 @@ impl<'a> Replay<'a> {
             path: None,
             known: None,
             taking: recorded.taking,
+            lifted: recorded.lifted,
+            passed_over: recorded.passed_over,
             dropped: recorded.dropped,
         };
-        // A frame that cannot be read is a look that made nothing.
-        if let Some(sight) = sight {
+        // A frame that cannot be read, or a look passed over in the dark,
+        // is a look that made nothing.
+        if let Some(sight) = sight.filter(|_| !recorded.passed_over) {
             self.seen(&mut line, now_us, now, sight, recorded, people);
         }
         line.known = self.known.as_ref().map(|known| known.0.clone());
@@ -724,10 +754,11 @@ impl<'a> Replay<'a> {
                 face.width,
             );
         }
-        if recorded.check.is_none() {
+        // A check, where the lamp made one; never on a lifted look, as the
+        // look loop makes none there (`dark::look`).
+        if recorded.check.is_none() || recorded.lifted {
             return;
         }
-        // A check, where the lamp made one.
         let followed = near_id
             .as_deref()
             .and_then(|id| id.strip_prefix('f')?.parse::<u32>().ok())
@@ -805,10 +836,10 @@ mod tests {
 
     #[test]
     fn switches_come_from_the_units_environment_lines() {
-        let unit = "[Service]\nEnvironment=LAMP_BUS=on\nEnvironment=LAMP_FACE_KNOWN_HOLD=on\n\
-                    Environment=LAMP_FACE_STICKY=on\nEnvironment=LAMP_FACE_REFOUND=off\n\
-                    Environment=LAMP_FACE_REFOUND=on\nEnvironment=LAMP_EYES_SPEAKING=on\n\
-                    # Environment=LAMP_FACE_TAKEOVER_SCORE=on\nEnvironment=LAMP_EYES_VISITS=\n";
+        let unit = "[Service]\nEnvironment=PAI_BUS=on\nEnvironment=PAI_FACE_KNOWN_HOLD=on\n\
+                    Environment=PAI_FACE_STICKY=on\nEnvironment=PAI_FACE_REFOUND=off\n\
+                    Environment=PAI_FACE_REFOUND=on\nEnvironment=PAI_EYES_SPEAKING=on\n\
+                    # Environment=PAI_FACE_TAKEOVER_SCORE=on\nEnvironment=PAI_EYES_VISITS=\n";
         let switches = Switches::from_unit(unit);
         assert!(switches.known_hold && switches.sticky && switches.speaking);
         // The last line for a key wins, as systemd reads them.
@@ -821,7 +852,7 @@ mod tests {
 
     #[test]
     fn replay_keeps_an_uncertain_match_private_with_the_hold_alone() {
-        let mut held = Switches::from_unit("Environment=LAMP_FACE_KNOWN_HOLD=on").held();
+        let mut held = Switches::from_unit("Environment=PAI_FACE_KNOWN_HOLD=on").held();
         let now = Instant::now();
         held.matched(now, Some("f3".into()));
         let check = now + who::RECOGNISE_EVERY;
@@ -847,8 +878,29 @@ mod tests {
             check: None,
             path: None,
             taking,
+            lifted: false,
+            passed_over: false,
             dropped: 0,
         }
+    }
+
+    /// A recorded look says whether it was lifted; a recording made before
+    /// that reads as not.
+    #[test]
+    fn a_recorded_look_says_whether_it_was_lifted() {
+        let read = |line: &str| serde_json::from_str::<Recorded>(line).unwrap().lifted;
+        assert!(read(r#"{"look":1,"at_us":1,"at_unix_ms":1,"lifted":true}"#));
+        assert!(!read(r#"{"look":1,"at_us":1,"at_unix_ms":1}"#));
+    }
+
+    /// A recorded look says whether it was passed over in the dark.
+    #[test]
+    fn a_recorded_look_says_whether_it_was_passed_over() {
+        let read = |line: &str| serde_json::from_str::<Recorded>(line).unwrap().passed_over;
+        assert!(read(
+            r#"{"look":1,"at_us":1,"at_unix_ms":1,"passed_over":true}"#
+        ));
+        assert!(!read(r#"{"look":1,"at_us":1,"at_unix_ms":1}"#));
     }
 
     #[test]
@@ -888,7 +940,7 @@ mod tests {
         );
         assert_eq!(gate("").unwrap(), identity::Gate::PRODUCT);
         assert!(gate("after=two").is_err() && gate("speed=1").is_err() && gate("after").is_err());
-        let unit = "Environment=LAMP_FACE_MISMATCH_LETS_GO=on\n";
+        let unit = "Environment=PAI_FACE_MISMATCH_LETS_GO=on\n";
         assert!(Switches::from_unit(unit).mismatch);
         assert!(!Switches::from_unit("").mismatch);
     }
@@ -908,7 +960,7 @@ mod tests {
         );
         let given = tuning("same=0.5").unwrap();
         assert_eq!(resolved(strict, given), given);
-        let unit = "Environment=LAMP_FACE_STRICT_MATCH=on\n";
+        let unit = "Environment=PAI_FACE_STRICT_MATCH=on\n";
         assert!(Switches::from_unit(unit).strict && !Switches::from_unit("").strict);
     }
 

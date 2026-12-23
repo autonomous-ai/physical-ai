@@ -1,9 +1,10 @@
 """pai.testing, the simulated robot shipped in the library (the Mac 3 teams' runs, 3 Dec: a game and
-a focus buddy built against the tests' fake before any robot), and pai sim, which starts it (pai fake
+a focus buddy built against the tests' fake before any robot), and python -m pai.sim_worker, which starts it (pai fake
 until the owner, 3 Dec: "pai fake sounds weird"). It takes a robot's time unless fast."""
 
 from __future__ import annotations
 
+from conftest import registered
 import contextlib
 import json
 import logging
@@ -23,7 +24,7 @@ import pai.testing
 from pai.testing import ANSWER, STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
 from conftest import STALL
 
-SRC = Path(pai.__file__).resolve().parents[1]  # where this robot comes from: pai sim runs the same
+SRC = Path(pai.__file__).resolve().parents[1]  # where this robot comes from: python -m pai.sim_worker runs the same
 
 
 @contextlib.contextmanager
@@ -59,7 +60,7 @@ def test_a_simulated_lamp_from_the_library_has_a_body_a_ring_and_an_agent():
             assert conn.light("warm", 3, seconds=2).shown is True
             assert conn.think_slow("Plan my evening", timeout=10)
             assert conn.think_fast("A warm hello") == "This is a stand-in answer: no model runs on the simulated robot."
-            # Refused before any model, as the robot's think socket refuses it: pai doctor's probe.
+            # Refused before any model, as the robot's think socket refuses it: pai robot doctor's probe.
             assert conn.call("think/fast", {}) == {"error": "invalid_request"}
             assert conn.call("think/fast", {"prompt": " "}) == {"error": "invalid_request"}
     finally:
@@ -67,7 +68,7 @@ def test_a_simulated_lamp_from_the_library_has_a_body_a_ring_and_an_agent():
 
 
 def test_a_plain_tcp_probe_is_no_fault_of_the_fake(caplog):
-    # pai doctor and pai mirror open the port and close it: websockets said its handshake failed,
+    # pai robot doctor and pai env open live open the port and close it: websockets said its handshake failed,
     # with a traceback, in the fake's terminal.
     bridge = lamp_bridge(fast=True)
     try:
@@ -95,20 +96,20 @@ def test_lm_sim_says_what_to_export_and_ends_on_ctrl_c(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONUNBUFFERED": "1"}
     env.pop("ROBOT", None)
     with _ctrl_c_on():
-        fake = subprocess.Popen([sys.executable, "-m", "pai", "sim", "--fast"], env=env, stdout=subprocess.PIPE,
+        fake = subprocess.Popen([sys.executable, "-m", "pai.sim_worker", "--fast"], env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True)
     try:
         line = fake.stdout.readline()  # type: ignore[union-attr]
         assert line.startswith("export ROBOT=127.0.0.1:"), line
         at = line.strip().split("=", 1)[1]
-        socket.create_connection(tuple(at.split(":")), timeout=2).close()  # as pai doctor and mirror probe it
+        socket.create_connection(tuple(at.split(":")), timeout=2).close()  # as pai robot doctor and mirror probe it
         with pai.connect(at) as conn:
             assert conn.gesture("nod") == {"name": "nod", "state": "over"}
             assert conn.light("cyan", 2, seconds=2).shown is True
         fake.send_signal(signal.SIGINT)
         assert fake.wait(10) == 0
         err = fake.stderr.read()  # type: ignore[union-attr]
-        assert err.startswith(f"pai: the simulated robot at {at}:") and "Traceback" not in err and "handshake" not in err, err
+        assert err.startswith("Starting your virtual lamp... done") and at not in err and "Traceback" not in err and "handshake" not in err, err
     finally:
         if fake.poll() is None:
             fake.kill()
@@ -116,21 +117,21 @@ def test_lm_sim_says_what_to_export_and_ends_on_ctrl_c(tmp_path):
 
 def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
     # macOS may hand a process's SIGINT to any of its threads, and Python acts on it only when the
-    # main thread next runs: pai sim slept an hour at a time, so a Ctrl-C that came to one of its
+    # main thread next runs: python -m pai.sim_worker slept an hour at a time, so a Ctrl-C that came to one of its
     # threads didn't end it (the full suite, 3 Dec: still running 10 s on). Here it is sent to
     # another thread by name, when the test says. (Blocking it in the main thread instead, as this
     # test did, never delivered it at all on GitHub's macOS 15 runner once lamp was imported, why
-    # not known; run as a person runs it, pai sim ended there: probed 7 Dec.)
+    # not known; run as a person runs it, python -m pai.sim_worker ended there: probed 7 Dec.)
     script = (
         "import signal, sys, threading, time\n"
         "other = threading.Thread(target=lambda: time.sleep(60), daemon=True)\n"
         "other.start()\n"
         "told = lambda: (sys.stdin.readline(), signal.pthread_kill(other.ident, signal.SIGINT))\n"
         "threading.Thread(target=told, daemon=True).start()\n"
-        "from pai import cli\n"
+        "from pai import sim_worker, cli\n"
         "import faulthandler\n"
         "faulthandler.dump_traceback_later(20)\n"  # a sim that hangs says where
-        "sys.exit(cli.main(['sim']))\n"
+        "sys.exit(sim_worker.main([]))\n"
     )
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONUNBUFFERED": "1"}
     with _ctrl_c_on():
@@ -154,22 +155,22 @@ def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
 
 
 def test_lm_sim_says_its_address_as_json_and_a_port_in_use_plainly(capsys, monkeypatch):
-    from pai import cli
+    from pai import sim_worker, cli
 
     def ctrl_c(seconds):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(cli, "time", types.SimpleNamespace(sleep=ctrl_c))  # Ctrl-C at its first wait
-    assert cli.main(["sim", "--json"]) == 0
+    assert sim_worker.main(["--json"]) == 0
     said = json.loads(capsys.readouterr().out)
     assert list(said) == ["robot"] and said["robot"].startswith("127.0.0.1:")
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
         port = taken.getsockname()[1]
-        assert cli.main(["sim", "--port", str(port)]) == 1
+        assert sim_worker.main(["--port", str(port)]) == 1
     out, err = capsys.readouterr()
-    assert out == "" and err.startswith(f"pai: no simulated robot on port {port}: "), err
+    assert out == "" and err == f"pai: Port {port} is in use. Choose an available port and try again.\n"
 
 
 def test_a_plain_publish_on_a_topic_declared_latest_is_kept(bridge, conn):
@@ -208,9 +209,9 @@ def test_a_topic_a_program_made_stays_while_latest_and_goes_while_event():
 
 
 def test_lm_sim_keeps_nothing_of_what_it_was_sent(capsys, monkeypatch):
-    # Builder #4's P2 on #9506 at 27b9bbe718: pai sim, meant to run until Ctrl-C, kept every
+    # Builder #4's P2 on #9506 at 27b9bbe718: python -m pai.sim_worker, meant to run until Ctrl-C, kept every
     # message and call it was ever sent (32 payloads of 256 KiB, all kept, with no client left).
-    from pai import cli
+    from pai import sim_worker, cli
 
     made: list = []
     real = pai.testing.lamp_bridge
@@ -232,7 +233,7 @@ def test_lm_sim_keeps_nothing_of_what_it_was_sent(capsys, monkeypatch):
 
     monkeypatch.setattr(pai.testing, "lamp_bridge", kept_hold_of)
     monkeypatch.setattr(cli, "time", types.SimpleNamespace(sleep=a_program_then_ctrl_c))
-    assert cli.main(["sim", "--fast"]) == 0
+    assert sim_worker.main(["--fast"]) == 0
     bridge = made[0]
     assert (bridge.record, bridge.published, bridge.calls, bridge.ops, bridge.violations) == (False, [], [], [], [])
     capsys.readouterr()
@@ -259,7 +260,7 @@ def until(ready, timeout: float = 3.0) -> None:
 
 
 def test_there_is_no_lm_fake_now(capsys):
-    from pai import cli
+    from pai import sim_worker, cli
 
     with pytest.raises(SystemExit) as ended:
         cli.main(["fake"])
@@ -299,7 +300,8 @@ def test_the_simulated_lamp_takes_a_lamps_time_unless_fast(monkeypatch):
 
 
 @pytest.mark.parametrize("fast", [False, True])
-def test_simulated_duration_and_completion_are_exact_on_its_clock(monkeypatch, fast):
+@pytest.mark.parametrize("speed", [1, 4])
+def test_simulated_duration_and_completion_are_exact_on_its_clock(monkeypatch, fast, speed):
     # Host scheduling is covered separately. These exact durations catch missing
     # or doubled waits even when the loopback test allows a Mac scheduling stall.
     clock = types.SimpleNamespace(now=0.0)
@@ -314,22 +316,26 @@ def test_simulated_duration_and_completion_are_exact_on_its_clock(monkeypatch, f
     events = []
     body = object.__new__(FakeBody)  # No threads or sockets: exercise real _play/_takes.
     body.fast, body.folded, body.stale, body.drop, body.after = fast, True, False, False, 0.05
-    body.bridge = types.SimpleNamespace(emit=lambda topic, value: events.append((clock.now, topic, value)))
+    body.bridge = types.SimpleNamespace(playback_speed=lambda: speed,
+                                        emit=lambda topic, value: events.append((clock.now, topic, value)))
     body.told = types.SimpleNamespace(set=lambda: None)
     move = {"move": {"frames": [[0]*5, [5,0,0,0,0], [0]*5], "step_ms": 750}}
     for name, request, duration in (("stretching", {}, 1.31), ("laugh", {}, 0.44), ("move", move, 1.5)):
         began = clock.now
         body._play(name, request)
         expected = 0.0 if fast else duration
-        assert clock.now - began == pytest.approx(0.10 + expected)
+        assert clock.now - began == pytest.approx((0.10 + expected) / speed)
         assert [(event[2]["name"], event[2]["state"]) for event in events[-3:]] == [
             ("idle", "began"), (name, "began"), (name, "over")]
-        assert events[-1][0] - events[-2][0] == pytest.approx(0.05 + expected)
+        assert events[-1][0] - events[-2][0] == pytest.approx((0.05 + expected) / speed)
     words = "Two hours already. Time to stand up and stretch?"
     assert len(words) == 48
     began = clock.now
-    assert pai.testing._say(types.SimpleNamespace(fast=fast), {"text": words}) == {"outcome": "spoken"}
-    assert clock.now - began == pytest.approx(0.0 if fast else 0.388)
+    body.bridge.fast = fast
+    events.clear()
+    assert pai.testing._say(body.bridge, {"text": words}) == {"outcome": "spoken"}
+    assert events == [(began, "voice/said", {"text": words, "finished": True})]
+    assert clock.now - began == pytest.approx(0.0 if fast else 0.388 / speed)
 
 
 def test_the_simulated_agent_works_as_the_lamps_does(monkeypatch):
@@ -380,7 +386,7 @@ def test_the_simulated_bodys_limits_are_a_product_lamps(bridge):
 
 
 def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move():
-    # A robot says body/joint_states about 13 times a second (pai hz; tutorials 02 and 06): names,
+    # A robot says body/joint_states about 13 times a second (pai topic hz; tutorials 02 and 06): names,
     # positions, velocities, efforts and what each joint was last asked, moving as the body plays.
     bridge = lamp_bridge()
     FakeBody(bridge)
@@ -408,9 +414,9 @@ def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move()
 
 
 def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys):
-    # cli lesson 05: pai call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json,
+    # cli lesson 05: pai service call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json,
     # with the executive's answers (crates/actions): it changes the person's own light.
-    from pai import cli
+    from pai import sim_worker, cli
 
     bridge = lamp_bridge(fast=True)
     FakeBody(bridge)
@@ -433,15 +439,15 @@ def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys
             with conn.light("red", 4):  # a program's light covers the person's until given back
                 conn.call("actions/call", {"name": "light_colour", "args": {"colour": "green"}})
                 assert bridge.kept["light/drawn"]["colour"] == "red" and bridge.kept["light/state"]["colour"] == "green"
-        assert cli.main(["call", "actions/call", '{"name":"light_colour","args":{"colour":"blue"}}', "--json",
-                         "--robot", f"127.0.0.1:{bridge.port}"]) == 0
+        assert cli.main(["service", "call", "actions/call", '{"name":"light_colour","args":{"colour":"blue"}}', "--json",
+                         "--robot", registered(f"127.0.0.1:{bridge.port}")]) == 0
         assert '"ok": true' in capsys.readouterr().out
     finally:
         bridge.close()
 
 
 def test_the_simulated_lamp_says_presence_again_so_a_freshness_wait_holds():
-    # The fourth developer's run, 3 Dec: pai sim said room/presence once, so the guide's freshness
+    # The fourth developer's run, 3 Dec: python -m pai.sim_worker said room/presence once, so the guide's freshness
     # check, listen("room/presence", timeout=3), raised Timeout on a robot that was there.
     bridge = lamp_bridge(fast=True)
     pai.testing.presence_said(bridge, every=0.05)

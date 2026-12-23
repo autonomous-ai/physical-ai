@@ -1,9 +1,9 @@
-//! A role a known person asks the lamp to play (`LAMP_MEMORY_ROLE`, the
+//! A role a known person asks the lamp to play (`PAI_MEMORY_ROLE`, the
 //! memory owner's design of 6 Nov): "You are Harry Potter" lasts until that
 //! person ends it, across conversations and days, and only with them.
 //!
-//! Off unless the second worker has `LAMP_MEMORY_ROLE=on` and the Days
-//! memory (`LAMP_MEMORY_DAYS=on`); off, the model is told of no new
+//! Off unless the second worker has `PAI_MEMORY_ROLE=on` and the Days
+//! memory (`PAI_MEMORY_DAYS=on`); off, the model is told of no new
 //! function, no request carries anything new, and every turn is told what
 //! it was before, byte for byte.
 //!
@@ -43,7 +43,7 @@ use std::sync::Mutex;
 use std::{collections::BTreeMap, sync::OnceLock};
 
 /// Only the exact value `on`, with the Days memory, on the second route.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_ROLE";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_ROLE";
 
 pub const SET_ROLE: &str = "set_role";
 pub const END_ROLE: &str = "end_role";
@@ -451,9 +451,10 @@ pub fn told(on: bool, placed: Option<&str>, in_view: &[String], withheld: bool) 
     room_note(&roles)
 }
 
-/// What the model is told on a line its person's only by their face alone
-/// in view (`ScopeLease::forgets_need_mouth`): no role is set or ended there,
-/// as nothing saw the mouth say it (the privacy read on #5385).
+/// What the model is told on a carried line or a held name
+/// (`ScopeLease::changes_refused`): no role is set or ended there, as no face
+/// the eyes match now said it. A line theirs by their face alone in view sets
+/// and ends their role (#10529).
 pub fn one_face_told() -> Value {
     json!({"role_set": false, "note": "The role was not changed: I couldn't see who was talking, so I can't set or end a role for anyone. Ask them to look at me and say it again."})
 }

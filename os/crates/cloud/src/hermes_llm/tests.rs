@@ -478,7 +478,7 @@ const WHOLE: &str = r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_to
 const LIMIT: &str = r#"{"error":{"code":"usage_limit","message":"day used"}}"#;
 
 /// #7342: with the switch's meter, each answer's day used and each chat's
-/// tokens are kept for lamp-skills; and every chat is still forwarded as it
+/// tokens are kept for pai-skills; and every chat is still forwarded as it
 /// came, past the voice's share and at the relay's own limit: the forwarder
 /// never refuses for it, so the owner's own agent tasks go on.
 #[tokio::test]
@@ -549,9 +549,9 @@ async fn without_the_meter_nothing_is_kept() {
 
 /// #7342 through both processes' code (#8012, Twelve's, the first builder's
 /// and Heron's ask): the relay's `X-Usage-Day-Used` through this forwarder's
-/// real meter into `day-used.json`, then lamp-skills' bound on a run
+/// real meter into `day-used.json`, then pai-skills' bound on a run
 /// (`task::would_refuse`, `task::begin`) reading that file, with the share
-/// the product's lamp-skills unit sets. Under the voice's share a run goes
+/// the product's pai-skills unit sets. Under the voice's share a run goes
 /// on; at or over it the run is refused, in words the lamp can say; with
 /// the header absent it is let through.
 #[tokio::test]
@@ -572,7 +572,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     .await;
     let address = metered_forwarder(&base, Some(&cloud)).await;
     relay_share::set_here(Some(&cloud));
-    // One chat through the forwarder, and the bound as lamp-skills reads it
+    // One chat through the forwarder, and the bound as pai-skills reads it
     // just after.
     let skills = state.as_path();
     let chat_then_bound = |at: &'static str| async move {
@@ -697,7 +697,7 @@ async fn endpoint(
     (format!("http://{address}/v1"), taken)
 }
 
-/// The person's OpenAI-compatible key handed in as lamp-cloud's unit hands
+/// The person's OpenAI-compatible key handed in as pai-cloud's unit hands
 /// it (`own_<file>` in its credentials), at `url` with `model`, its check's
 /// second line `tools`.
 fn keep_compatible(dir: &Path, url: &str, model: &str, tools: &str) {
@@ -716,7 +716,283 @@ fn keep_compatible(dir: &Path, url: &str, model: &str, tools: &str) {
 fn blank(dir: &Path) {
     for name in handed_in() {
         std::fs::write(dir.join(format!("own_{name}")), "\n").unwrap();
+        std::fs::write(dir.join(format!("{AGENTS_PREFIX}{name}")), "\n").unwrap();
+        for engine in own_model::ENGINES {
+            std::fs::write(dir.join(format!("{ENGINE_PREFIX}{engine}_{name}")), "\n").unwrap();
+        }
     }
+}
+
+const AGENTS_KEY: &str = "agents-own-key-for-the-test";
+
+/// #10758: with the reasoning agents' own model set, an agent's chat goes
+/// to it with the agents' key, and a think-fast one (the lamp's own judge)
+/// keeps the fast brain's route; with none set, both share the fast brain's.
+/// Neither key is ever in a journal line (the route's `told`).
+#[tokio::test]
+async fn an_agents_own_model_takes_the_agents_chat_and_think_fast_keeps_the_fast_route() {
+    let own = tempfile::tempdir().unwrap();
+    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE), (200, WHOLE)]).await;
+    let (agents_url, mut agents_asked) = endpoint(vec![(200, WHOLE)]).await;
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    for (name, text) in [
+        ("openai_compatible.key", AGENTS_KEY),
+        ("openai_compatible.url", agents_url.as_str()),
+        ("openai_compatible.model", "agents-model-1"),
+        ("openai_compatible.checked", "works\ntools"),
+    ] {
+        std::fs::write(own.path().join(format!("{AGENTS_PREFIX}{name}")), text).unwrap();
+    }
+    let keys = OwnKeys::credentials(own.path());
+    let agents = keys.agents().route().unwrap();
+    assert_eq!(agents.name, "agents-model-1");
+    assert!(!agents.told().contains(AGENTS_KEY), "{}", agents.told());
+
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    let (status, _, _) = ask(address, &chat(Some(TOKEN), body)).await;
+    assert_eq!(status, 200);
+    let upstream = agents_asked.recv().await.unwrap();
+    assert!(
+        upstream.contains(r#""model":"agents-model-1""#),
+        "{upstream}"
+    );
+    let lower = upstream.to_ascii_lowercase();
+    assert!(lower.contains(&format!("authorization: bearer {AGENTS_KEY}")));
+    let (status, _, _) = ask(address, &fast_chat(body)).await;
+    assert_eq!(status, 200);
+    let upstream = fast_asked.recv().await.unwrap();
+    assert!(upstream.contains(r#""model":"fast-model-1""#), "{upstream}");
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {OWN_KEY}"))
+    );
+
+    // None set (the blank fallbacks): the agents share the fast brain's.
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    assert!(forwarder.agents.is_none());
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        assert!(
+            fast_asked
+                .recv()
+                .await
+                .unwrap()
+                .contains(r#""model":"fast-model-1""#)
+        );
+    }
+}
+
+/// #10758, behaviour-neutral until the app sets one: with no agents' model
+/// (every `own_agents_<file>` its blank fallback, a lamp after setup), every
+/// chat routes exactly as before: no key of the person's, the relay, agent
+/// and think-fast alike; and the route read is today's.
+#[tokio::test]
+async fn with_no_agents_model_every_chat_routes_as_before() {
+    let own = tempfile::tempdir().unwrap();
+    blank(own.path());
+    let keys = OwnKeys::credentials(own.path());
+    assert_eq!(
+        keys.agents().route().err().unwrap(),
+        "no model key of the person's"
+    );
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    assert!(forwarder.own.is_none() && forwarder.agents.is_none());
+    assert!(forwarder.route(false, None).is_none() && forwarder.route(true, None).is_none());
+    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE), (200, WHOLE), (200, WHOLE)]).await;
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    // Each engine's token too (#10758 part 2): with no engine's model set,
+    // a chat on one routes exactly as on Hermes' token.
+    let forwarder = Forwarder::new(&relay_base, KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys)
+        .with_engine_tokens(vec![("codex", CODEX_TOKEN.to_owned())]);
+    assert!(forwarder.engines.is_empty());
+    assert!(forwarder.route(false, Some("codex")).is_none());
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    for raw in [
+        chat(Some(TOKEN), body),
+        fast_chat(body),
+        chat(Some(CODEX_TOKEN), body),
+    ] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        let upstream = relayed.recv().await.unwrap().to_ascii_lowercase();
+        assert!(
+            upstream.contains(&format!("authorization: bearer {KEY}")),
+            "{upstream}"
+        );
+    }
+}
+
+const CODEX_TOKEN: &str = "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de";
+const CLAUDE_TOKEN: &str = "c1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0";
+const CODEX_KEY: &str = "codex-own-key-for-the-test";
+
+/// An OpenAI-compatible model handed in under `prefix`, as pai-cloud's unit
+/// hands one in, its check's second line `tools`.
+fn keep_as(dir: &Path, prefix: &str, key: &str, url: &str, model: &str) {
+    for (name, text) in [
+        ("openai_compatible.key", key),
+        ("openai_compatible.url", url),
+        ("openai_compatible.model", model),
+        ("openai_compatible.checked", "works\ntools"),
+    ] {
+        std::fs::write(dir.join(format!("{prefix}{name}")), text).unwrap();
+    }
+}
+
+/// #10758 part 2: a chat on an engine's own token goes to that engine's
+/// own model; an engine with none falls to the agents' own, then the fast
+/// brain's, then the relay; Hermes' shared token takes the agents' route as
+/// before; a think-fast chat keeps the fast route whatever token it holds;
+/// a token none of these is refused. No key in a journal line.
+#[tokio::test]
+async fn an_engines_token_takes_its_own_model_else_the_agents_then_the_fast_brains() {
+    let own = tempfile::tempdir().unwrap();
+    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let (agents_url, mut agents_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let (codex_url, mut codex_asked) = endpoint(vec![(200, WHOLE)]).await;
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    keep_as(
+        own.path(),
+        AGENTS_PREFIX,
+        AGENTS_KEY,
+        &agents_url,
+        "agents-model-1",
+    );
+    let codex = format!("{ENGINE_PREFIX}codex_");
+    keep_as(own.path(), &codex, CODEX_KEY, &codex_url, "codex-model-1");
+    let keys = OwnKeys::credentials(own.path());
+    let route = keys.level("codex").route().unwrap();
+    assert!(route.whose().contains("codex") && !route.told().contains(CODEX_KEY));
+
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys)
+        .with_engine_tokens(vec![
+            ("codex", CODEX_TOKEN.to_owned()),
+            ("claude", CLAUDE_TOKEN.to_owned()),
+        ]);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    let (status, _, _) = ask(address, &chat(Some(CODEX_TOKEN), body)).await;
+    assert_eq!(status, 200);
+    let upstream = codex_asked.recv().await.unwrap();
+    assert!(
+        upstream.contains(r#""model":"codex-model-1""#),
+        "{upstream}"
+    );
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {CODEX_KEY}"))
+    );
+    // Claude Code has no model of its own, and Hermes' token names no
+    // engine: both the agents' own.
+    for token in [CLAUDE_TOKEN, TOKEN] {
+        let (status, _, _) = ask(address, &chat(Some(token), body)).await;
+        assert_eq!(status, 200);
+        let upstream = agents_asked.recv().await.unwrap();
+        assert!(
+            upstream.contains(r#""model":"agents-model-1""#),
+            "{upstream}"
+        );
+    }
+    // Think-fast on the engine's token: the fast brain's.
+    let raw = String::from_utf8(chat(Some(CODEX_TOKEN), body)).unwrap();
+    let fast = raw.replacen("\r\n", "\r\nx-lamp-think-fast: 1\r\n", 1);
+    let (status, _, _) = ask(address, fast.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(
+        fast_asked
+            .recv()
+            .await
+            .unwrap()
+            .contains(r#""model":"fast-model-1""#)
+    );
+    let wrong = "0".repeat(64);
+    let (status, _, _) = ask(address, &chat(Some(&wrong), body)).await;
+    assert_eq!(status, 401);
+
+    // No agents' model: the engine without one falls to the fast brain's.
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys)
+        .with_engine_tokens(vec![("claude", CLAUDE_TOKEN.to_owned())]);
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let (status, _, _) = ask(address, &chat(Some(CLAUDE_TOKEN), body)).await;
+    assert_eq!(status, 200);
+    assert!(
+        fast_asked
+            .recv()
+            .await
+            .unwrap()
+            .contains(r#""model":"fast-model-1""#)
+    );
+}
+
+/// #10758 part 2: each engine's token is made once, 0600, beside Hermes'
+/// and kept across starts; each is unlike Hermes', the search's and every
+/// other engine's; one made equal to another is made anew.
+#[test]
+fn each_engines_token_is_made_private_distinct_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let tokens = engine_tokens(dir.path()).unwrap();
+    assert_eq!(
+        tokens.iter().map(|(engine, _)| *engine).collect::<Vec<_>>(),
+        own_model::ENGINES
+    );
+    let mut all: Vec<String> = tokens.iter().map(|(_, token)| token.clone()).collect();
+    all.push(token(dir.path()).unwrap());
+    all.push(search_token(dir.path()).unwrap());
+    let mut distinct = all.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), all.len());
+    for engine in own_model::ENGINES {
+        let mode = std::fs::metadata(dir.path().join(format!("{ENGINE_TOKEN_PREFIX}{engine}")))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(engine_tokens(dir.path()).unwrap(), tokens);
+    // Codex's made equal to Hermes': made anew, the others kept.
+    std::fs::write(
+        dir.path().join(format!("{ENGINE_TOKEN_PREFIX}codex")),
+        format!("{}\n", token(dir.path()).unwrap()),
+    )
+    .unwrap();
+    let again = engine_tokens(dir.path()).unwrap();
+    assert!(again[0].1 != token(dir.path()).unwrap() && plain(&again[0].1));
+    assert_eq!(again[1..], tokens[1..]);
 }
 
 /// The forwarder to the relay at `base`, with the person's keys in `own`
@@ -740,7 +1016,7 @@ fn models() -> Vec<u8> {
 
 /// The agent's chat goes to the person's model with their key, `model`
 /// made theirs and the rest as sent, and `/models` is answered here; the
-/// relay's day is not counted. Removed, the helper restarts lamp-cloud with
+/// relay's day is not counted. Removed, the helper restarts pai-cloud with
 /// the blank credentials: the relay.
 #[tokio::test]
 async fn an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back() {
@@ -774,7 +1050,7 @@ async fn an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back() {
         "the person's own spend is not the relay's day"
     );
     assert!(relayed.try_recv().is_err(), "the relay was never asked");
-    // Removed: lamp-cloud started again with the blank fallbacks.
+    // Removed: pai-cloud started again with the blank fallbacks.
     blank(own.path());
     let address = own_forwarder(&relay_base, own.path(), None).await;
     let (status, _, _) = ask(address, &chat(Some(TOKEN), ASKED)).await;
@@ -892,21 +1168,44 @@ fn the_route_is_the_voices_model_and_only_with_its_tool_check() {
 
 /// The product unit hands in each model service's files and nothing else
 /// of the person's folder, each with a blank fallback first, so a lamp with
-/// no key of the person's still starts lamp-cloud: systemd 252 fails a
+/// no key of the person's still starts pai-cloud: systemd 252 fails a
 /// unit whose `LoadCredential=` file is missing unless a `SetCredential=`
-/// of the same name gives the fallback (lamp-skills' `owner`, lamp-75c9, 5
+/// of the same name gives the fallback (pai-skills' `owner`, lamp-75c9, 5
 /// Nov), and an empty one fails too, so it is one newline.
 #[test]
 fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     assert_eq!(OWN_FOLDER, pai_setup::keys::FOLDER);
-    let unit = include_str!("../../../../deploy/product/lamp-cloud.service");
+    let unit = include_str!("../../../../deploy/product/pai-cloud.service");
     let lines: Vec<&str> = unit.lines().collect();
-    let mut loaded = Vec::new();
+    let (mut loaded, mut agents, mut engines) = (Vec::new(), Vec::new(), Vec::new());
     for (at, line) in lines.iter().enumerate() {
         let Some(load) = line.strip_prefix("LoadCredential=own") else {
             continue;
         };
         let (name, from) = load.split_once(':').unwrap();
+        // The reasoning agents' own model (#10758): the same files from
+        // the keys helper's agents folder beside `own/`, as `own_agents_<file>`.
+        if let Some(file) = name.strip_prefix(&AGENTS_PREFIX[3..]) {
+            assert_eq!(from, format!("{AGENTS_FOLDER}/{file}"));
+            assert!(
+                lines[..at].contains(&format!("SetCredential={AGENTS_PREFIX}{file}:\\n").as_str()),
+                "{file}'s blank fallback first"
+            );
+            agents.push(file.to_owned());
+            continue;
+        }
+        // Each engine's own model (#10758 part 2): the same files from its
+        // folder under the agents', as `own_engine_<engine>_<file>`.
+        if let Some(rest) = name.strip_prefix(&ENGINE_PREFIX[3..]) {
+            let (engine, file) = rest.split_once('_').unwrap();
+            assert_eq!(from, format!("{AGENTS_FOLDER}/{engine}/{file}"));
+            assert!(
+                lines[..at].contains(&format!("SetCredential={ENGINE_PREFIX}{rest}:\\n").as_str()),
+                "{rest}'s blank fallback first"
+            );
+            engines.push((engine.to_owned(), file.to_owned()));
+            continue;
+        }
         let file = name
             .strip_prefix('_')
             .expect("own_<file>, never the folder");
@@ -918,6 +1217,17 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
         loaded.push(file.to_owned());
     }
     assert_eq!(loaded, handed_in());
+    assert_eq!(agents, handed_in());
+    let every: Vec<(String, String)> = own_model::ENGINES
+        .into_iter()
+        .flat_map(|engine| {
+            handed_in()
+                .into_iter()
+                .map(move |file| (engine.to_owned(), file))
+        })
+        .collect();
+    assert_eq!(engines, every);
+    assert_eq!(AGENTS_FOLDER, pai_setup::keys::AGENTS_FOLDER);
     assert!(
         !loaded
             .iter()
@@ -991,7 +1301,7 @@ async fn stopped_during_a_chat(gap: Duration, within: Duration) -> (Vec<u8>, Vec
     (answer, cut)
 }
 
-/// #8735: lamp-cloud's stop (the keys helper's restart) lets a streamed
+/// #8735: pai-cloud's stop (the keys helper's restart) lets a streamed
 /// chat in flight end within the drain, its answer whole.
 #[tokio::test]
 async fn a_stop_drains_a_chat_in_flight() {
@@ -1001,7 +1311,7 @@ async fn a_stop_drains_a_chat_in_flight() {
         cut,
         [
             "the Hermes forwarder: stopped, 1 chats in flight ended, 0 cut; \
-          a chat sent before lamp-cloud is back is refused"
+          a chat sent before pai-cloud is back is refused"
         ]
     );
     let answer = String::from_utf8_lossy(&answer);
@@ -1071,6 +1381,7 @@ fn fast_thinking_recognizes_only_deepseek_routes() {
             chat_base: base.into(),
             name: name.into(),
             key: OWN_KEY.into(),
+            level: None,
         };
         assert_eq!(route.is_deepseek(COMPANY_DEEPSEEK), expected);
     }
@@ -1270,7 +1581,7 @@ async fn codex_exec_runs_a_tool_turn_through_the_forwarder() {
             "model = \"deepseek-flash\"\nmodel_provider = \"lampos\"\n\
              [model_providers.lampos]\nname = \"lampos\"\n\
              base_url = \"http://{address}/v1/deepseek\"\nwire_api = \"responses\"\n\
-             env_key = \"LAMP_HERMES_TOKEN\"\nrequest_max_retries = 0\nstream_max_retries = 0\n"
+             env_key = \"PAI_HERMES_TOKEN\"\nrequest_max_retries = 0\nstream_max_retries = 0\n"
         ),
     )
     .unwrap();
@@ -1281,7 +1592,7 @@ async fn codex_exec_runs_a_tool_turn_through_the_forwarder() {
             .arg(&work)
             .arg("Run the command, then say what happened.")
             .env("CODEX_HOME", &work)
-            .env("LAMP_HERMES_TOKEN", TOKEN)
+            .env("PAI_HERMES_TOKEN", TOKEN)
             .stdin(std::process::Stdio::null())
             .output()
             .unwrap()
@@ -1642,4 +1953,74 @@ async fn gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused() {
         asked_name("POST", &gemini_path("secret-words", "generateContent")),
         "POST /v1/deepseek/v1beta/models/…"
     );
+}
+
+/// #10724 step 5: each request the forwarder answers is said on
+/// `cloud/model_calls` by its route and status, never its token, body or
+/// query; a search's path (which holds its token) is named `search` only.
+#[tokio::test]
+async fn each_answered_request_is_said_on_model_calls_without_its_words() {
+    let root = std::env::temp_dir().join(format!("model-calls-{}", std::process::id()));
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut seen = bus
+        .subscribe_typed(
+            pai_msgs::ModelCall::TOPIC,
+            "check",
+            pai_msgs::ModelCall::TYPE,
+        )
+        .unwrap();
+    receipts_on(&bus).unwrap();
+    let (base, _) = relay("{\"data\":[]}", "application/json").await;
+    let address = forwarder(&base).await;
+    let raw = format!("GET {MODELS_PATH} HTTP/1.1\r\nAuthorization: Bearer {TOKEN}\r\n\r\n");
+    assert_eq!(ask(address, raw.as_bytes()).await.0, 200);
+    let (status, _, _) = ask(address, &chat(Some("short"), "{\"secret\":\"words\"}")).await;
+    assert_eq!(status, 401);
+    // Answered here, before any request is built: still said, and as
+    // Gemini's own route, not `other`.
+    let body = r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#;
+    let count = format!(
+        "POST {} HTTP/1.1\r\nx-goog-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        gemini_path("gemini-2.5-flash", "countTokens"),
+        body.len()
+    );
+    assert_eq!(ask(address, count.as_bytes()).await.0, 200);
+    let mut told = Vec::new();
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until
+        && !(told.iter().any(|(r, s)| r == "models" && *s == 200)
+            && told.iter().any(|(r, s)| r == "chat" && *s == 401)
+            && told.iter().any(|(r, s)| r == "gemini" && *s == 200))
+    {
+        // The test's one runtime thread is the forwarder's too: never
+        // block it, so the refusal's task can end and say its receipt.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if let Some(message) = seen.recv(Duration::ZERO).unwrap() {
+            let text = String::from_utf8_lossy(&message.payload).into_owned();
+            assert!(!text.contains(TOKEN) && !text.contains("secret"), "{text}");
+            let call: pai_msgs::ModelCall = message.parse().unwrap();
+            told.push((call.route, call.status));
+        }
+    }
+    assert!(
+        told.iter().any(|(r, s)| r == "models" && *s == 200),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|(r, s)| r == "chat" && *s == 401),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|(r, s)| r == "gemini" && *s == 200),
+        "{told:?}"
+    );
+    assert_eq!(
+        route_of(&gemini_path("any", "streamGenerateContent")),
+        "gemini"
+    );
+    assert_eq!(route_of("/v1/search/…"), "search");
+    assert_eq!(route_of(RESPONSES_PATH), "responses");
+    assert_eq!(route_of(MESSAGES_PATH), "messages");
+    drop(seen);
+    let _ = std::fs::remove_dir_all(root);
 }

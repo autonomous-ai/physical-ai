@@ -1,5 +1,5 @@
 //! Harness's launcher written in Harness's own pinned shape after an
-//! install, while lamp-tasks holds Harness's updates (#5493; docs/tasks.md,
+//! install, while pai-tasks holds Harness's updates (#5493; docs/tasks.md,
 //! "Harness held at its pinned version").
 //!
 //! From Harness's maintainers: self-update is read only from the process's
@@ -7,20 +7,22 @@
 //! `HARNESS_ENV_FILE` is set there, and `harness logout` or `start` restarts
 //! the daemon from the caller's environment. Harness's installer with
 //! `--no-updates` exports the hold before the launcher's `exec` line, and
-//! Harness's own updates rewrite only that line, so the preamble stays. A
-//! Harness command run by hand then holds its updates too. lamp-tasks writes
+//! Harness's own updates rewrite only that line and put Harness's `unset
+//! NODE_OPTIONS …` line back straight before it (where the lampOS lines
+//! leave it, #11541), so the preamble stays. A
+//! Harness command run by hand then holds its updates too. pai-tasks writes
 //! the same at its start, for lamps installed before this
 //! (crates/tasks/src/hold.rs, `pin_at_start`).
 //!
 //! On a lamp whose updater follows the lamp-voice feed (a dev or beta lamp,
 //! the canary for Harness's releases, #6300) the hold is lifted: the
-//! launcher's preamble is taken out instead, as lamp-tasks does at its
+//! launcher's preamble is taken out instead, as pai-tasks does at its
 //! start. Which lamp that is, is decided in `pai_msgs::harness_hold`, for
 //! both.
 use crate::install::{HARNESS_HOME, Runner};
 use pai_msgs::harness_hold::{
-    DATA_DIR, HARNESS_DATA, HarnessHold, REFUSE_UPDATE, harness_hold, home_moved_line,
-    with_data_line,
+    DATA_DIR, DISABLE, ENV_FILE, HARNESS_DATA, HarnessHold, harness_hold, home_moved_line,
+    launcher_shaped, with_data_line,
 };
 use rustix::{
     fs::{self as rfs, AtFlags, Mode, OFlags},
@@ -36,13 +38,9 @@ use std::{
     path::Path,
 };
 
-/// The variable Harness's daemon holds its updates by.
-const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
-/// The variable naming the one file Harness loads.
-const ENV_FILE: &str = "HARNESS_ENV_FILE";
 /// Harness's launcher, under Harness's home.
 pub const LAUNCHER: &str = ".local/bin/harness";
-/// The file lamp-tasks writes the hold in, in Harness's home.
+/// The file pai-tasks writes the hold in, in Harness's home.
 pub const HOLD_FILE: &str = "harness-hold.env";
 /// The temporary file the launcher is written through, beside it.
 const NEXT: &str = ".harness.lampos-pin";
@@ -62,57 +60,19 @@ pub fn own_exec_start(run: &mut Runner) -> Option<String> {
     run(&argv).ok().filter(|text| !text.trim().is_empty())
 }
 
-/// `text`, a Harness launcher, in Harness's pinned shape: every
-/// `export ADAPTER_UPDATE_DISABLE=` and `export HARNESS_ENV_FILE=` line
-/// before its first `exec` line taken out, then `export
-/// ADAPTER_UPDATE_DISABLE=true`, `export HARNESS_ENV_FILE=<env_file>` and
-/// the line refusing `harness update` (`REFUSE_UPDATE`, #5957) put just
-/// before it, that line taken out first too. The `exec` line and every
-/// other line are kept as they are, so a launcher already pinned comes back
-/// byte for byte. `None` when there is no `exec` line. The same text as
-/// lamp-tasks' own.
+/// `text`, a Harness launcher, in Harness's pinned shape: held, with its
+/// `exec` line and Harness's `unset NODE_OPTIONS …` line kept just before
+/// it (#11541). `None` when there is no `exec` line. The same text as
+/// pai-tasks' own: one function for both ([`launcher_shaped`]).
 pub fn pinned_launcher(text: &str, env_file: &str, data: &str) -> Option<String> {
-    shaped(text, Some(env_file), data)
+    launcher_shaped(text, Some(env_file), data)
 }
 
-/// `text`, a Harness launcher, with the hold taken out (#6300): the same
-/// lines as [`pinned_launcher`] takes out, none put back. `None` when there
-/// is no `exec` line. The same text as lamp-tasks' own.
+/// `text`, a Harness launcher, with the hold taken out (#6300)
+/// ([`launcher_shaped`] with no hold file). `None` when there is no `exec`
+/// line. The same text as pai-tasks' own.
 pub fn unpinned_launcher(text: &str, data: &str) -> Option<String> {
-    shaped(text, None, data)
-}
-
-/// In both shapes, `export ADAPTER_DATA_DIR=<data>` just before the `exec`
-/// line, any earlier one taken out (#7906), so every Harness command, by
-/// hand too, and a daemon it starts keep Harness's home in `~/.harness`.
-fn shaped(text: &str, env_file: Option<&str>, data: &str) -> Option<String> {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let exec = lines
-        .iter()
-        .position(|line| line.trim_start().starts_with("exec "))?;
-    let mut pinned = String::with_capacity(text.len() + 96);
-    for line in &lines[..exec] {
-        let line_text = line.trim();
-        if line_text.starts_with(&format!("export {DISABLE}="))
-            || line_text.starts_with(&format!("export {ENV_FILE}="))
-            || line_text.starts_with(&format!("export {DATA_DIR}="))
-            || line_text == REFUSE_UPDATE
-        {
-            continue;
-        }
-        pinned.push_str(line);
-    }
-    if let Some(env_file) = env_file {
-        pinned.push_str(&format!("export {DISABLE}=true\n"));
-        pinned.push_str(&format!("export {ENV_FILE}={env_file}\n"));
-        pinned.push_str(REFUSE_UPDATE);
-        pinned.push('\n');
-    }
-    pinned.push_str(&format!("export {DATA_DIR}={data}\n"));
-    for line in &lines[exec..] {
-        pinned.push_str(line);
-    }
-    Some(pinned)
+    launcher_shaped(text, None, data)
 }
 
 /// What [`pin`] did.
@@ -164,6 +124,65 @@ pub fn unpin(launcher: &Path) -> Result<Pinned, String> {
 }
 
 fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, String> {
+    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
+    rewrite(launcher, Scratch::Installer, |text| {
+        launcher_shaped(text, env_file, &data)
+    })
+}
+
+pub(crate) const MOVE_NEXT: &str = ".pai-migration-launcher";
+
+pub(crate) enum Scratch<'a> {
+    Installer,
+    Reserve,
+    Move { original: &'a str, moved: &'a str },
+}
+
+// A power cut may leave a short write, including an empty root-owned
+// file before fchown. Never consume an installer scratch file on return.
+impl Scratch<'_> {
+    fn prepare(&self, dir: &OwnedFd) -> io::Result<&'static str> {
+        if matches!(self, Self::Installer) {
+            return Ok(NEXT);
+        }
+        let file = match rfs::openat(
+            dir,
+            MOVE_NEXT,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) {
+            Err(Errno::NOENT) => return Ok(MOVE_NEXT),
+            result => fs::File::from(result?),
+        };
+        let bad = || io::Error::other("unexpected launcher scratch");
+        let Self::Move { original, moved } = self else {
+            return Err(bad());
+        };
+        let meta = file.metadata()?;
+        if !meta.is_file()
+            || meta.nlink() != 1
+            || meta.len() > MAX_LAUNCHER
+            || (meta.uid() != 0 && meta.uid() != rfs::fstat(dir)?.st_uid)
+        {
+            return Err(bad());
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_LAUNCHER + 1).read_to_end(&mut bytes)?;
+        if !original.as_bytes().starts_with(&bytes) && !moved.as_bytes().starts_with(&bytes) {
+            return Err(bad());
+        }
+        rfs::unlinkat(dir, MOVE_NEXT, AtFlags::empty())?;
+        rfs::fsync(dir)?;
+        Ok(MOVE_NEXT)
+    }
+}
+
+/// Reuse the bounded, descriptor-relative launcher writer for a fenced home move.
+pub(crate) fn rewrite(
+    launcher: &Path,
+    scratch: Scratch<'_>,
+    shape: impl FnOnce(&str) -> Option<String>,
+) -> Result<Pinned, String> {
     let said = |error: &dyn std::fmt::Display| format!("{}: {error}", launcher.display());
     let home = launcher
         .ancestors()
@@ -175,6 +194,7 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Pinned::Missing),
         Err(error) => return Err(said(&error)),
     };
+    let next = scratch.prepare(&dir).map_err(|error| said(&error))?;
     let file = match rfs::openat(
         &dir,
         NAME,
@@ -213,17 +233,22 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         return Err(said(&why));
     }
     drop(file);
-    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
-    let pinned = shaped(&text, env_file, &data).ok_or_else(|| said(&"no exec line"))?;
+    let pinned = shape(&text).ok_or_else(|| said(&"no exec line"))?;
+    if let Some(why) = too_big(pinned.len() as u64) {
+        return Err(said(&why));
+    }
     if pinned == text {
         return Ok(Pinned::Kept);
     }
-    let written = write_next(&dir, pinned.as_bytes(), &metadata)
-        .and_then(|()| rfs::renameat(&dir, NEXT, &dir, NAME).map_err(io::Error::from));
+    let written = write_next(&dir, next, pinned.as_bytes(), &metadata)
+        .and_then(|()| rfs::renameat(&dir, next, &dir, NAME).map_err(io::Error::from));
     if let Err(error) = written {
-        let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+        if next == NEXT {
+            let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+        }
         return Err(said(&error));
     }
+    rfs::fsync(&dir).map_err(|error| said(&error))?;
     Ok(Pinned::Written)
 }
 
@@ -249,7 +274,7 @@ fn too_big(bytes: u64) -> Option<String> {
 fn bin_folder(home: &Path) -> io::Result<OwnedFd> {
     let mut dir = rfs::open(
         home,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
     for part in BIN {
@@ -269,18 +294,16 @@ fn bin_folder(home: &Path) -> io::Result<OwnedFd> {
     Ok(dir)
 }
 
-/// [`NEXT`] in `dir`, made new (any name there unlinked first, never
-/// followed), holding `bytes`, with `was`'s owner and mode (executable).
-fn write_next(dir: &OwnedFd, bytes: &[u8], was: &fs::Metadata) -> io::Result<()> {
+/// Write the staged launcher with the live owner and executable mode.
+fn write_next(dir: &OwnedFd, name: &str, bytes: &[u8], was: &fs::Metadata) -> io::Result<()> {
     let mut mode = was.mode() & 0o7777;
     if mode & 0o100 == 0 {
         mode = 0o755;
     }
-    write_new(dir, NEXT, bytes, was, mode)
+    write_new(dir, name, bytes, was, mode)
 }
 
-/// `name` in `dir`, made new (any name there unlinked first, never
-/// followed), holding `bytes`, with `was`'s owner and `mode`.
+/// Create exclusively. Migration reserves its own name before writing.
 fn write_new(
     dir: &OwnedFd,
     name: &str,
@@ -288,9 +311,11 @@ fn write_new(
     was: &fs::Metadata,
     mode: u32,
 ) -> io::Result<()> {
-    match rfs::unlinkat(dir, name, AtFlags::empty()) {
-        Ok(()) | Err(Errno::NOENT) => {}
-        Err(error) => return Err(error.into()),
+    if name != MOVE_NEXT {
+        match rfs::unlinkat(dir, name, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => {}
+            Err(error) => return Err(error.into()),
+        }
     }
     let fd = rfs::openat(
         dir,
@@ -323,11 +348,11 @@ pub enum HoldFile {
 }
 
 /// `ADAPTER_DATA_DIR=<HARNESS_HOME>/.harness/cli/data` ensured in the
-/// `harness-hold.env` lamp-tasks wrote in `home` (#7906), every other line
-/// kept, with lamp-tasks' own line (`pai_msgs::harness_hold::with_data_line`),
-/// so a daemon started from that file before the new lamp-tasks writes it
+/// `harness-hold.env` pai-tasks wrote in `home` (#7906), every other line
+/// kept, with pai-tasks' own line (`pai_msgs::harness_hold::with_data_line`),
+/// so a daemon started from that file before the new pai-tasks writes it
 /// again (a reboot right after an install of Harness 0.6.72) still skips
-/// the move of `~/.harness`. A missing file is not made: lamp-tasks writes
+/// the move of `~/.harness`. A missing file is not made: pai-tasks writes
 /// it whole at its start. Root writing in a folder Harness's user owns, it
 /// is done as [`pin`] writes the launcher: nothing opened through a link,
 /// a plain file of one name owned by the folder's owner and under
@@ -396,8 +421,8 @@ pub fn after_install(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
     if let Some(line) = home_moved_line(&root.join(HARNESS_HOME.trim_start_matches('/'))) {
         say(&line);
     }
-    // Harness's data folder in the env file lamp-tasks wrote (#7906), held
-    // or not, so a daemon started from it before lamp-tasks starts again
+    // Harness's data folder in the env file pai-tasks wrote (#7906), held
+    // or not, so a daemon started from it before pai-tasks starts again
     // keeps Harness's home in `~/.harness`.
     let home = root.join(HARNESS_HOME.trim_start_matches('/'));
     match data_line_in_hold_file(&home) {

@@ -1,6 +1,6 @@
-//! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157): whether
+//! The eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, #9157): whether
 //! someone near the lamp is making speech sound now, from the microphone's
-//! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`)
+//! sound itself, so the speaking read's line gate (`PAI_EYES_SPEAKING_HEARD`)
 //! opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
 //! `voice/heard`'s finished lines. The voice's line detector is made for
@@ -12,10 +12,11 @@
 //! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
-//!   pinned by [`MODEL_SHA256`]), run with tract on this process's own
-//!   thread: one probability per 512 samples (32 ms), each window with the
-//!   64 samples before it as context and the model's state carried, as the
-//!   silero-vad package runs it ([`Vad`]).
+//!   pinned by [`MODEL_SHA256`]), its network computed in plain Rust from
+//!   the file's own numbers ([`silero`]; tract parses the file, nothing
+//!   more) on this process's own thread: one probability per 512 samples
+//!   (32 ms), each window with the 64 samples before it as context and the
+//!   model's state carried, as the silero-vad package runs it ([`Vad`]).
 //! - **Smoothed** into spans ([`Smoother`]): a span opens after
 //!   [`ONSET_WINDOWS`] windows in a row at or over [`ON_BAR`] (64 ms at
 //!   0.98: only speech Silero is sure of), from 96 ms before the first of
@@ -31,7 +32,7 @@
 //!   `data/attention-own-vad-20261209/lampmic-cv/`); every fold chose the
 //!   union, the eyes' spans filling in talk the voice's lines miss.
 //! - **From:** `mic2/audio` on the bus, the voice's echo-cancelled 16 kHz
-//!   blocks (`LAMP_BUS_AUDIO`, on in the product): what lamp-name hears.
+//!   blocks (`PAI_BUS_AUDIO`, on in the product): what pai-name hears.
 //!   Each block is timed by its sequence from the smallest publish delay of
 //!   the last 5 s. A block lost, a
 //!   voice that restarted, a hole its count does not show ([`HOLE_US`]), or
@@ -46,7 +47,7 @@
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
 //!   while its newest window is speech, up to [`GAP_US`] past that window's
 //!   end: a look asked while the talk goes on is in it, and a look in a
-//!   pause is not until the talk comes back. `LAMP_EYES_SPEAKING_SPAN`'s
+//!   pause is not until the talk comes back. `PAI_EYES_SPEAKING_SPAN`'s
 //!   line and its veto's start are
 //!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
 //!   its speech marks, kept here since the look's thread reads no
@@ -86,8 +87,8 @@
 //!   The spans' lock is taken for each push alone ([`SpansAt`]), never
 //!   across a model call, so a look never waits for a burst.
 //!
-//! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
-//! start, and only with `LAMP_EYES_SPEAKING_HEARD` in force: off, nothing
+//! Off unless `PAI_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
+//! start, and only with `PAI_EYES_SPEAKING_HEARD` in force: off, nothing
 //! is loaded, nothing is subscribed and the gate reads `voice/heard` as
 //! before.
 
@@ -101,20 +102,25 @@ use std::{
 };
 
 use sha2::{Digest, Sha256};
-use tract_onnx::prelude::*;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The switch: `on` exactly; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_EYES_SPEECH_OWN";
+pub const ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN";
 /// The model's path, for a test or a lamp run: [`MODEL_FILE`] unless set.
-pub const MODEL_ENVIRONMENT: &str = "LAMP_EYES_SPEECH_OWN_MODEL";
+pub const MODEL_ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN_MODEL";
 /// Where the product's eyes models are.
-pub const MODEL_FILE: &str = "/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx";
+pub const MODEL_FILE: &str = "/opt/pai/eyes/models/silero_vad_16k_op15.onnx";
 /// The pinned model's size: the silero-vad 6.3 wheel's
 /// `silero_vad/data/silero_vad_16k_op15.onnx` (MIT), `models/speech/SOURCE.md`.
 pub const MODEL_BYTES: u64 = 1_250_932;
-/// The pinned model's SHA-256.
+/// The pinned model's SHA-256. A new pin must also pass the three tests
+/// ignored in CI with the new file in `os/.cache/speech/` (against ONNX
+/// Runtime, against tract, and the study's gate and bursts), its
+/// `tests/fixtures/own_speech/reference.json` made again by
+/// `make_reference.py`, and `silero::GRAPH`, the graph's nodes, set to the
+/// new file's: `silero` computes the graph it knows, and a file whose
+/// graph is another is refused at load.
 pub const MODEL_SHA256: &str = "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b";
 /// The topic the sound is read from.
 pub const TOPIC: &str = "mic2/audio";
@@ -207,11 +213,11 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// How the detector reads the windows, for its start line: the gate and
-/// the bursts.
+/// How the detector reads the windows, for its start line: the gate, the
+/// bursts, and Silero's network computed here ([`silero`]).
 pub fn reading() -> String {
     format!(
-        "the speech detector leaves a window under {GATE_DBFS} dBFS unread unless one it read reached {GATE_HOLD_BAR} in the last {} ms, and reads the windows {BURST_WINDOWS} back to back, the first up to {} ms later",
+        "the speech detector leaves a window under {GATE_DBFS} dBFS unread unless one it read reached {GATE_HOLD_BAR} in the last {} ms, and reads the windows {BURST_WINDOWS} back to back, the first up to {} ms later; Silero's network is computed here, not under tract",
         u64::from(GATE_HOLD_WINDOWS) * WINDOW_US / 1_000,
         (BURST_WINDOWS as u64 - 1) * WINDOW_US / 1_000
     )
@@ -261,7 +267,7 @@ impl Default for Gate {
 
 impl Gate {
     /// Whether the model reads `window`: in the hold, or at or over
-    /// `bar_dbfs` ([`GATE_DBFS`] in lamp-eyes).
+    /// `bar_dbfs` ([`GATE_DBFS`] in pai-eyes).
     fn reads(&self, window: &[f32], bar_dbfs: f64) -> bool {
         self.since < GATE_HOLD_WINDOWS || loud_at(window, bar_dbfs)
     }
@@ -283,7 +289,7 @@ impl Gate {
 
 /// The model's path: [`MODEL_ENVIRONMENT`] if set, else [`MODEL_FILE`].
 pub fn model_path() -> PathBuf {
-    model_path_from(std::env::var_os(MODEL_ENVIRONMENT))
+    model_path_from(pai_env::var_os(MODEL_ENVIRONMENT))
 }
 
 /// [`model_path`] from the variable's value.
@@ -303,7 +309,7 @@ pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us:
     if let Some(spans) = own {
         spans.looked(now_us);
         heard.own_line(spans.speech_at(look_us), now_us);
-        // `LAMP_EYES_SPEAKING_SPAN`'s line, with the voice's own line
+        // `PAI_EYES_SPEAKING_SPAN`'s line, with the voice's own line
         // (`mesh::Heard::span`, the union), and where its veto's mean begins:
         // the span that covers the look's frame.
         heard.own_span(spans.span_at(look_us));
@@ -321,12 +327,17 @@ pub trait Probability {
     fn reset(&mut self);
 }
 
-/// Silero VAD under tract, its state carried from window to window.
+// The network takes a window and the context before it.
+const _: () = assert!(CONTEXT + WINDOW == silero::INPUT);
+
+/// Silero VAD, its state carried from window to window: the network
+/// computed here in plain Rust ([`silero`]) from the pinned file's numbers.
 pub struct Vad {
-    plan: Arc<TypedRunnableModel>,
-    state: Tensor,
+    net: Arc<silero::Net>,
+    state: silero::State,
     context: [f32; CONTEXT],
-    rate: Tensor,
+    input: [f32; CONTEXT + WINDOW],
+    work: silero::Work,
 }
 
 impl Vad {
@@ -349,19 +360,18 @@ impl Vad {
         if digest != MODEL_SHA256 {
             return Err(format!("{} does not match the pinned SHA256", path.display()).into());
         }
-        let plan = tract_onnx::onnx()
-            .model_for_read(&mut bytes.as_slice())?
-            .with_input_fact(0, f32::fact([1, CONTEXT + WINDOW]).into())?
-            .with_input_fact(1, f32::fact([2, 1, 128]).into())?
-            .with_input_fact(2, i64::scalar_fact().into())?
-            .into_optimized()?
-            .into_runnable()?;
-        Ok(Self {
-            plan,
-            state: Tensor::zero::<f32>(&[2, 1, 128])?,
+        Ok(Self::with_net(Arc::new(silero::Net::from_onnx(&bytes)?)))
+    }
+
+    /// A detector on `net`, started afresh.
+    pub fn with_net(net: Arc<silero::Net>) -> Self {
+        Self {
+            net,
+            state: silero::State::default(),
             context: [0.0; CONTEXT],
-            rate: tensor0(i64::from(RATE)),
-        })
+            input: [0.0; CONTEXT + WINDOW],
+            work: silero::Work::default(),
+        }
     }
 }
 
@@ -370,21 +380,9 @@ impl Probability for Vad {
         if window.len() != WINDOW {
             return Err(format!("a window is {WINDOW} samples, not {}", window.len()).into());
         }
-        let mut input = Vec::with_capacity(CONTEXT + WINDOW);
-        input.extend_from_slice(&self.context);
-        input.extend_from_slice(window);
-        let input = Tensor::from_shape(&[1, CONTEXT + WINDOW], &input)?;
-        let outputs = self.plan.run(tvec!(
-            input.into(),
-            self.state.clone().into(),
-            self.rate.clone().into()
-        ))?;
-        let probability = *outputs[0]
-            .to_plain_array_view::<f32>()?
-            .iter()
-            .next()
-            .ok_or("the model gave no probability")?;
-        self.state = outputs[1].clone().into_tensor();
+        self.input[..CONTEXT].copy_from_slice(&self.context);
+        self.input[CONTEXT..].copy_from_slice(window);
+        let probability = self.net.step(&self.input, &mut self.state, &mut self.work);
         self.context.copy_from_slice(&window[WINDOW - CONTEXT..]);
         Ok(probability)
     }
@@ -398,7 +396,7 @@ impl Probability for Vad {
     }
 
     fn reset(&mut self) {
-        self.state = Tensor::zero::<f32>(&[2, 1, 128]).expect("a fixed shape");
+        self.state = silero::State::default();
         self.context = [0.0; CONTEXT];
     }
 }
@@ -520,7 +518,7 @@ pub struct Spans {
     /// keeps its one: each request, its first `speaking` mark and its last,
     /// the newest [`VOICE_LINES_KEPT`] ([`Spans::voice_line_mark`]).
     /// [`Spans::span_at`] joins them with the eyes' own span:
-    /// `LAMP_EYES_SPEAKING_SPAN`'s line and where its veto begins.
+    /// `PAI_EYES_SPEAKING_SPAN`'s line and where its veto begins.
     voice_lines: VecDeque<(u64, u64, u64)>,
     /// Spans opened since start, for the journal.
     pub opened: u64,
@@ -672,8 +670,8 @@ impl Spans {
     /// One `voice/activity` message as the detector's thread takes it, at
     /// `at_us`, its mark (`speaking`, `request`) if it parsed: the voice's
     /// parts ([`Spans::voice_message`], the line gate), and with `line`
-    /// (`LAMP_EYES_HEARD_ACTIVITY`, which SPAN's voice line needs) its line
-    /// ([`Spans::voice_line_mark`], `LAMP_EYES_SPEAKING_SPAN`'s) too.
+    /// (`PAI_EYES_HEARD_ACTIVITY`, which SPAN's voice line needs) its line
+    /// ([`Spans::voice_line_mark`], `PAI_EYES_SPEAKING_SPAN`'s) too.
     pub fn voice_activity(
         &mut self,
         restarted: bool,
@@ -712,10 +710,10 @@ impl Spans {
         }
     }
 
-    /// The start of `LAMP_EYES_SPEAKING_SPAN`'s line at `at_us`, if one holds
+    /// The start of `PAI_EYES_SPEAKING_SPAN`'s line at `at_us`, if one holds
     /// it: the earlier of the eyes' own span covering it and the newest of
     /// the voice's lines that does (from its request's first speech mark to
-    /// [`VOICE_HOLD_US`] past its last, `mesh::SPAN_HOLD_US`'s shape). With `LAMP_EYES_SPEECH_OWN` the
+    /// [`VOICE_HOLD_US`] past its last, `mesh::SPAN_HOLD_US`'s shape). With `PAI_EYES_SPEECH_OWN` the
     /// eyes read neither `voice/heard` nor `voice/activity` on the look's own
     /// thread, so `mesh::Heard::span`'s own voice line is never fed: this is
     /// where the voice's line joins the union.
@@ -893,8 +891,8 @@ impl<P: Probability> Feed<P> {
 
     /// The gate's bar at `dbfs` in place of [`GATE_DBFS`], for an offline
     /// check only (the `own_speech_sweep` example): `f64::NEG_INFINITY`
-    /// gives every window to the model, as lamp-eyes read them before
-    /// #10240. lamp-eyes itself never calls it.
+    /// gives every window to the model, as pai-eyes read them before
+    /// #10240. pai-eyes itself never calls it.
     pub fn with_gate_dbfs(mut self, dbfs: f64) -> Self {
         self.gate_dbfs = dbfs;
         self
@@ -1255,7 +1253,7 @@ pub fn reading_words<P: Probability>(feed: &Feed<P>) -> String {
 /// then reads the sound on a thread of its own: only while looks are made
 /// ([`Shared::looked`]) and the lamp is not speaking itself; otherwise each
 /// block is dropped unread and an open span ends. With `voice_line`
-/// (`LAMP_EYES_HEARD_ACTIVITY`), the voice's lines by its speech marks join
+/// (`PAI_EYES_HEARD_ACTIVITY`), the voice's lines by its speech marks join
 /// SPAN's line ([`Spans::voice_activity`]); without it, only the line gate
 /// reads the voice's parts.
 pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
@@ -1272,7 +1270,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
         Ok(marks) => Some(marks),
         Err(error) => {
             eprintln!(
-                "lamp-eyes: {ENVIRONMENT}: {} cannot be read ({error}): the line is the eyes' own spans alone",
+                "pai-eyes: {ENVIRONMENT}: {} cannot be read ({error}): the line is the eyes' own spans alone",
                 pai_msgs::PersonActivity::TOPIC
             );
             None
@@ -1338,7 +1336,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                     Err(error) => {
                         // Said once; then counted in the minute's line.
                         if unread == 0 {
-                            eprintln!("lamp-eyes: {ENVIRONMENT}: {TOPIC} could not be read ({error})");
+                            eprintln!("pai-eyes: {ENVIRONMENT}: {TOPIC} could not be read ({error})");
                         }
                         unread += 1;
                         std::thread::sleep(Duration::from_millis(200));
@@ -1377,7 +1375,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         feed.spent.as_secs_f64() * 1_000.0 / feed.windows as f64
                     };
                     eprintln!(
-                        "lamp-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}",
+                        "pai-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}",
                         feed.windows,
                         feed.breaks,
                         feed.holes,
@@ -1402,7 +1400,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         };
                         let holes = filler.take_holes();
                         eprintln!(
-                            "lamp-eyes: the eyes' own MFCCs, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
+                            "pai-eyes: the eyes' own MFCCs, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
                             filler.blocks,
                             filler.made,
                             filler.most.as_micros(),
@@ -1416,6 +1414,8 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
         })?;
     Ok(shared)
 }
+
+pub mod silero;
 
 #[cfg(test)]
 mod tests;

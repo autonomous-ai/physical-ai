@@ -1,37 +1,39 @@
-//! `faces`: the eyes' face detector on the NPU (#8964), for lamp-eyes alone.
+//! `faces`: the eyes' face detector on the NPU (#8964), for pai-eyes alone.
 //!
 //! YuNet (2023mar) converted for the A733's NPU at the eyes' fixed input,
 //! 320x256, B, G, R in planes, as `pai_eyes::picture` makes it, int16
-//! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It runs on a
-//! socket of its own (`--faces-socket`), never the JSON-line one: one frame
-//! is 245,760 bytes, past that socket's line in base64. Its model is pinned
+//! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It is asked
+//! on the bus's private call `npu/look` (`pai_msgs::NpuLook`, #10152), its
+//! frame attached as a sealed memory file (`docs/bus.md`, "Attachments"):
+//! one frame is 245,760 bytes, past any message. Its model is pinned
 //! here by its size and SHA-256 and checked at each load. In the product
 //! it comes from the Store as `pose`'s does ([`Origin::Store`]: the same
 //! host, signature and keys, kept in `<state>/models/faces/`), fetched
-//! while `LAMP_EYES_NPU` ([`SWITCH`]) asks for it and none is kept; for
+//! while `PAI_EYES_NPU` ([`SWITCH`]) asks for it and none is kept; for
 //! development, a file given by path (`--faces-model`). No crop: the eyes'
 //! own planes go in as they are.
 //!
-//! One ask per connection:
+//! One ask per call:
 //!
-//! - the ask: one JSON line, [`ask_line`], then exactly [`FRAME_BYTES`]
-//!   bytes;
-//! - the answer: one JSON line, `{"ok":true,"op":"faces","model",
+//! - the ask: the call's body, [`ask_line`], and exactly [`FRAME_BYTES`]
+//!   bytes attached;
+//! - the answer: the reply's body, `{"ok":true,"op":"faces","model",
 //!   "ms":{"input","npu"},"tensors":[{"dims","format","quant"}…12],
-//!   "bytes":N}`, then exactly N bytes, the twelve raw output tensors one
-//!   after another in that order (YuNet's own: cls, obj, bbox and kps at
-//!   strides 8, 16 and 32), each `[1, C, H, W]` and little-endian; or one
-//!   line `{"ok":false,"code","why","retry_ms"?}` and nothing after it,
-//!   `code` one of `private`, `rate`, `busy`, `unavailable`, `bad_request`.
+//!   "bytes":N}`, and exactly N bytes attached, the twelve raw output
+//!   tensors one after another in that order (YuNet's own: cls, obj, bbox
+//!   and kps at strides 8, 16 and 32), each `[1, C, H, W]` and
+//!   little-endian; or `{"ok":false,"code","why","retry_ms"?}` with nothing
+//!   attached, `code` one of `private`, `rate`, `busy`, `unavailable`,
+//!   `bad_request`.
 //!
 //! The raw tensors go back, not faces: the eyes decode them with
 //! `pai_eyes::faces::decode`, the same function their CPU detector's
 //! outputs go through, so one decode (prior cells, score 0.6, NMS 0.3, the
 //! sanity checks) serves both and can never drift apart; the NPU service
 //! stays a runner that knows no YuNet. The cost is 53,760 bytes back
-//! instead of a few hundred, well under a millisecond on a local socket.
+//! instead of a few hundred, one memory file's write and read.
 //!
-//! With `--faces-mesh-model` the same socket also answers `mesh` (#8964):
+//! With `--faces-mesh-model` the same call also answers `mesh` (#8964):
 //! Face Mesh V2 (the eyes' `--mouth-model`), converted at its 256x256
 //! input, int16 inside, u8 in: [`mesh_ask_line`], then the crop's
 //! [`MESH_BYTES`] bytes as `pai_eyes::mesh::crop` cuts it (red, green,
@@ -40,10 +42,10 @@
 //! crop's pixels, which the eyes read as the CPU's mesh gives them. Its own
 //! pinned file (from the Store's `mesh` folder with `,mesh` in the switch,
 //! or by path) and its own heat budget (`Config::mesh_each`); the same
-//! peer check, privacy rule, framing and thread as `faces`.
+//! caller check, privacy rule, framing and thread as `faces`.
 //!
 //! With `,print` in the switch (its model from the Store's `print` folder)
-//! or `--faces-print-model`, the same socket also answers `print` (#8964):
+//! or `--faces-print-model`, the same call also answers `print` (#8964):
 //! SFace (the eyes' `--recogniser`), int16 inside, its input half floats:
 //! [`print_ask_line`], then the aligned face's [`PRINT_BYTES`] bytes as
 //! `pai_eyes::who::align` gives them, 37,632 little-endian f32 values,
@@ -54,17 +56,85 @@
 //! and that rounding alone moves a likeness by up to 0.04 (`docs/npu.md`,
 //! "print"). The answer is the one tensor, `fc1`, `[1, 128]`: the print
 //! before it is made of length one, which the eyes do as for the CPU's. Its
-//! own pinned file and heat budget (`Config::print_each`); the same peer
-//! check, privacy rule, framing and thread as `faces`.
+//! own pinned file and heat budget (`Config::print_each`); the same caller
+//! check, privacy rule, framing and thread as `faces`. Light-ASD's two
+//! encoders are asked on a call of their own, `npu/asd`, served on a thread
+//! of its own, so a look is never read or run behind them.
 //!
-//! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
-//! the connector (`SO_PEERCRED` and its cgroup); any other is closed
-//! unanswered and counted. Its own heat budget (`Config::each`), apart from
-//! apps' `pose`; refused while the lamp is private, read at the ask and
-//! again after the run, as `pose` is. Bounded: the socket is served on one
-//! thread, one ask at a time, so one frame is in flight at most; an ask has
-//! [`WAIT`] for all its bytes; a run past [`RUN_DEADLINE`] has hung and the
-//! watchdog ends the process, as for `pose`.
+//! The eyes' body, [`POSE_OP`], is asked on a private call of its own,
+//! `npu/body` (`pai_msgs::NpuBody`): [`pose_ask_line`] and the
+//! [`POSE_BYTES`] of a look's picture fitted into MoveNet's 192 by 192 (red,
+//! green, blue interleaved) attached; the answer is the service's `pose`
+//! answer, with nothing attached ([`body_answer`]). Run by the service
+//! (`Service::pose_rgb`: its Store model, privacy rule and heat budget,
+//! apps' `all` share among them, as the client [`POSE_CLIENT`]) on that
+//! call's own thread, so a look is never read or run behind a body; an ask
+//! the eyes stopped waiting for is passed over unrun (its `expires_ms`).
+//!
+//! With `,gaze` in the switch (its model from the Store's `gaze` folder) or
+//! `--faces-gaze-model`, `npu/look` also answers `gaze`: an ETH-XGaze
+//! ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0: licences set aside by
+//! the product owner on 16 Dec 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
+//! [`GAZE_BYTES`] bytes as `pai_eyes::gaze::patch` cuts it from the frame
+//! (224 square, red, green and blue interleaved, the face normalised as
+//! ETH-XGaze takes it). The answer is two little-endian f32, the gaze's
+//! pitch and yaw in radians in the patch's own camera, `(0, 0)` straight
+//! into it. Its own pinned file and heat budget (`Config::gaze_each`); the
+//! same callers, privacy rule and call as `faces`, its model loaded on a
+//! thread of its own ([`start_aside`]) so a load never holds a look. Beside it,
+//! `gaze_mesh` is `mesh` on the face cut from the frame at its own size for
+//! the gaze ([`gaze_mesh_ask_line`]): the mesh's model and Store folder, its
+//! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
+//! the mouth's.
+//!
+//! With `,expression` in the switch (its model from the Store's
+//! `expression` folder) or `--faces-expression-model`, pai-npu also answers
+//! `expression` (#1671), on a private call of its own, `npu/expression`
+//! (`pai_msgs::NpuExpression`), served on a thread of its own: HSEmotion's
+//! EfficientNet-B0, eight expressions, int16 inside: [`expression_ask_line`]
+//! and the near face attached, as the eyes cut it for this read (the
+//! detector's box, square on its longer side: the eyes' `expression::cut` or
+//! `cut_full`), enlarged to [`EXPRESSION_SIDE`] square, red, green and blue
+//! bytes interleaved ([`EXPRESSION_BYTES`]); the model's own normalisation is
+//! inside it. The answer is the one tensor, `[1, 8]`, the eight expressions'
+//! scores, attached, read by the eyes. Its own pinned file and heat budget
+//! (`Config::expression_each`); the same callers and privacy rule as
+//! `faces`. Its run waits for the NPU (behind a Light-ASD or activity run),
+//! never on a look's call.
+//!
+//! With `,activity` in the switch (its model from the Store's `activity`
+//! folder) or `--faces-activity-model`, pai-npu also answers `activity`
+//! (#10529), on a private call of its own, `npu/activity`
+//! (`pai_msgs::NpuActivity`), served on a thread of its own: Perception
+//! Encoder Core B16's image tower, int16 inside: [`activity_ask_line`] and
+//! the picture attached, as the eyes make it for the activity read, the
+//! square around the look's tallest face (or its middle square) scaled to
+//! [`ACTIVITY_SIDE`], red, green and blue bytes interleaved
+//! ([`ACTIVITY_BYTES`]); the model's own `(v / 255 - 0.5) / 0.5` is inside
+//! it. The answer is the one tensor, `[1, 768]`, the picture's embedding
+//! (not yet of length one), attached, read by the eyes. Its own pinned file
+//! and heat budget (`Config::activity_each`); the same callers and privacy
+//! rule as `faces`. Its 161.9 MB model is loaded at the call's first ask,
+//! on its thread, so a lamp whose owner said no to seen activity never
+//! loads it.
+//!
+//! With `faces` from the Store (no switch of their own), or with
+//! `--faces-palm-model` and `--faces-hand-model`, `npu/look` also answers the
+//! hands' [`PALM_OP`] and [`HAND_OP`] (the gestures goal): the palm
+//! detector's 192 square and each hand's 224 crop attached, their raw
+//! tensors back attached, each with its own pinned file and heat budget
+//! (`Config::palm_each`, `Config::hand_each`), on the look's thread as a
+//! look's ops are, since the eyes ask them on theirs.
+//!
+//! Only `pai-eyes.service` run as `pai` may ask (`NpuLook::CALLERS`, and
+//! each call's own), as the kernel names the caller; any other is answered
+//! `not allowed` by the bus and nothing of it runs. Its own heat budget
+//! (`Config::each`), apart from apps' `pose`; refused while the lamp is
+//! private, read at the ask and again after the run, as `pose` is. Bounded:
+//! each call is served on one thread, one ask at a time, so one frame is in
+//! flight at most on each; an ask the eyes have stopped waiting for is passed
+//! over unrun (its `expires_ms`); a run past [`RUN_DEADLINE`] has hung and
+//! the watchdog ends the process, as for `pose`.
 use crate::{
     engine::{Backend, Format, Input, LoadError, Net, Quant, Tensor},
     model::{ModelManifest, Source, Store},
@@ -75,13 +145,12 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError, TryLockError,
         atomic::{AtomicU64, Ordering},
-        mpsc::{SyncSender, TrySendError},
+        mpsc::SyncSender,
     },
     time::{Duration, Instant},
 };
@@ -101,12 +170,9 @@ pub const FRAME_BYTES: usize = 3 * WIDTH * HEIGHT;
 pub const LAYOUT: &str = "bgr_planar";
 /// YuNet's twelve outputs.
 pub const OUTPUTS: usize = 12;
-/// The one unit that may ask, run as `lampos`.
-pub const EYES_UNIT: &str = "lamp-eyes.service";
-/// The longest ask line read.
-pub const MOST_LINE_BYTES: u64 = 1024;
-/// How long one asker has for its whole ask, line and frame.
-pub const WAIT: Duration = Duration::from_millis(500);
+/// The one unit that may ask, run as `pai`.
+pub const EYES_UNIT: &str = "pai-eyes.service";
+
 /// A run longer than this has hung (one takes about 2 ms on lamp-6baf):
 /// the watchdog ends the process.
 pub const RUN_DEADLINE: Duration = Duration::from_secs(2);
@@ -141,6 +207,47 @@ pub const PRINT_BYTES: usize = 4 * PRINT_VALUES;
 pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
 /// The print's one output, `fc1`.
 pub const PRINT_OUTPUTS: usize = 1;
+
+/// The expression read's op, its converted model and its pin (#1671):
+/// HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight AffectNet
+/// expressions), int16 inside, 224 square; its top class matched the float
+/// model's on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
+/// `models/npu-expression`, its report in the pre-release
+/// `lampos-rows-10790`). The product owner approved AffectNet-trained
+/// mood models for the product on 15 Dec, as relayed on #10529
+/// (<https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908>).
+pub const EXPRESSION_OP: &str = "expression";
+pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
+pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;
+pub const EXPRESSION_MODEL_SHA256: &str =
+    "d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231";
+/// The face: 224 square, red, green, blue bytes interleaved.
+pub const EXPRESSION_SIDE: usize = 224;
+pub const EXPRESSION_BYTES: usize = 3 * EXPRESSION_SIDE * EXPRESSION_SIDE;
+pub const EXPRESSION_LAYOUT: &str = "rgb_interleaved";
+/// Its one output, the eight expressions' scores.
+pub const EXPRESSION_OUTPUTS: usize = 1;
+
+/// The activity read's op, its converted model and its pin (#10529):
+/// Meta's Perception Encoder Core B16 image tower (`facebook/PE-Core-B16-224`
+/// made at 256, Apache-2.0 weights), int16 inside, 256 square, its one
+/// output the 768-number image embedding. Its first block's attention is
+/// rewritten for int16 without changing what it computes (keys centred,
+/// heads apart: `models/training/npu-yunet/pe-b16/`), so the int16
+/// embedding agrees with float's (cosine p50 0.9992). It reads 90.2% of
+/// 712 unseen items where S16 read 79.2%. Larger than other ops' models:
+/// [`crate::model::MOST_ACTIVITY_MODEL_BYTES`].
+pub const ACTIVITY_OP: &str = "activity";
+pub const ACTIVITY_MODEL_FILE: &str = "pe_core_b16_image_256_b0split_int16.nb";
+pub const ACTIVITY_MODEL_BYTES: u64 = 161_861_088;
+pub const ACTIVITY_MODEL_SHA256: &str =
+    "657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d";
+/// The picture: 256 square, red, green, blue bytes interleaved.
+pub const ACTIVITY_SIDE: usize = 256;
+pub const ACTIVITY_BYTES: usize = 3 * ACTIVITY_SIDE * ACTIVITY_SIDE;
+pub const ACTIVITY_LAYOUT: &str = "rgb_interleaved";
+/// Its one output, the image embedding.
+pub const ACTIVITY_OUTPUTS: usize = 1;
 
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
 /// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
@@ -179,25 +286,134 @@ pub const ASD_AUDIO_POS: i32 = 8;
 pub const ASD_FEATURES: usize = 128;
 pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 
+/// The body's op (`humans/bodies/tracked`, the eyes' `bodies`): MoveNet,
+/// `pose`'s own model, run by the service's `pose` path on the eyes' input
+/// (`Service::pose_rgb`), not by a slot of these calls: the same Store model,
+/// rules and heat budget as an app's, as the client [`POSE_CLIENT`], on the
+/// body's own call and thread, `npu/body` ([`body_answer`]).
+pub const POSE_OP: &str = "pose";
+/// Every op the eyes ask pai-npu (#10152): each is answered on the bus,
+/// `npu/look`, `npu/asd`, `npu/body`, `npu/expression` or `npu/activity`
+/// (`crate::services::call_for`), and a test holds every `*_OP` this file
+/// declares to this list, so a new op can't stay off the bus. An op that
+/// runs on a thread of its own (a body, Light-ASD, the expression read, the
+/// activity read) has a call of its own; every other is answered on
+/// `npu/look` (the gaze's two among them, their models loaded aside:
+/// [`start_aside`]; and the hands' `palm` and `hand`, asked on the look's own
+/// thread).
+pub const OPS: &[&str] = &[
+    OP,
+    MESH_OP,
+    PRINT_OP,
+    ASD_VISUAL_OP,
+    ASD_AUDIO_OP,
+    POSE_OP,
+    GAZE_OP,
+    GAZE_MESH_OP,
+    PALM_OP,
+    HAND_OP,
+    EXPRESSION_OP,
+    ACTIVITY_OP,
+];
+/// MoveNet Lightning's input: 192 by 192, red, green and blue interleaved,
+/// as `pai_eyes::bodies::input` fits a frame into it.
+pub const POSE_SIDE: usize = 192;
+pub const POSE_BYTES: usize = 3 * POSE_SIDE * POSE_SIDE;
+pub const POSE_LAYOUT: &str = "rgb_interleaved";
+/// The `pose` client the eyes' body runs are admitted as.
+pub const POSE_CLIENT: &str = "eyes";
+/// The service's `pose` of one input, as `npu/body` runs it.
+pub type Pose =
+    Arc<dyn Fn(&[u8], Instant, &dyn Fn() -> Conditions) -> Result<Value, Refused> + Send + Sync>;
+
+/// The gaze's op (`gaze`), its converted model and its pin: ptgaze's
+/// ETH-XGaze ResNet-18, uint8 asymmetric affine inside (2.9 ms a run on
+/// lamp-6baf against int16's 8.5, within 0.71 degrees of float), its 224
+/// square patch's bytes in (`models/training/npu-yunet/gaze/`).
+pub const GAZE_OP: &str = "gaze";
+pub const GAZE_MODEL_FILE: &str = "xgaze_resnet18_224_uint8.nb";
+pub const GAZE_MODEL_BYTES: u64 = 7_375_528;
+pub const GAZE_MODEL_SHA256: &str =
+    "fb24973a8adda212b4027b7d86856c4f615979e58930bb1a86d5a956c91ed31f";
+/// The face's patch: 224 square, red, green, blue interleaved.
+pub const GAZE_SIDE: usize = 224;
+pub const GAZE_BYTES: usize = 3 * GAZE_SIDE * GAZE_SIDE;
+pub const GAZE_LAYOUT: &str = "rgb_interleaved";
+/// Its answer: the gaze's pitch and yaw, sent as two f32.
+pub const GAZE_ANSWER_SHAPE: [usize; 2] = [1, 2];
+/// The gaze's mesh (`gaze_mesh`): Face Mesh V2, the mesh's own pinned
+/// model and Store folder, on the face the eyes cut from the frame at its
+/// own size for the gaze, with its own budget and net apart from the
+/// mouth's `mesh`; served with `,gaze` beside `,mesh`.
+pub const GAZE_MESH_OP: &str = "gaze_mesh";
+
+/// The palm detector's op (the gestures goal, `docs/npu.md`, "`palm` and
+/// `hand`"): MediaPipe's palm detector (OpenCV Zoo's 2023feb), converted at
+/// its 192x192 input, int16 inside, u8 in: [`palm_ask_line`] on `npu/look`,
+/// and [`PALM_BYTES`] bytes attached as `pai_eyes::hands::palm_input` cuts
+/// them (red, green, blue interleaved, 0 to 255); the answer is its two raw
+/// outputs, attached, the 2016 anchors' 18 numbers and their scores, which
+/// the eyes decode (`hands::decode_palms`). Asked only while a person is
+/// near the lamp.
+pub const PALM_OP: &str = "palm";
+pub const PALM_MODEL_FILE: &str = "palm_detection_mediapipe_2023feb_192_int16.nb";
+pub const PALM_MODEL_BYTES: u64 = 1_751_616;
+pub const PALM_MODEL_SHA256: &str =
+    "d01a969efdc5e75307bf46f28d976abfb96ee499ada5db7bbb8f4fe7e26b9623";
+pub const PALM_SIDE: usize = 192;
+pub const PALM_BYTES: usize = 3 * PALM_SIDE * PALM_SIDE;
+pub const PALM_LAYOUT: &str = "rgb_interleaved";
+pub const PALM_OUTPUTS: usize = 2;
+
+/// The hand landmarks' op: MediaPipe's hand landmarks (OpenCV Zoo's
+/// 2023feb), at its 224x224 input, int16 inside, u8 in: [`hand_ask_line`]
+/// on `npu/look`, and [`HAND_BYTES`] bytes attached as
+/// `pai_eyes::hands::HandCrop::input` cuts them; the answer is its raw
+/// outputs, attached, the 21 points' 63 numbers, how sure it is of a hand
+/// and which hand, read by `hands::decode_hand`. Asked only for a palm the
+/// detector found.
+pub const HAND_OP: &str = "hand";
+pub const HAND_MODEL_FILE: &str = "handpose_estimation_mediapipe_2023feb_224_int16.nb";
+pub const HAND_MODEL_BYTES: u64 = 1_858_400;
+pub const HAND_MODEL_SHA256: &str =
+    "d98b4db2a61cd36be36a75fce9075d077c09161122d17603e177ccb8a0054da3";
+pub const HAND_SIDE: usize = 224;
+pub const HAND_BYTES: usize = 3 * HAND_SIDE * HAND_SIDE;
+pub const HAND_LAYOUT: &str = "rgb_interleaved";
+pub const HAND_OUTPUTS: usize = 3;
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
 pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
+/// HSEmotion's eight scores, read by the eyes.
+pub const EXPRESSION_HEAD: &str = "hsemotion-8";
+/// Perception Encoder Core B16's 768-number image embedding, read by the
+/// eyes' own linear head.
+pub const ACTIVITY_HEAD: &str = "pe-core-b16-image";
 /// SFace's 128 numbers (`fc1`), made of length one by the eyes.
 pub const PRINT_HEAD: &str = "sface";
 /// Light-ASD's two encoders' 25 x 128 features, read by the eyes' GRUs.
 pub const ASD_VISUAL_HEAD: &str = "light-asd-visual";
 pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
+/// The gaze's two numbers, pitch and yaw.
+pub const GAZE_HEAD: &str = "eth-xgaze-resnet18";
+/// The palm detector's two raw outputs and the hand landmarks', decoded by
+/// the eyes (`pai_eyes::hands`).
+pub const PALM_HEAD: &str = "palm-mediapipe";
+pub const HAND_HEAD: &str = "hand-mediapipe";
 
-/// The eyes' switch, read here too (the same line in lamp-npu.service and
-/// lamp-eyes.service): with `shadow` or `on` the Store's `faces` model is
+/// The eyes' switch, read here too (the same line in pai-npu.service and
+/// pai-eyes.service): with `shadow` or `on` the Store's `faces` model is
 /// fetched and served, with `,mesh` after either the `mesh` model too,
-/// with `,print` (or `,print=shadow`) the `print` model, and with `,asd`
-/// Light-ASD's two encoders (#9157).
-pub const SWITCH: &str = "LAMP_EYES_NPU";
+/// with `,print` (or `,print=shadow`) the `print` model, with `,asd`
+/// Light-ASD's two encoders (#9157), with `,gaze` the gaze's model, with
+/// `,expression` the expression read's model (#1671), and with `,activity`
+/// the activity read's (#10529).
+pub const SWITCH: &str = "PAI_EYES_NPU";
 
-/// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
+/// What [`SWITCH`] asks of pai-npu, read as pai-eyes reads it
 /// (`pai_eyes::npu::Switch`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
@@ -205,6 +421,9 @@ pub struct Wanted {
     pub mesh: bool,
     pub print: bool,
     pub asd: bool,
+    pub gaze: bool,
+    pub expression: bool,
+    pub activity: bool,
 }
 
 impl Wanted {
@@ -213,16 +432,20 @@ impl Wanted {
         mesh: false,
         print: false,
         asd: false,
+        gaze: false,
+        expression: false,
+        activity: false,
     };
 
     /// `shadow` or `on`: faces; then any of `,mesh`, `,print` or
-    /// `,print=shadow`, and `,asd`, each once, in any order
-    /// (`on,mesh,print,asd`): those too. Unset, empty or `off` is off;
-    /// anything else is off and said, as the eyes say it.
+    /// `,print=shadow`, `,asd`, `,gaze`, `,expression` and `,activity`, each
+    /// once, in any order (`on,mesh,print,asd,gaze,expression,activity`):
+    /// those too. Unset, empty or `off` is off; anything else is off and
+    /// said, as the eyes say it.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze, ,expression and ,activity: off",
                 value.unwrap_or("")
             )
         };
@@ -241,6 +464,9 @@ impl Wanted {
                 "mesh" if !wanted.mesh => wanted.mesh = true,
                 "print" | "print=shadow" if !wanted.print => wanted.print = true,
                 "asd" if !wanted.asd => wanted.asd = true,
+                "gaze" if !wanted.gaze => wanted.gaze = true,
+                "expression" if !wanted.expression => wanted.expression = true,
+                "activity" if !wanted.activity => wanted.activity = true,
                 _ => return Err(refused()),
             }
         }
@@ -276,9 +502,34 @@ pub fn print_ask_line() -> Value {
     json!({"op": PRINT_OP, "width": PRINT_SIDE, "height": PRINT_SIDE, "layout": PRINT_LAYOUT, "bytes": PRINT_BYTES})
 }
 
+/// The ask's line for a gaze's mesh crop of [`MESH_BYTES`].
+pub fn gaze_mesh_ask_line() -> Value {
+    json!({"op": GAZE_MESH_OP, "width": MESH_SIDE, "height": MESH_SIDE, "layout": MESH_LAYOUT, "bytes": MESH_BYTES})
+}
+
+/// The ask's line for a gaze patch of [`GAZE_BYTES`].
+pub fn gaze_ask_line() -> Value {
+    json!({"op": GAZE_OP, "width": GAZE_SIDE, "height": GAZE_SIDE, "layout": GAZE_LAYOUT, "bytes": GAZE_BYTES})
+}
+
+/// The ask's line for a face of [`EXPRESSION_BYTES`].
+pub fn expression_ask_line() -> Value {
+    json!({"op": EXPRESSION_OP, "width": EXPRESSION_SIDE, "height": EXPRESSION_SIDE, "layout": EXPRESSION_LAYOUT, "bytes": EXPRESSION_BYTES})
+}
+
+/// The ask's line for a picture of [`ACTIVITY_BYTES`].
+pub fn activity_ask_line() -> Value {
+    json!({"op": ACTIVITY_OP, "width": ACTIVITY_SIDE, "height": ACTIVITY_SIDE, "layout": ACTIVITY_LAYOUT, "bytes": ACTIVITY_BYTES})
+}
+
 /// The ask's line for one second of a face's crops, [`ASD_VISUAL_BYTES`].
 pub fn asd_visual_ask_line() -> Value {
     json!({"op": ASD_VISUAL_OP, "frames": ASD_FRAMES, "width": ASD_SIDE, "height": ASD_SIDE, "layout": ASD_VISUAL_LAYOUT, "bytes": ASD_VISUAL_BYTES})
+}
+
+/// The body's ask line: MoveNet's input of [`POSE_BYTES`].
+pub fn pose_ask_line() -> Value {
+    json!({"op": POSE_OP, "width": POSE_SIDE, "height": POSE_SIDE, "layout": POSE_LAYOUT, "bytes": POSE_BYTES})
 }
 
 /// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
@@ -286,7 +537,17 @@ pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
 }
 
-/// One op the socket answers: its line's fields, the input its model must
+/// The ask's line for a palm detector's input of [`PALM_BYTES`].
+pub fn palm_ask_line() -> Value {
+    json!({"op": PALM_OP, "width": PALM_SIDE, "height": PALM_SIDE, "layout": PALM_LAYOUT, "bytes": PALM_BYTES})
+}
+
+/// The ask's line for a hand's crop of [`HAND_BYTES`].
+pub fn hand_ask_line() -> Value {
+    json!({"op": HAND_OP, "width": HAND_SIDE, "height": HAND_SIDE, "layout": HAND_LAYOUT, "bytes": HAND_BYTES})
+}
+
+/// One op the calls answer: its line's fields, the input its model must
 /// take, how the asked bytes become that input, how many outputs it gives
 /// and how they go back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,18 +564,25 @@ pub struct Spec {
     pub outputs: usize,
     /// How the outputs go back.
     pub answer: Answered,
-    /// A look's op (`faces`, `mesh`, `print`): served on the socket's own
+    /// A look's op (`faces`, `mesh`, `print`): served on `npu/look`' own
     /// thread and never queued for the NPU behind Light-ASD. The NPU runs
     /// one network at a time (on lamp-6baf a YuNet run asked during the
     /// visual encoder's waited for it, up to 0.4 s), so while an encoder
     /// runs a look's ask is answered `busy` at once, which the eyes take as
     /// "the CPU for this look", never against their breaker. Light-ASD's
-    /// two are served on a thread of their own and wait for the NPU.
+    /// two are served on a thread of their own and wait for the NPU, and so
+    /// are the expression read (#1671) and the activity read (#10529), each
+    /// on another.
     pub first: bool,
     /// How many runs the heat budget lets through in each of its windows:
     /// two for the visual encoder (one each for up to two faces a second),
     /// one for any other.
     pub per_window: usize,
+    /// An op asked beside the looks, not by them (`gaze`, `gaze_mesh`): its
+    /// model is loaded on a thread of its own ([`Faces::preload_aside`]),
+    /// never on `npu/look`' own, so its load (about a second) never holds a
+    /// look; until then its asks are `unavailable`.
+    pub aside: bool,
 }
 
 /// How an ask's bytes become the model's input.
@@ -358,6 +626,7 @@ pub const DETECTOR: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 1,
+    aside: false,
 };
 
 /// Face Mesh V2's: the eyes' 256 square crop, interleaved.
@@ -378,6 +647,59 @@ pub const MESH: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 1,
+    aside: false,
+};
+
+/// The gaze's mesh: [`MESH`]'s crop and answer under its own op.
+pub const GAZE_MESH: Spec = Spec {
+    op: GAZE_MESH_OP,
+    aside: true,
+    ..MESH
+};
+
+/// HSEmotion's: the near face's detector box, square on its longer side
+/// (the eyes' `expression::cut` or `cut_full`), enlarged to 224 square,
+/// interleaved bytes, as the mesh's crop.
+pub const EXPRESSION: Spec = Spec {
+    op: EXPRESSION_OP,
+    line: &[("width", EXPRESSION_SIDE), ("height", EXPRESSION_SIDE)],
+    layout: EXPRESSION_LAYOUT,
+    bytes: EXPRESSION_BYTES,
+    input: Input {
+        width: EXPRESSION_SIDE,
+        height: EXPRESSION_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: EXPRESSION_OUTPUTS,
+    answer: Answered::Tensors,
+    first: false,
+    per_window: 1,
+    aside: false,
+};
+
+/// Perception Encoder Core B16's: the square around the look's tallest
+/// face (or its middle square) scaled to 256, interleaved bytes.
+pub const ACTIVITY: Spec = Spec {
+    op: ACTIVITY_OP,
+    line: &[("width", ACTIVITY_SIDE), ("height", ACTIVITY_SIDE)],
+    layout: ACTIVITY_LAYOUT,
+    bytes: ACTIVITY_BYTES,
+    input: Input {
+        width: ACTIVITY_SIDE,
+        height: ACTIVITY_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: ACTIVITY_OUTPUTS,
+    answer: Answered::Tensors,
+    first: false,
+    per_window: 1,
+    aside: false,
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
@@ -399,6 +721,7 @@ pub const PRINT: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 1,
+    aside: false,
 };
 
 /// Light-ASD's visual encoder's: one second of a face, 25 normalised grey
@@ -422,6 +745,7 @@ pub const ASD_VISUAL: Spec = Spec {
     },
     first: false,
     per_window: 2,
+    aside: false,
 };
 
 /// Light-ASD's audio encoder's: the same second's 13 x 100 MFCCs as f32 on
@@ -439,6 +763,75 @@ pub const ASD_AUDIO: Spec = Spec {
     },
     first: false,
     per_window: 1,
+    aside: false,
+};
+
+/// The gaze's: the face's 224 square patch, interleaved, its answer two f32.
+pub const GAZE: Spec = Spec {
+    op: GAZE_OP,
+    line: &[("width", GAZE_SIDE), ("height", GAZE_SIDE)],
+    layout: GAZE_LAYOUT,
+    bytes: GAZE_BYTES,
+    input: Input {
+        width: GAZE_SIDE,
+        height: GAZE_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: 1,
+    answer: Answered::F32 {
+        shape: GAZE_ANSWER_SHAPE,
+    },
+    first: true,
+    per_window: 1,
+    aside: true,
+};
+
+/// The palm detector's: a 192 square of the frame, interleaved. Two a
+/// window: the eyes may look for palms in two places of one frame (around
+/// the near face, and the whole frame while a computer wants a hand).
+pub const PALM: Spec = Spec {
+    op: PALM_OP,
+    line: &[("width", PALM_SIDE), ("height", PALM_SIDE)],
+    layout: PALM_LAYOUT,
+    bytes: PALM_BYTES,
+    input: Input {
+        width: PALM_SIDE,
+        height: PALM_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: PALM_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 2,
+    aside: false,
+};
+
+/// The hand landmarks': a hand's 224 square crop, interleaved. Two a
+/// window: two hands in one look.
+pub const HAND: Spec = Spec {
+    op: HAND_OP,
+    line: &[("width", HAND_SIDE), ("height", HAND_SIDE)],
+    layout: HAND_LAYOUT,
+    bytes: HAND_BYTES,
+    input: Input {
+        width: HAND_SIDE,
+        height: HAND_SIDE,
+        planar: false,
+        half: false,
+        raw: None,
+    },
+    convert: Convert::AsAsked,
+    outputs: HAND_OUTPUTS,
+    answer: Answered::Tensors,
+    first: true,
+    per_window: 2,
+    aside: false,
 };
 
 /// How far past 0 and 255 an aligned face's value may be and still be
@@ -523,6 +916,11 @@ pub struct Config {
     pub model_sha256: String,
     /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second.
     pub mesh_each: [Duration; 3],
+    /// The gaze's mesh's own budget (`gaze_mesh`, the same model on the face
+    /// cut from the frame at its own size), apart from the mouth's: one
+    /// crop each 200 ms, 1 s and 4 s, as the gaze's (under the looks' 250 ms
+    /// at ok, so a look's jitter never meets it).
+    pub gaze_mesh_each: [Duration; 3],
     /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
     /// [`MESH_MODEL_SHA256`].
     pub mesh_bytes: u64,
@@ -548,7 +946,49 @@ pub struct Config {
     pub asd_visual_sha256: String,
     pub asd_audio_bytes: u64,
     pub asd_audio_sha256: String,
+    /// The gaze's own budget at ok, warm and hot: one patch each 200 ms,
+    /// 1 s and 4 s (the eyes ask one a look, at most four a second, 250 ms
+    /// apart give or take a look's jitter).
+    pub gaze_each: [Duration; 3],
+    /// The gaze model's size and SHA-256: [`GAZE_MODEL_BYTES`] and
+    /// [`GAZE_MODEL_SHA256`].
+    pub gaze_bytes: u64,
+    pub gaze_sha256: String,
+    /// The palm detector's and the hand landmarks' own budgets at ok, warm
+    /// and hot, each two runs a window: one window each 250 ms, 500 ms and
+    /// 2 s (the eyes look at most four times a second, for at most two
+    /// places and two hands).
+    pub palm_each: [Duration; 3],
+    pub hand_each: [Duration; 3],
+    /// Their models' sizes and SHA-256s: [`PALM_MODEL_BYTES`],
+    /// [`PALM_MODEL_SHA256`], [`HAND_MODEL_BYTES`] and [`HAND_MODEL_SHA256`].
+    pub palm_bytes: u64,
+    pub palm_sha256: String,
+    pub hand_bytes: u64,
+    pub hand_sha256: String,
+    /// The expression read's own budget at ok, warm and hot: 2, 1 and one
+    /// each 4 s (the eyes read the near face at most every 2 s).
+    pub expression_each: [Duration; 3],
+    /// Its model's size and SHA-256: [`EXPRESSION_MODEL_BYTES`] and
+    /// [`EXPRESSION_MODEL_SHA256`].
+    pub expression_bytes: u64,
+    pub expression_sha256: String,
+    /// The activity read's own budget at ok, warm and hot: one run each
+    /// 5 s, 10 s and 30 s (the eyes read the picture at most every 5 s
+    /// while a face is in view).
+    pub activity_each: [Duration; 3],
+    /// Its model's size and SHA-256: [`ACTIVITY_MODEL_BYTES`] and
+    /// [`ACTIVITY_MODEL_SHA256`].
+    pub activity_bytes: u64,
+    pub activity_sha256: String,
 }
+
+/// The hands' budget at ok, warm and hot.
+const HANDS_EACH: [Duration; 3] = [
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    Duration::from_secs(2),
+];
 
 impl Default for Config {
     fn default() -> Self {
@@ -568,6 +1008,11 @@ impl Default for Config {
                 Duration::from_millis(125),
                 Duration::from_millis(500),
             ],
+            gaze_mesh_each: [
+                Duration::from_millis(200),
+                Duration::from_secs(1),
+                Duration::from_secs(4),
+            ],
             mesh_bytes: MESH_MODEL_BYTES,
             mesh_sha256: MESH_MODEL_SHA256.to_owned(),
             print_each: [
@@ -586,65 +1031,106 @@ impl Default for Config {
             asd_visual_sha256: ASD_VISUAL_MODEL_SHA256.to_owned(),
             asd_audio_bytes: ASD_AUDIO_MODEL_BYTES,
             asd_audio_sha256: ASD_AUDIO_MODEL_SHA256.to_owned(),
+            gaze_each: [
+                Duration::from_millis(200),
+                Duration::from_secs(1),
+                Duration::from_secs(4),
+            ],
+            gaze_bytes: GAZE_MODEL_BYTES,
+            gaze_sha256: GAZE_MODEL_SHA256.to_owned(),
+            palm_each: HANDS_EACH,
+            hand_each: HANDS_EACH,
+            palm_bytes: PALM_MODEL_BYTES,
+            palm_sha256: PALM_MODEL_SHA256.to_owned(),
+            hand_bytes: HAND_MODEL_BYTES,
+            hand_sha256: HAND_MODEL_SHA256.to_owned(),
+            expression_each: [
+                Duration::from_millis(500),
+                Duration::from_secs(1),
+                Duration::from_secs(4),
+            ],
+            expression_bytes: EXPRESSION_MODEL_BYTES,
+            expression_sha256: EXPRESSION_MODEL_SHA256.to_owned(),
+            activity_each: [
+                Duration::from_secs(5),
+                Duration::from_secs(10),
+                Duration::from_secs(30),
+            ],
+            activity_bytes: ACTIVITY_MODEL_BYTES,
+            activity_sha256: ACTIVITY_MODEL_SHA256.to_owned(),
         }
     }
 }
 
-/// The settings `lamp-npu serve` takes for `faces`.
+/// The settings `pai-npu serve` takes for `faces`.
 ///
-/// - No `--faces-socket`: no second socket, nothing of this runs.
-/// - The product: `--faces-socket` alone. `faces` runs only while
-///   [`SWITCH`] asks for it (`shadow` or `on`), its model from the Store,
-///   `mesh` beside it with `,mesh` and `print` with `,print`; with the
-///   switch off nothing of this runs (no socket, no fetch, no file).
-/// - Development: `--faces-socket` with `--faces-model PATH` (and
-///   `--faces-mesh-model PATH` for `mesh`, `--faces-print-model PATH` for
-///   `print`), files copied by hand; the flags alone decide, as before the
-///   Store. `--faces-mesh-model` or `--faces-print-model` without
-///   `--faces-model`, or any without `--faces-socket`, is refused.
+/// - The product: no model given. `faces` runs only while [`SWITCH`] asks
+///   for it (`shadow` or `on`), its model from the Store, `mesh` beside it
+///   with `,mesh` and `print` with `,print`; with the switch off nothing of
+///   this runs (no call served, no fetch, no file).
+/// - Development: `--faces-model PATH` (and `--faces-mesh-model PATH` for
+///   `mesh`, `--faces-print-model PATH` for `print`), files copied by hand;
+///   the flags alone decide, as before the Store. `--faces-mesh-model` or
+///   `--faces-print-model` without `--faces-model` is refused.
+///
+/// `--faces-socket`, which units from before #10152 pass, is taken and
+/// ignored: `faces` is asked on the bus's `npu/look`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    pub socket: PathBuf,
     pub model: Origin,
     pub mesh_model: Option<Origin>,
     pub print_model: Option<Origin>,
     /// Light-ASD's two encoders (#9157), both or neither: from the Store
     /// with `,asd` in the switch, or by path ([`Settings::with_asd_paths`]).
     pub asd_models: Option<(Origin, Origin)>,
+    /// The gaze's model: from the Store with `,gaze` in the switch, or by
+    /// path ([`Settings::with_gaze_path`]).
+    pub gaze_model: Option<Origin>,
+    /// The palm detector and the hand landmarks (the gestures goal), both or
+    /// neither: from the Store whenever `faces` is (no switch of their
+    /// own), or by path ([`Settings::with_hands_paths`]).
+    pub hands_models: Option<(Origin, Origin)>,
+    /// The expression read's model (#1671): from the Store with
+    /// `,expression` in the switch, or by path
+    /// ([`Settings::with_expression_path`]).
+    pub expression_model: Option<Origin>,
+    /// The activity read's model (#10529): from the Store with `,activity`
+    /// in the switch, or by path ([`Settings::with_activity_path`]).
+    pub activity_model: Option<Origin>,
 }
 
 impl Settings {
     pub fn from_flags(
-        socket: Option<&str>,
         model: Option<&str>,
         mesh_model: Option<&str>,
         print_model: Option<&str>,
         wanted: Wanted,
     ) -> Result<Option<Self>, String> {
         let by_path = |path: Option<&str>| path.map(|path| Origin::Path(path.into()));
-        match (socket, model) {
-            (None, None) if mesh_model.is_none() && print_model.is_none() => Ok(None),
-            (None, _) => Err(
-                "--faces-model, --faces-mesh-model and --faces-print-model need --faces-socket"
-                    .to_owned(),
-            ),
-            (Some(socket), Some(model)) => Ok(Some(Self {
-                socket: socket.into(),
+        match model {
+            Some(model) => Ok(Some(Self {
                 model: Origin::Path(model.into()),
                 mesh_model: by_path(mesh_model),
                 print_model: by_path(print_model),
                 asd_models: None,
+                gaze_model: None,
+                hands_models: None,
+                expression_model: None,
+                activity_model: None,
             })),
-            (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
+            None if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
                     .to_owned(),
             ),
-            (Some(socket), None) => Ok(wanted.faces.then(|| Self {
-                socket: socket.into(),
+            None => Ok(wanted.faces.then(|| Self {
                 model: Origin::Store,
                 mesh_model: wanted.mesh.then_some(Origin::Store),
                 print_model: wanted.print.then_some(Origin::Store),
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
+                gaze_model: wanted.gaze.then_some(Origin::Store),
+                hands_models: Some((Origin::Store, Origin::Store)),
+                expression_model: wanted.expression.then_some(Origin::Store),
+                activity_model: wanted.activity.then_some(Origin::Store),
             })),
         }
     }
@@ -662,20 +1148,94 @@ impl Settings {
             (None, None) => Ok(settings),
             (Some(visual), Some(audio)) => match settings {
                 Some(mut settings) if matches!(settings.model, Origin::Path(_)) => {
-                    settings.asd_models = Some((
-                        Origin::Path(visual.into()),
-                        Origin::Path(audio.into()),
-                    ));
+                    settings.asd_models =
+                        Some((Origin::Path(visual.into()), Origin::Path(audio.into())));
                     Ok(Some(settings))
                 }
                 _ => Err(
-                    "--faces-asd-visual-model and --faces-asd-audio-model need --faces-socket and --faces-model"
+                    "--faces-asd-visual-model and --faces-asd-audio-model need --faces-model"
                         .to_owned(),
                 ),
             },
-            _ => Err(
-                "--faces-asd-visual-model and --faces-asd-audio-model go together".to_owned(),
-            ),
+            _ => Err("--faces-asd-visual-model and --faces-asd-audio-model go together".to_owned()),
+        }
+    }
+
+    /// The gaze's model by path, for development (`--faces-gaze-model`):
+    /// only beside `faces`' own model by path. None given: the settings as
+    /// they are.
+    pub fn with_gaze_path(
+        settings: Option<Self>,
+        gaze: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (gaze, settings) {
+            (None, settings) => Ok(settings),
+            (Some(gaze), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
+                settings.gaze_model = Some(Origin::Path(gaze.into()));
+                Ok(Some(settings))
+            }
+            (Some(_), _) => Err("--faces-gaze-model needs --faces-model".to_owned()),
+        }
+    }
+
+    /// The palm detector and the hand landmarks by path, for development
+    /// and a lamp check before the Store serves them (`--faces-palm-model`
+    /// and `--faces-hand-model`): both or neither, wherever `faces` runs,
+    /// its other models by path or from the Store. Neither given: the
+    /// settings as they are.
+    pub fn with_hands_paths(
+        settings: Option<Self>,
+        palm: Option<&str>,
+        hand: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (palm, hand) {
+            (None, None) => Ok(settings),
+            (Some(palm), Some(hand)) => match settings {
+                Some(mut settings) => {
+                    settings.hands_models =
+                        Some((Origin::Path(palm.into()), Origin::Path(hand.into())));
+                    Ok(Some(settings))
+                }
+                None => Err(
+                    "--faces-palm-model and --faces-hand-model need faces served (--faces-model, or the switch on)"
+                        .to_owned(),
+                ),
+            },
+            _ => Err("--faces-palm-model and --faces-hand-model go together".to_owned()),
+        }
+    }
+
+    /// The expression read's model by path, for development
+    /// (`--faces-expression-model`), only beside `faces`' own model by
+    /// path. None given: the settings as they are.
+    pub fn with_expression_path(
+        settings: Option<Self>,
+        path: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (path, settings) {
+            (None, settings) => Ok(settings),
+            (Some(path), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
+                settings.expression_model = Some(Origin::Path(path.into()));
+                Ok(Some(settings))
+            }
+            (Some(_), _) => Err("--faces-expression-model needs --faces-model".to_owned()),
+        }
+    }
+
+    /// The activity read's model by path, for development
+    /// (`--faces-activity-model`), only beside `faces`' own model by path.
+    /// None given: the settings as they are.
+    pub fn with_activity_path(
+        settings: Option<Self>,
+        path: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (path, settings) {
+            (None, settings) => Ok(settings),
+            (Some(path), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
+                settings.activity_model = Some(Origin::Path(path.into()));
+                Ok(Some(settings))
+            }
+            (Some(_), _) => Err("--faces-activity-model needs --faces-model".to_owned()),
         }
     }
 
@@ -684,8 +1244,15 @@ impl Settings {
         self.model == Origin::Store
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
+            || self.gaze_model == Some(Origin::Store)
+            || self.expression_model == Some(Origin::Store)
+            || self.activity_model == Some(Origin::Store)
             || matches!(
                 self.asd_models,
+                Some((Origin::Store, _) | (_, Origin::Store))
+            )
+            || matches!(
+                self.hands_models,
                 Some((Origin::Store, _) | (_, Origin::Store))
             )
     }
@@ -766,13 +1333,9 @@ pub struct Answer {
 pub struct Counts {
     pub answered: AtomicU64,
     pub refused: AtomicU64,
-    /// Light-ASD's asks answered `unavailable` because its thread has
-    /// stopped.
-    pub asd_stopped: AtomicU64,
-    pub peers_refused: AtomicU64,
 }
 
-/// One model the socket runs: its op, where its file comes from and its
+/// One model the calls run: its op, where its file comes from and its
 /// pin, its budget, and its net, loaded on the serving thread and kept
 /// while the process runs.
 struct Slot {
@@ -786,7 +1349,7 @@ struct Slot {
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
     /// only with it, so each net's `vip_init` and `vip_destroy` pair on the
-    /// thread that serves its op (`vip_lite.h`): the socket's own for a
+    /// thread that serves its op (`vip_lite.h`): `npu/look`' for a
     /// look's ops, Light-ASD's for its two; the eyes ask at least twice a
     /// second while the camera is open.
     net: Mutex<Option<Box<dyn Net>>>,
@@ -812,6 +1375,19 @@ impl Slot {
     }
 }
 
+/// The models served beside the detector's, each where it comes from, if
+/// it is served.
+#[derive(Default)]
+struct Beside {
+    mesh: Option<Origin>,
+    print: Option<Origin>,
+    asd: Option<(Origin, Origin)>,
+    gaze: Option<Origin>,
+    hands: Option<(Origin, Origin)>,
+    expression: Option<Origin>,
+    activity: Option<Origin>,
+}
+
 pub struct Faces {
     config: Config,
     backend: Box<dyn Backend>,
@@ -820,16 +1396,34 @@ pub struct Faces {
     print: Option<Slot>,
     /// Light-ASD's visual and audio encoders (#9157), both or neither.
     asd: Option<(Slot, Slot)>,
+    gaze: Option<Slot>,
+    /// The gaze's mesh: the mesh's model under its own op and budget, with
+    /// `gaze` and `mesh` both served; a Store model through the mesh's slot.
+    gaze_mesh: Option<Slot>,
+    /// The palm detector and the hand landmarks, both or neither.
+    hands: Option<(Slot, Slot)>,
+    /// The expression read's model (#1671).
+    expression: Option<Slot>,
+    /// The activity read's model (#10529).
+    activity: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The NPU, one network at a time: a look's op takes it only if it is
     /// free (`busy` at once otherwise), Light-ASD's wait for it
     /// ([`Spec::first`]).
     npu: Mutex<()>,
-    /// The run or load under way on the socket's own thread, by the real
-    /// clock, and its deadline; and the one on Light-ASD's thread.
+    /// The run or load under way on `npu/look`' thread, by the real
+    /// clock, and its deadline; the one on Light-ASD's thread (`npu/asd`);
+    /// the one on the expression read's (`npu/expression`); and the one on
+    /// the activity read's (`npu/activity`).
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
+    expression_running: Mutex<Option<(Instant, Duration)>>,
+    /// The load under way on the aside thread ([`Spec::aside`]), and that
+    /// thread's nudge: none until [`serve`] starts it.
+    aside_running: Mutex<Option<(Instant, Duration)>>,
+    aside: Mutex<Option<SyncSender<()>>>,
+    activity_running: Mutex<Option<(Instant, Duration)>>,
     pub counts: Counts,
 }
 
@@ -861,9 +1455,69 @@ impl Faces {
         Self::build(
             config,
             Origin::Path(model),
-            mesh_model.map(Origin::Path),
-            print_model.map(Origin::Path),
+            Beside {
+                mesh: mesh_model.map(Origin::Path),
+                print: print_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
             None,
+        )
+    }
+
+    /// `faces`, and `gaze` with `gaze_model`, both by path.
+    pub fn with_gaze(
+        config: Config,
+        model: PathBuf,
+        gaze_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                gaze: gaze_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
+            None,
+        )
+    }
+
+    /// `faces`, and the expression read with `expression_model`, both by
+    /// path.
+    pub fn with_expression(
+        config: Config,
+        model: PathBuf,
+        expression_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                expression: expression_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
+            None,
+        )
+    }
+
+    /// `faces`, and the activity read with `activity_model`, both by path.
+    pub fn with_activity(
+        config: Config,
+        model: PathBuf,
+        activity_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                activity: activity_model.map(Origin::Path),
+                ..Beside::default()
+            },
             backend,
             None,
         )
@@ -880,9 +1534,30 @@ impl Faces {
         Self::build(
             config,
             Origin::Path(model),
+            Beside {
+                asd: asd_models.map(|(visual, audio)| (Origin::Path(visual), Origin::Path(audio))),
+                ..Beside::default()
+            },
+            backend,
             None,
-            None,
-            asd_models.map(|(visual, audio)| (Origin::Path(visual), Origin::Path(audio))),
+        )
+    }
+
+    /// `faces`, and the palm detector and hand landmarks with
+    /// `hands_models` (palm, hand), all by path.
+    pub fn with_hands(
+        config: Config,
+        model: PathBuf,
+        hands_models: Option<(PathBuf, PathBuf)>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                hands: hands_models.map(|(palm, hand)| (Origin::Path(palm), Origin::Path(hand))),
+                ..Beside::default()
+            },
             backend,
             None,
         )
@@ -904,9 +1579,15 @@ impl Faces {
         Ok(Self::build(
             config,
             settings.model.clone(),
-            settings.mesh_model.clone(),
-            settings.print_model.clone(),
-            settings.asd_models.clone(),
+            Beside {
+                mesh: settings.mesh_model.clone(),
+                print: settings.print_model.clone(),
+                asd: settings.asd_models.clone(),
+                gaze: settings.gaze_model.clone(),
+                hands: settings.hands_models.clone(),
+                expression: settings.expression_model.clone(),
+                activity: settings.activity_model.clone(),
+            },
             backend,
             from_store.map(Arc::new),
         ))
@@ -915,19 +1596,26 @@ impl Faces {
     fn build(
         config: Config,
         model: Origin,
-        mesh_model: Option<Origin>,
-        print_model: Option<Origin>,
-        asd_models: Option<(Origin, Origin)>,
+        beside: Beside,
         backend: Box<dyn Backend>,
         from_store: Option<Arc<FromStore>>,
     ) -> Arc<Self> {
+        let Beside {
+            mesh: mesh_model,
+            print: print_model,
+            asd: asd_models,
+            gaze: gaze_model,
+            hands: hands_models,
+            expression: expression_model,
+            activity: activity_model,
+        } = beside;
         let detector = Slot::new(
             DETECTOR,
             model,
             (config.model_bytes, config.model_sha256.clone()),
             config.each,
         );
-        let mesh = mesh_model.map(|origin| {
+        let mesh = mesh_model.clone().map(|origin| {
             Slot::new(
                 MESH,
                 origin,
@@ -941,6 +1629,22 @@ impl Faces {
                 origin,
                 (config.print_bytes, config.print_sha256.clone()),
                 config.print_each,
+            )
+        });
+        let expression = expression_model.map(|origin| {
+            Slot::new(
+                EXPRESSION,
+                origin,
+                (config.expression_bytes, config.expression_sha256.clone()),
+                config.expression_each,
+            )
+        });
+        let activity = activity_model.map(|origin| {
+            Slot::new(
+                ACTIVITY,
+                origin,
+                (config.activity_bytes, config.activity_sha256.clone()),
+                config.activity_each,
             )
         });
         let asd = asd_models.map(|(visual, audio)| {
@@ -959,6 +1663,43 @@ impl Faces {
                 ),
             )
         });
+        // The gaze's mesh, with the gaze and the mouth's mesh both served:
+        // the mesh's file and pin, its own budget and net.
+        let gaze_mesh = mesh_model
+            .clone()
+            .filter(|_| gaze_model.is_some())
+            .map(|origin| {
+                Slot::new(
+                    GAZE_MESH,
+                    origin,
+                    (config.mesh_bytes, config.mesh_sha256.clone()),
+                    config.gaze_mesh_each,
+                )
+            });
+        let gaze = gaze_model.map(|origin| {
+            Slot::new(
+                GAZE,
+                origin,
+                (config.gaze_bytes, config.gaze_sha256.clone()),
+                config.gaze_each,
+            )
+        });
+        let hands = hands_models.map(|(palm, hand)| {
+            (
+                Slot::new(
+                    PALM,
+                    palm,
+                    (config.palm_bytes, config.palm_sha256.clone()),
+                    config.palm_each,
+                ),
+                Slot::new(
+                    HAND,
+                    hand,
+                    (config.hand_bytes, config.hand_sha256.clone()),
+                    config.hand_each,
+                ),
+            )
+        });
         Arc::new(Self {
             config,
             backend,
@@ -966,25 +1707,67 @@ impl Faces {
             mesh,
             print,
             asd,
+            gaze,
+            gaze_mesh,
+            hands,
+            expression,
+            activity,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
             asd_running: Mutex::new(None),
+            expression_running: Mutex::new(None),
+            aside_running: Mutex::new(None),
+            aside: Mutex::new(None),
+            activity_running: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
-    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
+    /// A look's models (`faces`, `mesh`, `print`, and the hands' `palm` and
+    /// `hand`, about 2 MB each), on `npu/look`' own thread; Light-ASD's are
+    /// [`Faces::preload_asd`], the gaze's [`Faces::preload_aside`]
+    /// ([`start_aside`]) and the expression read's
+    /// [`Faces::preload_expression`], each on its own; the activity read's is
+    /// loaded at its first ask ([`Faces::preload_activity`]).
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
+        let (palm, hand) = match &self.hands {
+            Some((palm, hand)) => (Some(palm), Some(hand)),
+            None => (None, None),
+        };
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref()),
+                .chain(self.print.as_ref())
+                .chain(palm)
+                .chain(hand),
             now,
         )
+    }
+
+    /// The models asked beside the looks ([`Spec::aside`]: `gaze` and
+    /// `gaze_mesh`), on their own thread: a load of one never holds a look.
+    pub fn preload_aside(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(self.gaze.iter().chain(self.gaze_mesh.as_ref()), now)
+    }
+
+    /// Whether an op is asked beside the looks here.
+    pub fn serves_aside(&self) -> bool {
+        self.gaze.is_some() || self.gaze_mesh.is_some()
+    }
+
+    /// Asks the aside thread to load what it has not: true if there is one.
+    fn nudge_aside(&self) -> bool {
+        match &*self.aside.lock().expect("aside") {
+            Some(nudge) => {
+                // One nudge waiting is enough.
+                let _ = nudge.try_send(());
+                true
+            }
+            None => false,
+        }
     }
 
     /// Light-ASD's two models, if it is served: on its own thread, so their
@@ -1001,6 +1784,32 @@ impl Faces {
     /// Whether Light-ASD's two encoders are served.
     pub fn serves_asd(&self) -> bool {
         self.asd.is_some()
+    }
+
+    /// The expression read's model, if it is served (#1671): on its own
+    /// thread, so its 7.4 MB checked and loaded (and tried again after a
+    /// failed load, or once the Store's fetch ends) never hold a look.
+    pub fn preload_expression(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(self.expression.iter(), now)
+    }
+
+    /// Whether the expression read's model is served.
+    pub fn serves_expression(&self) -> bool {
+        self.expression.is_some()
+    }
+
+    /// The activity read's model, if it is served (#10529), loaded now.
+    /// `npu/activity`'s thread doesn't call it: there the model is checked
+    /// and loaded at the first ask (and tried again after a failed load, or
+    /// once the Store's fetch ends), on that thread, so it never holds a
+    /// look, and a lamp whose owner said no to seen activity never loads it.
+    pub fn preload_activity(&self, now: Instant) -> Result<(), Refused> {
+        self.preload_slots(self.activity.iter(), now)
+    }
+
+    /// Whether the activity read's model is served.
+    pub fn serves_activity(&self) -> bool {
+        self.activity.is_some()
     }
 
     fn preload_slots<'a>(
@@ -1043,14 +1852,22 @@ impl Faces {
             }
             let model = match &slot.origin {
                 Origin::Path(path) => path.clone(),
+                // The gaze's mesh is the mesh's Store model: its file, kept
+                // and fetched through the mesh's slot alone.
+                Origin::Store if slot.spec.op == GAZE_MESH_OP => {
+                    let mesh = self.mesh.as_ref().ok_or_else(|| {
+                        Refused::new("unavailable", "gaze_mesh: no mesh model is served", None)
+                    })?;
+                    self.kept_or_fetched(mesh, now)?
+                }
                 Origin::Store => self.kept_or_fetched(slot, now)?,
             };
             let pinned = check_model(&model, slot.pin.0, &slot.pin.1);
             let loaded = pinned.map_err(LoadError::Failed).and_then(|()| {
-                *self.clock(slot).lock().expect("running") =
+                *self.load_clock(slot).lock().expect("running") =
                     Some((Instant::now(), crate::service::LOAD_DEADLINE));
                 let loaded = self.backend.load(&model);
-                *self.clock(slot).lock().expect("running") = None;
+                *self.load_clock(slot).lock().expect("running") = None;
                 let loaded = loaded?;
                 let input = loaded.input();
                 if input != slot.spec.input {
@@ -1063,14 +1880,14 @@ impl Faces {
             });
             match loaded {
                 Ok(loaded) => {
-                    eprintln!("[lamp-npu] {op} model {} loaded", model.display());
+                    eprintln!("[pai-npu] {op} model {} loaded", model.display());
                     *slot.failed.lock().expect("failed") = None;
                     *net = Some(loaded);
                 }
                 Err(error) => {
                     let why = error.to_string();
                     eprintln!(
-                        "[lamp-npu] the {op} model did not load, again in {} s: {why}",
+                        "[pai-npu] the {op} model did not load, again in {} s: {why}",
                         self.config.retry.as_secs()
                     );
                     *slot.failed.lock().expect("failed") =
@@ -1090,8 +1907,10 @@ impl Faces {
     /// SHA-256 are checked again and it is the pinned one. None kept, or
     /// one that fails (removed), and no fetch under way or waiting: a fetch
     /// is started on its own thread. Meanwhile `unavailable`, with when to
-    /// ask again; this thread never reads the folder while a fetch writes
-    /// it, since only this thread starts one and it waits for its end.
+    /// ask again; no thread reads the folder while a fetch writes it, since
+    /// a fetch is started only under the slot's `fetching` lock, after the
+    /// read, and the next read waits for its end (`npu/look`' thread, and
+    /// the aside thread for the gaze's mesh, which is the mesh's model).
     fn kept_or_fetched(&self, slot: &Slot, now: Instant) -> Result<PathBuf, Refused> {
         let op = slot.spec.op;
         let from = self
@@ -1128,13 +1947,13 @@ impl Faces {
             Ok(Some(kept)) if is_pinned(&kept.manifest, &slot.pin) => return Ok(kept.path),
             Ok(Some(kept)) => {
                 eprintln!(
-                    "[lamp-npu] the kept {op} model {} is not the one this build pins: removed",
+                    "[pai-npu] the kept {op} model {} is not the one this build pins: removed",
                     kept.manifest.id
                 );
                 from.store.remove(op);
             }
             Ok(None) => {}
-            Err(why) => eprintln!("[lamp-npu] {op}: {why}"),
+            Err(why) => eprintln!("[pai-npu] {op}: {why}"),
         }
         *fetching = Fetching::Running;
         drop(fetching);
@@ -1148,7 +1967,7 @@ impl Faces {
                 Ok(()) => Fetching::Idle,
                 Err(why) => {
                     eprintln!(
-                        "[lamp-npu] the {op} model's fetch failed, again in {} s: {why}",
+                        "[pai-npu] the {op} model's fetch failed, again in {} s: {why}",
                         wait.as_secs()
                     );
                     Fetching::Waiting {
@@ -1174,14 +1993,54 @@ impl Faces {
             Some(MESH_OP) => self.mesh.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
-                    "mesh: not served here (no --faces-mesh-model, or no ,mesh in LAMP_EYES_NPU)",
+                    "mesh: not served here (no --faces-mesh-model, or no ,mesh in PAI_EYES_NPU)",
                     None,
                 )
             })?,
             Some(PRINT_OP) => self.print.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
-                    "print: not served here (no --faces-print-model, or no ,print in LAMP_EYES_NPU)",
+                    "print: not served here (no --faces-print-model, or no ,print in PAI_EYES_NPU)",
+                    None,
+                )
+            })?,
+            Some(GAZE_MESH_OP) => self.gaze_mesh.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "gaze_mesh: not served here (no ,gaze and ,mesh in PAI_EYES_NPU, or no --faces-gaze-model and --faces-mesh-model)",
+                    None,
+                )
+            })?,
+            Some(GAZE_OP) => self.gaze.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "gaze: not served here (no --faces-gaze-model, or no ,gaze in PAI_EYES_NPU)",
+                    None,
+                )
+            })?,
+            Some(op @ (PALM_OP | HAND_OP)) => {
+                let (palm, hand) = self.hands.as_ref().ok_or_else(|| {
+                    Refused::new(
+                        "bad_request",
+                        format!(
+                            "{op}: not served here (faces by path without --faces-palm-model and --faces-hand-model)"
+                        ),
+                        None,
+                    )
+                })?;
+                if op == PALM_OP { palm } else { hand }
+            }
+            Some(EXPRESSION_OP) => self.expression.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "expression: not served here (no --faces-expression-model, or no ,expression in PAI_EYES_NPU)",
+                    None,
+                )
+            })?,
+            Some(ACTIVITY_OP) => self.activity.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "activity: not served here (no --faces-activity-model, or no ,activity in PAI_EYES_NPU)",
                     None,
                 )
             })?,
@@ -1190,7 +2049,7 @@ impl Faces {
                     Refused::new(
                         "bad_request",
                         format!(
-                            "{op}: not served here (no --faces-asd-visual-model, or no ,asd in LAMP_EYES_NPU)"
+                            "{op}: not served here (no --faces-asd-visual-model, or no ,asd in PAI_EYES_NPU)"
                         ),
                         None,
                     )
@@ -1200,7 +2059,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, gaze_mesh, expression, activity, palm, hand, asd_visual or asd_audio",
                     None,
                 ));
             }
@@ -1279,13 +2138,13 @@ impl Faces {
                 Err(TryLockError::WouldBlock) => {
                     return Err(Refused::new(
                         "busy",
-                        "the NPU is running Light-ASD's encoder: a look is never queued behind it",
+                        "the NPU is running Light-ASD's encoder, the expression read or the activity read: a look is never queued behind it",
                         Some(ASD_BUSY_RETRY),
                     ));
                 }
                 // The gate guards no data, only the NPU's turn: one left by
                 // a thread that panicked holding it is free, and taken as
-                // is, never a panic on the socket's thread.
+                // is, never a panic on `npu/look`' thread.
                 Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             }
         } else {
@@ -1315,6 +2174,12 @@ impl Faces {
             while last.len() > slot.spec.per_window {
                 last.pop_front();
             }
+        }
+        // An op asked beside the looks is loaded on its own thread, never
+        // here: until then, `unavailable` (with no aside thread, as in a
+        // test that asks without serving, it is loaded here).
+        if slot.spec.aside && net.is_none() && self.nudge_aside() {
+            return Err(self.aside_refusal(slot, now));
         }
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
@@ -1385,31 +2250,93 @@ impl Faces {
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
-        [&self.running, &self.asd_running]
-            .into_iter()
-            .filter_map(|clock| {
-                let (started, deadline) = (*clock.lock().expect("running"))?;
-                let taken = now.saturating_duration_since(started);
-                (taken >= deadline).then_some(taken)
-            })
-            .max()
+        [
+            &self.running,
+            &self.asd_running,
+            &self.aside_running,
+            &self.expression_running,
+            &self.activity_running,
+        ]
+        .into_iter()
+        .filter_map(|clock| {
+            let (started, deadline) = (*clock.lock().expect("running"))?;
+            let taken = now.saturating_duration_since(started);
+            (taken >= deadline).then_some(taken)
+        })
+        .max()
     }
 
     /// The watchdog's clock for the thread that serves `slot`'s op.
     fn clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
         if slot.spec.first {
             &self.running
+        } else if slot.spec.op == EXPRESSION_OP {
+            &self.expression_running
+        } else if slot.spec.op == ACTIVITY_OP {
+            &self.activity_running
         } else {
             &self.asd_running
         }
     }
+
+    /// Why an op asked beside the looks is not run, its model not loaded:
+    /// `busy` while its load or its Store fetch is under way or due, so the
+    /// eyes' breaker never counts it (an ask after pai-npu starts, with a
+    /// face in view, would otherwise keep the gaze off for its cool-off);
+    /// `unavailable`, counted, after a load or fetch failed, until it is
+    /// tried again.
+    fn aside_refusal(&self, slot: &Slot, now: Instant) -> Refused {
+        let op = slot.spec.op;
+        if let Some((why, retry_at)) = slot.failed.lock().expect("failed").clone()
+            && now < retry_at
+        {
+            return Refused::new(
+                "unavailable",
+                format!("the {op} model is unavailable: {why}"),
+                Some(retry_at - now),
+            );
+        }
+        // A Store model's fetch: the gaze's mesh's is the mesh's.
+        let fetch = match (&slot.origin, op) {
+            (Origin::Store, GAZE_MESH_OP) => self.mesh.as_ref(),
+            (Origin::Store, _) => Some(slot),
+            _ => None,
+        };
+        if let Some(fetch) = fetch
+            && let Fetching::Waiting { why, retry_at, .. } =
+                &*fetch.fetching.lock().expect("fetching")
+            && now < *retry_at
+        {
+            return Refused::new(
+                "unavailable",
+                format!("the {op} model is unavailable: {why}"),
+                Some(*retry_at - now),
+            );
+        }
+        Refused::new(
+            "busy",
+            format!("the {op} model is not loaded yet: it loads beside the looks"),
+            Some(ASIDE_RETRY),
+        )
+    }
+
+    /// The watchdog's clock for the thread that loads `slot`'s model: the
+    /// aside thread's for an op asked beside the looks.
+    fn load_clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
+        if slot.spec.aside {
+            &self.aside_running
+        } else {
+            self.clock(slot)
+        }
+    }
 }
+
+/// How long an op asked beside the looks is told to wait while its model
+/// loads on its own thread.
+pub const ASIDE_RETRY: Duration = Duration::from_secs(1);
 
 /// How long a look told `busy` behind Light-ASD's encoder is told to wait.
 pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
-/// How many of Light-ASD's asks wait for its thread; one more is `busy`
-/// (a second's worth: two faces' visual asks and the audio one).
-pub const ASD_QUEUE: usize = 3;
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1442,7 +2369,7 @@ fn fetch_pinned(from: &FromStore, op: &str, pin: &(u64, String)) -> Result<(), S
         .fetch_file(channel.as_mut(), &from.source, op, &from.board, &offered)?;
     let kept = from.store.keep(op, &offered, &file)?;
     eprintln!(
-        "[lamp-npu] {op} model {} ({}) fetched from the Store and kept",
+        "[pai-npu] {op} model {} ({}) fetched from the Store and kept",
         kept.manifest.id, kept.manifest.licence
     );
     Ok(())
@@ -1505,224 +2432,167 @@ pub fn encode(tensors: &[Tensor]) -> (Vec<Value>, Vec<u8>) {
     (described, bytes)
 }
 
-/// Whether a connection's peer may ask, from the kernel's naming of it.
-pub type May = Arc<dyn Fn(&UnixStream) -> bool + Send + Sync>;
-
-/// Only `lamp-eyes.service` run as `uid`, as the kernel names the
-/// connector by `SO_PEERCRED` and its cgroup; none named (off Linux) is
-/// never it.
-pub fn eyes_only(uid: Option<u32>) -> May {
-    Arc::new(move |stream| {
-        pai_ipc::caller::is_unit_as(pai_ipc::caller::of_stream(stream).as_ref(), uid, EYES_UNIT)
-    })
+/// Whether `asked` is one of Light-ASD's encoders' asks, which go on the
+/// bus's `npu/asd` and its own thread.
+pub fn is_asd(asked: &Value) -> bool {
+    matches!(asked["op"].as_str(), Some(ASD_VISUAL_OP | ASD_AUDIO_OP))
 }
 
-/// Serves `listener` on this thread until the process ends, one ask at a
-/// time.
-pub fn serve(
-    listener: UnixListener,
-    faces: Arc<Faces>,
-    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: May,
-) {
-    serve_within(listener, faces, conditions, may, WAIT);
+/// Which of pai-npu's calls the slots' ops are answered on, each served on a
+/// thread of its own (`crate::services`); the body's `pose` is `npu/body`'s,
+/// run by the service ([`body_answer`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Call {
+    /// `npu/look`: a look's ops, the gaze's and the hands'.
+    Look,
+    /// `npu/asd`: Light-ASD's two encoders.
+    Asd,
+    /// `npu/expression`: the expression read (#1671).
+    Expression,
+    /// `npu/activity`: the activity read (#10529).
+    Activity,
 }
 
-/// [`serve`], with `wait` for [`WAIT`]. With Light-ASD served, its two
-/// ops go to a thread of their own (their models loaded there), at most
-/// [`ASD_QUEUE`] waiting, so a look's ask is never read or run behind them.
-pub fn serve_within(
-    listener: UnixListener,
-    faces: Arc<Faces>,
-    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: May,
-    wait: Duration,
-) {
-    let asd = faces.serves_asd().then(|| {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
-        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
-        std::thread::Builder::new()
-            .name("faces-asd".to_owned())
-            .spawn(move || {
-                let _ = worker.preload_asd(Instant::now());
-                for pending in receive {
-                    // Its frame's wait starts now, after the asks before it.
-                    let until = Instant::now() + pending.wait;
-                    pending.finish(&worker, worker_conditions.as_ref(), until);
-                }
-            })
-            .expect("Light-ASD's thread");
-        send
-    });
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
-        if !may(&stream) {
-            let refused = faces.counts.peers_refused.fetch_add(1, Ordering::Relaxed) + 1;
-            // The first, then each hundredth: a local process can't fill
-            // the journal.
-            if refused == 1 || refused.is_multiple_of(100) {
-                eprintln!(
-                    "[lamp-npu] faces: {refused} connection(s) refused: only {EYES_UNIT} may ask"
-                );
-            }
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            continue;
+impl Call {
+    /// The call `asked`'s op is answered on: Light-ASD's, the expression
+    /// read's and the activity read's on their own; every other on
+    /// `npu/look`.
+    pub fn of(asked: &Value) -> Self {
+        match asked["op"].as_str() {
+            Some(ASD_VISUAL_OP | ASD_AUDIO_OP) => Self::Asd,
+            Some(EXPRESSION_OP) => Self::Expression,
+            Some(ACTIVITY_OP) => Self::Activity,
+            _ => Self::Look,
         }
-        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
+    }
+
+    /// Its name on the bus.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Look => pai_msgs::NpuLook::NAME,
+            Self::Asd => pai_msgs::NpuAsd::NAME,
+            Self::Expression => pai_msgs::NpuExpression::NAME,
+            Self::Activity => pai_msgs::NpuActivity::NAME,
+        }
     }
 }
 
-/// A stream read until one deadline, however its bytes come.
-struct Within<'a> {
-    stream: &'a UnixStream,
-    until: Instant,
-}
-
-impl Read for Within<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(std::io::ErrorKind::TimedOut.into());
-        }
-        self.stream.set_read_timeout(Some(left))?;
-        let mut stream = self.stream;
-        stream.read(buf)
-    }
-}
-
-/// One ask on `stream`: its line read here; a look's frame read, run and
-/// answered here, and Light-ASD's handed to its thread (`busy` if
-/// [`ASD_QUEUE`] already wait).
-fn one(
-    stream: UnixStream,
-    faces: &Faces,
-    conditions: &dyn Fn() -> Conditions,
-    wait: Duration,
-    asd: Option<&SyncSender<Pending>>,
-) {
-    let _ = stream.set_write_timeout(Some(wait));
-    // A look's whole ask, its line and its frame, has `wait` from now.
-    let until = Instant::now() + wait;
-    let (line, leftover) = {
-        let mut reader = BufReader::new(Within {
-            stream: &stream,
-            until,
-        });
-        let mut line = String::new();
-        if (&mut reader)
-            .take(MOST_LINE_BYTES)
-            .read_line(&mut line)
-            .is_err()
-            || !line.ends_with('\n')
-        {
-            return;
-        }
-        // What the reader took past the line is the frame's first bytes.
-        (line, reader.buffer().to_vec())
-    };
-    let asked = match serde_json::from_str::<Value>(line.trim_end()) {
-        Ok(asked) => asked,
-        Err(_) => {
-            answer(
-                &stream,
-                faces,
-                Err(Refused::new("bad_request", "not one JSON object", None)),
-            );
-            return;
-        }
-    };
-    let pending = Pending {
-        stream,
-        asked,
-        leftover,
-        wait,
-    };
-    match (asd, pending.asked["op"].as_str()) {
-        (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
-            match asd.try_send(pending) {
-                Ok(()) => {}
-                Err(TrySendError::Full(pending)) => answer(
-                    &pending.stream,
-                    faces,
-                    Err(Refused::new(
-                        "busy",
-                        format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
-                        Some(Duration::from_millis(100)),
-                    )),
+impl Faces {
+    /// The answer to one ask on `call`: its line, and its tensors' bytes to
+    /// attach (none for a refusal). An op asked on another call than its own
+    /// ([`Call::of`]) is refused unread and unrun. `bytes` reads the call's
+    /// attachment, given the most the ask's op takes, so an attachment past
+    /// it is never read. Counted, as the journal says.
+    pub fn answer(
+        &self,
+        asked: &Value,
+        call: Call,
+        bytes: impl FnOnce(usize) -> io::Result<Option<Vec<u8>>>,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> (Value, Option<Vec<u8>>) {
+        let own = Call::of(asked);
+        let answered = if own != call {
+            Err(Refused::new(
+                "bad_request",
+                format!(
+                    "op: {} is asked on {}, not {}",
+                    asked["op"].as_str().unwrap_or("?"),
+                    own.name(),
+                    call.name()
                 ),
-                // Its thread has stopped (it panicked): nothing will run
-                // Light-ASD again until lamp-npu restarts, so its asks are
-                // `unavailable`, never a `busy` that says they wait.
-                Err(TrySendError::Disconnected(pending)) => {
-                    let stopped = faces.counts.asd_stopped.fetch_add(1, Ordering::Relaxed) + 1;
-                    // The first, then each hundredth.
-                    if stopped == 1 || stopped.is_multiple_of(100) {
-                        eprintln!(
-                            "[lamp-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
-                        );
-                    }
-                    answer(
-                        &pending.stream,
-                        faces,
-                        Err(Refused::new(
-                            "unavailable",
-                            "Light-ASD's thread has stopped",
-                            None,
-                        )),
-                    );
+                None,
+            ))
+        } else {
+            self.frame_bytes(asked).and_then(|want| match bytes(want) {
+                Ok(Some(frame)) if frame.len() == want => {
+                    self.ask(asked, &frame, Instant::now(), conditions)
                 }
+                _ => Err(Refused::new(
+                    "bad_request",
+                    format!("the ask's bytes: {want} attached"),
+                    None,
+                )),
+            })
+        };
+        match answered {
+            Ok(answer) => {
+                self.counts.answered.fetch_add(1, Ordering::Relaxed);
+                (answer.line, Some(answer.bytes))
+            }
+            Err(refused) => {
+                self.counts.refused.fetch_add(1, Ordering::Relaxed);
+                (refused.json(), None)
             }
         }
-        _ => pending.finish(faces, conditions, until),
     }
 }
 
-/// An ask whose line is read: its frame still to read, then run and
-/// answered.
-struct Pending {
-    stream: UnixStream,
-    asked: Value,
-    /// The frame's bytes already read with the line.
-    leftover: Vec<u8>,
-    /// How long a Light-ASD asker has for the rest of its frame, from when
-    /// its thread takes it (after the asks before it); a look's frame has
-    /// what is left of its line's.
-    wait: Duration,
-}
-
-impl Pending {
-    /// Its frame read by `until`, then run and answered.
-    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions, until: Instant) {
-        let answered = match faces.frame_bytes(&self.asked) {
-            Err(refused) => Err(refused),
-            Ok(bytes) => {
-                let mut frame = vec![0u8; bytes];
-                let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
-                    stream: &self.stream,
-                    until,
-                });
-                if reader.read_exact(&mut frame).is_err() {
-                    return;
-                }
-                faces.ask(&self.asked, &frame, Instant::now(), conditions)
+/// Starts the thread the models asked beside the looks load on
+/// ([`Spec::aside`]: `gaze` and `gaze_mesh`), if any is served: at once, and
+/// again whenever an ask finds one not loaded (that ask is `unavailable`
+/// meanwhile), so a load of one never holds a look's call.
+pub fn start_aside(faces: &Arc<Faces>) {
+    if !faces.serves_aside() {
+        return;
+    }
+    let (nudge, nudged) = std::sync::mpsc::sync_channel::<()>(1);
+    *faces.aside.lock().expect("aside") = Some(nudge);
+    let worker = faces.clone();
+    std::thread::Builder::new()
+        .name("faces-aside".to_owned())
+        .spawn(move || {
+            let _ = worker.preload_aside(Instant::now());
+            for () in nudged {
+                let _ = worker.preload_aside(Instant::now());
             }
-        };
-        answer(&self.stream, faces, answered);
-    }
+        })
+        .expect("the aside thread");
 }
 
-/// An answer written, and counted.
-fn answer(stream: &UnixStream, faces: &Faces, answered: Result<Answer, Refused>) {
-    let mut writer = stream;
+/// The answer to the eyes' body ask on `npu/body`: its line checked, its
+/// input read from the call's attachment, at most [`POSE_BYTES`], and run by
+/// the service's `pose`; the service's answer, `op` and `bytes: 0` added
+/// (nothing is attached to it), or a refusal. Counted.
+pub fn body_answer(
+    faces: &Faces,
+    pose: &Pose,
+    asked: &Value,
+    bytes: impl FnOnce(usize) -> io::Result<Option<Vec<u8>>>,
+    conditions: &dyn Fn() -> Conditions,
+) -> Value {
+    let answered = if asked["op"].as_str() != Some(POSE_OP)
+        || asked["width"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["height"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["layout"].as_str() != Some(POSE_LAYOUT)
+        || asked["bytes"].as_u64() != Some(POSE_BYTES as u64)
+    {
+        Err(Refused::new(
+            "bad_request",
+            format!("pose: {POSE_SIDE}x{POSE_SIDE} {POSE_LAYOUT}, {POSE_BYTES} bytes"),
+            None,
+        ))
+    } else {
+        match bytes(POSE_BYTES) {
+            Ok(Some(input)) if input.len() == POSE_BYTES => {
+                pose(&input, Instant::now(), conditions)
+            }
+            _ => Err(Refused::new(
+                "bad_request",
+                format!("the ask's bytes: {POSE_BYTES} attached"),
+                None,
+            )),
+        }
+    };
     match answered {
-        Ok(answer) => {
+        Ok(mut value) => {
             faces.counts.answered.fetch_add(1, Ordering::Relaxed);
-            let _ =
-                writeln!(writer, "{}", answer.line).and_then(|()| writer.write_all(&answer.bytes));
+            value["op"] = json!(POSE_OP);
+            value["bytes"] = json!(0);
+            value
         }
         Err(refused) => {
             faces.counts.refused.fetch_add(1, Ordering::Relaxed);
-            let _ = writeln!(writer, "{}", refused.json());
+            refused.json()
         }
     }
 }

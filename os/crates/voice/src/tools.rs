@@ -64,16 +64,16 @@ pub mod schedule_whose;
 
 /// Where the coordinator reads whether the model may say a thing was not
 /// for it. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_TOOLS";
+pub const ENVIRONMENT: &str = "PAI_TOOLS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--tools";
 /// Where the coordinator reads the executive's directory: an absolute path.
-pub const ACTIONS_ENVIRONMENT: &str = "LAMP_ACTIONS_DIR";
+pub const ACTIONS_ENVIRONMENT: &str = "PAI_ACTIONS_DIR";
 /// The provider worker's flag for it, followed by the path.
 pub const ACTIONS_FLAG: &str = "--actions-dir";
-/// Where the coordinator reads the skills' own folder, `lamp-skills
+/// Where the coordinator reads the skills' own folder, `pai-skills
 /// --tools-dir`: an absolute path.
-pub const SKILLS_ENVIRONMENT: &str = "LAMP_SKILLS_DIR";
+pub const SKILLS_ENVIRONMENT: &str = "PAI_SKILLS_DIR";
 /// The provider worker's flag for it, followed by the path.
 pub const SKILLS_FLAG: &str = "--skills-dir";
 
@@ -83,19 +83,19 @@ pub const NOT_FOR_ME: &str = "not_for_me";
 pub const THE_TIME: &str = "the_time";
 /// Where the coordinator reads whether the model may ask the time. `on`
 /// only.
-pub const CLOCK_ENVIRONMENT: &str = "LAMP_CLOCK";
+pub const CLOCK_ENVIRONMENT: &str = "PAI_CLOCK";
 /// The provider worker's flag for it.
 pub const CLOCK_FLAG: &str = "--clock";
 /// Where the coordinator reads whether [`THE_TIME`] takes a place
-/// (`LAMP_TIME_PLACES`, #1547): `on` only, and only with [`CLOCK_ENVIRONMENT`].
-pub const PLACES_ENVIRONMENT: &str = "LAMP_TIME_PLACES";
+/// (`PAI_TIME_PLACES`, #1547): `on` only, and only with [`CLOCK_ENVIRONMENT`].
+pub const PLACES_ENVIRONMENT: &str = "PAI_TIME_PLACES";
 /// The provider worker's flag for it, right after [`CLOCK_FLAG`].
 pub const PLACES_FLAG: &str = "--time-places";
 /// Only the exact value `on` permits the six Schedule tool names.
-pub const SCHEDULE_TOOLS_ENVIRONMENT: &str = "LAMP_SCHEDULE_TOOLS";
+pub const SCHEDULE_TOOLS_ENVIRONMENT: &str = "PAI_SCHEDULE_TOOLS";
 pub const SCHEDULE_TOOLS_FLAG: &str = "--schedule-tools";
 /// Independent permission for provider requests carrying a due reminder.
-pub const SCHEDULE_SPEAK_ENVIRONMENT: &str = "LAMP_SCHEDULE_SPEAK";
+pub const SCHEDULE_SPEAK_ENVIRONMENT: &str = "PAI_SCHEDULE_SPEAK";
 pub const SCHEDULE_SPEAK_FLAG: &str = "--schedule-speak";
 pub const SCHEDULE_NAMES: [&str; 6] = [
     "set_timer",
@@ -109,7 +109,7 @@ pub const SCHEDULE_NAMES: [&str; 6] = [
 pub const CATALOG_FILE: &str = "tools.json";
 /// The executive's socket, in its directory.
 pub const CALL_SOCKET: &str = "call.sock";
-/// The skills' folder in the executive's directory, where `lamp-skills
+/// The skills' folder in the executive's directory, where `pai-skills
 /// --tools-dir` kept its `tools.json` and `call.sock` before they had a
 /// folder of their own ([`Settings::skills`]): systemd removed it with the
 /// executive's at each of its restarts, and the skills, sandboxed, could
@@ -120,25 +120,70 @@ pub const SKILLS_DIR: &str = "skills";
 /// The longest a call waits for the executive, connecting included. A
 /// person hears nothing while it waits.
 pub const ASK_DEADLINE: Duration = Duration::from_millis(1_500);
+
+/// Each spoken `recall` whose turn waits over it with its "Let me check."
+/// line (`second_provider::said_while_recalls`, #11006), by request, with
+/// the turn's own answer bound. The line is due no later than
+/// [`ASK_DEADLINE`] after the recall begins, so a recall still unanswered
+/// then has had it said: it is waited for up to that bound, never cut at
+/// [`ASK_DEADLINE`] and told to the model as memory not answering. A bound
+/// passed is let go at the next change.
+static RECALL_WAITS: std::sync::Mutex<Vec<(u64, Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// The recall of `request` waits until `until` ([`RECALL_WAITS`]); `None`:
+/// it waits no longer than [`ASK_DEADLINE`].
+pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
+    if let Ok(mut waits) = RECALL_WAITS.lock() {
+        let now = Instant::now();
+        waits.retain(|(asked, by)| *asked != request && *by > now);
+        waits.extend(until.map(|until| (request, until)));
+    }
+}
+
+/// How long `call` of `request` waits: [`ASK_DEADLINE`], or for a recall
+/// its turn waits over ([`RECALL_WAITS`]), what is left of the turn's bound
+/// when that is longer.
+pub(crate) fn deadline_for(call: &ToolCall, request: u64) -> Duration {
+    let until = (call.name == crate::remember::RECALL)
+        .then(|| {
+            let waits = RECALL_WAITS.lock().ok()?;
+            waits
+                .iter()
+                .find(|(asked, _)| *asked == request)
+                .map(|(_, until)| *until)
+        })
+        .flatten();
+    until.map_or(ASK_DEADLINE, |until| {
+        until
+            .saturating_duration_since(Instant::now())
+            .max(ASK_DEADLINE)
+    })
+}
+
+/// The most a memory call of `request` (none: no turn's) may take, whatever
+/// its caller asks: [`ASK_DEADLINE`], or [`deadline_for`]'s longer wait for
+/// a recall its turn waits over with its line (#11006).
+pub(crate) fn call_cap(call: &ToolCall, request: Option<u64>) -> Duration {
+    request.map_or(ASK_DEADLINE, |request| deadline_for(call, request))
+}
+
 /// The most the executive's list or one of its answers may be.
 const MAX_CATALOG_BYTES: u64 = 65_536;
 const MAX_ANSWER_BYTES: u64 = 8_192;
 
 /// The last `remember` kept in a person's scope by the one-face rule
-/// (`LAMP_PERSON_SCOPE_ONE_FACE`), one per worker and session (at most
+/// (`PAI_PERSON_SCOPE_ONE_FACE`), one per worker and session (at most
 /// [`ONE_FACE_KEPT_SESSIONS`]): its request and whose it is. A bare
 /// "forget that" on that person's very next line, with no other memory
 /// call before it on that line, is about that keep, so it is never run as
 /// the room's `forget_last` ([`one_face_just_kept`]). Stock 10538 on
 /// lamp-06c1 (6 Nov, S1 req 261/262, C88): the umbrella kept as Olivia's,
 /// "forget that" run as the room's `forget_last`, which took the room's
-/// Wi-Fi name instead. Nor is it run in their scope: forgetting needs the
-/// mouth seen speaking (the memory owner, 16:49 on #5385: "tạm thời chưa
-/// cho xóa nếu ko detect đc mở miệng"), so nothing is forgotten and the
-/// lamp asks them to look at it ([`ONE_FACE_JUST_KEPT`]). With
-/// `LAMP_MEMORY_REPLACES` the kept thing's id goes with it: with
-/// `LAMP_ONE_FACE_FORGETS_ON_YES`, the second route holds that bare forget
-/// as the forget of that id for their yes ([`one_face_kept_why`]). The
+/// Wi-Fi name instead. It is run in their scope, by that keep's id: a line
+/// theirs by their face alone in view is theirs, no mouth asked of it (the
+/// owner, #10529, 18 Dec; before, forgetting waited for the mouth). With
+/// `PAI_MEMORY_REPLACES` the kept thing's id goes with it, and the bare
+/// forget is the forget of that id ([`one_face_kept_why`]). The
 /// second route's calls run in its own worker's process, on the thread that
 /// asks (`provider_worker::answered_scoped`), so the mark and its peek are
 /// the same process's.
@@ -153,22 +198,14 @@ static ONE_FACE_KEPT: std::sync::Mutex<
 > = std::sync::Mutex::new(Vec::new());
 const ONE_FACE_KEPT_SESSIONS: usize = 4;
 
-/// What the model is told for a bare forget right after a one-face keep
-/// ([`ONE_FACE_KEPT`]): nothing forgotten, theirs or the room's, as
-/// forgetting needs the mouth seen speaking (the memory owner, 16:49 on
-/// #5385).
-const ONE_FACE_JUST_KEPT: &str = "Nothing was forgotten: I couldn't see who was asking. Tell them, in the language they spoke, \"I'll forget that when I can see you say it.\"";
-
 /// What the model is told for any other bare forget on a one-face line:
 /// nothing forgotten, never the room's last kept thing on a guess (Jarvis's
 /// P2 2 on #5608: the room's Wi-Fi name), and it asks which.
 const ONE_FACE_BARE_FORGET: &str = "Nothing was forgotten yet: I couldn't tell which thing \"that\" is. Ask them once which thing to forget, in a few words.";
 
-/// What the model is told for a forget naming what or which on a one-face
-/// line (#5627): nothing forgotten, theirs or the room's, as one known face
-/// counts for saving and recall, never for forgetting, until the mouth is
-/// seen (the memory owner, 16:49 on #5385). It asks them to say it again
-/// where the lamp can see them.
+/// What the model is told for a forget naming what or which on a line kept
+/// for the owner away from the eyes (`PAI_OWNER_AWAY_KEEP`, #9374): nothing
+/// forgotten, theirs or the room's, as nobody in view is the owner.
 const ONE_FACE_NAMED_FORGET: &str = "Nothing was forgotten: I couldn't see who was asking, and I only forget something when I can see the person say it. Tell them, in the language they spoke, \"I'll forget that when I can see you say it. Look at me and say it again.\"";
 
 /// Whether `a` and `b` are requests of the same worker and session.
@@ -248,15 +285,6 @@ pub(crate) fn one_face_kept_why(
     }
 }
 
-/// Every [`ONE_FACE_KEPT`] mark let go, for a test of a keep the memory
-/// route left unmarked (row 8654 L2).
-#[cfg(test)]
-pub(crate) fn one_face_kept_clear_for_test() {
-    if let Ok(mut kept) = ONE_FACE_KEPT.lock() {
-        kept.clear();
-    }
-}
-
 /// Whether a bare forget in request `key`, on a line `person`'s by the
 /// one-face rule, is the keep their previous line just made
 /// ([`ONE_FACE_KEPT`]): the same worker and session, the request right
@@ -281,7 +309,7 @@ pub struct Settings {
     pub decline: bool,
     /// The executive's directory.
     pub exec: Option<PathBuf>,
-    /// The skills' own folder (`lamp-skills --tools-dir`): their
+    /// The skills' own folder (`pai-skills --tools-dir`): their
     /// `tools.json` and `call.sock`, read and called as the executive's
     /// are, after it.
     pub skills: Option<PathBuf>,
@@ -295,23 +323,23 @@ pub struct Settings {
     /// Work handed to an agent elsewhere ([`crate::agent_tasks`]).
     pub tasks: Option<crate::agent_tasks::Place>,
     /// A skill may be made by voice, by the lamp's own model
-    /// (`LAMP_MAKE_SKILL=on`, [`crate::make_skill_local`]), with or without
+    /// (`PAI_MAKE_SKILL=on`, [`crate::make_skill_local`]), with or without
     /// the tasks part.
     pub make_skill: bool,
     /// Schedule tools may be declared and routed to Actions.
     pub schedule_tools: bool,
     /// A typed due-reminder request may be considered by the provider.
     pub schedule_speak: bool,
-    /// The eyes' request socket, for remembering faces
+    /// The eyes' bus root, for remembering faces
     /// ([`crate::known_faces`]).
     pub who: Option<PathBuf>,
     /// A name is kept only if the person said it, and a face keeps one
-    /// name (`LAMP_NAMES=checked`, [`crate::known_faces::said_by_them`]).
+    /// name (`PAI_NAMES=checked`, [`crate::known_faces::said_by_them`]).
     pub names_checked: bool,
     /// Save only the face seen speaking this exact request.
     pub remember_speaker: bool,
     /// A face added from a photo is asked about, and its person's yes or
-    /// no told to the eyes (`LAMP_PHOTO_FACES=on`, [`crate::photo_faces`]).
+    /// no told to the eyes (`PAI_PHOTO_FACES=on`, [`crate::photo_faces`]).
     pub photo_faces: bool,
     /// The serving session's folder, for marking a bad moment
     /// ([`crate::marked`]).
@@ -320,20 +348,20 @@ pub struct Settings {
     /// ([`crate::onboarding`]).
     pub onboarding: Option<PathBuf>,
     /// The skills are reached through one function, `use_skill`
-    /// ([`crate::use_skill`], `LAMP_USE_SKILL=on`), not one each.
+    /// ([`crate::use_skill`], `PAI_USE_SKILL=on`), not one each.
     pub use_skill: bool,
     /// The person may stop health and crash reports by voice
-    /// ([`crate::reports_stop`], `LAMP_REPORTS=on`, #1683).
+    /// ([`crate::reports_stop`], `PAI_REPORTS=on`, #1683).
     pub reports_stop: bool,
     /// The owner's desk and Hydrate bottles read by voice
-    /// ([`crate::devices_tools`], `LAMP_DEVICES=on`, #7470).
+    /// ([`crate::devices_tools`], `PAI_DEVICES=on`, #7470).
     pub devices: bool,
-    /// The conversation's watches ([`crate::watches`], `LAMP_WATCH=on`, #7761).
+    /// The conversation's watches ([`crate::watches`], `PAI_WATCH=on`, #7761).
     pub watch: bool,
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
     /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
+    /// ([`crate::sleep_asked`], `PAI_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
     /// The person at the lamp may change its language (and, with
     /// [`Self::voice_asked`], its voice) by voice
@@ -341,20 +369,20 @@ pub struct Settings {
     pub language_asked: bool,
     /// The person at the lamp may change its voice by voice too
     /// ([`crate::language_asked::VOICE_NAME`]): with the helper and the
-    /// chosen voice's switch on (`LAMP_CHOSEN_VOICE=on`).
+    /// chosen voice's switch on (`PAI_CHOSEN_VOICE=on`).
     pub voice_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
-    /// With it, posture too: the offer names it (`LAMP_SEEN_POSTURE=on`).
+    /// With it, posture too: the offer names it (`PAI_SEEN_POSTURE=on`).
     pub seen_posture: bool,
     /// With it, the voice's own offer, `offer_desk_noticing`
-    /// (`LAMP_SEEN_VOICE_OFFER=on`, off in the product).
+    /// (`PAI_SEEN_VOICE_OFFER=on`, off in the product).
     pub seen_voice_offer: bool,
     /// The person at the desk may ask how long they have sat there
-    /// ([`crate::desk_time`], `LAMP_DESK_TIME=on`, #7694).
+    /// ([`crate::desk_time`], `PAI_DESK_TIME=on`, #7694).
     pub desk_time: bool,
-    /// The app's off button turns the lamp off (`LAMP_SHUTDOWN=on`,
+    /// The app's off button turns the lamp off (`PAI_SHUTDOWN=on`,
     /// shutdown.md): only then is a model with no `prepare_to_unplug` told
     /// to say so ([`crate::without_a_tool`], #4595).
     pub shutdown_from_app: bool,
@@ -362,7 +390,7 @@ pub struct Settings {
     /// told of it ([`crate::without_a_tool::Head`], #8635): set from the
     /// worker's `--head-touch` and `--head-sleep`, never by these flags.
     pub head: crate::without_a_tool::Head,
-    /// `lamp-services`' tools folder (`LAMP_SERVICES=on`,
+    /// `pai-services`' tools folder (`PAI_SERVICES=on`,
     /// [`crate::services`]): its three functions, read and called as the
     /// skills' folder is, held to the voice's own rules.
     pub services: Option<PathBuf>,
@@ -371,26 +399,26 @@ pub struct Settings {
 /// The provider worker's arguments for what the environment says.
 pub fn arguments_from_environment() -> Vec<String> {
     let mut flags = arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(ACTIONS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(SKILLS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(crate::remember::ENVIRONMENT).ok().as_deref(),
-        std::env::var(CLOCK_ENVIRONMENT).ok().as_deref(),
-        std::env::var(PLACES_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ACTIONS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SKILLS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::remember::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(CLOCK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(PLACES_ENVIRONMENT).ok().as_deref(),
     );
     flags.extend(crate::agent_tasks::arguments_from_environment());
     flags.extend(schedule_arguments(
-        std::env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
     ));
-    if let Some(socket) = std::env::var(crate::known_faces::ENVIRONMENT)
-        .ok()
-        .filter(|path| Path::new(path).is_absolute())
+    // The eyes on the voice's bus (#10152): their address, the bus root.
+    if let Some(root) =
+        crate::eyes_bus::from_environment().and_then(|root| root.to_str().map(str::to_owned))
     {
         flags.push(crate::known_faces::FLAG.to_owned());
-        flags.push(socket);
+        flags.push(root);
         flags.extend(crate::known_faces::names_arguments(
-            std::env::var(crate::known_faces::NAMES_ENVIRONMENT)
+            pai_env::var(crate::known_faces::NAMES_ENVIRONMENT)
                 .ok()
                 .as_deref(),
         ));
@@ -400,10 +428,8 @@ pub fn arguments_from_environment() -> Vec<String> {
     }
     flags.extend(crate::marked::arguments_from_environment());
     if let Some(file) = crate::onboarding::switched_on(
-        std::env::var(crate::onboarding::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-        std::env::var(crate::onboarding::FILE_ENVIRONMENT)
+        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
             .ok()
             .as_deref(),
     ) {
@@ -411,47 +437,47 @@ pub fn arguments_from_environment() -> Vec<String> {
         flags.push(file.display().to_string());
     }
     flags.extend(crate::use_skill::arguments(
-        std::env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
     ));
     flags.extend(crate::reports_stop::arguments(
-        std::env::var(crate::reports_stop::ENVIRONMENT)
+        pai_env::var(crate::reports_stop::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::devices_tools::arguments(
-        std::env::var(crate::devices_tools::ENVIRONMENT)
+        pai_env::var(crate::devices_tools::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::sleep_asked::arguments(
-        std::env::var(crate::sleep_asked::ENVIRONMENT)
+        pai_env::var(crate::sleep_asked::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::language_asked::arguments(
         Path::new(crate::language_asked::SOCKET),
-        std::env::var(pai_msgs::chosen_voice::ENVIRONMENT)
+        pai_env::var(pai_msgs::chosen_voice::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::without_a_tool::arguments(
-        std::env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
+        pai_env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
-        std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
+        pai_env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
             .ok()
             .as_deref(),
-        std::env::var(crate::seen_yes::OFFER_ENVIRONMENT)
+        pai_env::var(crate::seen_yes::OFFER_ENVIRONMENT)
             .ok()
             .as_deref(),
         pai_msgs::consent::noticing_by_default(),
     ));
     flags.extend(crate::services::arguments(
-        std::env::var(crate::services::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::services::ENVIRONMENT).ok().as_deref(),
     ));
     flags.extend(crate::desk_time::arguments(
-        std::env::var(crate::desk_time::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::desk_time::ENVIRONMENT).ok().as_deref(),
     ));
     flags
 }
@@ -581,33 +607,46 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         settings.schedule_speak = true;
         flags = rest;
     }
-    if let [flag, rest @ ..] = flags
+    // The eyes: `--who-bus ROOT`, or an older coordinator's `--who-socket
+    // PATH` (#10152), taken once and ignored with the flags that follow it,
+    // so its worker still starts, without the eyes: what needs them is off.
+    let mut eyes = false;
+    if let [flag, _, rest @ ..] = flags
+        && flag == crate::known_faces::OLD_FLAG
+    {
+        flags = rest;
+        eyes = true;
+    } else if let [flag, rest @ ..] = flags
         && flag == crate::known_faces::FLAG
     {
-        let [socket, rest @ ..] = rest else {
-            return Err(std::io::Error::other("--who-socket needs a path"));
+        let [root, rest @ ..] = rest else {
+            return Err(std::io::Error::other("--who-bus needs the bus root"));
         };
-        if !Path::new(socket).is_absolute() {
-            return Err(std::io::Error::other("--who-socket must be absolute"));
+        if !Path::new(root).is_absolute() {
+            return Err(std::io::Error::other("--who-bus must be absolute"));
         }
-        settings.who = Some(PathBuf::from(socket));
+        settings.who = Some(PathBuf::from(root));
         flags = rest;
+        eyes = true;
+    }
+    if eyes {
+        let asked = settings.who.is_some();
         if let [flag, rest @ ..] = flags
             && flag == crate::known_faces::NAMES_FLAG
         {
-            settings.names_checked = true;
+            settings.names_checked = asked;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
             && flag == crate::remember_speaker::FLAG
         {
-            settings.remember_speaker = true;
+            settings.remember_speaker = asked;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
             && flag == crate::photo_faces::FLAG
         {
-            settings.photo_faces = true;
+            settings.photo_faces = asked;
             flags = rest;
         }
     }
@@ -788,8 +827,8 @@ fn the_time(places: bool) -> Tool {
 }
 
 /// What the model is told when it asks the time: the lamp's clock now, in
-/// words, that it has not been set (`LAMP_KERNEL_CLOCK`), or that it could
-/// not be read. With `places` (`LAMP_TIME_PLACES`, #1547) and a `place`
+/// words, that it has not been set (`PAI_KERNEL_CLOCK`), or that it could
+/// not be read. With `places` (`PAI_TIME_PLACES`, #1547) and a `place`
 /// in the call's arguments, that place's time and the lamp's beside it, or
 /// that the place is not known: never the lamp's own as the place's.
 pub fn time_now_for(places: bool, args: &Value) -> Value {
@@ -841,10 +880,10 @@ pub fn declared(settings: &Settings) -> Vec<Tool> {
 
 /// [`declared`]'s functions before the bound, the order it cuts them in,
 /// and the core skills' functions, never cut (the owner's rule, on #2614):
-/// the cut is `reports_state` with `LAMP_REPORTS=on` (reading reports'
+/// the cut is `reports_state` with `PAI_REPORTS=on` (reading reports'
 /// state is rare; `reports_stop` stays), then the skills' functions that
 /// are not a core skill's ([`core_skills`]), the last first. With
-/// `LAMP_USE_SKILL=on`, `use_skill` carries every core skill, so it is a
+/// `PAI_USE_SKILL=on`, `use_skill` carries every core skill, so it is a
 /// core name (the first builder on #2644).
 pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) {
     uncut_within(
@@ -861,7 +900,7 @@ pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) 
 /// Taken up to Live's 32 there, each function more of the voice's own
 /// pushed one of the lamp's own actions out of every chat request, with
 /// room to spare (25 Oct: forget-all's `forget_everything`
-/// and `LAMP_REPORTS`' two left `snooze_reminder` out).
+/// and `PAI_REPORTS`' two left `snooze_reminder` out).
 pub fn uncut_within(
     settings: &Settings,
     bound: usize,
@@ -959,7 +998,7 @@ fn said_cut(left: &[String], bound: usize) -> Option<String> {
     }
     *last = left.to_vec();
     Some(format!(
-        "lamp-voice: past the bound of {}, left out: {}",
+        "pai-voice: past the bound of {}, left out: {}",
         bound,
         left.join(", ")
     ))
@@ -981,7 +1020,7 @@ fn past_bound(
             past.push(said_name(&over.remove(last).name));
         }
         eprintln!(
-            "lamp-voice: error: the lamp's own and its core skills' functions alone are past the bound of {}; left out: {}",
+            "pai-voice: error: the lamp's own and its core skills' functions alone are past the bound of {}; left out: {}",
             bound,
             past.join(", ")
         );
@@ -1000,7 +1039,7 @@ pub fn skill_tools(settings: &Settings) -> Vec<Tool> {
 /// on what the person tells the lamp ([`crate::made_skill::is_said`],
 /// #6526): a call of it, or of `use_skill` naming it. Never a question
 /// about a skill ([`crate::skill_about`]), which runs none, and never with
-/// `LAMP_MADE_SKILL_SAID` off. Reads the skills' catalogs.
+/// `PAI_MADE_SKILL_SAID` off. Reads the skills' catalogs.
 pub fn starts_said(settings: &Settings, name: &str, args: &Value) -> bool {
     if !crate::made_skill::said_on() {
         return false;
@@ -1057,20 +1096,27 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
-    // Goals set by voice with the Policy (`LAMP_VOICE_GOALS`, #9152): off,
+    // Goals set by voice with the Policy (`PAI_VOICE_GOALS`, #9152): off,
     // nothing more.
     if crate::policy_goals::on() {
         tools.push(crate::policy_goals::tool());
     }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
-        // A record's source fetched (`LAMP_SERVICE_RECORDS_SOURCE`).
+        // A record's source fetched (`PAI_SERVICE_RECORDS_SOURCE`).
         if crate::service_records::source::on() {
             tools.push(crate::service_records::source::tool());
         }
     }
     if let Some(place) = &settings.tasks {
         tools.extend(crate::agent_tasks::tools(place));
+        // What became of earlier work is recall's, each time (#10672).
+        crate::skill_recurring::tell(
+            &mut tools,
+            crate::remember::RECALL,
+            crate::remember::RECALL_TASKS_TOLD,
+            described,
+        );
     }
     // A skill made by the lamp's own model: its function is the voice's
     // own, with or without the tasks part. It goes on as soon as it is
@@ -1080,7 +1126,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         // A make is make_skill's, never a task's (#8022 case 2).
         crate::agent_tasks::tell_make(&mut tools, described);
         // A standing ask is make_skill's, never a remember nor a kept rule
-        // (`LAMP_MAKE_STANDING_TOLD`, #10046).
+        // (`PAI_MAKE_STANDING_TOLD`, #10046).
         if crate::skill_recurring::standing_on() {
             crate::skill_recurring::tell(
                 &mut tools,
@@ -1141,7 +1187,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.extend(crate::language_asked::tools(settings.voice_asked));
     }
     if settings.seen_activity {
-        // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
+        // The offer only with the voice's own (`PAI_SEEN_VOICE_OFFER`).
         tools.extend(
             crate::seen_yes::tools()
                 .into_iter()
@@ -1154,7 +1200,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     // The connected services' functions, before the executive's: never the
     // ones the executive or a skill names (`voices_own`).
     // A recurring thing for the lamp to do is a skill to make, told in the
-    // reminders' and the read's own words (`LAMP_SKILL_RECURRING_TOLD`),
+    // reminders' and the read's own words (`PAI_SKILL_RECURRING_TOLD`),
     // only while `make_skill` is declared.
     let recurring = settings.make_skill && crate::skill_recurring::on();
     if let Some(folder) = &settings.services {
@@ -1183,7 +1229,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
 /// folder ([`Settings::skills`]), then the old one in the executive's
 /// directory ([`SKILLS_DIR`]), for one release, and only while their own
 /// has no socket: after the update, until actions restarts, the old one
-/// keeps the old lamp-skills' catalog and a socket nobody answers (the
+/// keeps the old pai-skills' catalog and a socket nobody answers (the
 /// reviewer on #1656). A name the first gives is its.
 pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
     let own_live = settings
@@ -1197,10 +1243,10 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
 }
 
 /// The skills' tools file in the skills folder `folder` (#10709): where
-/// `lamp-skills` says on `skills/tools` it keeps it, when that is in
+/// `pai-skills` says on `skills/tools` it keeps it, when that is in
 /// `folder` and named [`CATALOG_FILE`]; none (a path never there) when it
 /// says another folder or another file, so nothing else is ever read. With nothing said (a
-/// `lamp-skills` from before the topic, for one release), `folder`'s own.
+/// `pai-skills` from before the topic, for one release), `folder`'s own.
 /// The executive's and the services' catalogs are not the skills': they
 /// stay `CATALOG_FILE` in their own folders.
 pub fn skills_catalog(folder: &Path) -> PathBuf {
@@ -1221,7 +1267,7 @@ pub fn skills_catalog_on(bus: Option<&pai_bus::Bus>, folder: &Path) -> PathBuf {
             {
                 file
             } else {
-                folder.join(".not-lamp-skills-tools.json")
+                folder.join(".not-pai-skills-tools.json")
             }
         }
     }
@@ -1267,7 +1313,7 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
-        // Only while it is offered (`LAMP_VOICE_GOALS`): off, a skill's
+        // Only while it is offered (`PAI_VOICE_GOALS`): off, a skill's
         // tool of that name is the skill's.
         || (crate::policy_goals::is_tool(name) && crate::policy_goals::on())
 }
@@ -1293,7 +1339,7 @@ fn skills_for(settings: &Settings, name: &str) -> Option<PathBuf> {
 /// lamp without the executive's functions and says nothing.
 pub(crate) fn catalog(path: &Path) -> Vec<Tool> {
     read_catalog(path).unwrap_or_else(|why| {
-        eprintln!("lamp-voice: the executive's functions are left out of the session: {why}");
+        eprintln!("pai-voice: the executive's functions are left out of the session: {why}");
         Vec::new()
     })
 }
@@ -1347,14 +1393,14 @@ pub enum Route {
     Executive(PathBuf),
     /// A Schedule-only Actions exchange with bounded connect/read/write.
     Schedule(PathBuf),
-    /// Ask the memory on this socket; with the eyes' socket and switches,
+    /// Ask the memory on this socket; with the eyes on the bus and switches,
     /// a known person's "forget everything about me" forgets their face too
     /// ([`crate::remember::forget_everything_face`]); with the executive's
     /// directory when the schedule's tools are on, the reminders they set go
     /// too ([`schedule_whose::forget_reminders`], #4527's P2); with the
     /// tasks part's directory, the owner's "forget everything" removes the
     /// index of the sessions the lamp started too
-    /// ([`crate::agent_tasks::forget_sessions_with_everything`], #6274).
+    /// (`forget_personal_records`, #6274).
     Memory(
         PathBuf,
         Option<(PathBuf, crate::known_faces::FaceSwitches)>,
@@ -1366,7 +1412,7 @@ pub enum Route {
     /// Work for an agent elsewhere, through the tasks part.
     Tasks(crate::agent_tasks::Place),
     /// A skill made, or put on, by the lamp's own model
-    /// ([`crate::make_skill_local`]), with lamp-skills' folder when given
+    /// ([`crate::make_skill_local`]), with pai-skills' folder when given
     /// (`--skills-dir`): a made skill run now asks it there
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
@@ -1378,14 +1424,14 @@ pub enum Route {
     Mark(PathBuf),
     /// A step of the first meeting reported, through this onboarding file.
     Onboarding(PathBuf),
-    /// Health and crash reports stopped, through `lamp-cloud` on the bus;
-    /// `true` when the line's answer is held, as `lamp-cloud` keeps it
+    /// Health and crash reports stopped, through `pai-cloud` on the bus;
+    /// `true` when the line's answer is held, as `pai-cloud` keeps it
     /// (#1880).
     ReportsStop(bool),
     /// Whether reports are sent, and who stopped them and when, read from
-    /// `lamp-cloud`'s `reports/state`: answered here, at once.
+    /// `pai-cloud`'s `reports/state`: answered here, at once.
     ReportsState,
-    /// The owner's desk or bottle read through `lamp-cloud` on the bus
+    /// The owner's desk or bottle read through `pai-cloud` on the bus
     /// ([`crate::devices_tools`]): waits for the cloud, so it runs off the
     /// turn like the other slow routes.
     Devices(crate::devices_tools::Read),
@@ -1406,10 +1452,10 @@ pub enum Route {
     Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
     /// it back ([`crate::seen_yes`], #6543). True when the offer also names
-    /// posture (`LAMP_SEEN_POSTURE`), then true when the voice's own offer is
-    /// declared (`LAMP_SEEN_VOICE_OFFER`).
+    /// posture (`PAI_SEEN_POSTURE`), then true when the voice's own offer is
+    /// declared (`PAI_SEEN_VOICE_OFFER`).
     SeenActivity(bool, bool),
-    /// A connected service's function, through `lamp-services`' tools
+    /// A connected service's function, through `pai-services`' tools
     /// folder ([`crate::services`]): held to the voice's own rules, and
     /// waited for [`crate::services::DEADLINE`].
     Services(PathBuf),
@@ -1418,7 +1464,7 @@ pub enum Route {
     /// only for a line heard at the lamp.
     DeskTime,
     /// A goal set or cleared with the Policy ([`crate::policy_goals`],
-    /// `LAMP_VOICE_GOALS`): answered at once by its socket, within
+    /// `PAI_VOICE_GOALS`): answered at once by its socket, within
     /// [`crate::policy_goals::ASK_DEADLINE`].
     Goals,
     /// Nobody here runs that.
@@ -1427,14 +1473,14 @@ pub enum Route {
 
 /// The executive's calls for the Autonomous app alone,
 /// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
-/// does not link `lamp-actions`).
+/// does not link `pai-actions`).
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
 
 /// Whether `name` is one of the light's or the volume's functions, the
 /// executive's changes the model asks for: `pai_actions::is_short`, which
-/// a test holds this equal to (the voice does not link `lamp-actions`). A
+/// a test holds this equal to (the voice does not link `pai-actions`). A
 /// call of one is kept with its arguments in a later turn's history
-/// (`LAMP_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
+/// (`PAI_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
 pub fn is_light_or_volume(name: &str) -> bool {
     name.starts_with("light_") || (name.starts_with("volume_") && !APP_CALLS.contains(&name))
 }
@@ -1462,29 +1508,29 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
         at_setup: false,
-        // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
+        // A rename's yes judged by its guards (`PAI_NAMES_RENAME_YES`,
         // #5485): only with names checked.
         rename_yes: settings.names_checked && crate::known_faces::rename_yes_on(),
-        // A name the face paths lost on lamp-74ff kept (`LAMP_NAME_LEARN_FIX`,
+        // A name the face paths lost on lamp-74ff kept (`PAI_NAME_LEARN_FIX`,
         // #7331): only with names checked.
         name_learn_fix: settings.names_checked && crate::known_faces::name_learn_fix_on(),
-        // A new face past setup kept with nothing asked (`LAMP_FACE_NO_ASK`,
+        // A new face past setup kept with nothing asked (`PAI_FACE_NO_ASK`,
         // the first builder 18:50): only with names checked.
         face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),
-        // A new face's save past the face question on a known file kept
-        // only for a face the eyes know (`LAMP_FACE_SAVE_KNOWN_ONLY`,
+        // A new face's save past the face question on a known answer kept
+        // only for a face the eyes know (`PAI_FACE_SAVE_KNOWN_ONLY`,
         // #7704): only with names checked.
         face_save_known_only: settings.names_checked
             && crate::known_faces::face_save_known_only_on(),
         // A question whether the lamp knows them is no ask to remember them
-        // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov).
+        // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov).
         face_question: crate::known_faces::face_question_not_ask_on(),
     }
 }
 
 pub fn route(settings: &Settings, name: &str) -> Route {
     // The Autonomous app's two volume calls on the executive's socket
-    // (`lamp-cloud`, #1396) are never the model's: one it names anyway is
+    // (`pai-cloud`, #1396) are never the model's: one it names anyway is
     // run by nobody, so it never sets the volume (the reviewer on #1418).
     if APP_CALLS.contains(&name) {
         return Route::Nobody;
@@ -1498,7 +1544,7 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             _ => Route::Nobody,
         };
     }
-    // A record's source (`LAMP_SERVICE_RECORDS_SOURCE`): the memory's
+    // A record's source (`PAI_SERVICE_RECORDS_SOURCE`): the memory's
     // route, which keeps it out of the journal ([`keeps_out`]), with the
     // tasks part's directory; run by `service_records::source`.
     if crate::service_records::source::is_tool(name) {
@@ -1652,10 +1698,10 @@ pub fn keeps_out(route: &Route, name: &str) -> bool {
     matches!(route, Route::Memory(..)) && name != crate::remember::RECALL
 }
 
-/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`: only the exact value `on`; off. On
+/// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE`: only the exact value `on`; off. On
 /// the second route, a `remember` that kept nothing gives its line back to
 /// the journal ([`keep_back_if_kept_nothing`]).
-pub const REFUSED_KEEP_ENVIRONMENT: &str = "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE";
+pub const REFUSED_KEEP_ENVIRONMENT: &str = "PAI_REFUSED_KEEP_KEEPS_EXCHANGE";
 static REFUSED_KEEP_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 #[cfg(test)]
@@ -1665,14 +1711,14 @@ thread_local! {
     static REFUSED_KEEP_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is on in this process, read once.
+/// Whether `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` is on in this process, read once.
 pub fn refused_keep_keeps_exchange() -> bool {
     #[cfg(test)]
     if REFUSED_KEEP_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
     *REFUSED_KEEP_ON
-        .get_or_init(|| std::env::var(REFUSED_KEEP_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(REFUSED_KEEP_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -1687,7 +1733,7 @@ fn kept_nothing(name: &str, told: &Value) -> bool {
     name == crate::remember::REMEMBER && told["remembered"] != true && told.get("held").is_none()
 }
 
-/// With `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` (lamp-06c1, 17 Nov, build
+/// With `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` (lamp-06c1, 17 Nov, build
 /// 13894): a `remember` whose own [`keeps_out`] took request `request`'s
 /// exchange out of the journal (`marked`) and that then kept nothing, told
 /// so (`answered`: a refusal such as `keep_quietly::unheard`'s or
@@ -1718,7 +1764,7 @@ fn keep_back_if_kept_nothing(
     {
         crate::remember::keep_back(request);
         eprintln!(
-            "lamp-voice second: request {request}: a remember that kept nothing leaves its exchange in the journal (LAMP_REFUSED_KEEP_KEEPS_EXCHANGE)"
+            "pai-voice second: request {request}: a remember that kept nothing leaves its exchange in the journal (PAI_REFUSED_KEEP_KEEPS_EXCHANGE)"
         );
     }
 }
@@ -1902,7 +1948,7 @@ fn answer_inner(
                 whom
             };
             eprintln!(
-                "lamp-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
+                "pai-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
                 call.name,
                 if answered {
                     "answered"
@@ -1955,7 +2001,7 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
         && moving_skills(settings).contains(&skill)
     {
         eprintln!(
-            "lamp-voice second: text request {request} asked for {skill}, which moves the lamp: refused"
+            "pai-voice second: text request {request} asked for {skill}, which moves the lamp: refused"
         );
         return json!({"error": MOVES_ONLY_AT_THE_LAMP});
     }
@@ -1973,7 +2019,7 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
             let call = crate::remember::on::call_as_heard(call, None);
             let (told, answered) = crate::remember::run_for(&socket, &call, ASK_DEADLINE, None);
             eprintln!(
-                "lamp-voice second: text request {request} asked for {}; the room's memory {} in {} ms; the answer was sent",
+                "pai-voice second: text request {request} asked for {}; the room's memory {} in {} ms; the answer was sent",
                 call.name,
                 if answered {
                     "answered"
@@ -2117,8 +2163,8 @@ fn catalog_asks(files: &[Value], key: &str) -> std::collections::BTreeMap<String
     asks
 }
 
-/// The key of lamp-skills' tools file that gives each skill made on the
-/// lamp started by its own words (`LAMP_MADE_SKILL_ASKS`): its phrases by
+/// The key of pai-skills' tools file that gives each skill made on the
+/// lamp started by its own words (`PAI_MADE_SKILL_ASKS`): its phrases by
 /// the skill's name, for a skill with `asks` and no tool
 /// (`pai_skills::tools_file`). Absent with none, as before.
 pub const MADE_ASKS: &str = "made_asks";
@@ -2213,7 +2259,7 @@ fn run_spoken_call_inner(
     let result = if let Route::UseSkill(_) = route
         && let Some(asked) = crate::skill_about::asked(call)
     {
-        // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
+        // A question about a skill on the lamp (`PAI_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
         let told = crate::skill_about::told_here(asked, request, heard, lease);
         (crate::skill_about::WHOM, ToolAnswer::plain(told), true)
@@ -2249,7 +2295,7 @@ fn run_spoken_call_inner(
                 _ => ("nobody", ToolAnswer::plain(unavailable()), false),
             },
             // A made skill turned off, named by `use_skill`, which names
-            // none (`LAMP_MADE_SKILL_OFF_SAID`, #7562): its run now.
+            // none (`PAI_MADE_SKILL_OFF_SAID`, #7562): its run now.
             (Err(told), None) => match crate::made_run::use_skill_off_here(
                 call,
                 request,
@@ -2264,10 +2310,10 @@ fn run_spoken_call_inner(
     } else if let Route::Executive(directory) = route
         && is_skills(settings, route)
     {
-        // An agent skill added from a file (`LAMP_UPLOAD_TO_AGENT`) whose
+        // An agent skill added from a file (`PAI_UPLOAD_TO_AGENT`) whose
         // task's yes isn't kept: its first run asks it, and nothing runs.
         // One that needs a key not yet added in the app
-        // (`LAMP_SKILL_SECRETS`): told so plainly, never asked by voice,
+        // (`PAI_SKILL_SECRETS`): told so plainly, never asked by voice,
         // and nothing runs.
         if let Some(told) = crate::upload_agent::keys_missing(&call.name) {
             return ("the agent skill's keys", ToolAnswer::plain(told), true);
@@ -2405,6 +2451,24 @@ fn name_kept_with_face<'a>(
     .map(|name| crate::language::without_vocative(name, crate::language::at_start()))
 }
 
+/// The setup name can be the only owner record. Keep the IDs for this
+/// marked call before clearing the name. Neither socket delays name removal.
+pub(crate) fn forget_personal_records(
+    told: (Value, bool),
+    lease: &crate::memory_scope::ScopeLease,
+    reminders: Option<&Path>,
+    tasks: Option<&Path>,
+) -> (Value, bool) {
+    let (mut told, owners) = crate::person::forget_name_and_keep_ids(told, lease);
+    if let Some(dir) = reminders {
+        told = schedule_whose::forget_reminders(told, dir, lease);
+    }
+    if let Some(dir) = tasks.filter(|_| !owners.is_empty()) {
+        told = crate::agent_tasks::forget_sessions_if(dir, told, lease.admitted_person(), &owners);
+    }
+    told
+}
+
 fn run_call_with_scope(
     route: &Route,
     call: &ToolCall,
@@ -2465,7 +2529,7 @@ fn run_call_routed(
             (json!({ "error": crate::services::AFTER_READ }), true),
         );
     }
-    let deadline = ASK_DEADLINE;
+    let deadline = deadline_for(call, request);
     let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
         .then(|| walk_runtime::begin(call, request, heard, lease))
         .flatten();
@@ -2495,43 +2559,18 @@ fn run_call_routed(
                         .heard_for(request, std::time::Instant::now())
                 })
                 .flatten();
-            // A forget by id the person agreed to after the lamp asked once
-            // about it on a one-face line (#5627) runs exactly as held: never
-            // read again from the yes's own words.
-            let agreed = lease.is_some_and(|lease| {
-                call.name == crate::remember::FORGET && lease.agreed_forget(&call.args)
-            });
-            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor a forget their yes ran
-            // as held, by its exact arguments (`ScopeLease::mark_held_yes`):
-            // the yes line's own words never name it again (Thirteen's HOLD
-            // on #8654, 1 Dec: a held `{"about": …}` was read as bare).
-            let held_as_called = call.name == crate::remember::FORGET
-                && crate::second_provider::one_face_forgets_on_yes()
-                && lease.is_some_and(|lease| {
-                    lease.held_yes_agreed(&call.name, &call.args) && !lease.sticky_held()
-                });
             // A spoken forget whose line is no longer held (an earlier
             // forget in this request let the thread go) is never the
             // model's call unchecked: it asks which (C134).
             let unheard = heard
                 && said.is_none()
-                && !agreed
-                && !held_as_called
                 && !lease.is_some_and(|lease| lease.undoes_own_keep(&call.args));
-            let named = if agreed || held_as_called {
-                None
-            } else {
-                crate::remember::forget_unheard(call, unheard)
-                    .or_else(|| crate::remember::named_forget(call, said.as_deref(), lease))
-            };
-            // The call as the model made it, before the line's words name
-            // it: a held forget their yes ran is marked by these arguments
-            // (`ScopeLease::mark_held_yes`).
-            let as_called = call;
+            let named = crate::remember::forget_unheard(call, unheard)
+                .or_else(|| crate::remember::named_forget(call, said.as_deref(), lease));
             let call = named.as_ref().unwrap_or(call);
-            // With `LAMP_MEMORY_KEEP_HEARD`, a `remember` whose sentence has
+            // With `PAI_MEMORY_KEEP_HEARD`, a `remember` whose sentence has
             // words the line did not keeps that line instead (#2176).
-            // With `LAMP_MEMORY_EVENTS`, a `remember`'s `on` is kept only
+            // With `PAI_MEMORY_EVENTS`, a `remember`'s `on` is kept only
             // when the words heard in its line name a day (#1693).
             // A line that is only a yes, with no offer to keep before it,
             // keeps nothing; a yes to the lamp's offer is held against the
@@ -2539,14 +2578,14 @@ fn run_call_routed(
             if let Some(told) = crate::remember::heard::yes_alone(call, request, heard, lease) {
                 return ("the memory", (told, true));
             }
-            // With `LAMP_KEEP_QUIETLY`, a `remember` the line did not ask
+            // With `PAI_KEEP_QUIETLY`, a `remember` the line did not ask
             // for, in a known person's own scope, is kept only when every key
             // word of its sentence was heard: a quiet keep is never said
             // back, so it is never the model's own words (#5053).
             if let Some(told) = crate::keep_quietly::unheard(call, request, heard, lease) {
                 return ("the memory", (told, true));
             }
-            // With `LAMP_APP_MEMORY`, a `remember` carrying an app's live
+            // With `PAI_APP_MEMORY`, a `remember` carrying an app's live
             // context line keeps nothing: "remember that" keeps the
             // person's own words, never the app's line (#7415).
             if let Some(told) = crate::app_context::keeps_a_line(call, crate::app_context::now_ms())
@@ -2562,7 +2601,7 @@ fn run_call_routed(
             let call = dated.as_ref();
             let as_heard = crate::remember::heard::call_as_heard(call, request, heard, lease);
             let call = as_heard.as_ref().map_or(call, |(call, _)| call);
-            // With `LAMP_MEMORY_REPLACES`, a `remember`'s journal line counts
+            // With `PAI_MEMORY_REPLACES`, a `remember`'s journal line counts
             // its words against those heard in its line (#2510).
             let heard_words = (heard
                 && model.name == crate::remember::REMEMBER
@@ -2592,41 +2631,26 @@ fn run_call_routed(
                         // the room's: its `remember` is A's, and its
                         // single-item forget searches A's and then the
                         // room's, never narrower than the keep
-                        // (`LAMP_PERSON_SCOPE_ONE_FACE`, option 2 of
+                        // (`PAI_PERSON_SCOPE_ONE_FACE`, option 2 of
                         // reviewer-three's P1 on #4584; Fourteen's forget
                         // FAIL on lamp-9adf, build 9699).
                         let late = lease.keeper_within(crate::memory_scope::KEEPER_WAIT);
-                        // With `LAMP_PERSON_SCOPE_ONE_FACE_READS`, a forget
-                        // on a line someone's by the one-face rule never runs,
-                        // the single-item one its keep reaches among them:
-                        // nothing saw the mouth say it (the memory owner,
-                        // 16:49 on #5385). Read after the late look, which
-                        // may take the line by the rule as it ends.
-                        // The one exception: the second route taking back
-                        // this request's own new keep on its own doubt
-                        // (`LAMP_MEMORY_DOUBT_UNDOES`, C37).
-                        // Nor (#5627) the forget by id their yes agreed to,
-                        // the lamp having asked them once about it.
-                        // A line from a name the eyes hold (`LAMP_FACE_STICKY`,
-                        // `ScopeLease::sticky_held`) takes no yes either.
-                        // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor the forget
-                        // their yes ran as held (the memory owner's call of
-                        // 30 Nov on #8654: held as called on a line of
-                        // theirs, its yes on this one; `mark_held_yes`).
-                        let held_ran = crate::second_provider::one_face_forgets_on_yes()
-                            && lease.held_yes_agreed(&as_called.name, &as_called.args)
-                            && !lease.sticky_held();
+                        // A forget on a line read as its carried person's
+                        // (`PAI_CONVERSATION_CARRIED_MEMORY`) or from a held
+                        // name (`PAI_FACE_STICKY`) never runs: no face the
+                        // eyes match now judged it. The one exception: the
+                        // second route taking back this request's own new
+                        // keep on its own doubt (`PAI_MEMORY_DOUBT_UNDOES`,
+                        // C37). A line theirs by their face alone in view is
+                        // theirs, its forget run: no mouth is asked of it
+                        // (the owner, #10529, 18 Dec).
                         if model.name == crate::remember::FORGET
-                            && lease.forgets_need_mouth()
+                            && lease.changes_refused()
                             && !lease.undoes_own_keep(&call.args)
-                            && (!lease.agreed_forget(&call.args) || lease.sticky_held())
-                            && !held_ran
                         {
                             eprintln!(
-                                "lamp-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                "pai-voice: request {request}: a forget on a carried line or a held name is not run (PAI_CONVERSATION_CARRIED_MEMORY, PAI_FACE_STICKY)"
                             );
-                            // Past the round's checks, so asked for: its
-                            // talk goes at the round's end (#10166).
                             crate::second_provider::refused_forget_waits(&model.name);
                             return (
                                 serde_json::json!({
@@ -2636,19 +2660,18 @@ fn run_call_routed(
                                 true,
                             );
                         }
-                        // Nor a correction of a kept thing (`replaces`): it
-                        // retires the old fact, as a forget would (the
-                        // privacy read's P2 on #5592), on a line kept for
-                        // the owner away too (`LAMP_OWNER_AWAY_KEEP`,
-                        // Seventh's P2 on #9382). A plain keep runs.
-                        // But the correction their yes agreed to by their face
-                        // alone in view (`LAMP_ONE_FACE_FORGETS_ON_YES`).
+                        // A correction of a kept thing (`replaces`) on a
+                        // line kept for the owner away (`PAI_OWNER_AWAY_KEEP`,
+                        // Seventh's P2 on #9382), a carried one or a held name, is not
+                        // run (`ScopeLease::corrections_held`). A line theirs
+                        // by their face alone in view is theirs: no mouth is
+                        // asked of it (the owner, #10529, 18 Dec).
                         // Re-run on the keep itself (`run_one_face_keep`):
                         // the owner's latch may come in the keep's wait below
                         // (Tests' P2 on #9382).
                         if crate::remember::correction_refused(lease, &model.name, &call.args) {
                             eprintln!(
-                                "lamp-voice: request {request}: a correction on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                "pai-voice: request {request}: a correction on a line kept for the owner away, carried, or a held name is not run (PAI_OWNER_AWAY_KEEP)"
                             );
                             return (
                                 serde_json::json!({
@@ -2666,7 +2689,7 @@ fn run_call_routed(
                         // #5022).
                         let named = |key: &str| call.args.get(key).is_some_and(|v| !v.is_null());
                         // Or the owner's, kept for them away from the eyes
-                        // (`LAMP_OWNER_AWAY_KEEP`, #9374): handled as a
+                        // (`PAI_OWNER_AWAY_KEEP`, #9374): handled as a
                         // one-face keep, its forget refused alike.
                         let reached = late
                             .is_none()
@@ -2693,168 +2716,66 @@ fn run_call_routed(
                         {
                             kept.retain(|(at, ..)| !same_session(at, &lease.key()));
                         }
-                        // Any bare forget on a one-face line runs nowhere: not
-                        // in theirs, as nothing saw the mouth say it, and not
-                        // as the room's `forget_last`, which takes another
-                        // thing. Right after their plain new keep, the lamp
-                        // says it will forget it when it sees them say it;
-                        // otherwise it asks which.
-                        if bare
-                            && !held_ran
-                            && let Some(person) = reached.as_deref()
-                        {
-                            let just = one_face_just_kept(lease.key(), person);
-                            eprintln!(
-                                "lamp-voice: request {request}: a bare forget on a one-face line is not run{}: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)",
-                                if just { ", right after their keep" } else { "" }
-                            );
-                            // With `LAMP_ONE_FACE_FORGETS_ON_YES` their face
-                            // alone in view is enough for a forget on their
-                            // yes, so the mouth gate's "when I can see you say
-                            // it" is no longer true there: it asks which, as
-                            // any other bare forget does (row 8654 L2).
-                            let note = if just
-                                && !(crate::second_provider::one_face_forgets_on_yes()
-                                    && lease.in_view_by_one_face())
+                        // A bare forget on a one-face line: right after their
+                        // keep, it is about that keep, forgotten by its id in
+                        // their scope; otherwise the lamp asks which, never
+                        // the room's last kept thing on a guess. A line theirs
+                        // by their face alone in view is theirs: no mouth is
+                        // asked of it (the owner, #10529, 18 Dec).
+                        if bare && let Some(person) = reached.as_deref() {
+                            let id = one_face_kept_why(lease.key(), person)
+                                .ok()
+                                .map(|(_, id)| id);
+                            if one_face_just_kept(lease.key(), person)
+                                && lease.kept_for_owner_away().is_none()
+                                && let Some(id) = id
                             {
-                                ONE_FACE_JUST_KEPT
-                            } else {
-                                ONE_FACE_BARE_FORGET
-                            };
-                            return (json!({"forgotten": false, "note": note}), true);
+                                eprintln!(
+                                    "pai-voice: request {request}: a bare forget right after their keep forgets that keep by its id (PAI_PERSON_SCOPE_ONE_FACE)"
+                                );
+                                let by_id = ToolCall {
+                                    args: json!({"source_id": id}),
+                                    ..call.clone()
+                                };
+                                return crate::remember::run_scoped_for(
+                                    socket,
+                                    &by_id,
+                                    deadline.saturating_sub(started.elapsed()),
+                                    lease,
+                                    person,
+                                );
+                            }
+                            eprintln!(
+                                "pai-voice: request {request}: a bare forget on a one-face line asks which thing (PAI_PERSON_SCOPE_ONE_FACE)"
+                            );
+                            return (
+                                json!({"forgotten": false, "note": ONE_FACE_BARE_FORGET}),
+                                true,
+                            );
                         }
                         let one_face = reached.filter(|_| {
                             model.name != crate::remember::FORGET
                                 || named("about")
                                 || named("source_id")
                         });
-                        // The forget by id their yes agreed to, the lamp
-                        // having asked them once about it (#5627): in their
-                        // scope by that id alone, theirs by one face or by
-                        // sight. A line narrowed since (another face or
-                        // voice) is nobody's: nothing is forgotten, never
-                        // the room's (Thirteen's P3 on #6673).
-                        if model.name == crate::remember::FORGET && lease.agreed_forget(&call.args)
-                        {
-                            let theirs = one_face.clone().or_else(|| {
-                                lease
-                                    .scope()
-                                    .and_then(|scope| scope.person().map(str::to_owned))
-                            });
-                            return match theirs {
-                                Some(person) => {
-                                    eprintln!(
-                                        "lamp-voice: request {request}: the forget their yes agreed to runs in their scope by its id (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
-                                    );
-                                    // By its id alone; the words it was
-                                    // about then take their exchanges about
-                                    // it, theirs only, as a forget about
-                                    // does (C128, lamp-06c1 build 13523).
-                                    let by_id = ToolCall {
-                                        args: json!({"source_id": call.args["source_id"]}),
-                                        ..call.clone()
-                                    };
-                                    // The words the lamp held when it
-                                    // asked, from the heard line: all the
-                                    // yes widens by, never the model's
-                                    // `about` on the yes (the
-                                    // Reviewer-lead's P2-a on #8300).
-                                    let about = lease.agreed_about().map(Value::String);
-                                    // The forget they agreed to first, so
-                                    // no listing after it can leave it
-                                    // without time (P2-c on #8300).
-                                    let told = crate::remember::run_scoped_for(
-                                        socket,
-                                        &by_id,
-                                        deadline.saturating_sub(started.elapsed()),
-                                        lease,
-                                        &person,
-                                    );
-                                    match about.as_ref() {
-                                        Some(about) => {
-                                            let told = crate::remember::agreed_forget_exchanges(
-                                                socket,
-                                                told,
-                                                about,
-                                                &person,
-                                                deadline.saturating_sub(started.elapsed()),
-                                                lease,
-                                            );
-                                            // And the observations naming
-                                            // it that the ask matched beside
-                                            // it (#8038).
-                                            let told = crate::remember::agreed_forget_observations(
-                                                socket,
-                                                told,
-                                                about,
-                                                &person,
-                                                deadline.saturating_sub(started.elapsed()),
-                                                lease,
-                                            );
-                                            // One app's facts those words
-                                            // name go with it (#8228), last:
-                                            // up to 24 pages and a forget a
-                                            // fact, so it only spends what
-                                            // the exchanges and observations
-                                            // left, and one it had no time
-                                            // for says some may be left
-                                            // (Sixth's P2 on #9026).
-                                            crate::remember::agreed_forget_app_facts(
-                                                socket,
-                                                told,
-                                                about,
-                                                &person,
-                                                deadline.saturating_sub(started.elapsed()),
-                                                lease,
-                                            )
-                                        }
-                                        None => told,
-                                    }
-                                }
-                                None => {
-                                    eprintln!(
-                                        "lamp-voice: request {request}: the forget their yes agreed to is not run: the line is no longer theirs (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
-                                    );
-                                    (
-                                        json!({"forgotten": false, "note": crate::remember::AGREED_FORGET_NOT_NOW}),
-                                        true,
-                                    )
-                                }
-                            };
-                        }
                         match (late, one_face) {
                             // A forget naming what or which on a line theirs
-                            // only by the one-face rule runs nowhere, theirs
-                            // or the room's: one known face counts for saving
-                            // and recall, never for forgetting, until the
-                            // mouth is seen (the memory owner, 16:49 on
-                            // #5385). It deleted in their scope while the
-                            // mouth was unseen, so someone off camera could
-                            // remove their kept thing by naming it (#5627).
-                            // The lamp asks them to say it where it can see
-                            // them. A line the mouth was seen saying is
-                            // theirs by scope and never reaches here.
-                            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, the forget
-                            // their yes ran as held (`held_ran`, the memory
-                            // owner's call of 30 Nov on #8654) runs in their
-                            // scope, then the room's, as a one-face forget.
-                            (None, Some(person))
-                                if model.name == crate::remember::FORGET && held_ran =>
+                            // by the one-face rule runs in their scope alone,
+                            // as on their seen line, never the room's (whose
+                            // `forget_last` would take another thing, #5022):
+                            // a line theirs by their face alone in view is
+                            // theirs, no mouth asked of it (the owner, #10529,
+                            // 18 Dec; before, it waited for the mouth, #5385,
+                            // #5627).
+                            // A line kept for the owner away
+                            // (`PAI_OWNER_AWAY_KEEP`) is not theirs by any
+                            // face in view: its forget runs nowhere.
+                            (None, Some(_))
+                                if model.name == crate::remember::FORGET
+                                    && lease.kept_for_owner_away().is_some() =>
                             {
                                 eprintln!(
-                                    "lamp-voice: request {request}: the forget their yes ran as held runs as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
-                                );
-                                crate::remember::run_one_face_forget(
-                                    socket,
-                                    call,
-                                    deadline.saturating_sub(started.elapsed()),
-                                    lease,
-                                    &person,
-                                )
-                            }
-                            (None, Some(_)) if model.name == crate::remember::FORGET => {
-                                eprintln!(
-                                    "lamp-voice: request {request}: a forget naming what or which on a one-face line is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)"
+                                    "pai-voice: request {request}: a forget naming what or which on a line kept for the owner away is not run (PAI_OWNER_AWAY_KEEP)"
                                 );
                                 // Nothing was forgotten: a "forget it" after
                                 // it carries nothing (Jarvis's P3 on #5666).
@@ -2862,6 +2783,18 @@ fn run_call_routed(
                                 (
                                     json!({"forgotten": false, "note": ONE_FACE_NAMED_FORGET}),
                                     true,
+                                )
+                            }
+                            (None, Some(person)) if model.name == crate::remember::FORGET => {
+                                eprintln!(
+                                    "pai-voice: request {request}: a forget naming what or which on a one-face line runs in their scope (PAI_PERSON_SCOPE_ONE_FACE)"
+                                );
+                                crate::remember::run_scoped_for(
+                                    socket,
+                                    call,
+                                    deadline.saturating_sub(started.elapsed()),
+                                    lease,
+                                    &person,
                                 )
                             }
                             (None, Some(person)) => {
@@ -2890,7 +2823,7 @@ fn run_call_routed(
                             }
                             (Some(person), _) => {
                                 eprintln!(
-                                    "lamp-voice: request {request}: a memory write in a line admitted as the room's goes to the known face the eyes named by its end ({} ms)",
+                                    "pai-voice: request {request}: a memory write in a line admitted as the room's goes to the known face the eyes named by its end ({} ms)",
                                     started.elapsed().as_millis()
                                 );
                                 crate::remember::run_scoped_for(
@@ -2959,7 +2892,7 @@ fn run_call_routed(
                 }
                 _ => (told, answered),
             };
-            // And the made skills' undo keep (`LAMP_MAKE_NO_ASKS`): a removed
+            // And the made skills' undo keep (`PAI_MAKE_NO_ASKS`): a removed
             // skill's package and the record of what was done, on the same
             // mark and rule (`crate::make_no_asks`).
             let (told, answered) = match lease {
@@ -2977,41 +2910,20 @@ fn run_call_routed(
                 _ => (told, answered),
             };
             // And the makes they asked for that still wait their turn
-            // (`LAMP_MAKE_QUEUE`, #7679), on the same mark and rule.
+            // (`PAI_MAKE_QUEUE`, #7679), on the same mark and rule.
             let (told, answered) = match lease {
                 Some(lease) if heard && model.name == crate::remember::FORGET_EVERYTHING => {
                     crate::make_queue::forget_with_everything((told, answered), lease)
                 }
                 _ => (told, answered),
             };
-            // And the name typed at setup, on the same mark and rule (#4461),
-            // after the place, which finds the owner by that name.
             let (told, answered) = match lease {
                 Some(lease) if heard && model.name == crate::remember::FORGET_EVERYTHING => {
-                    crate::person::forget_with_everything((told, answered), lease)
-                }
-                _ => (told, answered),
-            };
-            // And the reminders they set, once their memory is emptied
-            // (#4527's P2): never the room's, nor anyone else's.
-            let (told, answered) = match (reminders, lease) {
-                (Some(directory), Some(lease))
-                    if heard && model.name == crate::remember::FORGET_EVERYTHING =>
-                {
-                    schedule_whose::forget_reminders((told, answered), directory, lease)
-                }
-                _ => (told, answered),
-            };
-            // And the index of the sessions the lamp started (#6274), on the
-            // same mark and rule: the owner's alone.
-            let (told, answered) = match (tasks, lease) {
-                (Some(directory), Some(lease))
-                    if heard && model.name == crate::remember::FORGET_EVERYTHING =>
-                {
-                    crate::agent_tasks::forget_sessions_with_everything(
+                    forget_personal_records(
                         (told, answered),
-                        directory,
                         lease,
+                        reminders.as_deref(),
+                        tasks.as_deref(),
                     )
                 }
                 _ => (told, answered),
@@ -3024,7 +2936,7 @@ fn run_call_routed(
             {
                 crate::made_skill::forget_all_notes_soon();
             }
-            // And every app's live context line (`LAMP_APP_MEMORY`, #7415),
+            // And every app's live context line (`PAI_APP_MEMORY`, #7415),
             // or the one app's a "forget what <app> said" names.
             if heard {
                 crate::app_context::forget_with_everything(&model.name, &told);
@@ -3071,21 +2983,21 @@ fn run_call_routed(
             committed_make =
                 walk_runtime::committed_make(walk_ticket.as_ref(), request, heard, lease, &told);
             // A question about their skills that came to the made ones
-            // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
+            // (`PAI_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
             crate::skill_about::with_made_here(call, &mut told, request, heard, lease);
             ("the lamp's own model", (told, true))
         }
         Route::Schedule(directory) => {
             // A length or time the line did not give is asked for, never
-            // set as the model chose it (#8182, `LAMP_TIMER_ASKS_HOW_LONG`).
+            // set as the model chose it (#8182, `PAI_TIMER_ASKS_HOW_LONG`).
             if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
                 return ("the schedule through the executive", (told, false));
             }
             let caller = schedule_whose::caller(lease, &call.name);
             let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
             // A reminder its known creator set, or cancelled, is their
-            // linked record (`LAMP_SERVICE_RECORDS_REMINDERS`). Read from
+            // linked record (`PAI_SERVICE_RECORDS_REMINDERS`). Read from
             // the schedule's own answer, before any skill line is added.
             if answered {
                 crate::service_records::reminder_rows::after_call(
@@ -3097,7 +3009,7 @@ fn run_call_routed(
                 );
             }
             // A reminder asked about may be one of the lamp's skills
-            // (`LAMP_SKILL_STATE_TOLD`, #7335's row): `list_reminders`'
+            // (`PAI_SKILL_STATE_TOLD`, #7335's row): `list_reminders`'
             // answer carries the skills' lines too. Off, as before.
             crate::skill_about::with_reminders_here(
                 &call.name, &mut told, answered, request, heard, lease,
@@ -3124,7 +3036,7 @@ fn run_call_routed(
             }
             // The owner's "I'm <the typed name>" from their own face kept
             // under another name links that face as the owner in place of a
-            // rename (`LAMP_OWNER_LINK`, #7501); anything else goes on.
+            // rename (`PAI_OWNER_LINK`, #7501); anything else goes on.
             if let Some(told) =
                 crate::owner_link::taken(call, request, heard, lease, onboarding.as_deref())
             {
@@ -3134,7 +3046,7 @@ fn run_call_routed(
                 .and_then(|lease| lease.scope())
                 .and_then(|scope| scope.person());
             // "Forget my face": nothing heard or saved before it follows
-            // anyone (`LAMP_MEMORY_FOLLOWS_FACE`), whatever its outcome.
+            // anyone (`PAI_MEMORY_FOLLOWS_FACE`), whatever its outcome.
             if call.name == crate::known_faces::FORGET {
                 crate::follows_face::forgot();
                 if switches.remember_speaker {
@@ -3198,7 +3110,7 @@ fn run_call_routed(
             };
             // A face saved by this tool: the face cache goes cold at once
             // (#2807, `FaceCache::face_remembered`), without waiting for the
-            // refresh to see the eyes' known file change.
+            // refresh to see the eyes' known answer change.
             if call.name == crate::known_faces::REMEMBER
                 && told.0["ok"] == true
                 && let Some(lease) = lease
@@ -3257,7 +3169,7 @@ fn run_call_routed(
                 }
             }
             // A face saved in a line of the room's: the caller's own lines
-            // before it follow them (`LAMP_MEMORY_FOLLOWS_FACE`, #2176).
+            // before it follow them (`PAI_MEMORY_FOLLOWS_FACE`, #2176).
             if call.name == crate::known_faces::REMEMBER
                 && person.is_none()
                 && told.0["ok"] == true
@@ -3315,7 +3227,7 @@ fn run_call_routed(
                 crate::reports_stop::ANSWER_WITHIN,
             ),
         ),
-        // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
+        // A question about a skill on the lamp (`PAI_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
         Route::UseSkill(_) if crate::skill_about::asked(call).is_some() => (
             crate::skill_about::WHOM,
@@ -3361,7 +3273,7 @@ fn run_call_routed(
                 // Refused by the voice itself, no skill asked: the journal
                 // says so (the reviewer on #1706). A made skill turned off,
                 // which `use_skill` names none of, is its run now
-                // (`LAMP_MADE_SKILL_OFF_SAID`, #7562).
+                // (`PAI_MADE_SKILL_OFF_SAID`, #7562).
                 (Err(told), None) => match crate::made_run::use_skill_off_here(
                     call,
                     request,
@@ -3444,7 +3356,7 @@ fn desk_stop_as_heard(
     let words = crate::stop_scope::heard_words(request, heard);
     let stop = crate::seen_yes::stop_instead(skill, words.as_deref())?;
     eprintln!(
-        "lamp-voice: {} for request {request}: the heard words stop the looking, so {} instead",
+        "pai-voice: {} for request {request}: the heard words stop the looking, so {} instead",
         skill.name, stop.name
     );
     Some(stop)
@@ -3465,7 +3377,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
         words.as_deref(),
     ) {
         Some((scoped, line)) => {
-            eprintln!("lamp-voice: {} for request {request}: {line}", call.name);
+            eprintln!("pai-voice: {} for request {request}: {line}", call.name);
             scoped
         }
         None => call.clone(),
@@ -3473,7 +3385,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
 }
 
 /// The voice marks whether the owner named the skill
-/// ([`spoken_ask`]). `lamp-skills` reads it from the voice's peer alone
+/// ([`spoken_ask`]). `pai-skills` reads it from the voice's peer alone
 /// (its cgroup), never from the call's `args`, which are the model's.
 pub const SPOKEN_ASK: &str = "spoken_ask";
 
@@ -3493,10 +3405,10 @@ pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
 }
 
 /// The key the voice adds, the make's name, to a call line to
-/// `lamp-skills` for a model's run of the owner's newest make here, taken as named though the
+/// `pai-skills` for a model's run of the owner's newest make here, taken as named though the
 /// heard words named it in no full call (#10046,
 /// [`crate::just_made::run_named_here`]); its [`SPOKEN_ASK`] stays false.
-/// lamp-skills runs it, but never hands it over as asked aloud, so each
+/// pai-skills runs it, but never hands it over as asked aloud, so each
 /// of its sends keeps its own spoken yes. Read from the voice's peer
 /// alone, never from the call's `args`, and only for a run of the skill it
 /// names.
@@ -3536,7 +3448,7 @@ fn ask_with_context(
         line["requested_audio_context"] = json!(context);
     }
     // Whether the owner named this
-    // skill, for `lamp-skills`, which runs a model's call of a skill's
+    // skill, for `pai-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
     let spoken_ask = spoken_ask_here(call);
     if let Some(spoken_ask) = spoken_ask {
@@ -3613,7 +3525,7 @@ pub fn ask_schedule_for(
     }
     // A ring the voice's ledger would refuse is never set, so no line says
     // it is (#5560's fallback).
-    if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| std::env::var_os(name)) {
+    if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| pai_env::var_os(name)) {
         return (told, false);
     }
     let Some(until) = Instant::now().checked_add(deadline) else {
@@ -3806,9 +3718,9 @@ fn fault(tool: &Tool, described: usize) -> String {
 mod tests {
     use super::*;
 
-    /// #10709: the skills' tools file is where lamp-skills says on
+    /// #10709: the skills' tools file is where pai-skills says on
     /// `skills/tools`, in the skills folder; another folder's is never
-    /// read; with nothing said (an older lamp-skills), the folder's own.
+    /// read; with nothing said (an older pai-skills), the folder's own.
     #[test]
     fn the_skills_tools_file_is_where_skills_tools_says() {
         let dir = std::env::temp_dir().join(format!("lv-skills-tools-{}", std::process::id()));
@@ -3853,13 +3765,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
+    /// Unset, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
     /// turns it on with the memory stack (#9390).
     #[test]
     fn refused_keep_keeps_exchange_unset_is_off() {
         assert!(
-            std::env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"
+            pai_env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
+            "the test run sets PAI_REFUSED_KEEP_KEEPS_EXCHANGE"
         );
         assert!(!refused_keep_keeps_exchange());
     }
@@ -3900,9 +3812,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tools-faces-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
+        // The eyes on a bus of their own (#10152): what reached them is kept.
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"error": "busy"})));
+        let reached_none = || asked.lock().unwrap().is_empty();
         let route = Route::Faces(socket.clone(), Default::default(), None);
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             let call = ToolCall {
@@ -3914,7 +3826,7 @@ mod tests {
             assert_eq!(whom, "the eyes");
             assert_eq!(told["error"], FACES_IN_PERSON, "{name}");
             assert!(!answered);
-            assert!(listener.accept().is_err(), "{name} reached the eyes");
+            assert!(reached_none(), "{name} reached the eyes");
         }
         // Heard, on a room's line: Sam's own face must have been seen saying
         // it (the first builder on #2602, El's P2 on #3018); then it goes to
@@ -3928,9 +3840,9 @@ mod tests {
         let (_, (told, answered)) = run_call(&route, &call, 2, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(answered);
-        let known = crate::known_faces::known_file_of(&socket);
-        std::fs::write(&known, "Sam\n").unwrap();
-        std::fs::write(crate::speaking_faces::known_face_of(&known), "f1\n").unwrap();
+        let known = crate::known_faces::known_of(&socket);
+        crate::eyes_known::name(&known, "Sam", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let (_, (told, _)) = run_call(&route, &call, 2, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         // Request numbers of this test's own: the lines seen are the
@@ -3948,7 +3860,7 @@ mod tests {
         let (_, (told, _)) = run_call(&route, &call, request, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(
-            listener.accept().is_err(),
+            reached_none(),
             "a forget not said by that face reached the eyes"
         );
         seen(request + 1, "f1");
@@ -3956,26 +3868,86 @@ mod tests {
         // first line is still another face's (El on #3038).
         let (_, (told, _)) = run_call(&route, &call, request, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        assert!(
-            listener.accept().is_err(),
-            "a call read a later request's line"
-        );
-        let asking = std::thread::spawn(move || run_call(&route, &call, request + 1, true));
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let reached = loop {
-            if let Ok((stream, _)) = listener.accept() {
-                break Some(stream);
-            }
-            if std::time::Instant::now() > deadline {
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        assert!(reached.is_some(), "a heard forget never reached the eyes");
-        drop(reached);
-        let (_, (told, _)) = asking.join().unwrap();
+        assert!(reached_none(), "a call read a later request's line");
+        let (_, (told, _)) = run_call(&route, &call, request + 1, true);
+        {
+            let asked = asked.lock().unwrap();
+            assert_eq!(asked.len(), 1, "a heard forget never reached the eyes");
+            assert_eq!(asked[0]["forget"], "Sam");
+        }
         assert_ne!(told["error"], FACES_IN_PERSON);
         std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&socket);
+    }
+
+    /// #11006: a recall its turn waits over with "Let me check."
+    /// ([`recall_waits_until`]) is waited for past [`ASK_DEADLINE`], up to
+    /// the turn's bound, and its answer used; past that bound the model is
+    /// told memory is not answering, never an empty result; with no line
+    /// said or due, it is cut at [`ASK_DEADLINE`] as before.
+    #[test]
+    fn a_recall_after_the_checking_line_waits_for_its_answer() {
+        use std::io::{BufRead, Write};
+        let dir = std::env::temp_dir().join(format!("tools-recall-waits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("memory.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        // A memory under load: every answer comes 2.5 s after its ask.
+        let slow = Duration::from_millis(2_500);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut line = String::new();
+                    let _ = std::io::BufReader::new(&stream).read_line(&mut line);
+                    std::thread::sleep(slow);
+                    let at = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_millis() as u64;
+                    let answer = json!({"ok": true, "entries": [
+                        {"kind": "kept", "text": "Daily brief at eight.", "at_unix_ms": at}
+                    ]});
+                    let _ = writeln!(&stream, "{answer}");
+                });
+            }
+        });
+        let route = Route::Memory(socket, None, None, None);
+        let call = ToolCall {
+            id: "c1".into(),
+            name: crate::remember::RECALL.into(),
+            args: json!({"about": "what did I ask you yesterday"}),
+        };
+        let ask = |request: u64, until: Option<Duration>| {
+            recall_waits_until(request, until.map(|until| Instant::now() + until));
+            let began = Instant::now();
+            let (_, (told, answered)) = run_call(&route, &call, request, false);
+            (told, answered, began.elapsed())
+        };
+        // Before any line: cut at ASK_DEADLINE, as before.
+        let (told, answered, took) = ask(11_006_001, None);
+        assert_eq!((told, answered), (crate::remember::gone(), false));
+        assert!(took < slow, "{took:?}");
+        // The line said (or due): waited for, and its answer used.
+        let (told, answered, _) = ask(11_006_002, Some(Duration::from_secs(5)));
+        assert!(answered, "{told}");
+        assert_eq!(
+            told["found"][0]["asked_to_remember"],
+            "Daily brief at eight."
+        );
+        // Another request's wait is not this one's.
+        recall_waits_until(11_006_003, Some(Instant::now() + Duration::from_secs(5)));
+        let (_, (told, answered)) = run_call(&route, &call, 11_006_004, false);
+        assert_eq!((told, answered), (crate::remember::gone(), false));
+        // Past the turn's bound: memory not answering, never "nothing found".
+        let (told, answered, took) = ask(11_006_005, Some(Duration::from_millis(2_000)));
+        assert_eq!((&told, answered), (&crate::remember::gone(), false));
+        assert!(told.get("found").is_none());
+        assert!(took >= ASK_DEADLINE && took < slow, "{took:?}");
+        recall_waits_until(11_006_002, None);
+        recall_waits_until(11_006_003, None);
+        recall_waits_until(11_006_005, None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A face the eyes saved tells the onboarding walk (#3740), through the
@@ -3986,25 +3958,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tools-face-saved-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let answer = if line.contains("\"forget\"") {
-                    if line.contains("Sam") {
-                        "{\"forgot\":true}\n"
-                    } else {
-                        "{\"forgot\":false}\n"
-                    }
-                } else if line.contains("Sam") {
-                    "{\"remembered\":\"Sam\"}\n"
-                } else {
-                    "{\"error\":\"busy\"}\n"
-                };
-                stream.write_all(answer.as_bytes()).unwrap();
-            }
+        // The eyes on a bus of their own (#10152).
+        let (socket, _) = crate::eyes_bus::test_eyes(|line| {
+            let line = line.to_string();
+            Some(if line.contains("\"forget\"") {
+                json!({"forgot": line.contains("Sam")})
+            } else if line.contains("Sam") {
+                json!({"remembered": "Sam"})
+            } else {
+                json!({"error": "busy"})
+            })
         });
         let file = dir.join("onboarding.json");
         let route = Route::Faces(socket.clone(), Default::default(), Some(file.clone()));
@@ -4217,11 +4180,11 @@ mod tests {
             requested_audio: true,
             exec: None,
             skills: None,
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             clock: true,
             places: true,
             tasks: Some(crate::agent_tasks::Place {
-                directory: "/run/lampos-tasks".into(),
+                directory: "/run/pai-tasks".into(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: true,
                 lead_in: true,
@@ -4242,13 +4205,13 @@ mod tests {
             make_skill: false,
             schedule_tools: true,
             schedule_speak: true,
-            who: Some("/run/lampos-eyes/who.sock".into()),
+            who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
             photo_faces: false,
-            mark: Some("/var/lib/lampos-voice/session".into()),
-            onboarding: Some("/var/lib/lampos-voice/onboarding.json".into()),
+            mark: Some("/var/lib/pai-voice/session".into()),
+            onboarding: Some("/var/lib/pai-voice/onboarding.json".into()),
             reports_stop: true,
             devices: false,
             watch: false,
@@ -4362,7 +4325,7 @@ mod tests {
         }
     }
 
-    /// The reviewer's P1 on #1038: `LAMP_SCHEDULE_SPEAK=skill` is Schedule
+    /// The reviewer's P1 on #1038: `PAI_SCHEDULE_SPEAK=skill` is Schedule
     /// speech on for the parent (`reminders::speaks`), so the provider
     /// worker gets its flag too. The flag came only for `on`, and under
     /// `skill` the worker refused every reminder, so none was said. Exactly
@@ -4441,11 +4404,11 @@ mod tests {
         let mut flags = old.clone();
         flags.extend([
             crate::onboarding::FLAG.into(),
-            "/var/lib/lampos-voice/onboarding.json".into(),
+            "/var/lib/pai-voice/onboarding.json".into(),
         ]);
         let (on, rest) = take(&flags).unwrap();
         assert!(rest.is_empty());
-        let file = PathBuf::from("/var/lib/lampos-voice/onboarding.json");
+        let file = PathBuf::from("/var/lib/pai-voice/onboarding.json");
         assert_eq!(on.onboarding, Some(file.clone()));
         assert_eq!(
             names(&on),
@@ -4522,25 +4485,22 @@ mod tests {
             Some("on"),
             Some(dir.to_str().unwrap()),
             None,
-            Some("/run/lampos-memory/memory.sock"),
+            Some("/run/pai-memory/memory.sock"),
             Some("on"),
             None,
         );
         flags.extend([
             crate::agent_tasks::FLAG.into(),
-            "/run/lampos-tasks".into(),
+            "/run/pai-tasks".into(),
             crate::agent_tasks::TARGET_FLAG.into(),
             "workstation".into(),
         ]);
         flags.extend(schedule_arguments(Some("on"), Some("on")));
-        flags.extend([
-            crate::known_faces::FLAG.into(),
-            "/run/lampos-eyes/who.sock".into(),
-        ]);
+        flags.extend([crate::known_faces::FLAG.into(), "/run/pai-bus".into()]);
         flags.extend(["--session".into(), "7".into()]);
         let (settings, rest) = take(&flags).unwrap();
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "workstation".into(),
             who: false,
             lead_in: false,
@@ -4576,14 +4536,14 @@ mod tests {
                 requested_audio: false,
                 exec: Some(dir.clone()),
                 skills: None,
-                memory: Some("/run/lampos-memory/memory.sock".into()),
+                memory: Some("/run/pai-memory/memory.sock".into()),
                 clock: true,
                 places: false,
                 tasks: Some(place.clone()),
                 make_skill: false,
                 schedule_tools: true,
                 schedule_speak: true,
-                who: Some("/run/lampos-eyes/who.sock".into()),
+                who: Some("/run/pai-bus".into()),
                 names_checked: false,
                 remember_speaker: false,
                 photo_faces: false,
@@ -4644,7 +4604,7 @@ mod tests {
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
         assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
-        let eyes = PathBuf::from("/run/lampos-eyes/who.sock");
+        let eyes = PathBuf::from("/run/pai-bus");
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             assert_eq!(
                 route(&settings, name),
@@ -4879,7 +4839,7 @@ mod tests {
         assert_eq!(changed, as_made);
     }
 
-    /// #7335's row: with `LAMP_SKILL_STATE_TOLD`, `make_skill`'s list of
+    /// #7335's row: with `PAI_SKILL_STATE_TOLD`, `make_skill`'s list of
     /// the skills made, run through its route, carries the skills' records
     /// too (here none can be read at the product's place, so the lamp says
     /// it can't check them); off, it is the list alone.
@@ -4911,7 +4871,7 @@ mod tests {
         assert_eq!(without, off);
     }
 
-    /// #7335's row: with `LAMP_SKILL_STATE_TOLD`, `list_reminders`' answer
+    /// #7335's row: with `PAI_SKILL_STATE_TOLD`, `list_reminders`' answer
     /// through the schedule carries the skills' records too, the schedule's
     /// own words kept; off, it is the schedule's answer, byte for byte.
     #[test]
@@ -4945,7 +4905,7 @@ mod tests {
         }
     }
 
-    /// #8182 (gate 1126): with `LAMP_TIMER_ASKS_HOW_LONG`, a timer or
+    /// #8182 (gate 1126): with `PAI_TIMER_ASKS_HOW_LONG`, a timer or
     /// reminder whose heard line gave no length or time is never set from a
     /// length the model chose: the model is told to ask, briefly, and the
     /// schedule is never asked; the second route's at-once line never says
@@ -5225,7 +5185,7 @@ mod tests {
     /// #8475, Heron's P1 on #8550: only the heard words' own call is the
     /// owner's named ask. A model's call is not, even of the very skill the
     /// voice's record names a minute ago, by its tool or through
-    /// `use_skill`: its run goes unmarked, so lamp-services holds its send
+    /// `use_skill`: its run goes unmarked, so pai-services holds its send
     /// for a yes. Fails on the old `spoken_ask`, which also took any call
     /// of a skill the record named within five minutes.
     #[test]
@@ -5290,11 +5250,11 @@ mod tests {
     }
 
     /// #10046 (gap U2): a model's call of the skill the owner just made,
-    /// by its own function or by `use_skill`, goes to lamp-skills with
+    /// by its own function or by `use_skill`, goes to pai-skills with
     /// `just_made`, its `spoken_ask` still false, through the real call
     /// line; before any make, as before. A line with
     /// no owner (a guest, the private room off) is not
-    /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
+    /// named; with `PAI_PRIVATE_ROOM` on, whoever speaks is the owner, so
     /// it is; a line not heard never is. Fails with `ask_with_context`'s
     /// `just_made_for` taken out, its `heard` dropped, or its word sent as
     /// `spoken_ask`.
@@ -5798,8 +5758,8 @@ mod tests {
     }
 
     /// A `remember` of `text` asked in heard line `request` (`line`), the
-    /// person's face `seen` saying it or not, with `LAMP_KEEP_QUIETLY` on and
-    /// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` as `on`: what the model is told,
+    /// person's face `seen` saying it or not, with `PAI_KEEP_QUIETLY` on and
+    /// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` as `on`: what the model is told,
     /// and whether the exchange is kept out of the journal after.
     fn quiet_keep(request: u64, line: &str, text: &str, seen: bool, on: bool) -> (Value, bool) {
         let name = "Refused Keep Mai";
@@ -5838,7 +5798,7 @@ mod tests {
     /// kept a date quietly on a line the person was not seen saying, the
     /// keep was refused (`keep_quietly::NOT_SEEN`), and its exchange had
     /// been kept out of the journal before the call ran, so the line was
-    /// stored nowhere. With `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` the exchange
+    /// stored nowhere. With `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` the exchange
     /// is journalled; off, it stays out, as before.
     #[test]
     fn a_quiet_keep_refused_as_not_seen_leaves_its_exchange_in_with_the_switch() {
@@ -5981,14 +5941,14 @@ mod tests {
             let dir = schedule_directory("memory-audio-scope");
             let file = dir.join("face");
             let cache = crate::memory_scope::FaceCache::default();
-            std::fs::write(&file, "speaker-first").unwrap();
+            crate::eyes_known::text(&file, "speaker-first");
             let token = cache.begin_refresh();
             assert!(cache.replace(token, crate::known_faces::FaceObservation::read(&file)));
             let (owner, context) = audio_scope(cache.snapshot(Instant::now()));
             let lease = owner.lease();
             let admitted = crate::remember::person_id("speaker-first");
             assert_eq!(lease.scope().unwrap().person(), Some(admitted.as_str()));
-            std::fs::write(&file, "speaker-next").unwrap();
+            crate::eyes_known::text(&file, "speaker-next");
             let token = cache.begin_refresh();
             assert!(cache.replace(token, crate::known_faces::FaceObservation::read(&file)));
             assert_eq!(
@@ -6247,7 +6207,7 @@ mod tests {
         let with = Settings {
             decline: true,
             exec: Some(dir.clone()),
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             clock: false,
             ..Default::default()
         };
@@ -6259,7 +6219,7 @@ mod tests {
         for name in ["remember", "recall", "forget"] {
             assert_eq!(
                 route(&with, name),
-                Route::Memory("/run/lampos-memory/memory.sock".into(), None, None, None)
+                Route::Memory("/run/pai-memory/memory.sock".into(), None, None, None)
             );
         }
         assert_eq!(route(&with, "light_on"), Route::Executive(dir.clone()));
@@ -6293,9 +6253,9 @@ mod tests {
         );
         let all = arguments(
             Some("on"),
-            Some("/run/lampos-actions"),
-            Some("/run/lampos-skills"),
-            Some("/run/lampos-memory/memory.sock"),
+            Some("/run/pai-actions"),
+            Some("/run/pai-skills"),
+            Some("/run/pai-memory/memory.sock"),
             None,
             Some("on"),
         );
@@ -6305,11 +6265,11 @@ mod tests {
             [
                 FLAG,
                 ACTIONS_FLAG,
-                "/run/lampos-actions",
+                "/run/pai-actions",
                 SKILLS_FLAG,
-                "/run/lampos-skills",
+                "/run/pai-skills",
                 memory,
-                "/run/lampos-memory/memory.sock"
+                "/run/pai-memory/memory.sock"
             ]
         );
         let mut flags = all.clone();
@@ -6319,9 +6279,9 @@ mod tests {
             settings,
             Settings {
                 decline: true,
-                exec: Some("/run/lampos-actions".into()),
-                skills: Some("/run/lampos-skills".into()),
-                memory: Some("/run/lampos-memory/memory.sock".into()),
+                exec: Some("/run/pai-actions".into()),
+                skills: Some("/run/pai-skills".into()),
+                memory: Some("/run/pai-memory/memory.sock".into()),
                 clock: false,
                 ..Default::default()
             }
@@ -6345,6 +6305,48 @@ mod tests {
         assert!(take(&[SKILLS_FLAG.to_owned(), "relative".to_owned()]).is_err());
         assert!(take(&[memory.to_owned()]).is_err());
         assert!(take(&[memory.to_owned(), "relative".to_owned()]).is_err());
+    }
+
+    /// An older coordinator's `--who-socket PATH` and the eyes' flags after
+    /// it are taken and ignored, so its worker starts with no eyes, never
+    /// refused for a flag left over (the Reviewer-lead's P2 on #11255).
+    #[test]
+    fn an_older_coordinators_who_socket_and_its_eyes_flags_are_taken_and_ignored() {
+        let old = [
+            crate::known_faces::OLD_FLAG,
+            "/x",
+            crate::known_faces::NAMES_FLAG,
+            crate::photo_faces::FLAG,
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&old).unwrap();
+        assert!(rest.is_empty(), "{rest:?}");
+        assert_eq!(settings.who, None);
+        assert!(!settings.names_checked && !settings.photo_faces);
+        let all = [
+            crate::known_faces::OLD_FLAG,
+            "/x",
+            crate::known_faces::NAMES_FLAG,
+            crate::remember_speaker::FLAG,
+            crate::photo_faces::FLAG,
+            "rest",
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&all).unwrap();
+        assert_eq!(rest, ["rest"]);
+        assert!(settings.who.is_none() && !settings.remember_speaker);
+        // The bus's own flag keeps them.
+        let bus = [
+            crate::known_faces::FLAG,
+            "/run/pai-bus",
+            crate::known_faces::NAMES_FLAG,
+            crate::photo_faces::FLAG,
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&bus).unwrap();
+        assert!(rest.is_empty());
+        assert_eq!(settings.who.as_deref(), Some(Path::new("/run/pai-bus")));
+        assert!(settings.names_checked && settings.photo_faces);
     }
 
     #[test]
@@ -6457,7 +6459,7 @@ mod tests {
 
     #[test]
     fn a_call_goes_to_whoever_runs_it_and_to_nobody_when_that_is_switched_off() {
-        let dir = PathBuf::from("/run/lampos-actions");
+        let dir = PathBuf::from("/run/pai-actions");
         let all = Settings {
             decline: true,
             exec: Some(dir.clone()),
@@ -6490,7 +6492,7 @@ mod tests {
     #[test]
     fn work_for_an_agent_is_declared_and_routed_only_with_its_directory() {
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "office".into(),
             who: false,
             lead_in: false,
@@ -6532,7 +6534,7 @@ mod tests {
         assert!(declared(&Settings::default()).is_empty());
     }
 
-    /// `lamp_goal` is the voice's own only with `LAMP_VOICE_GOALS=on`: off,
+    /// `lamp_goal` is the voice's own only with `PAI_VOICE_GOALS=on`: off,
     /// an executive's tool of that name is declared and routed as its own
     /// (Reviewer-three's P2 on #9164).
     #[test]
@@ -6600,7 +6602,7 @@ mod tests {
         assert_eq!(route(&on, THE_TIME), Route::Clock);
         // Off, it is nobody's, and never the executive's either.
         let exec = Settings {
-            exec: Some("/run/lampos-actions".into()),
+            exec: Some("/run/pai-actions".into()),
             ..Settings::default()
         };
         assert_eq!(route(&exec, THE_TIME), Route::Nobody);
@@ -6611,7 +6613,7 @@ mod tests {
         assert!(told["now"].is_string() || told["error"].is_string());
     }
 
-    /// #1547, `LAMP_TIME_PLACES`: only with the clock, right after its
+    /// #1547, `PAI_TIME_PLACES`: only with the clock, right after its
     /// flag. With it, the function takes a place and a place this lamp has
     /// no zone for is said to be unknown, never given the lamp's own time;
     /// without it, a place in the call is the lamp's own time as before.
@@ -6682,13 +6684,13 @@ mod tests {
     fn marking_for_review_is_declared_and_routed_only_with_its_flag() {
         let flags = [
             crate::marked::FLAG.to_owned(),
-            "/var/lib/lampOS/voice/sessions/abc".to_owned(),
+            "/var/lib/pai/voice/sessions/abc".to_owned(),
             "rest".to_owned(),
         ];
         let (settings, rest) = take(&flags).unwrap();
         assert_eq!(
             settings.mark.as_deref(),
-            Some(Path::new("/var/lib/lampOS/voice/sessions/abc"))
+            Some(Path::new("/var/lib/pai/voice/sessions/abc"))
         );
         assert_eq!(rest, ["rest"]);
         assert!(take(&[crate::marked::FLAG.to_owned(), "relative".to_owned()]).is_err());
@@ -6702,10 +6704,10 @@ mod tests {
         assert!(names(&Settings::default()).is_empty());
         assert_eq!(
             route(&settings, crate::marked::MARK),
-            Route::Mark("/var/lib/lampOS/voice/sessions/abc".into())
+            Route::Mark("/var/lib/pai/voice/sessions/abc".into())
         );
         let exec = Settings {
-            exec: Some("/run/lampos-actions".into()),
+            exec: Some("/run/pai-actions".into()),
             ..Settings::default()
         };
         assert_eq!(route(&exec, crate::marked::MARK), Route::Nobody);
@@ -6784,7 +6786,7 @@ mod tests {
             decline: true,
             exec: Some(dir.clone()),
             clock: true,
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             ..Default::default()
         };
         (dir, settings)
@@ -6792,7 +6794,7 @@ mod tests {
 
     /// The first builder on #2644: past 32, `use_skill` is a core name and
     /// never the one cut, so `dance` stays reachable through it; with
-    /// `LAMP_REPORTS=on` the cut takes `reports_state` before any of the
+    /// `PAI_REPORTS=on` the cut takes `reports_state` before any of the
     /// lamp's own actions, and `reports_stop` stays.
     #[test]
     fn past_the_bound_use_skill_and_the_lamps_actions_stay() {
@@ -6888,7 +6890,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// #10046: with `PAI_MAKE_STANDING_TOLD` on and `make_skill` declared,
     /// `remember` is told a standing ask is `make_skill`'s and
     /// `make_skill` says so, on the second route's bound; with no make, or
     /// off, each is as before.
@@ -6946,7 +6948,7 @@ mod tests {
     }
 
     /// The first builder's condition on #7335: no new function. With
-    /// `LAMP_SKILL_STATE_TOLD` a session's functions are the same by name
+    /// `PAI_SKILL_STATE_TOLD` a session's functions are the same by name
     /// and count, and its setup line is the same, as without it.
     #[test]
     fn a_question_about_a_skill_adds_no_function() {
@@ -6989,7 +6991,7 @@ mod tests {
         let said = crate::session_tools::setup_line(&off, &settings);
         assert!(
             said.ends_with(
-                "; skills not given: show_verdict (past 32: LAMP_USE_SKILL=on reaches them)"
+                "; skills not given: show_verdict (past 32: PAI_USE_SKILL=on reaches them)"
             ),
             "{said}"
         );
@@ -7105,7 +7107,7 @@ mod tests {
     fn the_chat_route_keeps_every_action_past_lives_bound() {
         let (_dir, mut settings) = many_skills("chat-own-bound");
         settings.reports_stop = true;
-        settings.who = Some("/run/lampos-eyes/who.sock".into());
+        settings.who = Some("/run/pai-bus".into());
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         let live = names(core_tools(&settings));
@@ -7125,7 +7127,7 @@ mod tests {
 
     /// #2826: on lamp-9adf (stable 10441), with installable skills added,
     /// the chat route was past its 48 and left out `the_time`,
-    /// `reports_state` and `fetch_page`. With `LAMP_USE_SKILL=on` the skills
+    /// `reports_state` and `fetch_page`. With `PAI_USE_SKILL=on` the skills
     /// are one function however many are installed, so the chat request
     /// keeps every one of the lamp's own and the route's, under its bound,
     /// and `use_skill` still names every skill.
@@ -7220,7 +7222,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The reviewer's P3 on #1906: `LAMP_REPORTS=on` declares two more,
+    /// The reviewer's P3 on #1906: `PAI_REPORTS=on` declares two more,
     /// `reports_stop` and `reports_state`, before the executive's and the
     /// skills'; past 32 the cut is `reports_state`, then the last skills'
     /// functions, and the setup line names the skills'.
@@ -7256,7 +7258,7 @@ mod tests {
         let said = crate::session_tools::setup_line(&on, &settings);
         assert!(
             said.ends_with(
-                "; skills not given: check_my_work, show_verdict (past 32: LAMP_USE_SKILL=on reaches them)"
+                "; skills not given: check_my_work, show_verdict (past 32: PAI_USE_SKILL=on reaches them)"
             ),
             "{said}"
         );
@@ -7277,7 +7279,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #1880 on the second route (`LAMP_VOICE_ROUTE=second`), whose runner
+    /// #1880 on the second route (`PAI_VOICE_ROUTE=second`), whose runner
     /// is [`answer`]: `reports_state` is answered there at once, from the
     /// bus's state, as on the Live route, and only for its own call; off,
     /// it is nobody's. Asked by a text, it is answered the same.
@@ -7309,7 +7311,7 @@ mod tests {
     }
 
     /// #3748: `go_to_sleep` is declared and routed only with
-    /// `LAMP_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
+    /// `PAI_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
     /// once with the line to say, or not now for a request begun while
     /// onboarding was under way, on either route.
     #[test]
@@ -7392,7 +7394,7 @@ mod tests {
     }
 
     /// The first builder on #7506: with the
-    /// voice's own offer off (`LAMP_SEEN_VOICE_OFFER` unset, as in the
+    /// voice's own offer off (`PAI_SEEN_VOICE_OFFER` unset, as in the
     /// product), no request is offered `offer_desk_noticing` and a call of
     /// it is nobody's, while the start (anyone's spoken ask, the owner's
     /// call on #7767) and "stop looking" are declared and routed as ever.
@@ -7628,7 +7630,7 @@ mod tests {
 
     /// #7448: a call starts a said start when it calls a skill whose card
     /// is a said start's ([`crate::made_skill::is_said`]), itself or through
-    /// `use_skill`, with `LAMP_MADE_SKILL_SAID` on; never another skill, a
+    /// `use_skill`, with `PAI_MADE_SKILL_SAID` on; never another skill, a
     /// question about one, or with the switch off.
     #[test]
     fn a_said_start_is_found_by_its_card_itself_or_through_use_skill() {
@@ -7684,7 +7686,7 @@ mod tests {
     /// `use_skill` carries no "already ran" note, and a second look in the
     /// same request runs: on the cascade's path ([`answer`]) as on the Live
     /// worker's ([`run_call`]). `dance`, with no search, is still told it
-    /// ran; lamp-skills' refusal of a run under way is not.
+    /// ran; pai-skills' refusal of a run under way is not.
     #[test]
     fn a_search_skill_through_use_skill_is_not_told_it_already_ran() {
         let dir = schedule_directory("ls");
@@ -7753,7 +7755,7 @@ mod tests {
         );
         served.join().unwrap();
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
-        // lamp-skills' refusal while its run is under way, as its socket
+        // pai-skills' refusal while its run is under way, as its socket
         // writes it: no note on it.
         let served = executive(
             &dir,
@@ -8021,7 +8023,7 @@ mod tests {
         assert!(is_skills(&settings, &route(&settings, "check_my_work")));
         assert!(!is_skills(&settings, &route(&settings, "light_on")));
         // Their own folder live (its socket there): the old one, with the
-        // catalog an older lamp-skills left and its dead socket, is not read
+        // catalog an older pai-skills left and its dead socket, is not read
         // (the reviewer on #1656); a call of a name only it gave goes to the
         // executive, which refuses it.
         let live = std::os::unix::net::UnixListener::bind(own.join(CALL_SOCKET)).unwrap();
@@ -8222,9 +8224,9 @@ mod tests {
         let face = |name: &str| {
             let path =
                 std::env::temp_dir().join(format!("keep-late-face-{name}-{}", std::process::id()));
-            std::fs::write(&path, "Ann").unwrap();
+            crate::eyes_known::text(&path, "Ann");
             let seen = crate::known_faces::FaceObservation::read(&path);
-            std::fs::remove_file(path).unwrap();
+            crate::eyes_known::nobody(&path);
             seen
         };
         // Named between the line's start and its end.
@@ -8248,7 +8250,7 @@ mod tests {
         assert_eq!(asked["person"], json!(ann), "{asked}");
     }
 
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` (option 2 of reviewer-three's P1 on
+    /// `PAI_PERSON_SCOPE_ONE_FACE` (option 2 of reviewer-three's P1 on
     /// #4584): on a line Ann's only by her face the one face in view, her
     /// `remember` is asked in her scope; a recall is asked in the room's,
     /// never hers. A forget is asked of no memory, hers or the room's
@@ -8321,8 +8323,9 @@ mod tests {
     /// bare "forget that", or any forget on the legacy memory) takes the
     /// scope's last kept thing; after the room's recall on a one-face line
     /// that would be Ann's while the lamp meant the room's. On her one-face
-    /// line no forget runs at all, bare or by which (#5608, #5627); with no
-    /// known face taken, or the line narrowed after, it is the room's.
+    /// line a bare forget asks which (#5608), and one by which runs in her
+    /// scope alone, as on her seen line (#10529); with no known face taken,
+    /// or the line narrowed after, it is the room's.
     #[test]
     fn a_one_face_last_forget_is_the_rooms_and_never_hers() {
         let forget_with =
@@ -8387,13 +8390,16 @@ mod tests {
         assert!(asked.is_empty(), "{told}");
         assert_eq!(told["forgotten"], json!(false), "{told}");
         assert_eq!(told["note"], json!(ONE_FACE_BARE_FORGET), "{told}");
-        // By which on her one-face line: asked of no memory either. On the
-        // legacy memory it ran as the room's `forget_last`, taking the
-        // room's newest kept thing (#5627).
-        let (asked, told) = forget_with(2, json!({"source_id": 3}), &[], true, false);
-        assert!(asked.is_empty(), "{told}");
-        assert_eq!(told["forgotten"], json!(false), "{told}");
-        assert_eq!(told["note"], json!(ONE_FACE_NAMED_FORGET), "{told}");
+        // By which on her one-face line: run, in her scope, never the room's
+        // `forget_last`. Her face alone in view makes the line hers, and no
+        // mouth is asked of it (the owner, #10529, 18 Dec).
+        let (asked, told) = forget_with(2, json!({"source_id": 3}), &[ONE], true, false);
+        assert_eq!(
+            asked,
+            vec![Some(crate::remember::person_id("Ann"))],
+            "{told}"
+        );
+        assert_ne!(told["forgotten"], json!(false), "{told}");
         for (at, args, take, narrow) in [
             // No known face taken (a second face, or nobody known).
             (3, json!({"source_id": 3}), false, false),
@@ -8409,15 +8415,15 @@ mod tests {
     /// the one face in view, "remember that my umbrella is yellow" kept in
     /// her scope by the one-face rule, then her next line "forget that" ran
     /// as the room's `forget_last`: the umbrella stayed, and the room's
-    /// newest kept thing (the Wi-Fi name) was removed instead. Forgetting
-    /// needs the mouth seen speaking (the memory owner, 16:49 on #5385), so
-    /// a bare forget on a one-face line is asked of no memory, hers or the
-    /// room's: right after her plain new keep the lamp says it will forget
-    /// it when it sees her say it, and otherwise it asks which (Jarvis's P2 2
-    /// on #5608). A line admitted as the room's and named late is the same
+    /// newest kept thing (the Wi-Fi name) was removed instead. Never the
+    /// room's: right after her plain new keep, "forget that" forgets that
+    /// keep by its id in her scope, as her face alone in view makes the line
+    /// hers and no mouth is asked of it (the owner, #10529, 18 Dec; before,
+    /// it waited for the mouth). Otherwise it asks which (Jarvis's P2 2 on
+    /// #5608). A line admitted as the room's and named late is the same
     /// (Jarvis's P2 1), and a forget by what ends the mark (his P3).
     #[test]
-    fn a_bare_forget_on_a_one_face_line_forgets_nothing() {
+    fn a_bare_forget_on_a_one_face_line_forgets_the_keep_just_made_or_asks_which() {
         let ann = crate::remember::person_id("Ann");
         let key = |at: u64, offset: u64| crate::memory_scope::RequestKey {
             worker: pai_turn_owner::BootId::new([0x88; 16]).unwrap(),
@@ -8463,7 +8469,9 @@ mod tests {
                     ..Default::default()
                 };
                 if !kept {
-                    one_face_kept(key(at, 0), ann.clone(), None);
+                    // As a one-face keep marks it with `PAI_MEMORY_REPLACES`
+                    // on, as in the product: its kept id, for the 06c1 case.
+                    one_face_kept(key(at, 0), ann.clone(), (at == 0).then_some(9));
                 }
                 let mut notes = Vec::new();
                 for (offset, name, args, _, who) in steps {
@@ -8491,7 +8499,7 @@ mod tests {
                     let told = answer_scoped(&settings, &call, request.request, false, &lease);
                     if let Some(note) = told["note"]
                         .as_str()
-                        .filter(|note| [ONE_FACE_JUST_KEPT, ONE_FACE_BARE_FORGET].contains(note))
+                        .filter(|note| *note == ONE_FACE_BARE_FORGET)
                     {
                         assert_eq!(told["forgotten"], json!(false), "{told}");
                         notes.push(note.to_owned());
@@ -8521,19 +8529,33 @@ mod tests {
                 "Ann",
             )
         };
+        const REMOVED: &str = "{\"ok\":true,\"removed\":1}\n";
         let bare = |offset, who| (offset, crate::remember::FORGET, json!({}), "", who);
-        let just = || ONE_FACE_JUST_KEPT.to_owned();
         let which = || ONE_FACE_BARE_FORGET.to_owned();
-        // The 06c1 case: keep, then "forget that" on the next line.
+        // The 06c1 case: her keep (id 9) marked, then "forget that" on the
+        // next line forgets that keep by its id, in her scope, never the
+        // room's.
         assert_eq!(
-            run(0, true, &[keep(KEPT), bare(1, "Ann")]),
-            (vec![Some(ann.clone())], vec![just()]),
-            "nothing forgotten, theirs or the room's"
+            run(
+                0,
+                false,
+                &[(1, crate::remember::FORGET, json!({}), REMOVED, "Ann")]
+            ),
+            (vec![Some(ann.clone())], vec![]),
+            "the keep just made, hers"
         );
-        // Taken once: a second bare forget asks which.
+        // A real keep with no id told (`PAI_MEMORY_REPLACES` off): nothing
+        // to forget by, so it asks which.
+        assert_eq!(
+            run(9, true, &[keep(KEPT), bare(1, "Ann")]),
+            (vec![Some(ann.clone())], vec![which()]),
+            "no id: asks which"
+        );
+        // A mark with no id kept: nothing to forget by, so it asks which,
+        // and the mark is taken once.
         assert_eq!(
             run(1, false, &[bare(1, "Ann"), bare(2, "Ann")]),
-            (vec![], vec![just(), which()])
+            (vec![], vec![which(), which()])
         );
         // A line between, another person, or a recall first: it asks which.
         assert_eq!(run(2, false, &[bare(2, "Ann")]), (vec![], vec![which()]));
@@ -8568,16 +8590,17 @@ mod tests {
             );
         }
         // An unrecognised voice, its line the room's and her face named late
-        // (Jarvis's P2 1): "forget that" forgets nothing.
+        // (Jarvis's P2 1): no id kept for the mark, so it asks which.
         assert_eq!(
             run(8, false, &[bare(1, "late:Ann")]),
-            (vec![], vec![just()])
+            (vec![], vec![which()])
         );
         // A forget by what on the line ends the mark (Jarvis's P3). Last:
-        // it is refused, with the mouth unseen (#5627), and carries nothing
-        // (Jarvis's P3 on #5666), so a bare forget after it on the same line
-        // is never that subject and never "the keep just made": it asks
-        // which. Neither reaches the memory.
+        // it runs in her scope, no mouth asked of it (#10529), and carries
+        // its subject (#3113's `Carry`), so a bare forget after it on the same
+        // line is that subject, never "the keep just made": nothing is asked
+        // of her. The legacy memory of this test answers a forget by what
+        // itself, so neither reaches the socket.
         assert_eq!(
             run(
                 7,
@@ -8593,7 +8616,7 @@ mod tests {
                     (1, crate::remember::FORGET, json!({}), "", "Ann"),
                 ]
             ),
-            (vec![], vec![which()])
+            (vec![], vec![])
         );
         let marked = {
             let kept = ONE_FACE_KEPT.lock().unwrap();
@@ -8605,7 +8628,7 @@ mod tests {
     /// #5627 (from Thirteen's read of #5608): a forget that names what
     /// (`about`) or which (`source_id`) on a line someone's only by the
     /// one-face rule, mouth unseen, is asked of no memory with only
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` on: one known face counts for saving
+    /// `PAI_PERSON_SCOPE_ONE_FACE` on: one known face counts for saving
     /// and recall, never for forgetting, until the mouth is seen (the memory
     /// owner, 16:49 on #5385). The same for a room's line whose face was
     /// named late by the rule. A person's own line, the mouth seen, still
@@ -8615,7 +8638,7 @@ mod tests {
     /// is narrowed before it runs (another face or voice), nothing reaches
     /// the memory: it is kept, never forgotten in the room's scope.
     /// #8570 S1a: a one-face keep's mark keeps the kept id the memory told
-    /// (`LAMP_MEMORY_REPLACES`), and the second route's peek at it
+    /// (`PAI_MEMORY_REPLACES`), and the second route's peek at it
     /// ([`one_face_just_kept_id`]) takes nothing: the next request, the same
     /// session and person, finds it again, and so does the provider route's
     /// [`one_face_just_kept`]. A later request of theirs finds it too;
@@ -8651,177 +8674,29 @@ mod tests {
         let _ = one_face_just_kept(key(8_570_101), &ann);
     }
 
-    /// #8570 S1a, with `LAMP_ONE_FACE_FORGETS_ON_YES` on: the provider
-    /// route has no hold, so a bare forget right after their one-face keep
-    /// on a `LAMP_PERSON_SCOPE_ONE_FACE_READS` line is still refused there
-    /// as before (`second_provider::ONE_FACE_FORGET`), asked of no memory;
-    /// the kept id it is about stays for the second route, which holds it
-    /// for their yes (`second_provider::hold_on_face_yes`).
+    /// #10529 (the owner, 18 Dec): a forget naming what or which, said
+    /// while her face is the one in view but her mouth is not read (a line
+    /// hers by the one-face rule, or the room's with her face named late),
+    /// runs in her scope alone, as on her seen line, never the room's.
+    /// Before, it was asked of no memory until the mouth was seen (#5385,
+    /// #5627).
     #[test]
-    fn with_the_switch_a_bare_forget_after_their_keep_is_refused_here_and_its_kept_id_stays() {
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
-        let ann = crate::remember::person_id("Ann");
-        let key = |request: u64| crate::memory_scope::RequestKey {
-            worker: pai_turn_owner::BootId::new([0x8a; 16]).unwrap(),
-            session: 1,
-            request,
-        };
-        let socket = std::env::temp_dir().join(format!("s1ab-bare-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        one_face_kept(key(8_570_200), ann.clone(), Some(6));
-        assert_eq!(
-            one_face_just_kept_id(key(8_570_201), &ann),
-            Some(6),
-            "the second route's hold finds the kept id"
-        );
-        let owner = crate::memory_scope::RequestScope::new(
-            key(8_570_201),
-            crate::memory_scope::ScopeSnapshot::of("Ann"),
-        );
-        let lease = owner.lease();
-        assert!(lease.read_by_one_face());
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "b8570".into(),
-            name: crate::remember::FORGET.into(),
-            args: json!({}),
-        };
-        let told = answer_scoped(&settings, &call, 8_570_201, false, &lease);
-        assert_eq!(told["forgotten"], json!(false), "{told}");
-        assert_eq!(
-            told["note"],
-            json!(crate::second_provider::ONE_FACE_FORGET),
-            "{told}"
-        );
-        assert!(listener.accept().is_err(), "asked of no memory");
-        assert_eq!(
-            one_face_just_kept_id(key(8_570_202), &ann),
-            Some(6),
-            "the refusal here leaves the kept id for the second route's hold"
-        );
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-        std::fs::remove_file(socket).unwrap();
-    }
-
-    /// #8570 S1b, with `LAMP_ONE_FACE_FORGETS_ON_YES` on: on a line theirs
-    /// by one face, a correction (`replaces`) their yes agreed to
-    /// (`ScopeLease::mark_held_yes`, the second route's held run) reaches
-    /// the memory in their scope; a plain one, or one of another id, is
-    /// refused as before and asked of no memory. The switch off: refused.
-    #[test]
-    fn an_agreed_correction_runs_in_their_scope_and_a_plain_one_is_refused() {
-        let nell = crate::remember::person_id("Nell");
-        for (at, on, marked, agreed) in [
-            (0u64, true, Some(3), true),
-            (1, true, None, false),
-            (2, true, Some(4), false),
-            (3, false, Some(3), false),
+    fn a_named_forget_on_a_one_face_line_runs_in_their_scope() {
+        // Her own name: a forget by what carries its subject to a bare
+        // forget in the same scope for a minute (#3113's `Carry`), which
+        // Ann's tests running beside this one would read.
+        let ann = crate::remember::person_id("Nell");
+        for (at, args, line) in [
+            (0u64, json!({"about": "my umbrella"}), "one face"),
+            (1, json!({"source_id": 3}), "one face"),
+            (2, json!({"about": "my umbrella"}), "late"),
+            (3, json!({"source_id": 3}), "late"),
+            (4, json!({"source_id": 3}), "seen"),
         ] {
-            crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(on));
-            let socket =
-                std::env::temp_dir().join(format!("s1ab-fix-{at}-{}.sock", std::process::id()));
-            let _ = std::fs::remove_file(&socket);
-            let listener = UnixListener::bind(&socket).unwrap();
-            listener.set_nonblocking(true).unwrap();
-            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let stop = done.clone();
-            let served = std::thread::spawn(move || {
-                let mut asked = vec![];
-                while !stop.load(std::sync::atomic::Ordering::Acquire) {
-                    let Ok((mut stream, _)) = listener.accept() else {
-                        std::thread::sleep(Duration::from_millis(2));
-                        continue;
-                    };
-                    stream.set_nonblocking(false).unwrap();
-                    let mut line = String::new();
-                    if BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut line)
-                        .is_ok()
-                    {
-                        asked.extend(serde_json::from_str::<Value>(&line).ok());
-                    }
-                    let _ = stream.write_all(b"{\"ok\":true,\"id\":9}\n");
-                }
-                asked
-            });
-            let owner = crate::memory_scope::RequestScope::new(
-                crate::memory_scope::RequestKey {
-                    worker: pai_turn_owner::BootId::new([0x8b; 16]).unwrap(),
-                    session: 1,
-                    request: 8_570_300 + at,
-                },
-                crate::memory_scope::ScopeSnapshot::of("Nell"),
-            );
-            let lease = owner.lease();
-            assert!(lease.read_by_one_face());
-            let args = json!({"text": "Gym is on Ninth Street.", "replaces": 3});
-            if let Some(id) = marked {
-                lease.mark_held_yes(
-                    &crate::second_provider::one_face_forget_yes_for_test(),
-                    crate::remember::REMEMBER,
-                    &json!({"text": "Gym is on Ninth Street.", "replaces": id}),
-                );
-            }
-            let settings = Settings {
-                memory: Some(socket.clone()),
-                ..Default::default()
-            };
-            let call = ToolCall {
-                id: "c8570".into(),
-                name: crate::remember::REMEMBER.into(),
-                args,
-            };
-            let told = answer_scoped(&settings, &call, 8_570_300 + at, false, &lease);
-            done.store(true, std::sync::atomic::Ordering::Release);
-            let asked = served.join().unwrap();
-            crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-            std::fs::remove_file(&socket).unwrap();
-            if agreed {
-                assert_ne!(
-                    told["note"],
-                    json!(crate::second_provider::ONE_FACE_FORGET),
-                    "{at}: runs: {told}"
-                );
-                assert!(
-                    asked.iter().any(|ask| ask["person"] == json!(nell)),
-                    "{at}: in their scope: {asked:?}"
-                );
-            } else {
-                assert_eq!(
-                    told["note"],
-                    json!(crate::second_provider::ONE_FACE_FORGET),
-                    "{at}: refused: {told}"
-                );
-                assert!(asked.is_empty(), "{at}: asked of no memory: {asked:?}");
-            }
-        }
-    }
-
-    /// The memory owner's call of 30 Nov on #8654 ("keep it simple, single
-    /// user experience"), with `LAMP_ONE_FACE_FORGETS_ON_YES` on: a forget
-    /// held on a line theirs by sight (the model's own call, bare or by
-    /// what) whose yes comes on a line theirs by one face is marked by the
-    /// held run (`ScopeLease::mark_held_yes`) and reaches the memory there;
-    /// unmarked, or with the switch off, it is refused as before and asked
-    /// of no memory.
-    #[test]
-    fn a_held_forget_their_yes_ran_reaches_the_memory_on_a_one_face_line() {
-        for (at, on, marked, args) in [
-            (0u64, true, true, json!({})),
-            (1, true, true, json!({"about": "locker"})),
-            (2, true, false, json!({})),
-            (3, true, false, json!({"about": "locker"})),
-            (4, false, true, json!({})),
-            (5, false, true, json!({"about": "locker"})),
-        ] {
-            crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(on));
-            let socket =
-                std::env::temp_dir().join(format!("simple-held-{at}-{}.sock", std::process::id()));
+            let socket = std::env::temp_dir().join(format!(
+                "one-face-named-forget-{at}-{}.sock",
+                std::process::id()
+            ));
             let _ = std::fs::remove_file(&socket);
             let listener = UnixListener::bind(&socket).unwrap();
             listener.set_nonblocking(true).unwrap();
@@ -8848,787 +8723,9 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: pai_turn_owner::BootId::new([0x8c; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x97; 16]).unwrap(),
                     session: 1,
-                    request: 8_654_300 + at,
-                },
-                crate::memory_scope::ScopeSnapshot::of("Nell"),
-            );
-            let lease = owner.lease();
-            assert!(lease.read_by_one_face());
-            if marked {
-                lease.mark_held_yes(
-                    &crate::second_provider::one_face_forget_yes_for_test(),
-                    crate::remember::FORGET,
-                    &args,
-                );
-            }
-            let settings = Settings {
-                memory: Some(socket.clone()),
-                ..Default::default()
-            };
-            let call = ToolCall {
-                id: "s8654".into(),
-                name: crate::remember::FORGET.into(),
-                args,
-            };
-            let told = answer_scoped(&settings, &call, 8_654_300 + at, false, &lease);
-            done.store(true, std::sync::atomic::Ordering::Release);
-            let asked = served.join().unwrap();
-            crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-            std::fs::remove_file(&socket).unwrap();
-            if on && marked {
-                // Past every one-face refusal; the legacy memory of this
-                // test answers a named forget itself (`remember::legacy_named`),
-                // so only the bare one reaches its socket.
-                for refused in [
-                    crate::second_provider::ONE_FACE_FORGET,
-                    ONE_FACE_NAMED_FORGET,
-                    ONE_FACE_BARE_FORGET,
-                    ONE_FACE_JUST_KEPT,
-                ] {
-                    assert_ne!(told["note"], json!(refused), "{at}: runs: {told}");
-                }
-                if at == 0 {
-                    assert!(!asked.is_empty(), "{at}: asked of the memory: {told}");
-                }
-            } else {
-                assert_eq!(told["forgotten"], json!(false), "{at}: refused: {told}");
-                assert!(asked.is_empty(), "{at}: asked of no memory: {asked:?}");
-            }
-        }
-    }
-
-    /// A memory socket at `socket` answering every ask "removed 1": the asks
-    /// it is sent, once `done` is set and the thread joined.
-    fn held_forget_memory(
-        socket: &std::path::Path,
-        done: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> std::thread::JoinHandle<Vec<Value>> {
-        let _ = std::fs::remove_file(socket);
-        let listener = UnixListener::bind(socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        std::thread::spawn(move || {
-            let mut asked = vec![];
-            while !done.load(std::sync::atomic::Ordering::Acquire) {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    std::thread::sleep(Duration::from_millis(2));
-                    continue;
-                };
-                stream.set_nonblocking(false).unwrap();
-                let mut line = String::new();
-                if BufReader::new(stream.try_clone().unwrap())
-                    .read_line(&mut line)
-                    .is_ok()
-                {
-                    asked.extend(serde_json::from_str::<Value>(&line).ok());
-                }
-                let _ = stream.write_all(b"{\"ok\":true,\"removed\":1}\n");
-            }
-            asked
-        })
-    }
-
-    /// The memory socket of [`held_forget_on_yes`]'s `request`.
-    fn held_forget_socket(request: u64) -> std::path::PathBuf {
-        std::path::PathBuf::from(format!("/tmp/hfy-{request}-{}.sock", std::process::id()))
-    }
-
-    /// `forget` with `args` run on heard line `request` ("Yes.") by Nell's
-    /// lease, her face alone in view, `LAMP_ONE_FACE_FORGETS_ON_YES` on and
-    /// the held run's mark `held` (`ScopeLease::mark_held_yes`): what the
-    /// model is told, and what the memory was asked.
-    fn held_forget_on_yes(request: u64, held: Option<Value>, args: Value) -> (Value, Vec<Value>) {
-        let _thread = crate::provider_worker::tests::one_thread();
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
-        crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .line_of(request, "Yes.");
-        // A short path: a Unix socket's has at most 104 bytes on macOS.
-        let socket = held_forget_socket(request);
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let served = held_forget_memory(&socket, done.clone());
-        let owner = crate::memory_scope::RequestScope::new(
-            crate::memory_scope::RequestKey {
-                worker: pai_turn_owner::BootId::new([0x8d; 16]).unwrap(),
-                session: 1,
-                request,
-            },
-            crate::memory_scope::ScopeSnapshot::of("Nell"),
-        );
-        let lease = owner.lease();
-        assert!(lease.read_by_one_face());
-        if let Some(held) = held {
-            lease.mark_held_yes(
-                &crate::second_provider::one_face_forget_yes_for_test(),
-                crate::remember::FORGET,
-                &held,
-            );
-        }
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "y8654".into(),
-            name: crate::remember::FORGET.into(),
-            args,
-        };
-        let told = answer_scoped(&settings, &call, request, true, &lease);
-        done.store(true, std::sync::atomic::Ordering::Release);
-        let asked = served.join().unwrap();
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-        let _ = std::fs::remove_file(&socket);
-        (told, asked)
-    }
-
-    /// Thirteen's HOLD on #8654 (00:3x, 1 Dec; lamp-06c1, 30 Nov: "forget
-    /// that I go to the gym" ran bare): a forget held as called by what it
-    /// names (`{"about": …}`) runs on their heard "Yes." exactly as held,
-    /// never read again from the yes's own words, so its `about` is kept
-    /// and the memory is asked to forget that thing, not which.
-    /// On the Days memory with forget-about on, as in the product,
-    /// in a child process of its own (the Days client is once per process).
-    #[test]
-    fn a_held_named_forget_run_on_a_heard_yes_keeps_its_about() {
-        const CHILD: &str = "LAMP_TEST_8654_HELD_NAMED_FORGET";
-        const NAME: &str = "tools::tests::a_held_named_forget_run_on_a_heard_yes_keeps_its_about";
-        if std::env::var(CHILD).is_err() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
-                .env(CHILD, "1")
-                .output()
-                .unwrap();
-            let said = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert!(output.status.success(), "{said}");
-            assert!(said.contains("1 passed"), "the child ran it: {said}");
-            return;
-        }
-        let request = 8_654_401;
-        crate::remember::switch_forget_about(true);
-        assert!(crate::remember::days_for_test(&held_forget_socket(request)));
-        let args = json!({"about": "locker code"});
-        let (told, asked) = held_forget_on_yes(request, Some(args.clone()), args);
-        let said = format!("{told} {asked:?}");
-        assert!(
-            !said.contains(crate::remember::HEARD_BARE),
-            "never read as bare from the yes: {said}"
-        );
-        assert!(
-            !said.contains(crate::remember::ABOUT_DROPPED),
-            "its about never dropped: {said}"
-        );
-        // The memory is asked by the `about`'s key words.
-        assert!(
-            asked.iter().any(|ask| {
-                let ask = ask.to_string();
-                ask.contains("forget") && ask.contains("\"locker\"") && ask.contains("\"code\"")
-            }),
-            "the memory is asked to forget the locker code: {said}"
-        );
-        assert_ne!(told["forgotten"], json!(false), "forgotten: {said}");
-    }
-
-    /// Thirteen's surviving mutant on #8654: the held run's mark is a
-    /// forget's exact arguments. A forget held with one `about`, then a
-    /// forget called on the yes with another, runs nothing and asks no
-    /// memory.
-    #[test]
-    fn a_forget_held_with_other_arguments_runs_nothing_on_the_yes() {
-        let (told, asked) = held_forget_on_yes(
-            8_654_402,
-            Some(json!({"about": "locker code"})),
-            json!({"about": "bike lock"}),
-        );
-        assert_eq!(told["forgotten"], json!(false), "refused: {told}");
-        assert!(asked.is_empty(), "asked of no memory: {asked:?}");
-    }
-
-    #[test]
-    fn an_agreed_one_face_forget_runs_in_their_scope_or_not_at_all() {
-        let nell = crate::remember::person_id("Nell");
-        for (at, narrowed) in [(0u64, false), (1, true)] {
-            let socket = std::env::temp_dir().join(format!(
-                "one-face-agreed-forget-{at}-{}.sock",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_file(&socket);
-            let listener = UnixListener::bind(&socket).unwrap();
-            listener.set_nonblocking(narrowed).unwrap();
-            let unasked = listener.try_clone().unwrap();
-            let served = (!narrowed).then(|| {
-                std::thread::spawn(move || {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut asked = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut asked)
-                        .unwrap();
-                    stream.write_all(b"{\"ok\":true,\"removed\":1}\n").unwrap();
-                    serde_json::from_str::<Value>(&asked).unwrap()
-                })
-            });
-            let owner = crate::memory_scope::RequestScope::new(
-                crate::memory_scope::RequestKey {
-                    worker: pai_turn_owner::BootId::new([0x57; 16]).unwrap(),
-                    session: 1,
-                    request: 6_673_000 + at,
-                },
-                crate::memory_scope::ScopeSnapshot::of("Nell"),
-            );
-            let lease = owner.lease();
-            assert!(lease.read_by_one_face());
-            assert!(lease.forgets_need_mouth());
-            let yes = crate::second_provider::one_face_forget_yes_for_test();
-            lease.mark_forget_agreed(&yes, 3, None);
-            if narrowed {
-                lease.narrow_to_room();
-            }
-            let settings = Settings {
-                memory: Some(socket.clone()),
-                ..Default::default()
-            };
-            let call = ToolCall {
-                id: "a6673".into(),
-                name: crate::remember::FORGET.into(),
-                args: json!({"source_id": 3}),
-            };
-            let told = answer_scoped(&settings, &call, 6_673_000 + at, false, &lease);
-            if let Some(served) = served {
-                let asked = served.join().unwrap();
-                assert_eq!(asked["person"], json!(nell), "{told}");
-            } else {
-                assert!(
-                    unasked.accept().is_err(),
-                    "nothing reached the memory: {told}"
-                );
-                assert_eq!(told["forgotten"], json!(false), "{told}");
-                assert!(
-                    told["note"]
-                        .as_str()
-                        .is_some_and(|note| note.contains("still kept")),
-                    "{told}"
-                );
-            }
-            std::fs::remove_file(socket).unwrap();
-        }
-    }
-
-    /// lamp-06c1, build 13523 (C128): the agreed one-face forget held with
-    /// its `about` words runs the kept thing by its id, and then that
-    /// person's exchanges about those words (`exchanges_forget`), as a
-    /// forget about does: in their scope alone, never another's or the
-    /// room's. A by-id forget the memory did not confirm takes no
-    /// exchanges.
-    #[test]
-    fn an_agreed_one_face_forget_about_takes_their_exchanges_about_it() {
-        let nell = crate::remember::person_id("Nell");
-        for (at, confirmed) in [(0u64, true), (1, false)] {
-            let socket = std::env::temp_dir().join(format!(
-                "one-face-agreed-about-{at}-{}.sock",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_file(&socket);
-            let listener = UnixListener::bind(&socket).unwrap();
-            let by_id: &'static [u8] = if confirmed {
-                b"{\"ok\":true,\"removed\":1}\n"
-            } else {
-                b"{\"ok\":false,\"error\":\"busy\"}\n"
-            };
-            // Each line the memory is asked, answered in turn; the next
-            // waited for half a second at most.
-            listener.set_nonblocking(true).unwrap();
-            let served = std::thread::spawn(move || {
-                let mut asked = vec![];
-                for answer in [
-                    by_id,
-                    b"{\"ok\":true,\"removed\":2}\n".as_slice(),
-                    // #8038: their observations, then their kept things
-                    // alone, then the observation naming it forgotten.
-                    b"{\"ok\":true,\"entries\":[{\"id\":5,\"at_unix_ms\":1,\"text\":\"Wants the lamp to forget the recheck party.\"},{\"id\":6,\"at_unix_ms\":1,\"text\":\"Likes green tea.\"},{\"id\":7,\"at_unix_ms\":1,\"text\":\"The recheck party is on Friday.\"}]}\n".as_slice(),
-                    b"{\"ok\":true,\"entries\":[{\"id\":7,\"at_unix_ms\":1,\"text\":\"The recheck party is on Friday.\"}]}\n".as_slice(),
-                    b"{\"ok\":true,\"removed\":1}\n".as_slice(),
-                    // #8228: their app facts last (Sixth's P2 on #9026), for
-                    // the app group the yes takes with it; none, and not in
-                    // `asked`.
-                    b"{\"ok\":true,\"entries\":[]}\n".as_slice(),
-                ] {
-                    let until = Instant::now() + Duration::from_millis(500);
-                    let mut stream = loop {
-                        match listener.accept() {
-                            Ok((stream, _)) => break stream,
-                            Err(_) if Instant::now() < until => {
-                                std::thread::sleep(Duration::from_millis(5));
-                            }
-                            Err(_) => return asked,
-                        }
-                    };
-                    stream.set_nonblocking(false).unwrap();
-                    let mut line = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut line)
-                        .unwrap();
-                    stream.write_all(answer).unwrap();
-                    let line = serde_json::from_str::<Value>(&line).unwrap();
-                    if !(line["op"] == "kept" && line["app_facts"] == true) {
-                        asked.push(line);
-                    }
-                }
-                asked
-            });
-            let owner = crate::memory_scope::RequestScope::new(
-                crate::memory_scope::RequestKey {
-                    worker: pai_turn_owner::BootId::new([0x58; 16]).unwrap(),
-                    session: 1,
-                    request: 6_674_000 + at,
-                },
-                crate::memory_scope::ScopeSnapshot::of("Nell"),
-            );
-            let lease = owner.lease();
-            assert!(lease.read_by_one_face());
-            let yes = crate::second_provider::one_face_forget_yes_for_test();
-            lease.mark_forget_agreed(&yes, 3, Some("the recheck party"));
-            let settings = Settings {
-                memory: Some(socket.clone()),
-                ..Default::default()
-            };
-            let call = ToolCall {
-                id: "a13523".into(),
-                name: crate::remember::FORGET.into(),
-                args: json!({"source_id": 3, "about": "the recheck party"}),
-            };
-            assert!(lease.agreed_forget(&call.args), "agreed with its words");
-            let told = answer_scoped(&settings, &call, 6_674_000 + at, false, &lease);
-            let asked = served.join().unwrap();
-            assert_eq!(asked[0]["person"], json!(nell), "{told}");
-            assert!(asked[0].get("about").is_none(), "by its id: {asked:?}");
-            if confirmed {
-                assert_eq!(asked.len(), 5, "{asked:?} {told}");
-                assert_eq!(asked[1]["op"], json!("exchanges_forget"), "{asked:?}");
-                // #8038: only the observation naming it goes, by its id,
-                // theirs; never a kept thing or another observation.
-                assert_eq!(asked[2]["observations"], json!(true), "{asked:?}");
-                assert_eq!(asked[3]["observations"], json!(false), "{asked:?}");
-                assert_eq!(asked[4]["op"], json!("forget"), "{asked:?}");
-                assert_eq!(asked[4]["id"], json!(5), "{asked:?}");
-                assert_eq!(asked[4]["person"], json!(nell), "{asked:?}");
-                assert_eq!(asked[1]["person"], json!(nell), "theirs only: {asked:?}");
-                assert_eq!(
-                    asked[1]["about"],
-                    json!([["recheck", "party"]]),
-                    "{asked:?}"
-                );
-                assert_eq!(told["exchanges"], json!(2), "{told}");
-            } else {
-                assert_eq!(asked.len(), 1, "no exchanges asked: {asked:?} {told}");
-            }
-            std::fs::remove_file(socket).unwrap();
-        }
-    }
-
-    /// A memory for the agreed one-face forget's tests (#8300): each line
-    /// answered by its op, in turn, until none comes for half a second; the
-    /// app facts listing after `listing_after`, with two Gym Coach facts
-    /// (8 and 9), and each forget by `forget`. The lines asked, in order.
-    fn agreed_memory(
-        socket: &std::path::Path,
-        listing_after: Duration,
-        forget: fn(&Value) -> Value,
-    ) -> std::thread::JoinHandle<Vec<Value>> {
-        agreed_memory_slow(socket, listing_after, Duration::ZERO, forget)
-    }
-
-    /// [`agreed_memory`], its `exchanges_forget` answered after
-    /// `exchanges_after`.
-    fn agreed_memory_slow(
-        socket: &std::path::Path,
-        listing_after: Duration,
-        exchanges_after: Duration,
-        forget: fn(&Value) -> Value,
-    ) -> std::thread::JoinHandle<Vec<Value>> {
-        agreed_memory_listing(socket, listing_after, exchanges_after, forget, |_| {
-            json!({"ok": true, "entries": [
-                {"id": 8, "at_unix_ms": 1, "source": "app:gym-coach",
-                 "text": "Noted by the app Gym Coach, 22 Nov: \"lunges 2x8\""},
-                {"id": 9, "at_unix_ms": 1, "source": "app:gym-coach",
-                 "text": "Noted by the app Gym Coach, 22 Nov: \"plank 60 s\""},
-            ]})
-        })
-    }
-
-    /// [`agreed_memory_slow`], each app facts page `listing` answers for
-    /// its request.
-    fn agreed_memory_listing(
-        socket: &std::path::Path,
-        listing_after: Duration,
-        exchanges_after: Duration,
-        forget: fn(&Value) -> Value,
-        listing: fn(&Value) -> Value,
-    ) -> std::thread::JoinHandle<Vec<Value>> {
-        let _ = std::fs::remove_file(socket);
-        let listener = UnixListener::bind(socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        std::thread::spawn(move || {
-            let mut asked = vec![];
-            loop {
-                let until = Instant::now() + Duration::from_millis(500);
-                let mut stream = loop {
-                    match listener.accept() {
-                        Ok((stream, _)) => break stream,
-                        Err(_) if Instant::now() < until => {
-                            std::thread::sleep(Duration::from_millis(5));
-                        }
-                        Err(_) => return asked,
-                    }
-                };
-                stream.set_nonblocking(false).unwrap();
-                let mut line = String::new();
-                BufReader::new(stream.try_clone().unwrap())
-                    .read_line(&mut line)
-                    .unwrap();
-                let line = serde_json::from_str::<Value>(&line).unwrap();
-                let answer = match line["op"].as_str() {
-                    Some("forget") => forget(&line["id"]),
-                    Some("kept") if line["app_facts"] == true => {
-                        std::thread::sleep(listing_after);
-                        listing(&line)
-                    }
-                    Some("kept") => json!({"ok": true, "entries": []}),
-                    Some("exchanges_forget") => {
-                        std::thread::sleep(exchanges_after);
-                        json!({"ok": true, "removed": 0})
-                    }
-                    _ => json!({"ok": true, "removed": 0}),
-                };
-                let _ = stream.write_all(format!("{answer}\n").as_bytes());
-                asked.push(line);
-            }
-        })
-    }
-
-    /// The agreed one-face forget's lease (#5627) for Nell, its held id 3
-    /// about `about`, the words the lamp asked with.
-    fn agreed_lease(request: u64, about: &str) -> crate::memory_scope::RequestScope {
-        let owner = crate::memory_scope::RequestScope::new(
-            crate::memory_scope::RequestKey {
-                worker: pai_turn_owner::BootId::new([0x59; 16]).unwrap(),
-                session: 1,
-                request,
-            },
-            crate::memory_scope::ScopeSnapshot::of("Nell"),
-        );
-        let yes = crate::second_provider::one_face_forget_yes_for_test();
-        owner.lease().mark_forget_agreed(&yes, 3, Some(about));
-        owner
-    }
-
-    /// Set by [`agreed_days_child`] for the test its child process runs.
-    const AGREED_DAYS_CHILD: &str = "LAMP_VOICE_TEST_AGREED_DAYS_CHILD";
-
-    /// The agreed forget by id runs as `forget {id}` only with the Days
-    /// memory and forget-all on, as in the product; without
-    /// them a `source_id` forget is the old memory's `forget_last`. Both are
-    /// set once per process, so the test `name` runs again in a child
-    /// process of its own with them on, its memory on the socket this gives
-    /// it there (`None` here, where the child's result was checked). Recall
-    /// showed Nell her kept thing 3 there, as before the lamp asked her.
-    fn agreed_days_child(name: &str) -> Option<std::path::PathBuf> {
-        if std::env::var(AGREED_DAYS_CHILD).ok().as_deref() != Some(name) {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", &format!("tools::tests::{name}"), "--nocapture"])
-                .env(AGREED_DAYS_CHILD, name)
-                .output()
-                .unwrap();
-            let said = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert!(output.status.success(), "{said}");
-            assert!(said.contains("1 passed"), "the child ran no test: {said}");
-            return None;
-        }
-        let socket =
-            std::env::temp_dir().join(format!("one-face-agreed-{}.sock", std::process::id()));
-        crate::remember::days_forget_all_for_test(socket.clone(), "Nell", &[3]);
-        Some(socket)
-    }
-
-    /// The Reviewer-lead's P2-a on #8300: the yes widens the forget only by
-    /// the words the lamp held when it asked, never the model's `about` on
-    /// the yes. Asked about "squats", a yes whose call says "gym coach"
-    /// takes no other Gym Coach fact; asked about "gym coach", it takes
-    /// both.
-    #[test]
-    fn an_agreed_forget_widens_only_by_the_words_it_asked_with() {
-        let Some(socket) =
-            agreed_days_child("an_agreed_forget_widens_only_by_the_words_it_asked_with")
-        else {
-            return;
-        };
-        for (at, held, others) in [(0u64, "squats", false), (1, "gym coach", true)] {
-            let served = agreed_memory(
-                &socket,
-                Duration::ZERO,
-                |_| json!({"ok": true, "removed": 1}),
-            );
-            let owner = agreed_lease(8_300_100 + at, held);
-            let lease = owner.lease();
-            let settings = Settings {
-                memory: Some(socket.clone()),
-                ..Default::default()
-            };
-            let call = ToolCall {
-                id: "a8300".into(),
-                name: crate::remember::FORGET.into(),
-                args: json!({"source_id": 3, "about": "gym coach"}),
-            };
-            assert!(lease.agreed_forget(&call.args));
-            let told = answer_scoped(&settings, &call, 8_300_100 + at, false, &lease);
-            let asked = served.join().unwrap();
-            assert_eq!(told["forgotten"], true, "{told}");
-            let forgot: Vec<&Value> = asked
-                .iter()
-                .filter(|line| line["op"] == "forget")
-                .map(|line| &line["id"])
-                .collect();
-            if others {
-                assert_eq!(forgot, [&json!(3), &json!(8), &json!(9)], "{asked:?}");
-                assert_eq!(told["count"], 3, "{told}");
-            } else {
-                assert_eq!(forgot, [&json!(3)], "{asked:?}");
-            }
-            std::fs::remove_file(&socket).unwrap();
-        }
-    }
-
-    /// The Reviewer-lead's P3 on #8300: an app fact the memory did not say it
-    /// removed (no `removed`, or 0) is not counted, and the answer says some
-    /// may be left.
-    #[test]
-    fn an_app_fact_not_said_removed_is_not_counted() {
-        let Some(socket) = agreed_days_child("an_app_fact_not_said_removed_is_not_counted") else {
-            return;
-        };
-        let served = agreed_memory(&socket, Duration::ZERO, |id| match id.as_u64() {
-            Some(3) => json!({"ok": true, "removed": 1}),
-            Some(8) => json!({"ok": true}),
-            _ => json!({"ok": true, "removed": 0}),
-        });
-        let owner = agreed_lease(8_300_300, "gym coach");
-        let lease = owner.lease();
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "a8300r".into(),
-            name: crate::remember::FORGET.into(),
-            args: json!({"source_id": 3, "about": "gym coach"}),
-        };
-        let told = answer_scoped(&settings, &call, 8_300_300, false, &lease);
-        served.join().unwrap();
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["count"], 1, "{told}");
-        assert_eq!(told["all"], false, "{told}");
-        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
-        std::fs::remove_file(socket).unwrap();
-    }
-
-    /// The Reviewer-lead's P2-c on #8300: the forget their yes agreed to runs
-    /// first, so an app facts listing slower than the whole call still
-    /// leaves it its time: the kept thing goes, and nothing else.
-    #[test]
-    fn a_slow_app_facts_listing_never_starves_the_agreed_forget() {
-        let Some(socket) =
-            agreed_days_child("a_slow_app_facts_listing_never_starves_the_agreed_forget")
-        else {
-            return;
-        };
-        let served = agreed_memory(
-            &socket,
-            ASK_DEADLINE + Duration::from_millis(200),
-            |_| json!({"ok": true, "removed": 1}),
-        );
-        let owner = agreed_lease(8_300_200, "gym coach");
-        let lease = owner.lease();
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "a8300s".into(),
-            name: crate::remember::FORGET.into(),
-            args: json!({"source_id": 3, "about": "gym coach"}),
-        };
-        let told = answer_scoped(&settings, &call, 8_300_200, false, &lease);
-        let asked = served.join().unwrap();
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(asked[0]["op"], json!("forget"), "{asked:?}");
-        assert_eq!(asked[0]["id"], json!(3), "{asked:?}");
-        assert!(
-            !asked
-                .iter()
-                .any(|line| line["op"] == "forget" && line["id"] != 3),
-            "{asked:?}"
-        );
-        // Sixth's P2 on #9026: the exchanges forget is asked before the
-        // slow listing, which never spends its time.
-        assert_eq!(asked[1]["op"], json!("exchanges_forget"), "{asked:?}");
-        assert!(told.get("history").is_none(), "{told}");
-        // Tests' P2 on #9333: the app facts not listed in time may be
-        // left, never a plain "forgotten".
-        assert_eq!(told["all"], false, "{told}");
-        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
-        std::fs::remove_file(socket).unwrap();
-    }
-
-    /// Tests' P2 on #9333: app facts still paging when the listing ran out
-    /// of pages leave the agreed forget saying some may be left.
-    #[test]
-    fn app_facts_past_their_pages_leave_the_agreed_forget_not_all() {
-        let Some(socket) =
-            agreed_days_child("app_facts_past_their_pages_leave_the_agreed_forget_not_all")
-        else {
-            return;
-        };
-        let served = agreed_memory_listing(
-            &socket,
-            Duration::ZERO,
-            Duration::ZERO,
-            |_| json!({"ok": true, "removed": 1}),
-            |line| {
-                let below = line["before_id"].as_u64().unwrap_or(1_000);
-                json!({"ok": true, "more": true, "entries": [
-                    {"id": below - 1, "at_unix_ms": 1, "source": "app:gym-coach",
-                     "text": "Noted by the app Gym Coach, 22 Nov: \"lunges 2x8\""},
-                ]})
-            },
-        );
-        let owner = agreed_lease(9_333_100, "gym coach");
-        let lease = owner.lease();
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "a9333p".into(),
-            name: crate::remember::FORGET.into(),
-            args: json!({"source_id": 3, "about": "gym coach"}),
-        };
-        let told = answer_scoped(&settings, &call, 9_333_100, false, &lease);
-        let asked = served.join().unwrap();
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert!(
-            asked
-                .iter()
-                .filter(|line| line["op"] == "kept" && line["app_facts"] == true)
-                .count()
-                > 1,
-            "{asked:?}"
-        );
-        assert!(
-            !asked
-                .iter()
-                .any(|line| line["op"] == "forget" && line["id"] != 3),
-            "{asked:?}"
-        );
-        assert_eq!(told["all"], false, "{told}");
-        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
-        std::fs::remove_file(socket).unwrap();
-    }
-
-    /// Sixth's P2 on #9026: the agreed forget's exchanges forget asked and
-    /// not answered in time leaves `history` not reached, as the
-    /// several-face forget about says, never a plain "forgotten".
-    #[test]
-    fn an_unanswered_exchanges_forget_after_the_agreed_forget_is_not_reached() {
-        let Some(socket) = agreed_days_child(
-            "an_unanswered_exchanges_forget_after_the_agreed_forget_is_not_reached",
-        ) else {
-            return;
-        };
-        let served = agreed_memory_slow(
-            &socket,
-            Duration::ZERO,
-            ASK_DEADLINE + Duration::from_millis(200),
-            |_| json!({"ok": true, "removed": 1}),
-        );
-        let owner = agreed_lease(9_026_100, "gym coach");
-        let lease = owner.lease();
-        let settings = Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        };
-        let call = ToolCall {
-            id: "a9026".into(),
-            name: crate::remember::FORGET.into(),
-            args: json!({"source_id": 3, "about": "gym coach"}),
-        };
-        let told = answer_scoped(&settings, &call, 9_026_100, false, &lease);
-        let asked = served.join().unwrap();
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(
-            told["history"],
-            json!(crate::remember::HISTORY_NOT_REACHED),
-            "{told}"
-        );
-        assert!(told["history_note"].is_string(), "{told}");
-        assert!(
-            asked.iter().any(|line| line["op"] == "exchanges_forget"),
-            "{asked:?}"
-        );
-        // Tests' P2 on #9333: no time left to list the app facts, so they
-        // may be left.
-        assert_eq!(told["all"], false, "{told}");
-        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
-        std::fs::remove_file(socket).unwrap();
-    }
-
-    #[test]
-    fn a_named_forget_on_a_one_face_line_forgets_nothing() {
-        // Her own name: a forget by what carries its subject to a bare
-        // forget in the same scope for a minute (#3113's `Carry`), which
-        // Ann's tests running beside this one would read.
-        let ann = crate::remember::person_id("Nell");
-        for (at, args, line) in [
-            (0u64, json!({"about": "my umbrella"}), "one face"),
-            (1, json!({"source_id": 3}), "one face"),
-            (2, json!({"about": "my umbrella"}), "late"),
-            (3, json!({"source_id": 3}), "late"),
-            // Her own line, the mouth seen: by which, it reaches her scope
-            // (the legacy memory answers a forget by what itself).
-            (4, json!({"source_id": 3}), "seen"),
-        ] {
-            let socket = std::env::temp_dir().join(format!(
-                "one-face-named-forget-{at}-{}.sock",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_file(&socket);
-            let listener = UnixListener::bind(&socket).unwrap();
-            let seen = line == "seen";
-            listener.set_nonblocking(!seen).unwrap();
-            let unasked = listener.try_clone().unwrap();
-            let served = seen.then(|| {
-                std::thread::spawn(move || {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut asked = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut asked)
-                        .unwrap();
-                    stream.write_all(b"{\"ok\":true,\"removed\":1}\n").unwrap();
-                    serde_json::from_str::<Value>(&asked).unwrap()
-                })
-            });
-            let owner = crate::memory_scope::RequestScope::new(
-                crate::memory_scope::RequestKey {
-                    worker: pai_turn_owner::BootId::new([0x56; 16]).unwrap(),
-                    session: 1,
-                    request: 5_627_000 + at,
+                    request: 10_529_000 + at,
                 },
                 if line == "late" {
                     crate::memory_scope::ScopeSnapshot::room()
@@ -9647,44 +8744,125 @@ mod tests {
                 ..Default::default()
             };
             let call = ToolCall {
-                id: "n5627".into(),
+                id: "n10529".into(),
                 name: crate::remember::FORGET.into(),
                 args: args.clone(),
             };
-            let told = answer_scoped(&settings, &call, 5_627_000 + at, false, &lease);
-            if let Some(served) = served {
-                let asked = served.join().unwrap();
-                assert_eq!(asked["person"], json!(ann), "{line} {args}: {told}");
-                std::fs::remove_file(socket).unwrap();
-                continue;
+            let told = answer_scoped(&settings, &call, 10_529_000 + at, false, &lease);
+            done.store(true, std::sync::atomic::Ordering::Release);
+            let asked = served.join().unwrap();
+            std::fs::remove_file(&socket).unwrap();
+            for refused in [
+                crate::second_provider::ONE_FACE_FORGET,
+                ONE_FACE_NAMED_FORGET,
+                ONE_FACE_BARE_FORGET,
+            ] {
+                assert_ne!(told["note"], json!(refused), "{line} {args}: runs: {told}");
             }
-            // Nothing reached the memory.
+            // Whatever reaches the memory is hers alone, never the room's,
+            // as on her seen line (the legacy memory of this test answers a
+            // forget by what itself, and one by which on this route only for
+            // its last keep; `a_one_face_last_forget_is_the_rooms_and_never_hers`
+            // has one by which reach her scope).
             assert!(
-                unasked.accept().is_err(),
-                "{line} {args}: the memory was asked: {told}"
+                asked.iter().all(|asked| asked["person"] == json!(ann)),
+                "{line} {args}: never the room's: {asked:?}"
             );
-            std::fs::remove_file(socket).unwrap();
-            assert_eq!(told["forgotten"], json!(false), "{line} {args}: {told}");
+            if line == "seen" {
+                assert!(
+                    !asked.is_empty(),
+                    "{line} {args}: asked in her scope: {told}"
+                );
+            }
+        }
+    }
+
+    /// A line from a name the eyes hold (`PAI_FACE_STICKY`), not a face they
+    /// match now, is not theirs by the one-face rule (#10529 took away only
+    /// the mouth): a forget by what, by which or bare, and a correction, ask
+    /// no memory on the memory route, and each is refused (Reviewer 1's HOLD
+    /// on #11578: this route never passes `one_face_refused`).
+    #[test]
+    fn on_a_held_name_no_forget_or_correction_reaches_the_memory() {
+        for (at, name, args) in [
+            (
+                0u64,
+                crate::remember::FORGET,
+                json!({"about": "my umbrella"}),
+            ),
+            (1, crate::remember::FORGET, json!({"source_id": 3})),
+            (2, crate::remember::FORGET, json!({})),
+            (
+                3,
+                crate::remember::REMEMBER,
+                json!({"text": "Gym is on Ninth Street.", "replaces": 3}),
+            ),
+        ] {
+            let socket = std::env::temp_dir()
+                .join(format!("held-name-forget-{at}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let stop = done.clone();
+            let served = std::thread::spawn(move || {
+                let mut asked = vec![];
+                while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    };
+                    stream.set_nonblocking(false).unwrap();
+                    let mut line = String::new();
+                    if BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut line)
+                        .is_ok()
+                    {
+                        asked.extend(serde_json::from_str::<Value>(&line).ok());
+                    }
+                    let _ = stream.write_all(b"{\"ok\":true,\"removed\":1}\n");
+                }
+                asked
+            });
+            let held = crate::memory_scope::RequestScope::new(
+                crate::memory_scope::RequestKey {
+                    worker: pai_turn_owner::BootId::new([0x98; 16]).unwrap(),
+                    session: 1,
+                    request: 11_578_000 + at,
+                },
+                crate::memory_scope::ScopeSnapshot::sticky_of("Nell"),
+            );
+            let lease = held.lease();
+            assert!(
+                lease.sticky_held() && lease.changes_refused(),
+                "{args}: held"
+            );
+            let settings = Settings {
+                memory: Some(socket.clone()),
+                ..Default::default()
+            };
+            let call = ToolCall {
+                id: "h11578".into(),
+                name: name.into(),
+                args: args.clone(),
+            };
+            let told = answer_scoped(&settings, &call, 11_578_000 + at, false, &lease);
+            done.store(true, std::sync::atomic::Ordering::Release);
+            let asked = served.join().unwrap();
+            std::fs::remove_file(&socket).unwrap();
             assert_eq!(
                 told["note"],
-                json!(ONE_FACE_NAMED_FORGET),
-                "{line} {args}: {told}"
+                json!(crate::second_provider::ONE_FACE_FORGET),
+                "{name} {args}: refused: {told}"
             );
-            // And nothing is carried: a bare forget after it in the same
-            // scope is not turned into this one (Jarvis's P3 on #5666).
-            let bare = ToolCall {
-                id: "b5627".into(),
-                name: crate::remember::FORGET.into(),
-                args: json!({}),
-            };
             assert!(
-                crate::remember::named_forget(&bare, None, Some(&lease)).is_none(),
-                "{line} {args}: the refused forget was carried"
+                asked.is_empty(),
+                "{name} {args}: no memory asked: {asked:?}"
             );
         }
     }
 
-    /// `LAMP_OWNER_AWAY_KEEP` (#9374, Seventh's P2s on #9382): on a room's
+    /// `PAI_OWNER_AWAY_KEEP` (#9374, Seventh's P2s on #9382): on a room's
     /// line kept for the owner away, the memory route
     /// (`ScopeLease::keeps_for`) asks the owner's scope for a plain keep, and
     /// asks no memory for a correction, a forget by what or which, or a bare
@@ -10036,9 +9214,9 @@ mod tests {
         let cache = std::sync::Arc::new(crate::memory_scope::FaceCache::default());
         let filled = cache.clone();
         let face = std::env::temp_dir().join(format!("forget-late-face-{}", std::process::id()));
-        std::fs::write(&face, "Ann").unwrap();
+        crate::eyes_known::text(&face, "Ann");
         let seen = crate::known_faces::FaceObservation::read(&face);
-        std::fs::remove_file(face).unwrap();
+        crate::eyes_known::nobody(&face);
         let asked = forget(
             "known",
             cache,
@@ -10117,7 +9295,7 @@ mod tests {
         let tools: Vec<Value> = crate::services::NAMES
             .iter()
             .map(|name| {
-                json!({"name":name,"description":"From lamp-services.",
+                json!({"name":name,"description":"From pai-services.",
                     "parameters":{"type":"object","properties":{"service":{"type":"string"},"said":{"type":"string"}}}})
             })
             .chain([json!({"name":"service_delete","description":"Not the voice's."})])
@@ -10230,7 +9408,7 @@ mod tests {
         }
     }
 
-    /// Tracker row C132: with `LAMP_SERVICE_READ_IDS_KEPT` on, a calendar
+    /// Tracker row C132: with `PAI_SERVICE_READ_IDS_KEPT` on, a calendar
     /// read keeps its events' ids for the asker's next request, but a write
     /// in the read's own request is still refused by the after-read rule,
     /// exactly as with it off, and the service is never asked for it.
@@ -10336,7 +9514,7 @@ mod tests {
         for tool in &tools {
             assert!(tool.description.contains("quoted data"), "{}", tool.name);
             assert!(tool.description.contains("one-time code"), "{}", tool.name);
-            assert!(tool.description.ends_with("From lamp-services."));
+            assert!(tool.description.ends_with("From pai-services."));
             assert_eq!(
                 tool.parameters.as_ref().unwrap()["properties"]
                     .get("said")
@@ -10506,7 +9684,7 @@ mod tests {
     #[test]
     fn a_make_is_told_make_skills_only_while_make_skill_is_declared() {
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "workstation".into(),
             who: false,
             lead_in: false,
@@ -10578,5 +9756,59 @@ mod tests {
             tools[1].description.len(),
             1_000 + crate::agent_tasks::MAKE_TOLD.len()
         );
+    }
+
+    /// #10672: while work can be handed over, `recall` says what became of
+    /// earlier work is its own, each time, within the route's bound; Live's
+    /// 1,024 never drops recall for it, and with no tasks part it is not said.
+    #[test]
+    fn recall_is_told_earlier_work_only_while_work_can_be_handed_over() {
+        let place = crate::agent_tasks::Place {
+            directory: "/run/pai-tasks".into(),
+            target: "workstation".into(),
+            who: false,
+            lead_in: false,
+            asked: false,
+            needs: None,
+            staff_note: false,
+            named_only: false,
+            correct: false,
+            questions: false,
+            now: false,
+            one_yes: false,
+            reply_named: false,
+            harness_status: false,
+            stop: false,
+            sign_in: false,
+            sign_in_app: false,
+        };
+        let recall = |tasks: bool, described: usize| {
+            let settings = Settings {
+                memory: Some("/run/pai-memory/memory.sock".into()),
+                tasks: tasks.then(|| place.clone()),
+                ..Settings::default()
+            };
+            core_tools_within(&settings, usize::MAX, described)
+                .into_iter()
+                .find(|tool| tool.name == crate::remember::RECALL)
+                .unwrap()
+        };
+        let told = crate::remember::RECALL_TASKS_TOLD;
+        assert!(told.contains("call this for each piece they ask about"));
+        assert!(told.contains("even when this talk already told of others"));
+        assert!(told.contains("never tell an outcome no call gave you"));
+        let second = crate::second_provider::MOST_DESCRIPTION_BYTES;
+        let on_second = recall(true, second);
+        assert!(
+            on_second.description.ends_with(told),
+            "{}",
+            on_second.description
+        );
+        assert_eq!(on_second.description.matches(told.trim()).count(), 1);
+        assert!(on_second.validate_within(second).is_ok());
+        assert!(!recall(false, second).description.contains(told.trim()));
+        // Live: told only within its 1,024, never past it.
+        let live = recall(true, pai_gemini::MOST_DESCRIPTION_BYTES);
+        assert!(live.validate().is_ok(), "{} bytes", live.description.len());
     }
 }

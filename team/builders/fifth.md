@@ -4,7 +4,7 @@ The fifth builder's role file, filled from [TEMPLATE.md](TEMPLATE.md). How
 a builder works is in [joining.md](../../os/docs/joining.md). The name is the one
 the owner chose; it is not a place in a line.
 
-- **Works on:** the promote gate on lamp-52e6 (gate kits, round 1 and 2, core, sup, clip, restore to stable); OTA updates as migrate's backup (migrate leads them: fifth doesn't redo a change migrate has a ROW for, and migrate backs up fifth the same way); lamp-peek; the body's gaze and glance toward a voice (#8344).
+- **Works on:** the promote gate on lamp-52e6 (gate kits, round 1 and 2, core, sup, clip, restore to stable); OTA updates as migrate's backup (migrate leads them: fifth doesn't redo a change migrate has a ROW for, and migrate backs up fifth the same way); pai-peek; the body's gaze and glance toward a voice (#8344).
 - **Name:** `fifth`
 - **Person:** the colleague with lamp-52e6 (named in the team's own channels,
   not in this public repository)
@@ -33,7 +33,7 @@ Never `main`, and never another builder's branch.
   them ([body.md](../../os/docs/body.md), [keeper.md](../../os/docs/keeper.md)), in the
   same commit.
 - Ssh to lamp-52e6, after asking its person each time; install there under
-  `/opt/lampOS/<part>/<sha256>/`, then `sudo sync`.
+  `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then `sudo sync`.
 - Propose work as `fifth-P<n>` in its log and as a comment on the issue it
   belongs to, or on the Queue issue (#1722, continued from #705) when none fits, as joining.md's
   `fifth-P8` says; it opens no issues and makes no labels.

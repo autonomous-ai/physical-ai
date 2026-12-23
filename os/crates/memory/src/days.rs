@@ -44,12 +44,12 @@ pub const NOTE_BYTES: usize = 1200;
 pub const PROFILE_BYTES: usize = 600;
 pub const PROFILE_FACTS: usize = 30;
 /// With `rich` (`Days::session_open_rich`, the voice's
-/// `LAMP_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
+/// `PAI_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
 /// this many bytes, whatever the voice asks; the room's and any other
 /// scope's stay at [`NOTE_BYTES`].
 pub const RICH_NOTE_MOST: usize = 32_768;
 /// A known person's cap with `rich` when the request names none
-/// (`LAMP_MEMORY_NOTE_BYTES` unset on the voice).
+/// (`PAI_MEMORY_NOTE_BYTES` unset on the voice).
 pub const RICH_NOTE_BYTES: usize = 16_384;
 /// With `rich`, the person's summary (their latest weekly chapter, else
 /// their newest talk note) takes at most this many bytes, and never more
@@ -67,6 +67,17 @@ pub const RICH_FACTS: usize = 20;
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
+/// A habit whose last day seen (the newest of its `days`) is more than
+/// this many days before today is no longer told (#9425): it fades from
+/// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
+/// again once a night grows it on a new day.
+pub const HABIT_QUIET_DAYS: u32 = 28;
+/// A habit is told only once its `days` hold at least this many days (#9425).
+/// Storing a pattern still needs only two (`nightly::Apply::pattern`).
+pub const HABIT_LEAST_DAYS: u32 = 3;
+/// ...and only once its newest day is at least this many days after its
+/// oldest (#9425), so a burst of nearby days is not yet a habit.
+pub const HABIT_LEAST_SPAN_DAYS: u32 = 14;
 /// The room's 1,200-byte note's most facts: one-byte threads with
 /// one-digit ids, the shortest a note can tell
 /// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
@@ -202,6 +213,35 @@ pub struct Note {
     pub invalidated: bool,
 }
 
+/// `plain`, a no-word query of [`Days::find_more_fused`] ending in
+/// `ORDER BY ... LIMIT ?6`, as a `spread` read (#9959): the same rows in
+/// the same order, of which only `?6` come back, with how many there were.
+/// The day's kept facts the order puts first stay first, as many as fit;
+/// the places left go to the other rows spread evenly over all of them,
+/// the first and the last kept when two or more are left (one left: the
+/// first, the newest). Row `i` of `T` rows is chosen when `i * (s - 1) /
+/// (T - 1)`, for `s` places, steps up at it (and row 0). One query: only
+/// the chosen ids leave SQLite.
+fn spread_sql(plain: &str) -> String {
+    let (head, tail) = plain
+        .split_once(" ORDER BY ")
+        .expect("a no-word query is ordered");
+    let order = tail.strip_suffix(" LIMIT ?6").expect("and limited by ?6");
+    let from = head
+        .strip_prefix("SELECT e.id,e.day FROM ")
+        .expect("and selects the id and the day");
+    // Only the person's own no-word query puts a day's kept facts first.
+    let kept_first = if order.starts_with("CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept'") {
+        "?8 AND ?3 IS NOT NULL AND e.kind='kept'"
+    } else {
+        "0"
+    };
+    format!(
+        "SELECT id,day,c FROM (SELECT e.id AS id,e.day AS day,row_number() OVER (ORDER BY {order})-1 AS n,count(*) OVER () AS c,sum(CASE WHEN {kept_first} THEN 1 ELSE 0 END) OVER () AS k FROM {from}) \
+         WHERE n<min(k,?6) OR (n>=k AND ?6>min(k,?6) AND (c-k<=?6-min(k,?6) OR n=k OR (?6-min(k,?6)>1 AND ((n-k)*(?6-min(k,?6)-1))/(c-k-1)!=((n-k-1)*(?6-min(k,?6)-1))/(c-k-1)))) ORDER BY n"
+    )
+}
+
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
@@ -226,36 +266,43 @@ pub struct Wider<'a> {
     /// The conversation going on (`not_ids`, #9390 F2): these ids of the
     /// person's are never found, so they take no place of an older line.
     pub not_ids: &'a [u64],
-    /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
+    /// The voice's `PAI_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
     /// room's lines and kept facts marked a guest's
     /// ([`pai_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
-    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
-    /// span asked with words that match none of its lines gives the span's
+    /// `day_lines` (#9706): a day or span asked with words that match none of its lines gives the span's
     /// lines as a search or recall with no words would, the same person's
-    /// only. Without a day, or with a match, as before.
+    /// only. Without a day, or with a match, as before. No voice sends it
+    /// since #10529 group 4; still accepted so an older voice is not
+    /// refused.
     pub day_lines: bool,
+    /// #9959 (`spread`): a day or span read with no words gives lines
+    /// spread evenly across it, oldest to newest, not only its newest: on
+    /// lamp-52e6 on 18 Dec a day of 402 room lines gave its last 40
+    /// minutes. Words found, or no day, as before.
+    pub spread: bool,
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
     /// keyword, meaning and names together. A turn's hits ask it only with
-    /// the voice's `LAMP_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
+    /// the voice's `PAI_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
     pub fused: bool,
     /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
-    /// `LAMP_MEMORY_HITS_MEANING`): the meaning search's question is waited
+    /// `PAI_MEMORY_HITS_MEANING`): the meaning search's question is waited
     /// on at most this long; later, the search answers its keyword hits
     /// alone, as without `fused`, and journals the cut. None: as a recall,
     /// waited on whole.
     pub meaning_within: Option<std::time::Duration>,
     /// With `fused`, the meaning search's question in place of the ask's
     /// query (`meaning_query`, the voice's
-    /// the sentence meaning question): the whole line heard embeds
-    /// closer to a line said in other words than its few focus words do.
+    /// the sentence meaning question): the whole line heard past the lamp's
+    /// name, which embeds closer to a line said in other words.
     /// The keyword and names lists still read the query. None or blank: the
     /// query, as before.
     pub meaning_query: Option<&'a str>,
-    /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// `alias` (#9390, sent by the voice on every recall and its own told
+    /// search): a query word that
     /// is a role the person named someone by ("my brother Soren", "our
     /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
@@ -284,73 +331,8 @@ const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
 /// prefilter on the cue words if a store's month outgrows it.
 const PULL_SCAN_MOST: usize = 200;
 
-/// How many rows a word search reads to rank by match count (#9762).
-/// ponytail: a fixed pool; an entry the index ranks past it is never seen,
-/// raise it if a store's word searches fill it.
-const RANK_POOL: usize = 200;
-
-/// The places, from 0, a fused search's best lines only meaning found take
-/// when it interleaves them ([`meaning_in`]): the 2nd and 4th.
-const MEANING_SLOTS: [usize; 2] = [1, 3];
-
-/// `ranked` (a fused search's pool, by match count) with `lifted` (its best
-/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
-/// never down, so the first place stays the line holding most of the
-/// question's words (by match count, whichever list found it; with no such
-/// word, fusion's order). A line only
-/// meaning found holds none of the question's words, so by match count alone
-/// it goes behind every line sharing one: ten of those filled the answer, and
-/// the last 3 of 10 places (this switch before) never reached the 5 told
-/// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
-/// floor; a floor if far-off lines take them.
-fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
-    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
-        if let Some(at) = ranked.iter().position(|record| record.id == *id)
-            && at > slot
-        {
-            let record = ranked.remove(at);
-            ranked.insert(slot, record);
-        }
-    }
-    ranked
-}
-
-/// `pool` (in the index's order: score, then newest) ordered by how many of
-/// `query`'s distinct content words ([`search::content_words`]) each holds,
-/// most first; ties keep the index's order, and among an equal count one
-/// entry per day goes first, then the rest (#9762).
-fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
-    let words = search::content_words(query);
-    let mut counted: Vec<(usize, Record, String)> = pool
-        .into_iter()
-        .map(|(record, day)| {
-            let held =
-                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
-            let count = words.iter().filter(|word| held.contains(word)).count();
-            (count, record, day)
-        })
-        .collect();
-    // Stable: an equal count keeps the index's order.
-    counted.sort_by_key(|(count, _, _)| std::cmp::Reverse(*count));
-    let mut ranked = Vec::with_capacity(counted.len());
-    let mut group = vec![];
-    let mut counted = counted.into_iter().peekable();
-    while let Some((count, record, day)) = counted.next() {
-        group.push((record, day));
-        if counted.peek().is_some_and(|(next, _, _)| *next == count) {
-            continue;
-        }
-        let mut days = BTreeSet::new();
-        let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut group)
-            .into_iter()
-            .partition(|(_, day)| days.insert(day.clone()));
-        ranked.extend(first.into_iter().chain(rest).map(|(record, _)| record));
-    }
-    ranked
-}
-
 /// No service thread or network client belongs to this store; a model only
-/// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
+/// with `PAI_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
     pub(crate) db: Connection,
     dir: PathBuf,
@@ -366,23 +348,16 @@ pub struct Days {
     /// time whose line is never written (lost, or the memory restarted in
     /// between) is never told. The oldest goes past [`SAID_PENDING`].
     said_pending: std::collections::VecDeque<(i64, u64)>,
-    /// #9762: a word search ranks by how
-    /// many of the query's content words an entry holds, one per day first
-    /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
-    rank_match_first: bool,
     /// Fused recall (#9681): off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
-    /// Meaning-only lines interleaved: off unless
-    /// [`Self::enable_fused_interleave`].
-    fused_interleave: bool,
     /// Later changes pulled in: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
-    /// `LAMP_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
+    /// `PAI_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
     /// [`crate::summaries::ABOUT_ME_MORE_LINES`]. Off unless
     /// [`Self::enable_about_me_more`].
     pub(crate) about_me_more: bool,
-    /// `LAMP_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
+    /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
     /// Each forget about a thing of a person's service records
@@ -453,9 +428,7 @@ fn private_file(path: &Path) -> Result<()> {
 impl Drop for Days {
     fn drop(&mut self) {
         if let Err(error) = self.write_used() {
-            eprintln!(
-                "lamp-memory: the marks of use were not written as the store closed: {error}"
-            );
+            eprintln!("pai-memory: the marks of use were not written as the store closed: {error}");
         }
     }
 }
@@ -497,6 +470,18 @@ impl Days {
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
         db.execute_batch(include_str!("days.sql"))?;
+        // An `agent_asks` made before it kept how each task ended (#10672)
+        // or which agent did it and how to ask it again (#10738).
+        for column in ["state", "engine", "machine", "agent_id", "engine_session"] {
+            if !db
+                .prepare("SELECT 1 FROM pragma_table_info('agent_asks') WHERE name=?1")?
+                .exists([column])?
+            {
+                db.execute_batch(&format!(
+                    "ALTER TABLE agent_asks ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                ))?;
+            }
+        }
         crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
@@ -515,8 +500,6 @@ impl Days {
             forgot_rests_made: 0,
             unsent_asked: false,
             unsent: None,
-            rank_match_first: false,
-            fused_interleave: false,
             about_me_more: false,
             about_me_threads: false,
             epoch: String::new(),
@@ -656,24 +639,11 @@ impl Days {
         Ok(())
     }
 
-    /// #9762: word searches
-    /// (a turn's hits and a recall with words) rank by match count first.
-    pub fn enable_rank_match_first(&mut self) {
-        self.rank_match_first = true;
-    }
-
     /// A known person's own `search` ranks its keyword hits, their
     /// meaning search's ([`crate::semantic`], when on) and the lines naming
     /// the names and places it names together ([`search::fused`], #9681).
     pub fn enable_recall_fused(&mut self) {
         self.recall_fused = true;
-    }
-
-    /// Interleaves: a fused search ranked by
-    /// match count gives its 2nd and 4th places to its 2 best lines only
-    /// meaning found ([`meaning_in`]).
-    pub fn enable_fused_interleave(&mut self) {
-        self.fused_interleave = true;
     }
 
     /// The correction pull: a known person's search or
@@ -685,13 +655,13 @@ impl Days {
         self.correction_pull = true;
     }
 
-    /// Switches `LAMP_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
+    /// Switches `PAI_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
     /// up to [`crate::summaries::ABOUT_ME_MORE_LINES`].
     pub fn enable_about_me_more(&mut self) {
         self.about_me_more = true;
     }
 
-    /// Switches `LAMP_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
+    /// Switches `PAI_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
     /// answers up to [`crate::summaries::ABOUT_ME_FACT_LINES`] fact lines,
     /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
@@ -801,11 +771,20 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
     ) -> Result<u64> {
-        self.append_keeper(person, at, (heard, said), sources, rules, speaker, None)
+        self.append_keeper(
+            person,
+            at,
+            (heard, said),
+            sources,
+            rules,
+            speaker,
+            None,
+            None,
+        )
     }
 
     /// [`Self::append_ruled_by`], citing `keeper`'s kept things (the
-    /// voice's `LAMP_PERSON_SCOPE_ONE_FACE`): a room line whose keep was
+    /// voice's `PAI_PERSON_SCOPE_ONE_FACE`): a room line whose keep was
     /// that one known person's, told and read as the room's, is linked to
     /// the kept things of theirs it used, across the two scopes. Their
     /// forget of one then takes this line too when it carries the kept
@@ -814,7 +793,13 @@ impl Days {
     /// in the room's log after Henry's forget), and their forget everything
     /// takes it whole ([`empty`]). No other room line is reached: only one
     /// that cites what goes. Nothing of theirs is told in the room's reads:
-    /// a record's `source_ids` are its own scope's only.
+    /// a record's `source_ids` are its own scope's only. `agent_task`, when
+    /// some, marks the exchange as the lamp's news of what became of work
+    /// handed to the person's agent (#10672, `category`
+    /// [`pai_msgs::known::AGENT_TASK`]), which the night reads in a known
+    /// person's own scope (`nightly::NIGHT_READS`) while the exchange they
+    /// asked it in is not forgotten: each task's ask, that hand-off's id and
+    /// how the task engine says it ended (`agent_asks`).
     #[allow(clippy::too_many_arguments)]
     pub fn append_keeper(
         &mut self,
@@ -825,6 +810,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
+        agent_task: Option<&[AgentAsk]>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -844,6 +830,14 @@ impl Days {
                 on: None,
                 speaker,
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
+                agent_task: agent_task.map(|asks| {
+                    asks.iter()
+                        .map(|ask| AgentAsk {
+                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            ..ask.clone()
+                        })
+                        .collect()
+                }),
             },
         )
     }
@@ -866,7 +860,7 @@ impl Days {
     }
 
     /// [`Self::remember_from`]; with `once` (#2176,
-    /// `LAMP_MEMORY_REMEMBER_ONCE`), a text this person already keeps, active
+    /// `PAI_MEMORY_REMEMBER_ONCE`), a text this person already keeps, active
     /// and the same words ignoring case, spacing and a final punctuation mark
     /// ([`same_text`]), is that kept thing: its id, `true`, and no entry is
     /// written; it gains `from` as sources, so forgetting it removes both
@@ -883,7 +877,7 @@ impl Days {
     }
 
     /// [`Self::remember_once_from`], with the day it is about (#1693, the
-    /// voice's `LAMP_MEMORY_EVENTS`): `on`, `YYYY-MM-DD`, kept in
+    /// voice's `PAI_MEMORY_EVENTS`): `on`, `YYYY-MM-DD`, kept in
     /// `event_days` for the kept entry when it is a real day from the local
     /// day of `at` to [`EVENT_WITHIN_DAYS`] after it ([`kept_day`]); any
     /// other `on` is dropped and the fact kept undated. A kept thing that
@@ -984,7 +978,7 @@ impl Days {
         .map(|id| (id, false))
     }
 
-    /// A correction (#2510, the voice's `LAMP_MEMORY_REPLACES`): `text`
+    /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
     /// kept as [`Self::remember_from`] keeps it, replacing this person's
     /// kept thing `old`, which `shown` (what the asking session was shown)
     /// must hold, and which must be kept, active and not newer than `at`.
@@ -1205,6 +1199,7 @@ impl Days {
             on,
             speaker,
             keeper,
+            agent_task,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1261,6 +1256,46 @@ impl Days {
             )?;
         }
         insert_record(&tx, &record, &self.local, self.now)?;
+        // An agent's task news (#10672): marked, with what was asked and
+        // the person's own exchange it was asked in, in the entry's
+        // transaction; a hand-off that is no exchange of theirs refuses it.
+        // A forget of a hand-off takes the news by this row ([`forget_in`]),
+        // never by a source link: one would walk on to every later line
+        // whose session was shown the news.
+        if let Some(asks) = &agent_task {
+            let news: i64 = tx.query_row(
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "UPDATE entries SET category=?2 WHERE rid=?1",
+                params![news, pai_msgs::known::AGENT_TASK],
+            )?;
+            for ask in asks {
+                let handoff: i64 = tx
+                    .query_row(
+                        "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='exchange' AND rid!=?3",
+                        params![person.as_str(), ask.handoff_id, news],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .ok_or_else(|| bad("a hand-off ID is not an exchange of this person"))?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked,state,engine,machine,agent_id,engine_session) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                    params![
+                        news,
+                        handoff,
+                        ask.asked,
+                        ask.state,
+                        ask.engine,
+                        ask.machine,
+                        ask.agent_id,
+                        ask.engine_session
+                    ],
+                )?;
+            }
+        }
         // An exchange linked to a kept thing said again (#4753) is the line
         // that said it: the time is recorded now, with this line its origin.
         let mut said = Vec::new();
@@ -1521,7 +1556,7 @@ impl Days {
                 // alone, as a search without `fused` gives them.
                 Ok(None) => {
                     let cut = wider.meaning_within.unwrap_or_default().as_millis();
-                    eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
+                    eprintln!("pai-memory: hits meaning cut at {cut} ms, keywords told");
                     None
                 }
                 Err(_) => Some(Vec::new()),
@@ -1617,6 +1652,37 @@ impl Days {
             Ok((row.get::<_, u64>(0)?, row.get::<_, u64>(1)?))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+    /// #10738: each of `person`'s agent task news lines, by id, with the
+    /// tasks it tells: what was asked, how it ended, and the Harness agent
+    /// id it can be asked again by, when kept (the voice reads no other
+    /// handle: `engine`, `machine` and `engine_session` stay in the table). In one query, as [`Self::event_days`];
+    /// none for the room's scope, which keeps no task news.
+    pub fn agent_tasks(
+        &self,
+        person: &Person,
+    ) -> Result<std::collections::HashMap<u64, Vec<serde_json::Value>>> {
+        let mut tasks: std::collections::HashMap<u64, Vec<serde_json::Value>> =
+            std::collections::HashMap::new();
+        if person.as_str() == Person::EVERYONE {
+            return Ok(tasks);
+        }
+        let mut statement = self.db.prepare(
+            "SELECT e.id,a.asked,a.state,a.agent_id FROM agent_asks a JOIN entries e ON e.rid=a.rid WHERE e.person=?1 ORDER BY a.rowid",
+        )?;
+        let rows = statement.query_map(params![person.as_str()], |row| {
+            let mut task = serde_json::json!({"asked":row.get::<_, String>(1)?,"state":row.get::<_, String>(2)?});
+            let agent_id: String = row.get(3)?;
+            if !agent_id.is_empty() {
+                task["agent_id"] = agent_id.into();
+            }
+            Ok((row.get::<_, u64>(0)?, task))
+        })?;
+        for row in rows {
+            let (id, task) = row?;
+            tasks.entry(id).or_default().push(task);
+        }
+        Ok(tasks)
     }
     /// The ids of the room's lines and kept facts marked a guest's (#8639,
     /// [`pai_msgs::known::GUEST_SPEAKER`]); none for a person's own scope,
@@ -1831,16 +1897,11 @@ impl Days {
             }
         };
         let limit = ask.limit.min(50);
-        // #9762: with the switch, a word search reads a wider pool and
-        // ranks it by match count ([`rank_match_first`]); off, as before.
         let fused = meant.filter(|_| expression.is_some());
-        // How many hits one query reads: with words, the match-count pool
-        // (#9762) or, fused, more to rank against the others; else one past
-        // the limit.
-        let asked = |words: bool| {
-            if self.rank_match_first && words {
-                RANK_POOL
-            } else if fused.is_some() {
+        // How many hits one query reads: fused, more to rank against the
+        // others; else one past the limit (#10529: no match-count pool).
+        let asked = || {
+            if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
                 51
@@ -1850,7 +1911,7 @@ impl Days {
         };
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
-            let asked = asked(expression.is_some());
+            let asked = asked();
             Ok(self
                 .db
                 .prepare(pick(expression.is_some()))?
@@ -1870,6 +1931,41 @@ impl Days {
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?)
         };
+        // #9959 `spread`: a no-word read of a day or span gives `limit` rows
+        // spread over all of them ([`spread_sql`]), and how many there were.
+        let spread = wider.spread && day.is_some();
+        let spread_total = std::cell::Cell::new(0usize);
+        let no_words = || -> Result<Vec<(u64, String)>> {
+            if !spread {
+                return find(&None);
+            }
+            let rows = self
+                .db
+                .prepare(&spread_sql(pick(false)))?
+                .query_map(
+                    params![
+                        Option::<String>::None,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        limit,
+                        last,
+                        wider.second,
+                        not_ids
+                    ],
+                    |r| {
+                        Ok((
+                            r.get::<_, u64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, usize>(2)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            spread_total.set(rows.first().map_or(0, |row| row.2));
+            Ok(rows.into_iter().map(|(id, day, _)| (id, day)).collect())
+        };
         // One query's keyword hits; none for words without an expression
         // (only an `also` word can leave the query so, #9773).
         let keyword =
@@ -1877,7 +1973,11 @@ impl Days {
                 if query.is_some() && expression.is_none() {
                     return Ok(vec![]);
                 }
-                let mut found = find(expression)?;
+                let mut found = if expression.is_none() {
+                    no_words()?
+                } else {
+                    find(expression)?
+                };
                 // `stem`: the prefix fallback only when the stemmed query found
                 // nothing (#9390 F2).
                 if found.is_empty()
@@ -1911,50 +2011,29 @@ impl Days {
             }
             let mut merged: Vec<_> = best.into_iter().collect();
             merged.sort_by_key(|&(id, (rank, own, _))| (rank, !own, std::cmp::Reverse(id)));
-            merged.truncate(asked(true));
+            merged.truncate(asked());
             found = merged
                 .into_iter()
                 .map(|(id, (_, _, day))| (id, day))
                 .collect();
         }
-        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // `day_lines` (#9706, sent by no voice since #10529 group 4): a day
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
         // same guest rule): never another person's. Words asked but none
         // searchable give no keyword hits (`keyword`), so the no-word query
         // runs here for them too.
+        // Whether the lines found matched words (#9959: a spread read has none).
         let mut words = any_expression;
         if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
-            found = find(&None)?;
+            found = no_words()?;
             words = false;
         }
-        let by_match = self.rank_match_first && words;
-        let mut more = found.len() > limit;
-        // #9773: an `also` word's matches count as the query's, here and in
-        // the fused re-rank below.
-        let counted = std::iter::once(query.unwrap_or_default())
-            .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
-            .collect::<Vec<_>>()
-            .join(" ");
-        // The keyword order: the index's, or by match count (#9762).
-        let mut ranked: Option<Vec<Record>> = None;
-        let mut ids: Vec<u64> = if by_match {
-            let pool = found
-                .into_iter()
-                .map(|(id, day)| {
-                    let record = self
-                        .record(person, id)?
-                        .ok_or_else(|| bad("a search record is missing"))?;
-                    Ok((record, day))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let records = rank_match_first(&counted, pool);
-            let ids = records.iter().map(|record| record.id).collect();
-            ranked = Some(records);
-            ids
-        } else {
-            found.into_iter().map(|(id, _)| id).collect()
-        };
+        // #9959: a spread read had more rows than it gave.
+        let spreading = !words && spread_total.get() > found.len();
+        let mut more = found.len() > limit || spreading;
+        // The keyword order: the index's own (#10529: no match-count re-rank).
+        let mut ids: Vec<u64> = found.into_iter().map(|(id, _)| id).collect();
         let names = search::names(query.unwrap_or_default());
         let mut meant_only = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
@@ -1999,66 +2078,32 @@ impl Days {
                 .copied()
                 .filter(|id| meant.contains(id) && !keyword.contains(id))
                 .collect();
-            // Fusion's order replaces the keyword one. With
-            // the interleave and #9762, a recall's fused list
-            // that holds a line only meaning found is ranked by match count
-            // and its 2 best such lines take the 2nd and 4th places; without
-            // one (meaning search off, failing, finding none above 0, or only
-            // lines the keyword search found too) fusion's order stands, so
-            // a names-only fusion is ranked as without the switch. A turn's
-            // hits (bounded, `meaning_within`) keep fusion's order too: the
-            // re-rank reads each fused line again, outside that bound.
-            let lifted: Vec<u64> =
-                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
-                    meant_only
-                        .iter()
-                        .copied()
-                        .take(MEANING_SLOTS.len())
-                        .collect()
-                } else {
-                    vec![]
-                };
-            ranked = if lifted.is_empty() {
-                None
-            } else {
-                let pool = ids
-                    .iter()
-                    .map(|&id| {
-                        let record = self
-                            .record(person, id)?
-                            .ok_or_else(|| bad("a search record is missing"))?;
-                        let day: String = self.db.query_row(
-                            "SELECT day FROM entries WHERE person=?1 AND id=?2",
-                            params![person.as_str(), id],
-                            |r| r.get(0),
-                        )?;
-                        Ok((record, day))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let ranked = rank_match_first(&counted, pool);
-                Some(meaning_in(ranked, &lifted))
-            };
+            // Fusion's order replaces the keyword one (#10529: no
+            // match-count re-rank nor fixed places for meaning-only lines).
         }
         if fused.is_some() {
             ids.truncate(limit + 1);
-            more = ids.len() > limit;
+            // A spread day had more than it gives, whatever is left of it.
+            more = ids.len() > limit || spreading;
         }
-        let records: Vec<Record> = match ranked {
-            Some(records) => records,
-            None => ids
-                .into_iter()
-                .take(limit)
-                .map(|id| {
-                    self.record(person, id)?
-                        .ok_or_else(|| bad("a search record is missing"))
-                })
-                .collect::<Result<Vec<_>>>()?,
-        };
+        let records: Vec<Record> = ids
+            .into_iter()
+            .take(limit)
+            .map(|id| {
+                self.record(person, id)?
+                    .ok_or_else(|| bad("a search record is missing"))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
+                // A spread day's older lines still fit after a long one
+                // (#9959): the day is not cut to its newest.
+                if spreading {
+                    continue;
+                }
                 break;
             }
             room -= entry.bytes();
@@ -2118,7 +2163,7 @@ impl Days {
         )?;
         // Counts and time only, never a word.
         eprintln!(
-            "lamp-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
+            "pai-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
             later.len(),
             started.elapsed().as_millis()
         );
@@ -2573,7 +2618,7 @@ impl Days {
         while self.forgot_rests.len() >= FORGOT_RESTS_KEPT {
             if let Some((_, gone)) = self.forgot_rests.pop_front() {
                 eprintln!(
-                    "lamp-memory days: {} exchange ids of an older forget were never paged; let go",
+                    "pai-memory days: {} exchange ids of an older forget were never paged; let go",
                     gone.len()
                 );
             }
@@ -2648,7 +2693,7 @@ impl Days {
     }
 
     /// Tell each added, removed or moved exchange and kept thing to the
-    /// tiered store's mirror (`LAMP_MEMORY_TIERS`, [`crate::tiers`]). Its
+    /// tiered store's mirror (`PAI_MEMORY_TIERS`, [`crate::tiers`]). Its
     /// table and triggers are temporary, like the health counts'; the
     /// durable schema and records are unchanged, and a store never enabled
     /// has neither.
@@ -2758,7 +2803,7 @@ impl Days {
         self.session_open_with(person, session, max_bytes, false)
     }
 
-    /// [`Days::session_open`], with the voice's `LAMP_MEMORY_PROFILE`
+    /// [`Days::session_open`], with the voice's `PAI_MEMORY_PROFILE`
     /// (`profile`, the memory owner's Tiers-ideas plan, 3 Nov; the owner
     /// profile idea adapted from memory-tiers, `tiers/recall-adapter`):
     /// the note is filled in two passes. First a band of at most
@@ -2780,7 +2825,7 @@ impl Days {
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
-    /// `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
+    /// `PAI_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
     /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
     /// ([`note_cap`]), and holds their summary in its own field,
     /// `"summary"` (their latest current weekly chapter, else their newest
@@ -2797,7 +2842,7 @@ impl Days {
     /// for byte.
     ///
     /// With `rich` and `nightly` (the voice's
-    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
+    /// `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
     /// the product, #9674), a known person's own note also holds their latest nightly
     /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
     /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
@@ -2818,8 +2863,8 @@ impl Days {
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
-    /// the habits note, #9425, off unless set): a known person's
-    /// own note also holds their habits in its own field, `"habits"`
+    /// the habits note, #9425, off unless set): the owner's own note (the
+    /// voice asks only on the owner's open) also holds their habits in its own field, `"habits"`
     /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
     /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
     /// as the summary is. Not facts: not in `source_ids`, never marked
@@ -2839,18 +2884,12 @@ impl Days {
         nightly: bool,
         habits: bool,
     ) -> Result<Note> {
-        self.session_open_about(
-            person, session, max_bytes, profile, rich, nightly, None, habits,
-        )
+        self.session_open_about(person, session, max_bytes, profile, rich, nightly, habits)
     }
 
-    /// [`Self::session_open_rich`], with `about_most` (the voice's
-    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
-    /// nightly summary in `"about"` is cut to at most that many bytes, at
-    /// its last sentence's end within them, else its last space, so a
-    /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
-    /// of a 4 KiB note). None, as before. `habits` is
-    /// [`Self::session_open_habits`]'s.
+    /// [`Self::session_open_rich`] with [`Self::session_open_habits`]'s
+    /// `habits`. The nightly summary in `"about"` is told whole when it
+    /// fits the summary's room (#10529: no byte cut of its own).
     #[allow(clippy::too_many_arguments)]
     pub fn session_open_about(
         &mut self,
@@ -2860,7 +2899,6 @@ impl Days {
         profile: bool,
         rich: bool,
         nightly: bool,
-        about_most: Option<usize>,
         habits: bool,
     ) -> Result<Note> {
         identifier(session)?;
@@ -2901,7 +2939,6 @@ impl Days {
         let mut about = if own && nightly {
             self.summary(person)?
                 .and_then(|summary| summary["text"].as_str().map(str::to_owned))
-                .map(|about| about_cut(about, about_most))
                 .filter(|about| !about.is_empty() && about.len() <= room)
         } else {
             None
@@ -3065,9 +3102,11 @@ impl Days {
         Ok(note)
     }
     /// A known person's habits for a `habits` note (#9425): their live
-    /// nightly patterns (each cited on at least two days,
-    /// `nightly::Apply::pattern`), most days first, then the most recently
-    /// used, leaving out any that names health, medicine or money
+    /// nightly patterns seen on at least [`HABIT_LEAST_DAYS`] days spanning
+    /// at least [`HABIT_LEAST_SPAN_DAYS`] (a pattern is stored at two days,
+    /// `nightly::Apply::pattern`, but not told yet), most days first, then
+    /// the most recently used, leaving out any not seen for [`HABIT_QUIET_DAYS`] and any
+    /// that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
     /// ([`crate::sensitive::sensitive_text`]). Read only.
     ///
@@ -3076,15 +3115,20 @@ impl Days {
     /// on Sundays"), and so is any with a capitalised word after the first,
     /// read as a name ("Calls Linh every Sunday"; a place such as
     /// "Saltmarsh" or a day goes too): safety over recall, since a habit
-    /// told at every open must never carry someone else's matters. Every known person gets
-    /// their own (not only the owner); the room's and a guest's scope are
-    /// never `p-` ids, so they never get any. Profile lines (`behaviour`
+    /// told at every open must never carry someone else's matters. Any
+    /// known person asking gets their own; the voice asks only for the
+    /// owner's (#9425, `remember::habits_field`). The room's and a guest's
+    /// scope are never `p-` ids, so they never get any. Profile lines (`behaviour`
     /// among them) are not read here: they are already told as preferences.
     fn note_habits(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
+        let quiet = Day::at(self.now, &self.local)
+            .and_then(|today| today.before(HABIT_QUIET_DAYS))
+            .map(|day| day.to_string())
+            .unwrap_or_default();
         let rows: Vec<(u64, String)> = self
             .db
-            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
-            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=?3 AND (SELECT julianday(max(value))-julianday(min(value)) FROM json_each(n.detail,'$.days'))>=?4 AND (SELECT max(value) FROM json_each(n.detail,'$.days'))>=?2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
+            .query_map(params![person.as_str(), quiet, HABIT_LEAST_DAYS, HABIT_LEAST_SPAN_DAYS], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows
             .into_iter()
@@ -3152,7 +3196,7 @@ impl Days {
     }
 
     /// [`Self::follow_up`], and with `events` (the voice's
-    /// `LAMP_MEMORY_EVENTS`) an observation with an event day (`event_days`)
+    /// `PAI_MEMORY_EVENTS`) an observation with an event day (`event_days`)
     /// is asked about after it: from the local day after its event day to
     /// [`FOLLOW_UP_WITHIN_DAYS`] after it, never on the day itself or
     /// before, whenever it was said. An undated one keeps its rules. A
@@ -3170,7 +3214,7 @@ impl Days {
     }
 
     /// [`Self::follow_up_with`], and with `until_asked` (the voice's
-    /// `LAMP_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
+    /// `PAI_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
     /// a dated one, 13:1x for an undated thread or promise, with `events`
     /// or without) the one given is marked asked when the lamp asks, not
     /// when it is given: given, it is counted as offered (`follow_up_offers`) and
@@ -3295,7 +3339,7 @@ impl Days {
 
     /// The session follow-up `id` was offered in had no greeting to ask it
     /// at: the person's first line asked for something (the voice's
-    /// `LAMP_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
+    /// `PAI_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
     /// it was never put to the model to ask and waits for a later session.
     /// That offer is taken back: one fewer counted (`follow_up_offers`),
     /// and when it was its last, recorded as given in its transaction
@@ -3414,7 +3458,7 @@ impl Days {
 
     /// Every journal exchange, oldest first: whose, its id and when. For
     /// the observation pass's dry run on a copy of a lamp's store
-    /// (`lamp-voice-eval observe-dry`, #1693 (4)), which cuts the journal
+    /// (`pai-voice-eval observe-dry`, #1693 (4)), which cuts the journal
     /// into conversations as the voice does. Ids and times only.
     pub fn exchanges(&self) -> Result<Vec<(Person, u64, u64)>> {
         let mut statement = self.db.prepare(
@@ -3629,7 +3673,7 @@ impl Days {
             // source count only, never a word of the talk.
             if error == tidy::ModelError::InvalidInput(tidy::INPUT_TOO_LARGE) {
                 eprintln!(
-                    "lamp-memory: conversation_end input exceeds {} bytes; refused with no job (sources={})",
+                    "pai-memory: conversation_end input exceeds {} bytes; refused with no job (sources={})",
                     tidy::MAX_INPUT_BYTES,
                     source_ids.len()
                 );
@@ -3812,6 +3856,17 @@ impl Days {
         }
         let input: tidy::Input =
             serde_json::from_str(&input).map_err(|_| bad("stored tidy input is invalid"))?;
+        // A supersession naming an observation of another category loses
+        // only that link, never the job's other proposals (#10078's row).
+        let mut unlinked = output.clone();
+        let across = tidy::unlink_other_categories(&input, &mut unlinked);
+        if across > 0 {
+            eprintln!(
+                "pai-memory: tidy_apply dropped {across} cross-category supersede links of {} proposals",
+                output.observations.len()
+            );
+        }
+        let output = &unlinked;
         tidy::validate_output(&input, output).map_err(|_| {
             bad("the model result is empty, exceeds its limits, or has invalid provenance")
         })?;
@@ -3835,7 +3890,7 @@ impl Days {
         let left_out = output.observations.len() - theirs.observations.len();
         if left_out > 0 {
             eprintln!(
-                "lamp-memory: tidy_apply left out {left_out} of {} observations resting on the lamp's words or kept already",
+                "pai-memory: tidy_apply left out {left_out} of {} observations resting on the lamp's words or kept already",
                 output.observations.len()
             );
         }
@@ -3861,7 +3916,7 @@ impl Days {
         let asked = output.observations.len() - stated.observations.len();
         if asked > 0 {
             eprintln!(
-                "lamp-memory: tidy_apply left out {asked} of {} observations keeping only a question",
+                "pai-memory: tidy_apply left out {asked} of {} observations keeping only a question",
                 output.observations.len()
             );
         }
@@ -3925,7 +3980,7 @@ impl Days {
                         supersedes = Some(old);
                     }
                     _ => eprintln!(
-                        "lamp-memory: tidy_apply kept an observation beside a kept thing it can no longer replace"
+                        "pai-memory: tidy_apply kept an observation beside a kept thing it can no longer replace"
                     ),
                 }
             }
@@ -4140,17 +4195,50 @@ impl Days {
 /// What an entry keeps beside it in side tables ([`Days::add`]): the day
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
-/// that it cites (`keeper`, [`Days::append_keeper`]).
+/// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
+/// task news, what the person asked for (`agent_task`, #10672).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
+    agent_task: Option<Vec<AgentAsk>>,
+}
+
+/// One task an agent's news tells (#10672, `append_linked`'s `asks`): the
+/// task as the voice named it ("<agent>: <task>"), the person's exchange
+/// they asked it in, how it ended, and (#10738) which agent did it and how
+/// it can be asked again (`agent_asks`). The handle fields are '' when not
+/// known.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentAsk {
+    pub asked: String,
+    pub handoff_id: u64,
+    /// How the task ended, the task engine's own state word (`idle`,
+    /// `needs-input`, `stopped`, `failed`, or a hand-over's dispatch
+    /// state): given to the night beside the ask, never the news line.
+    pub state: String,
+    /// The task engine's name for the agent ("claude", "codex", "hermes").
+    #[serde(default)]
+    pub engine: String,
+    /// For a hand-off to a computer through Harness: the computer's
+    /// machine id and the Harness agent id, which `harness resume` reopens.
+    #[serde(default)]
+    pub machine: String,
+    #[serde(default)]
+    pub agent_id: String,
+    /// The engine's own resume id (a Codex thread id, a Claude Code
+    /// session_id, a Hermes or OpenClaw session key): '' until the task
+    /// part keeps one.
+    #[serde(default)]
+    pub engine_session: String,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {
         on,
         speaker,
         keeper: None,
+        agent_task: None,
     }
 }
 
@@ -4302,7 +4390,7 @@ fn identifier(value: &str) -> Result<()> {
 /// A newer build's database (`user_version` above 1): the person's own
 /// memory, so it is kept whole under a new name until a forget removes it
 /// or its stamp is older than `keep_days` (#2067), and this build starts a
-/// new one (#1680, as lamp-tasks does).
+/// new one (#1680, as pai-tasks does).
 /// Nothing reads it back yet. Its sidecars, if any outlived the close, keep
 /// their pairing. The journal line names only files.
 fn set_aside(dir: &Path, version: u64, now: u64) -> Result<()> {
@@ -4325,7 +4413,7 @@ fn set_aside(dir: &Path, version: u64, now: u64) -> Result<()> {
     fs::rename(dir.join(DATABASE), dir.join(&kept))?;
     File::open(dir)?.sync_all()?;
     eprintln!(
-        "lamp-memory: memory across days was written by a newer build (database version {version}, this build reads 1); it is set aside as {kept}, and this build starts with an empty store"
+        "pai-memory: memory across days was written by a newer build (database version {version}, this build reads 1); it is set aside as {kept}, and this build starts with an empty store"
     );
     Ok(())
 }
@@ -4357,7 +4445,7 @@ fn remove_set_aside(dir: &Path, before: Option<u64>) -> Result<bool> {
     } else {
         "a forget also removed the memory a newer build wrote"
     };
-    eprintln!("lamp-memory: {why}: {}", removed.join(", "));
+    eprintln!("pai-memory: {why}: {}", removed.join(", "));
     Ok(true)
 }
 
@@ -4674,6 +4762,13 @@ fn forget_in(
     for rid in evidence {
         tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
     }
+    // An agent's task news whose hand-off goes (#10672): the news line, and
+    // below what was made from it (its talk notes, the night's items);
+    // nothing else, never a later line that only cites the news.
+    tx.execute(
+        "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
+        [],
+    )?;
     if !origins_kept {
         keep_origins(tx)?;
     }
@@ -4724,26 +4819,6 @@ fn rich_weight(kind: &str, shown: &str) -> f64 {
     }
 }
 
-/// A nightly summary within `most` bytes ([`Days::session_open_about`]): as
-/// it is when it fits or with no `most`, else up to its last sentence's end
-/// within them, else its last space; empty when neither is there.
-fn about_cut(about: String, most: Option<usize>) -> String {
-    let Some(most) = most.filter(|most| about.len() > *most) else {
-        return about;
-    };
-    let mut end = most;
-    while !about.is_char_boundary(end) {
-        end -= 1;
-    }
-    let head = &about[..end];
-    let cut = head
-        .rfind(". ")
-        .map(|at| at + 1)
-        .or_else(|| head.rfind(' '))
-        .unwrap_or(0);
-    about[..cut].trim_end().to_owned()
-}
-
 fn category_name(category: &tidy::Category) -> &'static str {
     match category {
         tidy::Category::Promise => "promise",
@@ -4777,10 +4852,21 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
         })
         .collect()
 }
+/// A record's source ids in its own scope, by its own `sources` rows. The
+/// order is forced (`CROSS JOIN`): left to SQLite, `ORDER BY p.id` had it
+/// walk every line of the scope by `UNIQUE(person,id)` for each record read,
+/// so reading a search's 200 room hits ([`RANK_POOL`]) of 22,000 room lines
+/// took 200 ms on a Mac Studio, 9 ms in this order (p50 of 20 runs each),
+/// and the room's search a median 1.8 s on Kai (35 searches), past a
+/// recall's 1500 ms bound (#11525).
+const RECORD_SOURCE_IDS_SQL: &str = "SELECT p.id FROM entries c CROSS JOIN sources s ON s.child=c.rid CROSS JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=c.person ORDER BY p.id";
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
     let mut record=db.query_row("SELECT id,kind,at_unix_ms,heard,said,text,category,active FROM entries WHERE person=? AND id=?",params![person.as_str(),id],|r|{let category:Option<String>=r.get(6)?; Ok(Record{id:r.get(0)?,person:person.as_str().into(),kind:r.get(1)?,at_unix_ms:r.get(2)?,heard:r.get(3)?,said:r.get(4)?,text:r.get(5)?,category:category.and_then(|c|category_from(&c)),source_ids:vec![],supersedes:None,active:r.get(7)?})}).optional()?;
     if let Some(record) = &mut record {
-        record.source_ids=db.prepare("SELECT p.id FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=? AND c.id=? AND p.person=c.person ORDER BY p.id")?.query_map(params![person.as_str(),id],|r|r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        record.source_ids = db
+            .prepare(RECORD_SOURCE_IDS_SQL)?
+            .query_map(params![person.as_str(), id], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         record.supersedes=db.query_row("SELECT p.id FROM replacements s JOIN entries c ON c.rid=s.newer JOIN entries p ON p.rid=s.older WHERE c.person=? AND c.id=?",params![person.as_str(),id],|r|r.get(0)).optional()?;
     }
     Ok(record)
@@ -5151,11 +5237,11 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    // Their service records too (the voice's `LAMP_SERVICE_RECORDS`),
+    // Their service records too (the voice's `PAI_SERVICE_RECORDS`),
     // counted, so a forget of someone who kept only records still says it
     // removed something.
     let count = count + crate::service_records::empty(tx, person)?;
-    // And their mail contacts (the voice's `LAMP_SERVICE_CONTACTS`).
+    // And their mail contacts (the voice's `PAI_SERVICE_CONTACTS`).
     let count = count + crate::service_contacts::empty(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",
@@ -5465,20 +5551,6 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_nightly_summary_is_cut_at_a_sentence_within_its_most() {
-        let about = "Hamish works the early ferry. He plays fiddle on Fridays. His dog is Bramble."
-            .to_owned();
-        assert_eq!(about_cut(about.clone(), None), about);
-        assert_eq!(about_cut(about.clone(), Some(500)), about);
-        assert_eq!(
-            about_cut(about.clone(), Some(60)),
-            "Hamish works the early ferry. He plays fiddle on Fridays."
-        );
-        assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
-        assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
-    }
 
     /// The correction pull: the question matches the old plan,
     /// not its later change. Off, only the old line; on, the change just
@@ -6307,6 +6379,133 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    /// A record's source ids are read from its own `sources` rows, never by
+    /// walking every line of its scope ([`RECORD_SOURCE_IDS_SQL`]); and
+    /// still only its own scope's parents, in id order.
+    #[test]
+    fn a_records_sources_are_read_from_its_own_rows_not_its_whole_scope() {
+        let (dir, mut store, person, now) = scratch("source-ids");
+        let plan: Vec<String> = store
+            .db
+            .prepare(&format!("EXPLAIN QUERY PLAN {RECORD_SOURCE_IDS_SQL}"))
+            .unwrap()
+            .query_map(params![person.as_str(), 1], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(
+            plan.iter().all(|step| !step.contains("(person=?)")),
+            "{plan:?}"
+        );
+        assert!(
+            plan.iter()
+                .any(|step| step.starts_with("SEARCH p USING INTEGER PRIMARY KEY")),
+            "{plan:?}"
+        );
+        let tea = store.append(&person, now, "tea", "mint", &[]).unwrap();
+        let coffee = store
+            .append(&person, now + 1, "coffee", "black", &[])
+            .unwrap();
+        let line = store
+            .append(&person, now + 2, "drinks", "both", &[coffee, tea])
+            .unwrap();
+        // A parent in another scope (a keeper's link, `append_keeper`) is
+        // not this scope's source.
+        let room = Person::new(Person::EVERYONE).unwrap();
+        let other = store.append(&room, now, "tea", "mint", &[]).unwrap();
+        store
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?3 AND p.id=?4",
+                params![person.as_str(), line, room.as_str(), other],
+            )
+            .unwrap();
+        assert_eq!(
+            store.record(&person, line).unwrap().unwrap().source_ids,
+            [tea, coffee]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #10078's row, 13 Dec: one proposal superseding an observation of
+    /// another category refused the whole job, so nothing of that talk was
+    /// kept. Now only that link goes: both proposals are kept, the old
+    /// observation stays current, and the dropped links are counted.
+    #[test]
+    fn a_supersede_across_categories_drops_only_the_link() {
+        let (dir, mut store, person, now) = scratch("supersede-across");
+        let proposal = |text: &str, category, source, supersedes| tidy::Proposal {
+            text: text.into(),
+            category,
+            source_ids: vec![source],
+            supersedes,
+            on: None,
+            replaces: None,
+        };
+        let first = store
+            .append(
+                &person,
+                now - 2,
+                "I will drink green tea every morning",
+                "Nice",
+                &[],
+            )
+            .unwrap();
+        let job = store.conversation_end(&person, "first", &[first]).unwrap();
+        let old = store
+            .tidy_apply(
+                &person,
+                &job.job,
+                &tidy::Output {
+                    observations: vec![proposal(
+                        "Will drink green tea every morning",
+                        tidy::Category::Promise,
+                        first,
+                        None,
+                    )],
+                },
+            )
+            .unwrap()[0];
+        let second = store
+            .append(
+                &person,
+                now - 1,
+                "I gave up green tea, mint tea for me now, and I cycle to work",
+                "Got it",
+                &[],
+            )
+            .unwrap();
+        let job = store
+            .conversation_end(&person, "second", &[second])
+            .unwrap();
+        assert!(job.previous.iter().any(|previous| previous.id == old));
+        let mut output = tidy::Output {
+            observations: vec![
+                proposal(
+                    "Drinks mint tea now",
+                    tidy::Category::Preference,
+                    second,
+                    Some(old),
+                ),
+                proposal("Cycles to work", tidy::Category::Thread, second, None),
+            ],
+        };
+        assert_eq!(tidy::unlink_other_categories(&job, &mut output.clone()), 1);
+        let kept = store.tidy_apply(&person, &job.job, &output).unwrap();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        let old_row = read_record(&store.db, &person, old).unwrap().unwrap();
+        assert!(old_row.active, "the old observation stays current");
+        let mint = read_record(&store.db, &person, kept[0]).unwrap().unwrap();
+        assert_eq!(mint.supersedes, None);
+        // Any other bad supersession still refuses the job.
+        output.observations[0].supersedes = Some(9_999);
+        let job = store.conversation_end(&person, "third", &[second]).unwrap();
+        assert!(store.tidy_apply(&person, &job.job, &output).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A forget without `selective` (an older voice, or one with
@@ -7429,7 +7628,7 @@ mod tests {
         let day = Day::at(store.now, &LocalTime::Offset(0))
             .unwrap()
             .to_string();
-        let _ = store.nightly_prepare(&person, &day, 0, false);
+        let _ = store.nightly_prepare(&person, &day, 0, false, false);
         assert_eq!(used_written(&store, &person, id), Some(now));
         drop(store);
         fs::remove_dir_all(dir).unwrap();

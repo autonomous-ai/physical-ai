@@ -185,7 +185,7 @@ pub(crate) fn taken(
         .map(|thread| thread.names_window(0).this)
         .unwrap_or_default();
     let scope = lease
-        .filter(|lease| !lease.forgets_need_mouth())
+        .filter(|lease| !lease.read_as_one_face())
         .and_then(|lease| lease.scope())
         .filter(|scope| !scope.held())
         .and_then(|scope| scope.person())
@@ -209,7 +209,7 @@ pub(crate) fn taken(
         Verdict::NoClaim => None,
         Verdict::Refused(why) => {
             eprintln!(
-                "lamp-voice: request {request}: the owner's face not linked to the typed name: {why}"
+                "pai-voice: request {request}: the owner's face not linked to the typed name: {why}"
             );
             None
         }
@@ -224,7 +224,7 @@ pub(crate) fn taken(
                 crate::onboarding::owner_linked(file, &face);
             }
             eprintln!(
-                "lamp-voice: request {request}: the owner's face linked to the typed name by their own words, kept as the owner"
+                "pai-voice: request {request}: the owner's face linked to the typed name by their own words, kept as the owner"
             );
             Some((json!({"ok": true, "note": LINKED}), true))
         }
@@ -241,7 +241,7 @@ pub fn startup_line(typed: Option<&str>, kept: Option<&str>, names: &[String]) -
         return None;
     }
     Some(format!(
-        "lamp-voice: owner: typed name only, no face linked ({} known faces; owner linking {})",
+        "pai-voice: owner: typed name only, no face linked ({} known faces; owner linking {})",
         names.len(),
         if on() { "on" } else { "off" }
     ))
@@ -410,7 +410,7 @@ mod tests {
         let line = startup_line(Some(TYPED), None, &names).unwrap();
         assert_eq!(
             line,
-            "lamp-voice: owner: typed name only, no face linked (2 known faces; owner linking off)"
+            "pai-voice: owner: typed name only, no face linked (2 known faces; owner linking off)"
         );
         assert!(!line.contains(TYPED) && !line.contains(FACE));
         on_for_test(Some(true));

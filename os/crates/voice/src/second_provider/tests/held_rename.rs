@@ -1,12 +1,12 @@
 //! A face rename the lamp asked about is held for the person's yes and run
-//! by the voice with no model call (`LAMP_NAMES_RENAME_YES`, #5485): on
+//! by the voice with no model call (`PAI_NAMES_RENAME_YES`, #5485): on
 //! lamp-29e7, 6 Nov, every yes to "Do you want me to know you as A
 //! instead?" came to nothing, and the lamp then said it would use A. Made-up
 //! names: Tove is the name the face is kept under, Marisol the new one.
 use super::*;
 use crate::known_faces::{REMEMBER, Said};
 use crate::memory_scope::FaceCache;
-use crate::speaking_faces::{SpeakingFaces, known_face_of};
+use crate::speaking_faces::SpeakingFaces;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// What the model does on a turn: says a line, or calls the face save
@@ -70,8 +70,8 @@ async fn run_cut(turns: &[Turn], on: bool, cut: Cut) -> Ran {
 }
 
 /// [`run_cut`]; with `cut_ask`, the answer of the turn at that index is cut
-/// by the next line with none of it played (`LAMP_SAID_AS_HEARD`), and
-/// `LAMP_NAME_LEARN_FIX` is as given; with `heed`, each line is judged by it.
+/// by the next line with none of it played (`PAI_SAID_AS_HEARD`), and
+/// `PAI_NAME_LEARN_FIX` is as given; with `heed`, each line is judged by it.
 async fn run_all(
     turns: &[Turn],
     on: bool,
@@ -194,8 +194,8 @@ async fn run_all(
             this: (*said).to_owned(),
             before: before[before.len().saturating_sub(2)..].to_vec(),
         };
-        std::fs::write(&path, "Tove").unwrap();
-        std::fs::write(known_face_of(&path), "f1\n").unwrap();
+        crate::eyes_known::name(&path, "Tove", None);
+        crate::eyes_known::face(&path, Some("f1"));
         cache.replace(
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
@@ -308,8 +308,7 @@ async fn run_all(
         };
         before.push(((*said).to_owned(), lamp_said.to_owned()));
     }
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(&path);
+    crate::eyes_known::nobody(&path);
     let asked = script.asked.lock().unwrap().clone();
     let sent = sent.lock().unwrap().clone();
     Ran {
@@ -385,7 +384,7 @@ async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
     assert_eq!(run(&request_61, true).await.sent, renamed());
 }
 
-/// `LAMP_SAID_TO_ME` (#7442): the rule judging the yes to a held rename is
+/// `PAI_SAID_TO_ME` (#7442): the rule judging the yes to a held rename is
 /// told a yes waits, so a bare "Yes." is said to the lamp and runs the
 /// rename; the ask before it was judged with none waiting. A rule holding a
 /// short line unless a yes waits, as `said_to_me::judge` holds one unseen
@@ -587,7 +586,7 @@ async fn an_unproven_askers_turn_is_told_no_rename_ran_without_the_old_name() {
     }
 }
 
-/// `LAMP_NAMES_RENAME_ASKED` into `LAMP_NAMES_RENAME_YES` (#5485): a line
+/// `PAI_NAMES_RENAME_ASKED` into `PAI_NAMES_RENAME_YES` (#5485): a line
 /// the face known as Tove says alone at the lamp, giving another name with
 /// no "remember", is forced to call the face save
 /// (`worker::rename_asks`); that call's `known_as` answer is held, and
@@ -625,8 +624,8 @@ async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not()
         &pai_msgs::Faces { faces: vec![face] },
     )
     .unwrap();
-    let known = crate::known_faces::known_file_of(&root.join("who.sock"));
-    std::fs::write(&known, "Tove\n").unwrap();
+    let known = crate::known_faces::known_of(&root.join("who.sock"));
+    crate::eyes_known::name(&known, "Tove", None);
     let declared = crate::known_faces::tools_checked(true);
     let chat = crate::second_provider::net::Chat::deepseek(
         "deepseek-chat",
@@ -827,7 +826,7 @@ async fn face_forget_context_drops_a_pending_rename_from_the_same_turn() {
 
 /// #7331 (lamp-74ff, 16 Nov): the rename question was cut by the person's
 /// next line before any of it played, so that line read no read-back and
-/// the hold was dropped as "not a yes". With `LAMP_NAME_LEARN_FIX` the hold
+/// the hold was dropped as "not a yes". With `PAI_NAME_LEARN_FIX` the hold
 /// is kept, the model is told to ask again, and the yes to the question
 /// asked again runs it; off, it is dropped and nothing is renamed.
 #[tokio::test]

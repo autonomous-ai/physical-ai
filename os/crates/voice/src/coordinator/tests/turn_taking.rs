@@ -110,6 +110,7 @@ impl Harness {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: pai_audio::playout::StartGate::new(0),
             need: pai_audio::playout::StartNeed::default(),
@@ -270,7 +271,7 @@ impl Harness {
         self.commit_told(accepted, cut_in, false, false)
     }
     /// Committed with how much of the reply it cuts was played
-    /// (`LAMP_SAID_AS_HEARD`).
+    /// (`PAI_SAID_AS_HEARD`).
     fn commit_heard(
         &mut self,
         accepted: Accepted,
@@ -376,7 +377,7 @@ fn v1_baseline_first_write_race_waits_then_discards_original_overlapping_input()
     assert!(!h.admission.owns_stream());
 }
 
-/// `LAMP_SAID_AS_HEARD`: a reply counts the samples it hands the speaker,
+/// `PAI_SAID_AS_HEARD`: a reply counts the samples it hands the speaker,
 /// not its last chunk's padding. A line that cuts it is told how much was
 /// played, on its Start and in its record. With no reply in hand, the next
 /// line on a Stop's session is told what the Stop cut, once. Off, nothing.
@@ -1213,7 +1214,7 @@ fn valid_control_receipts_and_short_read_gap_never_forward_masked_preroll() {
     assert_eq!(fresh_samples, vec![11, 12, 13, 14, 15, 16]);
 }
 
-/// `LAMP_OWN_LINE_KEEPS` (#2220): while a line the lamp started on its own
+/// `PAI_OWN_LINE_KEEPS` (#2220): while a line the lamp started on its own
 /// (a skill's say, news it tells, its hello to someone arriving or a line of
 /// the setup walk) hasn't sounded, a new sound waits. The lamp's name heard
 /// as it began takes the turn; otherwise it's let go once the line sounds,
@@ -1457,7 +1458,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
             WhileOwnLineWaits::LetGo("busy_room"),
         ),
         (
-            "with LAMP_OWN_LINE_KEEPS too",
+            "with PAI_OWN_LINE_KEEPS too",
             OwnLineWait { on: true, ..busy },
             WhileOwnLineWaits::LetGo("busy_room"),
         ),
@@ -1549,7 +1550,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
         while_own_line_waits(busy, h.reply.as_ref(), &candidate, past),
         WhileOwnLineWaits::LetGo("busy_room")
     );
-    // Not yet sounding: only `LAMP_OWN_LINE_KEEPS` waits, as before.
+    // Not yet sounding: only `PAI_OWN_LINE_KEEPS` waits, as before.
     h.reply.as_mut().unwrap().had_audio = false;
     assert_eq!(
         while_own_line_waits(busy, h.reply.as_ref(), &candidate, trigger),
@@ -1577,7 +1578,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
 }
 
 /// lamp-52e6 on 22 Oct (the lamp's own line over talk): "Lamp, wait." said
-/// over a skill's say in a busy room. `lamp-name` says a name once it is
+/// over a skill's say in a busy room. `pai-name` says a name once it is
 /// over (there 482 ms after it began), and the talk had been let go as
 /// `busy_room` on its first blocks: the say went on `spoken`. Now talk with
 /// no name yet stays pending (`ForName`), the line playing on, until
@@ -1637,7 +1638,7 @@ fn a_name_said_late_in_talk_over_the_lamps_own_line_in_a_busy_room_still_stops_i
         judge(stopped, first_read + 600_000),
         WhileOwnLineWaits::AsBefore
     );
-    // With `LAMP_OWN_LINE_KEEPS` too.
+    // With `PAI_OWN_LINE_KEEPS` too.
     assert_eq!(
         judge(OwnLineWait { on: true, ..busy }, trigger),
         WhileOwnLineWaits::ForName
@@ -1669,7 +1670,7 @@ fn a_name_said_late_in_talk_over_the_lamps_own_line_in_a_busy_room_still_stops_i
     );
 }
 
-/// #2602 (lamp-06c1, 22:21:49 on 21 Oct, `LAMP_OWN_LINE_KEEPS=on`): a
+/// #2602 (lamp-06c1, 22:21:49 on 21 Oct, `PAI_OWN_LINE_KEEPS=on`): a
 /// sound let go at its deadline while the lamp's own hello waited stays
 /// that sound while it goes on. The played room talk was let go at +2.144 s,
 /// the hello's first audio came at +2.291 s, and the same talk rose again as
@@ -1803,7 +1804,7 @@ fn a_sound_let_go_at_its_deadline_stays_that_sound_past_the_own_lines_first_audi
 }
 
 /// #2602 (El on lamp-06c1, 08:17–09:08 on 22 Oct, build 5378 with #2705,
-/// `LAMP_OWN_LINE_KEEPS=on`): room noise still cut 3 of 3 hellos. In two, the
+/// `PAI_OWN_LINE_KEEPS=on`): room noise still cut 3 of 3 hellos. In two, the
 /// waiting sound was let go as `sounded` at the hello's first audio, and the
 /// same played talk came back as a new candidate 56 ms and 67 ms after
 /// `provider_first_audio`, ending the hello as a cut-in. However the wait
@@ -1978,8 +1979,9 @@ fn a_short_yes_begun_as_the_lamps_question_drains_is_heard() {
 /// #5198: news a turn told that was not heard whole goes to
 /// `NotHeard::not_heard`, whether the turn was cancelled (talked over: a
 /// barge-in, `cancel_reply`) or ended not heard whole (`heard_news`): a
-/// sign-in's question among it is asked again at the next pause. Other
-/// news is not offered again by it.
+/// sign-in's question among it is asked again at the next pause. A task's
+/// news is offered once more only when none of it reached the speaker
+/// (#11410); once its words began, it is not.
 #[test]
 fn news_a_turn_did_not_get_heard_is_told_not_heard() {
     use crate::task_news::{NotHeard, Wake};
@@ -1989,54 +1991,83 @@ fn news_a_turn_did_not_get_heard_is_told_not_heard() {
             std::sync::mpsc::channel::<Wake>(),
         )
     };
-    // Talked over: the turn is cancelled.
-    let mut h = Harness::new(TurnTaking::Duplex);
-    let (news, (cut, cuts)) = told();
-    {
+    let unplayed = [
+        Wake::Cut("sign-in-7-asking".into()),
+        Wake::Unplayed("s1:2:3".into()),
+    ];
+    for sounded in [false, true] {
+        let sent = if sounded { 1 } else { 2 };
+        let expected = &unplayed[..sent];
+        // Talked over: the turn is cancelled.
+        let mut h = Harness::new(TurnTaking::Duplex);
+        let (news, (cut, cuts)) = told();
+        {
+            let reply = h.reply.as_mut().unwrap();
+            reply.news = news;
+            reply.news_not_heard = Some(NotHeard(cut));
+            reply.sounded = sounded;
+        }
+        cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "user_interrupted").unwrap();
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{sounded}");
+        // Ended, but not heard whole.
+        let mut h = Harness::new(TurnTaking::Duplex);
+        let (news, (cut, cuts)) = told();
+        let snapshot = h.owner.snapshot(now()).unwrap();
         let reply = h.reply.as_mut().unwrap();
         reply.news = news;
         reply.news_not_heard = Some(NotHeard(cut));
+        reply.sounded = sounded;
+        assert!(reply.heard_news(&None, snapshot).is_empty());
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{sounded}");
     }
-    cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "barge_in").unwrap();
-    assert_eq!(
-        cuts.try_iter().collect::<Vec<_>>(),
-        [Wake::Cut("sign-in-7-asking".into())]
-    );
-    // Ended, but not heard whole.
-    let mut h = Harness::new(TurnTaking::Duplex);
-    let (news, (cut, cuts)) = told();
-    let snapshot = h.owner.snapshot(now()).unwrap();
-    let reply = h.reply.as_mut().unwrap();
-    reply.news = news;
-    reply.news_not_heard = Some(NotHeard(cut));
-    assert!(reply.heard_news(&None, snapshot).is_empty());
-    assert_eq!(
-        cuts.try_iter().collect::<Vec<_>>(),
-        [Wake::Cut("sign-in-7-asking".into())]
-    );
 }
 
 /// Jarvis's P3 on #5579: a turn cancelled by a privacy mute, a privacy gap
 /// or the service stopping was not talked over, so a sign-in's question in
-/// it is not asked again at the next pause. A barge-in still is.
+/// it is not asked again at the next pause. A barge-in still is. A task's
+/// news none of which played is offered once more only after the lamp's cut
+/// for someone speaking, the provider's interruption or a capture gap
+/// (#11410, `task_news::cut_offers_again`): never after the person's stop,
+/// a mute, sleep, a revoked or lapsed speaker, or a privacy close.
 #[test]
 fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
+    use crate::receipt_history::{
+        BODY_PUSHED, CAPTURE_GAP, HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED, SPOKEN_STOP,
+    };
     use crate::task_news::{NotHeard, Wake};
-    for (reason, cut) in [
-        ("privacy_muted", false),
-        ("privacy_gap", false),
-        ("service_stopped", false),
-        ("barge_in", true),
+    let question = || Wake::Cut("sign-in-7-asking".into());
+    let news = || Wake::Unplayed("s1:2:3".into());
+    for (reason, cut, again) in [
+        ("privacy_muted", false, false),
+        ("privacy_gap", false, false),
+        ("service_stopped", false, false),
+        (SOFTWARE_MUTED, true, false),
+        (HEAD_SLEEP, true, false),
+        (HAND_STOP, true, false),
+        (HEAD_STOP, true, false),
+        (SPOKEN_STOP, true, false),
+        (BODY_PUSHED, true, false),
+        ("requested_audio_revoked", true, false),
+        ("speaker_lapsed", true, false),
+        ("reminder_authority_lost", true, false),
+        ("user_interrupted", true, true),
+        ("provider_interrupted", true, true),
+        (CAPTURE_GAP, true, true),
+        ("barge_in", true, false),
     ] {
         let mut h = Harness::new(TurnTaking::Duplex);
         let (tx, cuts) = std::sync::mpsc::channel::<Wake>();
         {
             let reply = h.reply.as_mut().unwrap();
-            reply.news = vec!["sign-in-7-asking".to_owned()];
+            reply.news = vec!["sign-in-7-asking".to_owned(), "s1:2:3".to_owned()];
             reply.news_not_heard = Some(NotHeard(tx));
         }
         cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, reason).unwrap();
-        assert_eq!(cuts.try_iter().count() == 1, cut, "{reason}");
+        let expected: Vec<Wake> = [cut.then(question), again.then(news)]
+            .into_iter()
+            .flatten()
+            .collect();
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{reason}");
     }
 }
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Offline tests of lampos-review-gate.py: no network, its API calls faked."""
 import importlib.util
+import json
 import pathlib
+import re
+import sys
 import unittest
 
 SPEC = importlib.util.spec_from_file_location(
@@ -335,73 +338,19 @@ class SamePatch(unittest.TestCase):
 
 
 class Readme(unittest.TestCase):
-    def setUp(self):
-        self.files = {}
+    def test_length_and_headings_are_unrestricted(self):
+        files = [{"filename": path, "patch": "+## Part 1\n+extra\n+## Key concepts\n+another line"}
+                 for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md")]
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": files}), [])
 
-        def api(path, raw=False):
-            if path.startswith(f"repos/{G.REPO}/compare/"):
-                return {"merge_base_commit": {"sha": "base"},
-                        "files": [{"filename": f, "patch": patch} for f, (_, _, patch) in self.files.items()]}
-            name, ref = path.split("/contents/")[1].split("?ref=")
-            before, after, _ = self.files[name]
-            return before if ref == "base" else after
-        G.api = api
-
-    def test_a_longer_readme_is_flagged(self):
-        self.files["README.md"] = ("a\nb\n", "a\nb\nc\n", "+c")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (2 -> 3 lines)"])
-
-    def test_a_shorter_readme_is_not(self):
-        self.files["README.md"] = ("a\nb\n", "a\n", "-b")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-
-    def test_the_front_pages_diagrams_section_is_not_counted(self):
-        # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        # It is a "###" section of "## Build with the PhysicalAI SDK", and a heading below its level is part of it.
-        top = "# PhysicalAI\n## Build with the PhysicalAI SDK\n"
-        before = top + "### How your robot works\nx\n### Part 1: CLI\ny\n"
-        after = top + "### How your robot works\nx\nz\n#### How you build for it\nz\n### Part 1: CLI\ny\n"
-        self.files["README.md"] = (before, after, "+z\n+#### How you build for it\n+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-
-    def test_the_front_page_outside_that_section_is_counted(self):
-        top = "# PhysicalAI\n## Build with the PhysicalAI SDK\n"
-        before = top + "### How your robot works\nx\n### Part 1: CLI\ny\n"
-        for after in (top + "z\n### How your robot works\nx\n### Part 1: CLI\ny\n",   # above the section
-                      top + "### How your robot works\nx\n### Part 1: CLI\ny\nz\n",   # below it, after a heading of its level
-                      top + "### How your robot works\nx\n## Part 1: CLI\ny\nz\n"):   # and after one above its level
-            self.files["README.md"] = (before, after, "+z")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (4 -> 5 lines)"], after)
-
-    def test_the_guides_section_of_that_name_is_counted(self):
-        # The exception is the front page's alone: the guide's start page is counted whole.
-        top = "# Guide\n## Build with the PhysicalAI SDK\n"
-        before = top + "### How your robot works\nx\n### Concepts\ny\n"
-        after = top + "### How your robot works\nx\nz\n### Concepts\ny\n"
-        self.files["sdk/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (6 -> 7 lines)"])
-
-    def test_a_longer_part_one_is_flagged(self):
-        before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
-        after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
-        self.files["sdk/guide/tutorials/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/guide/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
-
-    def test_a_longer_part_one_of_the_start_page_is_flagged(self):
-        # The start page's parts are "###" sections of "## Build with the PhysicalAI SDK" (the product owner's
-        # front page, 16 Dec 2026). Part 1 ends at the next heading of its level or above, not at one below it.
-        top = "# Guide\n## Build with the PhysicalAI SDK\n### Part 1: CLI\nx\n#### More\nx\n"
-        for rest in ("### Part 2: Code your robot\n", "## Reference\n"):
-            self.files["sdk/README.md"] = (top + rest + "y\n", top + "z\n" + rest, "+z\n-y")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md Part 1 longer (4 -> 5 lines)"], rest)
-
-    def test_an_added_ros_line_is_flagged(self):
-        self.files["sdk/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md adds ROS"])
-
-    def test_the_lamps_own_readme_is_not_ruled(self):
-        self.files["os/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
+    def test_only_new_mentions_on_the_three_public_pages_are_flagged(self):
+        for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md"):
+            file = {"filename": path, "patch": "-ROS\n ROS\n+FROST"}
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [])
+            file["patch"] = "+Use ROS."
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [f"{path} adds ROS"])
+        other = {"filename": "os/README.md", "patch": "+ROS"}
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [other]}), [])
 
 
 class TextLane(unittest.TestCase):
@@ -502,6 +451,36 @@ class FailsClosed(unittest.TestCase):
         self.assertEqual((code, calls), (2, []))
 
 
+class BrainBase(unittest.TestCase):
+    """A pull request into Brain v3's branch is turned away by its base, draft or ready (the product owner, 21 Dec)."""
+
+    def judge(self, request):
+        saved = (G.api, G.comments)
+        try:
+            G.api = lambda path: request if path.endswith("/pulls/7") else self.fail(f"no call past the base: {path}")
+            G.comments = lambda number: self.fail("no comments read past the base")
+            return G.gate(7)
+        finally:
+            G.api, G.comments = saved
+
+    def test_a_ready_pull_request_into_the_brain_branch_is_not_judged(self):
+        request = pr(body=MINE)
+        request["base"]["ref"] = "first/brain-v3"
+        passes, why, head = self.judge(request)
+        self.assertEqual((passes, head), (False, HEAD))
+        self.assertIn("first/brain-v3", why)
+
+    def test_a_draft_into_the_brain_branch_is_turned_away_by_its_base_too(self):
+        request = pr(draft=True)
+        request["base"]["ref"] = "first/brain-v3"
+        self.assertIn("first/brain-v3", self.judge(request)[1])
+
+    def test_a_draft_into_main_is_still_a_draft(self):
+        request = pr(draft=True)
+        request["base"]["ref"] = "main"
+        self.assertIn("is a draft", self.judge(request)[1])
+
+
 class Judged(unittest.TestCase):
     """A run that overlaps a newer one judges again before it posts (no cancelled runs, the PM, 12 Dec)."""
 
@@ -524,12 +503,14 @@ class Judged(unittest.TestCase):
         got = self.run_judged(["a", "b", "b", "b"], [(True, "ok", HEAD), (False, "HOLD", HEAD)])
         self.assertEqual(got, (False, "HOLD", HEAD))
 
-    def test_the_workflow_cancels_no_run(self):
+    def test_only_pushes_can_supersede_each_other(self):
         workflow = pathlib.Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
         if not workflow.is_file():
             # A checkout of the scripts alone: nothing to read here, and the gate must still judge.
             self.skipTest("the workflow is not in this checkout")
-        self.assertNotIn("cancel-in-progress: true", workflow.read_text())
+        text = workflow.read_text()
+        self.assertIn("github.event.action == 'synchronize' && github.event.pull_request.number || github.run_id", text)
+        self.assertIn("cancel-in-progress: ${{ github.event.action == 'synchronize' }}", text)
 
 
 class MergeGroup(unittest.TestCase):
@@ -540,6 +521,37 @@ class MergeGroup(unittest.TestCase):
     def test_a_trains_body_lists_its_members(self):
         body = "PRs in order, each at its READ-OK'd head (own commits only): #10156 `5dd344547e` #10039 `840ccc3288`"
         self.assertEqual(G.MEMBER.findall(body), [("10156", "5dd344547e"), ("10039", "840ccc3288")])
+
+
+class CommentTrigger(unittest.TestCase):
+    def test_parser_verdicts_schedule_create_edit_and_delete(self):
+        path = pathlib.Path(__file__).parents[1] / "workflows/lampos-review-gate.yml"
+        if not path.exists():
+            self.skipTest("scripts-only checkout")
+        workflow = path.read_text().split("\n  start:")[0]
+        self.assertIn("types: [created, edited, deleted]", workflow)
+
+        def prefixes(field):
+            pattern = rf"startsWith\(github\.event\.{re.escape(field)}, (fromJSON\()?'([^']+)'\)?\)"
+            return tuple(json.loads(value) if encoded else value
+                         for encoded, value in re.findall(pattern, workflow))
+
+        current, previous = prefixes("comment.body"), prefixes("changes.body.from")
+
+        def schedules(body, old=""):
+            return body.startswith(current) or old.startswith(previous)
+
+        whitespace = [chr(i) for i in range(sys.maxunicode + 1) if chr(i).isspace()]
+        for lead in ["", "  ", "\n \n"] + whitespace:
+            for token in ("HOLD " + HEAD, "Pipeline:  READ-OK " + HEAD, "***  HOLD",
+                          "PM-LIFT c777777", "** PM-HOLD-STANDS c777777 **"):
+                body = lead + token + "\n" + PM
+                with self.subTest(body=body):
+                    self.assertTrue(G.verdicts(pr(), [note(1, body)]))
+                    self.assertTrue(schedules(body))  # Create or delete
+                    self.assertTrue(schedules(body, "discussion"))
+                    self.assertTrue(schedules("discussion", body))
+        self.assertFalse(schedules("READ ASK " + HEAD, "discussion\nHOLD " + HEAD))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 //! Codex on another computer ([`crate::agent_tasks`]) and tells the person
 //! when the work comes back, unasked, the way someone at the next desk
 //! would: "Oh, Claude Code just finished the names you asked for." The
-//! tasks part watches each task handed over (unless `lamp-tasks serve --no-watch`)
+//! tasks part watches each task handed over (unless `pai-tasks serve --no-watch`)
 //! and keeps what its agent came back with once it has finished, stopped,
 //! or stopped to ask something. A thread of the voice's own reads that
 //! every ten seconds, and at once when `tasks/status` lists a task newly
@@ -15,13 +15,13 @@
 //! told is kept in a file, so a restart does not tell it again.
 //!
 //! On whenever the tasks part is ([`crate::agent_tasks::ENVIRONMENT`]).
-//! `LAMP_TASKS_TOLD` names the file of what was told, [`DEFAULT_TOLD`]
+//! `PAI_TASKS_TOLD` names the file of what was told, [`DEFAULT_TOLD`]
 //! unless set.
 //!
 //! **Progress** while an agent works (#732, #752) is told too, only with
 //! [`PROGRESS_ENVIRONMENT`] `on`: the policy decides on `policy/decisions`
 //! whether a change of the agent's progress line is worth telling now
-//! (`lamp-policy --progress --act progress`), and a `say_now` that is fresh,
+//! (`pai-policy --progress --act progress`), and a `say_now` that is fresh,
 //! of this store and about the newest change on `tasks/status` is fetched
 //! (`get_progress`) and offered here like any other news, under the same
 //! gates.
@@ -44,19 +44,23 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+/// The admission basis of the turn that tells a task's news, its short
+/// line or the whole; the second route gives that turn's first round
+/// `second_provider::WRITTEN_NEWS_BEGIN_WITHIN` with no switch (#10162).
+pub const BASIS: &str = "lamp_tells_news";
 /// Where the coordinator reads the file of what was told.
-pub const TOLD_ENVIRONMENT: &str = "LAMP_TASKS_TOLD";
+pub const TOLD_ENVIRONMENT: &str = "PAI_TASKS_TOLD";
 /// `skill`: news of work finished, stopped or asking waits for a skill's
 /// `from: tasks` ask, at most [`crate::say::SKILL_WAITS_US`], and is then
 /// told with its ticket, or by the voice itself (#939, (c)). Progress is
 /// the Policy's to time already, and is told as it was.
-pub const BY_SKILL_ENVIRONMENT: &str = "LAMP_TASK_NEWS";
+pub const BY_SKILL_ENVIRONMENT: &str = "PAI_TASK_NEWS";
 
 /// Whether news waits for a skill ([`BY_SKILL_ENVIRONMENT`]).
 pub fn by_skill() -> bool {
-    std::env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
+    pai_env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
 }
-pub const DEFAULT_TOLD: &str = "/var/lib/lampOS/voice/tasks-told";
+pub const DEFAULT_TOLD: &str = "/var/lib/pai/voice/tasks-told";
 /// How often the tasks part is read.
 const READ_EVERY: Duration = Duration::from_secs(10);
 /// Each request to the tasks part, connecting included.
@@ -130,7 +134,7 @@ pub const BY_THE_WAY_STOPPED: &str = "By the way, the work you handed over has s
 /// #560): a person at the lamp who handed work to it hears the result
 /// within 20 s of the agent settling, at their first pause of at least 1 s
 /// if they are talking. Read at start; off unless set.
-pub const AT_PAUSE_ENVIRONMENT: &str = "LAMP_TASK_NEWS_AT_PAUSE";
+pub const AT_PAUSE_ENVIRONMENT: &str = "PAI_TASK_NEWS_AT_PAUSE";
 /// The pause news waits for with [`AT_PAUSE_ENVIRONMENT`] after someone
 /// spoke: nobody heard speaking for this long, and the turn over as long,
 /// as a due reminder waits (`coordinator::reminder_quiet`).
@@ -145,7 +149,7 @@ pub const AFTER_LAMP_US: u64 = 3_000_000;
 /// voice, and the microphone took up to 270 ms to fall back to its floor
 /// after a reply (`duplex-listening.md`). The duplex mask's wait before it
 /// hears anyone in the clear (`Hearing::clear_after_blocks`, 10 ms each).
-pub const LAMP_TAIL_US: u64 =
+pub const PAI_TAIL_US: u64 =
     pai_audio::duplex::Hearing::EVALUATED.clear_after_blocks as u64 * 10_000;
 
 thread_local! {
@@ -181,7 +185,7 @@ pub fn at_pause(value: Option<&str>) -> bool {
 /// the first pause: [`PAUSE_US`] since the turn, with nobody heard speaking
 /// for as long (`speech_paused`, as the coordinator judges it for a
 /// reminder), and, unless anyone's speech (`last_speech_us`) was heard past
-/// the tail of the lamp's own words (`lamp_spoke_us`, [`LAMP_TAIL_US`]),
+/// the tail of the lamp's own words (`lamp_spoke_us`, [`PAI_TAIL_US`]),
 /// [`AFTER_LAMP_US`] since them.
 pub fn quiet_for_news(
     at_pause: bool,
@@ -196,7 +200,7 @@ pub fn quiet_for_news(
         return since_turn >= QUIET_US;
     }
     let after_the_lamp = lamp_spoke_us.is_none_or(|spoke| {
-        spoke.saturating_add(LAMP_TAIL_US) < last_speech_us
+        spoke.saturating_add(PAI_TAIL_US) < last_speech_us
             || now_us.saturating_sub(spoke) >= AFTER_LAMP_US
     });
     speech_paused && since_turn >= PAUSE_US && after_the_lamp
@@ -260,7 +264,7 @@ pub fn someone_there(
     )
 }
 /// Only a policy decision can enable progress news.
-pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
+pub const PROGRESS_ENVIRONMENT: &str = "PAI_PROGRESS_NEWS";
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
 /// begin at `every` and grow ([`beat_after`]), at most `most`, with no
@@ -303,19 +307,42 @@ const SETTLED_WAIT: Duration = Duration::from_millis(200);
 /// that keeps changing never has the tasks part read back to back (the
 /// first builder on #1156).
 const WOKEN_GAP: Duration = Duration::from_secs(1);
+/// With `brain/events` live, how long after a woken read the tasks part is
+/// still read at each pass ([`READ_EVERY`]): a read whose ask failed, or a
+/// change racing it, is read again (#10724).
+#[cfg(not(test))]
+const EVENT_FOLLOW: Duration = Duration::from_secs(30);
+/// In the crate's tests, shorter than one [`READ_EVERY`]: a test sees the
+/// reader leave its timer within one pass.
+#[cfg(test)]
+const EVENT_FOLLOW: Duration = Duration::from_secs(3);
+/// How often the `brain/events` watcher looks whether the topic has a live
+/// publisher ([`wake_on_brain_events`]).
+const EVENTS_LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// What wakes the reading thread before its next read.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Wake {
     /// News just told: kept in the file at once.
     Told(String),
-    /// A task newly settled on `tasks/status` (#560): read now, not at the
+    /// A task newly settled on `tasks/status` (#560), or a task's store
+    /// revision moved on `brain/events` (#10724): read now, not at the
     /// next of [`READ_EVERY`].
     Settled,
     /// A sign-in's question told (`Told` before) but talked over or cut
     /// short, its key (#5198): offered again at once, to be asked at the
     /// next pause, not once [`crate::sign_in::ASK_AGAIN_AFTER`] is past.
     Cut(String),
+    /// A task's news told (`Told` before) whose turn ended or was cut before
+    /// any of its words reached the speaker, its key (#11410): offered once
+    /// more at the next read though kept as told. None of it played the
+    /// second time either, it is let go.
+    Unplayed(String),
+    /// A task's news heard whole or begun on some turn, its key
+    /// ([`TaskNews::heard`], [`TaskNews::begun`]): one offered once more
+    /// ([`Self::Unplayed`]) is told no more, as when it is told again (the
+    /// person asked, and the answer played, #11410).
+    Heard(String),
 }
 
 /// A sign-in by voice followed by the news (#1676), with its switch: the
@@ -325,7 +352,7 @@ pub(crate) enum Wake {
 #[derive(Clone)]
 struct SignInFollow {
     on: bool,
-    /// The code said more slowly (`LAMP_TASKS_SIGN_IN_APP=on`, #5198).
+    /// The code said more slowly (`PAI_TASKS_SIGN_IN_APP=on`, #5198).
     slow: bool,
     heard: Arc<Mutex<BTreeSet<u64>>>,
     again_after: Duration,
@@ -373,7 +400,7 @@ impl News {
     fn journal_beat(&self, what: &str, more: &str) {
         if let Some(beat) = self.beat() {
             eprintln!(
-                "lamp-voice: task news still beat {what}: task {} b{beat}{more}",
+                "pai-voice: task news still beat {what}: task {} b{beat}{more}",
                 self.task().map_or("?".into(), |task| task.to_string())
             );
         }
@@ -443,20 +470,70 @@ fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
     })
 }
 
-/// Where a turn's interrupted sign-in question goes,
-/// kept on the turn, so a turn cancelled anywhere tells it (#5198).
+/// Where a turn's news not heard whole goes, kept on the turn, so a turn
+/// cancelled anywhere tells it (#5198).
 #[derive(Debug, Clone)]
 pub struct NotHeard(pub(crate) Sender<Wake>);
 
 impl NotHeard {
-    /// Ask again only for sign-in questions. Never waits.
-    pub fn not_heard(&self, keys: Vec<String>) {
+    /// A sign-in's question is asked again ([`Wake::Cut`]). With `again`, a
+    /// task's news is offered once more ([`Wake::Unplayed`], #11410): the
+    /// coordinator's say when none of it played (no word of the turn reached
+    /// the speaker) and the turn ended or was cut for a cause
+    /// [`cut_offers_again`] lets through. Kept as told when it was taken,
+    /// news whose turn a noise cut before any audio was lost. News partly
+    /// played is not (the retired retell, #9075). Never waits.
+    pub fn not_heard(&self, keys: Vec<String>, again: bool) {
         for key in keys {
             if crate::sign_in::asked_of(&key).is_some() {
                 let _ = self.0.send(Wake::Cut(key));
+            } else if again && offered_once_more(&key) {
+                let _ = self.0.send(Wake::Unplayed(key));
             }
         }
     }
+}
+
+/// Whether a turn cancelled for `reason` before any of its words played
+/// offers a task's news it was telling once more ([`Wake::Unplayed`],
+/// #11410): only the lamp's own cut for someone speaking over it (often a
+/// noise heard as the person), the provider's interruption, or a gap in
+/// capture. Never the person's stop (hand, head, spoken), a mute, sleep, a
+/// privacy close, a revoked or lapsed speaker, the service stopping, or any
+/// other cause: those were no noise, and the news told again right after
+/// them would be a lamp that did not listen.
+pub(crate) fn cut_offers_again(reason: &str) -> bool {
+    matches!(
+        reason,
+        "user_interrupted" | "provider_interrupted" | crate::receipt_history::CAPTURE_GAP
+    )
+}
+
+/// Whether the news `key` is offered once more when none of it played
+/// ([`Wake::Unplayed`]): a task's settled news or a hand-over's; never
+/// progress (the Policy's to time, and old once missed) nor a sign-in's
+/// news (its question is asked again its own way, [`Wake::Cut`]).
+fn offered_once_more(key: &str) -> bool {
+    !crate::sign_in::is_news(key) && !key.contains(":progress-") && News::task_of(key).is_some()
+}
+
+/// [`Wake::Unplayed`] at the reader: the news `key` is read as not told
+/// (`unplayed`) and offered at the next read, once (`once`); one already
+/// offered once more is let go. Whether a read is due now.
+fn offer_once_more(
+    key: String,
+    once: &mut BTreeSet<String>,
+    offered: &mut BTreeSet<String>,
+    unplayed: &mut BTreeSet<String>,
+) -> bool {
+    if !once.insert(key.clone()) {
+        eprintln!("pai-voice: none of the news ({key}) played a second time: let go");
+        return false;
+    }
+    eprintln!("pai-voice: none of the news ({key}) played: offered once more");
+    offered.remove(&key);
+    unplayed.insert(key);
+    true
 }
 
 pub struct TaskNews {
@@ -495,16 +572,16 @@ pub struct TaskNews {
     /// beats (spaced by [`beat_after`]), are as before.
     progress_told: BTreeMap<(String, u64), (Instant, bool)>,
     /// When each still beat was told, across all tasks, for
-    /// [`LAMP_BEATS_WITHIN`]: at most [`LAMP_BEATS_MOST`] in it.
+    /// [`PAI_BEATS_WITHIN`]: at most [`PAI_BEATS_MOST`] in it.
     beats_told: VecDeque<Instant>,
 }
 
-/// At most this many still beats told in any [`LAMP_BEATS_WITHIN`] across
+/// At most this many still beats told in any [`PAI_BEATS_WITHIN`] across
 /// all tasks (#8977 review): one beat a quiet window is a rate, and five
 /// tasks at work would give up to twenty in six and a half minutes. A beat
 /// due past it is dropped (`lamp cap`).
-const LAMP_BEATS_MOST: usize = 4;
-const LAMP_BEATS_WITHIN: Duration = Duration::from_secs(300);
+const PAI_BEATS_MOST: usize = 4;
+const PAI_BEATS_WITHIN: Duration = Duration::from_secs(300);
 
 /// How news first in line that has waited [`WAITS_AT_MOST`] is told
 /// (#8240).
@@ -571,7 +648,7 @@ pub fn progress_on(value: Option<&str>) -> bool {
 
 /// The file of what was told.
 pub fn told_file() -> PathBuf {
-    std::env::var_os(TOLD_ENVIRONMENT)
+    pai_env::var_os(TOLD_ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| PathBuf::from(DEFAULT_TOLD))
@@ -586,7 +663,7 @@ pub fn keep_told(file: &Path, key: &str) {
         .and_then(|mut file| writeln!(file, "{key}"));
     if let Err(error) = kept {
         eprintln!(
-            "lamp-voice: task news told, not kept in {}: {error}",
+            "pai-voice: task news told, not kept in {}: {error}",
             file.display()
         );
     }
@@ -599,6 +676,202 @@ fn observation_of(key: &str) -> Option<(&str, u64, u64)> {
     let observation = fields.next()?.parse().ok()?;
     let task = fields.next()?.parse().ok()?;
     Some((fields.next()?, task, observation))
+}
+
+/// How the note of what became of a task begins (#10672), the tasks it
+/// tells after it as `<store>:<id>:<state>` ([`ended`]), one space apart,
+/// then [`KEPT_CLOSE`]:
+/// the worker given it takes the tag off ([`kept_here`]), so the model is
+/// told the note as before, and keeps those tasks for its request. Its
+/// line is kept in the person's memory as an agent's task news
+/// (`pai_msgs::known::AGENT_TASK`), which the night reads, only when each
+/// of them was started on that person's own yes ([`asked_in`]).
+const KEPT_OPEN: &str = "(Agent task news: ";
+const KEPT_CLOSE: &str = ".) ";
+/// The most requests [`kept_here`] keeps: news is told a turn at a time.
+const KEPT_MOST: usize = 16;
+type Kept = (u64, Vec<(String, u64, String)>);
+static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
+/// How the task each news key tells of ended, in the tasks part's own
+/// word (#10672): a settled observation's `state` (`idle`, `needs-input`,
+/// `stopped`, `failed`) or, for a hand-over that never reached its agent,
+/// its dispatch `state`; kept as the news is read ([`keep_ended`]), the
+/// newest [`ENDED_MOST`]. The night is given it, never the news line.
+const ENDED_MOST: usize = 64;
+static ENDED: Mutex<VecDeque<(String, String, Handle)>> = Mutex::new(VecDeque::new());
+
+/// A task's end state or engine as the memory takes it (#10672, #10738,
+/// lamp-memory's `state_word`): 1 to 32 of `a-z`, `-`, `_`.
+fn memory_word(word: &str) -> bool {
+    (1..=32).contains(&word.len())
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+}
+
+/// Which agent did a task and how it can be asked again (#10738), as the
+/// memory keeps it beside the task's news (`agent_asks`): the engine, and,
+/// for a hand-off to a computer through Harness, the machine and the
+/// Harness agent id, which a follow-up names as its session
+/// (`agent_tasks`' `session`, reopened with `harness resume`). Work done on
+/// the lamp's own engines, or in Devin's cloud, keeps no id: none of them
+/// can be asked again yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Handle {
+    pub engine: String,
+    pub machine: String,
+    pub agent_id: String,
+}
+
+/// The [`Handle`] of a `get_task` answer.
+fn handle_of(task: &Value) -> Handle {
+    let engine = engine_of(task).as_str().unwrap_or_default();
+    // An engine name the memory would refuse is not kept: one would lose
+    // the whole mark.
+    let engine = if memory_word(engine) { engine } else { "" };
+    let computer = !on_the_lamp(task) && engine != "devin-cloud";
+    let agent_id = task["task"]["dispatch"]["agent_id"]
+        .as_str()
+        .filter(|id| computer && pai_msgs::harness_agent_id(id));
+    let joined = &task["task"]["dispatch"]["joined_on"]["machine_id"];
+    let machine = if joined.is_string() {
+        joined
+    } else {
+        &task["target"]["machine_id"]
+    };
+    // A machine id the memory would refuse is not kept either (real ones
+    // are 32 hex digits): one would lose the whole mark.
+    let machine = machine
+        .as_str()
+        .filter(|machine| machine.len() <= 128 && machine.bytes().all(|b| b.is_ascii_graphic()));
+    Handle {
+        engine: engine.to_owned(),
+        machine: agent_id.and(machine).unwrap_or_default().to_owned(),
+        agent_id: agent_id.unwrap_or_default().to_owned(),
+    }
+}
+
+/// Keeps how the task of news `key` ended: a word of 1 to 32 of `a-z`,
+/// `-`, `_` (as the memory takes it), else nothing, so its news is told
+/// untagged and kept short-term. With it, which agent did it (#10738,
+/// [`handle_of`] its `get_task` answer).
+fn keep_ended(key: &str, state: Option<&str>, task: &Value) {
+    let Some(state) = state.filter(|state| memory_word(state)) else {
+        return;
+    };
+    if let Ok(mut ended) = ENDED.lock() {
+        ended.retain(|(kept, _, _)| kept != key);
+        if ended.len() == ENDED_MOST {
+            ended.pop_front();
+        }
+        ended.push_back((key.to_owned(), state.to_owned(), handle_of(task)));
+    }
+}
+
+/// How the task of news `key` ended ([`keep_ended`]), when known.
+fn ended(key: &str) -> Option<String> {
+    ENDED.lock().ok().and_then(|ended| {
+        ended
+            .iter()
+            .find(|(kept, _, _)| kept == key)
+            .map(|(_, state, _)| state.clone())
+    })
+}
+
+/// Which agent did task `id` of `store` ([`keep_ended`]), from its newest
+/// news; the default when none is kept here.
+fn handle(store: &str, id: u64) -> Handle {
+    ENDED
+        .lock()
+        .ok()
+        .and_then(|ended| {
+            ended
+                .iter()
+                .rev()
+                .find(|(key, _, _)| outcome(key) == Some((store, id)))
+                .map(|(_, _, handle)| handle.clone())
+        })
+        .unwrap_or_default()
+}
+
+/// The task the news `key` tells what became of (#10672), by its store and
+/// id: a task's settled observation (finished, stopped or asking) or a
+/// hand-over that never reached its agent; none for progress, a still
+/// beat, a join, a check or a sign-in.
+fn outcome(key: &str) -> Option<(&str, u64)> {
+    if let Some((store, task, _)) = observation_of(key) {
+        return Some((store, task));
+    }
+    let (store, task) = key.strip_suffix(":hand-over")?.rsplit_once(':')?;
+    Some((store, task.parse().ok()?))
+}
+
+/// `news`'s note as the coordinator tells it: tagged ([`KEPT_OPEN`]) with
+/// the tasks it tells what became of, each with how it ended, when any;
+/// untagged when how one of them ended is not known.
+pub fn note_told(news: &News) -> String {
+    let tasks: Option<Vec<String>> = std::iter::once(&news.key)
+        .chain(&news.also)
+        .filter_map(|key| outcome(key).map(|task| (key, task)))
+        .map(|(key, (store, task))| ended(key).map(|state| format!("{store}:{task}:{state}")))
+        .collect();
+    let Some(tasks) = tasks.filter(|tasks| !tasks.is_empty()) else {
+        return news.note.clone();
+    };
+    format!("{KEPT_OPEN}{}{KEPT_CLOSE}{}", tasks.join(" "), news.note)
+}
+
+/// A written request this worker was given: a tagged note ([`note_told`])
+/// keeps its tasks for `request` and goes on untagged; any other text,
+/// or a tag that does not read whole, is as it was.
+pub fn kept_here(request: u64, text: String) -> String {
+    let Some((tasks, note)) = text
+        .strip_prefix(KEPT_OPEN)
+        .and_then(|rest| rest.split_once(KEPT_CLOSE))
+    else {
+        return text;
+    };
+    let tasks: Option<Vec<(String, u64, String)>> = tasks
+        .split(' ')
+        .map(|task| {
+            let (rest, state) = task.rsplit_once(':')?;
+            let (store, id) = rest.rsplit_once(':')?;
+            Some((store.to_owned(), id.parse().ok()?, state.to_owned()))
+        })
+        .collect();
+    let Some(tasks) = tasks.filter(|tasks| !tasks.is_empty()) else {
+        return text;
+    };
+    let note = note.to_owned();
+    if let Ok(mut kept) = KEPT.lock() {
+        if kept.len() == KEPT_MOST {
+            kept.pop_front();
+        }
+        kept.push_back((request, tasks));
+    }
+    note
+}
+
+/// What `person` asked their agent for in the tasks `request` told what
+/// became of ([`kept_here`]), each with the request they asked it in, how
+/// it ended and which agent did it ([`Handle`], #10738), when each was
+/// started on their own yes
+/// (`task_stop::asked_by`): the asker's own line only. None when any is another's or nobody's (the owner's scope
+/// given another person's task news), or not known here (started before a
+/// restart): its line stays short-term, as before.
+pub fn asked_in(request: u64, person: &str) -> Option<Vec<(String, u64, String, Handle)>> {
+    let tasks = KEPT.lock().ok().and_then(|kept| {
+        kept.iter()
+            .find(|(kept, _)| *kept == request)
+            .map(|(_, tasks)| tasks.clone())
+    })?;
+    tasks
+        .iter()
+        .map(|(store, id, state)| {
+            crate::task_stop::asked_by(store, *id, person)
+                .map(|(asked, asked_in)| (asked, asked_in, state.clone(), handle(store, *id)))
+        })
+        .collect()
 }
 
 /// What became of one `told` for the tasks part.
@@ -620,7 +893,7 @@ const TOLD_PASSES: u32 = 360;
 
 /// Tell the tasks part in `directory`, on its trusted socket, that the news
 /// `key` of a task's observation was heard (#1390): with
-/// `lamp-tasks serve --close-told` the harness the lamp started for it is
+/// `pai-tasks serve --close-told` the harness the lamp started for it is
 /// then closed. The model says the news in its own words, so no text is
 /// claimed, as `claim_speech` would. News of another store than the one
 /// kept now is of a task gone.
@@ -669,7 +942,7 @@ fn send_told(directory: &Path, key: &str) -> Sent {
         ]
         .contains(&code)
         {
-            eprintln!("lamp-voice: the tasks part did not take the news heard ({key}): {code}");
+            eprintln!("pai-voice: the tasks part did not take the news heard ({key}): {code}");
             return Sent::Done;
         }
     }
@@ -700,7 +973,7 @@ fn send_heard(
                     }
                     if !crate::sign_in::tell_asked(directory, id, request) {
                         eprintln!(
-                            "lamp-voice: the sign-in question heard ({key}) was not taken by the tasks part"
+                            "pai-voice: the sign-in question heard ({key}) was not taken by the tasks part"
                         );
                     }
                     continue;
@@ -723,7 +996,7 @@ fn send_heard(
             if *passes < TOLD_PASSES {
                 return true;
             }
-            eprintln!("lamp-voice: the news heard ({key}) could not be told to the tasks part");
+            eprintln!("pai-voice: the news heard ({key}) could not be told to the tasks part");
             false
         });
     }
@@ -784,7 +1057,7 @@ pub fn keep_typed(store: &str, id: u64) {
         .and_then(|mut file| writeln!(file, "{task}"));
     if let Err(error) = kept {
         eprintln!(
-            "lamp-voice: a task asked for by text, not kept in {}: {error}",
+            "pai-voice: a task asked for by text, not kept in {}: {error}",
             file.display()
         );
     }
@@ -826,7 +1099,7 @@ impl ForTexts {
             let socket = directory.join("request.sock");
             let (file, read, stopping) = (told_file.clone(), read.clone(), stopping.clone());
             std::thread::Builder::new()
-                .name("lamp-voice-text-news".into())
+                .name("pai-voice-text-news".into())
                 .spawn(move || {
                     while !stopping.load(Ordering::Relaxed) {
                         if let Some(now) = clock() {
@@ -871,7 +1144,7 @@ impl ForTexts {
 
     /// The news `keys`, given in a reply: kept as told at once, and the
     /// tasks part told so once, on a thread of its own (with
-    /// `lamp-tasks serve --close-told` the harness its task started is then
+    /// `pai-tasks serve --close-told` the harness its task started is then
     /// closed, as for news heard, #1390).
     pub fn given(&self, keys: &[String]) {
         for key in keys {
@@ -882,7 +1155,7 @@ impl ForTexts {
         }
         let (directory, keys) = (self.directory.clone(), keys.to_vec());
         let _ = std::thread::Builder::new()
-            .name("lamp-voice-text-news-told".into())
+            .name("pai-voice-text-news-told".into())
             .spawn(move || {
                 for key in keys {
                     let _ = send_told(&directory, &key);
@@ -896,16 +1169,16 @@ impl TaskNews {
     /// woken by a task newly settled on the lamp's bus (#560); progress
     /// too, with [`PROGRESS_ENVIRONMENT`] `on`.
     pub fn from_environment() -> Option<Self> {
-        let directory = std::env::var_os(crate::agent_tasks::ENVIRONMENT)
+        let directory = pai_env::var_os(crate::agent_tasks::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
-        let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
+        let switch = pai_env::var(PROGRESS_ENVIRONMENT).ok();
         let progress = Progress::from(progress_on(switch.as_deref()));
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
+                    "pai-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
                     READ_EVERY.as_secs(),
                     if progress.policy || progress.still.is_some() {
                         " and tells no progress"
@@ -947,8 +1220,8 @@ impl TaskNews {
         let directory = directory.to_path_buf();
         // A sign-in by voice is followed only with its switch (#1676).
         let sign_in = SignInFollow {
-            on: std::env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
-            slow: std::env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
+            on: pai_env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
+            slow: pai_env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
             heard: Arc::new(Mutex::new(BTreeSet::new())),
             again_after: crate::sign_in::ASK_AGAIN_AFTER,
         };
@@ -957,6 +1230,42 @@ impl TaskNews {
         let told_already = Arc::new(Mutex::new(BTreeSet::new()));
         let stopping = Arc::new(AtomicBool::new(false));
         let status = Arc::new(Mutex::new(None));
+        // `brain/events` heard (#10724 step 2): the reader leaves its timed
+        // reads off while it is.
+        let events_live = Arc::new(AtomicBool::new(false));
+        if let Some(bus) = bus {
+            // Subscribed before the reader starts: a change after its first
+            // read is not missed.
+            match bus.subscribe_typed(
+                pai_msgs::BrainEvent::TOPIC,
+                "voice",
+                pai_msgs::BrainEvent::TYPE,
+            ) {
+                Ok(events) => {
+                    let (wake, stopping, live, bus) = (
+                        told.clone(),
+                        stopping.clone(),
+                        events_live.clone(),
+                        bus.clone(),
+                    );
+                    if let Err(error) = std::thread::Builder::new()
+                        .name("lamp-voice-brain-events".into())
+                        .spawn(move || wake_on_brain_events(events, &bus, &wake, &stopping, &live))
+                    {
+                        eprintln!(
+                            "pai-voice: task news cannot watch {}, so it reads every {} s: {error}",
+                            pai_msgs::BrainEvent::TOPIC,
+                            READ_EVERY.as_secs()
+                        );
+                    }
+                }
+                Err(error) => eprintln!(
+                    "pai-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
+                    pai_msgs::BrainEvent::TOPIC,
+                    READ_EVERY.as_secs()
+                ),
+            }
+        }
         if let Some(bus) = bus {
             // Subscribed before this returns, as progress is: the kept
             // status comes first, and a task settled after is not missed.
@@ -966,18 +1275,18 @@ impl TaskNews {
                     // Without the watcher news is still read every
                     // `READ_EVERY` (the first builder on #1156).
                     if let Err(error) = std::thread::Builder::new()
-                        .name("lamp-voice-task-settled".into())
+                        .name("pai-voice-task-settled".into())
                         .spawn(move || wake_on_settled(statuses, &wake, &stopping))
                     {
                         eprintln!(
-                            "lamp-voice: task news cannot watch {}, so it reads every {} s: {error}",
+                            "pai-voice: task news cannot watch {}, so it reads every {} s: {error}",
                             TaskStatus::TOPIC,
                             READ_EVERY.as_secs()
                         );
                     }
                 }
                 Err(error) => eprintln!(
-                    "lamp-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
+                    "pai-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
                     TaskStatus::TOPIC,
                     READ_EVERY.as_secs()
                 ),
@@ -1008,12 +1317,12 @@ impl TaskNews {
                         still: progress.still,
                     };
                     std::thread::Builder::new()
-                        .name("lamp-voice-progress-news".into())
+                        .name("pai-voice-progress-news".into())
                         .spawn(move || reader.run(decisions, statuses))
                         .ok()?;
                 }
                 Err(error) => {
-                    eprintln!("lamp-voice: progress news cannot subscribe: {error}");
+                    eprintln!("pai-voice: progress news cannot subscribe: {error}");
                 }
             }
         }
@@ -1025,13 +1334,13 @@ impl TaskNews {
             let (directory, stopping) = (directory.clone(), stopping.clone());
             let asked = sign_in.heard.clone();
             std::thread::Builder::new()
-                .name("lamp-voice-task-heard".into())
+                .name("pai-voice-task-heard".into())
                 .spawn(move || send_heard(&directory, &to_send, &stopping, &asked))
                 .ok()?;
         }
         let shared = told_already.clone();
         std::thread::Builder::new()
-            .name("lamp-voice-task-news".into())
+            .name("pai-voice-task-news".into())
             .spawn(move || {
                 read_forever(
                     &directory,
@@ -1042,6 +1351,7 @@ impl TaskNews {
                     &clock,
                     WOKEN_GAP,
                     &sign_in,
+                    &events_live,
                 )
             })
             .ok()?;
@@ -1068,9 +1378,12 @@ impl TaskNews {
     /// started is closed (#1390), and a sign-in's question may be answered
     /// in a later request (#1676). News taken to tell but cut short, or not
     /// heard, never comes here. One sent as begun already ([`Self::begun`]) is not
-    /// sent again. Never waits.
+    /// sent again. A task's news offered once more because none of it
+    /// played ([`Wake::Unplayed`]) and heard meanwhile (the person asked) is
+    /// not told again ([`Self::played`], #11410). Never waits.
     pub fn heard(&mut self, request: u64, keys: Vec<String>) {
         for key in keys {
+            self.played(&key);
             if crate::sign_in::asked_of(&key).is_none() && self.begun.contains(&key) {
                 continue;
             }
@@ -1087,9 +1400,12 @@ impl TaskNews {
     /// 71 s after the task went idle. The tasks part closes only an agent idle
     /// with an answer: one waiting for the person or failed stays open. A
     /// sign-in's question is never sent here: its answer waits on it being
-    /// heard whole (#1676). Each key is sent once. Never waits.
+    /// heard whole (#1676). Each key is sent once. Some of it played, a
+    /// task's news offered once more is not told again ([`Self::played`]).
+    /// Never waits.
     pub fn begun(&mut self, request: u64, keys: Vec<String>) {
         for key in keys {
+            self.played(&key);
             if crate::sign_in::asked_of(&key).is_some()
                 || observation_of(&key).is_none()
                 || self.begun.contains(&key)
@@ -1104,9 +1420,20 @@ impl TaskNews {
         }
     }
 
-    /// Report an interrupted sign-in question where
-    /// only the turn is at hand: put on the turn that tells the news, for
-    /// when it is cancelled (#5198).
+    /// Some of a task's news `key` played, on any turn (#11410): one offered
+    /// once more because none of it played ([`Wake::Unplayed`]), and waiting
+    /// still, is let go, and the reader keeps it as told again
+    /// ([`Wake::Heard`]). Other news, never offered once more, is left as
+    /// it was.
+    fn played(&mut self, key: &str) {
+        if offered_once_more(key) {
+            self.waiting.retain(|news| news.key != key);
+            let _ = self.told.send(Wake::Heard(key.to_owned()));
+        }
+    }
+
+    /// [`NotHeard::not_heard`], where only the turn is at hand: put on the
+    /// turn that tells the news, for when it is cancelled (#5198, #11410).
     pub fn not_heard_by(&self) -> NotHeard {
         NotHeard(self.told.clone())
     }
@@ -1176,8 +1503,8 @@ impl TaskNews {
         });
         // Nor more than a few beats in all, however many tasks work.
         self.beats_told
-            .retain(|at| now.saturating_duration_since(*at) < LAMP_BEATS_WITHIN);
-        let capped = self.beats_told.len() >= LAMP_BEATS_MOST;
+            .retain(|at| now.saturating_duration_since(*at) < PAI_BEATS_WITHIN);
+        let capped = self.beats_told.len() >= PAI_BEATS_MOST;
         self.waiting
             .retain(|news| news.kept(!capped || news.beat().is_none(), "lamp cap"));
         if self.waiting.iter().any(|news| news.progress.is_some())
@@ -1331,7 +1658,7 @@ impl TaskNews {
         // One line a telling (#8240): its task and how long it waited since
         // it came in, never what it says.
         eprintln!(
-            "lamp-voice: task news told: task {}, {} ms after it landed",
+            "pai-voice: task news told: task {}, {} ms after it landed",
             news.task().map_or("?".into(), |task| task.to_string()),
             landed.map_or("?".into(), |at| at.elapsed().as_millis().to_string())
         );
@@ -1389,7 +1716,7 @@ impl TaskNews {
             return;
         };
         eprintln!(
-            "lamp-voice: task news short line told: task {}, {} ms after it landed",
+            "pai-voice: task news short line told: task {}, {} ms after it landed",
             front.task().map_or("?".into(), |task| task.to_string()),
             self.found
                 .get(&front.key)
@@ -1421,7 +1748,7 @@ impl TaskNews {
         }
         front.journal_beat("held", &format!(", {why}"));
         eprintln!(
-            "lamp-voice: task news held: task {}, {why}, {} ms since it landed",
+            "pai-voice: task news held: task {}, {why}, {} ms since it landed",
             front.task().map_or("?".into(), |task| task.to_string()),
             self.found
                 .get(&front.key)
@@ -1431,7 +1758,7 @@ impl TaskNews {
     }
 
     /// [`Self::tell`], with other tasks that finished told in the same
-    /// turn, at most [`TOGETHER_MOST`] in all (`LAMP_TASK_NEWS_AT_PAUSE=on`,
+    /// turn, at most [`TOGETHER_MOST`] in all (`PAI_TASK_NEWS_AT_PAUSE=on`,
     /// the reviewer on #1161). A person would say them together. Told one
     /// by one, each 3 s after the lamp's words before it, three were told
     /// at about 1, 9 and 17 s, each "Oh, Claude Code just finished…", and a
@@ -1498,6 +1825,13 @@ impl TaskNews {
 /// before, with the tasks part's own clock (`clock`). With `sign_in` on, a
 /// sign-in's news too (#1676), its question offered again when it wasn't
 /// heard whole ([`crate::sign_in::AskAgain`]).
+///
+/// While `events_live` (`brain/events` has a live publisher and is heard,
+/// #10724 step 2, [`wake_on_brain_events`]) the tasks part is not read every
+/// [`READ_EVERY`]: only at the first pass, when woken, and at the passes
+/// within [`EVENT_FOLLOW`] of the first or a woken read (a read that
+/// failed, or a change racing it, is read again). Nothing handed over changing, nothing is
+/// read. The sign-in's own reads are as before.
 #[allow(clippy::too_many_arguments)]
 fn read_forever(
     directory: &Path,
@@ -1508,6 +1842,7 @@ fn read_forever(
     clock: &dyn Fn() -> Option<BootClock>,
     woken_gap: Duration,
     sign_in: &SignInFollow,
+    events_live: &AtomicBool,
 ) {
     let socket = directory.join("request.sock");
     let mut offered = BTreeSet::new();
@@ -1520,25 +1855,52 @@ fn read_forever(
             keep_told(told_file, key);
         }
     };
+    // News none of which played, offered once more (#11410): each key
+    // once ever (`once`), and read as not told until it is told again
+    // (`unplayed`).
+    // ponytail: `once` grows by one key a cut news for the voice's life; a
+    // bounded list like `BEGUN_KEPT` if that ever counts.
+    let (mut once, mut unplayed) = (BTreeSet::new(), BTreeSet::new());
+    // The first pass reads; with `events_live`, so does a woken one.
+    let mut first = true;
+    let mut woken = false;
+    let mut follow_until: Option<std::time::Instant> = None;
     loop {
         // A settled task's wake waiting here is answered by the read just
         // below.
         while let Ok(wake) = told.try_recv() {
             match wake {
-                Wake::Told(key) => keep(&key, &mut again),
+                Wake::Told(key) => {
+                    keep(&key, &mut again);
+                    unplayed.remove(&key);
+                }
                 Wake::Cut(key) => {
                     again.cut(&key);
                 }
-                Wake::Settled => {}
+                Wake::Settled => woken = true,
+                Wake::Unplayed(key) => {
+                    woken |= offer_once_more(key, &mut once, &mut offered, &mut unplayed);
+                }
+                Wake::Heard(key) => {
+                    unplayed.remove(&key);
+                }
             }
         }
         // Read again each time: the provider worker keeps there what the
-        // person asked for and heard.
-        let told_keys = read_told(told_file);
+        // person asked for and heard. News offered once more is not told,
+        // here and for [`TaskNews::waiting`], until it is told again.
+        let mut told_keys = read_told(told_file);
+        told_keys.retain(|key| !unplayed.contains(key));
         if let Ok(mut shared) = shared.lock() {
             shared.clone_from(&told_keys);
         }
-        if let Some(now) = clock() {
+        let following = follow_until.is_some_and(|until| std::time::Instant::now() < until);
+        let read_now = first || woken || following || !events_live.load(Ordering::Relaxed);
+        if read_now && let Some(now) = clock() {
+            if first || woken {
+                follow_until = Some(std::time::Instant::now() + EVENT_FOLLOW);
+            }
+            (first, woken) = (false, false);
             for news in read_once(&socket, &now, &told_keys, &offered) {
                 offered.insert(news.key.clone());
                 if offer.send(news).is_err() {
@@ -1563,7 +1925,7 @@ fn read_forever(
             }
             for key in again.due(sign_in.again_after, std::time::Instant::now()) {
                 eprintln!(
-                    "lamp-voice: the sign-in's question ({key}) was not heard whole: offered again"
+                    "pai-voice: the sign-in's question ({key}) was not heard whole: offered again"
                 );
                 offered.remove(&key);
             }
@@ -1610,8 +1972,29 @@ fn read_forever(
                 break;
             }
             match told.recv_timeout(left) {
-                Ok(Wake::Told(key)) => keep(&key, &mut again),
-                Ok(Wake::Settled) => next = next.min(read_at + woken_gap),
+                Ok(Wake::Told(key)) => {
+                    keep(&key, &mut again);
+                    unplayed.remove(&key);
+                }
+                // None of a task's news played (#11410): read now, so it is
+                // offered again by the next pause.
+                Ok(Wake::Unplayed(key)) => {
+                    if offer_once_more(key, &mut once, &mut offered, &mut unplayed) {
+                        woken = true;
+                        next = next.min(read_at + woken_gap);
+                    }
+                }
+                // Heard while offered once more: kept as told again now,
+                // for the voice's waiting news, though nothing is read.
+                Ok(Wake::Heard(key)) => {
+                    if unplayed.remove(&key) {
+                        next = next.min(read_at + woken_gap);
+                    }
+                }
+                Ok(Wake::Settled) => {
+                    woken = true;
+                    next = next.min(read_at + woken_gap);
+                }
                 // A question talked over (#5198): read now, so it is
                 // offered again by the next pause.
                 Ok(Wake::Cut(key)) => {
@@ -1664,6 +2047,74 @@ fn wake_on_settled(mut statuses: Subscriber, wake: &Sender<Wake>, stopping: &Ato
             Err(_) => std::thread::sleep(SETTLED_WAIT),
         }
     }
+}
+
+/// Wake the reader (`wake`) at each task's change on `brain/events`
+/// (#10724 step 2): the tasks part publishes one the moment a task's store
+/// revision moves (its hand-over, a result kept, or anything else of it), so
+/// its news is read then. `live` says
+/// whether the reader may leave its [`READ_EVERY`] reads off: true while
+/// the topic has a live publisher (`bus`'s look, every
+/// [`EVENTS_LOOK_EVERY`]) and the subscription reads; when it stops being
+/// so, the reader is woken to read at once and reads on its timer again.
+/// A message the bus dropped for this subscription (counted by its
+/// publisher, read at each look) wakes the reader too. Ends when
+/// `stopping` is set or the reader has gone.
+fn wake_on_brain_events(
+    mut events: Subscriber,
+    bus: &Bus,
+    wake: &Sender<Wake>,
+    stopping: &AtomicBool,
+    live: &AtomicBool,
+) {
+    let mut looked: Option<Instant> = None;
+    let mut failing = false;
+    // This process's subscriptions are named `voice.<pid>.<n>`.
+    let mine = format!("voice.{}.", std::process::id());
+    let mut dropped = 0u64;
+    while !stopping.load(Ordering::Relaxed) {
+        if looked.is_none_or(|at| at.elapsed() >= EVENTS_LOOK_EVERY) {
+            looked = Some(Instant::now());
+            let now = !failing
+                && bus
+                    .publishers(pai_msgs::BrainEvent::TOPIC)
+                    .is_ok_and(|publishers| !publishers.is_empty());
+            let dropped_now: u64 = bus
+                .drops(pai_msgs::BrainEvent::TOPIC)
+                .unwrap_or_default()
+                .iter()
+                .filter(|drops| drops.subscriber.starts_with(&mine))
+                .map(|drops| drops.dropped)
+                .sum();
+            let missed = dropped_now != dropped;
+            dropped = dropped_now;
+            if ((live.swap(now, Ordering::Relaxed) && !now) || missed)
+                && wake.send(Wake::Settled).is_err()
+            {
+                break;
+            }
+        }
+        match events.recv(SETTLED_WAIT) {
+            Ok(Some(message)) => {
+                failing = false;
+                if message
+                    .parse::<pai_msgs::BrainEvent>()
+                    .is_ok_and(|event| event.check().is_ok())
+                    && wake.send(Wake::Settled).is_err()
+                {
+                    break;
+                }
+            }
+            Ok(None) => failing = false,
+            Err(_) => {
+                // Not heard: the reader goes back to its timer at once.
+                failing = true;
+                looked = None;
+                std::thread::sleep(SETTLED_WAIT);
+            }
+        }
+    }
+    live.store(false, Ordering::Relaxed);
 }
 
 /// The boot and its clock as the tasks part keeps them (`CLOCK_BOOTTIME`,
@@ -1724,7 +2175,7 @@ fn read_once(
                 continue;
             };
             // Work the person said yes to that went into one of their
-            // earlier sessions (lamp-tasks' `serve --reply-named`, #5535):
+            // earlier sessions (pai-tasks' `serve --reply-named`, #5535):
             // which one is told at once, so a wrong one is heard (the
             // Reviewer-lead's P2 on #5784 at 71bf964baa). Its finish is
             // news of its own, below.
@@ -1747,7 +2198,7 @@ fn read_once(
                     });
                 }
             }
-            // A start that timed out, still being checked (lamp-tasks'
+            // A start that timed out, still being checked (pai-tasks'
             // `start_checking`, #8170): said as being checked, never as
             // failed, and once settled told by what became of it.
             if checking_hand_over(item, now) {
@@ -1781,7 +2232,7 @@ fn read_once(
                 }
                 let key = format!("{store}:{id}:hand-over");
                 // The computer has no such folder, or the engine isn't
-                // signed in on it: lamp-tasks says so only with `serve
+                // signed in on it: pai-tasks says so only with `serve
                 // --folder-missing` (#2840) and `serve --engines-ready`
                 // (openharness#1788).
                 let code = told_code(
@@ -1793,11 +2244,12 @@ fn read_once(
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
                     && !no_news(&task)
                     // A make handed to the lamp's agent
-                    // (`LAMP_MAKE_SKILL_AGENT`): the voice says what became
+                    // (`PAI_MAKE_SKILL_AGENT`): the voice says what became
                     // of it, never this news.
                     && !crate::made_skill::is_brief(task["text"].as_str().unwrap_or_default())
                     && let Some(note) = note_failed(&words, &task, failed, code)
                 {
+                    keep_ended(&key, item["dispatch"]["state"].as_str(), &task);
                     news.push(News {
                         key,
                         note,
@@ -1853,6 +2305,7 @@ fn read_once(
             // (`task_stop::TOLD_AGAIN_WITHIN`, the lamp row on #8996): that
             // one line only, never a stopped report.
             if crate::task_stop::says_stopped_by_person(&data) {
+                keep_ended(&key, data["state"].as_str(), &task);
                 news.push(News {
                     key,
                     note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
@@ -1884,6 +2337,7 @@ fn read_once(
                 finished(&task, &data, age_ms),
             );
             if let Some(note) = note {
+                keep_ended(&key, data["state"].as_str(), &task);
                 news.push(News {
                     key,
                     note,
@@ -1962,12 +2416,12 @@ fn failed_hand_over(item: &Value, now: &BootClock) -> Option<bool> {
         // prepared task never said yes to expires too, and stays unsaid
         // (no `confirmed`, below).
         "invalidated" if dispatch["code"].as_str() == Some(EXPIRED) => false,
-        // Said yes to, still queued when lamp-tasks restarted (an update),
+        // Said yes to, still queued when pai-tasks restarted (an update),
         // so never sent (`restart`): told once the same way. Only when the
         // yes was in this boot as well: across a reboot how long ago it was
         // asked is not known, and "just now" could be hours late. And only
         // when the yes is at most a queued life plus "just now" old
-        // ([`YES_MS`]): a lamp-tasks that stayed down for hours (its start
+        // ([`YES_MS`]): a pai-tasks that stayed down for hours (its start
         // limit) and came back in the same boot ends the task at that late
         // start, and it is not told then. A task that was being sent at the
         // restart is `uncertain`, above.
@@ -1991,15 +2445,15 @@ fn failed_hand_over(item: &Value, now: &BootClock) -> Option<bool> {
         .then_some(unsure)
 }
 
-/// lamp-tasks' code for a task past its life before it was sent
+/// pai-tasks' code for a task past its life before it was sent
 /// (`pai_tasks::engine`'s `tick`).
 const EXPIRED: &str = "expired";
 
-/// lamp-tasks' code for work a restart of it ended (`Engine::open`): a
+/// pai-tasks' code for work a restart of it ended (`Engine::open`): a
 /// queued task is `invalidated`, one being sent `uncertain`.
 const RESTART: &str = "restart";
 
-/// lamp-tasks' queued life (`pai_tasks::engine::QUEUED_MS`, never linked
+/// pai-tasks' queued life (`pai_tasks::engine::QUEUED_MS`, never linked
 /// here; a test keeps the two the same).
 const QUEUED_MS: u64 = 30 * 60_000;
 
@@ -2008,7 +2462,7 @@ const QUEUED_MS: u64 = 30 * 60_000;
 /// the restart.
 const YES_MS: u64 = QUEUED_MS + JUST_MS;
 
-/// lamp-tasks' code for a new start that timed out and is being checked
+/// pai-tasks' code for a new start that timed out and is being checked
 /// (#8170): its dispatch stays `uncertain`, and it is never sent again.
 const START_CHECKING: &str = "start_checking";
 
@@ -2037,7 +2491,7 @@ fn note_checking(words: &NewsWords, task: &Value) -> Option<String> {
 }
 
 /// The earlier session of the person's that a task they said yes to went
-/// into within the last [`JUST_MS`] of this boot, as lamp-tasks keeps it
+/// into within the last [`JUST_MS`] of this boot, as pai-tasks keeps it
 /// (`dispatch.joined`: its `name`, its first `ask`); none for a new
 /// session, or one the router chose, which keep none.
 fn joined_hand_over<'a>(item: &'a Value, now: &BootClock) -> Option<&'a Value> {
@@ -2055,7 +2509,7 @@ fn joined_hand_over<'a>(item: &'a Value, now: &BootClock) -> Option<&'a Value> {
 }
 
 /// The most of a joined session's name or first ask quoted in its note:
-/// lamp-tasks keeps 80 characters of an ask.
+/// pai-tasks keeps 80 characters of an ask.
 const MOST_SESSION_CHARS: usize = 80;
 
 /// Which earlier session a task went into ([`joined_hand_over`]), fitted
@@ -2075,7 +2529,7 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
         (None, Some(ask)) => (&words.joined_asked, "earlier", ask),
         (None, None) => return None,
     };
-    // Closed, and reopened for it (lamp-tasks):
+    // Closed, and reopened for it (pai-tasks):
     // said so, and whether its earlier conversation came back.
     let reopened = match session["resumed"].as_bool() {
         Some(true) => Some(&words.joined_reopened),
@@ -2094,27 +2548,27 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
     })
 }
 
-/// lamp-tasks' code for a task refused at once because its agent is not the
-/// lamp's default now (`pai_tasks::direct::NOT_DEFAULT`; lamp-tasks is
+/// pai-tasks' code for a task refused at once because its agent is not the
+/// lamp's default now (`pai_tasks::direct::NOT_DEFAULT`; pai-tasks is
 /// only a dev-dependency here, so a test holds the two the same).
 const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
-/// lamp-tasks' last words for a task its agent switch ended
+/// pai-tasks' last words for a task its agent switch ended
 /// (`pai_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
-/// lamp-tasks' last words for a task whose stop it could not resolve in
+/// pai-tasks' last words for a task whose stop it could not resolve in
 /// time, ended `failed` with its end unknown (`pai_tasks::direct::LOST_TRACK`,
-/// the exact text: lamp-tasks gives no code for it).
+/// the exact text: pai-tasks gives no code for it).
 const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// The refusal code a failed hand-over is told by: Harness not running
 /// only when it was refused within
 /// [`crate::skill_words::NOT_READY_WITHIN_MS`] of the lamp's start, at
-/// `refused_ms` on lamp-tasks' boot clock; past it, none, so the plain
+/// `refused_ms` on pai-tasks' boot clock; past it, none, so the plain
 /// failure is told, as before (El's P2 on #7351). OpenClaw's Gateway not
 /// ready is told as not ready at any time (#8601): lamp-update stops it on
 /// a lamp whose default isn't OpenClaw, so a cold start long after boot is
-/// the usual case, and lamp-tasks gives it up only after its own hold.
+/// the usual case, and pai-tasks gives it up only after its own hold.
 fn told_code(code: Option<&str>, refused_ms: Option<u64>) -> Option<&str> {
     match code {
         Some("harness_not_running") if !crate::skill_words::not_ready_told(refused_ms) => None,
@@ -2165,7 +2619,7 @@ fn note_failed(
         // (#7906 sign 5): ended at once, the person asks again later.
         Some("one_session_stuck") => Some(&words.failed_stuck),
         // OpenClaw is not the lamp's agent now (the lamp runs Hermes):
-        // refused at once by lamp-tasks, told as that, never as a
+        // refused at once by pai-tasks, told as that, never as a
         // hand-over that failed.
         Some(NOT_DEFAULT_CODE) => Some(&words.failed_not_default),
         // A start that timed out, checked, and never begun (#8170).
@@ -2286,12 +2740,12 @@ pub(crate) fn their_computer(task: &Value) -> String {
 }
 
 /// Whether the work was done on the lamp itself, by OpenClaw or Hermes
-/// there (`lamp-tasks`, #5978, #6226), or by another of the lamp's own
+/// there (`pai-tasks`, #5978, #6226), or by another of the lamp's own
 /// engines as the tasks part last said them (Codex, Claude Code run
 /// directly, #9646, #9647; `crate::agent_tasks::lamp_engines`), so a
 /// computer someone named `lamp` by hand is still no lamp.
 pub(crate) fn on_the_lamp(task: &Value) -> bool {
-    *alias_of(task) == crate::agent_tasks::LAMP_TARGET
+    *alias_of(task) == crate::agent_tasks::PAI_TARGET
         && engine_of(task).as_str().is_some_and(|engine| {
             engine == "hermes"
                 || engine == "openclaw"
@@ -2351,7 +2805,7 @@ pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
     (flat.chars().take(most).collect(), cut)
 }
 
-/// Whether settled look `data` is a task lamp-tasks lost track of after
+/// Whether settled look `data` is a task pai-tasks lost track of after
 /// the person's stop: `failed` (or `stopped`) with [`LOST_TRACK_WORDS`] as
 /// its last words.
 fn lost_track(data: &Value) -> bool {
@@ -2396,7 +2850,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
         state @ ("needs-input" | "stopped" | "failed") => state,
         _ => return None,
     };
-    // Stopped or failed by the lamp's agent switch: lamp-tasks gives its
+    // Stopped or failed by the lamp's agent switch: pai-tasks gives its
     // fixed words as the task's last (`direct::SWITCHED`).
     let switched = matches!(state, "stopped" | "failed")
         && data["answer"].as_str().map(str::trim) == Some(SWITCHED_WORDS);
@@ -2405,7 +2859,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
     }
-    // Its stop was never resolved, so its end is unknown (lamp-tasks'
+    // Its stop was never resolved, so its end is unknown (pai-tasks'
     // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
     // `lost_track` line, said whole. Never a stop told, and never the
     // lamp's own words quoted as the agent's.
@@ -2804,14 +3258,14 @@ fn beats_due(
         // Slots past before they were looked at: never told late.
         for skipped in *next..slot {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{skipped}, slot passed",
+                "pai-voice: task news still beat dropped: task {} b{skipped}, slot passed",
                 entry.task
             );
         }
         *next = slot + 1;
         if status_age > STATUS_STALE {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{slot}, status stale",
+                "pai-voice: task news still beat dropped: task {} b{slot}, status stale",
                 entry.task
             );
             continue;
@@ -2819,7 +3273,7 @@ fn beats_due(
         let until = *handed + beat_after(still, entry.task, slot) + BEAT_LATE.min(still.every);
         if now >= until {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{slot}, slot passed",
+                "pai-voice: task news still beat dropped: task {} b{slot}, slot passed",
                 entry.task
             );
             continue;
@@ -2843,7 +3297,7 @@ fn beats_due(
 }
 
 /// A beat falls due only while the newest `tasks/status` was published
-/// within this (#8977 review): lamp-tasks quiet, the task it last showed
+/// within this (#8977 review): pai-tasks quiet, the task it last showed
 /// at work may have settled since. It publishes after each read, every
 /// 30 s in a machine's first ten minutes of a task, then every two
 /// minutes (`pai_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
@@ -3076,7 +3530,7 @@ impl ProgressReader {
                 Ok(wanted) => wanted,
                 Err(why) => {
                     if decision.about == "progress" && decision.choice == "say_now" {
-                        eprintln!("lamp-voice: progress to say let go ({why})");
+                        eprintln!("pai-voice: progress to say let go ({why})");
                     }
                     continue;
                 }
@@ -3093,12 +3547,12 @@ impl ProgressReader {
                 .or_default();
             match self.news(&wanted, said, expires) {
                 Ok(news) => {
-                    eprintln!("lamp-voice: progress to say offered ({})", news.key);
+                    eprintln!("pai-voice: progress to say offered ({})", news.key);
                     if self.offer.send(news).is_err() {
                         return;
                     }
                 }
-                Err(why) => eprintln!("lamp-voice: progress to say let go ({why})"),
+                Err(why) => eprintln!("pai-voice: progress to say let go ({why})"),
             }
         }
     }
@@ -3124,7 +3578,7 @@ impl ProgressReader {
                 continue;
             }
             // Both replies of the store, and the progress of the run, the
-            // beat is of, as `news` checks them: lamp-tasks restarted, or
+            // beat is of, as `news` checks them: pai-tasks restarted, or
             // another store, between the status and these asks may answer a
             // reused task id with another task's words (#8977 review).
             let of_store = |reply: &Value| reply["store_id"].as_str() == Some(of.store.as_str());
@@ -3295,7 +3749,7 @@ mod tests {
     };
 
     /// Task news' own words, as the repository has them.
-    /// lamp-tasks' code for a folder that isn't on the computer (#2840).
+    /// pai-tasks' code for a folder that isn't on the computer (#2840).
     const FOLDER: Option<&str> = Some("folder_missing");
 
     fn own() -> NewsWords {
@@ -3744,7 +4198,7 @@ mod tests {
 
     fn task(engine: &str, observations: Value) -> Value {
         json!({"ok":true,"text":"Suggest three \"friendly\" names for a desk lamp",
-            "target":{"engine":engine,"machine_id":"c533fbfda3de5f8f1fdb6619ae2e30b5","project":"lamp-tasks"},
+            "target":{"engine":engine,"machine_id":"c533fbfda3de5f8f1fdb6619ae2e30b5","project":"pai-tasks"},
             "observations":observations})
     }
     fn seen(id: u64, state: &str, boot: &str, ms: u64) -> Value {
@@ -4526,7 +4980,7 @@ mod tests {
         );
     }
 
-    /// A task said yes to that was still queued when lamp-tasks restarted
+    /// A task said yes to that was still queued when pai-tasks restarted
     /// (`invalidated` `restart`, an update) is told once, as one that did
     /// not reach its agent, under its one hand-over key; never said yes to,
     /// or said yes to before a reboot (how long ago is not known), it is
@@ -4551,7 +5005,7 @@ mod tests {
             failed_hand_over(&ended(edge, "restart"), &now()),
             Some(false)
         );
-        // A yes in this boot but older (lamp-tasks stayed down past its
+        // A yes in this boot but older (pai-tasks stayed down past its
         // start limit, then started hours later): silent.
         let old = json!({"boot_id":"boot-a","monotonic_ms":NOW - YES_MS - 1});
         assert_eq!(failed_hand_over(&ended(old, "restart"), &now()), None);
@@ -4578,7 +5032,7 @@ mod tests {
             told.contains("did not reach") && told.contains("offer to try again"),
             "{told}"
         );
-        // Read from lamp-tasks as the voice reads it: offered once; once
+        // Read from pai-tasks as the voice reads it: offered once; once
         // kept as told, a voice started again (reading the same file) does
         // not offer it again.
         let root = std::env::temp_dir().join(format!("task-news-restart-{}", std::process::id()));
@@ -4668,7 +5122,7 @@ mod tests {
             told.contains("did not reach Claude Code")
                 && told.contains("the folder it works in isn't on their computer")
                 && told.contains("no technical words or paths")
-                && !told.contains("lamp-tasks"),
+                && !told.contains("pai-tasks"),
             "{told}"
         );
         // Not sure it didn't start: told as before.
@@ -4755,7 +5209,7 @@ mod tests {
     }
 
     /// A task for OpenClaw refused at once because OpenClaw is not the
-    /// lamp's agent now (lamp-tasks' `agent_not_lamp_default`) is told the
+    /// lamp's agent now (pai-tasks' `agent_not_lamp_default`) is told the
     /// lamp's short line, never as a hand-over that did not reach its agent.
     #[test]
     fn a_task_for_an_agent_not_the_lamps_now_is_told_so() {
@@ -4778,7 +5232,7 @@ mod tests {
     }
 
     /// A task whose stop the tasks part lost track of (failed, its last words
-    /// lamp-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
+    /// pai-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
     /// told Task news' `lost_track` line, said whole: never a stop told and
     /// never those words quoted as the agent's; nor its short line "has
     /// stopped". Another failure keeps the plain words.
@@ -4806,7 +5260,7 @@ mod tests {
         assert!(short_note(&other).is_some());
     }
 
-    /// A task ended by the lamp's agent switch (its last words lamp-tasks'
+    /// A task ended by the lamp's agent switch (its last words pai-tasks'
     /// `direct::SWITCHED`, stopped or failed) is told the lamp's short line,
     /// never as a plain stop; another stop keeps the plain words.
     #[test]
@@ -4964,7 +5418,7 @@ mod tests {
         assert!(
             told.contains("did not reach Codex, as it isn't signed in on their computer")
                 && told.contains("it has to be signed in there first")
-                && !told.contains("lamp-tasks"),
+                && !told.contains("pai-tasks"),
             "{told}"
         );
         assert_eq!(
@@ -5146,13 +5600,14 @@ mod tests {
     }
 
     /// #560, V1's third lesson: Harness accepted work and its agent never
-    /// answered (V1 held the run 15 minutes and said nothing). Here work the
-    /// person said yes to was accepted half an hour ago, and every look since
-    /// finds its agent `offline`: the person should hear that it isn't
-    /// answering, in plain words, as a failed hand-over is told. Today an
-    /// accepted agent that goes silent is watched for a day and never told.
+    /// answered (V1 held the run 15 minutes and said nothing). pai-tasks'
+    /// watch keeps no look that is not settled, so a task whose agent reads
+    /// `offline`, or idle with nothing asked, has no look to tell; past its start
+    /// window pai-tasks keeps its never-begun read as `failed` with nothing
+    /// answered (`pai_tasks::engine`'s `never_began`, its own test). Here
+    /// work accepted half an hour ago whose one kept look is that: the
+    /// person hears, once, that it stopped without finishing.
     #[test]
-    #[ignore = "#560: accepted work whose agent never answers is never told"]
     fn work_whose_agent_never_answers_after_it_was_accepted_is_told() {
         let root = std::env::temp_dir().join(format!("task-news-silent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -5168,30 +5623,35 @@ mod tests {
                 let asked: Value = serde_json::from_str(&line).unwrap();
                 let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
                     ("list", _) => json!({"ok":true,"store_id":"s1","items":[
-                        {"id":4,"observations":3,"dispatch":{"state":"accepted",
+                        {"id":4,"observations":1,"dispatch":{"state":"accepted",
                             "confirmed":{"boot_id":"boot-a"},
                             "finished":{"boot_id":"boot-a","monotonic_ms":ACCEPTED}}}]}),
-                    ("get_task", Some(4)) => task(
-                        "claude",
-                        json!([
-                            seen(1, "offline", "boot-a", ACCEPTED + 30_000),
-                            seen(2, "offline", "boot-a", ACCEPTED + 600_000),
-                            seen(3, "offline", "boot-a", NOW - 60_000),
-                        ]),
-                    ),
+                    ("get_task", Some(4)) => {
+                        task("claude", json!([seen(1, "failed", "boot-a", NOW - 60_000)]))
+                    }
+                    ("get_observation", Some(4)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"","truncated":false,"tools":0}}),
                     _ => json!({"ok":false}),
                 };
                 writeln!(stream, "{answer}").unwrap();
             }
         });
         let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let again = read_once(
+            &socket,
+            &now(),
+            &BTreeSet::from(["s1:4:1".to_owned()]),
+            &BTreeSet::new(),
+        );
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             news.len(),
             1,
             "half an hour without an answer from the agent is news"
         );
+        assert_eq!(news[0].key, "s1:4:1");
         assert!(news[0].note.contains("Claude Code"), "{}", news[0].note);
+        assert!(again.is_empty(), "told once");
     }
 
     const RUN: u64 = 1_791_964_000_000;
@@ -5960,6 +6420,7 @@ mod tests {
                     &|| Some(now()),
                     Duration::from_millis(20),
                     &follow,
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6052,6 +6513,7 @@ mod tests {
                     &|| Some(now()),
                     Duration::from_millis(20),
                     &follow,
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6125,6 +6587,7 @@ mod tests {
                         heard: Arc::new(Mutex::new(BTreeSet::new())),
                         again_after: crate::sign_in::ASK_AGAIN_AFTER,
                     },
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6150,6 +6613,131 @@ mod tests {
         drop(wake);
         reader.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10724 step 2: with `brain/events` live, the tasks part is read at
+    /// the start and when woken, never on the ten-second timer.
+    #[test]
+    fn with_brain_events_live_news_is_read_when_woken_never_on_the_timer() {
+        let root = std::env::temp_dir().join(format!("task-news-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let listener = UnixListener::bind(root.join("request.sock")).unwrap();
+        let (listed, lists) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let _ = listed.send(Instant::now());
+                writeln!(stream, "{}", json!({"ok":true,"store_id":"s1","items":[]})).unwrap();
+            }
+        });
+        let (offer, _offered) = mpsc::channel();
+        let (wake, woken) = mpsc::channel();
+        let told_file = root.join("told");
+        let reader = {
+            let (directory, told_file) = (root.clone(), told_file.clone());
+            std::thread::spawn(move || {
+                let shared = Mutex::new(BTreeSet::new());
+                read_forever(
+                    &directory,
+                    &told_file,
+                    &offer,
+                    &woken,
+                    &shared,
+                    &|| Some(now()),
+                    Duration::from_millis(20),
+                    &SignInFollow {
+                        on: false,
+                        slow: false,
+                        heard: Arc::new(Mutex::new(BTreeSet::new())),
+                        again_after: crate::sign_in::ASK_AGAIN_AFTER,
+                    },
+                    &AtomicBool::new(true),
+                );
+            })
+        };
+        // The first read, as the reader starts; then nothing past a timer.
+        lists.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            lists
+                .recv_timeout(READ_EVERY + Duration::from_secs(1))
+                .is_err(),
+            "read on the timer while brain/events is live"
+        );
+        let woke = Instant::now();
+        wake.send(Wake::Settled).unwrap();
+        let read = lists.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(read.duration_since(woke) < Duration::from_secs(1));
+        drop(wake);
+        reader.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10724 step 2: each valid `brain/events` message wakes the reader;
+    /// the topic is live while it has a publisher, and its publisher gone
+    /// wakes the reader once more and puts it back on its timer.
+    #[test]
+    fn a_brain_event_wakes_the_reader_and_its_publisher_gone_ends_live() {
+        // A short root: a bus socket's path must fit in a socket address.
+        let root = PathBuf::from(format!("/tmp/lv-brain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let events = bus
+            .subscribe_typed(
+                pai_msgs::BrainEvent::TOPIC,
+                "voice",
+                pai_msgs::BrainEvent::TYPE,
+            )
+            .unwrap();
+        let mut out = bus
+            .publisher_declared(
+                pai_msgs::BrainEvent::TOPIC,
+                &pai_msgs::BrainEvent::declaration(),
+                "tasks",
+            )
+            .unwrap();
+        out.alive().unwrap();
+        let (wake, woken) = mpsc::channel();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (stopping, live, bus) = (stopping.clone(), live.clone(), bus.clone());
+            std::thread::spawn(move || wake_on_brain_events(events, &bus, &wake, &stopping, &live))
+        };
+        let begun = Instant::now();
+        while !live.load(Ordering::Relaxed) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "never live");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let event = pai_msgs::BrainEvent {
+            store_id: STORE.into(),
+            task: 7,
+            engine: "codex".into(),
+            revision: 3,
+            hand_over: pai_msgs::HandOver::Accepted,
+            result: None,
+        };
+        out.publish_json(1, &event).unwrap();
+        assert_eq!(
+            woken.recv_timeout(Duration::from_secs(5)),
+            Ok(Wake::Settled)
+        );
+        // One that fails its check wakes nothing.
+        out.publish_json(2, &pai_msgs::BrainEvent { task: 0, ..event })
+            .unwrap();
+        assert!(woken.recv_timeout(Duration::from_millis(400)).is_err());
+        drop(out);
+        assert_eq!(
+            woken.recv_timeout(Duration::from_secs(5)),
+            Ok(Wake::Settled)
+        );
+        assert!(!live.load(Ordering::Relaxed));
+        stopping.store(true, Ordering::Relaxed);
+        watcher.join().unwrap();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #560: on the bus, a task settled on `tasks/status` wakes the reader
@@ -6228,7 +6816,7 @@ mod tests {
 
     /// #560, the first builder's bound, the eighth's case: someone talks
     /// with the lamp until 18 s after the agent settled, and the lamp says
-    /// nothing after. With `LAMP_TASK_NEWS_AT_PAUSE=on` the news is told at
+    /// nothing after. With `PAI_TASK_NEWS_AT_PAUSE=on` the news is told at
     /// their first pause of a second, about 19 s; without it, 15 s after the
     /// last turn, about 33 s, as before.
     #[test]
@@ -6362,7 +6950,12 @@ mod tests {
         );
         news.begun(4, vec!["s:1:1".into()]);
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [("s:1:1".into(), 3)]);
-        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
+        // Some of it played: the reader is told so at each telling (#11410).
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            ["s:1:1", "s:1:1", "s:4:hand-over", "s:1:1"].map(|key| Wake::Heard(key.into()))
+        );
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(one).unwrap();
         assert!(news.waiting().is_none());
@@ -6392,32 +6985,90 @@ mod tests {
         assert_eq!(news.begun.front().map(String::as_str), Some("s:5:1"));
     }
 
+    /// #5198, #11410: a sign-in's question not heard whole is asked again,
+    /// played or not; a task's news only with `again` (none of it played,
+    /// for a cause [`cut_offers_again`] lets through), never progress, a
+    /// sign-in's other news or a key of no task.
     #[test]
-    fn only_an_interrupted_sign_in_question_is_offered_again() {
+    fn only_a_sign_in_question_or_unplayed_news_is_offered_again() {
         let (mut news, offer, wakes) = waiting_news();
         news.told_already.lock().unwrap().insert("s:1:1".into());
-        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
+        // Not `again` (some of it played, or the cause lets none through):
+        // not offered again.
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(plain_news("s:1:1")).unwrap();
         assert!(news.waiting().is_none());
 
-        news.not_heard_by().not_heard(vec![
-            "s:3:progress-1-2".into(),
-            "sign-in-1-asking".into(),
-            "nonsense".into(),
-        ]);
+        for again in [false, true] {
+            news.not_heard_by().not_heard(
+                vec![
+                    "s:3:progress-1-2".into(),
+                    "sign-in-1-asking".into(),
+                    "sign-in-1-done".into(),
+                    "nonsense".into(),
+                ],
+                again,
+            );
+            assert_eq!(
+                wakes.try_recv().unwrap(),
+                Wake::Cut("sign-in-1-asking".into())
+            );
+            assert!(wakes.try_recv().is_err(), "{again}");
+        }
+
+        // None of it played, for a cause that lets it through: offered once
+        // more, a hand-over's too.
+        news.not_heard_by()
+            .not_heard(vec!["s:1:1".into(), "s:4:joined".into()], true);
         assert_eq!(
-            wakes.try_recv().unwrap(),
-            Wake::Cut("sign-in-1-asking".into())
+            wakes.try_iter().collect::<Vec<_>>(),
+            [
+                Wake::Unplayed("s:1:1".into()),
+                Wake::Unplayed("s:4:joined".into())
+            ]
         );
-        assert!(wakes.try_recv().is_err());
+    }
+
+    /// #11410: news offered once more because none of it played, and heard
+    /// or begun meanwhile (the person asked, `check_agent_task`), is not told
+    /// again: let go from the news waiting, and the reader is told so.
+    /// A sign-in's news is left as it was.
+    #[test]
+    fn news_heard_while_offered_once_more_is_not_told_again() {
+        let (mut news, offer, wakes) = waiting_news();
+        let one = plain_news("s:1:1");
+        offer.send(one.clone()).unwrap();
+        offer.send(plain_news("sign-in-1-done")).unwrap();
+        assert_eq!(news.waiting(), Some(&one));
+        news.heard(5, vec!["s:1:1".into(), "sign-in-1-done".into()]);
+        assert_eq!(
+            news.waiting().map(|news| news.key.as_str()),
+            Some("sign-in-1-done")
+        );
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            [Wake::Heard("s:1:1".into())]
+        );
+        // Begun on the answer's turn, though cut before heard whole: some of
+        // it played, so it is let go all the same.
+        offer.send(plain_news("s:2:1")).unwrap();
+        news.waiting();
+        news.begun(6, vec!["s:2:1".into()]);
+        assert!(!news.waiting.iter().any(|news| news.key == "s:2:1"));
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            [Wake::Heard("s:2:1".into())]
+        );
     }
 
     /// #4342 (c): a task the person handed over that stops to ask them
     /// something is said once, as waiting for them on their computer, the
-    /// same question never again.
+    /// same question never again; and, none of it played (#11410), it is
+    /// offered once more, read as not told until told again, and none of it
+    /// played the second time, let go.
     #[test]
-    fn a_task_waiting_for_the_person_is_said_once() {
+    fn a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played() {
         let root =
             std::env::temp_dir().join(format!("task-news-needs-input-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -6431,7 +7082,7 @@ mod tests {
                 let asked: Value = serde_json::from_str(&line).unwrap();
                 let answer = match asked["op"].as_str().unwrap() {
                     "list" => {
-                        json!({"ok":true,"store_id":"s1","items":[{"id":3,"observations":1}]})
+                        json!({"ok":true,"store_id":"s1","items":[{"id":3,"observations":1},{"id":4,"observations":1}]})
                     }
                     "get_task" => task(
                         "claude",
@@ -6448,10 +7099,10 @@ mod tests {
         let (offer, offered) = mpsc::channel();
         let (wake, woken) = mpsc::channel();
         let told_file = root.join("told");
+        let shared = Arc::new(Mutex::new(BTreeSet::new()));
         let reader = {
-            let (directory, told_file) = (root.clone(), told_file.clone());
+            let (directory, told_file, shared) = (root.clone(), told_file.clone(), shared.clone());
             std::thread::spawn(move || {
-                let shared = Mutex::new(BTreeSet::new());
                 read_forever(
                     &directory,
                     &told_file,
@@ -6466,6 +7117,7 @@ mod tests {
                         heard: Arc::new(Mutex::new(BTreeSet::new())),
                         again_after: crate::sign_in::ASK_AGAIN_AFTER,
                     },
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6479,14 +7131,53 @@ mod tests {
             first.note
         );
         assert_eq!(first.until, None);
+        let other = offered.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(other.key, "s1:4:1");
         // Told; the same question is never offered again.
         wake.send(Wake::Told("s1:3:1".into())).unwrap();
-        for _ in 0..2 {
-            std::thread::sleep(Duration::from_millis(40));
-            wake.send(Wake::Settled).unwrap();
-        }
+        wake.send(Wake::Told("s1:4:1".into())).unwrap();
+        let settle = || {
+            for _ in 0..2 {
+                std::thread::sleep(Duration::from_millis(40));
+                wake.send(Wake::Settled).unwrap();
+            }
+        };
+        settle();
         assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         assert!(read_told(&told_file).contains("s1:3:1"));
+        let kept = |key: &str| {
+            let by = Instant::now() + Duration::from_secs(5);
+            while !shared.lock().unwrap().contains(key) {
+                assert!(Instant::now() < by, "{key} never kept as told");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        kept("s1:3:1");
+        // None of it played: offered once more, and not told meanwhile for
+        // the voice's waiting news.
+        wake.send(Wake::Unplayed("s1:3:1".into())).unwrap();
+        let again = offered.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(again, first);
+        assert!(!shared.lock().unwrap().contains("s1:3:1"));
+        // Told again: kept as told, and offered no more.
+        wake.send(Wake::Told("s1:3:1".into())).unwrap();
+        settle();
+        kept("s1:3:1");
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        // None of it played the second time either: let go.
+        wake.send(Wake::Unplayed("s1:3:1".into())).unwrap();
+        settle();
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        assert!(shared.lock().unwrap().contains("s1:3:1"));
+        // The other, offered once more and heard meanwhile (the person
+        // asked): kept as told again, never offered after.
+        wake.send(Wake::Unplayed("s1:4:1".into())).unwrap();
+        assert_eq!(offered.recv_timeout(Duration::from_secs(5)).unwrap(), other);
+        assert!(!shared.lock().unwrap().contains("s1:4:1"));
+        wake.send(Wake::Heard("s1:4:1".into())).unwrap();
+        kept("s1:4:1");
+        settle();
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         drop(wake);
         reader.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
@@ -7136,7 +7827,7 @@ mod tests {
         let idle = status_of(AgentState::Idle, 1, Some(0));
         let later = now + Duration::from_secs(40);
         assert!(beats_due(&still, Some(&idle), Duration::ZERO, &mut beats, later).is_empty());
-        // #8977 review: lamp-tasks quiet past [`STATUS_STALE`] while the
+        // #8977 review: pai-tasks quiet past [`STATUS_STALE`] while the
         // task reads at work: its beat due is dropped, not told later.
         let mut stale = Beats::new();
         let mut stale_at = |age: u64, at: u64| {
@@ -7151,7 +7842,7 @@ mod tests {
         assert!(stale_at(0, 0).is_empty());
         assert!(
             STATUS_STALE.as_millis() > u128::from(pai_tasks::engine::WATCH_LATER_MS),
-            "above lamp-tasks' slowest publish"
+            "above pai-tasks' slowest publish"
         );
         assert!(stale_at(151, 31).is_empty(), "b0 dropped, status stale");
         assert!(stale_at(0, 32).is_empty(), "b0 never told late");
@@ -7279,8 +7970,8 @@ mod tests {
         );
     }
 
-    /// #8977 review: at most [`LAMP_BEATS_MOST`] beats told in any
-    /// [`LAMP_BEATS_WITHIN`] across all tasks; one more due is dropped
+    /// #8977 review: at most [`PAI_BEATS_MOST`] beats told in any
+    /// [`PAI_BEATS_WITHIN`] across all tasks; one more due is dropped
     /// (`lamp cap`), a policy note kept; once the oldest is past the
     /// window, a beat is told again.
     #[test]
@@ -7328,7 +8019,7 @@ mod tests {
         assert_eq!(news.waiting().and_then(News::task), Some(7));
         news.waiting.clear();
         // The oldest past the window: a beat is told again.
-        news.beats_told[0] -= LAMP_BEATS_WITHIN;
+        news.beats_told[0] -= PAI_BEATS_WITHIN;
         news.waiting.push_back(line(7, Some(1)));
         assert_eq!(news.waiting().and_then(News::task), Some(7));
     }
@@ -7623,7 +8314,7 @@ mod tests {
 
     /// #8977 review: a still beat fetched over the real request socket
     /// tells a reply's words only when its store and run are the task's
-    /// (`of`); lamp-tasks restarted, or another store, between the status
+    /// (`of`); pai-tasks restarted, or another store, between the status
     /// and these replies may hand back a reused task id's words. Through
     /// `beat`, `waiting` and `tell`, as the lamp takes them.
     fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> Option<String> {
@@ -7691,5 +8382,218 @@ mod tests {
         assert!(!told.contains("Comparing the other laptops"), "{told}");
         assert!(!told.contains("Book the dentist"), "{told}");
         assert!(told.contains("Say only these words, once"), "{told}");
+    }
+
+    /// #10672: only news of what became of a task (finished, stopped or
+    /// asking, or a hand-over that never reached its agent) is told
+    /// tagged, with its tasks and how each ended in the engine's word;
+    /// progress, a still beat, a join, a check and a sign-in are told as
+    /// before, and so is news of a task whose end is not known. The worker
+    /// takes the tag off and keeps the tasks for the request; the line is
+    /// the asker's only when each task was started on that person's own
+    /// yes.
+    #[test]
+    fn only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone() {
+        let news = |key: &str, also: &[&str]| News {
+            key: key.into(),
+            note: "(Nobody has spoken. News.)".into(),
+            until: None,
+            progress: None,
+            finished: None,
+            also: also.iter().map(|key| (*key).to_owned()).collect(),
+            short: None,
+        };
+        // How each ended is not known yet: told untagged.
+        assert_eq!(
+            note_told(&news("s10672:3:4", &[])),
+            "(Nobody has spoken. News.)"
+        );
+        keep_ended("s10672:3:4", Some("idle"), &Value::Null);
+        keep_ended("s10672:3:hand-over", Some("not_sent"), &Value::Null);
+        keep_ended("s10672:4:7", Some("failed"), &Value::Null);
+        // Not an engine word: never kept, so never in a tag.
+        keep_ended("s10672:9:1", Some("Done: QX7731"), &Value::Null);
+        assert_eq!(ended("s10672:9:1"), None);
+        assert_eq!(
+            note_told(&news("s10672:3:4", &[])),
+            "(Agent task news: s10672:3:idle.) (Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            note_told(&news(
+                "s10672:3:hand-over",
+                &["s10672:4:7", "s10672:5:joined"]
+            )),
+            "(Agent task news: s10672:3:not_sent s10672:4:failed.) (Nobody has spoken. News.)"
+        );
+        // One of two tasks with no known end: the whole news untagged.
+        assert_eq!(
+            note_told(&news("s10672:3:4", &["s10672:6:2"])),
+            "(Nobody has spoken. News.)"
+        );
+        for key in [
+            "s10672:3:progress-run-4-b2",
+            "s10672:3:joined",
+            "s10672:3:checking",
+            "sign-in-3-asking",
+        ] {
+            assert_eq!(
+                note_told(&news(key, &[])),
+                "(Nobody has spoken. News.)",
+                "{key}"
+            );
+        }
+        const MINE: u64 = 10_672_101;
+        const THEIRS: u64 = 10_672_102;
+        const PLAIN: u64 = 10_672_103;
+        crate::task_stop::keep_handed_by(
+            "s10672",
+            3,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 77),
+        );
+        crate::task_stop::keep_handed_by(
+            "s10672",
+            4,
+            Some("p-guest"),
+            ("Codex: fix the build", 77),
+        );
+        assert_eq!(
+            kept_here(MINE, note_told(&news("s10672:3:4", &[]))),
+            "(Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            kept_here(THEIRS, note_told(&news("s10672:4:7", &[]))),
+            "(Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            kept_here(PLAIN, "(Nobody has spoken. News.)".into()),
+            "(Nobody has spoken. News.)"
+        );
+        // A tag that does not read whole is left as it is.
+        let broken = "(Agent task news: s10672:x:idle.) (Nobody has spoken. News.)";
+        assert_eq!(kept_here(PLAIN, broken.into()), broken);
+        assert_eq!(
+            asked_in(MINE, "p-owner"),
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "idle".to_owned(),
+                Handle::default()
+            )])
+        );
+        // Another person's task news in the owner's scope stays short-term.
+        assert_eq!(asked_in(THEIRS, "p-owner"), None);
+        assert_eq!(asked_in(PLAIN, "p-owner"), None);
+    }
+
+    /// #10738: each task a news line tells keeps which agent did it: a
+    /// hand-off to a computer through Harness its Harness agent id and the
+    /// machine it ran on (a joined session's machine over the launch's),
+    /// work on the lamp's own engines and in Devin's cloud the engine only,
+    /// so the memory never offers to ask one of those again.
+    #[test]
+    fn each_task_keeps_its_engine_and_a_computer_hand_off_its_harness_agent() {
+        const AGENT: &str = "3f2a1b9c-0d4e-4f5a-8b6c-7d8e9f0a1b2c";
+        const OFFICE: &str = "c533fbfda3de5f8f1fdb6619ae2e30b5";
+        let task = |alias: &str, engine: &str, dispatch: Value| {
+            json!({"ok":true,"text":"Sum up my inbox",
+                "task":{"target_alias":alias,"dispatch":dispatch},
+                "target":{"engine":engine,"machine_id":OFFICE,"project":"tasks"}})
+        };
+        let computer = task("office", "claude", json!({"agent_id":AGENT}));
+        assert_eq!(
+            handle_of(&computer),
+            Handle {
+                engine: "claude".into(),
+                machine: OFFICE.into(),
+                agent_id: AGENT.into()
+            }
+        );
+        let joined = task(
+            "lamp",
+            "hermes",
+            json!({"agent_id":AGENT,"joined_on":{"alias":"mac","machine_id":"m-2","engine":"codex"}}),
+        );
+        assert_eq!(
+            handle_of(&joined),
+            Handle {
+                engine: "codex".into(),
+                machine: "m-2".into(),
+                agent_id: AGENT.into()
+            }
+        );
+        for (alias, engine) in [("lamp", "hermes"), ("office", "devin-cloud")] {
+            assert_eq!(
+                handle_of(&task(alias, engine, json!({"agent_id":AGENT}))),
+                Handle {
+                    engine: engine.into(),
+                    ..Handle::default()
+                },
+                "{engine}"
+            );
+        }
+        // An engine name the memory would refuse: not kept, the id still is.
+        assert_eq!(
+            handle_of(&task("office", "Claude Code", json!({"agent_id":AGENT}))),
+            Handle {
+                engine: String::new(),
+                machine: OFFICE.into(),
+                agent_id: AGENT.into()
+            }
+        );
+        // A machine id the memory would refuse: not kept, the id still is.
+        let mut odd = task("office", "claude", json!({"agent_id":AGENT}));
+        odd["target"]["machine_id"] = json!("an odd machine");
+        assert_eq!(handle_of(&odd).machine, "");
+        assert_eq!(handle_of(&odd).agent_id, AGENT);
+        // Not a Harness agent id: none kept.
+        assert_eq!(
+            handle_of(&task("office", "codex", json!({"agent_id":"lamp-1"}))).agent_id,
+            ""
+        );
+        const ASKED: u64 = 10_738_101;
+        crate::task_stop::keep_handed_by(
+            "s10738",
+            1,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 5),
+        );
+        crate::task_stop::keep_handed_by("s10738", 2, Some("p-owner"), ("Hermes: tidy notes", 6));
+        keep_ended("s10738:1:3", Some("idle"), &computer);
+        keep_ended(
+            "s10738:2:hand-over",
+            Some("not_sent"),
+            &task("lamp", "hermes", json!({})),
+        );
+        let news = News {
+            key: "s10738:1:3".into(),
+            note: "(News.)".into(),
+            until: None,
+            progress: None,
+            finished: None,
+            also: vec!["s10738:2:hand-over".into()],
+            short: None,
+        };
+        assert_eq!(kept_here(ASKED, note_told(&news)), "(News.)");
+        assert_eq!(
+            asked_in(ASKED, "p-owner"),
+            Some(vec![
+                (
+                    "Claude Code: sum up my inbox".to_owned(),
+                    5,
+                    "idle".to_owned(),
+                    handle_of(&computer)
+                ),
+                (
+                    "Hermes: tidy notes".to_owned(),
+                    6,
+                    "not_sent".to_owned(),
+                    Handle {
+                        engine: "hermes".into(),
+                        ..Handle::default()
+                    }
+                ),
+            ])
+        );
     }
 }

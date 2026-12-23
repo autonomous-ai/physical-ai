@@ -1,5 +1,7 @@
 # Motion Playback
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 How servo recordings in `hal/recordings/` become motion. Source:
 `hal/drivers/motors/animation_service.py`, with the timing rule itself in
 `hal/drivers/motors/recording_timing.py`.
@@ -13,7 +15,7 @@ Resampling does two things:
 - **Honors the authored `timestamp`**, so a recording lasts as long as it was recorded to last. Stepping 20 Hz frames at 30 Hz previously played every animation 1.5× too fast.
 - **Stretches segments that exceed the speed ceiling** — the lower of `SERVO_MAX_DPS` (250 deg/s, `HAL_SERVO_MAX_DPS`; set to 0 to disable) and the body's declared `motion.max_speed`. The STS3215 tops out around 270 deg/s, and several recordings were authored well past that; on Lamp the declared 120 deg/s is the binding one, and it stretches `laugh` (+20%), `playful`, `headshake` and `acknowledge`. No `music_*` recording is affected, so grooves keep their timing.
 
-The cap is not cosmetic. Measured on lamp-0c89 by sampling `Present_Position` while playing `greeting`: commanding 554 deg/s left the servo **55° behind its goal** — it saturates, lags, then snaps, which is the audible grinding. Stretching is surgical, applied only to the segments that were impossible:
+The cap is not cosmetic. Measured on lamp-yyyy by sampling `Present_Position` while playing `greeting`: commanding 554 deg/s left the servo **55° behind its goal** — it saturates, lags, then snaps, which is the audible grinding. Stretching is surgical, applied only to the segments that were impossible:
 
 | recording | authored | peak demanded | after resample | stretch |
 |---|---|---|---|---|
@@ -35,7 +37,7 @@ Two consequences worth knowing:
 
 Speed is not the only way a recording can hurt the body. Every joint can sit
 inside its own range while the *combination* puts the centre of gravity outside
-the base — measured on lamp-0c89 on 2026-09-04, a third-party CSV whose joints
+the base — measured on lamp-yyyy on 2026-09-04, a third-party CSV whose joints
 were all in range tipped the unit onto its side ([#271]).
 
 No per-joint bound expresses this, so `recording_stability.py` reconstructs the
@@ -105,7 +107,7 @@ samples every joint's `Present_Load` at 20 Hz (`hal/drivers/motors/overload.py`)
 - **Contact stop.** `base_yaw` at 55 %, `wrist_roll` at 75 % or `wrist_pitch` at 65 %
   for 0.05 s halts the recording where it is, pins the pose with torque on (the arm
   does not drop), plays a soft "uh-oh" chime and blocks goal writes for 3 s. Then it eases back
-  into idle from the pose it stopped at. On lamp-52e6 these joints peak at 52 % in free
+  into idle from the pose it stopped at. On lamp-zzzz these joints peak at 52 % in free
   motion and a hand on `base_yaw` drives it to 94-100 %. `base_pitch` and `elbow_pitch`
   carry the arm's weight and reach 83-100 % in free motion, so they get no fixed floor;
   they and `base_yaw` are capped at 60 % torque (`torque_limit`; 70 % cost the worst
@@ -128,7 +130,7 @@ Recording frames sent while goals are blocked are dropped, not queued. The thres
 (`contact.load`/`hold_s`/`pause_s`, `load`, `hold_s`, `retry_s`, `torque_limit`) are device-owned in
 `robots/lamp/servo_overload.json`;
 the full behaviour is in the fail-safe section of
-[`docs/safety.md`](../../../docs/safety.md).
+[`docs/safety.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/safety.md).
 
 ## Aim hold
 
@@ -178,7 +180,7 @@ body still faced the wall read as two unrelated moves, not a tour.
 
 Only yaw goes to a declared limit; the rest are device-proven or deliberately
 small. `WRIST_PITCH_MIN` / `WRIST_PITCH_MAX` declare ±90° and the arm does not
-have that — on lamp-ac82 `wrist_pitch` reached −89.55 going up (stopped by the
+have that — on lamp-wwww `wrist_pitch` reached −89.55 going up (stopped by the
 soft limit, not the joint) and only −16.61 going down — so the wrist tilts the
 25° the search sweep's look ring walks every run. The elbow stays at ±10 because
 an elbow at +35.8 with the base dropped to +10.6 extended the arm far enough back

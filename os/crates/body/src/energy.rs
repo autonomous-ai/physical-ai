@@ -16,9 +16,9 @@
 //! this one off (level 1) those minutes still come.
 //! How often clips start of themselves per level is [`GESTURE`]: read by the
 //! voice (a small fill on an answer with no gesture of its own), Expression
-//! (the pause nod's gap) and lamp-skills (a `lively` trigger's cooldown and
+//! (the pause nod's gap) and pai-skills (a `lively` trigger's cooldown and
 //! rearm, the music sway's). The body drops such a new clip while
-//! lamp-control holds it (`crate::body::Asked::lively`).
+//! pai-control holds it (`crate::body::Asked::lively`).
 
 use crate::clips::Clip;
 use std::sync::OnceLock;
@@ -156,7 +156,7 @@ pub fn stand_seconds(base: f32, level: u8) -> f32 {
 /// servo's speed (`Limits::clip_ceiling`), and checks it against V1's
 /// anti-tip rule as played. Level 1, and any other clip (a move from a
 /// file, a shift at rest, the call's glance), is the clip itself. Each is
-/// made once and kept: at most 21 clips for each of 4 levels.
+/// made once and kept: at most 24 clips for each of 4 levels.
 pub fn livelier(clip: &'static Clip, level: u8) -> &'static Clip {
     static MADE: [[OnceLock<Clip>; 4]; crate::clips::ALL.len()] =
         [const { [const { OnceLock::new() }; 4] }; crate::clips::ALL.len()];
@@ -266,18 +266,27 @@ fn how_far_and_fast(frames: &[[i16; 5]], step_ms: u16, joint: usize) -> (i32, f3
 /// pace asked about 11,200 and the base rang (#8153, row-8155b).
 pub const BASE_BEND: f32 = 7_690.0;
 
-/// The longest a built-in clip plays at any level, each step stretched
-/// under the servo's top speed (`Tuning::SERVO_SPEED_CAP`, the product
-/// unit's `--servo-speed`), or as recorded: how long one asking for it
-/// waits for its end (#8153: level 5 plays a cut clip for all of its
-/// recording, longer than level 1).
-pub fn longest_us(clip: &'static Clip) -> u64 {
+/// How long `clip` plays, each step stretched under the servo's top speed
+/// (`Tuning::SERVO_SPEED_CAP`, the product unit's `--servo-speed`).
+fn plays_us(clip: &Clip) -> u64 {
     let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
+    clip.duration_within_us(Some(ceiling))
+        .max(clip.timeout_us(ceiling))
+}
+
+/// The longest a built-in clip plays at any level and in any of the
+/// variants a clip asked for may take (`vary::ASKED`, the slowest 0.8 times
+/// its pace: 1.25 times as long), each step stretched under the servo's top
+/// speed, or as recorded: how long one asking for it waits for its end
+/// (#8153: level 5 plays a cut clip for all of its recording, longer than
+/// level 1).
+pub fn longest_us(clip: &'static Clip) -> u64 {
     (1..=5)
-        .map(|level| {
-            let clip = livelier(clip, level);
-            clip.duration_within_us(Some(ceiling))
-                .max(clip.timeout_us(ceiling))
+        .flat_map(|level| {
+            let played = livelier(clip, level);
+            (0..crate::vary::ASKED.len()).map(move |variant| {
+                plays_us(crate::vary::made(played, &crate::vary::ASKED, variant))
+            })
         })
         .fold(clip.duration_us(), u64::max)
 }
@@ -393,6 +402,21 @@ pub fn sized(clip: &Clip, size: f32, pace: f32) -> Clip {
     played(clip, gain, pace)
 }
 
+/// A move's variant (`crate::vary`): `clip` `size` times as far and `pace`
+/// times as quick, held as [`sized`] holds it, and slower than the clip
+/// where `pace` is under 1. Its frames are kept for good.
+pub fn varied(clip: &Clip, size: f32, pace: f32) -> Clip {
+    let gain = gain(clip.frames, 0..=clip.frames.len() - 1, clip, size, true);
+    let frames = made(clip.frames, gain);
+    let step_ms =
+        ((f32::from(clip.step_ms) / pace).ceil() as u16).max(quickest(&frames).min(clip.step_ms));
+    Clip {
+        name: clip.name,
+        step_ms,
+        frames: frames.leak(),
+    }
+}
+
 /// Each joint's gain for `frames` (`clip` as some level plays it) at
 /// `size`: at most `size`; at most what takes the farthest of its frames
 /// `cut` (the stretch V2 cut, Seventh's P2 on #8201) to the gesture's
@@ -493,7 +517,7 @@ fn step_at(clip: &Clip, frames: &[[i16; 5]], pace: f32) -> u16 {
 /// and a mood's lean then may add to the stand's), none leaning the lamp
 /// back past 16 mm
 /// (`crate::cog`, `every_built_in_clip_at_every_level_passes_v1s_rule`).
-/// Found on the host over all 21 clips at level 5; the rest take x1.6
+/// Found on the host over the first 21 clips at level 5 (the three added 15 Dec need none); the rest take x1.6
 /// (sleepy and excited, held at 1.44 and 1.27 before V1's swing held them,
 /// now pass at x1.6, #8153).
 pub const CLIP_SIZE_CAP: [(&str, f32); 3] = [
@@ -611,7 +635,7 @@ pub fn lively_rearm(rearm: bool, level: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// The skill timeout allows for every energy level and the margin for starting at rest.
+    /// The skill timeout allows for every energy level, every variant and the margin for starting at rest.
     #[test]
     fn the_skill_timeout_covers_every_level() {
         let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
@@ -619,16 +643,21 @@ mod tests {
             let longest = longest_us(clip);
             for level in 1..=5 {
                 let played = livelier(clip, level);
-                assert!(
-                    longest >= played.duration_within_us(Some(ceiling)),
-                    "{} {level}",
-                    clip.name
-                );
-                assert!(
-                    longest >= played.timeout_us(ceiling),
-                    "{} {level}",
-                    clip.name
-                );
+                // As the body plays it, in each variant a clip asked for may
+                // take (the slowest at 0.8 the pace).
+                for variant in 0..crate::vary::ASKED.len() {
+                    let played = crate::vary::made(played, &crate::vary::ASKED, variant);
+                    assert!(
+                        longest >= played.duration_within_us(Some(ceiling)),
+                        "{} {level} variant {variant}",
+                        clip.name
+                    );
+                    assert!(
+                        longest >= played.timeout_us(ceiling),
+                        "{} {level} variant {variant}",
+                        clip.name
+                    );
+                }
             }
         }
     }
@@ -637,7 +666,7 @@ mod tests {
 
     /// The value after `flag` on the product unit's command line.
     fn unit_value(flag: &str) -> f32 {
-        let unit = include_str!("../../../deploy/product/lamp-body.service");
+        let unit = include_str!("../../../deploy/product/pai-body.service");
         let line = unit
             .lines()
             .find(|line| line.starts_with("ExecStart="))
@@ -955,11 +984,11 @@ mod tests {
             // A base held to its own size where even the clip's own pace
             // would bend it past `BASE_BEND` ('headshake', 'dance_chill').
             let base_held = farthest(five)[2] == one[2];
+            // A drawn clip has none, so nothing of V1's holds it.
             let v1 = crate::clips::V1_SWING
                 .iter()
                 .find(|(name, _)| *name == clip.name)
-                .unwrap()
-                .1;
+                .map_or([u16::MAX; 5], |(_, swing)| *swing);
             for joint in 0..5 {
                 let (at_three, at_five) = (farthest(three)[joint], farthest(five)[joint]);
                 let size = CLIP_SIZE_CAP
@@ -1022,9 +1051,9 @@ mod tests {
             }
         }
         assert!(grown >= 60, "{grown}");
-        // 15 of the 21 play at the full x1.5 (#8153, the base held).
-        assert!(full_pace >= 15, "{full_pace}");
-        // The other 6 at a slower step, the base held under `BASE_BEND`
+        // 17 of the 24 play at the full x1.5 (#8153, the base held).
+        assert!(full_pace >= 17, "{full_pace}");
+        // The other 7 at a slower step, the base held under `BASE_BEND`
         // (docs/body.md says the same list).
         assert_eq!(
             slowed,
@@ -1034,7 +1063,8 @@ mod tests {
                 "curious",
                 "dance_chill",
                 "dance_hype",
-                "dance_waltz"
+                "dance_waltz",
+                "listening"
             ]
         );
         // The same clip at the same level is the same one, made once.
@@ -1046,7 +1076,7 @@ mod tests {
 
     /// Each built-in clip and its `crates/body/recordings/NAME.csv` (#8153), as the
     /// generator names them (`tools/generate_clips.py`).
-    const RECORDINGS: [(&str, &str); 21] = [
+    const RECORDINGS: [(&str, &str); 23] = [
         ("nod", "nod"),
         ("headshake", "headshake"),
         ("greeting", "greeting"),
@@ -1068,6 +1098,8 @@ mod tests {
         ("dance_hype", "music_hype"),
         ("dance_waltz", "music_waltz"),
         ("dance_jazz", "music_jazz"),
+        ("listening", "listening"),
+        ("scared", "fear"),
     ];
 
     /// Use the same recordings as the clip generator, including in a lampOS-only checkout.
@@ -1104,6 +1136,10 @@ mod tests {
         let mut whole = 0;
         let recordings = recordings();
         for clip in crate::clips::ALL {
+            // A drawn clip has no recording to be held to.
+            if crate::clips::DRAWN.contains(&clip.name) {
+                continue;
+            }
             let (_, csv) = recordings
                 .iter()
                 .find(|(name, _)| *name == clip.name)
@@ -1217,6 +1253,10 @@ mod tests {
     fn level_five_swings_no_joint_past_v1() {
         let recordings = recordings();
         for clip in crate::clips::ALL {
+            // A drawn clip has no recording to be held to.
+            if crate::clips::DRAWN.contains(&clip.name) {
+                continue;
+            }
             let (_, csv) = recordings
                 .iter()
                 .find(|(name, _)| *name == clip.name)
@@ -1555,7 +1595,7 @@ mod tests {
             "dance_waltz 4 3: L1 48, cap 43",
             "dance_waltz 4 4: L1 307, cap 257",
         ];
-        let pinned: [&str; 55] = [
+        let pinned: [&str; 59] = [
             "curious 2 2: L1 142, now 133",
             "curious 3 2: L1 142, now 133",
             "curious 4 2: L1 142, now 137",
@@ -1611,6 +1651,10 @@ mod tests {
             "dance_jazz 4 0: L1 268, now 268",
             "dance_jazz 4 2: L1 87, now 86",
             "dance_jazz 4 4: L1 88, now 108",
+            "listening 4 3: L1 145, now 195",
+            "scared 2 2: L1 85, now 85",
+            "scared 3 2: L1 85, now 85",
+            "scared 4 2: L1 85, now 85",
         ];
         assert_eq!(floored, floored_at_one);
         assert_eq!(held, pinned);

@@ -12,7 +12,7 @@ For new programs use the [PhysicalAI SDK](../../../../sdk/README.md) and its
 ## Changes
 
 - **0.2.0:** `await lamp.get(...)` returns the states asked, by name
-  (`{"presence": {...}, "light": {...}}`), as lamp-control's reply carries them
+  (`{"presence": {...}, "light": {...}}`), as pai-control's reply carries them
   under `state`; 0.1.0 returned the whole reply. A `light` or `mood` the lamp
   hasn't heard yet is `None`, on the fake lamp too.
 
@@ -31,7 +31,7 @@ It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b main https://github.com/autonomous-ai/physical-ai
 cd physical-ai && git sparse-checkout set os/crates/tasks/script-helper os/docs
-python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
+python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+; Ubuntu needs python3.12-venv for this, or: uv venv --seed --python 3.12 ~/lampos-venv
 pip install './os/crates/tasks/script-helper[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
 
@@ -63,11 +63,11 @@ It answers as a lamp does: `gesture` and `move` with `{"to": "body"}`,
 `express` as the feelings skill's move and light, `say` and `sound`
 (`hum`, the lamp's own short hum) with `{"to": "voice"}` and their `done`,
 `start_turn` with `{"to": "voice"}` and its `done`, `end_turn` and
-`set_listening` as lamp-control does (`FakeLamp.hand_on_head()` lifts a
+`set_listening` as pai-control does (`FakeLamp.hand_on_head()` lifts a
 mute), `look` at `ahead`, `hand` or a yaw and pitch, and `joints` naming
 only `yaw` and `pitch`, as stable 10824 took them; and
 `play`, and `joints` naming `roll`, `shoulder` or `elbow`, refused
-(`refused`, "not routed yet: waits for …"), in lamp-control's own words.
+(`refused`, "not routed yet: waits for …"), in pai-control's own words.
 Unlike stable 10824 it takes a skill push and
 an overlapping motion. `--everything` answers every op.
 
@@ -149,13 +149,13 @@ async with lamp.lease("body"):
   | `body.state` | `joints` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`: each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`) and `lamp` (`light`, `talking`, `private`), at most 25 a second (12.5 today) | `body` |
 
 - **State:** `await lamp.get("presence", "lamp")` returns the states asked,
-  by those names, as lamp-control answers them: `{"presence": {...},
+  by those names, as pai-control answers them: `{"presence": {...},
   "lamp": {...}}`. Behaviour change: it used to return the whole reply.
   `light` is the person's own (`on`, `colour`, `level`) with `shows`, what the
   ring draws now; the fake's `shows` is the newest light asked while it lasts. `shows.pixels` (32 of `#rrggbb`,
   optional) is there only while a computer holds its own pixels (`ring`, `light_rgb`) and the ring draws that light:
   each as asked of the ring (at the `brightness`; the ring's own ceiling may draw it dimmer), and the nearest named
-  light beside them. The fake says them as lamp-control does.
+  light beside them. The fake says them as pai-control does.
 - **Actions:** `express`, `gesture`, `look`, `move`, `play`, `joints`,
   `light`, `say`, `sound`, `stop`, and the turn and mute calls
   `start_turn`, `end_turn`, `set_listening`, and `agent_task` for the lamp's own agent. Each returns when the lamp has taken it;
@@ -187,7 +187,7 @@ async with lamp.lease("body"):
 - **Following a hand:** `async with lamp.follow_hand() as following:` has
   the body follow the hand it sees, under a body lease of its own, waiting
   while the hand is gone, until the block ends, `lamp.stop()`, another
-  `lamp.look(...)`, or the lamp takes the body back. lamp-control answers it
+  `lamp.look(...)`, or the lamp takes the body back. pai-control answers it
   `{"to": "body", "follow": "hand"}` with no `done`, so
   `await following.wait()` is told here: `how` and `why` (`stopped`,
   `stop`, `another look`, or the lease's why). Needs `body` and `look`;
@@ -201,7 +201,7 @@ async with lamp.lease("body"):
 - **Synthetic hands:** `lampos.testing.hand_track(path, seconds=, hz=,
   seed=)` makes a track in `humans/hands/tracked`'s shape (`x`, `y`,
   `size`, `open`, `confidence`, `t` in µs; `wave`, `circle`, `across`,
-  `still`), `hand_events(track)` the `hand` events lamp-control's watch.rs
+  `still`), `hand_events(track)` the `hand` events pai-control's watch.rs
   tells for it (by change, at most four a second, rounded to 2 places,
   `seen: false` 1 s after the last), and `FakeLamp.emit_hand_track(track,
   realtime=)` says them. `lamp fake --hands` waves a hand for 3 s after
@@ -224,7 +224,7 @@ async with lamp.lease("body"):
   `lampos.testing.FakeLamp(grants=...)` is the same fake
   lamp: `emit(event, **fields)`, `refuse_next(op, code, why)`,
   `done(re)`, `lease_event(lease, state, why)`, and `requests` /
-  `received` for what it took. Its `light` keeps lamp-control's pattern levels
+  `received` for what it took. Its `light` keeps pai-control's pattern levels
   (a `breathe` at level 1 is refused) and answers `{"to": "ring"}`.
   `pulses_dropped` lists a second pulse within a minute, which the ring shows
   steady, without its pulse (and says nothing). A `microphone_stream` on it
@@ -232,7 +232,7 @@ async with lamp.lease("body"):
   `lose_audio(n)` skips `n` blocks, said in the next one's `lost`, and
   `await set_private()` or `await set_in_view(2)` ends each stream with
   `microphone.ended`.
-  A `move` it takes is one lamp-control takes: steps of 40 to 1,000 ms, 1.5 to
+  A `move` it takes is one pai-control takes: steps of 40 to 1,000 ms, 1.5 to
   10 s in all, from home and back, each joint within the body's reach and speed
   (`lampos.moves.move_refusal`, its words).
 
@@ -253,10 +253,28 @@ async def setup(lamp):
 await Lamp.keep_connected(setup)
 ```
 
+**An installed app** that keeps running passes `app=True`:
+`await Lamp.keep_connected(setup, app=True)` connects with `connect_app()`.
+Every update restarts pai-control, and the app's socket goes away for a few
+seconds and comes back in the same folder; the app connects again and runs
+`setup` again inside the app, keeping its state. (An app on a bare
+`connect_app()` fails `closed`; a lamp whose launcher carries apps through
+the restart, os/docs/apps.md "The app socket", runs it again from the start.) It returns when the lamp closes the app's
+connection saying why (the owner removed or stopped it), so the app ends.
+It needs a lamp whose build ships this `lampos`: an older one has no `app=`,
+so set the app's `min_build` to such a build.
+
 `FakeLamp.restart()` closes every connection as a lamp's restart does, to
 test it.
 
-**On the lamp itself**, a skill's script connects as its run with `await Lamp.connect()` (with no pairing and no `host`, a `LAMP_CONTROL_TOKEN` that is set and not empty makes it `Lamp.local(token)`; a pairing wins) or `await Lamp.local(token)` (the token from `LAMP_CONTROL_TOKEN`, the socket `LAMP_CONTROL_SOCKET`, default `/run/lampos-control/control.sock`): the same `Lamp`, with exactly the grants the owner said yes to for that skill; `lamp.run` is the run's id and `lamp.skill` the skill it runs for. No pairing: the one-run token is the way in, and a wrong or ended one is refused `no_grant`. It is not the local agent's socket (docs/control.md, "The control socket"). The fake lamp serves it with `FakeLamp(local=True)`, `fake.mint_token(grants, run)` and `fake.end_run(run)`.
+**On the lamp itself**, a skill's script connects as its run with `await Lamp.connect()` (with no pairing and no `host`, a `PAI_CONTROL_TOKEN` that is set and not empty makes it `Lamp.local(token)`; a pairing wins) or `await Lamp.local(token)` (the token from `PAI_CONTROL_TOKEN`, the socket `PAI_CONTROL_SOCKET`, default `/run/pai-control/control.sock`): the same `Lamp`, with exactly the grants the owner said yes to for that skill; `lamp.run` is the run's id and `lamp.skill` the skill it runs for. No pairing: the one-run token is the way in, and a wrong or ended one is refused `no_grant`. It is not the local agent's socket (docs/control.md, "The control socket"). The fake lamp serves it with `FakeLamp(local=True)`, `fake.mint_token(grants, run)` and `fake.end_run(run)`.
+
+For one release, scripts also receive `LAMP_CONTROL_TOKEN` and
+`LAMP_CONTROL_SOCKET`, and apps receive `LAMP_APP_SOCKET`. The local agent
+uses `PAI_AGENT_SOCKET` or the older `LAMPOS_AGENT_SOCKET`. Explicit socket
+paths win, followed by the current variable and the legacy variable. When
+neither is configured and the default socket is missing, the helper checks
+the corresponding `/run/lampos-*` path. A rejected grant ends the attempt.
 
 **One difference between a paired computer and an installed app: phrases.**
 On a paired computer a program registers its phrases with
@@ -275,7 +293,7 @@ else:          # a paired computer (Lamp.connect / Lamp.local)
     await lamp.on("phrase.heard", heard, phrases=["start studying"])
 ```
 
-**An app installed from the Store** (#7415) connects with `await Lamp.connect_app()`: the socket is the one `LAMP_APP_SOCKET` names in the app's own environment (default `/run/lampos-apps/apps.sock`), there is no pairing, key or token (the lamp knows the app by its cgroup), and the grants are the installed manifest's, never the app's word; `lamp.app` and `lamp.app_version` are its name and version. `await lamp.listen_for([...], handler)` replaces its phrases whole (each told only as `phrase.heard`, never what was said); the manifest's own triggers arrive unasked as `app.trigger` (`lamp.on("app.trigger", ...)`, with a `turn` to `await lamp.took(turn)`); `await lamp.settings()` and the event `app.settings` carry the owner's values; `await lamp.panel(title, lines)` sets the panel, one a minute. When the owner stops, removes or updates the app, its connection closes with the reason (`lamp.close_reason`), no event first. With app tools on (`LAMP_APP_TOOLS`, #8406; `lamp.tools` is True, from hello), the model's call of one of the app's tools (its manifest's tools file) arrives as `app.call` (`lamp.on("app.call", ...)`, with `call`, `name` and `args`), and `await lamp.answer(event["call"], {...})` (or `error="one line"`) answers it within 4.5 s; past that the lamp sends `app.call.stopped` (`{call, why: "timeout"}`) and `answer` returns False. With the manifest's `remember` grant, `await lamp.remember(text)` keeps a fact for the lamp's known person with the app as its source (at most 280 characters once the lamp tidied it; three a minute), and `await lamp.context(line, for_ms=...)` tells the voice a live line it never keeps (at most 120 characters, 1 ms to 10 minutes, renewed by the app); `await lamp.clear_context()` (or `context("")`) takes it back. `context` needs a lamp build with `apps.context` (built after `apps.remember`; an older lamp refuses it):
+**An app installed from the Store** (#7415) connects with `await Lamp.connect_app()`: the socket is the one `PAI_APP_SOCKET` names in the app's own environment (default `/run/pai-apps/apps.sock`), there is no pairing, key or token (the lamp knows the app by its cgroup), and the grants are the installed manifest's, never the app's word; `lamp.app` and `lamp.app_version` are its name and version. `await lamp.listen_for([...], handler)` replaces its phrases whole (each told only as `phrase.heard`, never what was said); the manifest's own triggers arrive unasked as `app.trigger` (`lamp.on("app.trigger", ...)`, with a `turn` to `await lamp.took(turn)`); `await lamp.settings()` and the event `app.settings` carry the owner's values; `await lamp.panel(title, lines)` sets the panel, one a minute. When the owner stops, removes or updates the app, its connection closes with the reason (`lamp.close_reason`), no event first. With app tools on (`LAMP_APP_TOOLS`, #8406; `lamp.tools` is True, from hello), the model's call of one of the app's tools (its manifest's tools file) arrives as `app.call` (`lamp.on("app.call", ...)`, with `call`, `name` and `args`), and `await lamp.answer(event["call"], {...})` (or `error="one line"`) answers it within 4.5 s; past that the lamp sends `app.call.stopped` (`{call, why: "timeout"}`) and `answer` returns False. With the manifest's `remember` grant, `await lamp.remember(text)` keeps a fact for the lamp's known person with the app as its source (at most 280 characters once the lamp tidied it; three a minute), and `await lamp.context(line, for_ms=...)` tells the voice a live line it never keeps (at most 120 characters, 1 ms to 10 minutes, renewed by the app); `await lamp.clear_context()` (or `context("")`) takes it back. `context` needs a lamp build with `apps.context` (built after `apps.remember`; an older lamp refuses it):
 
 ```python
 await lamp.remember("squats 3x10, the 6th too shallow")
@@ -313,7 +331,7 @@ doesn't know, such as one from a newer lamp, is printed as `<not shown>`.
 
 With the `speaker` grant (never pre-ticked: the owner ticks it at pairing, and it lets a program
 sound like a person) a program plays sound of its own through the lamp's speaker. The lamp must
-serve it (`lamp-control --speaker on`), is never private or muted, and shows its ring's mark while
+serve it (`pai-control --speaker on`), is never private or muted, and shows its ring's mark while
 it plays:
 
 ```python
@@ -347,7 +365,7 @@ as written, quotes and all), with the folder's own `name`; `skill.toml`'s
 shape against the format's schema (a misspelt key is an error, as on the
 lamp); that the folder holds no script (by suffix, executable bit or `#!`)
 and no link where the lamp reads (it never follows one); its moves, held to
-lamp-body's own bounds (name, `step_ms` 40 to 1000, 1.5 to 10 s, from rest
+pai-body's own bounds (name, `step_ms` 40 to 1000, 1.5 to 10 s, from rest
 to rest, each joint's reach and speed); and its sounds (16-bit mono 24 kHz,
 3 s at most). A file it can't read is that folder's error, and the next
 folder is still checked. It warns
@@ -385,7 +403,7 @@ What a push needs:
 - **The size:** a pushed skill is 1 MiB at most, packed, sent in parts of
   36 KiB. A skill with a recording or other large files is too big; so is a
   source template whose files must be rendered first.
-- **The lamp:** lamp-control started with `--manage-socket`, its link to the
+- **The lamp:** pai-control started with `--manage-socket`, its link to the
   root helper that installs skills ([control.md](../../../docs/control.md),
   piece 7). Without it the lamp answers `refused`, "skill push is not on this
   lamp". The product unit passes it from stable 11091 on; 11048 and older don't.
@@ -421,8 +439,7 @@ Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
 `lamp app submit`, `lamp app status`, `lamp app request-public`. An app
 (format 2, [docs/apps.md](../../../docs/apps.md)) goes to the Skills Store; a
 skill (format 1) goes on through the lamp (`lamp skill push`). The kit's
-`pai app check|pack|submit` and `pai login|logout` do the same, with the same
-rules and messages and the same kept sign-in ([SDK command guide](../../../../sdk/guide/cli.md#app--send-an-app-to-the-store)).
+The [SDK CLI](../../../../sdk/guide/cli.md#publish-to-the-skill-store) checks packages with `pai skill check`. Running `pai skill publish` packs and submits the package.
 
 **Where it goes:** production, with nothing to set. The CLI signs in at
 `https://apiv2.autonomous.ai/api/v1/customers` and uploads to
@@ -455,7 +472,7 @@ lamp app studio                     # the same, as a page on this computer
   `$LAMPOS_HOME` when it is set), a 0600 file in a 0700 folder, one entry
   per account host, so a staging token never goes to production. Codes are
   rate-limited, so the token is kept rather than asked each time.
-  `LAMP_STORE_TOKEN` (or `lamp login --token`) gives one instead.
+  `PAI_STORE_TOKEN` (or `lamp login --token`) gives one instead.
   `lamp logout` forgets it. Sign in as yourself: a lamp's key is refused.
 - **`lamp app check FOLDER|TAR`** checks a folder or a packed tar as the
   Store's reader does, less the signature, with no network. It prints each
@@ -552,7 +569,7 @@ package changes, and submit again.
   follow the review. It calls the Store through `lamp`, so the token never
   reaches the browser, and it answers no other site's page.
 - **Another Store:** `--staging` for the staging Store and account, or
-  `--store URL` and `--account URL` (`LAMP_STORE_URL`, `LAMP_ACCOUNT_URL`).
+  `--store URL` and `--account URL` (`PAI_STORE_URL`, `PAI_ACCOUNT_URL`).
   Each must be `https://` (`http://` only for localhost, 127.0.0.1 or
   [::1]), or `lamp` stops with a `bad_url` error before anything is sent. A
   redirect is never followed, so the token goes nowhere else: a 3xx is a
@@ -585,14 +602,14 @@ byte is sent: a check error, a signed tar, a package over 4 MiB (a pushed
 app's bound, below the Store's 18 MiB), a pairing without `skills`, and a
 manifest grant this pairing doesn't hold (`remember` never is; `net` and
 `logs` are booleans, not grants). A re-push of the name replaces your app of
-it, any version. The lamp checks it all again; without `LAMP_STORE_APPS` it
+it, any version. The lamp checks it all again; without `PAI_STORE_APPS` it
 answers `refused`, "apps are off on this lamp", and without its apps helper,
 "app push is not on this lamp". In code: `await lamp.push_app(path)`,
 `await lamp.apps()`, `await lamp.remove_app(name)`. Try it on `lamp fake`.
 
 ## Everything you can read
 
-What the lamp tells a paired computer, read from lamp-control's `watch.rs`,
+What the lamp tells a paired computer, read from pai-control's `watch.rs`,
 [control.md](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.md) and the schema. Every event comes **by
 edge**: when something changes, never once per sensor reading. Each event
 carries `at`, a UTC time ending `Z`, besides the fields below. Subscribe with
@@ -639,7 +656,7 @@ And two that come by themselves, with no subscription:
 | `air` | the newest reading, as `air.changed` gives it, and `known: true`; `{"known": false}` with no sensor, its part not running, or no reading in 15 s | `{"pm2_5":7.4,"co2_ppm":912,"feel":"fine","known":true}` | `air` |
 | `device` | the lamp's own computer: `cpu_load` (the last minute's, 1 is every processor busy), `memory_used` and `disk_free` (0–1), `uptime_s`, `temperature_c` (by sensor, °C), and `known: true`; `{"known": false}` with no reading in 15 s | `{"cpu_load":0.42,"memory_used":0.55,"disk_free":0.71,"uptime_s":3600,"temperature_c":{"cpu_thermal":61.5},"known":true}` | `device` |
 | `lamp` | `talking`, `paused`, `private`, `asleep`, `muted_after_fault` | `{"talking":false,"paused":false,"private":false,"asleep":false,"muted_after_fault":false}` | none |
-| `volume` | `level` (0–100 of what the lamp allows), `muted`. `null` until lamp-actions has said it | `{"level":50,"muted":false}` | `volume` (or `speak`) |
+| `volume` | `level` (0–100 of what the lamp allows), `muted`. `null` until pai-actions has said it | `{"level":50,"muted":false}` | `volume` (or `speak`) |
 | `body` | `known`; `joints` (`yaw`, `pitch`, `roll`, `shoulder`, `elbow`), each with `counts`, `deg` from its home, `min_deg`, `max_deg`, `min_counts`, `max_counts`, `home_counts`, `folded_counts`, `stand_counts`; `stands`, `speed_deg_s`, `acceleration_deg_s2`, `load_limit`, `heat_stop_c`, `counts_per_turn` | `{"known":true,"joints":{"yaw":{"counts":2015.0,"deg":0.0,"min_deg":-3.5,"max_deg":3.5,...},...},"stands":true,"speed_deg_s":4.4,...}` | body |
 
 ### The lamp's model
@@ -675,7 +692,7 @@ share of it, never the picture.
 ## Reference
 
 Every public call and `lamp` command, with what the lamp takes. The ranges are
-what lamp-control and the ring refuse past, read from
+what pai-control and the ring refuse past, read from
 [control.md](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.md) and their code. The SDK checks names
 against the schema before sending, and the lamp checks the rest. A test keeps
 every public method named here.
@@ -690,19 +707,19 @@ hours when it sets them (off by default; a lamp sets its own window, said in
 `lampos.testing.LAMP_CONTROL_REFUSES` is what `lamp fake` refuses, as a
 stable lamp does: `play` (`FakeLamp(refuses=LAMP_CONTROL_REFUSES)`). Every
 fake refuses `joints` naming `roll`, `shoulder` or `elbow` with
-`lampos.testing.JOINTS_WAIT`, lamp-control's words.
+`lampos.testing.JOINTS_WAIT`, pai-control's words.
 
 ### Connecting
 
 | call | parameters | returns |
 |---|---|---|
 | `await Lamp.pair(code, host, *, pin, port=7731, name=None, keyring=None)` | `code`: the owner's 8-digit pairing code. `host`: the lamp's address. `pin`: the certificate's SHA-256 the app shows, 64 hex. `port`: 7731. `name`: this computer's name in the app, 1–64 characters, default the host name. `keyring`: where the key and pairings are kept, default `Keyring()` (`LAMPOS_HOME`, else `~/.config/lampos`) | a `Pairing` (`lamp`, `client`, `grants`, …) |
-| `await Lamp.keep_connected(setup, lamp=None, *, host=None, keyring=None, pauses=(1, 2, 5, 10))` | `setup(lamp)`: called (and awaited) on each new connection. `pauses`: seconds before connecting again, longer while the lamp can't be reached | never returns; raises `NotPaired`, `WrongLamp`, a hello's or subscription's refusal, or what `setup` raised. "When the lamp restarts" |
+| `await Lamp.keep_connected(setup, lamp=None, *, host=None, keyring=None, pauses=(1, 2, 5, 10), app=False, path=None)` | `setup(lamp)`: called (and awaited) on each new connection. `pauses`: seconds before connecting again, longer while the lamp can't be reached. `app=True`: an installed app, through `connect_app(path=path)` | never returns, except an app's when the lamp closes it saying why (removed or stopped); raises `NotPaired`, `WrongLamp`, a hello's or subscription's refusal, or what `setup` raised. "When the lamp restarts" |
 | `await Lamp.connect(lamp=None, *, host=None, keyring=None)` | `lamp`: a paired lamp's id, or the only one paired. `host`: an address to use instead of the kept one | a `Lamp`, after hello. Also `async with await Lamp.connect() as lamp:` |
-| `await Lamp.connect_app(*, path=None)` | `path`: the app's socket, default `LAMP_APP_SOCKET` (DRAFT, #7415) | a `Lamp` as the installed app, with the manifest's grants; `no_app_socket` with no path and no variable. See "An app installed from the Store". |
+| `await Lamp.connect_app(*, path=None)` | `path`: the app's socket, default `PAI_APP_SOCKET` (DRAFT, #7415) | a `Lamp` as the installed app, with the manifest's grants; `no_app_socket` with no path and no variable. See "An app installed from the Store". |
 | `await lamp.listen_for(phrases, handler=None)` | an app's phrases, replaced whole (`[]` clears): at most 16, each 8 letters at least, the `hear` grant (DRAFT, #7415: app socket only). `handler(event)`: each `phrase.heard` | `{"phrases": N}`; `bad_request` for a short or too many; `no_grant` (`hear`). The phrase only, never what was said |
 | `await lamp.took(turn)` | the `turn` of an `app.trigger`: the voice keeps quiet. A `say`, gesture or light within 3 s counts as well | `{}`. With neither, the voice answers itself |
-| `lamp.on("app.call", handler)`, `await lamp.answer(call, result=None, *, error=None)`, `lamp.tools` | the model's call of one of the app's tools (#8406; `LAMP_APP_TOOLS` on): the event `app.call` `{call, name, args}`, answered with `call` and exactly one of `result` (a JSON object, at most 2,048 bytes) or `error` (one line of the app's own words, at most 200 characters, never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`), within 4.5 s; `app.call.stopped` `{call, why}` when the lamp stopped waiting. `lamp.tools` is hello's `tools`: True only when the lamp sends calls | `True` when the lamp took the answer, `False` when the call was not in flight (late, stopped, answered already); `off` with app tools off; `bad_request` for another shape or a lamp's word; `rate` past ten answers a second |
+| `lamp.on("app.call", handler)`, `await lamp.answer(call, result=None, *, error=None)`, `lamp.tools` | the model's call of one of the app's tools (#8406): the event `app.call` `{call, name, args}`, answered with `call` and exactly one of `result` (a JSON object, at most 2,048 bytes) or `error` (one line of the app's own words, at most 200 characters, never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`), within 4.5 s; `app.call.stopped` `{call, why}` when the lamp stopped waiting. `lamp.tools` is hello's `tools`: True only when the lamp sends calls | `True` when the lamp took the answer, `False` when the call was not in flight (late, stopped, answered already); `off` with app tools off; `bad_request` for another shape or a lamp's word; `rate` past ten answers a second |
 | `await lamp.settings()` | nothing | the owner's value for every key of the manifest's settings, by key. A change is the event `app.settings` (`changed`, `settings`); a bad value never reaches the app |
 | `await lamp.panel(title, lines=None)` | `title`: 1 to 40 characters; `lines`: at most 6 of 80, text, no control characters | the panel's revision (a number that counts up); `rate` with `retry_ms` over one a minute |
 | `await lamp.remember(text)` | one fact for the lamp's known person, the `remember` grant (app socket only). The lamp tidies it (links, markup and double quotes left out) and refuses, never cuts, over 280 characters | `True` once memory kept it; `off`, `no_grant`, `bad_request`, `private`, `unavailable`, `rate` with `retry_ms` (three a minute), `refused` (memory did not keep it) |
@@ -761,9 +778,9 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`"143+ab12cd34ef56"`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `None` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
 | `await lamp.say(text, *, rephrase=False, wait=False)` | `wait`: returns its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `rephrase=True`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `rephrase=True` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `await lamp.camera_snapshot()` | none; returns the camera's newest picture, JPEG bytes about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = jpeg_bytes` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
-| `await lamp.camera_stream(on=True, fps=None, size=None)` | `fps`: 1 to 30 a second at most (2); `size`: `640x480` (the default) or `1280x720`. On the fast path (the answer's `fast: true`: every frame the camera makes, from the lamp's `camera/image`, where lamp-control can see the eyes' folder for its file; #10152), each `camera.frame` is binary, with the JPEG as `data` (bytes), the camera's own frame at either `size` (1280x960 on the product), and its own `width`, `height` and `age_ms`; otherwise each new frame as the camera made it, with `jpeg` in base64. `fps_now` is the rate lately; each new frame once, until `camera_stream(False)`, `stop` or a `camera.ended` event. Ends with `camera.ended` when the lamp turns private, or after 10 s with the camera closed | `camera` | no |
-| `await lamp.pose(jpeg)` | `jpeg`: the JPEG's bytes. Returns one person's pose in a JPEG of this computer's own (a frame it has), from the lamp's NPU: `{pose, width, height, model, ms}`, `pose` being `{score, keypoints}` (the 17 COCO keypoints in COCO order, each `{x, y, score}` in the picture's own pixels) or `None` with no person, `ms` `{decode, npu, post, total}`. At most 150 KiB of JPEG (204,800 characters of base64 on the wire), checked before sending: a 640x480 frame at high quality fits. Off unless the lamp's `LAMP_NPU` is on (`off`); `preparing` with `retry_ms` while the lamp fetches its model on first use; `unavailable` with no model or no NPU; `rate` (15 a second, 5 warm, 1 hot) and `busy` with `retry_ms`; refused while private and beyond the lamp's own network. In development: unit tests only, not yet on a lamp (2026-11-19). On the fake, `fake.pose`, `fake.pose_size` and `fake.pose_model` set the answer (`None` for nobody); `refuse_next("pose", "preparing", why, 2000)` stands for the lamp's NPU states. | `camera` | no |
-| `await lamp.microphone_stream(on=True)` | none but `on`. The room's sound as `microphone.audio` events, one each 20 ms block as the lamp's ears hear it: mono, 16 kHz, signed 16-bit little-endian samples as `data` (bytes, 640 a block), with `sequence`, `lost` (blocks lost since the last one sent: on the way, or because this computer read too slowly), `sample_rate`, `channels`, `format` (`s16le`) and `bytes`. The answer says the same shape and `source` (`mic1`). On again replaces it; until `microphone_stream(False)`, `stop` or a `microphone.ended` event: at once when the lamp turns private, at once when more than one person is in view ("someone else is here": the lamp can't tell its owner from anyone else), within 2 s when the lamp's eyes stop saying who is in view ("the room isn't seen"), within 1 s when the ring doesn't say it drew its mark ("the ring is not showing the microphone's mark"), or within 2 s when no sound comes (a lamp that doesn't share its microphone, `LAMP_BUS_AUDIO` off). A re-pairing without `microphone` ends it. Refused while private, with more than one person in view or the room unseen, from beyond the lamp's own network, where the ring can't show its mark, and unless the owner switched it on (`LAMP_CONTROL_MICROPHONE=on`, off by default) | `microphone` | no |
+| `await lamp.camera_stream(on=True, fps=None, size=None)` | `fps`: 1 to 30 a second at most (2); `size`: `640x480` (the default) or `1280x720`. On the fast path (the answer's `fast: true`: every frame the camera makes, from the lamp's `camera/image`, where pai-control can see the eyes' folder for its file; #10152), each `camera.frame` is binary, with the JPEG as `data` (bytes), the camera's own frame at either `size` (1280x960 on the product), and its own `width`, `height` and `age_ms`; otherwise each new frame as the camera made it, with `jpeg` in base64. `fps_now` is the rate lately; each new frame once, until `camera_stream(False)`, `stop` or a `camera.ended` event. Ends with `camera.ended` when the lamp turns private, or after 10 s with the camera closed | `camera` | no |
+| `await lamp.pose(jpeg)` | `jpeg`: the JPEG's bytes. Returns one person's pose in a JPEG of this computer's own (a frame it has), from the lamp's NPU: `{pose, width, height, model, ms}`, `pose` being `{score, keypoints}` (the 17 COCO keypoints in COCO order, each `{x, y, score}` in the picture's own pixels) or `None` with no person, `ms` `{decode, npu, post, total}`. At most 150 KiB of JPEG (204,800 characters of base64 on the wire), checked before sending: a 640x480 frame at high quality fits. Off unless the lamp's `PAI_NPU` is on (`off`); `preparing` with `retry_ms` while the lamp fetches its model on first use; `unavailable` with no model or no NPU; `rate` (15 a second, 5 warm, 1 hot) and `busy` with `retry_ms`; refused while private and beyond the lamp's own network. In development: unit tests only, not yet on a lamp (2026-11-19). On the fake, `fake.pose`, `fake.pose_size` and `fake.pose_model` set the answer (`None` for nobody); `refuse_next("pose", "preparing", why, 2000)` stands for the lamp's NPU states. | `camera` | no |
+| `await lamp.microphone_stream(on=True)` | none but `on`. The room's sound as `microphone.audio` events, one each 20 ms block as the lamp's ears hear it: mono, 16 kHz, signed 16-bit little-endian samples as `data` (bytes, 640 a block), with `sequence`, `lost` (blocks lost since the last one sent: on the way, or because this computer read too slowly), `sample_rate`, `channels`, `format` (`s16le`) and `bytes`. The answer says the same shape and `source` (`mic1`). On again replaces it; until `microphone_stream(False)`, `stop` or a `microphone.ended` event: at once when the lamp turns private, at once when more than one person is in view ("someone else is here": the lamp can't tell its owner from anyone else), within 2 s when the lamp's eyes stop saying who is in view ("the room isn't seen"), within 1 s when the ring doesn't say it drew its mark ("the ring is not showing the microphone's mark"), or within 2 s when no sound comes (a lamp that doesn't share its microphone, `PAI_BUS_AUDIO` off). A re-pairing without `microphone` ends it. Refused while private, with more than one person in view or the room unseen, from beyond the lamp's own network, where the ring can't show its mark, and unless the owner switched it on (`PAI_CONTROL_MICROPHONE=on`, off by default) | `microphone` | no |
 | `await lamp.speaker_stream_request(on=True, sample_rate=None)` | the plain `speaker.stream` request, as `microphone_stream` is. `sample_rate`: 16000 (the default) or 24000. Answers `sample_rate`, `format` (`s16le`), `frame_ms`, `buffer_ms`, `source` (`speaker`) and `turn`. On again, from any computer, replaces the stream that runs. Refused while private or muted, from beyond the lamp's own network, and unless the owner switched it on (`--speaker on`) | `speaker` | no |
 | `async with lamp.speaker_stream(sample_rate=16_000) as out` | opens the stream and ends it on leaving: `await out.speaker_write(pcm)` (mono S16LE, framed in binary messages of 100 ms, each with its `sequence`; no pacing of its own), `await out.drain()`, `await out.play_wav(path)` (16 or 24 kHz mono 16-bit, in real time), `out.ended` (the lamp's why from a `speaker.ended` of this stream's `turn`), `out.stats` (newest `speaker.stats`: `buffered_ms`, `lost`, `underruns`, `limited`, `stray`, every 2 s). Frames of the wrong size or without a stream are dropped by the lamp and counted `stray` | `speaker` | no |
 | `await lamp.sound(name)` | `name`: `hum`, the lamp's own short hum, or one of your clips (`upload_sound`), a clip plays once the person isn't talking, as an exact `say` does; the hum is rarer: its `done` says `dropped` within 15 s of the lamp's last turn ("the lamp spoke a moment ago"), or with another sound in the last 30 s | `speak` | no |
@@ -773,7 +790,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `lamp.notes`, `await lamp.notes.set(key, value)` | `lamp.notes` is the namespace of the four calls below, each also `await lamp.notes_set(key, value)`, `await lamp.notes_get(key)`, `await lamp.notes_delete(key)`, `await lamp.notes_list()`. `set` keeps `value` (any JSON, at most 16384 bytes serialized) under `key` (1 to 64 of letters, digits and `. _ : -`), over one of the same key: `{key, bytes}`. A computer keeps 256 keys and 256 KiB of keys and values at most (`lamp.limits["notes"]`); one past either is refused (`refused`, "full"). Your notes outlive your program and the lamp's restart, are only yours, and go when the owner lets you go | `notes` | no |
 | `await lamp.notes.get(key, default=None)` | the value under `key`, or `default` when none is kept (a stored `None` comes back as `None`). | `notes` | no |
 | `await lamp.notes.delete(key)` | drops `key`; whether it was kept. | `notes` | no |
-| `await lamp.service_read(service, args)` | a skill's run on the control socket only (#6432): one read of a linked service (`service` a lamp-services code such as `gmail`, `args` as its `service_read` takes them); lamp-services' `result`. | `<service>-read` | no |
+| `await lamp.service_read(service, args)` | a skill's run on the control socket only (#6432): one read of a linked service (`service` a pai-services code such as `gmail`, `args` as its `service_read` takes them); pai-services' `result`. | `<service>-read` | no |
 | `await lamp.service_write(service, args)` | a skill's run only: a write, only prepared: `result` holds its `read_back` and `held: True`, and the person's spoken yes sends it, never the run (`send_id` and `said` are refused) | `<service>-write` | no |
 | `await lamp.notes.list(prefix="")` | your keys that start with `prefix`, sorted: `keys` (each `{key, bytes}`), `count`, `total`, `bytes`, `keys_max`, `bytes_max`. | `notes` | no |
 | `await lamp.volume(*, to=None, step=None, mute=None)` | exactly one of `to`: 0–100 of what the lamp allows (0 is muted), `step`: `"up"` or `"down"` (the voice's own step, within the lamp's floor and ceiling), or `mute`: `True` or `False` (an unmute brings it back to where it was). Returns `{"level": ..., "muted": ...}`, the level it left. The person's own volume, the same the voice and the app set | `volume` (or `speak`) | no |
@@ -781,7 +798,7 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `await lamp.start_turn(prompt=None, *, wait=False)` | `prompt`: words said first, as `say`'s `text`. Opens a conversation turn as a tap on the head does: the person's next line is answered as spoken to the lamp. Answered `{"to": "voice"}`; its `done` is `finished` once the answer has sounded, else `dropped` with the voice's why (`dropped: nobody spoke`). Refused in quiet hours where the lamp sets them, as `say` | `speak` and `hear` | no |
 | `await lamp.end_turn()` | Ends the turn this computer started, never another's: `{"turn": "ended", "started": <the turn.start's id>}`, and the start's `done` follows. With none, `busy` ("not this computer's turn") | `speak` | no |
 | `await lamp.set_listening(on)` | `False` holds this computer's mute: `{"mute": "held"}` (again: the same, nothing new). `True` lifts it: `{"mute": "lifted"}`, or `{"mute": "nothing_held"}`. The person wins: a hand on the head lifts it, said as a `done` `cut_short`, "a hand on the head", naming the `listen.set` that held it; and it ends when this computer's last connection closes or it is revoked. A `stop` doesn't lift it. Nothing the lamp hears reaches a computer either way **Caution (11 Nov 2026):** on the earlier stable 11716 a mute held while the lamp was answering crashed the voice's second worker once, and the lamp stayed muted by its restart guard until a tap on the head; not reproduced on stable 11756 (idle and during an answer, 11 Nov 12:18 and 12:21; GUIDE.md, `set_listening`). On a lamp still on 11716 or older, do not hold a mute from a program someone depends on. | `hear` | no |
-| `await lamp.agent_task(text)` | Test task events with `lamp-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | `agent` | no |
+| `await lamp.agent_task(text)` | Test task events with `pai-sim --tasks` using 1 to 2000 characters of nonblank text. The stand-in returns `task` and `engine` and sends `task.progress` and `task.done`. No real agent runs. Product lamps refuse computer tasks with `off`. No setting enables them. | `agent` | no |
 | `await lamp.request(op, *, on_id=None, **fields)` | any op of the schema, checked against it first. `on_id(id)`: told the request's id before it is sent, to match a `done` that may come before the reply is read | the op's | |
 
 **A look's or a `joints`' `done` on a resting lamp:** a resting head or base
@@ -813,12 +830,12 @@ line below for its code (`lampos.errors.WHAT_TO_DO`):
 | `asleep` | The lamp is asleep. Wait for `lamp.changed` with `asleep` false. |
 | `rate` | Too many of one kind too fast: wait `retry_ms` and send it again. With the rates off (the default), only refused actions and phrase changes are bounded. |
 | `bad_request` | The request doesn't fit the protocol; `why` names the field. Check it against the schema (control.schema.json). |
-| `off` | Developer access is off on this lamp: the owner turns it on in the app. For `pose`, the lamp's NPU service is off (its LAMP_NPU switch). |
+| `off` | Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service. |
 | `preparing` | The lamp is fetching its pose model from the Store on first use: wait `retry_ms` (about 2 s) and ask again. |
 | `unavailable` | No pose model could be fetched or checked, or this lamp has no NPU: with `retry_ms` the lamp tries again then; without it, pose won't work on this lamp. |
 
 On stable 10824 and older, `busy` with `retry_ms` also means a motion still
-plays (the last gesture, move or feeling's move lamp-control sent, from any computer; the lamp's own motions don't count): wait `retry_ms`
+plays (the last gesture, move or feeling's move pai-control sent, from any computer; the lamp's own motions don't count): wait `retry_ms`
 and send it again. Without `retry_ms`, it is a held part, as above.
 
 ### Skills
@@ -841,7 +858,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
 | `lamp unpair [LAMP_ID]` | forgets this computer's pairing with that lamp (or the only one); the lamp still lists this computer until its owner removes it in the app |
-| `lamp fake [--every 10] [--cycles N] [--everything] [--hands]` | `--every`: seconds between arrivals (10). `--cycles`: stop after N (default: until Ctrl-C). `--everything`: answer every op, without refusing what lamp-control doesn't route yet. `--hands`: a hand waves for 3 s after each arrival, and looks are answered, as on a lamp with the body's lease socket |
+| `lamp fake [--every 10] [--cycles N] [--everything] [--hands]` | `--every`: seconds between arrivals (10). `--cycles`: stop after N (default: until Ctrl-C). `--everything`: answer every op, without refusing what pai-control doesn't route yet. `--hands`: a hand waves for 3 s after each arrival, and looks are answered, as on a lamp with the body's lease socket |
 | `lamp speaker FILE [LAMP_ID] [--rate 16000]` | `FILE`: a WAV of 16-bit mono PCM at 16000 or 24000 Hz, or `-` for raw mono S16LE on stdin at `--rate` (16000 or 24000, default 16000); played in real time through the lamp's speaker (`speaker` grant) |
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder: checked first, then put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |

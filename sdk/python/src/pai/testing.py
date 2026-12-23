@@ -1,4 +1,4 @@
-"""The simulated robot, on this computer, for programs, tests and pai sim: no robot needed.
+"""The simulated robot, on this computer, for programs, tests and the simulator: no robot needed.
 
 FakeBridge is the server side of Foxglove's WebSocket protocol v1 with JSON payloads, as
 dev's DESIGN gives the robot's bridge, in-process on a local port. It is written from the
@@ -18,7 +18,7 @@ its parts follow) is the quick one, for unit tests.
     bridge = lamp_bridge()
     FakeBody(bridge)
     FakeRing(bridge)
-    pai.connect(f"127.0.0.1:{bridge.port}")   # or pai sim, and export ROBOT as it says
+    pai.connect(f"127.0.0.1:{bridge.port}")   # or the simulator, and export ROBOT as it says
 
 Moved from the library's tests (tests/fake_bridge.py and tests/conftest.py), which import it
 from here, so what a program runs against is what the library is tested against.
@@ -27,12 +27,15 @@ from here, so what a program runs against is what the library is tested against.
 from __future__ import annotations
 
 import base64
+import hmac
 import itertools
 import json
 import math
 import mimetypes
 import os
+import queue
 import re
+import select
 import shutil
 import signal
 import socket
@@ -47,16 +50,27 @@ import logging
 import unicodedata
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .sim_senses import Camera
 
 from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 from websockets.sync.server import ServerConnection, serve
 
+from . import _compat
 from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
+# A trusted client of a simulated robot (FakeBridge's ``trust``) says so in this header of its opening: the
+# simulator's own runner and its page. A program never has the token (sim_relay.SECRET_NAMES).
+TRUST_HEADER = "X-PAI-Sim-Trust"
+# What only the simulated robot says, which no client but a trusted one may publish while the bridge has a
+# ``trust``: the light as it is and as drawn (a program asks for a light with light/command), what was said (a
+# program speaks with voice/say), and the simulator's own topics.
+SIM_SAYS = frozenset(("light/state", "light/drawn", "light/mark_drawn", "voice/said"))
 _ORIGIN = re.compile(r"(https?|wss?)://(\[[^\]/?#@ ]+\]|[^:/?#@ \[\]]+)(?::([0-9]{1,5}))?", re.IGNORECASE)
 
 
@@ -95,7 +109,7 @@ NO_ANSWER = object()  # a service handler's return for a call it never answers
 
 
 class _NotAWebSocket(logging.Filter):
-    """A plain TCP probe (pai doctor's, pai mirror's, a browser's spare connection: opened, then
+    """A plain TCP probe (pai robot doctor's, pai env open live's, a browser's spare connection: opened, then
     closed with nothing said) is no WebSocket: websockets said its handshake failed, with a
     traceback, in the fake's terminal (the first Mac 3 team's run, 3 Dec). Not said: it is no
     fault. A request that was sent and is broken is still said."""
@@ -119,7 +133,7 @@ _SERVER_LOG.addFilter(_NotAWebSocket())
 
 def _html(connection: ServerConnection, page: str) -> Response:
     """A page, sent with one Content-Type: respond() gives it text/plain, and setting the header
-    adds a second (websockets' Headers keeps each value set), which pai sim's page was sent with
+    adds a second (websockets' Headers keeps each value set), which the simulator's page was sent with
     (curl -si, 3 Dec)."""
     response = connection.respond(200, page)
     del response.headers["Content-Type"]
@@ -127,8 +141,20 @@ def _html(connection: ServerConnection, page: str) -> Response:
     return response
 
 
+SEND_QUEUE = 2048  # messages one client may have waiting to be sent: its own, never the bridge's
+SEND_QUEUE_BYTES = 64 * 1024 * 1024  # and their bytes together
+SEND_BLOCKED_FOR = 2.0  # seconds one send may block before the client is dropped
+
+
 class Client:
-    """One connected client: its subscriptions and the channels it advertised."""
+    """One connected client: its subscriptions and the channels it advertised.
+
+    Everything the bridge says to it goes through a bounded queue and this client's own sender
+    thread, so a client that stops reading holds up only itself: the bridge's lock is never held
+    across a socket write (a stuck client wedged the whole simulator, 18 Dec). A client whose
+    queue fills (SEND_QUEUE messages or SEND_QUEUE_BYTES bytes), or whose one send blocks for
+    SEND_BLOCKED_FOR seconds, is dropped with one log line.
+    """
 
     def __init__(self, ws: ServerConnection) -> None:
         self.ws = ws
@@ -137,16 +163,118 @@ class Client:
         self.channels: dict[int, dict[str, Any]] = {}  # client channel id -> its advertisement
         self.refused: set[int] = set()  # client channel ids the bridge would not take
         self.kinds: dict[int, str] = {}  # client channel id -> the kind it publishes as: latest or event
-        self._lock = threading.Lock()
+        self.trusted = True  # whether it opened with the bridge's trust (FakeBridge.trusted)
+        self.refused_said: set[int] = set()  # its channels told once that their publishes are dropped
+        self.dropped = False  # cut off by the bridge for not reading
+        self._queue: queue.Queue[str | bytes | None] = queue.Queue(SEND_QUEUE)
+        self._state = threading.Lock()  # pending, sending_since, dropped
+        self._pending = 0  # queued, or being sent now
+        self._queued_bytes = 0  # their bytes
+        self._sending_since: float | None = None  # monotonic start of the send in progress
+        self._sender = threading.Thread(target=self._send_loop, name="fake bridge sender", daemon=True)
+        self._sender.start()
 
     def send(self, message: str | bytes) -> None:
-        with self._lock:
+        """Queue a message, in order; never blocks. A full queue drops the client."""
+        with self._state:
+            if self.dropped:
+                return
+            full = None
+            if self._queued_bytes + len(message) > SEND_QUEUE_BYTES:
+                full = f"{self._queued_bytes // 1024} KB waiting"
+            else:
+                try:
+                    self._queue.put_nowait(message)
+                except queue.Full:
+                    full = f"{SEND_QUEUE} messages waiting"
+                else:
+                    self._pending += 1
+                    self._queued_bytes += len(message)
+        if full:
+            self.drop(full)
+
+    def _send_loop(self) -> None:
+        while True:
+            message = self._queue.get()
+            if message is None or self.dropped:
+                return
+            with self._state:
+                self._sending_since = time.monotonic()
             try:
                 self.ws.send(message)
-            except ConnectionClosed:
-                pass
+            except (ConnectionClosed, OSError):
+                self.drop(None)  # gone, or cut off by the watchdog: nothing more to say
+                return
+            finally:
+                with self._state:
+                    self._sending_since = None
+                    self._pending -= 1
+                    self._queued_bytes -= len(message)
+
+    def blocked_for(self) -> float:
+        """How long the send in progress has blocked, in seconds; 0 when none is."""
+        with self._state:
+            return 0.0 if self._sending_since is None else time.monotonic() - self._sending_since
+
+    def writable(self) -> bool:
+        """Whether the socket would take more bytes now. A send that has run long but could go on is
+        starved of CPU, or the peer is only slow: not a client that stopped reading."""
+        try:
+            return bool(select.select([], [self.ws.socket], [], 0)[1])
+        except (OSError, ValueError):
+            return False
+
+    def drop(self, why: str | None) -> None:
+        """Cut this client off: its socket shut (the connection's own thread then ends and the bridge
+        forgets it), its sender ended. Once only; ``why`` is logged as the one line, none for a client
+        that left by itself."""
+        with self._state:
+            if self.dropped:
+                return
+            self.dropped = True
+        if why is not None:
+            _SERVER_LOG.warning("dropped the client at %s: %s", self.ws.remote_address, why)
+        try:
+            self.ws.socket.shutdown(socket.SHUT_RDWR)  # unblocks a send in progress; takes no lock
+        except OSError:
+            pass
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:  # the sender sees ``dropped`` after its send
+            pass
+
+    def stop(self) -> None:
+        """The client is leaving: end its sender."""
+        with self._state:
+            self.dropped = True
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
+
+    def flush(self, timeout: float = 1.0) -> bool:
+        """Wait until what was queued has been sent, for a close that must not lose it. False if the
+        client is gone or still has some waiting at the timeout."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._state:
+                if self.dropped:
+                    return False
+                if self._pending <= 0:
+                    return True
+            time.sleep(0.002)
+        return False
 
     def json(self, message: dict[str, Any]) -> None:
+        # An unmodified RC3 client gets one legacy view, including later rescans.
+        if self.ws.request.headers.get("X-PAI-Names") != "robot":
+            if message.get("op") == "advertise":
+                message = dict(message, channels=[
+                    dict(c, topic=_compat.legacy(c["topic"]), schemaName=_compat.schema(c["schemaName"], old=True))
+                    for c in message["channels"]
+                ])
+            elif message.get("op") == "advertiseServices":
+                message = dict(message, services=[dict(s, name=_compat.legacy(s["name"])) for s in message["services"]])
         self.send(json.dumps(message))
 
 
@@ -166,6 +294,7 @@ class FakeBridge:
         unpublished_for: float = 10.0,
         rescan: float = 2.0,
         fast: bool = False,
+        trust: str | None = None,
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
@@ -179,15 +308,20 @@ class FakeBridge:
         self.channels: dict[int, dict[str, Any]] = {}
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
+        self.camera: Camera | None = None
         self.clients: list[Client] = []
-        # What the clients did, for a test to read: kept only while ``record`` (pai sim runs
+        # What the clients did, for a test to read: kept only while ``record`` (the simulator runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
         self.record = record
+        self.playback_speed: Callable[[], float] = lambda: 1.0
         self.fast = fast  # quick, for unit tests; else a robot's time, which its parts follow
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
+        self.on_emit: list[Any] = []
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the robot hears it
         self.on_close: list[Callable[[], None]] = []  # each called as the bridge closes, before its clients go
+        self.on_leave: list[Callable[[Any], None]] = []  # each called with a client once its connection has ended
+        self.calling = threading.local()  # .client: whose service call this thread is answering
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
         # The topics clients made, as the bridge keeps them (a605cf6700): one nobody publishes on
@@ -196,7 +330,14 @@ class FakeBridge:
         self._made: dict[str, str] = {}  # topic a client made -> its kind, latest or event
         self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
         self._closed = threading.Event()
-        self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
+        self.refused_topics: dict[str, str] = {"robot/did": "private activity stays on the robot"}  # topic -> why the bus won't take a publisher there
+        # Who may speak for the room: with ``trust``, a client that does not open with it in TRUST_HEADER is a
+        # program's, and may not publish what the simulated robot says (SIM_SAYS), nor, while a moment a trusted
+        # client started plays, what the room says (``judged_topics``) or work the simulator's own services.
+        # Without ``trust`` every client may, as before.
+        self.trust = trust or None
+        self.judging: Callable[[], bool] = lambda: False  # whether a moment that a trusted client started plays now
+        self.judged_topics: Callable[[], Any] = frozenset  # what the room says in it (sim_scenes.Player)
         self._server = serve(
             self._handle,
             host,  # 127.0.0.1, or ::1 for a bridge reached over IPv6
@@ -209,9 +350,20 @@ class FakeBridge:
             **({"family": socket.AF_INET6} if ":" in host else {}),
         )
         self.port: int = self._server.socket.getsockname()[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
         threading.Thread(target=self._rescanning, name="fake bridge rescan", daemon=True).start()
+        threading.Thread(target=self._watching, name="fake bridge watchdog", daemon=True).start()
+
+    def _serve(self) -> None:
+        try:
+            self._server.serve_forever()
+        except OSError as error:
+            # On Windows closing the listening socket can wake select() with
+            # WSAENOTSOCK before websockets reaches its accept() exception handler.
+            if not (self._closed.is_set() and getattr(error, "winerror", None) == 10038
+                    and self._server.socket.fileno() == -1):
+                raise
 
     # The robot's side: what a test makes happen.
 
@@ -220,11 +372,12 @@ class FakeBridge:
         with its bus kind as the bridge says it ("lamp_kind": "latest", "event" or "unknown"), or
         without one, as a bridge before it."""
         with self.lock:
+            topic = _compat.current(topic)
             channel = {
                 "id": next(self._ids),
                 "topic": topic,
                 "encoding": "json",
-                "schemaName": schema_name,
+                "schemaName": _compat.schema(schema_name),
                 "schemaEncoding": "jsonschema",
                 "schema": "{}",
             }
@@ -240,6 +393,7 @@ class FakeBridge:
     def remove_topic(self, topic: str) -> None:
         """A topic goes from the bus: unadvertised, and every subscription to it dropped."""
         with self.lock:
+            topic = _compat.current(topic)
             ids = [i for i, channel in self.channels.items() if channel["topic"] == topic]
             for i in ids:
                 del self.channels[i]
@@ -254,16 +408,22 @@ class FakeBridge:
         """A message on the bus: to every client subscribed to the topic."""
         data = json.dumps(payload).encode()
         with self.lock:
+            topic = _compat.current(topic)
             if keep:
                 self.kept[topic] = payload
+            for observe in self.on_emit:
+                observe(topic, payload)
             ids = {i for i, channel in self.channels.items() if channel["topic"] == topic}
             for client in self.clients:
+                if topic == "camera/jpeg" and self.camera and not self.camera.visible(client):
+                    continue
                 for sub, channel in client.subscriptions.items():
                     if channel in ids:
                         client.send(struct.pack("<BIQ", 0x01, sub, time.time_ns()) + data)
 
     def add_service(self, name: str, handler: Callable[[Any], Any], service_type: str = "json") -> int:
         with self.lock:
+            name = _compat.current(name)
             service = {"id": next(self._ids), "name": name, "type": service_type, "handler": handler}
             self.services[service["id"]] = service
             for client in self.clients:
@@ -272,6 +432,7 @@ class FakeBridge:
 
     def remove_service(self, name: str) -> None:
         with self.lock:
+            name = _compat.current(name)
             ids = [i for i, service in self.services.items() if service["name"] == name]
             for i in ids:
                 del self.services[i]
@@ -289,7 +450,11 @@ class FakeBridge:
         with self.lock:
             clients = list(self.clients)
         for client in clients:
-            client.ws.close()
+            drained = client.flush(0.5)  # what was said before the bridge went still arrives
+            if not drained and client.blocked_for() > 0 and not client.writable():
+                client.drop(None)  # one that does not read gets no closing handshake to wait on
+            else:
+                client.ws.close()  # as always: a clean close, not a reset
 
     def subscribed(self) -> list[str]:
         """The topics clients are subscribed to now, sorted, once per subscription."""
@@ -341,6 +506,16 @@ class FakeBridge:
         while not self._closed.wait(self.rescan):
             self.rescan_once()
 
+    def _watching(self) -> None:
+        """Drop a client whose one send has blocked for SEND_BLOCKED_FOR: it stopped reading."""
+        while not self._closed.wait(0.25):
+            with self.lock:
+                clients = list(self.clients)
+            for client in clients:
+                blocked = client.blocked_for()
+                if blocked >= SEND_BLOCKED_FOR and not client.writable():
+                    client.drop(f"a send blocked for {blocked:.1f} s")
+
     def _unpublishing(self, topics: set[str]) -> None:
         """Clients stopped publishing on ``topics`` (unadvertised, or gone): those they made that
         no client publishes on now are counted from now. Under the lock."""
@@ -362,17 +537,46 @@ class FakeBridge:
         if request.path == "/pip/" and self.pip_page is not None:
             return _html(connection, self.pip_page)
         path = request.path.split("?", 1)[0]
+        if path == "/reachy-mini.bin" and self.pages is not None and hasattr(self, "viewer_kind"):
+            from .env_model import response
+            status, headers, body = response(request.headers, self.port, self.viewer_kind())
+            return Response(status, "OK" if status == 200 else "Not Found", Headers(headers), body)
         if self.pages is not None:
             file = (self.pages / (path.lstrip("/") or "index.html")).resolve()
             if file.is_file() and file.is_relative_to(self.pages.resolve()):
                 kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-                return Response(200, "OK", Headers({"Content-Type": kind}), file.read_bytes())
+                return Response(200, "OK", Headers({"Content-Type": kind, "Cache-Control": "no-store"}), file.read_bytes())
         elif path == "/" and self.front_page is not None:
             return _html(connection, self.front_page)
         return connection.respond(404, "not here\n")
 
+    def trusted(self, ws: ServerConnection) -> bool:
+        """Whether a client opened with the bridge's ``trust`` (TRUST_HEADER): every client is, without one."""
+        if self.trust is None:
+            return True
+        given = ws.request.headers.get(TRUST_HEADER) or "" if ws.request is not None else ""
+        return hmac.compare_digest(given.encode(), self.trust.encode())
+
+    def refused_publish(self, client: Client, topic: str) -> str | None:
+        """Why this client may not publish on ``topic`` now, or None. A trusted one always may."""
+        if client.trusted:
+            return None
+        if topic in SIM_SAYS or topic.startswith("sim/"):
+            return "only the simulated robot says this: a program reads it (the light: light/command; speech: voice/say)"
+        if self.judging() and topic in self.judged_topics():
+            return "the room says this while a moment is tested: a program reads it and doesn't send it"
+        return None
+
+    def refused_call(self, client: Client, name: str, request: Any) -> str | None:
+        """Why this client may not call the service ``name`` now, or None: the simulator's own (sim/...), past a
+        question (an empty request), while a moment a trusted client started is tested."""
+        if client.trusted or not name.startswith("sim/") or request in (None, {}) or not self.judging():
+            return None
+        return f"{name}: a moment is being tested; try again when it ends"
+
     def _handle(self, ws: ServerConnection) -> None:
         client = Client(ws)
+        client.trusted = self.trusted(ws)
         with self.lock:  # nothing else reaches this client before its hello
             self.clients.append(client)
             if self.hello:
@@ -400,9 +604,14 @@ class FakeBridge:
         except ConnectionClosed:
             pass
         finally:
+            client.stop()
             with self.lock:
                 self.clients.remove(client)
+                if self.camera:
+                    self.camera.release(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
+            for left in list(self.on_leave):
+                left(client)
 
     def _violation(self, client: Client, text: str, said: str | None = None) -> None:
         """Keep a client's break of the spec, and tell the client in an error status: in the
@@ -441,6 +650,8 @@ class FakeBridge:
                     if advertised is None:
                         self._violation(client, f"unadvertise of unknown client channel {channel}")
                     else:
+                        if self.camera and advertised["topic"] in ("camera/jpeg", "sim/camera"):
+                            self.camera.release(client)
                         self._unpublishing({advertised["topic"]})
             else:
                 self._violation(client, f"unexpected op {op!r}")
@@ -470,6 +681,8 @@ class FakeBridge:
             self._violation(client, "advertise without the clientPublish capability")
             return
         for channel in message.get("channels", []):
+            if isinstance(channel.get("topic"), str):
+                channel = dict(channel, topic=_compat.current(channel["topic"]))
             cid = channel.get("id")
             if not isinstance(cid, int) or cid in client.channels:
                 self._violation(client, f"a client channel id missing or used twice: {channel}")
@@ -539,8 +752,16 @@ class FakeBridge:
                 self._violation(client, "a published message that is not JSON")
                 return
             topic = advertised["topic"]
+            why = self.refused_publish(client, topic)
+            if why is not None:  # said once a channel, dropped every time: before the room, the goals or a recorder
+                if channel not in client.refused_said:
+                    client.refused_said.add(channel)
+                    client.json({"op": "status", "level": 2, "message": f"{topic}: {why}"})
+                return
             kind = client.kinds.get(channel, "event")  # latest: a topic it keeps the newest of (#9491)
             with self.lock:
+                if self.camera and self.camera.receive(client, topic, payload):
+                    return
                 if self.record:
                     self.published.append((topic, payload))
                 # The bridge puts it on the bus; its next rescan finds a new topic (here at once).
@@ -569,6 +790,10 @@ class FakeBridge:
                 self._violation(client, "a service request that is not JSON")
                 client.json(dict(failure, message="not JSON"))
                 return
+            why = self.refused_call(client, service["name"], request)
+            if why is not None:
+                client.json(dict(failure, message=why))
+                return
             with self.lock:
                 if self.record:
                     self.calls.append((service["name"], request))
@@ -579,6 +804,7 @@ class FakeBridge:
             self._violation(client, f"a binary message the spec has no client opcode for: {data[:5]!r}")
 
     def _answer(self, client: Client, service: dict[str, Any], call_id: int, encoding: str, request: Any) -> None:
+        self.calling.client = client
         try:
             response = service["handler"](request)
         except Exception as e:
@@ -608,7 +834,7 @@ def _advertised(service: dict[str, Any]) -> dict[str, Any]:
 # The robot's parts on a FakeBridge, as the robot says them.
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
-JOINTS = {  # as lamp-body names them on the bus, in its servos' order
+JOINTS = {  # as pai-body names them on the bus, in its servos' order
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
     "position": [0.1, -0.2, 0.3, 0.0, 0.05],
     "velocity": [],
@@ -632,7 +858,7 @@ LIMITS = {
 # body/limits' order of joints (base yaw, shoulder, elbow, head roll, head pitch): crates/body's
 # moves::FARTHEST ([200, 200, 250, 350, 350] in a move's order: pitch, roll, yaw, shoulder, elbow)
 # with the base's yaw at its --reach 250 (Reach::today). A frame past it is refused as the body
-# refuses it (check_reach), in its words: MOVE_REFUSED, then why (lamp-body's Heard::Refused).
+# refuses it (check_reach), in its words: MOVE_REFUSED, then why (pai-body's Heard::Refused).
 PRODUCT_REACH = (250, 350, 350, 200, 200)
 MOVE_REFUSED = "a move this body cannot play"
 # The same lamp's body/limits from a body that says each joint's move reach (#9484, first/kit-
@@ -670,11 +896,11 @@ STANDING = {
 def lamp_bridge(**options: Any) -> FakeBridge:
     """A fake bridge with some of a robot's topics (two keeping a value) and services."""
     bridge = FakeBridge(**options)
-    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE, kind="latest")
-    bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
-    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
-    bridge.add_topic("voice/heard", "lamp_msgs/Speech", kind="event")
-    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
+    bridge.add_topic("room/presence", "pai_msgs/RoomPresence", kept=PRESENCE, kind="latest")
+    bridge.add_topic("body/joint_states", "pai_msgs/JointState", kind="latest")
+    bridge.add_topic("air/state", "pai_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
+    bridge.add_topic("voice/heard", "pai_msgs/Speech", kind="event")
+    bridge.add_topic("tasks/status", "pai_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
     if "services" in bridge.capabilities:
         bridge.add_service("voice/say", lambda request: _say(bridge, request))
         bridge.add_service("body/mood", lambda request: {"sent": True})
@@ -683,7 +909,7 @@ def lamp_bridge(**options: Any) -> FakeBridge:
 
 
 def mirror_pages() -> Path | None:
-    """Mirror's built pages for pai sim: the wheel's pai/mirror, else a PhysicalAI checkout's
+    """Mirror's built pages for the simulator: the wheel's pai/mirror, else a PhysicalAI checkout's
     sdk/apps/mirror/dist; None when neither is here."""
     here = Path(__file__).resolve().parent
     for pages in (here / "mirror", here.parents[2] / "apps" / "mirror" / "dist"):
@@ -718,7 +944,7 @@ SAY_ONE_OF = "exactly one of note, text, from, sound, clip, recording and cue"
 SAY_WORDS = "note or text is 1 to 900 bytes, with no control characters"
 
 
-def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
+def _say(bridge: FakeBridge, request: dict[str, Any], *, wait: bool = True) -> dict[str, Any]:
     """voice/say as the voice answers it. A request without exactly one of its fields, or with
     empty, long or control-character text, is refused in the voice's words. Otherwise it is said
     in a robot's time, or at once on a fast bridge."""
@@ -731,15 +957,18 @@ def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
         and not any(unicodedata.category(char) == "Cc" for char in words)
     ):
         return {"outcome": "refused", "why": SAY_WORDS}
-    if not bridge.fast and isinstance(words, str):
-        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words))
+    if given[0] == "text":
+        bridge.emit("voice/said", {"text": words, "finished": True})
+    if wait and not bridge.fast and isinstance(words, str):
+        # Use moment playback speed, independent of scripted time-of-day changes.
+        time.sleep((SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words)) / bridge.playback_speed())
     return {"outcome": "spoken"}
 
 
 def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
-    """think/fast as lamp-tasks' think socket answers it, the bridge passing the request on as it
+    """think/fast as pai-tasks' think socket answers it, the bridge passing the request on as it
     came: one without a prompt that says something, or with a field it hasn't, is refused before
-    any model is asked ({"error": "invalid_request"}), as pai doctor's probe, {}, is."""
+    any model is asked ({"error": "invalid_request"}), as pai robot doctor's probe, {}, is."""
     prompt, system, persona = request.get("prompt"), request.get("system"), request.get("persona", True)
     if (
         not isinstance(prompt, str)
@@ -753,7 +982,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def expression(asleep: bool) -> dict[str, Any]:
-    """expression/state as Expression says it (lamp_msgs/ExpressionState)."""
+    """expression/state as Expression says it (pai_msgs/ExpressionState)."""
     return {
         "stamp": {"clock_id": "boot-1203", "at_us": 5_000_000_000, "seq": 1}, "enabled": True,
         "behaviours": ["sleeping"] if asleep else ["breathing"],
@@ -793,7 +1022,7 @@ _MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joi
 
 
 def _mark(request: Any) -> str:
-    """A refused move's mark, as lamp-body tells it with the drop (crates/body moves.rs mark):
+    """A refused move's mark, as pai-body tells it with the drop (crates/body moves.rs mark):
     FNV-1a over the datagram, here the request as the bridge passes it on (compact JSON), as hex."""
     mark = 0xCBF29CE484222325
     for byte in json.dumps(request, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode():
@@ -805,7 +1034,7 @@ def _mark(request: Any) -> str:
 # what it cannot read. The simulated robot refuses that instead, so a mistake shows (devx round 3).
 _IGNORED = "a robot would take this and do nothing: "
 _MOODS = ("resting", "listening", "thinking", "speaking", "reading")
-_MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp-body.rs, moves.rs)
+_MOOD_FORMS = {  # each form's fields, as pai-body reads its datagram (bin/pai-body.rs, moves.rs)
     "gesture": ("gesture", "source", "priority", "replace", "lively"),
     "move": ("move", "source", "priority", "replace", "lively"),
     "mood": ("mood", "level", "toward"),
@@ -814,7 +1043,7 @@ _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp
 
 
 def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
-    """Why lamp-body would not read this body/mood request; None when it would."""
+    """Why pai-body would not read this body/mood request; None when it would."""
     form = next((form for form in _MOOD_FORMS if isinstance(request, dict) and form in request), None)
     if form is None:
         return "body/mood takes a gesture, a mood with its level, or a move"
@@ -850,7 +1079,7 @@ class FakeBody:
     {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
     an event: began, then over; or dropped, as a robot asleep drops it seconds later, with "why"
     only under the body's arbitration, and, from #9484's body on, "reason", last, whatever its
-    switches (lamp_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
+    switches (pai_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
     joints and whether the robot sleeps are kept values, as a robot keeps them: body/limits,
     body/joint_states, expression/state and expression/sleep_claim (night-sleep on). Each takes a
     lamp's time (GESTURE_SECONDS, a move's frames, a folded lamp's stand first) unless the bridge,
@@ -858,8 +1087,10 @@ class FakeBody:
     unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH). A move with a frame past a
     joint's reach (body/limits' where it says one, else the product's, PRODUCT_REACH) is dropped as
     it is read, as a robot's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
-    pai sim played a yaw of 341 counts that a robot refuses past 250). So is a gesture it hasn't:
+    the simulator played a yaw of 341 counts that a robot refuses past 250). So is a gesture it hasn't:
     body/limits' names, else the product's six (GESTURES)."""
+
+    physics: Any = None
 
     def __init__(
         self,
@@ -881,6 +1112,7 @@ class FakeBody:
         self.fast = bridge.fast if fast is None else fast
         self.folded = folded  # stands up first, at its first gesture or move
         # What the body is playing: (began, stand's seconds, a gesture's name or a move, seconds)
+        self._motion_speed = 1.0
         self._motion: tuple[float, float, Any, float] | None = None
         self._was: list[float] | None = None  # the joints at the last state said
         self._mood_now: tuple[str, float] = ("resting", 0.0)  # the mood, and until when
@@ -895,11 +1127,11 @@ class FakeBody:
         self.flood = flood
         self.told = threading.Event()  # it has said its word on the last request
         self.asked: list[Any] = []
-        bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
-        bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=limits, kind="latest")
+        bridge.add_topic("body/gesture", "pai_msgs/BodyGesture", kind="event")
+        bridge.add_topic("body/limits", "pai_msgs/BodyLimits", kept=limits, kind="latest")
         bridge.kept["body/joint_states"] = STANDING
-        bridge.add_topic("expression/state", "lamp_msgs/ExpressionState", kept=expression(asleep), kind="latest")
-        bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
+        bridge.add_topic("expression/state", "pai_msgs/ExpressionState", kept=expression(asleep), kind="latest")
+        bridge.add_topic("expression/sleep_claim", "pai_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
         bridge.remove_service("body/mood")
         self.mood_id = bridge.add_service("body/mood", self._mood)
         if not self.fast:  # the robot's clock goes on, said every 200 ms, as Expression says it
@@ -917,7 +1149,7 @@ class FakeBody:
                 return folded, False
             return self._attending(standing, now)
         began, stand, what, seconds = motion
-        t = now - began
+        t = max(0.0, now - began) * self._motion_speed
         if t < stand:  # standing up first: the arm unfolds
             share = t / stand
             return [f + (s - f) * share for f, s in zip(folded, standing)], True
@@ -939,12 +1171,12 @@ class FakeBody:
 
     def mood_now(self, now: float) -> str:
         mood, until = self._mood_now
-        return mood if now < until else "resting"
+        return mood if (self.physics.time if self.physics else now) < until else "resting"
 
     def looks(self, face: dict[str, Any] | None) -> bool:
         """A face seen (body/gaze), or none: whether the robot turns to it, as it does only while it
         listens or speaks."""
-        now = time.monotonic()
+        now = self.physics.time if self.physics else time.monotonic()
         if face is None or self.mood_now(now) not in ("listening", "speaking") or self.folded:
             if face is None:
                 self._face = (0.0, 0.0, 0.0)
@@ -968,6 +1200,8 @@ class FakeBody:
         """body/joint_states now: names, positions, velocities, efforts and what each joint was
         last asked, following what the body plays."""
         position, moving = self._posture(now)
+        if getattr(self, "held", False):
+            position[0] += 0.07
         was, self._was = self._was, position
         velocity = [0.0] * 5 if was is None else [(p - w) / JOINT_STATES_EVERY for p, w in zip(position, was)]
         effort = [0.12] * 5 if moving else list(RESTING_EFFORT)
@@ -979,7 +1213,9 @@ class FakeBody:
         due = time.monotonic() + JOINT_STATES_EVERY
         # By the clock, not wait after wait: where timers wake late (macOS), the rate holds.
         while not self.bridge._closed.wait(max(0.0, due - time.monotonic())):
-            self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
+            with self.bridge.lock:
+                if self.physics is None:
+                    self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
             due = max(due + JOINT_STATES_EVERY, time.monotonic())
 
     def _clock(self) -> None:
@@ -1017,11 +1253,11 @@ class FakeBody:
         if wrong:
             raise ValueError(f"{_IGNORED}{wrong}")
         if "mood" in request:
-            self._mood_now = (request["mood"], time.monotonic() + _MOOD_SECONDS)
+            self._mood_now = (request["mood"], (self.physics.time if self.physics else time.monotonic()) + _MOOD_SECONDS)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
-        # pai sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
+        # the simulator played "moonwalk". A name the body hasn't is dropped as it is read, with the
         # body's reason (first/kit-drop-why at 9582b16a8f).
         if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
@@ -1029,7 +1265,7 @@ class FakeBody:
             return {"sent": True}
         refused = self._refused(move) if isinstance(move, dict) and isinstance(name, str) else None
         if refused is not None:
-            # Refused as it is read (lamp-body's Heard::Refused, #8999): told on body/gesture as a
+            # Refused as it is read (pai-body's Heard::Refused, #8999): told on body/gesture as a
             # drop, why in the body's words, with its datagram's mark; body/mood took it all the same.
             said = {"name": name, "state": "dropped", "why": f"dropped: {MOVE_REFUSED}: {refused}", "mark": _mark(request)}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
@@ -1086,6 +1322,7 @@ class FakeBody:
     def _takes(self, name: str, request: dict[str, Any]) -> float:
         """How long the body plays it, a folded lamp's stand first: none when fast. What it plays
         is noted, for body/joint_states to follow."""
+        self._motion_speed = self.bridge.playback_speed()
         if self.fast:
             return 0.0
         move = request.get("move")
@@ -1096,15 +1333,27 @@ class FakeBody:
             seconds = GESTURE_SECONDS.get(name, 3.0)
             what = name
         stand = STAND_UP_SECONDS if self.folded else 0.0
-        self._motion = (time.monotonic(), stand, what, seconds)
+        if self.physics is not None:
+            self._motion_speed = 1.0
+        self._motion = (self.physics.time if self.physics else time.monotonic(), stand, what, seconds)
         self.folded = False
         return stand + seconds
 
     def _play(self, name: str, request: dict[str, Any]) -> None:
         if self.stale:
             self.bridge.emit("body/gesture", {"name": name, "state": "over"})
-        time.sleep(self.after)
+        time.sleep(self.after / self.bridge.playback_speed())
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
+        self._begin(name, request)
+
+    def begin_example(self, name: str) -> None:
+        """Start on the scene tick and play at the current moment speed."""
+        self._begin(name, {"gesture": name}, background=True)
+
+    def _begin(self, name: str, request: dict[str, Any], background: bool = False) -> None:
+        if getattr(self, "held", False):
+            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "dropped: held by a hand"})
+            return
         if self.drop:  # why, then reason last, as the body orders its fields
             said = {**({"why": self.why} if self.why else {}), **({"reason": self.reason} if self.reason else {})}
             said = said if self.fields is None else self.fields
@@ -1112,7 +1361,19 @@ class FakeBody:
             self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
-        time.sleep(self.after + self._takes(name, request))
+        if self.physics:
+            with self.bridge.lock:
+                if self.physics:
+                    self.physics.begin(name, request)
+                    return
+        duration = (self.after + self._takes(name, request)) / self._motion_speed
+        if background:
+            threading.Thread(target=self._finish, args=(name, duration), daemon=True).start()
+        else:
+            self._finish(name, duration)
+
+    def _finish(self, name: str, duration: float) -> None:
+        time.sleep(duration)
         self._motion = None  # standing again
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         self.told.set()
@@ -1256,12 +1517,12 @@ _LIGHT_STEPS: dict[str, Callable[[dict[str, Any], bool], Lit]] = {
 
 
 class FakeRing:
-    """The ring (lamp-voice's ring worker) and its word on each light asked for on light/request:
+    """The ring (pai-voice's ring worker) and its word on each light asked for on light/request:
     it holds one request a claim's source, a give-back (until now) letting it go and a renewal
     keeping its place, and shows the newest of the highest priority held, else the person's own
     light (light/state); light/drawn says what it shows. Its word on a request that holds, never
     on a give-back: light/reached {source, light} once it shows it on resting frames for 350 ms
-    (lamp_msgs LightReached, #1146), said again about every 4 s while it does, or
+    (pai_msgs LightReached, #1146), said again about every 4 s while it does, or
     light/outranked {source, by} when it holds it under another (LightOutranked, #940).
     ``says``: "reached" (the ring's own word, as it holds them), "outranked" (always, by ``by``)
     or None, as while the robot talks. Fast (the bridge's, or ``fast``): its word in 50 ms, and
@@ -1277,10 +1538,10 @@ class FakeRing:
         self._lock = threading.Lock()
         self._held: dict[str, tuple[int, int, dict[str, Any], int]] = {}  # source: priority, place, light, until
         self._places = itertools.count(1)
-        bridge.add_topic("light/reached", "lamp_msgs/LightReached", kind="event")
-        bridge.add_topic("light/outranked", "lamp_msgs/LightOutranked", kind="event")
-        bridge.add_topic("light/state", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
-        bridge.add_topic("light/drawn", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        bridge.add_topic("light/reached", "pai_msgs/LightReached", kind="event")
+        bridge.add_topic("light/outranked", "pai_msgs/LightOutranked", kind="event")
+        bridge.add_topic("light/state", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        bridge.add_topic("light/drawn", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.on_publish.append(self._heard)
         bridge.add_service("actions/call", self._action)
         bridge.add_service("actions/tools", lambda request: {"tools": [dict(tool) for tool in LIGHT_TOOLS]})
@@ -1325,7 +1586,7 @@ class FakeRing:
         return source, light
 
     def _set_own(self, light: Any) -> None:
-        """light/command, the person's own light set (the app's Light row, pai pub): light/state
+        """light/command, the person's own light set (the app's Light row, pai topic pub): light/state
         says it, and the ring draws it unless a program's light covers it."""
         if not (isinstance(light, dict) and isinstance(light.get("on"), bool) and light.get("colour") in COLOURS
                 and type(light.get("level")) is int and 1 <= light["level"] <= 5):
@@ -1365,17 +1626,24 @@ class FakeRing:
             said = ("light/outranked", {"source": source, "by": shown[0] if shown else self.by})
         threading.Timer(0.05 if self.fast else 0.35, self.bridge.emit, said).start()
 
+    def reset_claims(self) -> None:
+        """Release outstanding light claims before loading a fresh practice scene."""
+        with self._lock:
+            self._held.clear()
+
     def _showing(self) -> None:
         """What it shows, said about every 0.8 s as the robot does (1.2 a second), and light/reached
         again about every 4 s while a light of a program shows."""
         tick = 0
         while not self.bridge._closed.wait(RING_TICK):
             tick += 1
-            with self._lock:
-                shown = self._shown(self._now())
-            self.bridge.emit("light/drawn", shown[1] if shown else self.bridge.kept["light/state"], keep=True)
-            if shown is not None and tick % RING_REPEAT == 0 and self.says == "reached":
-                self.bridge.emit("light/reached", {"source": shown[0], "light": shown[1]})
+            # A practice reset must not land between choosing a claim and drawing it.
+            with self.bridge.lock:
+                with self._lock:
+                    shown = self._shown(self._now())
+                self.bridge.emit("light/drawn", shown[1] if shown else self.bridge.kept["light/state"], keep=True)
+                if shown is not None and tick % RING_REPEAT == 0 and self.says == "reached":
+                    self.bridge.emit("light/reached", {"source": shown[0], "light": shown[1]})
 
 
 # think/slow's answers, as the robot's agent gives them on the bridge.
@@ -1398,7 +1666,7 @@ class FakeAgent:
     0cd5ab1110; the shape accepted on #9419): the request is {"task"}, or {"task", "say": true or
     false} (#9418's contract, 3 Dec: whether the robot says the finished answer; each kept in
     ``says``), the answer
-    {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
+    {"task_id": "42", "store": <32-hex>} once pai-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
     {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
     lamp's own tasks/step message, without words), a finished one with its "answer" and
@@ -1417,8 +1685,13 @@ class FakeAgent:
         other_store_first: bool = False,
         uncertain: bool = False,
         fast: bool | None = None,
+        ask: Callable[[str], str] | None = None,
     ) -> None:
         self.bridge = bridge
+        # A model to ask in place of ``answer`` (the simulator on a relay key): the task's text in, the
+        # answer out, a RuntimeError the task's failure.
+        self.ask = ask
+        self._asked = itertools.count(42)
         # Fast: at once, its steps tasks/step's (call, reply). Else as the robot's agent: queued,
         # starting, a progress line about every second (kind progress, about), then its end.
         self.fast = bridge.fast if fast is None else fast
@@ -1428,7 +1701,7 @@ class FakeAgent:
         self.ends = ends  # False: the task never ends here
         self.delay = delay  # how long the agent works before its end
         self.other_store_first = other_store_first  # a store made again has its own task 42 too
-        self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
+        self.uncertain = uncertain  # pai-tasks' confirmation outcome is unknown
         self.requests: list[Any] = []
         self.says: list[bool] = []  # each task's say: whether the robot is to say its answer
         bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
@@ -1442,6 +1715,11 @@ class FakeAgent:
         if not isinstance(request.get("say", False), bool):
             raise RuntimeError("say is true or false")
         self.says.append(request.get("say", False))
+        if self.ask is not None:
+            task_id = str(next(self._asked))
+            threading.Thread(target=self._work_asked, args=(task_id, str(request["task"]), request.get("say", False)),
+                             daemon=True).start()
+            return {"task_id": task_id, "store": STORE}
         if EVENTS not in self.bridge.subscribed() and self.bridge.record:
             self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
@@ -1472,6 +1750,23 @@ class FakeAgent:
             emit(self._event(self.end, error=self.error))
         else:
             emit(self._event(self.end))
+
+    def _work_asked(self, task_id: str, task: str, say: bool) -> None:
+        def emit(state: str, **more: Any) -> None:
+            self.bridge.emit(EVENTS, self._event(state, task_id=task_id, **more))
+
+        time.sleep(0.01)  # the bridge says queued once it has answered
+        emit("queued")
+        emit("starting")
+        assert self.ask is not None
+        try:
+            answer = self.ask(task)
+        except RuntimeError as error:
+            emit("failed", error=str(error))
+            return
+        emit("finished", answer=answer, untrusted=True)
+        if say:  # the words on Mirror and in the simulator's lines
+            self.bridge.emit("voice/said", {"text": answer, "finished": True})
 
     def _event(self, state: str, *, store: str = STORE, task_id: str = "42", **more: Any) -> dict[str, Any]:
         return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
@@ -1555,7 +1850,7 @@ class SimApps:
     apps/remove with {name, removed}. Each runs as `python -I -S -u` in its folder, with only the
     lamp library (lamp and its websockets, as the bridge unpacks them) on its path, never this
     computer's packages (a dry run, 3 Dec: `import pip` worked here and fails on a robot), with
-    ROBOT=127.0.0.1:<the simulated robot's port> and LAMP_APP=<name>, in a process group of its own:
+    ROBOT=127.0.0.1:<the simulated robot's port> and PAI_APP=<name>, in a process group of its own:
     its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
     out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
     doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always".
@@ -1565,9 +1860,14 @@ class SimApps:
     again. Some of a group outliving SIGKILL keeps it stopping, and a stop, start, redeploy or
     removal fails, saying so, until that has ended."""
 
-    def __init__(self, bridge: FakeBridge) -> None:
+    def __init__(self, bridge: FakeBridge, library: Path | None = None, programs_by: str | None = None) -> None:
         self.bridge = bridge
         self.root = Path(tempfile.mkdtemp(prefix="lamp-sim-apps-"))
+        # programs_by: a program host's socket (sim_programs), which runs them as its own user, not as this one
+        self.programs_by = programs_by
+        if programs_by:
+            self.root.chmod(0o755)  # its user reads the programs' files, and writes none of them
+        self.library = library  # the robot library, when not this one: a folder, as a stable lamp's (lamp, no pai)
         self._lock = threading.RLock()  # the apps and their state, held a moment at a time
         self._changing = threading.RLock()  # one deploy, start, stop or removal at a time, as the bridge's
         self._closing = False
@@ -1629,6 +1929,10 @@ class SimApps:
                 for path, data in files.items():
                     (folder / path).parent.mkdir(parents=True, exist_ok=True)
                     (folder / path).write_bytes(data)
+                if self.programs_by:
+                    from .sim_programs import readable
+
+                    readable(folder)
                 if app is None:  # the bridge makes the program's log channel, kept across redeploys
                     self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
                     app = {"name": name, "kept": [], "process": None}
@@ -1721,11 +2025,14 @@ class SimApps:
         """The robot library alone, in a folder beside the apps, as the bridge unpacks it there
         (<apps>/.python, which no app's name can be): lamp and the websockets it runs on, linked
         from where this robot runs; installed into site-packages, that folder held every package."""
+        if self.library is not None:
+            return self.library
         folder = self.root / ".python"
         if not folder.is_dir():
             import websockets
 
             folder.mkdir()
+            folder.chmod(0o755)  # read by a program host's user too (programs_by)
             for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
                 try:
                     (folder / package.name).symlink_to(package, target_is_directory=True)
@@ -1737,14 +2044,24 @@ class SimApps:
         """Run it, under the lock: its own process group, ROBOT the simulated robot's."""
         library = str(self._library())
         folder = self.root / app["name"]
-        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
-        env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
+        from .sim_relay import SECRET_NAMES  # a program is not given the simulator's relay key
+
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("PYTHON") and key not in SECRET_NAMES}
+        env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", PAI_APP=app["name"], LAMP_APP=app["name"])
+        argv = [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]]
         try:
-            process = subprocess.Popen(
-                [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
-                cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                start_new_session=True,
-            )
+            if self.programs_by:  # as the host's user, through it
+                from .sim_programs import HostedProcess
+
+                process = HostedProcess(self.programs_by, argv, str(folder), env)
+            elif os.name == "nt":
+                from ._windows_program import WindowsProgram
+
+                process = WindowsProgram(argv, cwd=folder, env=env)
+            else:
+                process = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, start_new_session=True)
         except OSError as error:
             self._say(app, f"could not start: {error}", "bridge")
             app.update(state="stopped", pid=None, last_exit={"error": str(error), "at": time.time()})
@@ -1818,7 +2135,8 @@ class SimApps:
         """Under the lock: some of its group outlived SIGKILL, as a process stuck in the kernel
         would. It stays stopping, the group still its own, and the next stop, start, redeploy,
         removal or end tries again. Why, said."""
-        why = f"pid {process.pid}'s process group is not all ended after SIGKILL"
+        action = "forced termination" if os.name == "nt" else "SIGKILL"
+        why = f"pid {process.pid}'s process group is not all ended after {action}"
         app.update(process=process, pid=process.pid, state="stopping", stuck=why)
         self._say(app, why, "bridge")
         return why
@@ -1883,6 +2201,8 @@ def _end_group(process: subprocess.Popen) -> bool:
     SIGTERM, and SIGKILL to what is left after APP_END_WITHIN; then wait, at most
     APP_GONE_WITHIN, until none of it is left. Its leader is reaped meanwhile, or it would stay
     the group's last member. Whether none of it is left."""
+    if hasattr(process, "end_group"):  # HostedProcess or a local Windows job
+        return process.end_group(APP_END_WITHIN + APP_GONE_WITHIN + 1)
     group = process.pid  # started in a session of its own, its group's id is its pid
     if _gone_within(group, process, 0):
         return True
@@ -1921,7 +2241,7 @@ def _plain_path(path: str) -> bool:
     return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path
 
 
-# Where the reference's made-up example would say something is wrong with the robot (pai doctor
+# Where the reference's made-up example would say something is wrong with the robot (pai robot doctor
 # warned of a hand holding it and of a 1% stand), the simulated robot is at rest instead.
 _AT_REST = {"body/hand": {"pushed": False, "since_us": 0}, "body/stand_asked": {"share": 100}}
 

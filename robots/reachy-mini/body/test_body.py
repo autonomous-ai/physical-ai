@@ -1,4 +1,4 @@
-"""No robot or network. The integration case uses the repository's lamp-bus."""
+"""No robot or network. The integration case uses the repository's pai-bus."""
 
 import asyncio
 import json
@@ -163,6 +163,52 @@ async def until(predicate):
 
 
 class Playback(unittest.IsolatedAsyncioTestCase):
+    async def test_gesture_uses_installed_bus_and_message_type(self):
+        self.assertEqual(main.SOCKET, Path("/run/pai-body/mood.sock"))
+        with patch.object(asyncio, "create_subprocess_exec") as launch:
+            launch.return_value.wait.return_value = 0
+            await main.report({"gesture": "nod"}, "began")
+        launch.assert_awaited_once_with(
+            "pai-bus", "pub", "body/gesture", "event",
+            json.dumps({"gesture": "nod", "state": "began"}),
+            "--type", "pai_msgs/BodyGesture", stdout=asyncio.subprocess.DEVNULL,
+        )
+
+    async def test_hello_without_recordings(self):
+        mini = FakeMini()
+        start = pose(roll=5, yaw=10)
+        start[:3, 3] = [0.01, 0.0, 0.02]
+        mini.head = start.copy()
+        ask = {"name": "nod", "source": "skill:test"}
+        with patch.object(main, "report", new_callable=AsyncMock) as report, patch.object(
+            mini, "goto_target", wraps=mini.goto_target
+        ) as goto:
+            await main.play(mini, None, ask, Attention())
+            self.assertEqual(report.await_args_list, [call(ask, "began"), call(ask, "over")])
+            self.assertEqual(goto.call_count, 2)
+            down = goto.call_args_list[0].kwargs["head"]
+            np.testing.assert_array_equal(down[:3, 3], start[:3, 3])
+            np.testing.assert_allclose(
+                start[:3, :3].T @ down[:3, :3], pose(pitch=4)[:3, :3], atol=1e-12
+            )
+            np.testing.assert_array_equal(mini.head, start)
+            self.assertEqual([s[1:] for s in mini.sent], [(None, None, 0.35)] * 2)
+            await main.play(mini, None, {"name": "wave"}, Attention())
+            report.assert_awaited_with({"name": "wave"}, "dropped")
+            self.assertEqual(goto.call_count, 2)
+
+    async def test_sleep_interrupts_offline_nod(self):
+        mini = FakeMini()
+        attention = Attention()
+        ask = {"name": "nod"}
+        with patch.object(main, "report", new_callable=AsyncMock) as report:
+            task = asyncio.create_task(main.play(mini, None, ask, attention))
+            await until(lambda: mini.sent)
+            attention.read("mood/state", {"asleep": True, "energy": 0.3}, time.monotonic())
+            await task
+            self.assertEqual(len(mini.sent), 1)
+            self.assertEqual(report.await_args_list, [call(ask, "began"), call(ask, "dropped")])
+
     async def test_completion_and_refusal(self):
         mini = FakeMini()
         mini.stop.set()
@@ -212,12 +258,12 @@ class Playback(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(
-    shutil.which("lamp-bus"), "put lamp-bus on PATH for the integration test"
+    shutil.which("pai-bus"), "put pai-bus on PATH for the integration test"
 )
 class LocalBus(unittest.IsolatedAsyncioTestCase):
     async def publish(self, topic, kind, value):
         proc = await asyncio.create_subprocess_exec(
-            "lamp-bus",
+            "pai-bus",
             "pub",
             topic,
             kind,
@@ -226,12 +272,48 @@ class LocalBus(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(await proc.wait(), 0)
 
+    async def test_offline_nod_socket_to_bus(self):
+        mini = FakeMini()
+        with (
+            tempfile.TemporaryDirectory(dir="/tmp") as tmp,
+            patch.dict(os.environ, PAI_BUS_ROOT=tmp),
+            main.commands(Path(tmp) / "mood.sock") as sock,
+        ):
+            tap = await asyncio.create_subprocess_exec(
+                "pai-bus", "tap", "body/gesture", "--count", "2", "--seconds", "5",
+                stdout=asyncio.subprocess.PIPE,
+            )
+            body = asyncio.create_task(main.follow(mini, pose, None, Attention(), sock))
+            try:
+                subs = Path(tmp) / "body/gesture/subs"
+                await until(lambda: any(subs.glob("*.sock")))
+                with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+                    client.sendto(b'{"gesture":"nod","source":"skill:test"}', sock.getsockname())
+                output, _ = await asyncio.wait_for(tap.communicate(), timeout=7)
+                self.assertEqual(tap.returncode, 0)
+                events = []
+                for line in output.decode().splitlines():
+                    _, end = json.JSONDecoder().raw_decode(line)
+                    events.append(json.loads(line[end:]))
+                self.assertEqual(events, [
+                    {"name": "nod", "source": "skill:test", "state": state}
+                    for state in ("began", "over")
+                ])
+                self.assertEqual(sum(s[-1] == 0.35 for s in mini.sent), 2)
+            finally:
+                if tap.returncode is None:
+                    tap.terminate()
+                    await tap.wait()
+                body.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await body
+
     async def test_real_taps_and_skill_socket(self):
         mini = FakeMini()
         move = clip(5)
         with (
             tempfile.TemporaryDirectory(dir="/tmp") as tmp,
-            patch.dict(os.environ, LAMP_BUS_ROOT=tmp),
+            patch.dict(os.environ, PAI_BUS_ROOT=tmp),
         ):
             path = Path(tmp) / "mood.sock"
             body = asyncio.create_task(main.run(mini, pose, {"yes1": move}, path))

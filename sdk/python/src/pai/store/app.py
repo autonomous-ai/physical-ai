@@ -1,4 +1,4 @@
-"""`pai app check` and `pai app pack`: an app (format 2, docs/apps.md)
+"""`pai skill check` and `pai skill publish`: an app (format 2, docs/apps.md)
 checked and packed on this computer, before it goes to the Store.
 
 An app's folder, as a developer keeps it:
@@ -18,7 +18,7 @@ takes: `lamp-skill.json` first, then every file as `NAME/path`, sorted,
 byte for byte as the SDK's `lamp skill push` packs a skill. It is unsigned: the Store
 signs it at approval (`lamp-skill.sig`).
 
-The checks are lamp-skills' `app_package` reader's (crates/skills/src/
+The checks are pai-skills' `app_package` reader's (crates/skills/src/
 app_package.rs), less the signature, and each companion skill is checked
 as the SDK's `lamp skill check` checks a folder. The Store runs the same reader and
 says its own reason for anything this misses.
@@ -67,7 +67,7 @@ MOST_SETTINGS = 16
 MOST_ASSETS = 20
 ASSET_RATE = 24_000
 ASSET_MOST_FRAMES = 240_000
-# lamp-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -30 dBFS RMS.
+# pai-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -30 dBFS RMS.
 ASSET_PEAK_DBFS = -12.0
 ASSET_LOUDEST_DBFS = -30.0
 ASSET_WINDOW = 240
@@ -211,7 +211,7 @@ def _language_ok(key: str) -> bool:
 
 
 def _help_errors(help_: object) -> list[str]:
-    """`help` as the robot and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    """`help` as the robot and the Store take it (`pai_msgs::app_help::help_ok`, the Store's own words): English is
     required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
     link. Empty is no help."""
     if not isinstance(help_, dict):
@@ -350,7 +350,7 @@ def path_errors(path: str) -> str | None:
 
 
 def asset_error(data: bytes) -> str | None:
-    """A WAV as lamp-voice's `decode_sound_with_limit` takes it."""
+    """A WAV as pai-voice's `decode_sound_with_limit` takes it."""
     try:
         with wave.open(io.BytesIO(data), "rb") as clip:
             shape = (clip.getsampwidth(), clip.getnchannels(), clip.getframerate())
@@ -454,7 +454,10 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
     try:
         source = json.loads((folder / SOURCE).read_text("utf-8"))
     except FileNotFoundError:
-        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/apps.md)")
+        report.errors.append(
+            f"{SOURCE}: missing. Choose the Store package folder containing {SOURCE} and src/. "
+            "For a robot skill with skill.toml, run pai skill deploy FOLDER."
+        )
         return None, {}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         report.errors.append(f"{SOURCE}: {error}")
@@ -463,7 +466,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
         report.errors.append(f"{SOURCE}: not a JSON object")
         return None, {}
     if "files" in source:
-        report.errors.append(f"{SOURCE}: files is written by `pai app pack`, not kept in {SOURCE}")
+        report.errors.append(f"{SOURCE}: remove the files field. The SDK generates it during packaging.")
     for key, value in (("format", FORMAT), ("kind", KIND)):
         if source.get(key, value) != value:
             report.errors.append(f"{SOURCE}: {key} is {value!r} for an app")
@@ -484,7 +487,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
 
 
 def read_tar(data: bytes, report: Report) -> tuple[dict[str, Any] | None, dict[str, bytes]]:
-    """A package's tar read as lamp-skills reads it: plain files only, the
+    """A package's tar read as pai-skills reads it: plain files only, the
     manifest and signature beside one folder, no gzip, nothing twice."""
     if len(data) > MOST_PACKAGE_BYTES:
         report.errors.append(f"more than {MOST_PACKAGE_BYTES} bytes: too big for an app")
@@ -535,7 +538,7 @@ def read_tar(data: bytes, report: Report) -> tuple[dict[str, Any] | None, dict[s
         return None, files
     if isinstance(manifest, dict):
         if manifest.get("format") == 1:
-            report.errors.append(f"{MANIFEST}: format 1 is a skill: a skill goes on through the robot (`pai skill push`), not the Store's app upload")
+            report.errors.append(f"{MANIFEST}: use `pai skill deploy` for a robot skill. Store packages require app.json.")
             return None, files
         if folder != manifest.get("name"):
             report.errors.append(f"{MANIFEST} names {manifest.get('name')!r}, and the package's folder is {folder or ''!r}")
@@ -587,7 +590,7 @@ def pack(folder: str | Path) -> AppPackage:
     folder = Path(folder).resolve()
     report = check(folder)
     if not report.ok:
-        raise AppError(report.errors[0] + (f" (and {len(report.errors) - 1} more: `pai app check`)" if len(report.errors) > 1 else ""), code="bad_request")
+        raise AppError(report.errors[0] + (f" (and {len(report.errors) - 1} more: `pai skill check`)" if len(report.errors) > 1 else ""), code="bad_request")
     manifest, files = _from_folder(folder, Report(folder))
     assert manifest is not None
     name = manifest["name"]

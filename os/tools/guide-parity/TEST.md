@@ -7,7 +7,7 @@ lamp is the team's own; one lamp, not every lamp.
 
 The number is **rows that match, out of 28**, from `python run.py --virtual HOST:8765` against the
 running container, with the real recordings in `real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
-recording does not count as a match. `KNOWN` (pai sim's known gaps) applies only to an pai sim run; on the container every row must match.
+recording does not count as a match. `KNOWN` (the SDK simulator's known gaps) applies only to an SDK simulator run; on the container every row must match.
 
 ## The dataset
 
@@ -19,15 +19,14 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 
 1. Write down the lamp's build, the switches that differ from the stable build, the commit of this
    folder and the kit's version.
-2. Take the lamp lock, so nothing else drives the lamp. Switch Connect SDK on
-   (`sudo /opt/lampOS/setup/current/lamp-setup kit on`).
+2. Take the lamp lock, so nothing else drives the lamp. The SDK bridge is on by default
+   after setup. If the owner has disabled it, leave their setting intact and use another test lamp.
 3. Write down the room: who is in front of the lamp, how far, and how loud it is. The senses are
    scripted, but the lamp's own behaviour can still move it or change its light.
 4. Write down the volume.
 5. Record: `python run.py --lamp HOST:8765`
 6. Record again: `python run.py --lamp HOST:8765 --real /tmp/second`
-7. Check the volume is as it was (the light is put back by `run.py`). Switch Connect SDK off again
-   (`sudo /opt/lampOS/setup/current/lamp-setup kit off`) and give the lock back.
+7. Check the volume is as it was (the light is put back by `run.py`) and give the lock back.
 8. Rows that differ between the two real recordings are not steady and are named:
 
        python -c 'import json, pathlib, compare
@@ -75,8 +74,8 @@ the end, also one it leaves later: a real lamp keeps its head raised for some se
 Two jobs say how many rows match, in their log and summary. `lampOS guide parity (container)` runs
 the programs on the container: the goal's number. A pull request that touches the guide's programs,
 the kit, the container or this test builds the image from its own tree; the nightly run takes the
-image the virtual lamp image's nightly published. `lampOS guide parity` runs them on `pai sim`, in
-minutes: `pai sim`'s count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The `pai sim` job does not (`KNOWN`).
+image the virtual lamp image's nightly published. `lampOS guide parity` runs them on the SDK simulator, in
+minutes: the SDK simulator's count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The SDK simulator job does not (`KNOWN`).
 
 ## What may differ in time
 
@@ -86,7 +85,7 @@ minutes: `pai sim`'s count, not the goal's. The container job runs with `--stric
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
 - `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
   so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
-  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): `pai sim` 3 of 3 at
+  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): the SDK simulator 3 of 3 at
   0.2 to 0.3 s; the container 1 of 5 differed, at 0.6 s (CI job run 48266744113), and 4 of 5 matched: three runs with
   `tick=0.5` at 0.1 to 0.2 s, and CI job run 48276192050 (its gap not kept); a lamp 0.1 s (`real/p4-turn-to-face.json`).
 
@@ -122,5 +121,24 @@ The seven that differ in the second row:
 - `p4-hello-nod`, `p4-plan-evening`, `p4-focus-buddy`: the real lamp's `light/request` is not sent
   (the image has no `lamp-expression`).
 
-Since then `lamp-actions` and `lamp-expression` are on `lamp-voice` and both run in the container
+The current container runs both `pai-actions` and `pai-expression`
 ([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.
+
+## Repeat just the camera and microphone lesson
+
+For #11159 use the renamed test build with the kit installed and `ROBOT`
+set to the booked bridge. Complete steps 1–4 first. Wait for someone at the
+desk, clear the arm's reach and confirm full height with camera and microphone
+enabled. Leave a mute, closed slide or lower height untouched.
+
+From this folder, choose a new directory outside the checkout and run once:
+
+    python capture_py07.py --locked-clear-standing "$HOME/py07-$(date +%Y%m%d-%H%M%S)"
+
+This runs step 5 and step 6 for `py07` in separate temporary directories.
+Each run stands the lamp and returns the light. The helper checks mute,
+privacy, volume and light and compares the two sanitized rows. Check the
+lamp and release the lock even on failure. Only use a steady pair.
+Review `first/py07.json` and `second/py07.json` before copying one into
+`real/` and running step 9. The program can exit successfully without
+microphone samples. A matching pair alone does not prove audio arrived.

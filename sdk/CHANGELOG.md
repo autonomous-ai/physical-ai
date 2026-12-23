@@ -5,8 +5,8 @@
 line names the same one. The pages on a branch can describe a newer kit than that: the table says
 which version first has a thing.
 
-**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
-`pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
+**Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
+`pai robot doctor` compares your kit with the library on your lamp, and `pai program deploy` takes yours along when
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
@@ -24,7 +24,110 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `pai hello`, `start.sh` | 0.1.53 |
 | `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
-| `pai deploy` takes the library along to an older lamp | 0.1.46 |
+| `pai program deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.113rc10 · not released
+
+- Select a named robot with `pai robot use NAME` or `--robot NAME`. A virtual lamp is ready by default.
+  Use `pai robot new reachy-mini desk` to start Reachy Mini. The first start fetches and verifies the upstream model, then caches it locally.
+- `pai env submit` says how long a run takes and, when the site keeps a run that the judge could not score, tells you where to ask again and exits 4 (a failed run still exits 1). While it waits, a dropped status request is asked again for up to two minutes (one line says so) and then ends with the run's link; the run itself goes on.
+- Practice FILAMENT and submit runs with either model. Use `pai env fork dj-club my-club`
+  to edit a copy or `pai env open live --robot NAME` for a real robot.
+- Commands now live under `env`, `robot`, `program`, `skill`, `topic` and `service`.
+  The old spellings were removed. Use `pai think` or `pai think --slow` for model calls.
+- `pai login` signs in to the site. The Store still requires its own emailed code on first
+  `pai skill publish`. `pai logout` clears both local sign-ins.
+- The first registry setup keeps the lamp address selected in rc9. Run `pai robot ls` to see its name.
+- In rc9, `pai login` signed in to the Store. It now signs in to the site. Store tokens saved
+  without a Store address require a fresh sign-in. `pai skill check` now validates the Store
+  package with app.json. Deploy robot skills with skill.toml using `pai skill deploy`.
+
+## 0.1.113rc9 · release candidate 9
+
+Develop robot programs in 15 environments. Open FILAMENT with `pai env open dj-club`, edit the starter, then run `pai env test` and `pai env replay` from the working folder. Music, crowd reactions and MuJoCo contacts share the practice clock. Create a desk with `pai env new my-place` or fork FILAMENT with `pai env new my-club --from dj-club`. Explore `pai env parts` and compare programs with `pai env check`. Practice needs no account. Review `pai env submit --dry-run` before signing in and submitting a scored program.
+
+`pai env ls` lists FILAMENT (`dj-club`) and your own environments by default; `pai env ls --all` lists all 15, and every one is installed and opens by name.
+
+`pai env --help` ends with the installed SDK's name and version.
+
+`pai env open` opens Mirror's 3D environment viewer, with camera panes and recording.
+
+On Python 3.10 to 3.13 the SDK now installs MuJoCo (`mujoco==3.3.7`) with it, for the physics environments. On Python 3.14 it installs without MuJoCo, and the physics environments, FILAMENT among them, refuse in one line and say to use Python 3.10 to 3.13.
+
+A `pai sim` goal can name `after`, a topic that readies it, and `first`, so only the first message after each `after` is judged.
+
+The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKEN`, `PAI_STORE_URL`, `PAI_ACCOUNT_URL` and `PAI_SIM_BACKGROUND`. The Store settings by their older names still work, and the new names win; the background setting is the simulator's own, set for its child. The SDK's folder is set by `PAI_HOME`, the wheel `start.sh` installs by `PAI_SDK`, both still read by their older names.
+
+- `pai sim --programs-by SOCKET` runs its programs through a host, `pai sim programs SOCKET`, as the host's user instead of the simulator's: a program can then read none of the simulator's environment, files or memory, nor signal it. The host takes only the simulator's user (`--from-user`), gives each program the host's own `HOME`, `USER`, `LOGNAME` and `TMPDIR`, and ends a program's whole group once it ends or the simulator goes. The programs' folders are readable by the host's user and written by the simulator alone. Without `--programs-by`, the simulator runs its programs itself, as before. macOS and Linux.
+
+- `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
+
+- `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
+
+## 0.1.113rc8 · release candidate 8
+
+`pai sim` says each line once, in Mirror when a page can play it or on your computer otherwise, and muting the speaker in Mirror mutes both. Mirror's first run asks the lamp's name and skin, and `pai sim` keeps them.
+
+The front page installs the release candidate from PyPI on Windows and says to pick up `PATH` after the installer. The Python setup page shows the Windows PowerShell and Command Prompt lines for the virtual environment, and lesson 7 says what `pai sim` shows for the camera and microphone.
+
+## 0.1.113rc7 · release candidate 7
+
+Mirror clips say when they have no sound before you share them, carry their title card on the first picture (the thumbnail apps show), drop an earlier run's clip offer when a new run or room begins, and show progress only while you wait on Save or Share.
+
+## 0.1.113rc6 · release candidate 6
+
+- A program deployed to a lamp which has not migrated yet connects with a plain `pai.connect()`, in Python and JavaScript: such a lamp gives the program its address as `LAMP`, which is read when `ROBOT` is unset.
+
+Mirror adds Record and Stop, a clip after a Moment, shell colours and finishes,
+and a studio view for a physical robot. Room changes show progress. Use Alt
+with the arrow keys to move a pane and T to hide or restore the controls.
+
+## 0.1.113rc5 · not released
+
+Change presence, touch, sound and air on a running `pai sim` and watch the readings in Mirror.
+See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
+
+The topic reference and `pai info` give units and meanings for the robot's senses.
+The catalogs also include `brain/events` and `tasks/engines`.
+
+- `humans/seems`, how the near face seems, stays on the lamp: the bridge no longer lists it, and the catalogs and
+  reference leave it out. A mood is read on the lamp and never sent out.
+- `mood/state` reaches a program without `felt`, what the lamp felt, which a face read can start.
+- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
+- Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
+- `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
+- `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
+- `pai hello` with robots on the network says `pai sim` first: they may be someone else's.
+- A deploy from `pai` or from JavaScript (`apps/deploy`) takes `pai` along to a lamp whose library is older or still under its former name (build 21233's `lampos-kit`), so a program's `import pai` works there.
+
+- With `PAI_RELAY_KEY` set (exported, or in a `.env`), `pai sim` answers think fast and think slow through the relay and speaks what the simulated robot says (`PAI_SIM_SPEAKER=silent` turns speech off), and takes a question in its terminal, typed or spoken (`sounddevice` for the microphone). Without it, or with `--fast`, they give the stand-in answers.
+- `pai mirror` on `pai sim` has Camera, Mic and Speaker buttons: your webcam on `camera/jpeg`, and, with the relay key, talking and hearing in the browser.
+
+- A line is heard once: Mirror's page plays it when it can play sound, otherwise your computer does, and it is the same sound. Muting the speaker in Mirror mutes both, and `PAI_SIM_SPEAKER=silent` is silent with Mirror open too.
+
+- `pai sim --background` says so in your terminal when the relay refuses your key or does not answer.
+
+- Mirror asks you once to name your lamp and pick a skin, and the lamp says its name. The camera and microphone stay behind Live. `pai sim` keeps both in `~/.config/pai/sim-lamp.json`, and a program reads them from `sim/lamp`.
+
+## 0.1.113rc4 · release candidate 4
+
+The bridge starts after setup by default. Discovery, setup and connection diagnostics
+now point to the robot's address and network. The owner can disable access in the app.
+
+With no address, `ROBOT` or saved selection, the CLI, Python and Node use a single local
+`pai sim` on macOS and Linux. Mirror shows the simulator’s words with optional browser speech.
+
+The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
+For one release, existing names and the new names reach the same stream or service.
+MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
+
+The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
+
+## 0.1.113rc3 · release candidate 3
+
+- `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.
+- The CLI explains how to deploy programs when using the older full virtual lamp. Topic warnings use `pai`, and `pai doctor` suggests the pinned PyPI install.
+- The Python package includes its project description and the updated robot catalog.
 
 ## 0.1.113rc2 · release candidate 2
 

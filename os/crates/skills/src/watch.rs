@@ -57,7 +57,7 @@
 //! No picture or sound is read or kept: only `room/presence` (counts and
 //! times), the faces' sizes and places on `humans/faces/tracked`, the ears'
 //! scores for a door, footsteps and speech, and whether the face at the
-//! lamp is known, from the eyes' known file, which the program reads. A
+//! lamp is known, from the eyes on the bus (`known.rs`). A
 //! name read there is kept in the program only to tell the person who asked
 //! from anyone else. A visit never includes their name.
 use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};
@@ -74,7 +74,7 @@ pub const LISTENS: [&str; 3] = ["room/presence", "humans/faces/tracked", "voice/
 /// listened to.
 pub const PRIVACY: &str = "voice/privacy";
 /// A face at least this share of the picture's height is someone at the
-/// desk: the eyes recognise from 0.10 (`lamp-eyes`, `NEAR_ENOUGH`).
+/// desk: the eyes recognise from 0.10 (`pai-eyes`, `NEAR_ENOUGH`).
 pub const NEAR: f32 = 0.10;
 /// The tool's two values.
 pub const ON: &str = "on";
@@ -95,19 +95,19 @@ pub const VOICE_FRESH_US: u64 = 3_000_000;
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in lamp-voice's
+/// Whether `/proc/<pid>/cgroup`'s text puts the process in pai-voice's
 /// unit ([`crate::package::VOICE_LINK`]),
 /// the only peer whose requested-audio contexts and private
-/// audio ops the call socket takes (#6128). Any other peer (lamp-tasks'
+/// audio ops the call socket takes (#6128). Any other peer (pai-tasks'
 /// `skill call`, the lamp's Hermes) has its context dropped, its audio ops
 /// refused, and its calls refused while the lamp is private.
 pub fn from_the_voice(cgroup: &str) -> bool {
     crate::package::from_one_of(cgroup, &[crate::package::VOICE_LINK])
 }
 /// The answer to an `audio_authorize` or `audio_finish` from a peer that is
-/// not lamp-voice's unit (#6128).
+/// not pai-voice's unit (#6128).
 pub const NOT_THE_VOICE: &str = "only the voice may authorize or finish requested audio";
-/// The start of the answer to a `call` from a peer that is not lamp-voice's
+/// The start of the answer to a `call` from a peer that is not pai-voice's
 /// unit while the lamp is private (`routine::kept_asleep`), followed by why
 /// (#6128).
 pub const PRIVATE_FOR_OTHERS: &str =
@@ -239,10 +239,10 @@ pub struct Words {
 }
 
 impl Words {
-    /// The words lamp-skills said before they were the skill's, said for
+    /// The words pai-skills said before they were the skill's, said for
     /// one release by a watch whose file has no `[watch.words]`: guard mode
     /// is installable, so a lamp keeps the copy it has past a newer
-    /// lamp-skills (as the first builder's P2 on #2632 found for
+    /// pai-skills (as the first builder's P2 on #2632 found for
     /// prepare-unplug). The next release removes them, and such a file is
     /// then refused.
     pub fn built_in() -> Self {
@@ -351,7 +351,7 @@ fn built_in_and() -> String {
 }
 
 /// Each line of a skill's own words is checked as the voice checks its
-/// own skills' words (#940): one checker, so a line lamp-skills loads is
+/// own skills' words (#940): one checker, so a line pai-skills loads is
 /// one the voice reads.
 pub(crate) use pai_voice::skill_words::checked_words;
 
@@ -988,6 +988,10 @@ pub struct Watches {
     /// and the newest's time, on the monotonic clock in µs, as the ears'
     /// windows are. None: speaking, or nothing fresh read (#2562).
     quiet: Option<(u64, u64)>,
+    /// `room/presence` held 20 s, as a watch read it before the eyes could
+    /// see the room empty: a turn away to pack is no leaving, so it never
+    /// starts the watch or ends a visit (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
 }
 
 /// What a watch skill does, by skill.
@@ -1125,6 +1129,21 @@ impl Watches {
         now_us: u64,
         minute: Option<u16>,
     ) -> Outs {
+        self.observe_said(topic, payload, now_us, now_us, minute)
+    }
+
+    /// As [`Watches::observe`], the message said at `said_us` (its header's
+    /// `at_us`): `room/presence`'s gaps are measured on the eyes' own times.
+    pub fn observe_said(
+        &mut self,
+        topic: &str,
+        payload: &[u8],
+        now_us: u64,
+        said_us: u64,
+        minute: Option<u16>,
+    ) -> Outs {
+        let held = self.presence_held.payload(topic, payload, said_us);
+        let payload = held.as_deref().unwrap_or(payload);
         let Ok(value) = serde_json::from_slice::<Value>(payload) else {
             return Vec::new();
         };
@@ -1395,7 +1414,7 @@ mod tests {
     }
 
     /// The second move of "Everything is a skill" (#940) is a move, not a
-    /// change: guard mode's words are the ones lamp-skills said before,
+    /// change: guard mode's words are the ones pai-skills said before,
     /// byte for byte, and the tests below read its visits as before.
     #[test]
     fn the_watch_words_are_guard_modes_and_what_the_lamp_said_before() {
@@ -2028,7 +2047,7 @@ mod tests {
     /// The ears' room sound classes completed at `at`, for the 0.96 s
     /// window before it: a door scored `door`, speech `speech`, the lamp's
     /// own voice `own`. On a lamp it is `present` or `unknown`, never
-    /// `clear` (lamp-ears since #2714).
+    /// `clear` (pai-ears since #2714).
     fn classes(door: f32, speech: f32, own: &str, at: u64) -> Vec<u8> {
         json!({
             "status": "scored",
@@ -2165,23 +2184,23 @@ mod tests {
         assert!(watch.face(NEAR_FACE, 2 * SECOND, None).is_empty());
     }
 
-    /// #6128: only lamp-voice's unit is the voice: not lamp-cloud,
-    /// lamp-tasks (whose Harness runs the lamp's Hermes), a person's
+    /// #6128: only pai-voice's unit is the voice: not pai-cloud,
+    /// pai-tasks (whose Harness runs the lamp's Hermes), a person's
     /// session, a unit whose name only begins the same, or nothing read.
     #[test]
     fn only_lamp_voices_unit_is_the_voice() {
         assert!(from_the_voice(
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n"
+            "0::/pai.slice/pai-voice.slice/pai-voice.service\n"
         ));
         assert!(from_the_voice(
-            "1:name=systemd:/lampos.slice/lampos-voice.slice/lamp-voice.service/sub\n"
+            "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service/sub\n"
         ));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-tasks.service\n",
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service-x\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-tasks.service\n",
+            "0::/pai.slice/pai-voice.slice/pai-voice.service-x\n",
             "0::/user.slice/user-1000.slice/session-3.scope\n",
-            "4:cpu:/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
+            "4:cpu:/pai.slice/pai-voice.slice/pai-voice.service\n",
             "",
         ] {
             assert!(!from_the_voice(other), "{other}");
@@ -2197,7 +2216,7 @@ mod tests {
         let empty = br#"{"someone":false}"#;
         // The voice's state from 5 s to 10 s, a door scored at 10 s.
         for (sounds, own, state, came) in [
-            // What lamp-ears sends: unknown, the voice resting over it.
+            // What pai-ears sends: unknown, the voice resting over it.
             (true, "unknown", Some("resting"), true),
             (false, "unknown", Some("resting"), false),
             // Unknown while the voice was speaking, or with no state read.
@@ -2353,6 +2372,134 @@ mod tests {
             None,
         ));
         outs.into_iter().map(|(_, out)| out).collect()
+    }
+
+    /// #11135's review: the eyes end `room/presence`'s someone 3.5 or 5 s
+    /// after the last evidence once they see the room empty. The asker turning away
+    /// for 6 s to pack is no leaving: the watch keeps its 20 s
+    /// (`pai_msgs::HeldPresence`), so their face back is no "I'm off guard".
+    /// Gone for good, nobody 20 s on, it counts as it did.
+    #[test]
+    fn a_turn_away_of_six_seconds_is_no_leaving() {
+        let said = |someone: bool, nobody_s: u32| {
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s })
+                .to_string()
+                .into_bytes()
+        };
+        let mut watches = guard();
+        watches.observe("voice/heard", HEARD, 0, None);
+        watches
+            .tool(
+                "keep_watch",
+                &json!({"turn":"on"}),
+                SECOND,
+                Some("known-a"),
+                true,
+            )
+            .unwrap()
+            .unwrap();
+        let mut outs: Outs = watches.ring_said(GUARD, true, None, SECOND);
+        // At the desk, said each second; turned away to pack from 10 s, the
+        // room seen empty from 15 s (nobody_s 5), back at 17 s.
+        for second in 2..=14 {
+            outs.extend(watches.observe("room/presence", &said(true, 0), second * SECOND, None));
+        }
+        for (second, nobody_s) in [(15, 5), (16, 6)] {
+            outs.extend(watches.observe(
+                "room/presence",
+                &said(false, nobody_s),
+                second * SECOND,
+                None,
+            ));
+        }
+        outs.extend(watches.observe("room/presence", &said(true, 0), 17 * SECOND, None));
+        outs.extend(watches.known(Some("known-a"), 17 * SECOND, None));
+        let said_aloud: Vec<_> = outs
+            .iter()
+            .filter_map(|(_, out)| match out {
+                Out::Say(words) => Some(words.words.clone()),
+                Out::Said(why) => Some(why.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !said_aloud
+                .iter()
+                .any(|line| line.contains("off guard") || line.contains("desk is empty")),
+            "{said_aloud:?}"
+        );
+        // Gone: nobody each second from 18 s; the desk empty once nobody_s
+        // is 20, at 37 s, not before.
+        let mut empty_at = None;
+        for second in 18..=40u64 {
+            let nobody_s = u32::try_from(second - 17).unwrap();
+            let got = watches.observe(
+                "room/presence",
+                &said(false, nobody_s),
+                second * SECOND,
+                None,
+            );
+            if empty_at.is_none()
+                && got
+                    .iter()
+                    .any(|(_, out)| matches!(out, Out::Said(why) if why.contains("desk is empty")))
+            {
+                empty_at = Some(second);
+            }
+        }
+        assert_eq!(empty_at, Some(37));
+    }
+
+    /// Keep watch measures `room/presence`'s gaps on the eyes' clock, the
+    /// header's `at_us` (`Watches::observe_said`): a value read 6 s after the
+    /// one before, said 1 s after it, keeps the asker held, so the desk is
+    /// not empty. On the reader's own clock that gap would have let go.
+    #[test]
+    fn a_late_read_keeps_the_hold_on_the_eyes_clock() {
+        let said = |someone: bool, nobody_s: u32| {
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s })
+                .to_string()
+                .into_bytes()
+        };
+        let empty = |on_the_eyes_clock: bool| {
+            let mut watches = guard();
+            watches.observe("voice/heard", HEARD, 0, None);
+            watches
+                .tool(
+                    "keep_watch",
+                    &json!({"turn":"on"}),
+                    SECOND,
+                    Some("known-a"),
+                    true,
+                )
+                .unwrap()
+                .unwrap();
+            let mut outs: Outs = watches.ring_said(GUARD, true, None, SECOND);
+            // At the desk, said each second; the room seen empty at 15 s
+            // (nobody_s 5); the next value, said at 16 s, read at 21 s.
+            for second in 2..=14 {
+                outs.extend(watches.observe(
+                    "room/presence",
+                    &said(true, 0),
+                    second * SECOND,
+                    None,
+                ));
+            }
+            outs.extend(watches.observe("room/presence", &said(false, 5), 15 * SECOND, None));
+            let read = 21 * SECOND;
+            let said_at = if on_the_eyes_clock { 16 * SECOND } else { read };
+            outs.extend(watches.observe_said(
+                "room/presence",
+                &said(false, 6),
+                read,
+                said_at,
+                None,
+            ));
+            outs.iter()
+                .any(|(_, out)| matches!(out, Out::Said(why) if why.contains("desk is empty")))
+        };
+        assert!(!empty(true));
+        assert!(empty(false));
     }
 
     /// No visitor name is kept or sent.

@@ -1,16 +1,16 @@
-//! What this bridge is, for `pai doctor` and the developer agents (RD-12):
+//! What this bridge is, for `pai robot doctor` and the developer agents (RD-12):
 //! its version, the commit it was built from, and the lamp library built into
 //! it, as its `pyproject.toml` names it. The same fields go in
 //! `serverInfo`'s `metadata` (an extra a Foxglove client passes by) and come
 //! as JSON on `GET /version`, each a string:
 //!
 //! - `bridge_version`: the crate's version (the PhysicalAI workspace's);
-//! - `bridge_commit`: the commit it was built from, `LAMP_BRIDGE_COMMIT` when
+//! - `bridge_commit`: the commit it was built from, `PAI_BRIDGE_COMMIT` when
 //!   the build gives it, else git's `HEAD` (10 hex digits), else `unknown`
 //!   (`build.rs`);
 //! - `library` and `library_version`: the built-in library's distribution
 //!   and its version, as `sdk/python/pyproject.toml` names them at build
-//!   time, both only when the library is built in. `pai doctor` names the
+//!   time, both only when the library is built in. `pai robot doctor` names the
 //!   library's release line that matches the lamp from them.
 use crate::apps::AppsConfig;
 use serde_json::{Map, Value};

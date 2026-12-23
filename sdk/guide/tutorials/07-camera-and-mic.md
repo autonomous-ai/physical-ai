@@ -7,8 +7,16 @@ Read one of each.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a robot with a camera and microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker).
-Enable both inputs on its browser page. The Python kit’s `pai sim` sends a still image but no microphone samples.
+Finish [Topics](02-topics.md).
+
+On the SDK simulator you will see a positive JPEG byte count, then
+`No microphone samples. Check your input or use the full virtual lamp.` That is expected, not a fault.
+The SDK simulator sends a picture (its test card, or your webcam once you pick the room **This computer**, marked LIVE, in
+Mirror's Change room) but never sound on `mic1/audio`.
+Mirror's microphone button (the microphone icon) doesn't send sound either: in that room it turns what you say into
+words on `voice/heard`, and only with a relay key set. Without a relay key, Mirror's microphone hears nothing.
+For sound, use a robot with a microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker),
+and enable both inputs on its browser page.
 
 ## Read one frame and one block
 
@@ -52,7 +60,12 @@ with pai.connect(timeout=5):
 
 ## Check
 
-The full virtual lamp sends `mic1/audio`. The program tries that topic if `mic2/audio` is silent.
+With the SDK simulator, expect a positive JPEG byte count followed by
+`No microphone samples. Check your input or use the full virtual lamp.`
+That is a successful run: the simulator sends an image and no audio.
+
+With live audio, expect a positive PCM byte count. The full virtual lamp sends `mic1/audio`
+when microphone input is enabled. The program tries it if `mic2/audio` is silent.
 
 ```text
 JPEG bytes: <positive count>

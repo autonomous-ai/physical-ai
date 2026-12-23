@@ -7,6 +7,7 @@ import subprocess
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 ARM = "lampos-arm64.yml"
+QUEUES = (11258, 10592)  # Current first, then requests from before the move.
 
 
 def api(path):
@@ -36,12 +37,15 @@ def asked(number, sha):
         return True
     # Queue asks use the same first-line marker. Ignore comments older than the PR.
     created = api(f"pulls/{number}")["created_at"]
-    return requested_on(10592, sha, f"&since={created}")
+    return any(requested_on(queue, sha, f"&since={created}") for queue in QUEUES)
 
 
 def start(number, data):
     pr = api(f"pulls/{number}")
     sha = pr["head"]["sha"]
+    # A rerun keeps its original draft payload. Ready-for-review gets a fresh run.
+    if pr.get("draft"):
+        return
     if pr["state"] != "open" or pr["base"]["ref"] not in ("lamp-voice", "main") or pr["head"]["ref"].startswith("first/train-"):
         return
     if "comment" in data and not matches(data["comment"], sha):
@@ -58,7 +62,11 @@ def start(number, data):
     if not any(j["name"] == "lampOS — build and test on Linux ARM64 (build)" and
                j["conclusion"] == "skipped" for j in jobs):
         return
-    if asked(number, sha) and api(f"pulls/{number}")["head"]["sha"] == sha:
+    if not asked(number, sha):
+        return
+    # The PR can close, become a draft or change head while we page through comments.
+    live = api(f"pulls/{number}")
+    if live["state"] == "open" and not live.get("draft") and live["head"]["sha"] == sha:
         subprocess.run(["gh", "api", "-X", "POST", f"repos/{REPO}/actions/runs/{run['id']}/rerun"], check=True)
 
 
@@ -69,7 +77,7 @@ def main(event, data):
                 print("ready=yes", file=out)
     elif event == "issue_comment":
         number = data["issue"]["number"]
-        if number != 10592:
+        if number not in QUEUES:
             start(number, data)
             return
         match = re.match(r"READ ASK +([0-9a-f]{10,40})\b", data["comment"].get("body") or "")

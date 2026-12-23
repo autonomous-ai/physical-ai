@@ -1,6 +1,6 @@
 //! The lamp's DeepSeek for Hermes on the lamp (#5978, part 2): a forwarder
 //! on `127.0.0.1:`[`PORT`] that hands Hermes' chat requests to the
-//! Autonomous relay's DeepSeek with the voice's key, which lamp-cloud
+//! Autonomous relay's DeepSeek with the voice's key, which pai-cloud
 //! already holds (its unit's `LoadCredential=key`). Hermes is given only a
 //! local token ([`TOKEN_FILE`]), so the relay's key is never in a file
 //! Hermes, or a command Hermes runs, can read.
@@ -37,12 +37,12 @@
 //!
 //! For the voice's share of the day (#7342, [`Meter`]), each relay
 //! answer's day used (`X-Usage-Day-Used`) and each chat answer's `usage` are
-//! kept in `day-used.json` in the state folder, for lamp-skills' bound on
+//! kept in `day-used.json` in the state folder, for pai-skills' bound on
 //! skills' runs (`pai_skills::relay_share`), and each chat answer has one
 //! journal line of its numbers. Only read: every request is forwarded as
 //! before. Off, nothing is read, kept or said.
 //!
-//! With `LAMP_OWN_KEYS=on` and a person's own model key ([`OwnKeys`],
+//! With `PAI_OWN_KEYS=on` and a person's own model key ([`OwnKeys`],
 //! #8735, `docs/own-keys.md`), a chat goes to their model in place of the
 //! relay: the one the voice uses, in `pai_msgs::own_model::PRECEDENCE`, and
 //! only once its check at `keys.set` saw it make a tool call. The agent
@@ -51,8 +51,22 @@
 //! the relay's day is not counted. A hearing or voice key alone, no model
 //! key, or no tool call: the relay, as before. Their endpoint refusing the
 //! key (401, 403) before anything is passed: that request goes to the
-//! relay, said once. The route is read and said once, at lamp-cloud's
+//! relay, said once. The route is read and said once, at pai-cloud's
 //! start; never a key.
+//!
+//! The reasoning agents' own model, when the app set one (#10758,
+//! `agents.model.set`, credentials `own_agents_<file>`), takes every chat but
+//! a think-fast one; a think-fast chat keeps the route above. None set (the
+//! default): the agents share it, exactly as before. Said once at the start
+//! too; never a key.
+//!
+//! One engine's own model (#10758 part 2, `pai_msgs::own_model::ENGINES`,
+//! credentials `own_engine_<engine>_<file>`) takes that engine's chats but
+//! a think-fast one. An engine is known by its own token
+//! ([`ENGINE_TOKEN_PREFIX`]`<engine>`, beside [`TOKEN_FILE`]): its chat goes
+//! to its own model, else the agents' above, else the fast brain's, else the
+//! relay. [`TOKEN_FILE`]'s token, Hermes', takes the agents' route as
+//! before; none set, every token routes exactly as before.
 //!
 //! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
 //! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
@@ -73,13 +87,18 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 /// The forwarder's port, on loopback only. Not used by any other lampOS
 /// part (deploy/product), nor by Hermes' own (8642, 8645).
 pub const PORT: u16 = 7741;
-/// The local token's file, in lamp-cloud's state folder
-/// (`/var/lib/lampos-cloud`, `lampos`'s, 0700): 0600, made once.
+/// The local token's file, in pai-cloud's state folder
+/// (`/var/lib/pai-cloud`, `lampos`'s, 0700): 0600, made once.
 pub const TOKEN_FILE: &str = "hermes-token";
 /// The web search's own token's file, beside [`TOKEN_FILE`] and made the
 /// same way: a token of its own, as it is sent in the search's path, where
 /// the chat's token must never be.
 pub const SEARCH_TOKEN_FILE: &str = "search-token";
+/// Each task engine's own token's file (#10758 part 2), beside
+/// [`TOKEN_FILE`] and made the same way: `engine-token-<engine>`, one per
+/// `pai_msgs::own_model::ENGINES`, each unlike the chat's, the search's and
+/// every other engine's, so the forwarder knows which engine asks.
+pub const ENGINE_TOKEN_PREFIX: &str = "engine-token-";
 /// The paths served, under Hermes' base `http://127.0.0.1:7741/v1/deepseek`.
 pub const CHAT_PATH: &str = "/v1/deepseek/chat/completions";
 pub const MODELS_PATH: &str = "/v1/deepseek/models";
@@ -111,8 +130,8 @@ pub const MODEL: &str = "deepseek-flash";
 const HEAD_WITHIN: Duration = Duration::from_secs(10);
 const BODY_WITHIN: Duration = Duration::from_secs(30);
 /// At a stop (SIGTERM), how long the chats in flight are given to end
-/// before lamp-cloud exits: well inside systemd's stop timeout (90 s, the
-/// default: `lamp-cloud.service` sets no `TimeoutStopSec=`).
+/// before pai-cloud exits: well inside systemd's stop timeout (90 s, the
+/// default: `pai-cloud.service` sets no `TimeoutStopSec=`).
 pub const DRAIN_ON_STOP: Duration = Duration::from_secs(10);
 /// A refused request's unread rest is drained at most this long.
 const DRAIN_WITHIN: Duration = Duration::from_secs(1);
@@ -189,12 +208,31 @@ pub fn token(dir: &Path) -> io::Result<String> {
 /// [`token`] is; never the chat's token (one equal to it is made anew).
 pub fn search_token(dir: &Path) -> io::Result<String> {
     let chat = token(dir)?;
-    let search = kept_token(dir, SEARCH_TOKEN_FILE)?;
-    if search != chat {
-        return Ok(search);
+    kept_apart(dir, SEARCH_TOKEN_FILE, &[chat])
+}
+
+/// Each engine's token in `dir`'s [`ENGINE_TOKEN_PREFIX`]`<engine>`, kept
+/// or made as [`token`] is (#10758 part 2); never the chat's, the search's
+/// or another engine's (one equal is made anew).
+pub fn engine_tokens(dir: &Path) -> io::Result<Vec<(&'static str, String)>> {
+    let mut taken = vec![token(dir)?, search_token(dir)?];
+    let mut tokens = Vec::new();
+    for engine in own_model::ENGINES {
+        let token = kept_apart(dir, &format!("{ENGINE_TOKEN_PREFIX}{engine}"), &taken)?;
+        taken.push(token.clone());
+        tokens.push((engine, token));
     }
-    std::fs::remove_file(dir.join(SEARCH_TOKEN_FILE))?;
-    kept_token(dir, SEARCH_TOKEN_FILE)
+    Ok(tokens)
+}
+
+/// [`kept_token`], made anew once when it equals one of `taken`.
+fn kept_apart(dir: &Path, file: &str, taken: &[String]) -> io::Result<String> {
+    let token = kept_token(dir, file)?;
+    if !taken.contains(&token) {
+        return Ok(token);
+    }
+    std::fs::remove_file(dir.join(file))?;
+    kept_token(dir, file)
 }
 
 fn kept_token(dir: &Path, file: &str) -> io::Result<String> {
@@ -280,24 +318,40 @@ impl Started {
 }
 
 /// Root's keys helper's folder (`pai_setup::keys::FOLDER`): root's alone,
-/// 0700. lamp-cloud never reads it; its unit hands in only the model
+/// 0700. pai-cloud never reads it; its unit hands in only the model
 /// services' files, one credential each.
-pub const OWN_FOLDER: &str = "/etc/lampOS/voice/own";
+pub const OWN_FOLDER: &str = "/etc/pai/voice/own";
 
-/// The person's own model key and what goes with it (#8735), as lamp-cloud's
+/// The person's own model key and what goes with it (#8735), as pai-cloud's
 /// unit hands them in: each model service's `.key`, `.url`, `.model` and
 /// `.checked` from [`OWN_FOLDER`] as the credential `own_<file>`
 /// (`LoadCredential=own_<file>:<folder>/<file>`), blank (`SetCredential=`)
-/// when there is none, so lamp-cloud always starts. No hearing or voice key
-/// is handed in. Read once, at lamp-cloud's start: systemd copies a
-/// credential then, so the keys helper restarts lamp-cloud after a model
+/// when there is none, so pai-cloud always starts. No hearing or voice key
+/// is handed in. Read once, at pai-cloud's start: systemd copies a
+/// credential then, so the keys helper restarts pai-cloud after a model
 /// key's change.
 #[derive(Debug, Clone)]
 pub struct OwnKeys {
     dir: PathBuf,
+    /// Whose files: `None` the fast brain's (`own_`), `agents` the
+    /// reasoning agents' ([`AGENTS_PREFIX`], #10758), or an engine's
+    /// ([`ENGINE_PREFIX`]`<engine>_`, #10758 part 2).
+    level: Option<&'static str>,
 }
 
-/// The files of each model service lamp-cloud's unit hands in, each the
+/// The reasoning agents' own model (#10758): the keys helper keeps it in
+/// this folder beside [`OWN_FOLDER`] (never in it: the voice loads that one
+/// whole), with the same file names, and pai-cloud's unit hands each file
+/// in as `own_agents_<file>`.
+pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
+/// Its credentials' prefix.
+pub const AGENTS_PREFIX: &str = "own_agents_";
+/// One engine's own model (#10758 part 2): the keys helper keeps it in
+/// `<AGENTS_FOLDER>/<engine>`, and pai-cloud's unit hands each file in as
+/// `own_engine_<engine>_<file>`.
+pub const ENGINE_PREFIX: &str = "own_engine_";
+
+/// The files of each model service pai-cloud's unit hands in, each the
 /// credential `own_<file>` ([`OwnKeys`]).
 pub fn handed_in() -> Vec<String> {
     own_model::PRECEDENCE
@@ -321,13 +375,37 @@ impl OwnKeys {
     pub fn credentials(dir: &Path) -> Self {
         Self {
             dir: dir.to_path_buf(),
+            level: None,
+        }
+    }
+
+    /// A level's own model's files: `agents` (#10758) or an engine's
+    /// (#10758 part 2).
+    fn level(&self, level: &'static str) -> Self {
+        Self {
+            dir: self.dir.clone(),
+            level: Some(level),
+        }
+    }
+
+    /// The reasoning agents' own model's files (#10758).
+    fn agents(&self) -> Self {
+        self.level("agents")
+    }
+
+    /// The credentials' prefix.
+    fn prefix(&self) -> String {
+        match self.level {
+            None => "own_".to_owned(),
+            Some("agents") => AGENTS_PREFIX.to_owned(),
+            Some(engine) => format!("{ENGINE_PREFIX}{engine}_"),
         }
     }
 
     /// One file's text, trimmed; `None` when there is none, or it is the
     /// unit's blank fallback.
     fn read(&self, name: &str) -> Result<Option<String>, ()> {
-        match std::fs::read_to_string(self.dir.join(format!("own_{name}"))) {
+        match std::fs::read_to_string(self.dir.join(format!("{}{name}", self.prefix()))) {
             Ok(text) if text.trim().is_empty() => Ok(None),
             Ok(text) => Ok(Some(text.trim().to_owned())),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -380,6 +458,7 @@ impl OwnKeys {
             chat_base: model.chat_base(&base),
             name,
             key,
+            level: self.level,
         })
     }
 }
@@ -396,6 +475,8 @@ struct OwnRoute {
     chat_base: String,
     name: String,
     key: String,
+    /// Whose: `None` the fast brain's, else the [`OwnKeys`] level's.
+    level: Option<&'static str>,
 }
 
 impl OwnRoute {
@@ -406,6 +487,15 @@ impl OwnRoute {
                 .ok()
                 .is_some_and(|url| url.host_str() == Some("api.deepseek.com"))
             || self.chat_base == relay
+    }
+
+    /// Which route it is, in the journal (#10758).
+    fn whose(&self) -> String {
+        match self.level {
+            None => "the shared (the fast brain's)".to_owned(),
+            Some("agents") => "the reasoning agents' own".to_owned(),
+            Some(engine) => format!("the {engine} agent's own"),
+        }
     }
 
     /// Its journal line: the service, the model and the host, never a key.
@@ -431,9 +521,19 @@ pub struct Forwarder {
     unread: Arc<Semaphore>,
     started: Mutex<Started>,
     meter: Option<Meter>,
-    /// The person's own model, read at the start with `LAMP_OWN_KEYS=on`
+    /// The person's own model, read at the start with `PAI_OWN_KEYS=on`
     /// (#8735); `None`: the relay.
     own: Option<OwnRoute>,
+    /// The reasoning agents' own model (#10758), read at the start with
+    /// `PAI_OWN_KEYS=on`; `None` (none set): they share [`Forwarder::own`]'s
+    /// route. Every chat but a think-fast one takes it.
+    agents: Option<OwnRoute>,
+    /// Each engine's token (#10758 part 2, [`ENGINE_TOKEN_PREFIX`]), taken
+    /// as [`Forwarder::token`] is; it names the engine that asks.
+    engine_tokens: Vec<(&'static str, String)>,
+    /// Each engine's own model, read at the start with `PAI_OWN_KEYS=on`;
+    /// an engine with none takes [`Forwarder::agents`]'s route.
+    engines: Vec<(&'static str, OwnRoute)>,
     /// The own route's refusal was said.
     said_refused: Mutex<String>,
     /// The chats in flight, by number, and when each began; and set once a
@@ -459,7 +559,7 @@ impl Drop for Flight {
     }
 }
 
-/// The relay's day as its answers say it, kept for lamp-skills
+/// The relay's day as its answers say it, kept for pai-skills
 /// (`pai_skills::relay_share`, #7342).
 #[derive(Clone)]
 struct Meter {
@@ -490,7 +590,7 @@ impl Meter {
         };
         if let Some(usage) = &chat {
             eprintln!(
-                "lamp-cloud: the Hermes forwarder: {}",
+                "pai-cloud: the Hermes forwarder: {}",
                 told(usage.as_ref(), used)
             );
         }
@@ -509,7 +609,7 @@ impl Meter {
         })
         .await;
         if !matches!(kept, Ok(Ok(()))) {
-            eprintln!("lamp-cloud: the Hermes forwarder: the relay's day used can't be kept");
+            eprintln!("pai-cloud: the Hermes forwarder: the relay's day used can't be kept");
         }
     }
 }
@@ -640,6 +740,9 @@ struct Request {
     body: Vec<u8>,
     /// Local-only intent; never forwarded as an upstream HTTP header.
     think_fast: bool,
+    /// The engine whose token it came on (#10758 part 2); `None` on
+    /// Hermes' shared token.
+    engine: Option<&'static str>,
     /// Asked on [`RESPONSES_PATH`]: `body` is already the chat made of it,
     /// and this is whether its answer is a stream, and its model.
     responses: Option<(bool, Value)>,
@@ -648,6 +751,73 @@ struct Request {
     /// A Gemini request, made a chat: what to answer it with.
     gemini: Option<gemini::Asked>,
     _running: OwnedSemaphorePermit,
+}
+
+/// What `cloud/model_calls` says of one request (#10724 step 5): its
+/// route, the status answered, its body's bytes. Never a body, a query, a
+/// token or a key.
+#[derive(Default)]
+struct Said {
+    route: &'static str,
+    status: u16,
+    bytes_in: usize,
+}
+
+impl Said {
+    /// Tried on the receipts' queue, never waited on ([`receipts_on`]).
+    fn tell(&self, took: Duration) {
+        if let Some(receipts) = RECEIPTS.get() {
+            receipts.tell(pai_msgs::ModelCall {
+                route: if self.route.is_empty() {
+                    "other"
+                } else {
+                    self.route
+                }
+                .into(),
+                status: self.status,
+                bytes_in: self.bytes_in as u64,
+                ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                at_unix_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |at| u64::try_from(at.as_millis()).unwrap_or(u64::MAX)),
+            });
+        }
+    }
+}
+
+/// A served path's route code; a search path holds its token and is named
+/// only `search`; Gemini CLI's paths (generate, stream, count) are `gemini`.
+fn route_of(path: &str) -> &'static str {
+    match path {
+        CHAT_PATH => "chat",
+        RESPONSES_PATH => "responses",
+        MESSAGES_PATH => "messages",
+        COUNT_PATH => "count_tokens",
+        MODELS_PATH => "models",
+        _ if path.starts_with(search::PREFIX) => "search",
+        _ if path.starts_with(gemini::PREFIX) => "gemini",
+        _ => "other",
+    }
+}
+
+static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::ModelCall>> =
+    std::sync::OnceLock::new();
+
+/// Each request the forwarder answers said on `cloud/model_calls`
+/// (#10724 step 5) from a bounded queue off the request's path, from now
+/// on (pai-cloud's start). An error leaves the receipts off; the
+/// forwarder serves as ever.
+pub fn receipts_on(bus: &pai_bus::Bus) -> io::Result<()> {
+    let publisher = bus.publisher_declared(
+        pai_msgs::ModelCall::TOPIC,
+        &pai_msgs::ModelCall::declaration(),
+        "cloud",
+    )?;
+    let receipts = pai_ipc::receipts::Receipts::start("model-calls", publisher, |call| {
+        pai_msgs::ModelCall::check(call).is_ok()
+    })?;
+    let _ = RECEIPTS.set(receipts);
+    Ok(())
 }
 
 /// Why a request is answered here, not by the relay.
@@ -744,6 +914,9 @@ impl Forwarder {
             started: Mutex::new(Started::chat()),
             meter: None,
             own: None,
+            agents: None,
+            engine_tokens: Vec::new(),
+            engines: Vec::new(),
             said_refused: Mutex::default(),
             flights: Arc::default(),
             next_flight: Default::default(),
@@ -776,9 +949,60 @@ impl Forwarder {
             Ok(route) => route.told(),
             Err(why) => format!("relay ({why})"),
         };
-        eprintln!("lamp-cloud: the Hermes forwarder: the agent's model: {line}");
+        eprintln!("pai-cloud: the Hermes forwarder: the agent's model: {line}");
         self.own = route.ok();
+        // The reasoning agents' own (#10758): said once too, never a key.
+        let route = own.agents().route();
+        let line = match &route {
+            Ok(route) => route.told(),
+            Err(why) => format!("shared ({why})"),
+        };
+        eprintln!("pai-cloud: the Hermes forwarder: the reasoning agents' model: {line}");
+        self.agents = route.ok();
+        // Each engine's own (#10758 part 2): those set, said in one line.
+        self.engines = own_model::ENGINES
+            .into_iter()
+            .filter_map(|engine| Some((engine, own.level(engine).route().ok()?)))
+            .collect();
+        if !self.engines.is_empty() {
+            let told: Vec<String> = self
+                .engines
+                .iter()
+                .map(|(engine, route)| format!("{engine} {}", route.told()))
+                .collect();
+            eprintln!(
+                "pai-cloud: the Hermes forwarder: the engines' own models: {}",
+                told.join("; ")
+            );
+        }
         self
+    }
+
+    /// Each engine's token taken too (#10758 part 2): a chat on one is that
+    /// engine's.
+    pub fn with_engine_tokens(mut self, tokens: Vec<(&'static str, String)>) -> Self {
+        self.engine_tokens = tokens
+            .into_iter()
+            .filter(|(_, token)| plain(token))
+            .collect();
+        self
+    }
+
+    /// The route a chat takes: a think-fast one (`x-lamp-think-fast: 1`,
+    /// the lamp's own quick judge, never an agent) the fast brain's,
+    /// [`Forwarder::own`]; every other, an agent's: on an `engine`'s token
+    /// that engine's own model when one is set (#10758 part 2), else the
+    /// reasoning agents' own model when one is set, else the same (#10758).
+    fn route(&self, think_fast: bool, engine: Option<&str>) -> Option<&OwnRoute> {
+        if think_fast {
+            return self.own.as_ref();
+        }
+        self.engines
+            .iter()
+            .find(|(named, _)| Some(*named) == engine)
+            .map(|(_, route)| route)
+            .or(self.agents.as_ref())
+            .or(self.own.as_ref())
     }
 
     /// A chat sent to the person's own model, `model` made theirs. `None`
@@ -808,15 +1032,16 @@ impl Forwarder {
         if !matches!(status, 401 | 403) {
             return Ok(Some(answer));
         }
-        let told = route.told();
+        let told = format!("{} {}", route.whose(), route.told());
         let mut said = self
             .said_refused
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         if *said != told {
             eprintln!(
-                "lamp-cloud: the Hermes forwarder: the agent's model: relay for this chat, \
+                "pai-cloud: the Hermes forwarder: {} model: relay for this chat, \
                  the person's {} key was refused ({status})",
+                route.whose(),
                 route.model.id()
             );
             *said = told;
@@ -881,7 +1106,10 @@ impl Forwarder {
             };
             let forwarder = self.clone();
             tokio::spawn(async move {
-                let _ = forwarder.answer(stream, unread).await;
+                let began = Instant::now();
+                let mut said = Said::default();
+                let _ = forwarder.answer(stream, unread, &mut said).await;
+                said.tell(began.elapsed());
             });
         }
     }
@@ -922,11 +1150,11 @@ impl Forwarder {
                 )
             })
             .collect();
-        // Until lamp-cloud listens again, the port is closed: the agent's
+        // Until pai-cloud listens again, the port is closed: the agent's
         // next chats are refused by the system, which no part counts.
         let mut lines = vec![format!(
             "the Hermes forwarder: stopped, {} chats in flight ended, {} cut; \
-             a chat sent before lamp-cloud is back is refused",
+             a chat sent before pai-cloud is back is refused",
             at_stop - cut.len(),
             cut.len()
         )];
@@ -1029,11 +1257,23 @@ impl Forwarder {
                 .ask(method, target, rest, bearer.as_deref())
                 .map(Asked::Search);
         }
-        let authorized = bearer
-            .iter()
-            .chain(&api_keys)
-            .any(|given| same(given.as_bytes(), self.token.as_bytes()));
-        if !authorized {
+        // Hermes' token, or an engine's, which names the engine (#10758
+        // part 2); every token is compared, so the time says none of them.
+        let given: Vec<&String> = bearer.iter().chain(&api_keys).collect();
+        let holds = |token: &str| {
+            given.iter().fold(false, |held, given| {
+                same(given.as_bytes(), token.as_bytes()) | held
+            })
+        };
+        let shared = holds(&self.token);
+        let engine =
+            self.engine_tokens.iter().fold(
+                None,
+                |found, (engine, token)| {
+                    if holds(token) { Some(*engine) } else { found }
+                },
+            );
+        if !shared && engine.is_none() {
             return Err(Refusal::Unauthorized);
         }
         match (method, path.as_str(), gemini::asked_path(&path)) {
@@ -1113,6 +1353,7 @@ impl Forwarder {
             path,
             body,
             think_fast: think_fast.unwrap_or(false),
+            engine,
             responses,
             messages: asked_messages,
             gemini: asked_gemini,
@@ -1138,9 +1379,15 @@ impl Forwarder {
 
     /// The refusal answered, and journaled in one line: the request as
     /// `named` ([`asked_name`]), the status and its short words.
-    async fn refuse(stream: &mut TcpStream, refusal: &Refusal, named: &str) -> io::Result<()> {
+    async fn refuse(
+        stream: &mut TcpStream,
+        refusal: &Refusal,
+        named: &str,
+        said: &mut Said,
+    ) -> io::Result<()> {
         let (code, reason, message) = refusal.status();
-        eprintln!("lamp-cloud: the Hermes forwarder: refused {named}: {code} {message}");
+        said.status = code;
+        eprintln!("pai-cloud: the Hermes forwarder: refused {named}: {code} {message}");
         let body = serde_json::json!({
             "error": { "message": message, "type": "lamp_forwarder", "code": code }
         })
@@ -1155,39 +1402,60 @@ impl Forwarder {
         finish(stream).await
     }
 
-    async fn answer(&self, mut stream: TcpStream, unread: OwnedSemaphorePermit) -> io::Result<()> {
+    /// One request answered; `said` is what `cloud/model_calls` says of it.
+    async fn answer(
+        &self,
+        mut stream: TcpStream,
+        unread: OwnedSemaphorePermit,
+        said: &mut Said,
+    ) -> io::Result<()> {
         let mut named = String::from("an unread request");
         let read = self.read(&mut stream, &mut named).await;
         drop(unread);
+        said.route = route_of(named.split(' ').nth(1).unwrap_or_default());
         let request = match read {
-            Ok(Asked::Relay(request)) => request,
-            Ok(Asked::Search(ask)) => {
-                let search = self.search.as_ref().expect("asked only when served");
-                return search.answer(&mut stream, ask).await;
+            Ok(Asked::Relay(request)) => {
+                said.bytes_in = request.body.len();
+                request
             }
-            Ok(Asked::Here(answer)) => return Self::json_here(&mut stream, &answer).await,
-            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
+            Ok(Asked::Here(answer)) => {
+                said.status = 200;
+                return Self::json_here(&mut stream, &answer).await;
+            }
+            Ok(Asked::Search(ask)) => {
+                said.route = "search";
+                let search = self.search.as_ref().expect("asked only when served");
+                let answered = search.answer(&mut stream, ask).await;
+                said.status = answered.as_ref().map_or(0, |code| *code);
+                return answered.map(|_| ());
+            }
+            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named, said).await,
         };
         if request.path == COUNT_PATH {
             return match messages::count_tokens(&request.body) {
-                Some(count) => Self::json_here(&mut stream, &count).await,
-                None => Self::refuse(&mut stream, &Refusal::Bad, &named).await,
+                Some(count) => {
+                    said.status = 200;
+                    Self::json_here(&mut stream, &count).await
+                }
+                None => Self::refuse(&mut stream, &Refusal::Bad, &named, said).await,
             };
         }
         // A Responses request is a chat from here on, its answer translated.
         let chat = request.path != MODELS_PATH;
         // Held to the answer's end, so a stop drains it (#8735).
         let _flight = match chat.then(|| self.take_off()) {
-            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named).await,
+            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named, said).await,
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
-        if let Some(route) = &self.own {
+        if let Some(route) = self.route(request.think_fast, request.engine) {
             if !chat {
+                said.status = 200;
                 return Self::models_here(&mut stream).await;
             }
             match self.ask_own(route, &request.body, request.think_fast).await {
                 Ok(Some(mut answer)) => {
+                    said.status = answer.status().as_u16();
                     let mut translate = Self::translate(
                         &answer,
                         &request.responses,
@@ -1204,7 +1472,7 @@ impl Forwarder {
                     };
                 }
                 Ok(None) => {}
-                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
+                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named, said).await,
             }
         }
         // Rebuild from the original request after an own-key auth refusal:
@@ -1228,9 +1496,10 @@ impl Forwarder {
         };
         let mut answer = match upstream.bearer_auth(&self.key).send().await {
             Ok(answer) => answer,
-            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named).await,
+            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named, said).await,
         };
         let status = answer.status();
+        said.status = status.as_u16();
         let mut translate = Self::translate(
             &answer,
             &request.responses,
@@ -1456,12 +1725,12 @@ async fn finish(stream: &mut TcpStream) -> io::Result<()> {
 }
 
 /// Runs the forwarder for Hermes and OpenClaw on the lamp: the token kept in
-/// `state` (lamp-cloud's state folder), the relay from `second_json` (the
+/// `state` (pai-cloud's state folder), the relay from `second_json` (the
 /// voice's `second.json`, when handed in) and the voice's `key`, and the
-/// person's `own` keys with `LAMP_OWN_KEYS=on` (#8735). Returns only once
+/// person's `own` keys with `PAI_OWN_KEYS=on` (#8735). Returns only once
 /// `stop` ends (SIGTERM), after the chats in flight are drained, each one
 /// cut said; when it can't start, it says why once
-/// and waits for `stop`, so the rest of lamp-cloud goes on.
+/// and waits for `stop`, so the rest of pai-cloud goes on.
 pub async fn run(
     state: Option<&Path>,
     second_json: Option<&str>,
@@ -1509,6 +1778,14 @@ pub async fn serve_at(
         );
         let mut forwarder = Forwarder::new(&base, key, &token)?;
         forwarder = forwarder.with_meter(state);
+        // Each engine's own token (#10758 part 2), for its wrapper to send;
+        // without them, every engine shares Hermes' token as before.
+        match engine_tokens(state) {
+            Ok(tokens) => forwarder = forwarder.with_engine_tokens(tokens),
+            Err(_) => {
+                eprintln!("pai-cloud: the Hermes forwarder: the engines' tokens can't be kept")
+            }
+        }
         if let Some(own) = &own {
             forwarder = forwarder.with_own(own);
         }
@@ -1517,7 +1794,7 @@ pub async fn serve_at(
             .map_err(|_| "its token can't be kept".to_owned())
             .and_then(|search| forwarder.search_on(&search, search::DUCKDUCKGO));
         if let Err(why) = &searching {
-            eprintln!("lamp-cloud: the Hermes forwarder: no web search: {why}");
+            eprintln!("pai-cloud: the Hermes forwarder: no web search: {why}");
         }
         if let Ok(search) = searching {
             forwarder.search = Some(search);

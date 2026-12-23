@@ -46,13 +46,20 @@ pub const MOST_MODEL_BYTES: u64 = 20 * 1024 * 1024;
 /// The largest Light-ASD visual encoder kept (#9157): its Conv3d `.nb` is
 /// 24.6 MB, as ACUITY unrolls it over the 25 frames.
 pub const MOST_ASD_VISUAL_MODEL_BYTES: u64 = 32 * 1024 * 1024;
+/// The largest activity model kept (#10529): Perception Encoder Core B16's
+/// image tower is 93 M parameters, its int16 `.nb` 161.9 MB (154.4 MiB);
+/// no other op may keep one this size.
+pub const MOST_ACTIVITY_MODEL_BYTES: u64 = 155 * 1024 * 1024;
 
 /// The largest model kept for `op`: [`MOST_ASD_VISUAL_MODEL_BYTES`] for
-/// Light-ASD's visual encoder, [`MOST_MODEL_BYTES`] for any other. The file
-/// is fetched into memory, so the bound is a memory bound too.
+/// Light-ASD's visual encoder, [`MOST_ACTIVITY_MODEL_BYTES`] for the
+/// activity read's, [`MOST_MODEL_BYTES`] for any other. The file is
+/// fetched into memory, so the bound is a memory bound too.
 pub fn most_model_bytes(op: &str) -> u64 {
     if op == crate::faces::ASD_VISUAL_OP {
         MOST_ASD_VISUAL_MODEL_BYTES
+    } else if op == crate::faces::ACTIVITY_OP {
+        MOST_ACTIVITY_MODEL_BYTES
     } else {
         MOST_MODEL_BYTES
     }
@@ -160,7 +167,8 @@ impl ModelManifest {
 }
 
 /// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
-/// and the eyes' (`faces`, `mesh` and `print`, #8964), whose raw outputs
+/// and the eyes' (`faces`, `mesh` and `print`, #8964, `expression`, #1671,
+/// and `activity`, #10529), whose raw outputs
 /// the eyes decode; none for any other op.
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
@@ -168,8 +176,13 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
+        crate::faces::EXPRESSION_OP => &[crate::faces::EXPRESSION_HEAD],
+        crate::faces::ACTIVITY_OP => &[crate::faces::ACTIVITY_HEAD],
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
         crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
+        crate::faces::GAZE_OP => &[crate::faces::GAZE_HEAD],
+        crate::faces::PALM_OP => &[crate::faces::PALM_HEAD],
+        crate::faces::HAND_OP => &[crate::faces::HAND_HEAD],
         _ => &[],
     }
 }
@@ -372,7 +385,7 @@ impl Store {
         let written = fs::create_dir_all(&self.root)
             .and_then(|()| fs::write(self.refused_mark(op), sha256.as_bytes()));
         if let Err(error) = written {
-            eprintln!("[lamp-npu] the refused model's mark can't be kept: {error}");
+            eprintln!("[pai-npu] the refused model's mark can't be kept: {error}");
         }
     }
 
@@ -485,8 +498,8 @@ fn read_most(path: &Path, most: u64) -> io::Result<Vec<u8>> {
 }
 
 /// The three files for a model, signed with `key_text` (an unencrypted
-/// PKCS#8 Ed25519 key in base64, as `lamp-skills pack --key-file` takes):
-/// what the Store's side serves (`lamp-npu pack`).
+/// PKCS#8 Ed25519 key in base64, as `pai-skills pack --key-file` takes):
+/// what the Store's side serves (`pai-npu pack`).
 pub fn pack(key_text: &str, manifest: &ModelManifest) -> Result<(Vec<u8>, Vec<u8>), String> {
     let key = pai_update::manifest::read_private_key(key_text).map_err(|why| why.0)?;
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|error| error.to_string())?;

@@ -1,17 +1,18 @@
-//! `lamp-seen serve`: the "no frames" gate on the bus and, given the
+//! `pai-seen serve`: the "no frames" gate on the bus and, given the
 //! camera's folder (`--camera-image`), `camera/image`'s frames behind the
 //! ring's mark (#6543, #10152). Given
 //! the account too, activity's bursts go to the perception service (phase
 //! 2); else each copy is dropped. The sitting's timers go out on
 //! `humans/doing`, and each new sighting on `humans/doing_seen`. The opt-in
 //! is said back once when it turns on and once when it turns off, and a
-//! forget turns it off; the kept yes is only read, never written. With
-//! `LAMP_SEEN_POSTURE=on` and the account too, one frame every 30 s goes to
+//! forget turns it off; the kept yes is taken from `consent/state`, never
+//! written. With
+//! `PAI_SEEN_POSTURE=on` and the account too, one frame every 30 s goes to
 //! the pose model and `humans/posture` is said while someone sits (phase 3).
-//!
-//! `lamp-seen visits`, run by the product unit before `serve`, keeps the
-//! eyes' visits file ([`pai_seen::visits`]) with the switch on, and
-//! nothing else.
+//! Whether the opt-in stands is said on `seen/opt_in` once a second and at
+//! once when it changes ([`pai_seen::opt_in_topic`]): the eyes count visits
+//! only while it says yes. It replaced `pai-seen visits`, which kept the
+//! eyes' visits file for their unit at start.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
@@ -28,12 +29,12 @@ use pai_seen::{
     keep,
     mark::{BusRing, Marked},
     opt_in,
-    opt_in::Reader as _,
+    opt_in_topic::OptInOut,
     outlet::Outlet,
     pose::{self, Pose},
-    said_back::{self, SaidBack, SayService},
+    said_back::{self, BusSay, SaidBack},
     sitting::BREAK_IS_STANDING,
-    switched_on, visits,
+    switched_on,
     watch::Readings,
 };
 use std::{
@@ -46,7 +47,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: lamp-seen serve [--bus-root ABSOLUTE_PATH] [--opt-in-folder ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n       lamp-seen visits --folder ABSOLUTE_PATH\n\nIt reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (seen-activity.json in\n--opt-in-folder, default /var/lib/lampOS/consent, read again every 2 s and never written),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/lampos-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), through the voice's say service\n(--say-socket, LAMP_SAY_SOCKET or /run/lampos-say/say.sock), and what was said back is\nkept in --state-folder (default /var/lib/lampos-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With LAMP_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\n\nvisits (the product's start step): keeps eyes-visits.env\n(LAMP_EYES_VISITS=--visits on, the eyes' humans/familiar, kept as it was) in --folder for\nlamp-eyes.service.";
+const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-voice.service run as root, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -57,9 +58,14 @@ const HEALTH_EVERY: Duration = Duration::from_secs(1);
 
 struct Config {
     bus_root: PathBuf,
-    opt_in_folder: PathBuf,
+    /// `--opt-in-folder`, which units from before `consent/state` pass: taken
+    /// and ignored, said once. The opt-in comes on the topic.
+    opt_in_folder_given: bool,
     state_folder: PathBuf,
-    say_socket: PathBuf,
+    /// `--say-socket`, which units from before pass:
+    /// taken and ignored, said once. The line said back goes on the voice's
+    /// `voice/say` action.
+    say_socket_given: bool,
     /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
     /// Setup's `backend.json`, the account key, and the server's public
@@ -81,11 +87,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
         return Err(USAGE.into());
     }
     let mut bus_root = PathBuf::from(pai_bus::DEFAULT_ROOT);
-    let mut opt_in_folder = PathBuf::from(pai_msgs::consent::FOLDER);
+    let mut opt_in_folder_given = false;
     let mut state_folder = PathBuf::from(opt_in::STATE_FOLDER);
     let mut camera_image = None;
-    let mut say_socket = std::env::var_os("LAMP_SAY_SOCKET")
-        .map_or_else(|| PathBuf::from(SayService::DEFAULT_SOCKET), PathBuf::from);
+    let mut say_socket_given = false;
     let mut run_for = None;
     let (mut account, mut key, mut public_key) = (None, None, None);
     let mut seen = std::collections::BTreeSet::new();
@@ -95,10 +100,16 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
         }
         match flag.as_str() {
             "--bus-root" => bus_root = absolute(args.next(), &flag)?,
-            "--opt-in-folder" => opt_in_folder = absolute(args.next(), &flag)?,
+            "--opt-in-folder" => {
+                absolute(args.next(), &flag)?;
+                opt_in_folder_given = true;
+            }
             "--state-folder" => state_folder = absolute(args.next(), &flag)?,
             "--camera-image" => camera_image = Some(absolute(args.next(), &flag)?),
-            "--say-socket" => say_socket = absolute(args.next(), &flag)?,
+            "--say-socket" => {
+                absolute(args.next(), &flag)?;
+                say_socket_given = true;
+            }
             "--account" => account = Some(absolute(args.next(), &flag)?),
             "--key" => key = Some(absolute(args.next(), &flag)?),
             "--public-key-file" => public_key = Some(absolute(args.next(), &flag)?),
@@ -123,9 +134,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     };
     Ok(Config {
         bus_root,
-        opt_in_folder,
+        opt_in_folder_given,
         state_folder,
-        say_socket,
+        say_socket_given,
         camera_image,
         account,
         run_for,
@@ -150,12 +161,17 @@ fn unix_s() -> u64 {
 /// The newest message of `subscriber` that parses as `T`, reading at most
 /// [`DRAIN`].
 fn newest<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option<T> {
+    newest_said(subscriber).map(|(value, _)| value)
+}
+
+/// As [`newest`], with when it was said (its header's `at_us`).
+fn newest_said<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option<(T, u64)> {
     let mut newest = None;
     for _ in 0..DRAIN {
         match subscriber.recv(Duration::ZERO) {
             Ok(Some(message)) => {
                 if let Ok(value) = message.parse::<T>() {
-                    newest = Some(value);
+                    newest = Some((value, message.header.at_us));
                 }
             }
             Ok(None) | Err(_) => break,
@@ -234,8 +250,8 @@ impl Inputs {
         if let Some(lease) = newest::<MicrophonePrivacy>(&mut self.privacy) {
             readings.privacy(&lease, now);
         }
-        if let Some(presence) = newest::<RoomPresence>(&mut self.presence) {
-            readings.presence(&presence, now);
+        if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
+            readings.presence(&presence, said_us, now);
         }
         if let Some(faces) = newest::<Faces>(&mut self.faces) {
             readings.faces(&faces, now);
@@ -357,6 +373,25 @@ fn health(publisher: &mut Publisher, gate: Result<(), gate::Closed>, frames: Opt
 }
 
 fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
+    serve_following(config, stop, |bus| {
+        opt_in::Topic::start(bus).unwrap_or_else(|error| {
+            eprintln!(
+                "pai-seen: {} can't be heard ({error}): the opt-in is off",
+                pai_msgs::ConsentState::TOPIC
+            );
+            opt_in::Topic::default()
+        })
+    })
+}
+
+/// [`serve`] with the opt-in taken as `follow` takes it on the bus: the
+/// product's from the voice's service alone, a test's from its own
+/// publisher.
+fn serve_following(
+    config: Config,
+    stop: &AtomicBool,
+    follow: impl FnOnce(&Bus) -> opt_in::Topic,
+) -> io::Result<()> {
     let bus = Bus::new(&config.bus_root)?;
     let mut inputs = Inputs::subscribe(&bus)?;
     let mut diagnostics =
@@ -367,11 +402,8 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         bus.publisher_declared(DoingSeen::TOPIC, &DoingSeen::declaration(), BUS_NAME)?;
     // Tiredness, desk work and celebrating, on a topic of their own: off,
     // it is not even declared.
-    let more_doings = pai_seen::sitting::more(
-        std::env::var(pai_seen::sitting::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
+    let more_doings =
+        pai_seen::sitting::more(pai_env::var(pai_seen::sitting::ENVIRONMENT).ok().as_deref());
     let mut doing_more_out = if more_doings {
         Some(bus.publisher_declared(
             HumanDoingMore::TOPIC,
@@ -381,13 +413,30 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     } else {
         None
     };
-    let opt_in_file = opt_in::File::in_folder(&config.opt_in_folder);
+    // Whether the opt-in stands, for the eyes' visits (`seen/opt_in`).
+    let mut opt_in_out = OptInOut::on(&bus, BUS_NAME)?;
+    // The opt-in from `consent/state`, the voice's service alone, held on a
+    // thread of its own; the consent folder is never read here.
+    if config.opt_in_folder_given {
+        eprintln!(
+            "pai-seen: --opt-in-folder is no longer read: the opt-in comes on {}, from the voice",
+            pai_msgs::ConsentState::TOPIC
+        );
+    }
+    let opt_in_now = follow(&bus);
     let record = opt_in::Record::in_folder(&config.state_folder);
-    let mut kept = pai_msgs::consent::Kept::default();
-    let mut read_at: Option<Instant> = None;
+    // The opt-in as the last good message said it, for the line said back;
+    // none until the first, so a start says nothing back before it knows.
+    let mut known = opt_in::Known::default();
     let mut latch = opt_in::OptIn::default();
     let mut readings = Readings::default();
-    let mut mouth = SayService::new(config.say_socket.clone());
+    if config.say_socket_given {
+        eprintln!(
+            "pai-seen: --say-socket is no longer used: the opt-in is said back on the voice's {} action",
+            said_back::SAY_ACTION
+        );
+    }
+    let mut mouth = BusSay::new(bus.clone());
     // Activity's bursts, given the account, and posture's samples with its
     // switch too; else the copies are dropped.
     let mut outlet = Outlet::default();
@@ -398,27 +447,27 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         });
         match endpoint {
             Ok(endpoint) => {
-                eprintln!("lamp-seen: activity's bursts go to {}", endpoint.socket_url);
-                if switched_on(std::env::var(pose::ENVIRONMENT).ok().as_deref()) {
+                eprintln!("pai-seen: activity's bursts go to {}", endpoint.socket_url);
+                if switched_on(pai_env::var(pose::ENVIRONMENT).ok().as_deref()) {
                     match pose::client::Client::for_endpoint(&endpoint) {
                         Ok(client) => {
                             eprintln!(
-                                "lamp-seen: posture's frames go to {}",
+                                "pai-seen: posture's frames go to {}",
                                 client.address().pose_url()
                             );
                             outlet.pose = Some(Box::new(Pose::new(client)));
                         }
-                        Err(error) => eprintln!("lamp-seen: no posture sent: {error}"),
+                        Err(error) => eprintln!("pai-seen: no posture sent: {error}"),
                     }
                 }
                 outlet.activity = Some(Box::new(Activity::new(endpoint, Pace::default())));
             }
-            Err(error) => eprintln!("lamp-seen: no activity or posture sent: {error}"),
+            Err(error) => eprintln!("pai-seen: no activity or posture sent: {error}"),
         }
     }
     // With posture sending, the on line owed names it, and posture sends
     // nothing until that line has begun for the kept yes.
-    // With LAMP_SEEN_MORE_DOINGS on, it names tiredness, desk work and
+    // With PAI_SEEN_MORE_DOINGS on, it names tiredness, desk work and
     // celebrating too, and humans/doing_more waits for it the same way.
     let mut said_back = SaidBack::with_posture(outlet.pose.is_some()).with_more(more_doings);
     let mut posture_out = match outlet.pose {
@@ -437,10 +486,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // No frame without the ring's mark: no mark asked for, no frames.
     // The camera is `camera/image`, read as the eyes keep it (#10152).
     let camera = config.camera_image.as_deref().map(|folder| {
-        eprintln!(
-            "lamp-seen: frames from camera/image in {}",
-            folder.display()
-        );
+        eprintln!("pai-seen: frames from camera/image in {}", folder.display());
         TopicImage::new(&bus, folder)
     });
     let mut frames: Option<Frames> = match camera {
@@ -453,9 +499,9 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // A break is a stand-up, not a stretch (#6543 step 2): with the switch
     // on, `stood_up_us` keeps when the last room/stood_up came, so the
     // sitting begun on their return counts its break from then.
-    let break_is_standing = switched_on(std::env::var(BREAK_IS_STANDING).ok().as_deref());
+    let break_is_standing = switched_on(pai_env::var(BREAK_IS_STANDING).ok().as_deref());
     if break_is_standing {
-        eprintln!("lamp-seen: a break is a stand-up, not a stretch");
+        eprintln!("pai-seen: a break is a stand-up, not a stretch");
     }
     let mut stood_up_us: Option<u64> = None;
     // The keep, the sitting, and when the chair last emptied, so the next
@@ -464,18 +510,18 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // The sitting held while a close person is seen
     // (`hold.rs`); off, none, and every step is as without it.
     let mut holds =
-        switched_on(std::env::var(hold::ENVIRONMENT).ok().as_deref()).then(hold::Hold::default);
+        switched_on(pai_env::var(hold::ENVIRONMENT).ok().as_deref()).then(hold::Hold::default);
     if holds.is_some() {
         if posture_out.is_some() {
             eprintln!(
-                "lamp-seen: {}=on: the sitting is held while a close person is seen",
+                "pai-seen: {}=on: the sitting is held while a close person is seen",
                 hold::ENVIRONMENT
             );
         } else {
             // Only posture's answers show a close person, so without them
             // the hold never holds (the Reviewer-lead's HOLD on #9079).
             eprintln!(
-                "lamp-seen: {}=on does nothing without {}=on: the sitting ends when the face is lost past the 120 s keep",
+                "pai-seen: {}=on does nothing without {}=on: the sitting ends when the face is lost past the 120 s keep",
                 hold::ENVIRONMENT,
                 pose::ENVIRONMENT
             );
@@ -483,10 +529,10 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     }
     // What the journal may name of what was seen: counts and outcomes only
     // unless the diagnostics switch is on.
-    let labels = switched_on(std::env::var(pai_seen::JOURNAL_LABELS).ok().as_deref());
+    let labels = switched_on(pai_env::var(pai_seen::JOURNAL_LABELS).ok().as_deref());
     if labels {
         eprintln!(
-            "lamp-seen: {}=on: the journal names each label and score",
+            "pai-seen: {}=on: the journal names each label and score",
             pai_seen::JOURNAL_LABELS
         );
     }
@@ -504,35 +550,43 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         if came.forgot {
             latch.forgot(unix_s());
             eprintln!(
-                "lamp-seen: a forget came: the opt-in is off until its kept yes is removed or given again"
+                "pai-seen: a forget came: the opt-in is off until its kept yes is removed or given again"
             );
         }
-        // The kept yes, read again every 2 s; never written here.
-        if read_at.is_none_or(|at| at.elapsed() >= opt_in::READ_EVERY) {
-            kept = opt_in_file.read();
-            if opt_in_file.gone() {
-                latch.gone();
-            }
-            read_at = Some(Instant::now());
-        }
-        let opted_in = latch.on(&kept);
-        match said_back.step(opted_in, &kept, &record, &mut mouth, monotonic_us()) {
+        // The opt-in as `consent/state` says it now, at every step: a no
+        // closes the gate within a second. With no good message (none heard
+        // yet, the last run out, or one that can't be read) the gate is
+        // closed, and the line said back waits on the last one known: a
+        // voice restarting is no person's off.
+        let opt_in::Step {
+            kept,
+            gate: opted_in,
+            said_back: owed,
+        } = known.step(opt_in_now.now(), &mut latch);
+        // At once on a change, else once a second: the eyes count visits
+        // only while it says yes, and it is this fail-closed gate.
+        opt_in_out.say(opted_in, monotonic_us());
+        let step = match owed {
+            Some(on) => said_back.step(on, &kept, &record, &mut mouth, monotonic_us()),
+            None => said_back::Step::Idle,
+        };
+        match step {
             said_back::Step::Asked(said) => {
-                eprintln!("lamp-seen: saying the opt-in back: {}", said_word(said))
+                eprintln!("pai-seen: saying the opt-in back: {}", said_word(said))
             }
             said_back::Step::Said(said, Ok(())) => {
-                eprintln!("lamp-seen: the opt-in was said back: {}", said_word(said))
+                eprintln!("pai-seen: the opt-in was said back: {}", said_word(said))
             }
             said_back::Step::Said(said, Err(error)) => eprintln!(
-                "lamp-seen: the opt-in was said back ({}), but that could not be kept: {error}",
+                "pai-seen: the opt-in was said back ({}), but that could not be kept: {error}",
                 said_word(said)
             ),
             said_back::Step::NotSaid(said, why) => eprintln!(
-                "lamp-seen: the opt-in was not said back ({}: {why}); asked again later",
+                "pai-seen: the opt-in was not said back ({}: {why}); asked again later",
                 said_word(said)
             ),
             said_back::Step::Withdrawn(said) => eprintln!(
-                "lamp-seen: the opt-in's {} line, not begun, is no longer owed: withdrawn",
+                "pai-seen: the opt-in's {} line, not begun, is no longer owed: withdrawn",
                 said_word(said)
             ),
             said_back::Step::Idle | said_back::Step::Waiting => {}
@@ -574,12 +628,12 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         );
         let notes = holds.as_mut().map(hold::Hold::notes).unwrap_or_default();
         for note in &notes {
-            eprintln!("lamp-seen: {}", note.line());
+            eprintln!("pai-seen: {}", note.line());
         }
         let gate = gate::may_request(&now_inputs);
         if last_gate != Some(gate) {
             eprintln!(
-                "lamp-seen: gate {}",
+                "pai-seen: gate {}",
                 gate.map_or_else(|closed| closed.as_str(), |()| "open")
             );
             last_gate = Some(gate);
@@ -625,10 +679,10 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         let word =
             |closed: Result<(), gate::Closed>| closed.map_or_else(|c| c.as_str(), |()| "open");
         if let Some(line) = plan.posture_line(word(posture_gate)) {
-            eprintln!("lamp-seen: {line}");
+            eprintln!("pai-seen: {line}");
         }
         if let Some(line) = plan.sitting_line(word(desk)) {
-            eprintln!("lamp-seen: {line}");
+            eprintln!("pai-seen: {line}");
         }
         if plan.sitting.wipes() {
             doing_said = None;
@@ -658,7 +712,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             let pace = pai_seen::heat::Pace::at(level)
                 .holding(holds.as_ref().is_some_and(hold::Hold::held));
             if pace != paced {
-                eprintln!("lamp-seen: {}", pace.line(level));
+                eprintln!("pai-seen: {}", pace.line(level));
                 paced = pace;
             }
             let outlet = marked.inner_mut();
@@ -677,11 +731,11 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
                 && let Some(posture) = pose.step(now, posture_gate, came.stood_up)
             {
                 eprintln!(
-                    "lamp-seen: {}",
+                    "pai-seen: {}",
                     pose::said_line(&posture, pose.samples(), labels)
                 );
                 if let Err(error) = posture_out.publish_json(now, &posture) {
-                    eprintln!("lamp-seen: humans/posture could not be said: {error}");
+                    eprintln!("pai-seen: humans/posture could not be said: {error}");
                 }
             }
             if let Some(activity) = marked.inner_mut().activity.as_mut()
@@ -714,12 +768,12 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             };
             if let Some(activity) = marked.inner_mut().activity.as_mut() {
                 for note in activity.notes() {
-                    eprintln!("lamp-seen: {}", note.line(&stopped, labels));
+                    eprintln!("pai-seen: {}", note.line(&stopped, labels));
                 }
             }
             if let Some(pose) = marked.inner_mut().pose.as_mut() {
                 for note in pose.notes() {
-                    eprintln!("lamp-seen: {}", note.line(labels));
+                    eprintln!("pai-seen: {}", note.line(labels));
                 }
             }
         }
@@ -747,6 +801,8 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         taker.drop_everything();
         marked.stopped();
     }
+    // No more yes: the eyes stop counting visits now, not once it runs out.
+    opt_in_out.stopping(monotonic_us());
     let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
     Ok(())
 }
@@ -760,30 +816,13 @@ fn doing_due(said: Option<Instant>, raised: bool) -> bool {
     raised || said.is_none_or(|at| at.elapsed() >= HumanDoing::EVERY)
 }
 
-/// `lamp-seen visits --folder DIR`: the product's start step
-/// ([`visits::keep`]): the eyes' visits file kept with the switch on,
-/// removed with it off.
-fn visits(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = match (args.next().as_deref(), args.next(), args.next()) {
-        (Some("--folder"), folder, None) => absolute(folder, "--folder")?,
-        _ => return Err("usage: lamp-seen visits --folder ABSOLUTE_PATH".into()),
-    };
-    visits::keep(&folder, true)?;
-    Ok(())
-}
-
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     run_args(std::env::args().skip(1))
 }
 
 /// The command and its arguments, as `run` is given them after the
-/// program's name: `visits`, or `serve`'s.
+/// program's name: `serve`'s.
 fn run_args(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = args.peekable();
-    if args.peek().map(String::as_str) == Some("visits") {
-        args.next();
-        return visits(args);
-    }
     let config = parse(args)?;
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;
@@ -794,7 +833,7 @@ fn run_args(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("lamp-seen: {error}");
+        eprintln!("pai-seen: {error}");
         std::process::exit(1);
     }
 }
@@ -839,17 +878,134 @@ mod tests {
             .into_iter()
     }
 
+    /// `seen/opt_in` while `pai-seen` runs (the eyes' visits follow it,
+    /// #1670), from the opt-in on `consent/state` (here a test's publisher in
+    /// the voice's place): no before any yes, yes within a second of the
+    /// voice saying it, no within a second of its no, no once the voice says
+    /// nothing more (its last message run out), and no as it stops, at once.
+    /// Each value lasts [`pai_msgs::SeenOptIn::LASTS`].
+    #[test]
+    fn the_opt_in_is_said_on_the_bus_as_it_is_given_and_taken_back() {
+        use pai_msgs::{Consent, ConsentFollow, ConsentState, SeenOptIn};
+        let root = std::env::temp_dir().join(format!("seen-serve-opt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (bus_root, state) = (root.join("bus"), root.join("state"));
+        std::fs::create_dir_all(&state).unwrap();
+        // The bus as `serve` makes it, with this machine's own boot: what it
+        // says and what the test says are judged by one clock.
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut hears = bus
+            .subscribe_typed(SeenOptIn::TOPIC, "test", SeenOptIn::TYPE)
+            .unwrap();
+        let mut voice = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        voice.stamp_monotonic_clock();
+        let config = parse(args(&format!(
+            "serve --bus-root {} --state-folder {} --say-socket {}",
+            bus_root.display(),
+            state.display(),
+            root.join("say.sock").display()
+        )))
+        .unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let serving = {
+            let (stop, bus) = (stop.clone(), bus.clone());
+            std::thread::spawn(move || {
+                serve_following(config, &stop, move |_| {
+                    opt_in::Topic::following(
+                        ConsentFollow::hear(
+                            bus.subscribe_typed(
+                                ConsentState::TOPIC,
+                                "seen_test",
+                                ConsentState::TYPE,
+                            )
+                            .unwrap(),
+                        )
+                        .unwrap(),
+                    )
+                })
+                .unwrap()
+            })
+        };
+        let said = |at: u64| ConsentState {
+            seen_activity: Consent {
+                allowed: true,
+                by: Some(pai_msgs::consent::BY_VOICE.into()),
+                at_unix_s: Some(at),
+                ..Consent::default()
+            },
+            ..ConsentState::default()
+        };
+        // The first value that says `want`, within `within`, the voice saying
+        // `state` (if any) every 100 ms meanwhile; each lasts.
+        let mut until = |want: bool, state: Option<&ConsentState>, within: Duration| {
+            let started = Instant::now();
+            while started.elapsed() < within {
+                if let Some(state) = state {
+                    voice.publish_json(pai_bus::monotonic_us(), state).unwrap();
+                }
+                if let Some(message) = hears.recv(Duration::from_millis(100)).unwrap() {
+                    assert!(message.header.expires_ms.is_some());
+                    if message.parse::<SeenOptIn>().unwrap().on == want {
+                        return Some(started.elapsed());
+                    }
+                }
+            }
+            None
+        };
+        assert!(
+            until(false, None, Duration::from_secs(3)).is_some(),
+            "no first"
+        );
+        assert!(
+            until(
+                true,
+                Some(&ConsentState::default()),
+                Duration::from_millis(1_500)
+            )
+            .is_none(),
+            "no yes without a yes"
+        );
+        let on = until(true, Some(&said(9)), Duration::from_secs(4)).expect("yes once said");
+        assert!(on <= Duration::from_secs(1), "{on:?}");
+        let off = until(
+            false,
+            Some(&ConsentState::default()),
+            Duration::from_secs(4),
+        )
+        .expect("no once said");
+        assert!(off <= Duration::from_secs(1), "{off:?}");
+        assert!(
+            until(true, Some(&said(10)), Duration::from_secs(4)).is_some(),
+            "yes again"
+        );
+        // The voice says nothing more: no once its last message runs out.
+        let quiet = until(false, None, Duration::from_secs(5)).expect("no once run out");
+        assert!(quiet <= Duration::from_millis(3_500), "{quiet:?}");
+        until(true, Some(&said(11)), Duration::from_secs(4)).expect("yes again");
+        stop.store(true, Ordering::Relaxed);
+        let stopped = Instant::now();
+        serving.join().unwrap();
+        assert!(
+            until(false, None, Duration::from_millis(500)).is_some(),
+            "no as it stops"
+        );
+        assert!(stopped.elapsed() < Duration::from_secs(1));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// #10152: the product reads `camera/image` (--camera-image, the eyes'
     /// folder), and an account with it has something to send.
     #[test]
     fn camera_image_is_the_camera() {
         let config = parse(args(
-            "serve --camera-image /run/lampos-eyes-image --account /run/c/account --key /run/c/key",
+            "serve --camera-image /run/pai-eyes-image --account /run/c/account --key /run/c/key",
         ))
         .unwrap();
         assert_eq!(
             config.camera_image,
-            Some(PathBuf::from("/run/lampos-eyes-image"))
+            Some(PathBuf::from("/run/pai-eyes-image"))
         );
         assert!(config.account.is_some());
         assert!(parse(args("serve --camera-image relative/folder")).is_err());
@@ -871,7 +1027,7 @@ mod tests {
         }
     }
 
-    /// `lamp-seen frame-link`, the start step of units from before #10393,
+    /// `pai-seen frame-link`, the start step of units from before #10393,
     /// is refused at the dispatch with the usage, before anything is read,
     /// written or served.
     #[test]
@@ -879,10 +1035,13 @@ mod tests {
         for line in [
             "frame-link",
             "frame-link --file /run/x/f.env --socket /run/x/camera.frames",
+            // The eyes' visits file's start step, gone with the file: the
+            // opt-in is said on seen/opt_in instead.
+            "visits --folder /run/x",
         ] {
             let error = run_args(args(line)).unwrap_err().to_string();
             assert!(
-                error.starts_with("usage: lamp-seen serve"),
+                error.starts_with("usage: pai-seen serve"),
                 "{line}: {error}"
             );
         }
@@ -892,16 +1051,13 @@ mod tests {
     fn the_command_line() {
         let config = parse(args("serve")).unwrap();
         assert_eq!(config.bus_root, PathBuf::from(pai_bus::DEFAULT_ROOT));
-        assert_eq!(
-            config.opt_in_folder,
-            PathBuf::from(pai_msgs::consent::FOLDER)
-        );
-        assert_eq!(config.state_folder, PathBuf::from("/var/lib/lampos-seen"));
+        assert!(!config.opt_in_folder_given);
+        assert_eq!(config.state_folder, PathBuf::from("/var/lib/pai-seen"));
         assert!(config.camera_image.is_none());
         let config = parse(args("serve --state-folder /tmp/seen-state")).unwrap();
         assert_eq!(config.state_folder, PathBuf::from("/tmp/seen-state"));
         let config = parse(args("serve --say-socket /run/x/say.sock")).unwrap();
-        assert_eq!(config.say_socket, PathBuf::from("/run/x/say.sock"));
+        assert!(config.say_socket_given, "an old unit's, taken and ignored");
         let config = parse(args("serve --camera-image /run/x/image --run-for-ms 5")).unwrap();
         assert!(config.camera_image.is_some());
         assert!(config.account.is_none());
@@ -909,19 +1065,23 @@ mod tests {
         // The product's line: the camera from camera/image's folder, the
         // account's two files by path, never their contents.
         let config = parse(args(
-            "serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --camera-image /run/lampos-eyes-image --account /run/credentials/lamp-seen.service/account --key /run/credentials/lamp-seen.service/key",
+            "serve --bus-root /run/pai-bus --say-socket /run/pai-say/say.sock --opt-in-folder /var/lib/pai/consent --state-folder /var/lib/pai-seen --camera-image /run/pai-eyes-image --account /run/credentials/pai-seen.service/account --key /run/credentials/pai-seen.service/key",
         ))
         .unwrap();
         assert_eq!(
             config.camera_image,
-            Some(PathBuf::from("/run/lampos-eyes-image"))
+            Some(PathBuf::from("/run/pai-eyes-image"))
         );
-        assert_eq!(config.state_folder, PathBuf::from("/var/lib/lampos-seen"));
+        assert_eq!(config.state_folder, PathBuf::from("/var/lib/pai-seen"));
+        assert!(
+            config.opt_in_folder_given,
+            "an old unit's, taken and ignored"
+        );
         assert_eq!(
             config.account,
             Some((
-                PathBuf::from("/run/credentials/lamp-seen.service/account"),
-                PathBuf::from("/run/credentials/lamp-seen.service/key"),
+                PathBuf::from("/run/credentials/pai-seen.service/account"),
+                PathBuf::from("/run/credentials/pai-seen.service/key"),
                 None
             ))
         );

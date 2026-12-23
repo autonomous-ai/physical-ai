@@ -13,12 +13,12 @@ Guard alerts never include a visitor’s name.
 **Status:** built, with tests; played on lamp-9adf (6 and 7 Nov, #1685) from a
 drop-in. An installable skill: its owner puts it on from the Skills Store,
 never the product's install (`install::NOT_PRODUCT_SKILLS`). **Its texts reach
-the phone only with `LAMP_SKILL_MESSAGES=on`** (or `LAMP_MESSAGES=on`) in
-`lamp-cloud` (7 Nov, #1685: the first opens nothing else of texts): they go on
-`messages/out` on the lamp's bus, and `lamp-cloud` carries each up as the
+the phone only with `PAI_SKILL_MESSAGES=on`** (or `PAI_MESSAGES=on`) in
+`pai-cloud` (7 Nov, #1685: the first opens nothing else of texts): they go on
+`messages/out` on the lamp's bus, and `pai-cloud` carries each up as the
 backend's unasked news, which it keeps for the owner and pushes to their
 phones ([messages.md](messages.md), "Unasked texts"). Off unless set; the
-product's `lamp-cloud.service` sets it since 9 Nov (#5752).
+product's `pai-cloud.service` sets it since 9 Nov (#5752).
 
 ## What it does
 
@@ -35,9 +35,9 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   asked waits for the voice to give a skill's call its request number. Refused, the model is told why in words the lamp
   can say ("I keep an eye on things only when someone asks me out loud, at
   the lamp."). It never turns itself on: a watch has no trigger, and a load,
-  a reload or a restart of `lamp-skills` leaves it off.
+  a reload or a restart of `pai-skills` leaves it off.
 - **Off when you're back, in any words** (#2827). The model reads `keep_watch`
-  in `lamp-skills`' `tools.json` (`/run/lampos-skills/tools.json`), which
+  in `pai-skills`' `tools.json` (`/run/pai-skills/tools.json`), which
   the voice declares as it is: the skill's `SKILL.md` description and its
   `[choice]` `about`. Those put on first and name "keep an eye" for it, and
   on lamp-06c1 (22 Oct 09:14) "I'm back. You can stop keeping an eye on
@@ -54,7 +54,7 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of
   the ring at skill priority on `light/request` and renewed every 10 s, so
   nobody is watched without a sign. Without the ring's light requests
-  (`LAMP_LIGHT_REQUESTS=on`) it refuses to turn on. **While the mark isn't
+  (`PAI_LIGHT_REQUESTS=on`) it refuses to turn on. **While the mark isn't
   shown, nothing is counted** (the peer read's P2 on #1807): until the ring
   says it is shown (`light/reached`), no visit begins, ends or is texted,
   and the journal and `skills/events` say so. That holds from the moment
@@ -91,10 +91,13 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   been empty since you asked (`room/presence` says nobody). A visit is
   someone at the lamp: from when `room/presence` says someone (or a face at
   least 0.10 of the picture's height is seen) until it says nobody again,
-  which the eyes say 20 s after the last face or voice.
+  read through `pai_msgs::HeldPresence`: 20 s after the last face, voice or
+  sure body in view, which holds someone a face or a voice showed for at
+  most 10 minutes past it ([presence.md](presence.md)). A turn away of a
+  few seconds, the room seen empty, ends no visit.
 - **Arrivals by sound** (#2562). The ears'
   room sound classes (`ears/classes`, `pai_msgs::SoundClasses`, from
-  `lamp-ears`) now score a door and footsteps too
+  `pai-ears`) now score a door and footsteps too
   (YAMNet's `Walk, footsteps`, and for a door the highest of `Door`,
   `Sliding door`, `Slam` and `Knock`: a knock on a door is AudioSet's
   `Knock`, not `Door`; `Tap`, which desk taps and typing raise, is left
@@ -106,13 +109,13 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   don't know came in at 14:31 and was here for about 2 minutes." **A sound
   alone texts nothing**: after 30 s it is let go, and the journal says
   nobody came in. The thresholds are not measured on a lamp. Without the
-  switch the watch takes nothing from `ears/classes`, and `lamp-skills`
+  switch the watch takes nothing from `ears/classes`, and `pai-skills`
   listens to it only for another skill that reads it.
   A window the lamp didn't speak into: its classes' `own_voice` is `clear`,
   or `unknown` and the watch's own reading of `voice/state` says the lamp
-  wasn't speaking over it. `lamp-ears` says `present` (the lamp spoke into
+  wasn't speaking over it. `pai-ears` says `present` (the lamp spoke into
   it, never taken) or `unknown`, never `clear`, since its speaking flag
-  maps a stale voice state to false (#2714). So `lamp-skills` keeps since
+  maps a stale voice state to false (#2714). So `pai-skills` keeps since
   when every `voice/state` reading, each within 3 s of the one before
   (the voice says it once a second), said anything but `speaking`, on the
   same monotonic µs clock as the window: a window that starts before that
@@ -120,8 +123,9 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   reading at all is not. `clear`, from an older or later producer, is
   taken as before.
 - **The head turns once** (#2562, rule 8). As a visit's first face is
-  seen, one gaze to the largest face in view, on the body's gaze socket as
-  a skill's look at a face sends it, then the body rests. No patrol, no
+  seen, one gaze to the largest face in view, as a skill's look at a face
+  goes (on `body/gaze_command` on a lamp, the body's gaze socket in the
+  simulator, #10709), then the body rests. No patrol, no
   scan, and no turn again within 2 minutes of the last, whoever comes. The
   ears give no direction, so an arrival heard but with no face turns
   nothing. A person coming back to the desk is turned to as well, before
@@ -166,7 +170,7 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
 ## What it reads, and what it never does
 
 Its `[permissions]` (#1698), and the program holds it to them where each
-thing leaves `lamp-skills`:
+thing leaves `pai-skills`:
 
 | Permission | For |
 |---|---|
@@ -176,7 +180,7 @@ thing leaves `lamp-skills`:
 | `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
 | `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
-| `known_faces` | Whether the visitor is known or is the person who started the watch. Alerts omit names. |
+| `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, asked of the eyes on the bus (`eyes/known`, `{"known_wait":REV}`; #10152); the name heard there stays in the program, never in a text, an event or the journal. Alerts omit names. |
 | `messages` | one short line on `messages/out` |
 | `light` | only its faint mark |
 | `body` | only one turn of the head to an arrival, at most one in 2 minutes |
@@ -190,8 +194,8 @@ for how long and a name only where one was allowed, is kept by the
 backend for the owner alone, off the lamp, for 90 days, pushed to the
 owner's phones and shown in the lamp's chat ([messages.md](messages.md),
 "Unasked texts"). Until sent, while the backend can't be reached, up to 4
-wait in `lamp-cloud`'s memory (`unasked::KEPT_OFFLINE`), and a restart of
-`lamp-cloud` loses them. `SKILL.md` says so in its own section, "What's
+wait in `pai-cloud`'s memory (`unasked::KEPT_OFFLINE`), and a restart of
+`pai-cloud` loses them. `SKILL.md` says so in its own section, "What's
 kept", and in its answer when asked about it (the first builder's 08:49 on
 #1685, 7 Nov: the person turning it on should know). Asked by anyone but
 the owner, the answer is of the person who turned it on, not "while
@@ -221,19 +225,29 @@ asked_within = "30s"
 mark = { colour = "blue", level = 1 }
 ```
 
-On a lamp it needs the eyes' `room/presence` (`LAMP_PRESENCE=on`), the ring's
-light requests (`LAMP_LIGHT_REQUESTS=on` in the voice and `lamp-skills`), and
-for the known-face words and your face ending it, `lamp-skills --known-file
-/run/lampos-eyes/known` beside `lamp-eyes --known-file` (both run as
-`lampos`, and the file is 0600). The product's `lamp-skills.service` gives
-it as `Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known`, not as the
-flag: `--known-file` is as new as guard mode, and an older `lamp-skills`
-would end at its start on it (#2157), where it ignores the line. Without the
-file, the watch knows no face, says "someone I don't know" or "someone", and
-ends only when you say stop. Arrivals by sound need the room sound classes
-in `lamp-ears`. The
-turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
-off guard" the voice's say service (`LAMP_SAY=on`).
+On a lamp it needs the eyes' `room/presence` (`PAI_PRESENCE=on`), the ring's
+light requests (`PAI_LIGHT_REQUESTS=on` in the voice and `pai-skills`), and
+for the known-face words and your face ending it, the eyes on the bus
+(`eyes/known`, on `pai-skills`' own bus root; `PAI_EYES_WHO_SOCKET` is no
+longer read). The eyes keep who is known in their own memory and answer
+`pai-skills.service`'s waits (`{"known_wait":REV}`) with the name, its
+memory id and its age alone (#10152: there is no known file any more, and
+names go only to the callers the eyes take by the kernel's naming, of whom
+only the voice and `pai-skills` may ask who is known). `pai-skills` keeps
+a wait on a thread of its own for its life, the eyes answer each change at
+once and at least every second, and its loop reads the last answer, so a
+watch and its tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
+its age and since, is nobody; eyes that refuse, serve no `eyes/known` or
+leave a wait unanswered for 1.5 s are nobody at once, and it waits again.
+An older unit's `--known-file PATH` is taken once and ignored, with one
+journal line, so `pai-skills` still starts under it. Without the eyes on
+the bus, the watch knows no face, says "someone I don't know" or "someone",
+and ends only when you say stop. Arrivals by sound need the room sound classes
+in `pai-ears`. The
+turn of the head needs a body with a measured gaze, which takes the look on
+`body/gaze_command` on a lamp and on its gaze socket (`--gaze-socket`)
+elsewhere (#10709), and "I'm
+off guard" the voice's say service (`PAI_SAY=on`).
 
 ## Tests
 
@@ -257,18 +271,19 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   "I'm off guard" in `the_face_of_the_person_who_asked_ends_it`.
   The following tests cover compatibility with older message producers in
   `crates/cloud/src/unasked.rs`,
-  `a_named_text_goes_named_only_at_once_and_is_held_unnamed`;
+  `a_named_text_goes_named_only_at_once_and_is_held_unnamed`,
+  `a_named_texts_yes_is_asked_of_the_eyes_and_anything_but_a_yes_is_no`;
   `crates/cloud/tests/it/texts.rs`,
   `a_named_text_goes_named_only_while_its_yes_stands_as_it_goes` (on a real
-  bus: named with the yes; the yes taken back before lamp-cloud first
+  bus: named with the yes; the yes taken back before pai-cloud first
   reads the waiting text, then sent connected, unnamed; held while away,
-  unnamed; no known file, unnamed);
+  unnamed; no bus for the eyes, unnamed; a stand-in for the eyes on the bus);
   `crates/cloud/src/online.rs`,
   `a_named_text_behind_an_unacknowledged_publish_goes_unnamed` (the real
   client and event loop, a loopback broker with a receive maximum of 1 and
   `info`'s PUBACK held: unnamed; nothing ahead: named);
   `pai_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
-  `pai_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
+  `pai_msgs::known::tests::tellable_is_every_one_named_now_and_nothing_unverifiable`.
 - `crates/skills/tests/it/skills.rs`,
   `guard_modes_new_words_come_only_with_their_switch` (#2827): `keep_watch`'s
   description and `turn` choice in the tools file are the new words, off
@@ -283,8 +298,9 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   mark that isn't faint and steady, a `[[do]]`, an unknown key such as
   `picture`), and the program on a bus of its own: a call with nothing
   heard refused, the mark on `light/request`, a visit's text on
-  `messages/out`, and the asker's face back in the known file ending it and
-  giving the mark back, with "I'm off guard" asked of a stand-in say
+  `messages/out`, and the asker's face known again by a stand-in for the
+  eyes on the bus ending it and giving the mark back (and an older unit's
+  `--known-file` taken and ignored), with "I'm off guard" asked of a stand-in say
   service; and the ring going quiet while the mark is renewed:
   after 30 s a visit isn't counted or texted, and the ring's next word
   counts again
@@ -300,7 +316,7 @@ off guard" the voice's say service (`LAMP_SAY=on`).
 
 - The cases are written, not recorded. On lamp-9adf (7 Nov) a visit's text
   left the lamp; the privacy switch closed mid-visit was not played.
-- Delivery to a phone: built (`LAMP_SKILL_MESSAGES=on` or `LAMP_MESSAGES=on`,
+- Delivery to a phone: built (`PAI_SKILL_MESSAGES=on` or `PAI_MESSAGES=on`,
   [messages.md](messages.md)), not yet seen on a phone: the app has no
   screen where the text shows (#1685, 8 Nov).
 - How the mark and Light out when you leave share the ring when both are
@@ -315,7 +331,7 @@ off guard" the voice's say service (`LAMP_SAY=on`).
 - #2562: the door and footsteps scores and their 0.5 are not measured in a
   room (a real knock and real steps by lamp-06c1's mic owe the bar's
   check: ESC-50 clips through a laptop speaker read under 0.01); the app's `guard.on` and the turn of the head are not yet seen on a
-  lamp. On a host other than Linux no peer is `lamp-cloud`, so the `guard`
-  op is refused there unless a test sets `LAMP_SKILLS_ANY_ASKER=on`.
+  lamp. On a host other than Linux no peer is `pai-cloud`, so the `guard`
+  op is refused there unless a test sets `PAI_SKILLS_ANY_ASKER=on`.
 - Names (#2562 item 1): not seen on a lamp. A text says "was here" also
   for two people.

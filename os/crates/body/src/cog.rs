@@ -156,7 +156,7 @@ mod tests {
     }
 
     /// The standing and folded poses the deployed lamps are given
-    /// (`deploy/lamp-*/lamp-body.service`: `--stand`, and `--home` with
+    /// (`deploy/lamp-*/pai-body.service`: `--stand`, and `--home` with
     /// `--folded-arm`), in a clip's order.
     const LAMPS: [(&str, [u16; 5], [u16; 5]); 2] = [
         (
@@ -325,6 +325,26 @@ mod tests {
                             "{lamp} {} level {level} frame {frame}: {mm} back {back}",
                             clip.name
                         ));
+                    }
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:?}");
+        // Every variant a repeat may play (`crate::vary`), the largest too.
+        for (lamp, stand, _) in LAMPS {
+            for clip in clips::ALL {
+                for level in 1..=5 {
+                    for variant in 0..4 {
+                        let base = crate::energy::livelier(clip, level);
+                        let played = crate::vary::made(base, &crate::vary::ASKED, variant);
+                        let (_, mm) = worst_frame(stand, played.frames);
+                        let (_, back) = back_frame(stand, played.frames);
+                        if mm > L5_MM || back > LOOK_MM {
+                            failed.push(format!(
+                                "{lamp} {} level {level} variant {variant}: {mm} back {back}",
+                                clip.name
+                            ));
+                        }
                     }
                 }
             }

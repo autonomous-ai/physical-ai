@@ -1,4 +1,4 @@
-//! `lamp-skills`'s integration tests, one module a file, built as one binary so
+//! `pai-skills`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 #[path = "../../../test-support/repo_file.rs"]
 mod repo_file;
@@ -7,9 +7,11 @@ mod addon;
 mod air_traces;
 mod app_package;
 mod asks;
+mod brain_calls;
 mod call_wait;
 mod daily_engine;
 mod faq;
+mod felt_unsaid;
 mod format;
 mod group_day;
 mod holds;

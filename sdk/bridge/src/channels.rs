@@ -277,6 +277,8 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     Some(
         topics
             .into_iter()
+            // Ignore a stale alias directory, including any private topic in it.
+            .filter(|topic| pai_bus::compat::native(&topic.name) == topic.name)
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
@@ -300,12 +302,13 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     )
 }
 
-/// A bus message's payload as the JSON a client is sent: `json` as it is;
-/// `json+pcm` sound as `{"audio": <its header>, "pcm_b64": <the samples>}`;
-/// `none` as `{}`; anything else as `{"enc", "data_b64"}`.
+/// A bus message's payload as the JSON a client is sent: `json` as it is,
+/// but for the fields that stay on the lamp (`pai_msgs::leaving_the_lamp`:
+/// what Mood felt); `json+pcm` sound as `{"audio": <its header>, "pcm_b64":
+/// <the samples>}`; `none` as `{}`; anything else as `{"enc", "data_b64"}`.
 pub fn payload(header: &Header, payload: &[u8]) -> Vec<u8> {
     match header.enc.as_str() {
-        pai_bus::JSON => payload.to_vec(),
+        pai_bus::JSON => pai_msgs::leaving_the_lamp(&header.topic, payload).into_owned(),
         pai_bus::NONE => b"{}".to_vec(),
         enc if enc == pai_msgs::Audio::ENCODING => audio(payload)
             .unwrap_or_else(|| other(enc, payload))
@@ -402,7 +405,7 @@ mod tests {
         assert_eq!(made, MADE_TOPICS);
         let found = vec![
             Found::new("a/b", "json", UNKNOWN),
-            Found::new("c", "lamp_msgs/X", LATEST),
+            Found::new("c", "pai_msgs/X", LATEST),
         ];
         assert!(table.update(&found));
         assert!(!table.update(&found), "nothing new");
@@ -416,12 +419,12 @@ mod tests {
         let before = id(&table, "a/b").unwrap();
         assert!(table.update(&[
             Found::new("a/b", "json", UNKNOWN),
-            Found::new("c", "lamp_msgs/Y", LATEST),
+            Found::new("c", "pai_msgs/Y", LATEST),
         ]));
         assert_eq!(id(&table, "a/b"), Some(before));
         assert_eq!(
             table.get(id(&table, "c").unwrap()).unwrap().schema_name,
-            "lamp_msgs/Y"
+            "pai_msgs/Y"
         );
         assert!(table.update(&[]));
         assert_eq!(

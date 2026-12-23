@@ -5,33 +5,19 @@
 `pai` talks to your robot from the terminal.
 Topics carry messages. Services answer requests.
 
-In each new terminal, set `ROBOT` again (and activate `.venv` if you installed step by step), as in
-[Set up](../../../README.md#1-set-up).
-
-Use the name returned by `pai robots` or the address your simulator prints.
-Here `ROBOT` is already set. A lamp named `lamp-1a2b.local` is the example.
-Your address will differ.
+[Install the CLI](../../../../README.md#set-up-your-robot), then see the available names.
+Create a virtual lamp once, or reuse one from the list. Selection requests a nod.
 
 ```sh
-pai find
+pai robot ls
+pai robot new lamp desk
+pai robot use desk
+pai robot doctor
+pai topic ls
+pai service ls
 ```
 
-It prints:
-
-```text
-lamp-1a2b.local  192.168.1.42
-```
-
-Check the connection. It ends with `all good: pai ls lists what the robot has`.
-
-```sh
-pai doctor
-```
-
-List the robot's topics and services:
-
-```sh
-pai ls
-```
+To try a [practice environment](../../environments.md), run `pai env open dj-club --robot desk`.
+To see a real lamp you added as `kitchen-lamp`, run `pai env open live --robot kitchen-lamp`.
 
 Next → [Read topics](02-topics.md)

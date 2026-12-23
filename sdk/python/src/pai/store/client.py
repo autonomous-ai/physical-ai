@@ -3,13 +3,13 @@ app, read its review, and ask for it to go public (#7415; Backend3's spec of
 20 Nov). Every host, path and error code the SDK knows is in this file's
 constants, so a change on the Store's side is a change here only.
 
-    store = Store.signed_in()               # the token `pai login` kept
+    store = Store.signed_in()               # the token kept by `pai skill publish`
     app = store.submit(package.data, title="Gym coach")
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
 The token is the developer's Autonomous account's, kept in
-~/.config/lampos/store.json (or $LAMPOS_HOME), 0600, one per account host,
-so a staging token never goes to production. `LAMP_STORE_TOKEN` wins over
+~/.config/lampos/store.json (or $PAI_HOME, or the older $LAMPOS_HOME), 0600, one per account host,
+so a staging token never goes to production. `PAI_STORE_TOKEN` (or `LAMP_STORE_TOKEN`, the older name) wins over
 the file. No password is ever asked or sent: the sign-in is the code the
 account's email gets.
 """
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import secrets
 import struct
 import urllib.error
@@ -56,9 +57,17 @@ PATHS = {
 # The Autonomous API's locale header.
 LOCATION = "en-US"
 TOKEN_FILE = "store.json"
-ENV_TOKEN = "LAMP_STORE_TOKEN"
-ENV_ACCOUNT = "LAMP_ACCOUNT_URL"
-ENV_STORE = "LAMP_STORE_URL"
+TOKEN_SETTING = "PAI_STORE_TOKEN"
+ACCOUNT_SETTING = "PAI_ACCOUNT_URL"
+STORE_SETTING = "PAI_STORE_URL"
+OLD_NAMES = {TOKEN_SETTING: "LAMP_STORE_TOKEN", ACCOUNT_SETTING: "LAMP_ACCOUNT_URL", STORE_SETTING: "LAMP_STORE_URL"}  # still read
+
+
+def env_value(name: str) -> tuple[str, str]:
+    """The setting `name` is given by, and the name it came by: the new name when it is set at all (set but empty
+    counts as chosen, and is empty), else the older one."""
+    key = name if name in os.environ else OLD_NAMES[name]
+    return os.environ.get(key, ""), key
 
 MOST_PACKAGE_BYTES = 18 * 1024 * 1024
 MOST_ART_BYTES = 2 * 1024 * 1024
@@ -69,9 +78,9 @@ MOST_DESCRIPTION = 1000
 
 # Every error code the Store's spec lists, with what the developer can do.
 ERRORS: dict[str, str] = {
-    "authentication_error": "not signed in, or the sign-in ran out: run `pai login` again",
-    "device_key_refused": "that is a robot's key, not a developer's sign-in: run `pai login` with your Autonomous account",
-    "developer_app_only": "this is a skill (format 1): a skill goes on through the robot (`pai skill push`), not the Store's app upload",
+    "authentication_error": "not signed in, or the sign-in ran out: run `pai logout` and retry `pai skill publish`",
+    "device_key_refused": "that is a robot's key, not a developer's sign-in: use your Store account with `pai skill publish`",
+    "developer_app_only": "Use `pai skill deploy` for a robot skill. Store packages require app.json.",
     "lampos_package_invalid": "the Store's check refused the package",
     "skill_name_exists": "that app name belongs to another account: change `name` in app.json",
     "skill_version_exists": "that version is in the Store with other bytes: raise `version` in app.json",
@@ -92,10 +101,11 @@ ERRORS: dict[str, str] = {
 
 def home() -> Path:
     """The SDK's folder (lampos.keys.home), so `pai login` and the SDK's `lamp login` keep one sign-in."""
-    return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
+    chosen = "PAI_HOME" if "PAI_HOME" in os.environ else "LAMPOS_HOME"  # a new name that is set at all is chosen
+    return Path(os.environ.get(chosen) or Path.home() / ".config" / "lampos")
 
 
-NOT_SIGNED_IN = "not signed in to the Store: run `pai login` (or set LAMP_STORE_TOKEN)"
+NOT_SIGNED_IN_TEXT = "not signed in to the Store: run `pai skill publish` (or set PAI_STORE_TOKEN)"
 
 
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
@@ -115,12 +125,13 @@ def checked_url(url: str, what: str) -> str:
 
 def endpoints(*, staging: bool = False, store: str | None = None, account: str | None = None) -> Endpoints:
     """Production by default; `staging`, then the URLs given or in
-    LAMP_STORE_URL and LAMP_ACCOUNT_URL, change it. Each must be https://
+    PAI_STORE_URL and PAI_ACCOUNT_URL (or their older LAMP_ names), change it. Each must be https://
     (http:// only for localhost)."""
     base = STAGING if staging else PRODUCTION
+    (account_env, account_key), (store_env, store_key) = env_value(ACCOUNT_SETTING), env_value(STORE_SETTING)
     return Endpoints(
-        account=checked_url(account or os.environ.get(ENV_ACCOUNT) or base.account, ENV_ACCOUNT),
-        store=checked_url(store or os.environ.get(ENV_STORE) or base.store, ENV_STORE),
+        account=checked_url(account or account_env or base.account, account_key),
+        store=checked_url(store or store_env or base.store, store_key),
     )
 
 
@@ -151,12 +162,15 @@ def _write(kept: dict[str, Any]) -> Path:
     """The kept tokens, written whole to a 0600 file in a 0700 folder."""
     path = _token_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_suffix(".tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as out:
-        json.dump(kept, out, indent=2)
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, path)
+    descriptor, name = tempfile.mkstemp(dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+            json.dump(kept, out, indent=2)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path
 
 
@@ -180,12 +194,18 @@ def forget_token(where: Endpoints) -> bool:
 
 
 def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
-    """The token for `where` and the email it is for: LAMP_STORE_TOKEN, or
-    the one `pai login` kept for that account host."""
-    if os.environ.get(ENV_TOKEN):
-        return os.environ[ENV_TOKEN], None
+    """The token for `where` and the email it is for: PAI_STORE_TOKEN, or
+    the one `pai skill publish` kept for this account and Store."""
+    token, _ = env_value(TOKEN_SETTING)
+    if token:
+        return token, None
+    return saved_token(where)
+
+
+def saved_token(where: Endpoints) -> tuple[str | None, str | None]:
+    """Read this account's stored sign-in without a Store environment override."""
     entry = _tokens().get(where.account)
-    if isinstance(entry, dict) and isinstance(entry.get("token"), str):
+    if isinstance(entry, dict) and entry.get("store") == where.store and isinstance(entry.get("token"), str):
         return entry["token"], entry.get("email")
     return None, None
 
@@ -236,12 +256,12 @@ class Store:
 
     @classmethod
     def signed_in(cls, *, where: Endpoints | None = None, timeout: float = 120.0) -> Store:
-        """With the token kept for `where` (LAMP_STORE_TOKEN first); a
+        """With the token kept for `where` (PAI_STORE_TOKEN first); a
         StoreError when there is none, before anything is sent."""
         where = where or endpoints()
         token, _ = kept_token(where)
         if not token:
-            raise StoreError(NOT_SIGNED_IN, code="authentication_error")
+            raise StoreError(NOT_SIGNED_IN_TEXT, code="authentication_error")
         return cls(token, where=where, timeout=timeout)
 
     def _call(self, method: str, url: str, *, body: bytes | None = None, kind: str | None = None, auth: bool = True) -> Any:
@@ -250,7 +270,7 @@ class Store:
             headers["Content-Type"] = kind
         if auth:
             if not self.token:
-                raise StoreError(NOT_SIGNED_IN, code="authentication_error")
+                raise StoreError(NOT_SIGNED_IN_TEXT, code="authentication_error")
             headers["Authorization"] = f"Bearer {self.token}"
         request = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:

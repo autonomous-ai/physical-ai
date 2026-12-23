@@ -46,8 +46,7 @@ pub enum Here {
     /// Installed and enabled, but turned off or snoozed (in the app or by
     /// voice).
     Off,
-    /// Not installed, or installed disabled (`enabled = false`, as the
-    /// product's install leaves one of `PRODUCT_SKILLS_OFF`): the engine
+    /// Not installed, or disabled in its file (`enabled = false`). The engine
     /// holds enabled skills only.
     Missing,
 }
@@ -237,7 +236,7 @@ mod tests {
     #[test]
     fn a_section_is_told_without_its_title_or_comments() {
         let knowledge = parse(
-            "# Title\n\nFor people.\n\n## lights\n<!-- LAMP_X, on in the product -->\nAsk for a `light-scenes` scene.\n\n## care\nSay stop the nudges.\n",
+            "# Title\n\nFor people.\n\n## lights\n<!-- PAI_X, on in the product -->\nAsk for a `light-scenes` scene.\n\n## care\nSay stop the nudges.\n",
             &topics(&["lights", "care"]),
         )
         .unwrap();
@@ -258,7 +257,7 @@ mod tests {
     #[test]
     fn a_switch_in_backticks_is_no_skill() {
         assert_eq!(
-            named_skills("`LAMP_USE_SKILL` and `guard-mode` and `guard-mode` and `x y`"),
+            named_skills("`PAI_USE_SKILL` and `guard-mode` and `guard-mode` and `x y`"),
             ["guard-mode"]
         );
     }

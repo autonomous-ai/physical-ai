@@ -30,14 +30,14 @@ the request. It does not prove the body accepted or played it. A say is said onl
 ```text
   TOPICS: one program tells, any program listens; nobody answers
 
-     lamp-eyes ──▶ room/presence ──┬──▶ lamp-body, lamp-skills
+     pai-eyes ──▶ room/presence ──┬──▶ pai-body, pai-skills
                                    └──▶ your program: pai.listen("room/presence")
      your program ──▶ my/score ──▶ nobody, until a program reads my/score
 
   SERVICES: you ask, one program does it and answers; read what the answer proves
 
      pai.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
-     pai.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
+     pai.call("voice/say", {"text": "Hi"})     ──▶ pai-voice ──▶ {"outcome": "spoken"}: said
 ```
 
 ## Kept values are not event history
@@ -63,7 +63,7 @@ stays. Python gives payloads with no age, and a listener's `.dropped` counts onl
 Treat no fresh presence as unknown, never as nobody.
 
 ```text
-  lamp-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
+  pai-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
      {"someone": true}   {"someone": true}   ╳ the eyes stop looking: nothing more is said
                                              │ ten minutes go by
                                              ▼
@@ -180,7 +180,7 @@ Stopping your program ends your wait. Accepted motion, speech or tasks may conti
 ## Physical Skills
 
 Two files and no code, written on your laptop and pushed to the lamp
-([Build a physical skill](../README.md#build-a-physical-skill-no-coding-required)):
+([Part 2](../README.md#part-2-physical-skills)):
 
 - **Physical Skill:** most agents' skills are digital (email, files, the web); the lamp is a
   physical agent, so its skills move, light up and speak in the room;
@@ -189,7 +189,7 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
-  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  lamp-skills runs it,
+  pep-talk/SKILL.md     what it does, and when  ── pai skill deploy ──▶  pai-skills runs it,
   pep-talk/skill.toml   how it starts, its steps                      laptop closed or not
 
   A Physical Skill moves, lights up and speaks in the room. It starts when
@@ -208,28 +208,27 @@ Use `urllib.request` for web APIs.
 
 ```text
   YOUR LAPTOP                                            YOUR ROBOT
-  heartbeat.py ── pai deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
+  heartbeat.py ── pai program deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
                                                          python3, with ROBOT set to this lamp
-  pep-talk/    ── pai skill check pep-talk ────────────▶  the lamp checks it; nothing installed
-               ── pai skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
+               ── pai skill deploy pep-talk ─────────────▶  pai-skills has it within 2 s
 ```
 
 ## Laptop program or lamp app?
 
 On your laptop, a program lives while your laptop runs it. Deployed, the bridge runs it and keeps
-it running: `pai apps` says how it is, `pai logs NAME -f` what it prints. With `pai deploy --always`,
+it running: `pai program ls` says how it is, `pai program logs NAME -f` what it prints. With `pai program deploy --always`,
 an exit 0 starts it again too. More in the [CLI guide](cli.md).
 
 ```text
   ON YOUR LAPTOP   python heartbeat.py      runs while your laptop does
-  ON YOUR ROBOT     pai deploy heartbeat.py
+  ON YOUR ROBOT     pai program deploy heartbeat.py
                      │
                      ▼
-                   running ── exits 0 ──▶ finished ── pai start, or deploy again ──▶ running
+                   running ── exits 0 ──▶ finished ── pai program start, or deploy again ──▶ running
                      │
                      ├── fails: an exit code, a signal ──▶ restarting, after 1 s, 2, 4 … 30 s
-                     ├── pai stop ──▶ stopped, and stays stopped when the lamp starts again
-                     └── pai rm ──▶ gone, files and all
+                     ├── pai program stop ──▶ stopped, and stays stopped when the lamp starts again
+                     └── pai program rm ──▶ gone, files and all
 ```
 
 <a id="real-lamp-and-simulated-lamp-pai-sim"></a>
@@ -244,20 +243,56 @@ x86_64 Linux, no Docker). Neither your programs nor `pai` change: only `ROBOT` d
   THE SIMULATED ROBOT
      senses   your browser's camera and microphone; its page also plays the room: someone comes or
               leaves, a wave, sounds, touch, air, words said to it
-     does     speaks, moves in 3D (pai mirror), takes light requests, runs Physical Skills
+     does     speaks, moves in 3D (pai env open live), takes light requests, runs Physical Skills
      thinks   think fast and think slow answer with stand-in lines; with your relay key, think slow
               is a real agent
-     not      a real servo or ring; pai deploy (a real lamp only)
+     not      a real servo or ring; pai program deploy (a real lamp only)
 ```
 
 It can't tell you about real sensing, motion or timing: try those on a lamp. More:
 [what is in it](../../os/crates/sim/README.md#without-a-build-or-docker).
 
-For tests with no browser or download, `pai sim` is a lighter stand-in in the kit: you publish its
-senses yourself, in a second terminal with its printed `export ROBOT=…` line
-([cli.md](cli.md#sim--a-simulated-lamp-with-no-lamp)):
+For a local test, use `pai robot new lamp desk` and select your virtual lamp
+with `pai robot use desk`. Check the target before publishing simulated inputs.
 
 ```sh
-pai pub room/presence '{"someone": false, "nobody_s": 90}'
-pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+pai topic pub room/presence '{"someone": false, "nobody_s": 90}'
+pai topic pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+```
+
+### Play the room yourself
+
+Use only the virtual robot’s address from `pai robot info desk`. Start one program at a time. In another terminal with
+the same environment and `ROBOT`, run the matching block. Watch the simulator terminal for the result.
+Press Ctrl-C in the program terminal before trying the next one.
+
+**Light that listens** or **A little dance**. Send ten seconds of music with a beat.
+Look for light levels 1, 2 and 3 or wait for the dance program to print `danced`.
+
+```sh
+python - <<'PY'
+import time, pai
+with pai.connect():
+    for i in range(100):
+        if i % 5 == 0:
+            pai.publish("ears/classes", {"scores": {"music": 0.9}})
+        pai.publish("ears/level", {"level_db": -12 if i % 6 == 0 else -36,
+                                  "floor_db": -60, "own_voice": False})
+        time.sleep(0.1)
+PY
+```
+
+**Look this way**. The simulated body follows a face only while listening or speaking.
+Put it in a listening pose and show the same face several times. Look for `looks at the face`.
+
+```sh
+python - <<'PY'
+import time, pai
+face = dict(id="demo", xmin=.1, xmax=.3, ymin=.2, ymax=.6, confidence=.9)
+with pai.connect():
+    print(pai.call("body/mood", {"mood": "listening", "level": 128}))
+    for _ in range(6):
+        pai.publish("humans/faces/tracked", {"faces": [face]})
+        time.sleep(.15)
+PY
 ```

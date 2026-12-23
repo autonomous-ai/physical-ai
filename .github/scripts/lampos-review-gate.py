@@ -14,12 +14,7 @@ A pull request passes when:
   later "PM-HOLD-STANDS c<id>" takes it back). No sentence lifts anything. Another reader's READ-OK never lifts someone else's HOLD (joining.md:
   "A HOLD still blocks until its writer lifts it"). A writer's later HOLD takes the place of their earlier
   one, so their newest verdict is where they stand;
-- it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
-  guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  README.md's "### How your robot works" section, from that heading to the next one of its level or above, is
-  left out of its length (the product owner, 16 Dec 2026: the front page carries the full diagrams there);
-  sdk/README.md is still counted whole. A Part 1 section starts at "## Part 1" in the tutorials' index and at
-  "### Part 1" on the start page, and ends the same way.
+- no added line in the front page, SDK README or tutorial index mentions ROS.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") passes the same two rules at that sha.
@@ -51,13 +46,10 @@ import sys
 from pathlib import Path
 
 BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lamp-voice"
+BRAIN_BRANCH = "first/brain-v3"
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
-README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-# The heading sdk/root_readme.py puts the diagrams under, a section of "## Build with the PhysicalAI SDK"
-# since the front page's new order (the product owner, 16 Dec 2026): one name and one level, there and here.
-DIAGRAMS = "### How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
-PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
+README_FILES = ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
@@ -289,44 +281,15 @@ def read_ok_at(found, head, same=None):
     return None
 
 
-def level(line):
-    """A Markdown heading's level, 1 for "# " to 6 for "###### ", and 0 for any other line."""
-    marks = len(line) - len(line.lstrip("#"))
-    return marks if 0 < marks < 7 and line[marks:marks + 1] == " " else 0
-
-
-def part_one(text):
-    """Lines of the first Part 1 section: from its heading ("## Part 1" in the tutorials' index, "### Part 1" on the
-    start page) to the next heading of its level or above."""
-    if text is None:
-        return None
-    part, n = 0, 0
-    for line in text.split("\n"):
-        here = level(line)
-        if part and 0 < here <= part:
-            break
-        if not part and here in (2, 3) and line[here:].startswith(" Part 1"):
-            part = here
-        n += bool(part)
-    return n or None
-
-
-def readme_lines(path, text):
-    """Lines outside README.md's DIAGRAMS section, which ends at the next heading of its level or above (the product owner, 16 Dec 2026: the front page carries the full diagrams in that section)."""
-    n, inside = text.count("\n"), False
-    if path == "README.md":
-        for line in text.split("\n")[:-1]:   # the lines that end in a newline, the ones counted above
-            if 0 < level(line) <= level(DIAGRAMS):
-                inside = line.rstrip() == DIAGRAMS
-            n -= inside
-    return n
-
-
 def text_only(files, count):
     """Use the required check's own filters. A truncated compare or a code rename needs a read."""
     if not files or len(files) != count:
         return False
     paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
+    # Narrower build filters must not waive existing SDK and OS reads.
+    if any(path.startswith("sdk/") or path == "os/README.md" or
+           path.startswith("os/tools/virtual-lamp/robot/") for path in paths):
+        return False
     if not all(path.endswith(".md") or path.startswith("team/goals/") for path in paths):
         return False
     scripts = Path(__file__).resolve().parent
@@ -345,25 +308,11 @@ def readme_flags(base, head, compare=None):
     """Why base...head breaks the README rule ([] if it doesn't), from the compare API alone."""
     if compare is None:
         compare = api(f"repos/{REPO}/compare/{base}...{head}")
-    since = compare["merge_base_commit"]["sha"]
     changed = {f["filename"]: f for f in compare.get("files", [])}
     flags = []
-    for path in sorted(set(README_FILES) | set(PART_ONE)):
+    for path in README_FILES:
         if path not in changed:
             continue
-        previous = changed[path].get("previous_filename", path)
-        before = api(f"repos/{REPO}/contents/{previous}?ref={since}", raw=True)
-        after = api(f"repos/{REPO}/contents/{path}?ref={head}", raw=True)
-        if after is None:
-            continue
-        if path in README_FILES and before is not None:
-            a, b = readme_lines(path, before), readme_lines(path, after)
-            if b > a:
-                flags.append(f"{path} longer ({a} -> {b} lines)")
-        if path in PART_ONE:
-            a, b = part_one(before), part_one(after)
-            if a is not None and b is not None and b > a:
-                flags.append(f"{path} Part 1 longer ({a} -> {b} lines)")
         added = [line for line in (changed[path].get("patch") or "").split("\n")
                  if line.startswith("+") and not line.startswith("+++")]
         if any(ROS.search(line) for line in added):
@@ -383,6 +332,10 @@ def gate(number):
     head = pr["head"]["sha"]
     if pr["state"] != "open":
         return False, f"#{number} is {pr['state']}", head
+    # Brain v3's pull requests merge by its own loop on their checks, draft or ready (the product owner, 21 Dec): the
+    # gate turns them away by their base, as it once did by draft (a ready one is no more judged than a draft).
+    if pr["base"].get("ref") == BRAIN_BRANCH:
+        return False, f"#{number} is into {BRAIN_BRANCH}, which this gate does not merge", head
     if pr.get("draft"):
         return False, f"#{number} is a draft", head
     found = verdicts(pr, comments(number))

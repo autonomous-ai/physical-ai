@@ -37,56 +37,104 @@ permissions:
   issues: read
   statuses: write
 
-# No concurrency group: a cancelled run shows as a failed check, so a green
-# train read as UNSTABLE (the PM, 12 Dec: a re-cut's push and body edit start
-# two runs on one head). Runs may overlap; each judges again before it posts
-# if the pull request changed while it judged (gate.py's settled()), so the
-# last status posted is never older than the state it saw.
-
 env:
   LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+
+# Only a new push supersedes a push. A train body edit on that same head
+# must never cancel its gate (12 Dec). settled() rechecks overlapping reads.
+concurrency:
+  group: lampos-review-gate-${{ github.event_name }}-${{ github.event.action == 'synchronize' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 
 jobs:
   gate:
     name: review gate (sets the "lampOS review gate" status)
-    # Check the previous body too: editing away a verdict must revoke it.
-    # Keep ambiguous Markdown, Pipeline and whitespace prefixes for the
-    # Python parser, which reads the first nonblank line and verifies authors.
+    # READ ASK belongs to start alone. For edits and deletions, always
+    # check the previous body too: editing away a verdict must revoke it.
+    # Keep ambiguous Pipeline, emphasis and whitespace starts on both bodies.
+    # Actions has no trim or regex. Include every Python isspace character
+    # (checked by lampos-review-gate-test.py). Python decides the verdict.
     if: >-
       github.event_name != 'issue_comment' ||
-      (github.event.issue.pull_request &&
-       (startsWith(github.event.comment.body, 'READ ASK') ||
-       startsWith(github.event.comment.body, 'READ-OK') ||
-       startsWith(github.event.comment.body, 'HOLD') ||
-       startsWith(github.event.comment.body, 'PM-LIFT') ||
-       startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
-       ((startsWith(github.event.comment.body, 'Pipeline:') ||
-         startsWith(github.event.comment.body, '*') ||
-         startsWith(github.event.comment.body, ' ') ||
-         startsWith(toJSON(github.event.comment.body), '"\n') ||
-         startsWith(toJSON(github.event.comment.body), '"\r') ||
-         startsWith(toJSON(github.event.comment.body), '"\t') ||
-         startsWith(toJSON(github.event.comment.body), '"\u')) &&
-        (contains(github.event.comment.body, 'READ ASK') ||
-         contains(github.event.comment.body, 'READ-OK') ||
-         contains(github.event.comment.body, 'HOLD') ||
-         contains(github.event.comment.body, 'PM-LIFT'))) ||
-       startsWith(github.event.changes.body.from, 'READ ASK') ||
-       startsWith(github.event.changes.body.from, 'READ-OK') ||
-       startsWith(github.event.changes.body.from, 'HOLD') ||
-       startsWith(github.event.changes.body.from, 'PM-LIFT') ||
-       startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
-       ((startsWith(github.event.changes.body.from, 'Pipeline:') ||
-         startsWith(github.event.changes.body.from, '*') ||
-         startsWith(github.event.changes.body.from, ' ') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\n') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\r') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\t') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\u')) &&
-        (contains(github.event.changes.body.from, 'READ ASK') ||
-         contains(github.event.changes.body.from, 'READ-OK') ||
-         contains(github.event.changes.body.from, 'HOLD') ||
-         contains(github.event.changes.body.from, 'PM-LIFT')))))
+      (github.event.issue.pull_request && github.event.issue.state == 'open' &&
+       (github.event.action != 'created' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
+       (startsWith(github.event.comment.body, 'READ-OK') ||
+        startsWith(github.event.comment.body, 'HOLD') ||
+        startsWith(github.event.comment.body, 'PM-LIFT') ||
+        startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, 'Pipeline:') ||
+        startsWith(github.event.comment.body, '*') ||
+        startsWith(github.event.comment.body, ' ') ||
+        startsWith(github.event.comment.body, fromJSON('"\u0009"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000a"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000b"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000c"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000d"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001c"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001d"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001e"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u0085"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u00a0"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u1680"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2000"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2001"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2002"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2003"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2004"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2005"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2006"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2007"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2008"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2009"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u200a"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2028"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2029"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u202f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u205f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u3000"')) ||
+        startsWith(github.event.changes.body.from, 'READ-OK') ||
+        startsWith(github.event.changes.body.from, 'HOLD') ||
+        startsWith(github.event.changes.body.from, 'PM-LIFT') ||
+        startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, 'Pipeline:') ||
+        startsWith(github.event.changes.body.from, '*') ||
+        startsWith(github.event.changes.body.from, ' ') ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u0009"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000a"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000b"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000c"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000d"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001c"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001d"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001e"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u0085"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u00a0"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u1680"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2000"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2001"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2002"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2003"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2004"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2005"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2006"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2007"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2008"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2009"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u200a"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2028"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2029"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u202f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u205f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u3000"'))))
+    # A comment's gate recomputes the pull request from its current comments (--status-head), so of
+    # several comments' gates waiting for one pull request only the newest matters: GitHub keeps one
+    # pending per group and drops the older. None running is cancelled. At 18:4x on 21 Dec, 43
+    # comment gates waited for runners, 15 of them behind a newer one for the same pull request.
+    concurrency:
+      group: lampos-review-gate-comment-${{ github.event_name == 'issue_comment' && github.event.issue.number || github.run_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -133,7 +181,9 @@ jobs:
       issues: read
     if: >-
       github.event_name == 'issue_comment' && github.event.action != 'deleted' &&
-      (github.event.issue.pull_request || github.event.issue.number == 10592) &&
+      github.event.issue.state == 'open' &&
+      (github.event.issue.pull_request || github.event.issue.number == 11258 || github.event.issue.number == 10592) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       startsWith(github.event.comment.body, 'READ ASK ')
     runs-on: ubuntu-latest
     timeout-minutes: 5

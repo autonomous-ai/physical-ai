@@ -1,10 +1,11 @@
-"""pai hello, the first thing to run: the robot named nods once; with no name it says what it finds on
+"""pai robot info, the first thing to run: the robot named nods once; with no name it says what it finds on
 this network and moves nothing."""
 
 from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 from contextlib import closing
 
@@ -37,60 +38,21 @@ def nods(bridge) -> list:
     return [request for service, request in bridge.calls if service == "body/mood"]
 
 
-def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
-    bridge, _, at = body
-    monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at)])
-    code, out, err = run_cli(capsys, "hello")
-    assert code == 2
-    assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
-    assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
-    assert "export ROBOT" not in out + err  # start.sh pastes that line: never for an unnamed lamp
-    assert nods(bridge) == []
-    code, out, _ = run_cli(capsys, "hello", "--json")
-    assert code == 2 and json.loads(out)["exit"] == 2 and nods(bridge) == []
-
-
-def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
-    bridge, _, at = body
-    monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
-    code, out, _ = run_cli(capsys, "hello", at)
-    assert code == 0
-    assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
-    assert f"export ROBOT={at}" in out
+def test_registry_reads_never_nod_and_selection_does(capsys, body):
+    bridge, _, address = body
+    from conftest import registered
+    name = registered(address)
+    assert run_cli(capsys, "robot", "ls")[0] == 0
+    code, out, err = run_cli(capsys, "robot", "info", name, "--json")
+    assert code == 0 and json.loads(out)["address"] == address
+    assert not err and not nods(bridge)
+    assert run_cli(capsys, "robot", "use", name)[0] == 0
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
 
-def test_a_lamp_named_is_not_looked_for(capsys, monkeypatch, body):
-    bridge, _, at = body
-    monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
-    code, out, _ = run_cli(capsys, "hello", at, "--json")
-    assert code == 0 and json.loads(out) == {"robot": at, "address": at, "moved": True}
-    monkeypatch.setenv("ROBOT", at)
-    assert run_cli(capsys, "hello")[0] == 0
-    assert len(nods(bridge)) == 2
-
-
-def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
-    bridge, _, at = body
-    monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at), ("lamp-3c4d.local", at)])
-    code, _, err = run_cli(capsys, "hello")
-    assert code == 2
-    assert "2 robots here, so none was moved: lamp-1a2b.local" in err and "pai hello lamp-xxxx" in err
-    assert nods(bridge) == []
-
-
-def test_no_lamp_says_what_to_turn_on(capsys, monkeypatch):
-    monkeypatch.setattr(cli, "_lamps_here", lambda: [])
-    code, _, err = run_cli(capsys, "hello")
-    assert code == 3
-    assert "Connect SDK" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
-
-
-def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):
-    with closing(lamp_bridge()) as bridge:
-        FakeBody(bridge, drop=True)
-        code, out, err = run_cli(capsys, "hello", f"127.0.0.1:{bridge.port}")
-    assert code == 1 and "it nodded" not in out and err
+def test_unknown_name_never_moves_a_neighbour(capsys, body):
+    assert run_cli(capsys, "robot", "use", "unknown")[0] == 2
+    assert not nods(body[0])
 
 
 def test_the_neighbours_are_this_computers_own_network_by_its_prefix(monkeypatch):

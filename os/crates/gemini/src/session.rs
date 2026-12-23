@@ -654,7 +654,7 @@ impl Drop for Connection {
 /// looked like: field names and a few schema enumerations, never audio,
 /// text or a handle ([`wire::shape`]). For finding out what a service
 /// really sends; a run of one shape is said once.
-pub const SHAPES_ENVIRONMENT: &str = "LAMP_GEMINI_SHAPES";
+pub const SHAPES_ENVIRONMENT: &str = "PAI_GEMINI_SHAPES";
 
 /// No implicit reconnect, resumption, tools, or hidden agent task.
 pub async fn connect(config: SessionConfig, session: SessionId) -> Result<Connection> {
@@ -796,7 +796,7 @@ where
         timeouts: config.timeouts,
         retain: config.resumption != Resumption::Off,
         silent_calls: Vec::new(),
-        shapes: std::env::var_os(SHAPES_ENVIRONMENT).is_some(),
+        shapes: pai_env::var_os(SHAPES_ENVIRONMENT).is_some(),
         last_shape: String::new(),
         policy: config.barrier,
         wait: config.barrier_wait,
@@ -2128,7 +2128,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Actor<S> {
             // said once.
             let shape = wire::shape(bytes);
             if shape != self.last_shape {
-                eprintln!("lamp-gemini session {}: {shape}", self.session.get());
+                eprintln!("pai-gemini session {}: {shape}", self.session.get());
                 self.last_shape = shape;
             }
         }
@@ -2627,7 +2627,7 @@ fn transport_error(error: tungstenite::Error) -> Error {
     // `Transport` keeps no cause, so it is said here (#705: lamp-4ace's 166
     // transport drops could not be told apart).
     if mapped == Error::Transport {
-        eprintln!("lamp-gemini: the link failed: {}", transport_cause(&error));
+        eprintln!("pai-gemini: the link failed: {}", transport_cause(&error));
     }
     mapped
 }

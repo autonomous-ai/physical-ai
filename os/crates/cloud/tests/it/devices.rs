@@ -1,4 +1,4 @@
-//! The desk and Hydrate bridge through `lamp-cloud`'s real bus wiring
+//! The desk and Hydrate bridge through `pai-cloud`'s real bus wiring
 //! (#7470, `crate::devices`): the voice's ask on `devices/ask` goes up in the
 //! lamp's envelope, and the cloud's reply, as `online::reply` takes it, comes
 //! back on `devices/answer` under the same `req_id`. A fake cloud answers as
@@ -23,7 +23,7 @@ fn lamp(name: &str, on: bool) -> (Real, PathBuf) {
     std::fs::create_dir_all(&bus_root).unwrap();
     let lamp = Real {
         places: Places {
-            actions: root.join("call.sock"),
+            actions: pai_cloud::lamp::actions_client,
             proc: root.join("proc"),
             sys: root.join("sys"),
             etc: root.join("etc"),

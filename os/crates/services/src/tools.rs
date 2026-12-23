@@ -1,5 +1,5 @@
 //! The voice's functions for linked services, in a tools folder as
-//! `lamp-skills --tools-dir` keeps its own (`docs/tools.md`): `tools.json`,
+//! `pai-skills --tools-dir` keeps its own (`docs/tools.md`): `tools.json`,
 //! `{"tools":[{"name","description","parameters"}]}`, beside `call.sock`,
 //! which takes `{"op":"call","name":...,"args":{...}}` and answers
 //! `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}` in one line of
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
 
 /// The folder on a lamp.
-pub const DIR: &str = "/run/lampos-services/tools";
+pub const DIR: &str = "/run/pai-services/tools";
 /// The list of functions, in the folder (the voice's `CATALOG_FILE`).
 pub const CATALOG_FILE: &str = "tools.json";
 /// The call socket, in the folder (the voice's `CALL_SOCKET`).
@@ -85,8 +85,11 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
         .collect::<Vec<_>>()
         .join(", ");
     let codes = codes();
+    // GrokBot's one read is told on `query` (below): the description has
+    // no room for it within its 1,024 bytes.
     let mut whats: Vec<String> = reads::WHATS
         .iter()
+        .filter(|(code, _)| *code != "grokbot")
         .map(|(code, whats)| format!("{code}: {whats}"))
         .collect();
     if !mcp.is_empty() {
@@ -247,7 +250,11 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
     }
     // The calendar's read by words (tracker row C132), told in the
     // field: the read's description has no room for it.
-    tools["tools"][1]["parameters"]["properties"]["query"] = string(reads::CALENDAR_SEARCH_QUERY);
+    tools["tools"][1]["parameters"]["properties"]["query"] = string(&format!(
+        "{} {}",
+        reads::CALENDAR_SEARCH_QUERY,
+        reads::GROK_QUERY
+    ));
     tools
 }
 
@@ -433,13 +440,29 @@ mod tests {
         assert!(write["parameters"].to_string().len() <= 4_096);
     }
 
-    /// Tracker row C132: the read's query tells of the calendar's search.
+    /// Tracker row C132: the read's query tells of the calendar's search;
+    /// #11312: and of a question to Ask Grok, which the description, full,
+    /// leaves out.
     #[test]
-    fn a_calendar_search_is_offered() {
+    fn a_calendar_search_and_a_grok_question_are_offered() {
         let catalog = catalog_at(Some(420));
-        assert_eq!(
-            catalog["tools"][1]["parameters"]["properties"]["query"]["description"],
-            reads::CALENDAR_SEARCH_QUERY
+        let read = &catalog["tools"][1];
+        let query = read["parameters"]["properties"]["query"]["description"]
+            .as_str()
+            .unwrap();
+        assert!(query.starts_with(reads::CALENDAR_SEARCH_QUERY), "{query}");
+        assert!(query.ends_with(reads::GROK_QUERY), "{query}");
+        assert!(
+            read["parameters"]["properties"]["what"]["enum"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("ask"))
+        );
+        assert!(
+            read["parameters"]["properties"]["service"]["enum"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("grokbot"))
         );
     }
 }

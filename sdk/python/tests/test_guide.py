@@ -33,7 +33,6 @@ from conftest import STALL
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"  # the start page
 LIBRARY = Path(__file__).resolve().parents[1] / "README.md"  # the library's page, with the first program
 NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
-SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as pai find finds it
 
 
 def first_program() -> str:
@@ -97,26 +96,6 @@ def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     return bridge, stop
 
 
-def found_here(monkeypatch: Any) -> None:
-    """The guide's lamp, lamp-1a2b.local, is 192.168.1.42 here, and its port answers."""
-    resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
-
-    class Reached:
-        def close(self) -> None:
-            pass
-
-    def getaddrinfo(host: str, port: int, *args: Any, **kwargs: Any) -> Any:
-        if host == SEEN["name"]:
-            return [(cli.socket.AF_INET, cli.socket.SOCK_STREAM, 6, "", (SEEN["address"], port))]
-        return resolve(host, port, *args, **kwargs)
-
-    def create_connection(address: Any, *args: Any, **kwargs: Any) -> Any:
-        return Reached() if address[0] == SEEN["address"] else connect(address, *args, **kwargs)
-
-    monkeypatch.setattr(cli.socket, "getaddrinfo", getaddrinfo)
-    monkeypatch.setattr(cli.socket, "create_connection", create_connection)
-
-
 def test_the_one_install_line_pins_the_pypi_release():
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [
@@ -125,7 +104,12 @@ def test_the_one_install_line_pins_the_pypi_release():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [f"pip install {_version.DISTRIBUTION}=={_version.__version__}"]
+    # Preparing an unpublished build must not direct a first-time user to a missing wheel.
+    log = GUIDE.with_name("CHANGELOG.md").read_text()
+    headings = re.findall(r"^## (0\.1\.\d+(?:rc\d+)?(?:\.dev\d+)?) (.*)$", log, re.M)
+    assert headings[0][0] == _version.__version__
+    published = next(version for version, status in headings if "not released" not in status)
+    assert lines == [f"pip install {_version.DISTRIBUTION}=={published}"]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():
@@ -143,62 +127,19 @@ def test_every_output_block_says_it_is_what_the_command_prints():
     assert not unlabelled, unlabelled
 
 
-def front_page() -> tuple[Any, str]:
-    """The front page's generator (root_readme.py, beside the start page) and the page as it is kept."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
-    front = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(front)
-    return front, (GUIDE.parents[1] / "README.md").read_text()
-
-
-def test_the_repository_front_page_is_this_start_page():
-    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
-    front, page = front_page()
-    assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 sdk/root_readme.py"
-    # The top, in the product owner's order of 16 Dec 2026: the robots' video before all else, its bare
-    # address alone on the first line, where GitHub puts a player; then the project's name and one paragraph.
-    top = page.split("\n")[:6]
-    assert top[0] == front.VIDEO and top[2] == "# PhysicalAI"
-    assert top[4].startswith('**The "Android" for physical AI agents.**') and top[1] == top[3] == top[5] == ""
-    assert front.VIDEO.startswith("https://github.com/user-attachments/assets/")
-    # The banner before it, a GIF, stays in the repository.
-    assert (GUIDE.parents[1] / front.GIF).stat().st_size < 10_000_000
-    for target in re.findall(r"\]\((sdk/[^)#]*)", page):
-        assert (GUIDE.parents[1] / target).exists(), target
-
-
-def test_the_front_page_names_the_agents_and_the_robots_then_has_two_sections():
-    # The product owner's front page, 16 Dec 2026: under the paragraph, the agents it works with and the
-    # robots it runs on in the order he gave, each robot a photo over its name and how far its support is today; then two
-    # sections, a Physical Skill with no code and the SDK, whose parts are numbered 1 to 4.
-    front, page = front_page()
+def test_front_page_kit_links_and_images_exist():
+    # The kit CI archive includes README.md and sdk/ but omits robots/ and agents/.
+    # The repository link checker covers those directories and heading anchors.
     root = GUIDE.parents[1]
-    for block in (front.AGENTS, front.ROBOTS):  # an HTML block ends at a blank line: one before and after, none inside
-        assert f"\n\n{block}\n" in page and "\n\n" not in block and block.endswith(">\n")
-    assert re.findall(r">([^<>]+)</a>", front.AGENTS) == ["Claude Code", "Codex", "OpenClaw", "Hermes"]
-    assert re.findall(r"<b>([^<]+)</b>(?:</a>)?<br>([a-z ]+)</td>", front.ROBOTS) == [
-        ("Lamp", "available"), ("Intern", "coming"), ("Reachy Mini", "preview"), ("Unitree Go2-W", "in development")]
-    photos = re.findall(r'<td align="center">(?:<a href="[^"]+">)?<img src="([^"]+)" alt="[^"]+" height="(\d+)"><br>', front.ROBOTS)
-    assert len(photos) == 4 and len({height for _, height in photos}) == 1, photos
-    folders = re.findall(r'<a href="(robots/[^"]+)">', front.ROBOTS)
-    assert folders == ["robots/_template", "robots/lamp", "robots/reachy-mini", "robots/unitree-go2w"]
-    # Each photo and folder is in the repository. CI tests an export of it that has no robots/
-    # (lampos-dev.yml), so there only Intern's photo, kept beside the banner, is looked for.
-    for path in [photo for photo, _ in photos] + folders:
-        assert (root / path).exists() or not (root / path.split("/")[0]).is_dir(), path
-    prose = re.sub(r"^```.*?^```$", "", page, flags=re.S | re.M)  # a "#" line in a code block is a comment
-    headings = [line for line in prose.split("\n") if line.startswith("#")]
-    assert [line for line in headings if not line.startswith("###")] == [
-        "# PhysicalAI", "## Build a physical skill (no coding required)", "## Build with the PhysicalAI SDK"]
-    assert [line[4:] for line in headings if line.startswith("### ")] == [
-        "Set up (5 minutes)", "How your robot works", "Part 1: CLI", "Part 2: Code your robot",
-        "Part 3: Build full programs", "Part 4: Deploy on your robot", "Concepts", "Reference"]
+    page = (root / "README.md").read_text()
+    for target in re.findall(r'(?:\]\(|(?:src|href)=")(?:\./)?(sdk/[^"#?)]+)', page):
+        path = root / target
+        assert path.exists(), target
+        if target == "sdk/media/banner.gif":
+            assert path.stat().st_size < 10_000_000
 
 
 def test_every_console_block_says_how_it_is_checked():
-    # The start page keeps one, pai doctor, which only reads; the rest went with Part 1's pages.
     steps = console_steps(GUIDE)
     assert steps and all(check in ("fake", "read-only") for check, _, _ in steps)
     assert console_steps(LIBRARY) == []  # the library's page is Python only
@@ -206,9 +147,7 @@ def test_every_console_block_says_how_it_is_checked():
 
 def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkeypatch):
     bridge, stop = guide_bridge()
-    monkeypatch.setenv("ROBOT", SEEN["name"])  # the guide's `export ROBOT=...`
-    found_here(monkeypatch)
-    monkeypatch.setattr(cli.webbrowser, "open", lambda page: True)
+    monkeypatch.setenv("ROBOT", f"127.0.0.1:{bridge.port}")
     checker = doctest.OutputChecker()
     try:
         for check, command, want in console_steps(GUIDE):
@@ -218,7 +157,6 @@ def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkey
             assert argv[0] == "pai", command
             code = cli.main(argv[1:])
             out, err = capsys.readouterr()
-            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['address']}:{pai.DEFAULT_PORT}")  # the robot by its address
             assert code == 0, f"$ {command}\n{err}"
             if check == "fake":
                 assert checker.check_output(want, out, doctest.ELLIPSIS), f"$ {command}\n--- the guide shows\n{want}--- it printed\n{out}"

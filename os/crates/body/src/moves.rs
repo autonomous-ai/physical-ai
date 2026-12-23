@@ -1,6 +1,6 @@
 //! Moves a skill brings, as files (#940, `docs/skills.md`): the same as the
 //! body's own gestures ([`crate::clips`]), read at start from a folder
-//! (`lamp-body --moves DIR`) instead of built in.
+//! (`pai-body --moves DIR`) instead of built in.
 //!
 //! One move a file, `NAME.json`:
 //!
@@ -21,7 +21,7 @@
 //!
 //! A skill sends its own move whole on the mood socket instead
 //! (`{"move":{"name":...,"step_ms":...,"frames":[...]}}`, [`Sent`]): held
-//! here to the same [`check`] (`lamp-skills` checks it the same way when it
+//! here to the same [`check`] (`pai-skills` checks it the same way when it
 //! loads the skill), then played as a gesture is, through the same
 //! smoothing, speed limits and anti-tip rule ([`crate::cog`]) as the body's
 //! own, and only as a gesture may be: never paused, held or slumped.
@@ -117,7 +117,7 @@ pub fn admission_reach(map_guards: bool, yaw_reach: u16) -> Reach {
     }
 }
 
-/// What the door's pre-check (lamp-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
+/// What the door's pre-check (pai-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
 /// lamp whose body keeps today's reach refuses a far move at the door with the reach in the words, as before, never answers
 /// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the map in place
 /// for this lamp (`map_guards`), else today's, the yaw at 250, the most any lamp had.
@@ -125,7 +125,7 @@ pub fn door_reach_of(map_guards: bool) -> Reach {
     admission_reach(map_guards, YAW_REACH_ANY)
 }
 
-/// [`door_reach_of`] from lamp-control's own environment: the app's reach, and the map as the body would find it
+/// [`door_reach_of`] from pai-control's own environment: the app's reach, and the map as the body would find it
 /// ([`crate::reach_map::door_map_guards`]: a holding reach map and the lamp's own trusted map file naming this lamp). The body's
 /// own start checks (the stand inside the map) the door cannot make: a lamp whose body refused its map keeps today's reach as the
 /// move is taken ([`admission_reach`]) and refuses a far one there, in words. Read once.
@@ -175,6 +175,12 @@ pub struct Move {
     pub name: String,
     pub step_ms: u16,
     pub frames: Vec<[i16; 5]>,
+    /// Where its way home begins, in ms from its start (a multiple of
+    /// `step_ms`, more than 0, at most its length): a newer gesture of the
+    /// same or a higher rank may take over from there, laid over the pose
+    /// it has ([`crate::blend`]). Absent, only at its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_over_at_ms: Option<u32>,
 }
 
 /// Who asks for a gesture on the mood socket (#940, `docs/skills.md`): the
@@ -194,22 +200,28 @@ pub fn busy(holder: Priority) -> &'static str {
     }
 }
 
-/// Why a `replace` gesture (a paired computer's, through lamp-control) is
+/// Why a `replace` gesture (a paired computer's, through pai-control) is
 /// refused: what plays is the conversation's or the person's, and the
 /// person always wins.
 pub const PERSON_USING: &str = "dropped: the person is using the lamp";
 
-/// Whether an asker's name is lamp-control's, for a paired computer:
-/// `control:<client>` as it sends it, or `lamp-control/control:<client>`
+/// Whether an asker's name is pai-control's, for a paired computer:
+/// `control:<client>` as it sends it, or `pai-control/control:<client>`
 /// for compatibility with unit-prefixed sources. Only such an
 /// ask's `replace` is honoured.
 pub fn from_control(source: &str) -> bool {
-    source.starts_with("control:") || source.starts_with("lamp-control/control:")
+    source.starts_with("control:") || source.starts_with("pai-control/control:")
 }
 
 /// Why a gesture playing was ended for a `replace` one: it eases out from
 /// where it is, and the new one plays after.
 pub const REPLACED: &str = "ended: replaced by a newer motion";
+/// Said of a blended move cut off when the pose under it moved (the lamp heard
+/// its name, a mood) and the sum no longer fits the reach or the anti-tip rule.
+pub const NO_LONGER_FITS: &str = "ended early: the pose under it moved and it no longer fits";
+/// Said of a move whose way home was left for a newer gesture's start
+/// ([`crate::blend`]).
+pub const HANDED_ON: &str = "ended: handed on to the next motion";
 
 /// Why a gesture playing was ended for one asked at this priority.
 pub fn ended(by: Priority) -> &'static str {
@@ -265,7 +277,7 @@ impl std::fmt::Debug for Source {
 }
 
 /// Who asked for a gesture or a move on the mood socket, as its datagram
-/// says, under `lamp-body --arbitration on`: neither, for every caller
+/// says, under `pai-body --arbitration on`: neither, for every caller
 /// before #940.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
@@ -276,7 +288,7 @@ pub struct Asker {
     /// lower ([`crate::body::Asked::replace`]). Absent, false.
     pub replace: bool,
     /// `"lively": true`: started of itself only above energy level 1,
-    /// dropped while lamp-control holds the body
+    /// dropped while pai-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
     pub lively: bool,
 }
@@ -322,8 +334,8 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
 /// the body restarts.
 pub const MOST_REPLACED_BYTES: usize = 4 * 1024 * 1024;
 
-/// How lamp-body begins the journal line and the `body/gesture` why of a
-/// move it refused as it read it (#8999): lamp-control knows the refusal
+/// How pai-body begins the journal line and the `body/gesture` why of a
+/// move it refused as it read it (#8999): pai-control knows the refusal
 /// by it, the newest of that name sent.
 pub const REFUSED: &str = "a move this body cannot play";
 
@@ -410,7 +422,7 @@ impl Sent {
     }
 
     /// The same, for a datagram that may also say who asks (`source`,
-    /// `priority`), under `lamp-body --arbitration on` (#940).
+    /// `priority`), under `pai-body --arbitration on` (#940).
     pub fn take_asked(
         &mut self,
         datagram: &[u8],
@@ -611,6 +623,14 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     if frames.first() != Some(&[0; 5]) || frames.last() != Some(&[0; 5]) {
         return Err("it does not begin and end at nothing".into());
     }
+    if let Some(at) = file.hand_over_at_ms
+        && (at == 0 || u64::from(at) > duration_us / 1_000 || at % u32::from(file.step_ms) != 0)
+    {
+        return Err(format!(
+            "hand_over_at_ms {at} is not a multiple of step_ms inside the move (1 to {})",
+            duration_us / 1_000
+        ));
+    }
     let step = f32::from(file.step_ms) / 1_000.0;
     for (at, pair) in frames.windows(2).enumerate() {
         for joint in 0..5 {
@@ -654,11 +674,44 @@ fn left(clip: &Clip) -> usize {
 
 /// A checked move as a clip that lasts as long as the body.
 fn keep(file: Move) -> &'static Clip {
-    Box::leak(Box::new(Clip {
+    let hand_over = file.hand_over_at_ms;
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
         step_ms: file.step_ms,
         frames: Box::leak(file.frames.into_boxed_slice()),
-    }))
+    }));
+    if let Some(at) = hand_over {
+        crate::blend::register(clip, at);
+    }
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(clip.frames.as_ptr() as usize);
+    clip
+}
+
+/// The frames of every move kept (by their address): what tells a move a skill or a computer sent from a clip the body has built in.
+fn kept() -> &'static std::sync::Mutex<std::collections::HashSet<usize>> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<usize>>> =
+        std::sync::OnceLock::new();
+    KEPT.get_or_init(Default::default)
+}
+
+/// Marks `clip` as a move, for a test that builds its own.
+#[cfg(test)]
+pub fn kept_for_test(clip: &'static Clip) {
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(clip.frames.as_ptr() as usize);
+}
+
+/// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.
+pub fn is_move(clip: &Clip) -> bool {
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(&(clip.frames.as_ptr() as usize))
 }
 
 #[cfg(test)]
@@ -666,7 +719,7 @@ mod tests {
     use super::*;
 
     /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
-    /// published vectors, so lamp-control and a kit's own hash agree.
+    /// published vectors, so pai-control and a kit's own hash agree.
     #[test]
     fn a_datagrams_mark_is_its_fnv_1a_hash() {
         assert_eq!(mark(b""), "cbf29ce484222325");
@@ -687,6 +740,7 @@ mod tests {
             frames.push([0, 0, step * 30, 0, 0]);
         }
         let far = Move {
+            hand_over_at_ms: None,
             name: "control".to_owned(),
             step_ms: 100,
             frames: frames.clone(),
@@ -758,6 +812,28 @@ mod tests {
             "{{\"name\":\"{name}\",\"step_ms\":50,\"frames\":[{}]}}",
             frames.join(",")
         )
+    }
+
+    /// A move says where its way home begins in whole steps inside it; a
+    /// file without the field is as before.
+    #[test]
+    fn a_hand_over_point_is_a_whole_step_inside_the_move() {
+        let with = |at: &str| {
+            let text = good("hand").replace(
+                "\"frames\"",
+                &format!("\"hand_over_at_ms\":{at},\"frames\""),
+            );
+            let file: Move = serde_json::from_str(&text).unwrap();
+            check(&file)
+        };
+        assert!(with("1000").is_ok());
+        assert!(with("1975").is_err(), "not a multiple of step_ms");
+        assert!(with("0").is_err());
+        assert!(with("2050").is_err(), "past its end");
+        assert!(with("2000").is_ok(), "its end is allowed");
+        let plain: Move = serde_json::from_str(&good("plain")).unwrap();
+        assert_eq!(plain.hand_over_at_ms, None);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("hand_over"));
     }
 
     /// The largest move a body takes, sent whole: 251 frames 40 ms apart
@@ -923,6 +999,7 @@ mod tests {
         let half = reach / 2;
         let yaw = [0, half, reach, half, 0, -half, -reach, -half, 0];
         Move {
+            hand_over_at_ms: None,
             name: name.into(),
             step_ms: 250,
             frames: yaw.iter().map(|yaw| [0, 0, *yaw, 0, 0]).collect(),
@@ -980,6 +1057,7 @@ mod tests {
         let full = sign * reach;
         let at = [0, half, full, half, 0, half, full, half, 0];
         Move {
+            hand_over_at_ms: None,
             name: name.into(),
             step_ms: 1_000,
             frames: at
@@ -1207,6 +1285,7 @@ mod tests {
         assert!(sent.take(br#"{"mood":"listening","level":3}"#).is_none());
         // The widest move check could take (not one it takes) fits in a datagram.
         let largest = Move {
+            hand_over_at_ms: None,
             name: "a".repeat(32),
             step_ms: 40,
             frames: (0..251)
@@ -1231,6 +1310,7 @@ mod tests {
                 continue;
             }
             let file = Move {
+                hand_over_at_ms: None,
                 name: format!("{}-again", clip.name),
                 step_ms: clip.step_ms,
                 frames: clip.frames.to_vec(),

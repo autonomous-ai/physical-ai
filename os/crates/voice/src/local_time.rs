@@ -136,9 +136,13 @@ pub fn told_with_clock(file: &[u8], now: i64) -> Option<String> {
 /// ([`said`]), to answer from. On lamp-4ace on 2026-10-19 the second
 /// route, told [`told_with_clock`]'s "call the_time first", spent a round
 /// on "what time is it?" whose first event came 2100 ms later.
+/// How long until their own timer or reminder is not in the clock: it
+/// is list_reminders' (#10681: "how long until the timer goes off?",
+/// told to answer "how long until" from the clock, made no call on 9 of
+/// 10 runs of kit-10682 1e7e60846cc8 on build 21434, ~/lamp-rows/skill-builder/kit-10682).
 pub fn told_asked(file: &[u8], now: i64) -> Option<String> {
     Some(format!(
-        "\n\nThe time\n{} Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "\n\nThe time\n{} Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due.",
         said(file, now)?
     ))
 }
@@ -362,7 +366,7 @@ fn here_in(zone: &str) -> String {
 }
 
 /// The time at `now` in the place of `zone` (its file `there`), for the
-/// model that asked for it ([`crate::tools::THE_TIME`], `LAMP_TIME_PLACES`,
+/// model that asked for it ([`crate::tools::THE_TIME`], `PAI_TIME_PLACES`,
 /// #1547): whose time it is, said aloud, and the lamp's own beside it, so
 /// it is never given as the other place's. On lamp-4ace on 18 October
 /// "what time is it in London" was answered with the lamp's own, in Ho
@@ -423,7 +427,7 @@ fn zone_named(link: Option<&std::path::Path>, text: Option<&str>) -> Option<Stri
 }
 
 /// What the model is told when it asks the time of `place`, now
-/// (`LAMP_TIME_PLACES`): `Err` with what to say when the clock is known not
+/// (`PAI_TIME_PLACES`): `Err` with what to say when the clock is known not
 /// to be set or the place is not known.
 pub fn now_in(place: &str) -> Result<Option<String>, &'static str> {
     if unset_here() {
@@ -440,7 +444,7 @@ pub fn now_in(place: &str) -> Result<Option<String>, &'static str> {
     Ok(said_in(&zone, &there, here, now))
 }
 
-/// What the opening note adds with `LAMP_TIME_PLACES`: whose time it gives,
+/// What the opening note adds with `PAI_TIME_PLACES`: whose time it gives,
 /// and to ask the function for anywhere else.
 pub fn told_place(home: Option<&str>) -> String {
     let here = home.and_then(own_place).map_or_else(
@@ -558,7 +562,7 @@ pub fn offset_here() -> Option<i32> {
 /// `on` for the voice to ask the kernel whether the clock is set before it
 /// tells or is told a time (#830, `docs/offline.md`). The lamp has no
 /// battery clock: until a time client sets it, it is its last saved time.
-pub const KERNEL_CLOCK_ENVIRONMENT: &str = "LAMP_KERNEL_CLOCK";
+pub const KERNEL_CLOCK_ENVIRONMENT: &str = "PAI_KERNEL_CLOCK";
 
 /// What a session is told when the clock has not been set.
 pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
@@ -575,12 +579,12 @@ pub fn unset(switch: Option<&str>, kernel: Option<bool>) -> bool {
 
 fn unset_here() -> bool {
     unset(
-        std::env::var(KERNEL_CLOCK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(KERNEL_CLOCK_ENVIRONMENT).ok().as_deref(),
         pai_ipc::clock_synced(),
     )
 }
 
-/// The same for this machine, now; with `places` (`LAMP_TIME_PLACES`), a
+/// The same for this machine, now; with `places` (`PAI_TIME_PLACES`), a
 /// session that may ask the time is told whose time it is
 /// ([`told_place`]).
 pub fn told_here(clock: bool, places: bool) -> Option<String> {
@@ -600,12 +604,61 @@ pub fn told_here(clock: bool, places: bool) -> Option<String> {
     }
 }
 
-/// [`told_asked`] for this machine, now, with `clock` (`LAMP_CLOCK`);
-/// with `places` (`LAMP_TIME_PLACES`), whose time it is and to ask
+/// The days the model may be asked about by name (#9959): the last 14
+/// local days up to `today` (days since 1970-01-01), newest first, each
+/// with its weekday, date and how many days ago, and the one rule for
+/// "last <weekday>". The model picks a recall's day itself; on lamp-52e6
+/// on Friday 18 Dec, told only today's date, it asked "last Monday" as the
+/// week before and "Wednesday" as Tuesday 15 Dec.
+pub fn days_told(today: i64) -> String {
+    let days: Vec<String> = (0..14)
+        .map(|back| {
+            let day = today - back;
+            let (_, month, date) = civil(day);
+            let named = format!("{} {date} {}", &weekday(day)[..3], &MONTHS[month - 1][..3]);
+            match back {
+                0 => format!("{named} (today, days_ago 0)"),
+                1 => format!("{named} (yesterday, days_ago 1)"),
+                _ => format!("{named} (days_ago {back})"),
+            }
+        })
+        .collect();
+    format!(
+        "\n\nThe last two weeks\n{}. \"Last <weekday>\" is the latest such day before today. To recall what was said on one day, give that day's days_ago, never a span.",
+        days.join(", ")
+    )
+}
+
+/// [`days_told`] for the lamp's local today at `now`, in the zone of this
+/// compiled zone file.
+fn days_told_at(file: &[u8], now: i64) -> Option<String> {
+    let local = now.checked_add(i64::from(offset_at(file, now)?))?;
+    Some(days_told(local.div_euclid(86_400)))
+}
+
+/// [`told_asked`] for this machine, now, with `clock` (`PAI_CLOCK`);
+/// with `places` (`PAI_TIME_PLACES`), whose time it is and to ask
 /// [`crate::tools::THE_TIME`] for anywhere else ([`told_place`]). Without
 /// `clock`, what a session without it is told ([`told_here`]), as before
 /// (the first builder on #1921).
+///
+/// With `clock` (#9959), the last two weeks by date follow
+/// ([`days_told`], about 520 bytes): not with the clock off or not set,
+/// nor when the zone cannot be read again, where the time line is as
+/// before.
 pub fn told_asked_here(clock: bool, places: bool) -> Option<String> {
+    let told = told_asked_here_alone(clock, places)?;
+    if !clock || unset_here() {
+        return Some(told);
+    }
+    let Some(days) = here().and_then(|(file, now)| days_told_at(&file, now)) else {
+        return Some(told);
+    };
+    Some(told + &days)
+}
+
+/// [`told_asked_here`] without the last two weeks.
+fn told_asked_here_alone(clock: bool, places: bool) -> Option<String> {
     if !clock {
         return told_here(false, false);
     }
@@ -646,7 +699,7 @@ pub(crate) fn clock_here() -> Option<(i64, i64)> {
     Some((seconds / 3_600, seconds % 3_600 / 60))
 }
 
-/// [`now_here`] naming whose time it is, for `LAMP_TIME_PLACES`: with the
+/// [`now_here`] naming whose time it is, for `PAI_TIME_PLACES`: with the
 /// switch, every answer of the function says its place, its own one too
 /// (the reviewer on #1589), so the model never gives it as another's.
 pub fn now_here_named() -> Result<Option<String>, &'static str> {
@@ -753,6 +806,38 @@ fn here() -> Option<(Vec<u8>, i64)> {
 
 #[cfg(test)]
 mod tests {
+    /// #9959: the last two weeks name each day's own weekday and days_ago,
+    /// across a month's and a year's end, and the rule for "last
+    /// <weekday>".
+    #[test]
+    fn the_last_two_weeks_name_each_days_weekday_across_a_year() {
+        let today = super::day_of("2027-01-02").unwrap();
+        let told = super::days_told(today);
+        for day in [
+            "Sat 2 Jan (today, days_ago 0)",
+            "Fri 1 Jan (yesterday, days_ago 1)",
+            "Thu 31 Dec (days_ago 2)",
+            "Mon 28 Dec (days_ago 5)",
+            "Sun 20 Dec (days_ago 13)",
+        ] {
+            assert!(told.contains(day), "{day}: {told}");
+        }
+        assert!(!told.contains("19 Dec"), "{told}");
+        assert!(told.contains("\"Last <weekday>\" is the latest such day before today."));
+        // Lamp-52e6, Friday 18 Dec 2026: last Thursday is yesterday, last
+        // Monday 4 days ago, Wednesday 2.
+        let told = super::days_told(super::day_of("2026-12-18").unwrap());
+        for day in [
+            "Fri 18 Dec (today, days_ago 0)",
+            "Thu 17 Dec (yesterday, days_ago 1)",
+            "Wed 16 Dec (days_ago 2)",
+            "Mon 14 Dec (days_ago 4)",
+            "Fri 11 Dec (days_ago 7)",
+        ] {
+            assert!(told.contains(day), "{day}: {told}");
+        }
+    }
+
     /// A zone's country from `zone.tab`'s lines, comments and other
     /// zones passed over; a zone it doesn't list has none.
     #[test]
@@ -772,7 +857,7 @@ mod tests {
     use super::*;
 
     /// A day the memory names reads back as the day it is, and as a person
-    /// says it; what is no day is nothing (#1693, `LAMP_MEMORY_EVENTS`).
+    /// says it; what is no day is nothing (#1693, `PAI_MEMORY_EVENTS`).
     #[test]
     fn a_named_day_is_read_back_and_said_as_a_person_would() {
         assert_eq!(day_of("1970-01-01"), Some(0));
@@ -1234,7 +1319,7 @@ mod tests {
         let saigon = zone(b'2', &[], &[25_200], "<+07>-7");
         assert_eq!(
             told_asked(&saigon, NOW).unwrap(),
-            "\n\nThe time\nIt is 11:14 in the morning, Tuesday 13 October 2026. Said aloud: eleven fourteen in the morning. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it."
+            "\n\nThe time\nIt is 11:14 in the morning, Tuesday 13 October 2026. Said aloud: eleven fourteen in the morning. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due."
         );
         assert!(
             told_asked(&saigon, NOW + 33 * 60)

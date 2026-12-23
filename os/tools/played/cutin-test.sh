@@ -13,8 +13,8 @@ cat >"$T/lamp_ssh" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/calls"
 case "$*" in
-  *"systemctl show"*) printf 'ActiveState=active\nEnvironment=LAMP_STOP_WORDS=heard %s\nExecStart={ path=/opt/lampOS/voice/current/lamp-voice ; argv[]=/opt/lampOS/voice/current/lamp-voice serve --turn-taking %s ; }\n' "${FAKE_ENV:-}" "$FAKE_TT" ;;
-  *sha256sum*) echo "0123456789abcdef0123  /opt/lampOS/voice/current/lamp-voice" ;;
+  *"systemctl show"*"pai-voice"*) printf 'ActiveState=active\nEnvironment=PAI_STOP_WORDS=heard PAI_API_KEY=private %s\nExecStart={ path=/opt/pai/voice/current/pai-voice ; argv[]=/opt/pai/voice/current/pai-voice serve --turn-taking %s ; }\n' "${FAKE_ENV:-}" "$FAKE_TT" ;;
+  *sha256sum*) echo "0123456789abcdef0123  /opt/pai/voice/current/pai-voice" ;;
   *"tee "*) echo on >"$FAKE_DIR/dropin" ;;
   *"rm -f "*) rm -f "$FAKE_DIR/dropin"; echo removed >>"$FAKE_DIR/put-back"; [[ -z ${FAKE_RESTORE_FAIL:-} ]] || exit 1 ;;
   *sessions*) [[ -z ${FAKE_JOURNAL_FAIL:-} ]] || exit 78; cat "$FAKE_DIR/events" ;;
@@ -112,8 +112,8 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   shift 2
   rm -rf "$T/d"; mkdir -p "$T/d"
   [[ -n ${KEEP_OUT:-} ]] || rm -rf "$T/out"
-  out=$(PATH=$T/bin:$PATH FAKE_DIR=$T/d LAMP_HOST=fake LAMP_SSH=$T/lamp_ssh CUTIN_SCENARIO=$T/scenario.py \
-    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out LAMP_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
+  out=$(PATH=$T/bin:$PATH FAKE_DIR=$T/d PAI_HOST=fake PAI_SSH=$T/lamp_ssh CUTIN_SCENARIO=$T/scenario.py \
+    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out PAI_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
   got=$?
   [[ $got == "$want" ]] || { echo "FAIL $name: exit $got, wanted $want"; echo "$out"; fail=1; }
   for g in "$@"; do grep -qF -- "$g" <<<"$out" || { echo "FAIL $name: no '$g' in:"; echo "$out"; fail=1; }; done
@@ -122,8 +122,8 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
 
 export FAKE_TT=duplex
 run normal 0 \
-  'build: /opt/lampOS/voice/current/lamp-voice sha256 0123456789abcdef' \
-  'flags: LAMP_STOP_WORDS=heard' \
+  'build: /opt/pai/voice/current/pai-voice sha256 0123456789abcdef' \
+  'flags: PAI_STOP_WORDS=heard' \
   'normal-idle-1: policy {"fruitless_yields_before_fallback":2}' \
   'normal-idle-1: idle 0.17 min of reply heard (1050 blocks), 1 false yields, 0 commits, 1 resumes' \
   'window frames 1008..1064: 444444433333333333333333333333333333300000000000000000000 [still 20, own 30, over 7]' \
@@ -140,20 +140,21 @@ run normal 0 \
 [[ -s $T/out/scenarios/cutin-normal.txt ]] || { echo "FAIL normal: no report file"; fail=1; }
 
 # A switch for the run rides on a /run drop-in, removed once at the end.
-CUTIN_ENV="LAMP_TEST_CUTIN=on" run switched 0 'lamp-voice restarted with LAMP_TEST_CUTIN=on' \
-  'drop-in removed, lamp-voice restarted without it'
-grep -qF 'Environment=LAMP_TEST_CUTIN=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
+if grep -q 'PAI_API_KEY' <<<"$out"; then echo 'FAIL: reported a key'; fail=1; fi
+CUTIN_ENV="PAI_TEST_CUTIN=on" run switched 0 'pai-voice restarted with PAI_TEST_CUTIN=on' \
+  'drop-in removed, pai-voice restarted without it'
+grep -qF 'Environment=PAI_TEST_CUTIN=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
 [[ $(grep -c removed "$T/d/put-back") == 1 ]] || { echo "FAIL switched: not put back exactly once"; fail=1; }
-CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value"
+CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value or PAI_NAME=value"
 
 # A failed scene or journal read is not a clean measurement: the run exits 1, and still takes the drop-in off.
-CUTIN_ENV="LAMP_TEST_CUTIN=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \
-  'scene-fail-idle-1: the scene failed (exit 77); not measured' 'drop-in removed, lamp-voice restarted without it' \
+CUTIN_ENV="PAI_TEST_CUTIN=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \
+  'scene-fail-idle-1: the scene failed (exit 77); not measured' 'drop-in removed, pai-voice restarted without it' \
   'some episodes failed (above); not a clean measurement'
 FAKE_JOURNAL_FAIL=1 run journal-fail 1 "journal-fail-cutin-25-1: the lamp's journal could not be read; not measured"
 # A put-back that fails is not clean either, and never hides an earlier failure's code.
-CUTIN_ENV="LAMP_TEST_CUTIN=on" FAKE_RESTORE_FAIL=1 run restore-fail 6 'putting lamp-voice back FAILED'
-CUTIN_ENV="LAMP_TEST_CUTIN=on" FAKE_RESTORE_FAIL=1 FAKE_SCENE_FAIL=1 run both-fail 1 'putting lamp-voice back FAILED'
+CUTIN_ENV="PAI_TEST_CUTIN=on" FAKE_RESTORE_FAIL=1 run restore-fail 6 'putting pai-voice back FAILED'
+CUTIN_ENV="PAI_TEST_CUTIN=on" FAKE_RESTORE_FAIL=1 FAKE_SCENE_FAIL=1 run both-fail 1 'putting pai-voice back FAILED'
 # A scene that writes no file is never read from a same-label scene of an earlier run.
 run stale 0
 KEEP_OUT=1 FAKE_NO_SCENE=1 run stale 1 'stale-aside-8-1: the scene wrote no file; not measured'
@@ -181,9 +182,9 @@ FAKE_CASE=unsubmitted run unsubmitted 0 \
   'cutin 25 s: commit (onset->yield 150 ms, ->decision 100 ms, answer accepted - / acoustic - ms)'
 grep -qF '18.00' <<<"$out" && { echo "FAIL unsubmitted: a later spoken turn timed this cut-in's answer"; fail=1; }
 
-# Not duplex: nothing changed. No LAMP_HOST: nothing at all.
+# Not duplex: nothing changed. No PAI_HOST (nor LAMP_HOST): nothing at all.
 FAKE_TT=v1-baseline run baseline 3 "not on --turn-taking duplex"
-out=$(env -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"LAMP_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
+out=$(env -u PAI_HOST -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"PAI_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
 
 [[ $fail == 0 ]] && echo "cutin-test: all passed"
 exit $fail

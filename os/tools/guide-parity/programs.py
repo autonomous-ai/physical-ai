@@ -24,8 +24,8 @@ class Program:
         return self.path.startswith("guide/tutorials/cli/")
 
 
-# CLI lines not run: one finds a lamp by its name on the network, one opens a browser (its --no-open twin runs).
-NOT_RUN = ("pai find", "pai mirror")
+# Compare only the supplied virtual lamp. Skip network discovery and browser launch.
+NOT_RUN = ("pai robot ls", "pai robot new lamp desk", "pai robot use desk")
 
 
 # Part 3: the lessons.
@@ -49,25 +49,40 @@ PROGRAMS = [
     Program("cli07", "guide/tutorials/cli/07-think-slow.md", timeout=120),
     Program("cli08", "guide/tutorials/cli/08-mirror.md"),
     # Part 4: the full programs.
-    Program("p4-hello-nod", "examples/showcase/hello-nod/main.py", timeout=20, scenario="arrive"),
+    Program("p4-hello-nod", "examples/hello-nod/main.py", timeout=20, scenario="arrive"),
     Program("p4-new-gesture", "examples/new_gesture.py"),
-    Program("p4-clap-light", "examples/showcase/clap-light/main.py", timeout=15, scenario="claps"),
-    Program("p4-see-you", "examples/showcase/see-you/main.py", scenario="stood-up"),
+    Program("p4-clap-light", "examples/clap-light/main.py", timeout=15, scenario="claps"),
+    Program("p4-see-you", "examples/see-you/main.py", scenario="stood-up"),
     Program("p4-sound-light", "examples/sound_light.py", timeout=14, scenario="room-noise"),
     Program("p4-sitting-nudge", "examples/sitting_nudge.py", timeout=60, scenario="present", args=("--minutes", "0.1")),
     Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5,
             edge="call body/gaze"),  # its own `now - last >= .5` on 0.1 s messages: 0.50 or 0.6 s a call
     Program("p4-record-replay", "examples/record_replay.py", timeout=75, scenario="present",
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
-    Program("p4-little-dance", "examples/showcase/little-dance/main.py", timeout=22, scenario="music"),
-    Program("p4-plan-evening", "examples/showcase/plan-evening/main.py", timeout=360),
-    Program("p4-focus-buddy", "examples/showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
+    Program("p4-little-dance", "examples/little-dance/main.py", timeout=22, scenario="music"),
+    Program("p4-plan-evening", "examples/plan-evening/main.py", timeout=360),
+    Program("p4-focus-buddy", "examples/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
-# Rows `pai sim` is known to differ on, each with why. Listed in every report; they do not fail an pai sim run.
+# Rows `python -m pai.sim_worker` is known to differ on, each with why. Listed in every report; they do not fail an python -m pai.sim_worker run.
 KNOWN: dict[str, str] = {
-    "py07": "pai sim has no camera or microphone",
-    "p4-turn-to-face": "pai sim has no body/gaze service",
+    "py07": "python -m pai.sim_worker has no camera or microphone",
+    "p4-turn-to-face": "python -m pai.sim_worker has no body/gaze service",
+}
+
+# Rows whose real recording is of an older program and cannot be recorded again yet: the recording's own source
+# digest, and why. While `real/<row>.json` is still that recording, the row is reported STALE with its reason and fails
+# no run, on python -m pai.sim_worker or the container. A new recording ends the mark by itself (its digest differs), and the row is
+# judged again; take the line out then.
+KNOWN_STALE: dict[str, tuple[str, str]] = {
+    "py07": ("67ebbfc653629e2c", "recorded from an earlier lesson 7 program; owed again by capture_py07.py on a staffed "
+                                 "test lamp on the renamed build"),
+    "cli02": ("3afd2e97b7fa8b66", "recorded before lesson 2 read a few topics (pai topic sub ears/level, pai topic hz camera/jpeg, "
+                                  "pai topic hz mic1/audio, pai topic sub voice/heard); a staffed re-recording follows"),
+    "py05": ("f1ccdea751dd592a", "recorded before lesson 5 waited out room/presence's 20 s hold of nobody (#11135); "
+                                 "owed again by a staffed test lamp whose build serves pai-bridge"),
+    "p4-sitting-nudge": ("650883bc5b3a1768", "recorded before the nudge read present() with HELD_S = 20 (#11135); "
+                                             "owed again by a staffed test lamp whose build serves pai-bridge"),
 }
 
 # Differences the container is known to show now and then: a row's difference that begins as one of these does

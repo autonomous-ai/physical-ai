@@ -52,6 +52,7 @@ pub use pai_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
+pub mod lan;
 mod service_call;
 pub use service_call::{ServiceCall, ServiceResult};
 
@@ -86,10 +87,54 @@ mod lamp_did;
 pub use lamp_did::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
-/// (#7685) and what the lamp did and why (#7757). A part that carries the
-/// bus off the lamp, the developer kit's bridge to laptops, never lists or
-/// forwards one, whether or not it is switched on.
-pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC];
+/// (#7685), what the lamp did and why (#7757), how the near face seems
+/// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
+/// and what the person at the desk is doing as the lamp's eyes read it
+/// (`humans/doing_now`, #10529).
+/// A part that carries the bus off the lamp, the developer kit's bridge to
+/// laptops, never lists or forwards one, whether or not it is switched on.
+pub const STAYS_ON_THE_LAMP: &[&str] = &[
+    BodySound::TOPIC,
+    LampDid::TOPIC,
+    HumanSeems::TOPIC,
+    HumanDoingNow::TOPIC,
+];
+
+/// The fields that never leave the lamp though their topic does: what Mood
+/// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
+/// low beside someone low). A part that carries the bus off the lamp sends
+/// each such message as [`leaving_the_lamp`] makes it.
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[(MoodState::TOPIC, MoodState::FELT)];
+
+/// A JSON message on `topic` as it may leave the lamp: the fields
+/// [`FIELDS_STAY_ON_THE_LAMP`] names for it taken out, and the payload as it
+/// came when it held none. For such a topic, a payload that is not a JSON
+/// object leaves as `{}`, since what it holds can't be told. Any other topic
+/// is passed as it came.
+pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+    use std::borrow::Cow;
+    let fields: Vec<&str> = FIELDS_STAY_ON_THE_LAMP
+        .iter()
+        .filter(|(of, _)| *of == topic)
+        .map(|(_, field)| *field)
+        .collect();
+    if fields.is_empty() {
+        return Cow::Borrowed(payload);
+    }
+    let Ok(serde_json::Value::Object(mut object)) =
+        serde_json::from_slice::<serde_json::Value>(payload)
+    else {
+        return Cow::Owned(b"{}".to_vec());
+    };
+    let mut had = false;
+    for field in fields {
+        had |= object.remove(field).is_some();
+    }
+    if !had {
+        return Cow::Borrowed(payload);
+    }
+    Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
+}
 mod sound_classes;
 pub use sound_classes::*;
 mod air;
@@ -104,6 +149,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
+mod brain_mirror;
+pub use brain_mirror::*;
 mod exchange;
 pub use exchange::*;
 mod selftest;
@@ -118,6 +165,11 @@ mod arrival;
 pub use arrival::*;
 mod attachments;
 pub use attachments::*;
+mod npu_calls;
+pub use npu_calls::*;
+// The eyes' camera helper's call (#2892, #10152): `camera/reauthorize`.
+mod camera_calls;
+pub use camera_calls::*;
 mod skill_ask;
 pub use skill_ask::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
@@ -129,6 +181,8 @@ mod arbitration;
 pub use arbitration::*;
 mod privacy;
 pub use privacy::*;
+mod consent_state;
+pub use consent_state::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -143,6 +197,10 @@ mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
 pub use eyes_near::*;
+mod eyes_light;
+pub use eyes_light::*;
+mod bodies;
+pub use bodies::*;
 mod energy;
 pub use energy::*;
 mod reports;
@@ -151,10 +209,14 @@ mod app_account;
 pub use app_account::*;
 mod familiar;
 pub use familiar::*;
+mod seen_opt_in;
+pub use seen_opt_in::*;
 mod seems;
 pub use seems::*;
 mod doing;
 pub use doing::*;
+mod doing_now;
+pub use doing_now::*;
 mod devices;
 pub use devices::*;
 
@@ -193,12 +255,12 @@ pub mod chosen_voice;
 pub mod persona;
 
 /// Where a person's own ElevenLabs key and voice go: ElevenLabs' own API, or
-/// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).
+/// a test lamp's `PAI_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).
 pub mod own_voice;
 
 /// Which of a person's own model keys is the lamp's model, and where each
 /// named service is asked (#8362, #8420, #8735, `docs/own-keys.md`): for the
-/// keys helper, the voice and lamp-cloud's forwarder alike.
+/// keys helper, the voice and pai-cloud's forwarder alike.
 pub mod own_model;
 
 /// Phonon, the voice that runs on the lamp (#8754, `docs/phonon.md`): its
@@ -219,8 +281,8 @@ pub mod consent;
 pub mod privacy_light;
 
 /// Whether Harness's own self-update is held: on the stable feed and any
-/// other, not on the lamp-voice feed (the canary, #6300). Decided here for
-/// lamp-tasks and lamp-update both.
+/// other, not on the pai-voice feed (the canary, #6300). Decided here for
+/// pai-tasks and lamp-update both.
 pub mod harness_hold;
 
 /// Whether the camera's head has settled, from `body/joint_states`: what a
@@ -229,26 +291,26 @@ pub mod harness_hold;
 pub mod head_settle;
 
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
-/// `lamp-setup shutdown-now` and rendered ahead into the voice's speech
+/// `pai-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
 /// The ring's unplug light is soft green.
 pub const GOING_TO_SLEEP: &str = "Going to sleep now. Unplug me when my light turns green.";
 
 /// The factory reset's line (#5929, V1's "Factory reset starting"): said by
-/// `lamp-setup reset-now` when the reset button is let go after its 5 s,
+/// `pai-setup reset-now` when the reset button is let go after its 5 s,
 /// before the reset stops the voice, played from the voice's speech cache,
 /// which is keyed by these exact words.
 pub const RESET_STARTING: &str = "Factory reset starting.";
 
-/// The reset pinhole's short press line (`LAMP_RESET_OPENS_SETUP`, Queue
-/// #9075, 7 Dec): said by `lamp-setup watch-reset` once it has asked for
+/// The reset pinhole's short press line (`PAI_RESET_OPENS_SETUP`, Queue
+/// #9075, 7 Dec): said by `pai-setup watch-reset` once it has asked for
 /// setup's hotspot, so the person knows the press took, as the factory
 /// reset's line does. Played from the voice's speech cache, keyed by these
 /// exact words: the lamp is leaving its network.
 pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
 
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
-/// head with `LAMP_SLEEP_LINE=on`, played from the voice's speech cache
+/// head with `PAI_SLEEP_LINE=on`, played from the voice's speech cache
 /// (rendered at start in the product voice), and by the `go_to_sleep`
 /// function. The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
@@ -299,7 +361,7 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub const TYPE: &str = "lamp_msgs/Audio";
+    pub const TYPE: &str = "pai_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
@@ -307,13 +369,13 @@ impl Audio {
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
     /// docs/control.md "The speaker"): the same header and `json+pcm` payload
     /// as a microphone's block, 24 kHz mono S16LE (the voice's speaker path),
-    /// published by lamp-control alone and read by the voice only while it
+    /// published by pai-control alone and read by the voice only while it
     /// holds that computer's open stream. A block is 10 to 100 ms long, not
     /// the microphone's fixed 20 ms.
     pub const SPEAKER_TOPIC: &str = "speaker/audio";
     /// The sound the VOICE plays, put on the bus instead of into a sound card
-    /// (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer
-    /// beside lamp-sim): the voice publishes it and a simulator plays it. The
+    /// (`pai-voice --speaker-device bus:speaker1`, for a developer's computer
+    /// beside pai-sim): the voice publishes it and a simulator plays it. The
     /// reverse of [`Audio::SPEAKER_TOPIC`], which carries a computer's sound
     /// into the voice. The same header and `json+pcm` payload, 24 kHz mono
     /// S16LE ([`Audio::SPEAKER_SAMPLE_RATE`]), one block per write the voice's
@@ -384,7 +446,7 @@ pub struct ImageRef {
 }
 
 impl ImageRef {
-    pub const TYPE: &str = "lamp_msgs/ImageRef";
+    pub const TYPE: &str = "pai_msgs/ImageRef";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "camera/image";
     /// The voice's name as a subscriber of [`Self::TOPIC`] while a look
@@ -438,7 +500,7 @@ pub struct JointState {
 }
 
 impl JointState {
-    pub const TYPE: &str = "lamp_msgs/JointState";
+    pub const TYPE: &str = "pai_msgs/JointState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/joint_states";
 
@@ -516,7 +578,7 @@ pub struct BodyLimits {
 }
 
 impl BodyLimits {
-    pub const TYPE: &str = "lamp_msgs/BodyLimits";
+    pub const TYPE: &str = "pai_msgs/BodyLimits";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/limits";
 
@@ -569,23 +631,30 @@ pub struct Face {
     /// How far the head is tipped, in radians, if that was estimated: 0
     /// level, positive tipped down, as ROS has pitch; π/2 when the marks
     /// could not be read (lost: never facing). Only with the eyes'
-    /// `LAMP_EYES_PITCH_GAZE=on` (#7442); a reader that does not know it
+    /// `PAI_EYES_PITCH_GAZE=on` (#7442); a reader that does not know it
     /// ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f32>,
     /// Whether the eyes themselves look toward the lamp, if that was read:
-    /// only for the face the eyes' Blendshape V2 read ran on, with
-    /// `LAMP_EYES_PITCH_GAZE=on` (#7442). Absent is unknown, not away.
+    /// for the largest face, with the eyes' `PAI_EYES_NPU` `,mesh` and
+    /// `,gaze` both (the gaze model's answer joins where pai-npu has it),
+    /// the median of its gaze's angles from the camera over the last second:
+    /// `true` at 16 degrees or less, `false` above (docs/eyes.md, "Whether a
+    /// face looks at the lamp", #10529), each gaze voted from the look after
+    /// it. A face that stops being the largest keeps it for up to that
+    /// second, from its last gazes. Absent is unknown (too few looks, or not
+    /// read), not away. The voice does not read it yet: no line is held on
+    /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the
-    /// eyes were asked to judge it (`LAMP_EYES_SPEAKING=on`, docs/eyes.md,
+    /// eyes were asked to judge it (`PAI_EYES_SPEAKING=on`, docs/eyes.md,
     /// "Whether a face is speaking"). Absent when they were not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaking: Option<Speaking>,
     /// The passing id of the face this one is taken to be, as the eyes
     /// followed it across a new track (`f3`), only with the eyes'
-    /// `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on` (#4885). Absent
+    /// `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on` (#4885). Absent
     /// otherwise; a reader that does not know it ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<String>,
@@ -602,11 +671,11 @@ pub struct Speaking {
     /// inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2,
     /// the root mean square look-to-look change of the inner lips' gap over
     /// the face's height (`yes` from 0.015), or, when the lips decided
-    /// (`LAMP_EYES_SPEAKING_HEARD` while a line is heard), the window's
+    /// (`PAI_EYES_SPEAKING_HEARD` while a line is heard), the window's
     /// widest gap less its narrowest, so two Mesh scores are not always on
-    /// one scale; from `heard` (`LAMP_EYES_SPEAKING_SPAN`), the face's own
+    /// one scale; from `heard` (`PAI_EYES_SPEAKING_SPAN`), the face's own
     /// window's score. Light-ASD's
-    /// verdict (`LAMP_EYES_SPEAKING_ASD`) comes with
+    /// verdict (`PAI_EYES_SPEAKING_ASD`) comes with
     /// `from` absent and the share of its second's frames over its bar.
     /// 0 when `unknown`. Two scores are compared only when `from` is the
     /// same.
@@ -623,10 +692,10 @@ pub struct Speaking {
 pub enum SpeakingFrom {
     /// YuNet's two mouth corners against the eyes.
     Corners,
-    /// Face Mesh V2's inner lips (`lamp-eyes --mouth-model`, #720).
+    /// Face Mesh V2's inner lips (`pai-eyes --mouth-model`, #720).
     Mesh,
     /// Not read from the mouth: the one face near the lamp while the voice
-    /// hears a line (`LAMP_EYES_SPEAKING_SPAN`, #9157). A guess for a
+    /// hears a line (`PAI_EYES_SPEAKING_SPAN`, #9157). A guess for a
     /// quiet room; a TV or a call on speaker reads the same.
     Heard,
 }
@@ -669,7 +738,7 @@ pub struct Faces {
 }
 
 impl Faces {
-    pub const TYPE: &str = "lamp_msgs/Faces";
+    pub const TYPE: &str = "pai_msgs/Faces";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/faces/tracked";
 
@@ -685,18 +754,17 @@ impl Faces {
 
     /// A message on `topic` as skills may see it (#7442, the Reviewer-lead's
     /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`
-    /// are taken out unless the face-expressions yes is allowed at
-    /// `yes_file` ([`consent::allowed`]: a kept no or a file that can't be
-    /// read is no yes; a missing file is `by_default`, which callers take
-    /// from [`consent::noticing_by_default`], #7767). Where a face
+    /// are taken out unless `allowed`, the face-expressions yes as
+    /// `consent/state` holds it now ([`ConsentFollow::allowed`]: no message,
+    /// one run out, a kept no or a file the voice can't read is no yes), says
+    /// so; it is asked only for a payload that carries either. Where a face
     /// looks is for the lamp's own parts (the voice's said-to-me rule); a
     /// skill can send what it reads off the lamp. Any other topic, a payload
     /// with neither field, or not JSON, is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
-        yes_file: &std::path::Path,
-        by_default: bool,
+        allowed: impl FnOnce() -> bool,
     ) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
         if topic != Self::TOPIC {
@@ -715,7 +783,7 @@ impl Faces {
         {
             had |= face.remove("pitch").is_some() | face.remove("looking").is_some();
         }
-        if !had || consent::allowed(yes_file, consent::FACE_EXPRESSIONS, by_default) {
+        if !had || allowed() {
             return Cow::Borrowed(payload);
         }
         Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
@@ -742,7 +810,7 @@ pub struct Speech {
 }
 
 impl Speech {
-    pub const TYPE: &str = "lamp_msgs/Speech";
+    pub const TYPE: &str = "pai_msgs/Speech";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["voice/heard", "voice/said"];
 
@@ -764,7 +832,7 @@ pub enum Voice {
 }
 
 /// How the voice's health message begins while it waits with its
-/// microphones off, by the privacy switch or a mute (#1371): `lamp-health
+/// microphones off, by the privacy switch or a mute (#1371): `pai-health
 /// show` says it on its first line, so a muted lamp never reads as a quiet
 /// one.
 pub const MICROPHONES_OFF: &str = "the microphones are off";
@@ -776,7 +844,7 @@ pub struct VoiceState {
 }
 
 impl VoiceState {
-    pub const TYPE: &str = "lamp_msgs/VoiceState";
+    pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
 
@@ -827,7 +895,7 @@ pub struct VoiceLink {
 }
 
 impl VoiceLink {
-    pub const TYPE: &str = "lamp_msgs/VoiceLink";
+    pub const TYPE: &str = "pai_msgs/VoiceLink";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/link";
 
@@ -882,14 +950,14 @@ pub struct RoomState {
     /// a line): `Some(false)` is a tracker saying there was none, `Some(true)`
     /// that there was. Absent when nothing tracks it (the rule is off, or the
     /// publisher is the Live worker): no proof either way. Read by
-    /// lamp-voice's reply scope (`scope: owner`), which needs it present and
+    /// pai-voice's reply scope (`scope: owner`), which needs it present and
     /// false, aged as `state` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub another_voice: Option<bool>,
 }
 
 impl RoomState {
-    pub const TYPE: &str = "lamp_msgs/RoomState";
+    pub const TYPE: &str = "pai_msgs/RoomState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "room/state";
 
@@ -923,7 +991,7 @@ pub struct VoiceTurn {
 }
 
 impl VoiceTurn {
-    pub const TYPE: &str = "lamp_msgs/VoiceTurn";
+    pub const TYPE: &str = "pai_msgs/VoiceTurn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/turn";
 
@@ -1013,7 +1081,7 @@ pub fn cut_whole_chars(text: &str, most: usize) -> &str {
 }
 
 impl VoiceDecision {
-    pub const TYPE: &str = "lamp_msgs/VoiceDecision";
+    pub const TYPE: &str = "pai_msgs/VoiceDecision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/decision";
 
@@ -1108,7 +1176,7 @@ impl VoiceDecision {
 }
 
 /// A line the voice held as a remark about the lamp in a busy room
-/// (`voice/remarked`, #4175, `LAMP_REMARK_ABOUT_IT`): "That lamp is cute."
+/// (`voice/remarked`, #4175, `PAI_REMARK_ABOUT_IT`): "That lamp is cute."
 /// said between two people. It gets no words; Expression may answer it with
 /// one small glance, as a living thing that heard itself mentioned would.
 /// Only the request's number: never its words.
@@ -1119,7 +1187,7 @@ pub struct VoiceRemarked {
 }
 
 impl VoiceRemarked {
-    pub const TYPE: &str = "lamp_msgs/VoiceRemarked";
+    pub const TYPE: &str = "pai_msgs/VoiceRemarked";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/remarked";
 
@@ -1176,7 +1244,7 @@ pub struct SaidLine {
     pub cut: bool,
     /// `owner` on a reply said while the owner was alone in view, every
     /// moment of it (`voice/src/said_scope.rs`): the only reply a computer
-    /// may be told (lamp-control's `lamp.said`). Absent otherwise.
+    /// may be told (pai-control's `lamp.said`). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
 }
@@ -1189,7 +1257,7 @@ pub enum LineScope {
 }
 
 impl SaidLine {
-    pub const TYPE: &str = "lamp_msgs/SaidLine";
+    pub const TYPE: &str = "pai_msgs/SaidLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/line";
 
@@ -1209,7 +1277,7 @@ pub fn line_topics() -> Vec<(&'static str, Declaration)> {
 /// of the picture's width or height, whether the hand is open, and how sure
 /// the tracker is. Never the picture or its keypoints. One a look while a
 /// hand is wanted and seen ([`HandsWanted`]); none while it isn't, and a
-/// hand not heard of for a second is gone (lamp-control, `watch::HAND_GONE`).
+/// hand not heard of for a second is gone (pai-control, `watch::HAND_GONE`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HandTrack {
     pub x: f32,
@@ -1220,7 +1288,7 @@ pub struct HandTrack {
 }
 
 impl HandTrack {
-    pub const TYPE: &str = "lamp_msgs/HandTrack";
+    pub const TYPE: &str = "pai_msgs/HandTrack";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/hands/tracked";
 
@@ -1245,19 +1313,30 @@ impl HandTrack {
     }
 }
 
-/// Whether anyone wants a hand looked for (`humans/hands/wanted`): lamp-control
+/// Whether anyone wants a hand looked for (`humans/hands/wanted`): pai-control
 /// says `true` while a computer's `look` at `hand` stands, `false` when it
-/// ends. The eyes look for a hand only while it is true, so with nobody
-/// wanting one nothing runs and nothing is published.
+/// ends. While it is true the eyes also look for a hand with no face near,
+/// in the whole picture, and say `humans/hands/tracked`; with a near face
+/// they look for hands in any case (`humans/gestures`). With nobody wanting
+/// one and nobody near, nothing runs and nothing is published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandsWanted {
     pub wanted: bool,
 }
 
 impl HandsWanted {
-    pub const TYPE: &str = "lamp_msgs/HandsWanted";
+    pub const TYPE: &str = "pai_msgs/HandsWanted";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/hands/wanted";
+    /// The one unit the eyes take it from: pai-control's service, run as
+    /// `pai` (`deploy/product/pai-control.service`), as the kernel names
+    /// each message's sender (`pai_bus::Bus::subscribe_from`; bus.md,
+    /// "Writers checked"). Any other process in the bus's group, which could
+    /// otherwise make the eyes look for hands with nobody near, is refused.
+    /// pai-control says a standing "wanted" again every 10 s, so eyes that
+    /// start after it, which never read the kept file, learn it within that.
+    pub const WRITERS: &'static [pai_bus::Writer] =
+        &[pai_bus::Writer::new("pai-control.service", "pai")];
 
     /// The newest says it: a latecomer reads whether one is wanted now.
     pub fn declaration() -> Declaration {
@@ -1265,11 +1344,83 @@ impl HandsWanted {
     }
 }
 
-/// The hand-follow's two topics, apart from the first topics.
+/// A person's gesture's kind on `humans/gestures` (a hand on the lamp's
+/// touch strip is [`Gesture`], not this).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HumanGestureKind {
+    RaisedHand,
+    /// Not said yet: for the thumbs-up's own rules to come.
+    ThumbsUp,
+    /// The index finger held up, the other fingers curled: a finger
+    /// raised, not a point at something. Not said yet: for its own rules
+    /// to come.
+    IndexUp,
+    /// Not said yet: for the wave to come, from the body's points.
+    Wave,
+}
+
+/// What a gesture was seen by: a hand's landmarks, or the body's points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HumanGestureFrom {
+    Hand,
+    Body,
+}
+
+/// A gesture seen (`humans/gestures`): a person near the lamp raised a
+/// hand. `kind`; `x` and `y`, the hand's centre as shares of the picture's
+/// width and height from its left and top; `size`, the palm's length as a
+/// share of the picture's width; `confidence`, 0 to 1; `from`, what showed it (a hand's landmarks). One
+/// message when the gesture is first held long enough, never repeated
+/// while it is held. Never the picture, the keypoints or who it is
+/// (pai-eyes, docs/eyes.md, "Gestures"). `thumbs_up`, `index_up`, `wave` and
+/// `body` are for what comes later (their own rules; the wave from the
+/// body's points) and not said yet.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HumanGesture {
+    pub kind: HumanGestureKind,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub confidence: f32,
+    pub from: HumanGestureFrom,
+}
+
+impl HumanGesture {
+    pub const TYPE: &str = "pai_msgs/HumanGesture";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "humans/gestures";
+
+    /// One a gesture, no period promised: something that happened, not a
+    /// state kept.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// Every share is from 0 to 1.
+    pub fn check(&self) -> Result<(), Invalid> {
+        for (name, value) in [
+            ("x", self.x),
+            ("y", self.y),
+            ("size", self.size),
+            ("confidence", self.confidence),
+        ] {
+            if !(0.0..=1.0).contains(&value) {
+                return invalid(format!("gesture {name} is {value}: from 0 to 1"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The hands' topics: the hand-follow's two and the gestures seen, apart
+/// from the first topics.
 pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (HandTrack::TOPIC, HandTrack::declaration()),
         (HandsWanted::TOPIC, HandsWanted::declaration()),
+        (HumanGesture::TOPIC, HumanGesture::declaration()),
     ]
 }
 
@@ -1299,7 +1450,7 @@ pub struct VoiceTone {
 }
 
 impl VoiceTone {
-    pub const TYPE: &str = "lamp_msgs/VoiceTone";
+    pub const TYPE: &str = "pai_msgs/VoiceTone";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/tone";
 
@@ -1327,7 +1478,7 @@ pub const MEMORY_FORGETS_TELLING_EXCHANGES: [&str; 5] = [
 /// "token":…}`; a token not kept is refused `rest_gone`, #7771).
 pub const MEMORY_FORGOT_EXCHANGES_OP: &str = "forgot_exchanges";
 
-/// The field a voice with `LAMP_HISTORY_FORGET=on` adds, `true`, to each of
+/// The field a voice with `PAI_HISTORY_FORGET=on` adds, `true`, to each of
 /// [`MEMORY_FORGETS_TELLING_EXCHANGES`]: the memory then keeps what the
 /// forget removed on its disk, in the forget's own transaction, until the
 /// voice says it is on its own queue ([`MEMORY_HISTORY_UNSENT_DONE_OP`]),
@@ -1391,7 +1542,7 @@ pub struct MemoryForgot {
 }
 
 impl MemoryForgot {
-    pub const TYPE: &str = "lamp_msgs/MemoryForgot";
+    pub const TYPE: &str = "pai_msgs/MemoryForgot";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "memory/forgot";
 
@@ -1437,7 +1588,7 @@ pub struct Light {
 }
 
 impl Light {
-    pub const TYPE: &str = "lamp_msgs/Light";
+    pub const TYPE: &str = "pai_msgs/Light";
     pub const VERSION: u32 = 1;
     /// What is asked for, and what is shown.
     pub const TOPICS: [&str; 2] = ["light/command", "light/state"];
@@ -1448,7 +1599,7 @@ impl Light {
     pub const BRIGHTEST: u8 = 5;
     /// Each colour as the ring draws it, each channel a share of the
     /// brightest, in the order of [`Light::COLOURS`]. The ring's face and
-    /// `lamp-cloud`'s answers to the app (`docs/cloud.md`) both read it.
+    /// `pai-cloud`'s answers to the app (`docs/cloud.md`) both read it.
     /// `warm` is the amber the lamp has always rested in: no blue at all,
     /// because at two or three steps a little blue lands on some pixels and
     /// not on others, and the ring looks pink in places.
@@ -1541,7 +1692,7 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    pub const TYPE: &str = "lamp_msgs/Diagnostic";
+    pub const TYPE: &str = "pai_msgs/Diagnostic";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "diagnostics";
 
@@ -1567,7 +1718,7 @@ impl Diagnostic {
     pub const STOPPING: &str = "stopping";
 
     /// `name` is stopping on purpose, not failing: an `ok` report with
-    /// `state` = `stopping`. lamp-health forgets the part rather than count
+    /// `state` = `stopping`. pai-health forgets the part rather than count
     /// its silence as a part that stopped working; it is tracked again once
     /// it reports again. A fact, not a field or a level, so a reader a
     /// version behind takes it as one more well report (#1505's rule).
@@ -1578,7 +1729,7 @@ impl Diagnostic {
     /// Whether this report says its part is stopping on purpose. One at
     /// `error` is not, whatever its facts say: the body's last report when
     /// it stops on a fault (too warm, pushed against) says `state` =
-    /// `stopping` too, and is why it stopped, so lamp-health keeps it.
+    /// `stopping` too, and is why it stopped, so pai-health keeps it.
     pub fn is_stopping(&self) -> bool {
         self.level != Level::Error
             && self
@@ -1639,7 +1790,7 @@ pub struct HealthItem {
     pub age_ms: u64,
 }
 
-/// How the whole lamp is (`lamp/health`): every part's newest report put
+/// How the whole lamp is (`robot/health`): every part's newest report put
 /// together in one snapshot.
 ///
 /// A part says how it is on `diagnostics` and never says of itself that
@@ -1676,9 +1827,9 @@ fn is_zero(value: &u64) -> bool {
 }
 
 impl Health {
-    pub const TYPE: &str = "lamp_msgs/Health";
+    pub const TYPE: &str = "pai_msgs/Health";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/health";
+    pub const TOPIC: &str = "robot/health";
 
     /// How the lamp is now replaces how it was. When it changes and every
     /// five seconds, and it means nothing after fifteen: a health that
@@ -1745,7 +1896,7 @@ pub struct BoardState {
 }
 
 impl BoardState {
-    pub const TYPE: &str = "lamp_msgs/BoardState";
+    pub const TYPE: &str = "pai_msgs/BoardState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "board/state";
 
@@ -1796,7 +1947,7 @@ pub struct NameHeard {
 }
 
 impl NameHeard {
-    pub const TYPE: &str = "lamp_msgs/NameHeard";
+    pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
     /// The same hearing's first sign (#782): said as soon as the score
@@ -1806,26 +1957,26 @@ impl NameHeard {
     /// first sign with no final word was a near miss.
     pub const RISING_TOPIC: &str = "name/rising";
     /// A hearing that reached a lower bar than the listener's own
-    /// (`lamp-name --near`): said when it is over, with
+    /// (`pai-name --near`): said when it is over, with
     /// the highest score it reached and `ago_ms` from when it reached that
     /// bar, so its window is from then to the message's time. One that
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
-    /// One step's score of the listener, at `lamp-name --steps`' score or
+    /// One step's score of the listener, at `pai-name --steps`' score or
     /// over (#9697): said as it comes, about every 80 ms while the score is
     /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
-    /// words rule (`LAMP_NAME_WORDS`) reads a line's highest step so far and
+    /// words rule (`PAI_NAME_WORDS`) reads a line's highest step so far and
     /// where the score first rose from these. Nothing reads one as the name.
     /// In no list of topics ([`name_topics`]): it is declared by its
     /// publisher and off unless `--steps` is given.
     pub const STEP_TOPIC: &str = "name/step";
     /// A hearing in no line the voice took that the voice's quiet path
-    /// rules a call (`LAMP_NAME_QUIET`, #9697): said by the voice's
+    /// rules a call (`PAI_NAME_QUIET`, #9697): said by the voice's
     /// coordinator, which alone has the measure of how bright the
     /// hearing's sound was, with the hearing's top score and `ago_ms` from
     /// its first step at 0.5. Its second route reads it and lets that
-    /// hearing be a call as lamp-name's own hearing in no line is without
+    /// hearing be a call as pai-name's own hearing in no line is without
     /// the words rule. In no list of topics ([`name_topics`]): declared by
     /// its publisher, and never said unless that switch is on.
     pub const QUIET_TOPIC: &str = "name/quiet";
@@ -1845,7 +1996,7 @@ impl NameHeard {
 }
 
 /// "Stop", "wait" or "hold on" was heard in what the microphone hears
-/// (`stop/heard`, #828): by `lamp-name`'s fourth model, `stop.onnx`, on the
+/// (`stop/heard`, #828): by `pai-name`'s fourth model, `stop.onnx`, on the
 /// numbers it already makes for the name. A sign, never proof: talk sets
 /// it off now and then, and a word under a louder voice is missed. Said at
 /// the step the score first reaches the listener's bar, since a stop is
@@ -1860,7 +2011,7 @@ pub struct StopHeard {
 }
 
 impl StopHeard {
-    pub const TYPE: &str = "lamp_msgs/StopHeard";
+    pub const TYPE: &str = "pai_msgs/StopHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
 
@@ -1878,7 +2029,7 @@ impl StopHeard {
     }
 }
 
-/// Whether the lamp is paused (`lamp/pause`), as the keeper was last told
+/// Whether the lamp is paused (`robot/pause`), as the keeper was last told
 /// (`docs/keeper.md`, "Named states and the pause"). A paused part does no
 /// new work and holds what it has; it is still running and ready.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1887,9 +2038,9 @@ pub struct Pause {
 }
 
 impl Pause {
-    pub const TYPE: &str = "lamp_msgs/Pause";
+    pub const TYPE: &str = "pai_msgs/Pause";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/pause";
+    pub const TOPIC: &str = "robot/pause";
 
     /// Said when it changes and kept until the next: a lamp is paused until
     /// it is resumed, or until the bus is made again at power-up.
@@ -1900,17 +2051,17 @@ impl Pause {
 
 /// The stand a person asked for by voice (`body/stand_asked`, #4135): a
 /// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
-/// made), as lamp-body's `--stand-share`. Never 0: a lamp that folds is
+/// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
-/// again at power-up, as [`Pause`]; lamp-body takes it in place of its
-/// `--stand-share`. Published by `lamp-skills` for the pose skill.
+/// again at power-up, as [`Pause`]; pai-body takes it in place of its
+/// `--stand-share`. Published by `pai-skills` for the pose skill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandAsked {
     pub share: u8,
 }
 
 impl StandAsked {
-    pub const TYPE: &str = "lamp_msgs/StandAsked";
+    pub const TYPE: &str = "pai_msgs/StandAsked";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/stand_asked";
     /// The most a share may be: the stand as made.
@@ -1941,7 +2092,7 @@ pub struct UpdateRetry {
 }
 
 /// What lamp-update is doing and last did (`update/status`, #2194), for the
-/// app's Lamp 2 page through lamp-cloud. Read from lamp-update's own records
+/// app's Lamp 2 page through pai-cloud. Read from lamp-update's own records
 /// and where its round is, never kept anywhere else: `running` is the build
 /// the lamp runs, `now` one of [`UpdateStatus::NOW`], `last` the last round's
 /// outcome by its name (`up-to-date`, `switched`, `refused`, ...), the build
@@ -1954,7 +2105,7 @@ pub struct UpdateStatus {
     pub now: String,
     pub last: Option<UpdateResult>,
     /// Harness put on the lamp before its sign-in (#5197): only with
-    /// `LAMP_HARNESS_AT_ONBOARDING=on` (on a product lamp, also with it
+    /// `PAI_HARNESS_AT_ONBOARDING=on` (on a product lamp, also with it
     /// unset: the build's default), else absent, so the app shows no
     /// Harness step. An older reader passes over it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2069,10 +2220,10 @@ impl EngineInstall {
 }
 
 /// The app's install of a missing agent (`update/engine_install`, #6240):
-/// lamp-cloud asks `lamp-update serve` to install `engine` at its next
+/// pai-cloud asks `lamp-update serve` to install `engine` at its next
 /// round, past the install's own quiet-stretch and clock windows; the
 /// round's other rules and the install's own floors, freeze and privacy
-/// stop stay. Said once for each ask lamp-cloud takes, at most one a
+/// stop stay. Said once for each ask pai-cloud takes, at most one a
 /// minute. Only a `serve` subscribes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineInstallAsk {
@@ -2080,10 +2231,10 @@ pub struct EngineInstallAsk {
 }
 
 impl EngineInstallAsk {
-    pub const TYPE: &str = "lamp_msgs/EngineInstallAsk";
+    pub const TYPE: &str = "pai_msgs/EngineInstallAsk";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "update/engine_install";
-    /// The least time between two asks taken, on either side: lamp-cloud
+    /// The least time between two asks taken, on either side: pai-cloud
     /// refuses an ask sooner, and `serve` drops one.
     pub const AGAIN_AFTER: Duration = Duration::from_secs(60);
 
@@ -2120,25 +2271,26 @@ impl UpdateStatus {
 
 /// The owner's Auto update turned off (#8769): setup's change helper writes
 /// it (`update.auto` off from the app) and removes it (on); lamp-update reads
-/// it each round, and lamp-cloud says it to the app. Absent, on a new lamp
-/// and after a reset, Auto update is on.
+/// it each round, and pai-cloud says it to the app. Absent, on a new lamp
+/// and after a reset, Auto update is on. Keep this single updater-owned
+/// path across upgrades and rollback so either setup can re-enable updates.
 pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
 
 /// While Loudness boost is on, setup's change helper keeps
 /// [`speaker_boost::DROPIN`] on the
-/// image's `lamp-cmedia-speaker.service`, which pins the C-Media card's
+/// image's `pai-cmedia-speaker.service`, which pins the C-Media card's
 /// hardware "Speaker" at each boot and each return of the card; absent (a
 /// new lamp, a reset, or off), the pin is the image's or the factory's, as
 /// before.
 pub mod speaker_boost {
     /// The unit whose pin the drop-in raises.
-    pub const UNIT: &str = "lamp-cmedia-speaker.service";
+    pub const UNIT: &str = "pai-cmedia-speaker.service";
     /// The drop-in. Named to sort after the factory's
     /// `zz-factory-speaker.conf`, whose `ExecStart=` would clear a pin
     /// before it: its pin runs last on every lamp, the factory's too, and
     /// at the card's top it never makes a lamp quieter.
     pub const DROPIN: &str =
-        "/etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf";
+        "/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf";
     /// The hardware level while boosted: the card's top, 100 % (0 dB),
     /// against the image's step 9 (-28 dB) and the factory's 75 % (-9 dB):
     /// most lamps already carry the factory's, so anything less raises
@@ -2431,7 +2583,7 @@ impl UpdateResult {
 }
 
 impl UpdateStatus {
-    pub const TYPE: &str = "lamp_msgs/UpdateStatus";
+    pub const TYPE: &str = "pai_msgs/UpdateStatus";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "update/status";
     /// Between rounds; reading the channel; fetching and checking the new
@@ -2462,11 +2614,11 @@ impl UpdateStatus {
     }
 }
 
-/// The app's Check for update (`update/check`, #4153): lamp-cloud asks
+/// The app's Check for update (`update/check`, #4153): pai-cloud asks
 /// `lamp-update serve` for its next round now instead of after its wait.
 /// It carries nothing: the round keeps its own rules (the same lock, a
 /// quiet moment before any switch, `--apply` as set). Said once for each
-/// ask lamp-cloud takes; `serve` reads it only between rounds, drops one
+/// ask pai-cloud takes; `serve` reads it only between rounds, drops one
 /// that came while a round ran, and takes at most one a minute. An older
 /// lamp-update never subscribes, so it never hears one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2479,28 +2631,28 @@ pub struct UpdateCheck {
     pub retry: Option<u64>,
     /// The owner's Update now (#7517, `update.now`): the round switches
     /// without waiting for a quiet moment. lamp-update takes it as now only
-    /// with lamp-cloud's own mark beside it ([`UPDATE_NOW_FILE`], at most
+    /// with pai-cloud's own mark beside it ([`UPDATE_NOW_FILE`], at most
     /// [`UpdateCheck::NOW_WITHIN`] old); any other is a plain check. Absent
     /// for a plain check; an older lamp-update reads a plain check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<bool>,
 }
 
-/// lamp-cloud's mark of the owner's Update now (#7517): `{"at_unix_ms": <ms>}`,
-/// written in lamp-cloud's own state folder (0700, which no other part may
+/// pai-cloud's mark of the owner's Update now (#7517): `{"at_unix_ms": <ms>}`,
+/// written in pai-cloud's own state folder (0700, which no other part may
 /// write) just before it says `update/check` with `now`. lamp-update takes a
 /// `now` check only while this is at most [`UpdateCheck::NOW_WITHIN`] old,
 /// since the bus has no list of who may say a topic.
-pub const UPDATE_NOW_FILE: &str = "/var/lib/lampos-cloud/update-now";
+pub const UPDATE_NOW_FILE: &str = "/var/lib/pai-cloud/update-now";
 
 impl UpdateCheck {
-    pub const TYPE: &str = "lamp_msgs/UpdateCheck";
+    pub const TYPE: &str = "pai_msgs/UpdateCheck";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "update/check";
     /// The least time between two checks that start a round, on either
-    /// side: lamp-cloud refuses an ask sooner, and `serve` drops one.
+    /// side: pai-cloud refuses an ask sooner, and `serve` drops one.
     pub const AGAIN_AFTER: Duration = Duration::from_secs(60);
-    /// How old lamp-cloud's mark ([`UPDATE_NOW_FILE`]) may be for a `now`
+    /// How old pai-cloud's mark ([`UPDATE_NOW_FILE`]) may be for a `now`
     /// check to count as the owner's Update now (#7517).
     pub const NOW_WITHIN: Duration = Duration::from_secs(5);
 
@@ -2523,7 +2675,7 @@ pub struct Hand {
 }
 
 impl Hand {
-    pub const TYPE: &str = "lamp_msgs/Hand";
+    pub const TYPE: &str = "pai_msgs/Hand";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/hand";
 
@@ -2547,12 +2699,12 @@ pub enum GestureState {
 }
 
 /// A gesture of the body's began, ended or was dropped (`body/gesture`),
-/// said where lamp-body's journal says `gesture NAME`, `gesture over` and
+/// said where pai-body's journal says `gesture NAME`, `gesture over` and
 /// `gesture NAME dropped: ...`. Read-only: nothing on the bus asks for a
 /// gesture here. `name` is the clip's (`nod`, `dance_groove`, the body's
 /// own `idle` and its shifts).
 ///
-/// Under `lamp-body --arbitration on`, a gesture dropped or ended also says
+/// Under `pai-body --arbitration on`, a gesture dropped or ended also says
 /// whose it was, why, and who holds the body, so the asker that lost is
 /// told (#940); each is left out when not known, and with the switch off
 /// the message is as before.
@@ -2563,7 +2715,7 @@ pub struct BodyGesture {
     /// Who asked for it, as its datagram's `source` said (`skill:dance`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// Why it was dropped or ended, as lamp-body's journal says it
+    /// Why it was dropped or ended, as pai-body's journal says it
     /// (`dropped: busy, skill`, `ended: by conversation`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
@@ -2579,7 +2731,7 @@ pub struct BodyGesture {
 }
 
 impl BodyGesture {
-    pub const TYPE: &str = "lamp_msgs/BodyGesture";
+    pub const TYPE: &str = "pai_msgs/BodyGesture";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "body/gesture";
 
@@ -2622,7 +2774,7 @@ pub enum MutedBy {
 }
 
 /// The voice's software mute (`voice/mute`, #711): whether its microphones
-/// are switched off, and why. With `LAMP_HEAD_TOUCH=on` and
+/// are switched off, and why. With `PAI_HEAD_TOUCH=on` and
 /// `--controls-mute`, the voice says it when it changes and every second, in
 /// a conversation and in the wait while muted. Expression shows sleep from
 /// it. The physical slide is not in it.
@@ -2637,7 +2789,7 @@ pub struct VoiceMute {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muted_by: Option<MutedBy>,
     /// Only while muted: a paired computer holds a mute through
-    /// lamp-control (`listen.set false`, `docs/control.md`), alone or under
+    /// pai-control (`listen.set false`, `docs/control.md`), alone or under
     /// the person's. Its own field, not a [`MutedBy`]: `MutedBy` is closed,
     /// so a value an older reader does not know would fail its parse of the
     /// whole message, and a field it does not know is skipped. With only a
@@ -2653,7 +2805,7 @@ pub struct VoiceMute {
 }
 
 impl VoiceMute {
-    pub const TYPE: &str = "lamp_msgs/VoiceMute";
+    pub const TYPE: &str = "pai_msgs/VoiceMute";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/mute";
 
@@ -2736,7 +2888,7 @@ pub struct Unprompted {
 }
 
 impl Rules {
-    pub const TYPE: &str = "lamp_msgs/Rules";
+    pub const TYPE: &str = "pai_msgs/Rules";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "memory/rules";
 
@@ -2755,8 +2907,8 @@ pub mod body_command {
     pub const MAX_AGE_MS: u64 = 250;
     pub const GAZE_TOPIC: &str = "body/gaze_command";
     pub const MOOD_TOPIC: &str = "body/mood_command";
-    pub const GAZE_TYPE: &str = "lamp_msgs/BodyGazeCommand";
-    pub const MOOD_TYPE: &str = "lamp_msgs/BodyMoodCommand";
+    pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
+    pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
 
     pub fn gaze() -> Declaration {
         Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
@@ -2847,7 +2999,7 @@ pub struct Decision {
 }
 
 impl Decision {
-    pub const TYPE: &str = "lamp_msgs/Decision";
+    pub const TYPE: &str = "pai_msgs/Decision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "policy/decisions";
 
@@ -2958,7 +3110,7 @@ pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
 }
 
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
-/// separate from the original seventeen: lamp-control publishes it and the
+/// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -2990,6 +3142,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
+        .chain(brain_mirror_topics())
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
@@ -3006,6 +3159,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(goals_topics())
         .chain(addon_topics())
         .chain(privacy_topics())
+        .chain(consent_topics())
         .chain(sound_class_topics())
         .chain(body_sound_topics())
         .chain(lamp_did_topics())
@@ -3022,11 +3176,15 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(app_account_topics())
         .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
+        .chain(eyes_light_topics())
+        .chain(bodies_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
+        .chain(seen_opt_in_topics())
         .chain(activity_topics())
         .chain(seems_topics())
         .chain(doing_topics())
+        .chain(doing_now_topics())
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
@@ -3041,6 +3199,21 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reset_clears_the_same_auto_update_choice_on_either_side_of_rollback() {
+        let plan: serde_json::Value =
+            serde_json::from_str(include_str!("../../setup/fixtures/reset-plan-product.json"))
+                .unwrap();
+        assert_eq!(super::AUTO_UPDATE_OFF, "/etc/lampOS/setup/auto-update-off");
+        let wipe = plan["wipe"].as_array().unwrap();
+        assert!(wipe.iter().any(|path| path == super::AUTO_UPDATE_OFF));
+        assert!(
+            !wipe
+                .iter()
+                .any(|path| path == "/etc/pai/setup/auto-update-off")
+        );
+    }
+
     /// The boost's drop-in adds one pin at its level, after the image's,
     /// and sorts after the factory's drop-in, so its pin runs last.
     #[test]
@@ -3063,11 +3236,38 @@ mod tests {
     }
 
     #[test]
-    fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
+    fn what_stays_on_the_lamp_is_the_body_sounds_what_the_lamp_did_and_the_face_and_activity_reads()
+    {
         assert_eq!(
             super::STAYS_ON_THE_LAMP,
-            [super::BodySound::TOPIC, super::LampDid::TOPIC]
+            [
+                super::BodySound::TOPIC,
+                super::LampDid::TOPIC,
+                super::HumanSeems::TOPIC,
+                super::HumanDoingNow::TOPIC
+            ]
         );
+        assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
+        assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
+    }
+
+    /// What Mood felt never leaves the lamp, though the rest of its state
+    /// does (#1671): `felt` is taken out, every other field kept; a state
+    /// with no feeling, and every other topic, leave byte for byte; a state
+    /// that isn't a JSON object leaves as `{}`.
+    #[test]
+    fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
+        assert_eq!(super::FIELDS_STAY_ON_THE_LAMP, [("mood/state", "felt")]);
+        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let left: Value =
+            serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();
+        assert_eq!(left, json!({"energy": 0.4, "warmth": 0.6}));
+        let plain = br#"{"warmth":0.6,  "energy":0.4}"#;
+        assert_eq!(&*super::leaving_the_lamp("mood/state", plain), plain);
+        assert_eq!(&*super::leaving_the_lamp("ears/level", felt), felt);
+        for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
+            assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
+        }
     }
 
     use super::*;
@@ -3147,13 +3347,13 @@ mod tests {
     #[test]
     fn an_image_reference_names_a_file_every_process_can_find() {
         let image = ImageRef {
-            path: "/run/lampos-eyes-image/camera.jpg".into(),
+            path: "/run/pai-eyes-image/camera.jpg".into(),
             width: 640,
             height: 480,
             encoding: "jpeg".into(),
             stamp: 1_791_878_400.125,
         };
-        let text = "{\"path\":\"/run/lampos-eyes-image/camera.jpg\",\"width\":640,\"height\":480,\
+        let text = "{\"path\":\"/run/pai-eyes-image/camera.jpg\",\"width\":640,\"height\":480,\
                     \"encoding\":\"jpeg\",\"stamp\":1791878400.125}";
         round_trip(&image, text);
         needs::<ImageRef>(text, "stamp");
@@ -3308,82 +3508,99 @@ mod tests {
     }
 
     /// #7442: skills see no `pitch` or `looking` without the face-expressions
-    /// yes (missing, a "no" or unreadable all count as none); with it, the
-    /// payload passes whole. Other topics and payloads without them pass too.
+    /// yes (`consent/state` with none, run out, or a no all count as none);
+    /// with it, the payload passes whole. Other topics and payloads without
+    /// them pass too, and the yes is not asked for them.
     #[test]
     fn skills_see_where_a_face_looks_only_with_the_expressions_yes() {
-        let folder = std::env::temp_dir().join(format!("msgs-gaze-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
         let gaze = br#"{"faces":[{"id":"f1","xmin":0.2,"ymin":0.2,"xmax":0.4,"ymax":0.5,"confidence":0.9,"facing":true,"pitch":0.6,"looking":false}]}"#;
-        let seen = |payload: &[u8]| {
-            serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, payload, &yes, false))
+        let seen = |payload: &[u8], allowed: bool| {
+            serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, payload, || allowed))
                 .unwrap()
                 .faces
                 .remove(0)
         };
-        for kept in [None, Some(r#"{"face_expressions":"no"}"#), Some("not json")] {
-            match kept {
-                Some(text) => std::fs::write(&yes, text).unwrap(),
-                None => drop(std::fs::remove_file(&yes)),
-            }
-            let face = seen(gaze);
-            assert_eq!((face.pitch, face.looking), (None, None), "{kept:?}");
-            assert_eq!(face.facing, Some(true), "{kept:?}");
-        }
-        std::fs::write(
-            &yes,
-            consent::bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE),
-        )
-        .unwrap();
+        let face = seen(gaze, false);
+        assert_eq!((face.pitch, face.looking), (None, None));
+        assert_eq!(face.facing, Some(true));
         assert!(matches!(
-            Faces::for_skills(Faces::TOPIC, gaze, &yes, false),
+            Faces::for_skills(Faces::TOPIC, gaze, || true),
             std::borrow::Cow::Borrowed(_)
         ));
-        let face = seen(gaze);
+        let face = seen(gaze, true);
         assert_eq!((face.pitch, face.looking), (Some(0.6), Some(false)));
-        std::fs::remove_file(&yes).unwrap();
         let plain = br#"{"faces":[{"id":"f1","pitch":0.6}]}"#;
         assert_eq!(
-            &*Faces::for_skills("room/activity", plain, &yes, false),
+            &*Faces::for_skills("room/activity", plain, || panic!("asked")),
             plain
         );
         assert_eq!(
-            &*Faces::for_skills(Faces::TOPIC, b"[1]", &yes, false),
+            &*Faces::for_skills(Faces::TOPIC, b"[1]", || panic!("asked")),
             b"[1]"
         );
-        std::fs::remove_dir_all(&folder).unwrap();
+        let none = br#"{"faces":[{"id":"f1","facing":true}]}"#;
+        assert_eq!(
+            &*Faces::for_skills(Faces::TOPIC, none, || panic!("asked")),
+            none
+        );
+        // The yes as a reader of `consent/state` holds it: none heard is no.
+        let follow = ConsentFollow::default();
+        let face = serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, gaze, || {
+            follow.allowed(consent::FACE_EXPRESSIONS)
+        }))
+        .unwrap()
+        .faces
+        .remove(0);
+        assert_eq!((face.pitch, face.looking), (None, None));
     }
 
-    /// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, a missing face-expressions
-    /// file lets skills see where a face looks; a kept no or a file that
-    /// can't be read still takes both out. Off, a missing file takes them
-    /// out, as before.
+    /// A skill sees what Mood felt only with the face-expressions yes, as it
+    /// sees where a face looks (#1671): a skill can send what it reads off
+    /// the lamp, and a smile or someone low starts the feeling. Without the
+    /// yes (`consent/state` with none, run out, or a no) `felt` is taken out
+    /// and the rest of the state kept; with it, or a state with no feeling,
+    /// or another topic, the message is as it came, and the yes is asked only
+    /// for a state that carries a feeling.
     #[test]
-    fn skills_see_where_a_face_looks_by_default_only_with_the_switch() {
-        let folder = std::env::temp_dir().join(format!("msgs-gaze-default-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
-        let gaze = br#"{"faces":[{"id":"f1","pitch":0.6,"looking":false}]}"#;
-        let passes = |by_default| {
-            matches!(
-                Faces::for_skills(Faces::TOPIC, gaze, &yes, by_default),
-                std::borrow::Cow::Borrowed(_)
-            )
+    fn skills_see_what_mood_felt_only_with_the_expressions_yes() {
+        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let seen = |allowed: bool| {
+            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
+                allowed
+            }))
+            .unwrap()
         };
-        assert!(!passes(false), "missing, off");
-        assert!(!passes(true), "missing, on, before the old nos are done");
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"{}").unwrap();
-        assert!(!passes(false), "missing, off");
-        assert!(passes(true), "missing, on");
-        let no = consent::no_bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE);
-        for text in [no.as_slice(), b"not json"] {
-            std::fs::write(&yes, text).unwrap();
-            assert!(!passes(true), "{}", String::from_utf8_lossy(text));
-            assert!(!passes(false), "{}", String::from_utf8_lossy(text));
-        }
-        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(seen(false), json!({"energy": 0.4, "warmth": 0.6}), "no yes");
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, felt, || true),
+            felt,
+            "a yes: as it came"
+        );
+        assert!(matches!(
+            MoodState::for_skills(MoodState::TOPIC, felt, || true),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let plain = br#"{"energy":0.4,"warmth":0.6}"#;
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, plain, || panic!("asked")),
+            plain
+        );
+        assert_eq!(
+            &*MoodState::for_skills("room/activity", felt, || panic!("asked")),
+            felt
+        );
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", || panic!("asked")),
+            b"[1]"
+        );
+        // The yes as a reader of `consent/state` holds it: none heard is no.
+        let follow = ConsentFollow::default();
+        let state =
+            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
+                follow.allowed(consent::FACE_EXPRESSIONS)
+            }))
+            .unwrap();
+        assert!(state.get("felt").is_none(), "none heard");
     }
 
     #[test]
@@ -3698,7 +3915,7 @@ mod tests {
 
     /// A hand in view and whether one is wanted (`humans/hands/tracked`,
     /// `humans/hands/wanted`): shares from 0 to 1, its own topics, known by
-    /// name; the JSON is what lamp-control's `Hand::of` reads.
+    /// name; the JSON is what pai-control's `Hand::of` reads.
     #[test]
     fn a_hand_in_view_and_whether_one_is_wanted() {
         round_trip(
@@ -3742,6 +3959,55 @@ mod tests {
             first_topics()
                 .iter()
                 .all(|(topic, _)| { *topic != HandTrack::TOPIC && *topic != HandsWanted::TOPIC })
+        );
+    }
+
+    /// A gesture seen (`humans/gestures`): its kind and source as words,
+    /// shares from 0 to 1, an event of its own topic, known by name.
+    #[test]
+    fn a_gesture_seen() {
+        round_trip(
+            &HumanGesture {
+                kind: HumanGestureKind::ThumbsUp,
+                x: 0.5,
+                y: 0.25,
+                size: 0.125,
+                confidence: 0.75,
+                from: HumanGestureFrom::Hand,
+            },
+            "{\"kind\":\"thumbs_up\",\"x\":0.5,\"y\":0.25,\"size\":0.125,\"confidence\":0.75,\"from\":\"hand\"}",
+        );
+        for (kind, word) in [
+            (HumanGestureKind::Wave, "\"wave\""),
+            (HumanGestureKind::IndexUp, "\"index_up\""),
+            (HumanGestureKind::RaisedHand, "\"raised_hand\""),
+        ] {
+            assert_eq!(serde_json::to_string(&kind).unwrap(), word);
+        }
+        assert_eq!(
+            serde_json::to_string(&HumanGestureFrom::Body).unwrap(),
+            "\"body\""
+        );
+        let gesture = |x, size| HumanGesture {
+            kind: HumanGestureKind::Wave,
+            x,
+            y: 0.5,
+            size,
+            confidence: 0.5,
+            from: HumanGestureFrom::Body,
+        };
+        assert!(gesture(1.0, 0.0).check().is_ok());
+        assert!(gesture(1.01, 0.1).check().is_err());
+        assert!(gesture(0.5, f32::NAN).check().is_err());
+        assert_eq!(HumanGesture::declaration().kind, Kind::Event);
+        assert_eq!(
+            declaration_of(HumanGesture::TOPIC),
+            Some(HumanGesture::declaration())
+        );
+        assert!(
+            first_topics()
+                .iter()
+                .all(|(topic, _)| *topic != HumanGesture::TOPIC)
         );
     }
 
@@ -4124,7 +4390,7 @@ mod tests {
             Some(declared.clone())
         );
         assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
-        // `name/step` (#9697) is in no list: only `lamp-name --steps` says
+        // `name/step` (#9697) is in no list: only `pai-name --steps` says
         // it, declared by its publisher, for the voice's words rule alone.
         assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
         assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
@@ -4576,7 +4842,7 @@ mod tests {
         }
     }
 
-    /// A computer's mute (`control`, lamp-control's `listen.set false`) is
+    /// A computer's mute (`control`, pai-control's `listen.set false`) is
     /// its own field, said only while muted and only when true. An older
     /// reader, whose `MutedBy` is closed, still parses the message: it
     /// skips the field, and with only a computer's mute it reads the mute
@@ -5053,58 +5319,43 @@ mod tests {
         let table: [(&str, &str, Kind, Option<u64>); 17] = [
             (
                 "board/state",
-                "lamp_msgs/BoardState",
+                "pai_msgs/BoardState",
                 Kind::Latest,
                 Some(5_000),
             ),
             (
                 "body/joint_states",
-                "lamp_msgs/JointState",
+                "pai_msgs/JointState",
                 Kind::Latest,
                 Some(100),
             ),
-            (
-                "camera/image",
-                "lamp_msgs/ImageRef",
-                Kind::Latest,
-                Some(500),
-            ),
+            ("camera/image", "pai_msgs/ImageRef", Kind::Latest, Some(500)),
             (
                 "diagnostics",
-                "lamp_msgs/Diagnostic",
+                "pai_msgs/Diagnostic",
                 Kind::Event,
                 Some(1_000),
             ),
-            (
-                "humans/faces/tracked",
-                "lamp_msgs/Faces",
-                Kind::Latest,
-                None,
-            ),
-            ("lamp/health", "lamp_msgs/Health", Kind::Latest, Some(5_000)),
-            (
-                "light/command",
-                "lamp_msgs/Light",
-                Kind::Latest,
-                Some(1_000),
-            ),
-            ("light/state", "lamp_msgs/Light", Kind::Latest, Some(1_000)),
-            ("mic1/audio", "lamp_msgs/Audio", Kind::Event, Some(20)),
-            ("mic2/audio", "lamp_msgs/Audio", Kind::Event, Some(20)),
-            ("name/heard", "lamp_msgs/NameHeard", Kind::Event, None),
-            ("policy/decisions", "lamp_msgs/Decision", Kind::Event, None),
-            ("room/state", "lamp_msgs/RoomState", Kind::Latest, None),
-            ("voice/heard", "lamp_msgs/Speech", Kind::Event, None),
+            ("humans/faces/tracked", "pai_msgs/Faces", Kind::Latest, None),
+            ("light/command", "pai_msgs/Light", Kind::Latest, Some(1_000)),
+            ("light/state", "pai_msgs/Light", Kind::Latest, Some(1_000)),
+            ("mic1/audio", "pai_msgs/Audio", Kind::Event, Some(20)),
+            ("mic2/audio", "pai_msgs/Audio", Kind::Event, Some(20)),
+            ("name/heard", "pai_msgs/NameHeard", Kind::Event, None),
+            ("policy/decisions", "pai_msgs/Decision", Kind::Event, None),
+            ("robot/health", "pai_msgs/Health", Kind::Latest, Some(5_000)),
+            ("room/state", "pai_msgs/RoomState", Kind::Latest, None),
+            ("voice/heard", "pai_msgs/Speech", Kind::Event, None),
             (
                 "voice/link",
-                "lamp_msgs/VoiceLink",
+                "pai_msgs/VoiceLink",
                 Kind::Latest,
                 Some(1_000),
             ),
-            ("voice/said", "lamp_msgs/Speech", Kind::Event, None),
+            ("voice/said", "pai_msgs/Speech", Kind::Event, None),
             (
                 "voice/state",
-                "lamp_msgs/VoiceState",
+                "pai_msgs/VoiceState",
                 Kind::Latest,
                 Some(1_000),
             ),
@@ -5120,7 +5371,7 @@ mod tests {
             assert_eq!(declaration.period_ms, period_ms, "{topic}");
             // No lifespan is in the first table, and none is made up. The
             // two kept reports of how things are go stale by themselves.
-            let lifespan = ["board/state", "lamp/health"]
+            let lifespan = ["board/state", "robot/health"]
                 .contains(topic)
                 .then_some(15_000);
             assert_eq!(declaration.lifespan_ms, lifespan, "{topic}");
@@ -5174,7 +5425,7 @@ mod tests {
         ] {
             assert_eq!(declaration.type_name, type_name);
             assert_eq!(declaration.version, version);
-            assert!(type_name.starts_with("lamp_msgs/"));
+            assert!(type_name.starts_with("pai_msgs/"));
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Recorded sequences of the inputs, replayed into [`World`], each with the
 //! snapshot the moment should give; and the bus's own messages and notices,
-//! taken as lamp-world takes them ([`read::feed`], [`read::look`]).
+//! taken as pai-world takes them ([`read::feed`], [`read::look`]).
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
@@ -688,7 +688,7 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
 }
 
 /// No input's words reach the snapshot: every heard, said and spoken line
-/// carries a canary, and none of it is in what lamp-world would publish.
+/// carries a canary, and none of it is in what pai-world would publish.
 #[test]
 fn no_words_of_any_line_reach_the_snapshot() {
     const CANARY: &str = "zebra-canary-words";
@@ -703,4 +703,49 @@ fn no_words_of_any_line_reach_the_snapshot() {
     let json = serde_json::to_string(&snapshot).unwrap();
     assert!(!json.contains(CANARY), "{json}");
     assert!(!json.contains("zebra"), "{json}");
+}
+
+/// A person who turns away for a moment has not left: a call they answered
+/// stays theirs while `room/presence` is held (`pai_msgs::HeldPresence`),
+/// though the eyes now say nobody 3.5 or 5 s after the last evidence once
+/// they see the room empty. Only 20 s of nobody is a leaving (#11135's review).
+#[test]
+fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
+    let presence = |someone: bool, nobody_s: u32| RoomPresence {
+        someone,
+        someone_now: Some(someone),
+        nobody_s,
+        by: someone.then_some(pai_msgs::SeenBy::Face),
+    };
+    let mut world = World::new();
+    world.turn(
+        &VoiceTurn {
+            request: 1,
+            verdict: TurnVerdict::Answered,
+        },
+        T0,
+    );
+    world.presence(&presence(true, 0), T0);
+    world.presence(&presence(true, 0), T0 + S);
+    // The room seen empty: the eyes say nobody 3.5 or 5 s after the last
+    // evidence (5 s here), each second after it.
+    for k in 0..=11 {
+        world.presence(&presence(false, 5 + k), T0 + (2 + u64::from(k)) * S);
+    }
+    // Nobody 16 s by the eyes' count, past the call's 15 s carry, but less
+    // than 20: held, not a leaving.
+    assert_eq!(world.presence, Some((T0 + 13 * S, None)));
+    assert_eq!(
+        world.snapshot(T0 + 13 * S, false).talking_to,
+        TalkingTo::Lamp
+    );
+    // 20 s of nobody: a leaving, counted from the last evidence.
+    for k in 12..=15 {
+        world.presence(&presence(false, 5 + k), T0 + (2 + u64::from(k)) * S);
+    }
+    assert_eq!(world.presence, Some((T0 + 17 * S, Some(T0 - 3 * S))));
+    assert_eq!(
+        world.snapshot(T0 + 17 * S, false).talking_to,
+        TalkingTo::Unknown
+    );
 }

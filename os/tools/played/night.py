@@ -5,7 +5,7 @@ usage: night.py ROUND [SCENE ...]      (no SCENE: every scene in SCENES, in orde
        night.py --check [SCENE ...]    (the kit's lines and WAVs only: no lamp, nothing played)
 
 Plays desk-kit-2's lines (50 WAVs from eight made voices, rendered once through a lamp's own speech route; README.md
-"Night rounds") from this computer's speakers to the lamp at LAMP_HOST (lamp_ssh), one scene at a time. A follow-up waits for the lamp's real answer: `a+S` plays S s after
+"Night rounds") from this computer's speakers to the lamp at PAI_HOST (lamp_ssh), one scene at a time. A follow-up waits for the lamp's real answer: `a+S` plays S s after
 the lamp's last sample of its answer, `d+S` S s after its first sample (cutting in), `g+S` S s after the previous clip
 ended. Then it scores each played line from the session's events and the voice's journal: words heard against the
 script, lines split, cut-short words let go, answered or held as its kind says (desk talk must be held, every other
@@ -17,7 +17,7 @@ import difflib, hashlib, json, os, re, shutil, subprocess, sys, time, statistics
 import level
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SSH = [HERE + '/lamp_ssh']   # LAMP_HOST, LAMP_SSH_KEY, LAMP_KNOWN_HOSTS (README.md)
+SSH = [HERE + '/lamp_ssh']   # PAI_HOST, PAI_SSH_KEY, PAI_KNOWN_HOSTS (README.md)
 OUT = os.environ.get('PLAYED_OUT') or os.path.expanduser('~/lamp-played')
 LINES = HERE + '/desk-kit-2/lines.tsv'
 # The kit's audio is one versioned tar, fetched once into $PLAYED_OUT and checked against NIGHT_KIT_SHA256 before use.
@@ -88,10 +88,10 @@ def wav_seconds(path):
 class Events:
     """The newest session's events, followed live over one ssh."""
     def __init__(self):
-        cmd = ('S=$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); '
-               f'exec sudo -n bash -c "exec -a {TAG}_events tail -n 0 -q -F /var/lib/lampOS/voice/sessions/$S/metadata/events-0.jsonl '
-               '/var/lib/lampOS/voice/sessions/$S/metadata/events-1.jsonl /var/lib/lampOS/voice/sessions/$S/metadata/events-2.jsonl '
-               '/var/lib/lampOS/voice/sessions/$S/metadata/events-3.jsonl" 2>/dev/null')
+        cmd = ('S=$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); '
+               f'exec sudo -n bash -c "exec -a {TAG}_events tail -n 0 -q -F /var/lib/pai/voice/sessions/$S/metadata/events-0.jsonl '
+               '/var/lib/pai/voice/sessions/$S/metadata/events-1.jsonl /var/lib/pai/voice/sessions/$S/metadata/events-2.jsonl '
+               '/var/lib/pai/voice/sessions/$S/metadata/events-3.jsonl" 2>/dev/null')
         self.p = subprocess.Popen(SSH + [cmd], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, bufsize=1)
         os.set_blocking(self.p.stdout.fileno(), False)
         self.rows, self.buf = [], ''
@@ -146,9 +146,9 @@ class Events:
 
 
 class Names:
-    """lamp-name's hearings off the bus (name/heard, name/rising, name/near when it exists), each with the Mac time it came."""
+    """pai-name's hearings off the bus (name/heard, name/rising, name/near when it exists), each with the Mac time it came."""
     def __init__(self):
-        cmd = ('for t in name/heard name/rising name/near; do /usr/local/bin/lamp-bus tap $t --name ' + TAG + '_names --seconds 36000 '
+        cmd = ('for t in name/heard name/rising name/near; do /usr/local/bin/pai-bus tap $t --name ' + TAG + '_names --seconds 36000 '
                '| sed -u "s|^|$t |" & done; wait')
         self.p = subprocess.Popen(SSH + [cmd], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, bufsize=1)
         os.set_blocking(self.p.stdout.fileno(), False)
@@ -180,7 +180,7 @@ class Names:
 class Heard:
     """What the voice heard, off the bus (voice/heard: the model's transcript with its request), followed live."""
     def __init__(self):
-        self.p = subprocess.Popen(SSH + [f'exec /usr/local/bin/lamp-bus tap voice/heard --name {TAG}_heard --seconds 36000'],
+        self.p = subprocess.Popen(SSH + [f'exec /usr/local/bin/pai-bus tap voice/heard --name {TAG}_heard --seconds 36000'],
                                   stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, bufsize=1)
         os.set_blocking(self.p.stdout.fileno(), False)
         self.by, self.buf = {}, ''
@@ -194,7 +194,7 @@ class Heard:
             for line in done:
                 line = line.strip()
                 if not line.startswith('{'): continue
-                # `lamp-bus tap` prints the header and the payload as two JSON objects on one line.
+                # `pai-bus tap` prints the header and the payload as two JSON objects on one line.
                 try:
                     dec = json.JSONDecoder(); _, at = dec.raw_decode(line); r, _ = dec.raw_decode(line[at:].lstrip())
                 except ValueError: continue
@@ -268,7 +268,7 @@ def run_scene(name, steps, ev, played):
 
 
 def journal(since, until):
-    out = lamp(f"journalctl -u lamp-voice --since @{int(since) - 2} --until @{int(until) + 2} --no-pager -o short-unix", timeout=60)
+    out = lamp(f"journalctl -u pai-voice --since @{int(since) - 2} --until @{int(until) + 2} --no-pager -o short-unix", timeout=60)
     rows = []
     for l in out.splitlines():
         m = re.match(r'([\d.]+) \S+ \S+: (.*)', l)
@@ -303,7 +303,7 @@ def score(played, ev, J, L, heard_by):
                 if m: firsts.append(int(m.group(1)))
                 if re.search(rf"request {q}'s words, cut short, are let go", l): let_go += 1
                 # The voice logs no line for a join that went through: "request N: K lines joined into it ..." is written
-                # only when none of those lines' answers played (LAMP_JOIN_CUT_WORDS), so `joined` is that subset. "request
+                # only when none of those lines' answers played (PAI_JOIN_CUT_WORDS), so `joined` is that subset. "request
                 # N: not joined with request M's words" is a refusal, counted apart.
                 m = re.search(rf'request {q}: (\d+) lines joined into it', l)
                 if m: joined += int(m.group(1))
@@ -350,10 +350,10 @@ def main():
         how = 'raw (NIGHT_LEVEL=off)' if LEVEL == 'off' else f'levelled to {level_summary()} LUFS ({capped} capped at -1 dBTP, {unlevelled} unlevelled) in {os.path.dirname(CLIPS[ids[0]]["path"])}'
         print(f'night.py: {len(names)} scenes, {len(ids)} lines, every one in {LINES} with its WAV in {WAV}, played {how}'); return
     hour, minute = time.localtime().tm_hour, time.localtime().tm_min
-    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and os.environ.get('LAMP_PLAY_AT_LUNCH') != 'yes':
+    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and (os.environ.get('PAI_PLAY_AT_LUNCH') or os.environ.get('LAMP_PLAY_AT_LUNCH')) != 'yes':
         sys.exit('night.py: not playing between 12:00 and 14:00 local, when the office rests')
     if subprocess.run(SSH + ['true'], stdin=subprocess.DEVNULL, timeout=30).returncode != 0:
-        sys.exit('night.py: the lamp did not answer over lamp_ssh (LAMP_HOST, README.md)')
+        sys.exit('night.py: the lamp did not answer over lamp_ssh (PAI_HOST, README.md)')
     os.makedirs(OUT + '/night', exist_ok=True)
     ev = Events(); hb = Heard(); nm = Names(); time.sleep(2); played = []; began = time.time()
     try:
@@ -364,7 +364,7 @@ def main():
         ev.close(); hb.close(); nm.close(); stop_on_lamp()
     J = journal(began, time.time())
     rows = score(played, ev, J, L, hb.by)
-    # lamp-name's best score per topic within 3.5 s of the clip's start (its hearings land 1.45–1.90 s in).
+    # pai-name's best score per topic within 3.5 s of the clip's start (its hearings land 1.45–1.90 s in).
     for r in rows:
         r['name_scores'] = {}
         for x in nm.rows:

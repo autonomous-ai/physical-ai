@@ -1,7 +1,13 @@
 # Tutorials
 
-The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
-[Set up](../../README.md#1-set-up) first.
+Start with [the simulator](../README.md#use-the-simulator) or
+[connect a real robot](../README.md#connect-a-real-robot).
+Run your first program with the [CLI](../README.md#cli),
+[Python](../README.md#python) or [JavaScript](../README.md#javascript).
+
+The lessons use a desk lamp. Skip any that need parts your robot lacks.
+For Physical Skills, use a real lamp or the
+[full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker).
 
 ## Part 1: CLI
 
@@ -13,17 +19,23 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 6. [Think fast](cli/06-think-fast.md): a quick line from the robot's chat model.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
+9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
-## Build a physical skill (no coding required)
+[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
+[Rooms at work and in the kitchen](work-and-kitchen-rooms.md) adds a team desk, a meeting room and a kitchen with seven moments.
+
+## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](skills/02-first-skill.md): a pep talk with a nod and a warm light.
 3. [Proactive Skills](skills/03-proactive-skills.md): they start themselves.
 4. [Celebrate](skills/04-celebrate.md): say "I did it!" and it cheers.
-5. [Goodnight](skills/05-goodnight.md): you leave late at night; it dims and rests.
+5. [Goodnight](skills/05-goodnight.md): a late departure triggers a minute of warm light and a rest request.
 6. [Plan my evening](skills/06-plan-my-evening.md): its agent plans your evening.
 
-## Part 2: Code your robot
+## Part 3: Code your robot
+
+Start with the [JavaScript and TypeScript examples](../../js/README.md) or follow the Python lessons below.
 
 1. [Connect](01-connect.md): your first program.
 2. [Topics](02-topics.md): listen to the joints, read a kept value.
@@ -34,5 +46,6 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](08-think-fast.md): a line from the robot's chat model.
 9. [Think slow](09-think-slow.md): a task for the robot's agent, followed to its answer.
+10. [What your robot senses](10-senses.md): speak when the air turns stuffy.
 
-Then [Part 3: Build full programs](../../README.md#part-3-build-full-programs).
+Then try [Part 4: Build full programs](../../README.md#part-4-build-full-programs) or [browse the examples by level](../../examples/README.md).

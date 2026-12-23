@@ -1,0 +1,62 @@
+name: lampOS old names
+
+# The rename (#9961): the code uses the new names (PAI_, pai_msgs/, /opt/pai,
+# /etc/pai, /run/pai-, /var/lib/pai-, /var/lib/pai). On a pull request no
+# file outside the kept places may gain an old one; on a push, the number left
+# per area. Not a required check: it flags a new old name, and each owner's
+# rename brings the count down. Its second step flags a new direct read of a
+# renamed PAI_ setting that skips its old name (#9674, Names).
+
+on:
+  pull_request:
+    branches: [lamp-voice, main]
+  push:
+    branches: [lamp-voice, main]
+
+permissions:
+  contents: read
+
+# `shell: bash` runs each step with -eo pipefail: without it a step's
+# `check | tee` took tee's status, and a flagged change still passed.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: lampos-old-names-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: old names (no file gains one)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the check's own tests
+        run: |
+          git config --global user.email ci@example.org
+          git config --global user.name ci
+          python3 -B -I .github/scripts/old-names-test.py
+          python3 -B -I .github/scripts/setting-reads-test.py
+      - name: the change against its base, then the count left
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            python3 -B .github/scripts/old-names.py --base "origin/$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 -B .github/scripts/old-names.py | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: a renamed setting is still read by its old name
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            python3 -B .github/scripts/setting-reads.py --base "origin/$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 -B .github/scripts/setting-reads.py | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,4 +1,4 @@
-//! The air around the lamp (`lamp-air`, `docs/air.md`): what the SEN63C
+//! The air around the lamp (`pai-air`, `docs/air.md`): what the SEN63C
 //! measures, and how the air would feel to a person at the desk.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
@@ -38,25 +38,28 @@ impl AirFeel {
 /// the sensor says it does not know it yet (just after it starts).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AirState {
-    /// Particles under 1, 2.5, 4 and 10 micrometres, in micrograms a cubic
-    /// metre.
+    /// Mass concentration of airborne particles under 1 µm in diameter, in µg/m³.
     pub pm1_0: Option<f32>,
+    /// Mass concentration of airborne particles under 2.5 µm in diameter, in µg/m³.
     pub pm2_5: Option<f32>,
+    /// Mass concentration of airborne particles under 4 µm in diameter, in µg/m³.
     pub pm4_0: Option<f32>,
+    /// Mass concentration of airborne particles under 10 µm in diameter, in µg/m³.
     pub pm10: Option<f32>,
-    /// Relative humidity in percent, and temperature in degrees Celsius,
-    /// at the sensor: inside the lamp's base, warmed by the lamp itself, so
-    /// not the room's.
+    /// Relative humidity in percent at the sensor inside the base.
     pub humidity: Option<f32>,
+    /// Air temperature in degrees Celsius inside the base, where heat from the robot can
+    /// raise the reading above room temperature.
     pub temperature: Option<f32>,
-    /// Carbon dioxide in parts per million.
+    /// Carbon dioxide concentration in parts per million.
     pub co2_ppm: Option<u16>,
-    /// How the air would feel, from the carbon dioxide.
+    /// How stuffy the air feels based on carbon dioxide alone, or `unknown` before the
+    /// first reading.
     pub feel: AirFeel,
 }
 
 impl AirState {
-    pub const TYPE: &str = "lamp_msgs/AirState";
+    pub const TYPE: &str = "pai_msgs/AirState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "air/state";
 

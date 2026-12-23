@@ -214,6 +214,11 @@ fn the_start_line_says_the_gate_and_bursts_of_4() {
         said.contains("4 back to back, the first up to 96 ms later"),
         "{said}"
     );
+    // The build a lamp check runs says it computes the network itself.
+    assert!(
+        said.ends_with("Silero's network is computed here, not under tract"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -803,7 +808,7 @@ fn a_break_reading_a_burst_ends_each_span_with_its_own_start() {
 
 /// The offline sweep's bar ([`Feed::with_gate_dbfs`]): at
 /// `f64::NEG_INFINITY` every window is read, silence too; at -60 dBFS a
-/// window at -55 is read that lamp-eyes' -50 leaves unread.
+/// window at -55 is read that pai-eyes' -50 leaves unread.
 #[test]
 fn the_sweeps_bar_reads_every_window_or_a_softer_one() {
     let unread = |bar: Option<f64>, level: i16| {

@@ -6,7 +6,7 @@ its first session, from the template; the PM corrects it where it must be.
 - **Works on:** vision, all of it (the vision handover, #9348, the
   product owner's call of 2 December 2026): faces, and people and presence
   from sight; knowing a person across days, and enrolment; the speaking
-  face; the NPU; lamp-seen's cloud looks, and noticing; and how each of
+  face; the NPU; pai-seen's cloud looks, and noticing; and how each of
   these is measured. Its OKRs: 90 % of faces recognised, and 0 ghosts an
   evening. Issues labelled `builder:vision`.
 - **Name:** `scholes`
@@ -51,7 +51,7 @@ Since #9348 (2 December 2026), the vision work the earlier builders had:
 - Change the crates above and the documents that belong to them, in the
   same commit.
 - Ssh to its own lamp, after asking its person each time; install there
-  under `/opt/lampOS/<part>/<sha256>/`, then `sudo sync`.
+  under `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then `sudo sync`.
 - Propose work as `scholes-P<n>` in its log and as a comment on the issue
   it belongs to, or on the current `lampos-queue` issue when none fits; it
   opens no issues and makes no labels.

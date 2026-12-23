@@ -40,7 +40,7 @@ pub const FORMAT: &str = "lampos-skills/1";
 /// The folder install writes the product skills into, and the only one a
 /// round places them in: a lamp-skills unit with another `--dir` (a lamp's
 /// own, as lamp-4ace's) is not install's, and is left alone.
-pub const FOLDER: &str = "/var/lib/lampOS/skills";
+pub const FOLDER: &str = "/var/lib/pai/skills";
 /// The largest bundle read: today's six skills are about 30 KB.
 pub const MOST_BYTES: u64 = 1024 * 1024;
 /// At most this many files in one bundle.
@@ -75,7 +75,7 @@ fn is_skill_name(name: &str) -> bool {
 }
 
 /// A file's path in a skill: plain parts, none hidden, none a test's.
-fn is_skill_path(path: &str) -> bool {
+pub(crate) fn is_skill_path(path: &str) -> bool {
     let mut parts = path.split('/');
     let Some(skill) = parts.next() else {
         return false;
@@ -102,8 +102,6 @@ const CORE_BRIEF: &str = "scripts/agent.py";
 
 /// The bundle of these skills of `skills` (`skills`): every file of
 /// each folder but its `tests/` and hidden files, sorted. Each must be text.
-/// A skill of `install::PRODUCT_SKILLS_OFF` gets `install::OFF_LINE` above
-/// its `skill.toml`, as install writes it.
 pub fn make(skills: &Path, names: &[&str]) -> io::Result<Bundle> {
     fn walk(folder: &Path, under: &str, files: &mut Vec<SkillFile>) -> io::Result<()> {
         for entry in fs::read_dir(folder)? {
@@ -155,16 +153,6 @@ pub fn make(skills: &Path, names: &[&str]) -> io::Result<Bundle> {
                 path: format!("{name}/{CORE_BRIEF}"),
                 text: (*text).to_owned(),
             });
-        }
-        // Installed disabled, as install writes it (install::OFF_LINE).
-        if crate::install::PRODUCT_SKILLS_OFF
-            .iter()
-            .any(|(off, _)| off == name)
-        {
-            let toml = format!("{name}/skill.toml");
-            for file in files.iter_mut().filter(|file| file.path == toml) {
-                file.text.insert_str(0, crate::install::OFF_LINE);
-            }
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -347,7 +335,7 @@ fn read_no_link(path: &Path) -> io::Result<Vec<u8>> {
 /// `--state-dir`: one name a line, written whole (`write_whole`, 0644) and
 /// read never through a link. A lamp without it has none: an updater from
 /// before it never reads it, and one after reads its absence as empty.
-pub const ON: &str = "/var/lib/lampos-skills-state/on";
+pub const ON: &str = "/var/lib/pai-skills-state/on";
 
 /// Whether a `skill.toml` turns its skill on: its top-level `enabled`, true
 /// when it has none (lamp-skills' default).
@@ -554,11 +542,7 @@ pub fn write(root: &Path, steps: &[Step]) -> Result<Vec<String>, String> {
         let at = on_root(root, &step.path);
         let failed = |error: io::Error| format!("{}: {error}", step.path);
         if let Some(parent) = at.parent() {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o755)
-                .create(parent)
-                .map_err(failed)?;
+            crate::records::create_folders(parent, 0o755).map_err(failed)?;
         }
         write_whole(&at, step.text.as_bytes(), 0o644).map_err(failed)?;
         wrote.push(step.path.clone());
@@ -994,7 +978,8 @@ mod tests {
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
             .collect();
-        assert_eq!(briefs.len(), 2, "{briefs:?}");
+        assert_eq!(briefs.len(), 1, "{briefs:?}");
+        assert!(briefs[0].ends_with("/sit-back/scripts/agent.py"));
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
             let pilot = pai_skills::core_agent::pilot(name).unwrap();

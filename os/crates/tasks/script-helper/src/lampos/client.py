@@ -114,9 +114,10 @@ def _no_answer(host: str, port: int, error: BaseException) -> str:
     reason, and what to check (the same advice as the connect guide's table)."""
     reason = str(error) or type(error).__name__
     line = (
-        f"no answer from {host}:{port} ({reason}): check the lamp's address, that the owner "
-        "turned developer access on in the app, and that this computer is on the lamp's network; "
-        "for a `lamp fake`, it ends when you stop it and a new run has a new address, so start it again and "
+        f"no answer from {host}:{port} ({reason}). Check the lamp's address and make sure "
+        "this computer is on the lamp's network. Developer access is on by default after setup. "
+        "Check whether the owner disabled Connect SDK. "
+        "For a `lamp fake`, it ends when you stop it and a new run has a new address, so start it again and "
         "`lamp pair` again (or use the LAMPOS_HOME it printed)"
     )
     if sys.platform == "darwin" and getattr(error, "errno", None) == _MAC_NO_ROUTE:
@@ -156,18 +157,18 @@ async def _open(host: str, port: int, pin: str) -> ClientConnection:
 
 # lamp-control's control socket for a skill's run: the same WebSocket door over a unix socket, no TLS, no pairing,
 # let in by a one-run token (docs/control.md, "The control socket"). Not the local agent's socket.
-LOCAL_SOCKET = "/run/lampos-control/control.sock"
+LOCAL_SOCKET = "/run/pai-control/control.sock"
 
 
 # The local agent's socket (docs/control.md, "The local agent"): where a
 # program of the user the owner named, on the lamp itself, reaches the door
-# with no pairing. `LAMPOS_AGENT_SOCKET` names another place.
-AGENT_SOCKET = "/run/lampos-agent/agent.sock"
-AGENT_SOCKET_ENV = "LAMPOS_AGENT_SOCKET"
+# with no pairing. `PAI_AGENT_SOCKET` names another place.
+AGENT_SOCKET = "/run/pai-agent/agent.sock"
+AGENT_SOCKET_ENV = "PAI_AGENT_SOCKET"
 # An installed app's socket (#7415): the lamp gives each Store app one, named by this variable in the app's own
 # environment; the kernel's word on who connects is the trust, so there is no pairing, key or token.
-APP_SOCKET_ENV = "LAMP_APP_SOCKET"
-APP_SOCKET = "/run/lampos-apps/apps.sock"
+APP_SOCKET_ENV = "PAI_APP_SOCKET"
+APP_SOCKET = "/run/pai-apps/apps.sock"
 # What an app's panel takes (lamp-control checks them again).
 PANEL_TITLE_MAX, PANEL_LINES_MAX, PANEL_LINE_MAX = 40, 6, 80
 # How long an app's context line lasts unless it says (`context`): a minute. The lamp judges the line and its time
@@ -175,9 +176,28 @@ PANEL_TITLE_MAX, PANEL_LINES_MAX, PANEL_LINE_MAX = 40, 6, 80
 CONTEXT_FOR_MS = 60_000
 
 
+def _run_token() -> str | None:
+    # A deliberately empty new token must not revive an older grant.
+    return os.environ.get("PAI_CONTROL_TOKEN", os.environ.get("LAMP_CONTROL_TOKEN"))
+
+
+def _socket_path(path: str | None, key: str, legacy: str, default: str) -> str:
+    """Only fall back for a missing default. Never retry a configured peer or a refused grant."""
+    configured = path or os.environ.get(key, os.environ.get(legacy))
+    if configured:
+        return configured
+    try:
+        os.stat(default)
+    except FileNotFoundError:
+        return default.replace("/run/pai-", "/run/lampos-", 1)
+    except OSError:
+        pass
+    return default
+
+
 def _agent_socket() -> str | None:
     """The agent socket's path if there is one here (a socket file), else None."""
-    path = os.environ.get(AGENT_SOCKET_ENV) or AGENT_SOCKET
+    path = _socket_path(None, AGENT_SOCKET_ENV, "LAMPOS_AGENT_SOCKET", AGENT_SOCKET)
     try:
         return path if stat.S_ISSOCK(os.stat(path).st_mode) else None
     except OSError:
@@ -696,8 +716,8 @@ class Lamp:
         # `welcome`): `connect_app`.
         self.app: str | None = hello.get("app") or welcome.get("app")
         self.app_version: str | None = hello.get("version") or welcome.get("version")
-        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` says `tools: true`
-        # only with LAMP_APP_TOOLS on (#8406); False otherwise, and from a lamp built before it.
+        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` always says `tools: true`
+        # (#8406); False from a lamp built before it.
         self.tools: bool = hello.get("tools") is True
         self._waiting: dict[int, asyncio.Future] = {}
         self._done: dict[int, asyncio.Future] = {}
@@ -781,14 +801,14 @@ class Lamp:
     ) -> "Lamp":
         """Connect to a paired lamp (by its id, or the only one paired) and
         say hello. With no pairing and no `host`, inside a skill's run on the
-        lamp (`LAMP_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`:
+        lamp (`PAI_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`:
         the run's own grants, not the local agent's. A pairing, when there is
         one, wins as before."""
         keyring = keyring or Keyring()
         pairing = keyring.pairing(lamp)
         local = None
         if pairing is None and not host:
-            token = (os.environ.get("LAMP_CONTROL_TOKEN") or "").strip()
+            token = (_run_token() or "").strip()
             if token:
                 return await cls.local(token)
         if pairing is None:
@@ -824,12 +844,12 @@ class Lamp:
     @classmethod
     async def connect_app(cls, *, path: str | None = None) -> "Lamp":
         """Connect, as an app the owner installed from the Store, to the socket the lamp made for it: `path`, or
-        `LAMP_APP_SOCKET` in the environment (the unit sets it), or `/run/lampos-apps/apps.sock`. No pairing, key or
+        `PAI_APP_SOCKET` in the environment (the launcher sets it), or `/run/pai-apps/apps.sock`. No pairing, key or
         token: the lamp knows the app by the kernel's word on who connects (its own cgroup), so `hello` is client `c_0`
         and a zero signature, neither read, and the grants are the installed manifest's, never the app's own word.
         `lamp.app` and `lamp.app_version` are the app's name and version, as the lamp says them. No socket is
         `no_app_socket`, in words that name the variable."""
-        path = path or os.environ.get(APP_SOCKET_ENV) or APP_SOCKET
+        path = _socket_path(path, APP_SOCKET_ENV, "LAMP_APP_SOCKET", APP_SOCKET)
         try:
             is_socket = stat.S_ISSOCK(os.stat(path).st_mode)
         except OSError:
@@ -858,15 +878,15 @@ class Lamp:
     @classmethod
     async def local(cls, token: str | None = None, *, path: str | None = None) -> "Lamp":
         """Connect to lamp-control's control socket on the lamp itself, as a skill's run: the same door as a paired
-        computer's, over a unix socket, let in by the run's one-run `token` (default: `LAMP_CONTROL_TOKEN` in the
+        computer's, over a unix socket, let in by the run's one-run `token` (default: `PAI_CONTROL_TOKEN` in the
         environment) with exactly the grants the owner's yes for that skill named. `path` defaults to
-        `LAMP_CONTROL_SOCKET`, then `/run/lampos-control/control.sock`. No pairing and no certificate pin: the
+        `PAI_CONTROL_SOCKET`, then `/run/pai-control/control.sock`. No pairing and no certificate pin: the
         socket's owner check and the token are the trust. A missing, wrong or ended token is refused `no_grant`
         in the lamp's words; `lamp.run` is the run the lamp says this is."""
-        token = token or os.environ.get("LAMP_CONTROL_TOKEN")
+        token = token or _run_token()
         if not token:
-            raise BY_CODE["no_grant"]("no token for this run: pass one, or set LAMP_CONTROL_TOKEN")
-        path = path or os.environ.get("LAMP_CONTROL_SOCKET") or LOCAL_SOCKET
+            raise BY_CODE["no_grant"]("no token for this run: pass one, or set PAI_CONTROL_TOKEN (formerly LAMP_CONTROL_TOKEN)")
+        path = _socket_path(path, "PAI_CONTROL_SOCKET", "LAMP_CONTROL_SOCKET", LOCAL_SOCKET)
         ws = await unix_connect(path, uri=f"ws://localhost/v{schema.VERSION}", max_size=1 << 20, ping_interval=KEEPALIVE_S)
         try:
             welcome = await _welcome(ws)
@@ -893,6 +913,8 @@ class Lamp:
         host: str | None = None,
         keyring: Keyring | None = None,
         pauses: tuple[float, ...] = RECONNECT_PAUSES,
+        app: bool = False,
+        path: str | None = None,
     ) -> None:
         """Run a long-running program across the lamp's restarts (every update
         restarts it, and the connection closes). Connects, runs
@@ -905,15 +927,26 @@ class Lamp:
         connecting again can't mend: no pairing (`NotPaired`), another lamp
         at the address (`WrongLamp`), a refusal of the hello (`unpaired`,
         revoked), and anything `setup` raises or a subscription's refusal
-        (`no_grant`) that nobody awaited."""
+        (`no_grant`) that nobody awaited.
+
+        An installed app passes `app=True`: it connects with
+        `connect_app(path=path)`, so it lives through pai-control's restart at
+        every update (the socket goes, `no_app_socket` until it is bound again
+        in the same folder) instead of exiting and being restarted. It returns
+        when the lamp closes the app's connection saying why (the owner
+        removed or stopped the app), so the app ends."""
         failures = 0
         while True:
             unreachable: BaseException | None = None
             try:
-                connection = await cls.connect(lamp, host=host, keyring=keyring)
+                if app:
+                    connection = await cls.connect_app(path=path)
+                else:
+                    connection = await cls.connect(lamp, host=host, keyring=keyring)
             except LampError as error:
-                # `closed`: the lamp went while saying hello, as a restart does.
-                if error.code != "closed":
+                # `closed`: the lamp went while saying hello, as a restart does;
+                # `no_app_socket`: pai-control is not back yet.
+                if error.code not in ("closed", "no_app_socket"):
                     raise
                 unreachable = error
             except (OSError, asyncio.TimeoutError, WebSocketException, EOFError) as error:
@@ -938,6 +971,10 @@ class Lamp:
             finally:
                 # Quiet when the lamp has gone already: its leases went with it.
                 await connection.close()
+            # pai-control closes an app's connection with a reason only on purpose
+            # (server.rs CLOSED_REMOVED, a normal close); its restart says nothing.
+            if app and getattr(connection._ws, "close_code", None) == 1000 and getattr(connection._ws, "close_reason", None):
+                return
             await asyncio.sleep(pauses[0])
 
     async def __aenter__(self) -> "Lamp":
@@ -1504,7 +1541,7 @@ class Lamp:
         150 KiB of JPEG (`POSE_JPEG_MAX_BYTES`, so the request stays under the
         256 KiB frame): a 640x480 frame at high quality fits. Needs the
         camera grant and the lamp's own network; off unless the lamp's
-        LAMP_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
+        PAI_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
         fetches its model on first use; `UnavailableError` with no model or
         no NPU."""
         if not isinstance(jpeg, (bytes, bytearray, memoryview)):
@@ -1543,7 +1580,7 @@ class Lamp:
         sent). Until `microphone_stream(False)`, `stop`, or a
         `microphone.ended` event: the lamp turned private, someone else came
         into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s
-        (the lamp doesn't share its microphone, `LAMP_BUS_AUDIO`)."""
+        (the lamp doesn't share its microphone, `PAI_BUS_AUDIO`)."""
         return await self.request("microphone.stream", on=on)
 
     # The speaker (the `speaker` grant, never given by default): any sound

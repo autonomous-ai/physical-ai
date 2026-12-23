@@ -32,15 +32,15 @@ def fixture_classification():
             "development": ["lamp-station"]}
 
 
-def assert_release_subset(test, artifact, assets):
-    for name in RETAINED:
+def assert_release_subset(test, artifact, assets, retained=RETAINED, excluded=EXCLUDED):
+    for name in retained:
         test.assertEqual(assets[name]["data"], (artifact / name).read_bytes())
-    test.assertTrue(EXCLUDED.isdisjoint(assets))
-    sums = "".join(f"{P.digest(artifact / name)}  {name}\n" for name in sorted(RETAINED))
+    test.assertTrue(excluded.isdisjoint(assets))
+    sums = "".join(f"{P.digest(artifact / name)}  {name}\n" for name in sorted(retained))
     test.assertEqual(assets["SHA256SUMS"]["data"], sums.encode())
     manifest = json.loads(assets["manifest.json"]["data"])
-    test.assertEqual({entry["name"] for entry in manifest["files"]}, RETAINED | {"lamp-product-skills"})
-    expected = RETAINED | {"lamp-product-skills", "SHA256SUMS", "manifest.json", P.ENVELOPE}
+    test.assertEqual({entry["name"] for entry in manifest["files"]}, retained | {"lamp-product-skills"})
+    expected = retained | {"lamp-product-skills", "SHA256SUMS", "manifest.json", P.ENVELOPE}
     expected.update(f"{entry['lamp']}.{entry['unit']}" for entry in manifest["units"])
     test.assertEqual(set(assets), expected)
 
@@ -602,6 +602,17 @@ class PublicationTests(unittest.TestCase):
         self.env = {P.ENABLE: "on", P.BOOTSTRAP: "off", P.SECRET: "not-a-real-key", "GH_TOKEN": "release-authorization-fixture", "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": P.REPO, "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/lamp-voice", "GITHUB_SHA": SHA, "GITHUB_RUN_NUMBER": "10", "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "1"}
         self.fake = FakeCommands()
 
+    def test_renamed_layout_retains_updater_and_excludes_development(self):
+        pub = P.Publisher(self.artifact, self.root, self.env, self.fake)
+        groups = dict(core=["pai-voice"], optional=["lamp-update"], provisioning=[], development=["pai-station"])
+        self.classification.write_text(json.dumps(groups))
+        files = dict.fromkeys(["pai-voice", "lamp-update", "pai-station"], {})
+        self.assertEqual(set(pub.release_binaries(files)), {"pai-voice", "lamp-update"})
+        for extra in ("lamp-voice", "pai-update"):
+            self.classification.write_text(json.dumps(dict(groups, optional=["lamp-update", extra])))
+            with self.assertRaisesRegex(P.Refused, "mixed product layouts"):
+                pub.release_binaries(files)
+
     def checksums(self):
         sums = "".join(f"{P.digest(path)}  {path.name}\n" for path in sorted(self.artifact.iterdir()) if path.name not in ("SHA256SUMS", "TREE"))
         (self.artifact / "SHA256SUMS").write_text(sums)
@@ -660,12 +671,14 @@ class PublicationTests(unittest.TestCase):
         released = self.fake.release_map[result["published"]]["assets"]
         assert_release_subset(self, self.artifact, released)
 
-    def test_manifest_carries_the_products_pinned_models(self):
+    def test_manifest_carries_pinned_models_without_switching_journal_keepers(self):
         self.publish()
         made = [call for call in self.fake.updater_calls if call[1] == "manifest"]
         self.assertEqual(len(made), 1)
         options = dict(zip(made[0][2::2], made[0][3::2]))
         self.assertEqual(Path(options["--models"]), self.root.resolve() / "os/deploy/product/models.json")
+        self.assertNotIn("--journal-image", made[0])
+        self.assertNotIn("--image", options)
 
     def test_excluded_bytes_are_verified_before_any_updater_execution(self):
         for name in sorted(EXCLUDED):

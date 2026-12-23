@@ -922,6 +922,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
     }
@@ -1368,6 +1369,7 @@ mod timed_tests {
             .submit(
                 now_us,
                 ProviderInput::Written {
+                    moment: false,
                     request: timed.turn(),
                     session: 1,
                     privacy_generation: state.microphone_generation(),
@@ -1375,6 +1377,7 @@ mod timed_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    news: false,
                     look_of: None,
                 },
             )
@@ -1410,6 +1413,7 @@ mod timed_tests {
                 .submit(
                     now_us,
                     ProviderInput::Written {
+                        moment: false,
                         request: turn.turn(),
                         session: 1,
                         privacy_generation: state.microphone_generation(),
@@ -1417,6 +1421,7 @@ mod timed_tests {
                         look: false,
                         search: false,
                         quoted: false,
+                        news: false,
                         look_of: None,
                     },
                 )

@@ -13,11 +13,12 @@ use std::time::Duration;
 /// eyes not running.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EyesNear {
+    /// Height of the near face divided by image height, from 0 to 1.
     pub size: f32,
 }
 
 impl EyesNear {
-    pub const TYPE: &str = "lamp_msgs/EyesNear";
+    pub const TYPE: &str = "pai_msgs/EyesNear";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "eyes/near";
 

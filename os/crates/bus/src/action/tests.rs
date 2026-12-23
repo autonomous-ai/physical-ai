@@ -8,7 +8,7 @@ use std::{
 const WAIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::ZERO;
 const NAME: &str = "test/work";
-const STEM: &str = "lamp_msgs/Work";
+const STEM: &str = "pai_msgs/Work";
 struct Fixture(Bus);
 impl Fixture {
     fn new() -> Self {
@@ -27,11 +27,11 @@ impl Fixture {
             NAME,
             STEM,
             "worker",
-            &[Writer::new("lamp-test.service", "root")],
+            &[Writer::new("pai-test.service", "root")],
             Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("lamp-test.service".into()),
+                unit: Some("pai-test.service".into()),
             },
         )
     }
@@ -49,13 +49,41 @@ fn start(s: &mut Server, c: &mut Client, call: &str) -> String {
     thread::scope(|scope| {
         let submitted = scope.spawn(|| c.goal(call, &json!({"step":1}), WAIT).unwrap().unwrap());
         let goal = s.recv_goal(WAIT).unwrap().unwrap();
-        assert_eq!(goal.caller.unit.as_deref(), Some("lamp-test.service"));
+        assert_eq!(goal.caller.unit.as_deref(), Some("pai-test.service"));
         assert_eq!(goal.call_id, call);
         assert_eq!(goal.body, json!({"step":1}));
         let id = s.accept(goal).unwrap();
         assert_eq!(submitted.join().unwrap(), id);
         id
     })
+}
+
+#[test]
+fn legacy_action_stems_share_the_native_status_and_result() {
+    for (server, client) in [
+        ("lamp_msgs/Say", "pai_msgs/Say"),
+        ("pai_msgs/TasksRun", "lamp_msgs/TasksRun"),
+    ] {
+        let f = Fixture::new();
+        let mut s = Server::bind_for_test(
+            &f.0,
+            NAME,
+            server,
+            "worker",
+            &[Writer::new("pai-test.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-test.service".into()),
+            },
+        )
+        .unwrap();
+        let mut c = Client::new(&f.0, NAME, client, "tester").unwrap();
+        let id = start(&mut s, &mut c, "one");
+        assert_eq!(c.status().unwrap(), std::slice::from_ref(&id));
+        s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
+        assert_eq!(c.result(WAIT).unwrap().unwrap().goal_id, id);
+    }
 }
 
 #[test]
@@ -162,11 +190,11 @@ fn private_goal_keeps_words_out_of_public_status_and_result() {
         NAME,
         STEM,
         "worker",
-        &[Writer::new("lamp-test.service", "root")],
+        &[Writer::new("pai-test.service", "root")],
         Caller {
             pid: 1,
             uid: 0,
-            unit: Some("lamp-test.service".into()),
+            unit: Some("pai-test.service".into()),
         },
     )
     .unwrap();
@@ -200,8 +228,8 @@ fn cancel_checks_unit_and_uid_and_refusal_keeps_work_active() {
     let original = s.active[&id].owner.clone();
     for (call, unit, uid) in [
         ("other", "other.service", 0),
-        ("user", "lamp-test.service", 1),
-        ("busy", "lamp-test.service", 0),
+        ("user", "pai-test.service", 1),
+        ("busy", "pai-test.service", 0),
     ] {
         s.active.get_mut(&id).unwrap().owner = Caller {
             pid: 2,
@@ -247,13 +275,13 @@ fn a_replayed_goal_gets_the_original_id_without_new_work() {
 #[test]
 fn undiscoverable_actions_are_rejected_before_opening_either_service() {
     let f = Fixture::new();
-    let allowed = &[Writer::new("lamp-test.service", "root")];
+    let allowed = &[Writer::new("pai-test.service", "root")];
     for (name, stem) in [
-        ("ping", "lamp_msgs/Ping"),
-        (NAME, "lamp_msgs/"),
+        ("ping", "pai_msgs/Ping"),
+        (NAME, "pai_msgs/"),
         (NAME, "other/Ping"),
-        (NAME, "lamp_msgs/nested/Ping"),
-        (NAME, "lamp_msgs/ABCDEFGHIJKLMNOPQRST"),
+        (NAME, "pai_msgs/nested/Ping"),
+        (NAME, "pai_msgs/ABCDEFGHIJKLMNOPQRST"),
     ] {
         for error in [
             Server::bind(&f.0, name, stem, "worker", allowed).err(),
@@ -269,15 +297,9 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
         }
         assert!(!f.0.root().join(name).exists());
     }
-    let _server = Server::bind(
-        &f.0,
-        "demo/nested/ping",
-        "lamp_msgs/Ping",
-        "worker",
-        allowed,
-    )
-    .unwrap();
-    let _client = Client::new(&f.0, "demo/nested/ping", "lamp_msgs/Ping", "tester").unwrap();
+    let _server =
+        Server::bind(&f.0, "demo/nested/ping", "pai_msgs/Ping", "worker", allowed).unwrap();
+    let _client = Client::new(&f.0, "demo/nested/ping", "pai_msgs/Ping", "tester").unwrap();
     assert!(
         f.0.declaration("demo/nested/ping/cancel/request")
             .unwrap()

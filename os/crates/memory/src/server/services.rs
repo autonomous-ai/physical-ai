@@ -10,9 +10,9 @@ use pai_bus::{
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
-const VOICE: Writer = Writer::new("lamp-voice.service", "root");
-const CLOUD: Writer = Writer::new("lamp-cloud.service", "lampos");
-const CONTROL: Writer = Writer::new("lamp-control.service", "lampos");
+const VOICE: Writer = Writer::new("pai-voice.service", "root");
+const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
+const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -24,13 +24,9 @@ pub(super) enum Operation {
 impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
-            Self::Remember => ("memory/remember", "lamp_msgs/Remember", &[VOICE]),
-            Self::Recall => ("memory/recall", "lamp_msgs/Recall", &[VOICE]),
-            Self::Forget => (
-                "memory/forget",
-                "lamp_msgs/Forget",
-                &[VOICE, CLOUD, CONTROL],
-            ),
+            Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE]),
+            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
         }
     }
 
@@ -82,7 +78,7 @@ impl Operation {
         }
         if self == Self::Forget {
             // The socket answer can also carry history continuation tokens.
-            // Keep those and any future private fields off this public reply.
+            // Keep those and any future private fields off the reply.
             value
                 .as_object_mut()
                 .ok_or("bad response")?
@@ -97,11 +93,11 @@ impl Server {
         let bus = Bus::new(root)?;
         self.bind_with(|op| {
             let (name, ty, writers) = op.descriptor();
-            if op == Operation::Forget {
-                service::Server::bind(&bus, name, ty, "memory", writers)
-            } else {
-                service::Server::bind_private(&bus, name, ty, "memory", writers)
-            }
+            // Every service private, forget too (the PM's 14 Dec ruling: a
+            // deletion request is private): only memory receives a forget ask, never an observer,
+            // and a caller that names memory's own user as its server knows
+            // the reply is memory's.
+            service::Server::bind_private(&bus, name, ty, "memory", writers)
         })
     }
 

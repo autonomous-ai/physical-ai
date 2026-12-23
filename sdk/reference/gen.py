@@ -51,6 +51,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lesson_topics  # noqa: E402  (the CLI lesson's short list, made from topics.md)
+
 HERE = Path(__file__).resolve().parent
 LAMPOS = HERE.parent.parent / "os"
 MSGS = LAMPOS / "crates/msgs/src"
@@ -567,12 +570,12 @@ class Rust:
                 self.types[m.group(1)] = info
 
     def struct_for(self, type_name: str) -> str | None:
-        """The Rust type that a bus type name (`lamp_msgs/JointState`) is."""
+        """The Rust type that a bus type name (`pai_msgs/JointState`) is."""
         found = self.type_for(type_name)
         return found.name if found else None
 
     def type_for(self, type_name: str) -> Struct | Enum | None:
-        """The Rust type that a bus type name (`lamp_msgs/JointState`) is."""
+        """The Rust type that a bus type name (`pai_msgs/JointState`) is."""
         for info in self.types.values():
             if info.type_name == type_name:
                 return self.find(info.rust, info.module)
@@ -616,10 +619,10 @@ BUILD: list[Path] = []
 
 def build_folder() -> Path:
     """Where the small programs that read pai-msgs are built:
-    `LAMP_REFERENCE_BUILD`, else a folder of this run's own, removed when the
+    `PAI_REFERENCE_BUILD` (or the older `LAMP_REFERENCE_BUILD`), else a folder of this run's own, removed when the
     run ends, never a fixed one in the shared temporary folder."""
     if not BUILD:
-        given = os.environ.get("LAMP_REFERENCE_BUILD")
+        given = os.environ.get("PAI_REFERENCE_BUILD") or os.environ.get("LAMP_REFERENCE_BUILD")
         if given:
             BUILD.append(Path(given))
         else:
@@ -694,16 +697,24 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
          + "\n".join(failed))
 
 
-# What stays on the lamp: what the lamp did (#7757) and a person's body
-# sounds (#7685). Only the crates their guards name
+# What stays on the lamp: what the lamp did (#7757), a person's body
+# sounds (#7685), how a face seems (`humans/seems`, #1671: a mood is read
+# on the lamp and never sent out) and what the person at the desk is doing
+# as the eyes read it (`humans/doing_now`, #10529); `humans/seems` has no
+# guard test of its own yet: the bridge never lists it and pai-skills
+# never gives it to a skill. Only the
+# crates their guards name
 # (`crates/msgs/tests/lamp_did_stays_home.rs`,
-# `crates/ears/tests/body_sounds_stay_home.rs`) may name a topic, type or
+# `crates/ears/tests/body_sounds_stay_home.rs`,
+# `crates/msgs/tests/doing_now_stays_home.rs`) may name a topic, type or
 # field of theirs, and the bridge is not one, so the bridge's test leaves
 # their examples out; these are the guards' own names. gen.py still reads
 # each one back as its type before it writes the pages (`check_examples`).
 STAYS_HOME = (
-    "lamp/did", "LampDid", "did_history", "DidHistory",
+    "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
     "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
+    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
+    "humans/doing_now", "HumanDoingNow", "DoingNow",
 )
 
 
@@ -1154,7 +1165,7 @@ GROUPS = [
     ("Privacy", "The slide and the privacy the parts keep.",
      ("privacy/",)),
     ("System", "Health, heat, power, updates and the lamp's own state.",
-     ("lamp/", "board/", "diagnostics", "logs", "update/", "account/", "selftest/")),
+     ("lamp/", "robot/", "board/", "diagnostics", "logs", "update/", "account/", "selftest/")),
 ]
 OTHER = ("Other", "Topics no group above takes.", ())
 
@@ -1190,6 +1201,8 @@ SUFFIX_UNITS = [
     ("_s", "s"), ("_c", "°C"), ("_db", "dB"), ("_ppm", "ppm"), ("_hz", "Hz"), ("_mm", "mm"), ("_m", "m"),
 ]
 DOC_UNITS = [
+    (r"\bstrip spans per second\b", "strip spans/s"), (r"\bstrip spans\b", "strip spans"),
+    (r"\bswaps per second\b", "swaps/s"), (r"\bNumber of swaps\b", "swaps"),
     (r"\bfrom 0 to 1\b|\b0 to 1\b|\b0\.0 to 1\.0\b", "0 to 1"), (r"\bfrom -1 to \+?1\b|-1 to \+?1", "-1 to 1"),
     (r"radians a second", "rad/s"), (r"\bradians?\b", "rad"), (r"degrees Celsius|°C", "°C"),
     (r"milliseconds since 1970", "ms since 1970"), (r"seconds since 1970", "s since 1970"),
@@ -1203,6 +1216,9 @@ DOC_UNITS = [
 
 
 def unit_of(name: str, doc: str) -> str:
+    # A level relative to digital full scale is more specific than the _db suffix.
+    if name.endswith("_db") and "dBFS" in first_sentence(doc):
+        return "dBFS"
     for suffix, unit in SUFFIX_UNITS:
         if name.endswith(suffix):
             return unit
@@ -1411,6 +1427,16 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
         "light": {"on": True, "colour": "blue", "level": 2},
     },
+    # A read that names a mood is the expression read's (#1671): FER+ never
+    # says one.
+    "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
+    # A yes from the app, a kept no, and no file read as the default's yes: never a yes that is also a kept no
+    # (consent_state.rs, `Consent::check`).
+    "ConsentState": {
+        "face_expressions": {"allowed": True, "by": "app", "at_unix_s": 1765880000},
+        "room_sounds": {"allowed": False, "no": True, "by": "voice", "at_unix_s": 1765880000},
+        "seen_activity": {"allowed": True, "by": "default", "gone": True},
+    },
 }
 
 # What a source says that the code no longer does: per topic, the words in
@@ -1465,9 +1491,9 @@ def plainly(text: str) -> str:
 # on. Each switch is checked to be off in that product unit still (outside
 # its comments), so one turned on stops the run until it goes from here.
 OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
-    "ears/body": ("lamp-ears.service", None, "reserved without a body sound publisher"),
-    "stop/heard": ("lamp-name.service", None, "reserved without a stop model publisher"),
-    "mic2/sleep_audio": ("lamp-voice.service", None,
+    "ears/body": ("pai-ears.service", None, "reserved without a body sound publisher"),
+    "stop/heard": ("pai-name.service", None, "reserved without a stop model publisher"),
+    "mic2/sleep_audio": ("pai-voice.service", None,
                          "reserved for compatibility, with no sleep capture publisher"),
 }
 
@@ -1495,8 +1521,13 @@ TOPIC_NOTES: dict[str, str] = {
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `pai.light()` included, which shows here only.",
     "ears/body": "The bridge excludes this reserved topic (#7685).",
-    "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
+    "robot/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
+    "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
+                    "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
+    "humans/doing_now": "What the person at the desk is doing now as the lamp's own eyes read it, never through the "
+                        "bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the "
+                        "lamp reads it yet.",
     **{t: _UNPLUG_WARNING + " " + _UNPLUG_WARNING_MORE + " On in the product, but a part makes this topic's folder "
           "only when it first publishes, so " + when + " until the lamp restarts" + off + ", and nothing holds it before."
        for t, when, off in (("body/unplug_request", "a lamp lists it from the first unplug run", ""),
@@ -1518,7 +1549,7 @@ TOPIC_NOTES: dict[str, str] = {
 # ring), so a client's message is not harmless.
 UNPLUG_TOPICS: dict[str, dict] = {
     "body/unplug_request": {
-        "type": "lamp_body/UnplugRequest", "kind": "latest",
+        "type": "pai_body/UnplugRequest", "kind": "latest",
         "rate": "once, when the person says they are unplugging the lamp; kept until cancelled",
         "meaning": "The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 "
                    "letters, digits, `_` and `-`.",
@@ -1526,7 +1557,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
                 "the body (it folds only on one whose source is `skills`, but reads one of any source at its "
                 "start); Expression and the ring's writer; the unplug skill itself")},
     "body/unplug_cancel": {
-        "type": "lamp_body/UnplugCancel", "kind": "latest",
+        "type": "pai_body/UnplugCancel", "kind": "latest",
         "rate": "once, when the person says never mind",
         "meaning": "The person is not unplugging after all (\"never mind\"): `{request}` of the request to "
                    "undo. The body takes it only from the unplug skill, for the request it holds.",
@@ -1545,17 +1576,20 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "who": ("the voice's ring writer", "the unplug skill")},
 }
 
-# About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
+# About how many topics a lamp lists (`pai topic ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
-LAMP_LISTS_ABOUT = 130
+ROBOT_LISTS_ABOUT = 130
 
 
 def off_on_product_checked() -> None:
     """Each topic said off on a product lamp still is: its switch is not set
     in its product unit."""
     for topic, (unit, switch, _) in OFF_ON_PRODUCT.items():
-        path = LAMPOS / "deploy/product" / unit
+        folder = LAMPOS / "deploy/product"
+        path = folder / INSTALLED["unit"].get(unit, unit)
+        if not path.is_file():
+            path = folder / next((old for old, new in INSTALLED["unit"].items() if new == unit), unit)
         need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
         lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
         if switch is None:  # Reserved topic without a product switch.
@@ -1589,14 +1623,21 @@ def measured_text(seen: dict | None) -> str:
 def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, services: dict, examples: dict) -> dict[str, str]:
     declared: dict[str, dict] = {}
     sources: dict[str, list[str]] = {}
+    # Join pre-rename recordings, documentation and live declarations by one
+    # key. The frozen recordings keep their original keys on disk.
+    def recorded(rows):
+        return {PUBLIC_NAMES.get(name, name): value for name, value in rows.items()}
+
+    meanings, who = recorded(meanings), recorded(who)
     for entry in found:
-        declared.setdefault(entry["topic"], entry["declaration"])
-        sources.setdefault(entry["topic"], []).append(entry["from"])
-    seen = examples.get("topics", {})
+        key = PUBLIC_NAMES.get(entry["topic"], entry["topic"])
+        declared.setdefault(key, entry["declaration"])
+        sources.setdefault(key, []).append(entry["from"])
+    seen = recorded(examples.get("topics", {}))
     made = {
         "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
-                        "who": ("the bridge, from `lamp-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
+                        "who": ("the bridge, from `pai-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},
@@ -1651,7 +1692,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
         "",
-        "**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as "
+        "**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
@@ -1676,7 +1717,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             what = first_sentence(TOPIC_NOTES.get(topic) or meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", [])) or "")
             rate = RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)
             seen_text = "off on a product lamp" if topic in OFF_ON_PRODUCT else measured_text(seen.get(topic))
-            lines.append(f"| [`{topic}`](#{anchor(topic)}) | `{kind_type}` | {kind} | "
+            lines.append(f"| [`{topic}`](#{anchor(topic)}) | `{public_type(kind_type)}` | {kind} | "
                          f"{rate} | {seen_text} | {what or '—'} |")
         for topic in grouped[group]:
             d = declared.get(topic)
@@ -1686,7 +1727,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             type_name = (d or {}).get("type") or (m or {}).get("type") or (s or {}).get("type") or "json"
             lines += ["", f'<a id="{anchor(topic)}"></a>', "", f"### `{topic}`", ""]
             off = OFF_ON_PRODUCT.get(topic)
-            facts = [f"**Type** `{type_name}`" + (f" v{d['version']}" if d and d.get("version") else ""),
+            facts = [f"**Type** `{public_type(type_name)}`" + (f" v{d['version']}" if d and d.get("version") else ""),
                      f"**Kind** {kind}",
                      f"**Rate** {RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)}",
                      f"**Seen** off on a product lamp: {off[2]}" if off else f"**Seen** {measured_text(s)}"]
@@ -1698,7 +1739,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 said, done = MEANING_FIXES[topic]
                 need(meaning and said in meaning, f"{rel(MSGS_DOC)} no longer says, of {topic}: {said}")
                 meaning = meaning.replace(said, done)
-            obj = rust.type_for(type_name) if type_name.startswith("lamp_") else None
+            obj = rust.type_for(type_name) if type_name.startswith(("lamp_", "pai_")) else None
             rust_name = obj.name if obj else None
             struct = obj if isinstance(obj, Struct) else None
             if not meaning and topic in rust.topic_docs:
@@ -1792,6 +1833,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     topics_md = "\n".join(lines) + "\n"
     check_examples(page.checks)
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
+    for entry in catalog["topics"].values():
+        entry["type"] = public_type(entry["type"])
     catalog_json = json.dumps(
         {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
@@ -1814,7 +1857,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
             ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority)."),
@@ -1856,7 +1899,7 @@ SERVICES = {
         "socket": "actions",
         "does": "Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.",
         "request": [("name", "string", "The function's name."), ("args", "object", "Its arguments, as its `parameters` say; `{}` unless given.")],
-        "response": "The executive's own answer, commonly `{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`. Some functions have their own fields, such as `{\"ok\":true,\"level\":…}` for volume. With `LAMP_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.",
+        "response": "The executive's own answer, commonly `{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`. Some functions have their own fields, such as `{\"ok\":true,\"level\":…}` for volume. With `PAI_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.",
         "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"result": "My light is blue now."}}),
     },
     "actions/tools": {
@@ -1897,8 +1940,9 @@ SERVICES = {
         "example": ({"op": "status"}, None),
     },
     "eyes/who": {
-        "socket": "who",
-        "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
+        # The bridge asks the eyes on the bus (`eyes/who`, #10152), no socket.
+        "socket": None,
+        "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{\"error\":\"authority\"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
         "request": [("remember", "string", "Take the face at the lamp as this name (it takes a few seconds)."), ("forget", "string", "Forget everything kept of this name; inspect the reply for incomplete deletion."), ("list", "boolean", "`true`: list remembered names."), ("who", "boolean", "`true`: ask who is at the lamp now.")],
         "response": "The eyes' answer. Success includes `{\"remembered\":NAME,\"replaced\":[]}` or `{\"forgot\":true,\"name_id_free\":true}`. `forgot` and `name_id_free` can be false; `unsearched` counts files that still prevent a complete forget. Other operations and settings add fields; errors include `{\"error\":\"no_face\"}`, `{\"error\":\"too_far\"}` and `{\"error\":\"two_faces\"}`.",
         "example": ({"forget": "<a name>"}, {"forgot": True, "name_id_free": True}),
@@ -1924,7 +1968,7 @@ SERVICES = {
     },
     "think/slow": {
         "socket": None,
-        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`sdk/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.\n\n**Speech contract (requires [#9461](https://github.com/autonomous-ai/physical-ai/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.",
+        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once pai-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.\n\n**Speech contract (requires [#9461](https://github.com/autonomous-ai/physical-ai/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.",
         "request": [("task", "string", "Required, nonblank, at most 3,000 UTF-8 bytes; no control characters except newline, carriage return and tab."), ("say", "boolean", "Optional with #9461, `false` by default: text only. `true` permits task news through the lamp's usual speech path. An older bridge refuses this field.")],
         "response": "`{\"task_id\":\"42\",\"store\":\"<32 lowercase hex characters>\"}`, the job's number and its store.",
         "example": ({"task": "Check tomorrow's weather"}, {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}),
@@ -1938,7 +1982,7 @@ SERVICES = {
             ("files", "object", "Relative paths to standard base64 strings, at most 5 MiB decoded in all. Paths are nonempty, at most 512 UTF-8 bytes, with plain components, never `..`, NUL or backslash; `.lamp-app.json` is reserved."),
             ("restart", "string", "`on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running."),
         ],
-        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `ROBOT` set, so `pai.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.",
+        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `ROBOT` set, so `pai.connect()` needs no address, and `PAI_APP`, its name; the lamp library and its `websockets` are on its path.",
         "example": ({"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}},
                     {"name": "hello", "state": "running", "pid": 4242, "started": 1796227200.5, "restarts": 0, "last_exit": None}),
     },
@@ -1979,7 +2023,7 @@ SERVICES = {
     },
     "skills/check": {
         "socket": None,
-        "does": "Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it, with exactly what the product's `lamp-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.",
+        "does": "Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `pai-skills check` on it, with exactly what the product's `pai-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "Relative paths to base64 strings, including `skill.toml` and `SKILL.md`: at most 512 files and 1 MiB of decoded contents. The packed tar, including headers and padding, must also fit in 1 MiB. Paths have at most four visible components, each 1 to 100 ASCII letters, digits, `-`, `_` or `.`, with no leading dot; no NUL or backslash, at most 512 bytes in all."),
@@ -1990,7 +2034,7 @@ SERVICES = {
     },
     "skills/push": {
         "socket": None,
-        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/lampOS/skills-dev`), only while the kit is on (the app's Connect SDK on); a running lamp-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
+        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), while SDK access is available (the default after setup). A running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "The same paths, required files and decoded/packed size bounds as `skills/check`."),
@@ -2003,7 +2047,7 @@ SERVICES = {
     },
     "skills/list": {
         "socket": None,
-        "does": "The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [],
         "response": "`{\"ok\":true,\"skills\":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `version` and `tool` may be null; `loads` is a loading error or null. `on` requires a loaded, enabled skill that has not been turned off, so `on:false` need not mean a load error. `pushed_at` is UTC and `pushed_at_unix_ms` milliseconds since 1970; or `{\"ok\":false,\"error\":…}`.",
         "example": ({}, {"ok": True, "skills": [{"name": "pep-talk", "version": "1.0.0", "tool": "pep_talk", "sha256": "…", "on": True, "loads": None,
@@ -2011,14 +2055,14 @@ SERVICES = {
     },
     "skills/remove": {
         "socket": None,
-        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [("name", "string", "The kit-pushed skill's name: 1 to 64 of `a-z`, `0-9` and `-`.")],
-        "response": "`{\"ok\":true,\"said\":\"removed NAME: a running lamp-skills lets it go within 2 s\"}`, or `{\"ok\":false,\"error\":…}`.",
-        "example": ({"name": "pep-talk"}, {"ok": True, "said": "removed pep-talk: a running lamp-skills lets it go within 2 s"}),
+        "response": "`{\"ok\":true,\"said\":\"removed NAME: a running pai-skills lets it go within 2 s\"}`, or `{\"ok\":false,\"error\":…}`.",
+        "example": ({"name": "pep-talk"}, {"ok": True, "said": "removed pep-talk: a running pai-skills lets it go within 2 s"}),
     },
-    "lamp/socket": {
+    "robot/socket": {
         "socket": None,
-        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.",
+        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` is a call on the bus, #10152), named exactly; any other path is refused before anything connects.",
         "request": [
             ("path", "string", "The socket's absolute path: one of the kit's, exactly."),
             ("line", "JSON or string", "What to send: JSON as JSON, a string as it is; a line end is added."),
@@ -2026,23 +2070,25 @@ SERVICES = {
             ("lines", "unsigned integer", "The most lines to read: {most_lines} unless given, clamped to 1 through {most_lines}."),
         ],
         "response": "`{\"lines\":[…]}`, each line as JSON or else a string, until the socket closes or the line limit is reached; with `\"timed_out\":true` when the deadline expires after some. A timeout with no line fails the call; a clean close with no line returns `{\"lines\":[]}`.",
-        "example": ({"path": "/run/lampos-schedule/call.sock", "line": {"op": "status"}}, {"lines": [{"ok": True, "revision": 7}]}),
+        "example": ({"path": "/run/pai-schedule/call.sock", "line": {"op": "status"}}, {"lines": [{"ok": True, "revision": 7}]}),
     },
 }
 
 
 def render_services(services: dict, catalog: dict) -> str:
-    names = services["names"]
+    names = [PUBLIC_NAMES.get(name, name) for name in services["names"]]
     need(set(names) == set(SERVICES), "the bridge's services are not the ones gen.py describes: "
          f"only in the bridge {sorted(set(names) - set(SERVICES))}, only in gen.py {sorted(set(SERVICES) - set(names))}")
     socket_paths = {
         "say": services["sockets"].get("say"), "mood": services["sockets"].get("mood"),
         "gaze": services["sockets"].get("gaze"), "actions": services["sockets"].get("actions"),
         "skills": services["sockets"].get("skills"), "schedule": services["sockets"].get("schedule"),
-        "memory": services["sockets"].get("memory"), "who": services["sockets"].get("who"),
+        "memory": services["sockets"].get("memory"),
         "tasks": services["sockets"].get("tasks"), "think_fast": services["sockets"].get("think_fast"),
     }
     for key, path in socket_paths.items():
+        if path and path.startswith("lampos-"):
+            socket_paths[key] = "pai-" + path.removeprefix("lampos-")
         need(path, f"{rel(SERVICES_RS)}: Sockets::under has no `{key}`")
     fill = {
         "say_expires_ms": f"{services['say_expires_ms']:,}",
@@ -2081,7 +2127,7 @@ def render_services(services: dict, catalog: dict) -> str:
         f"`nobody answers on PATH`, no reply in time (a connection within {services['connect']}, an answer within "
         f"{services['line']} for ordinary one-line calls), a reply over {services['most_reply']:,} bytes, a body socket whose "
         f"queue stays full for {services['datagram']}, or a request that is not a JSON object. A client may have 16 calls "
-        "under way at once. `voice/say`, `lamp/socket` and skills management have the waits described below; "
+        "under way at once. `voice/say`, `robot/socket` and skills management have the waits described below; "
         "app changes and slow jobs also have their own shared limits. A call that has reached the lamp may "
         "continue after its caller disconnects.",
         "",
@@ -2095,7 +2141,7 @@ def render_services(services: dict, catalog: dict) -> str:
     for name in names:
         spec = SERVICES[name]
         where = socket_of(spec)
-        where_text = f"`/run/{where}`" if where else ("the kit's" if name == "lamp/socket" else "the bridge")
+        where_text = f"`/run/{where}`" if where else ("the kit's" if name == "robot/socket" else "the bridge")
         lines.append(f"| [`{name}`](#{anchor(name)}) | {first_sentence(fmt(spec['does']))} | {where_text} |")
     for name in names:
         spec = SERVICES[name]
@@ -2128,6 +2174,17 @@ def render_services(services: dict, catalog: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+INSTALLED = json.loads((LAMPOS / "tools/rename-installed.json").read_text())
+PUBLIC_NAMES = INSTALLED["topic"]
+OLD_NAMES = {new: old for old, new in PUBLIC_NAMES.items()}
+
+
+def public_type(name: str) -> str:
+    package, sep, message = name.partition("/")
+    types = INSTALLED["type"]
+    return types.get(name, types.get(package, package) + sep + message)
+
+
 def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
@@ -2153,6 +2210,8 @@ def render_api(catalog: dict) -> str:
         for name in names:
             said = catalog[kind][name]["summary"].replace("\\", "").replace('"', "'") or name
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
+            if name in OLD_NAMES:
+                lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
     return "\n".join(lines) + "\n"
 
 
@@ -2180,6 +2239,9 @@ def render_api_js(catalog: dict) -> str:
         lines += ["", f"export const {kind} = Object.freeze({{"]
         for name in names:
             lines += [js_doc(catalog[kind][name]["summary"] or name), f"  {api_name(name)}: new {made}({json.dumps(name)}),"]
+        for name in names:
+            if name in OLD_NAMES:
+                lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2299,6 +2361,8 @@ class TsTypes:
         for name in sorted(catalog["topics"]):
             lines += [js_doc(catalog["topics"][name]["summary"] or name),
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
+            if name in OLD_NAMES:
+                lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]
@@ -2310,6 +2374,8 @@ class TsTypes:
                 request = "Record<string, never>"
             lines += [js_doc(spec["summary"] or name),
                       f"  readonly {api_name(name)}: Service<{json.dumps(name)}, {request}, {self.loose(spec['example']['response'])}>;"]
+            if name in OLD_NAMES:
+                lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines.append("};")
         for name in sorted(self.named):
             declared = self.named[name]
@@ -2335,7 +2401,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "# The lamp developer reference",
         "",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{LAMP_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{ROBOT_LISTS_ABOUT}, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
@@ -2373,7 +2439,9 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `lamp/did` and its history, #7757, and a person's body sounds, #7685, "
+        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, a person's body sounds, #7685, "
+        "how a face seems, `humans/seems`, #1671, and what the person at the desk is doing as the eyes read it, "
+        "`humans/doing_now`, #10529, "
         "which only `gen.py` checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "
@@ -2451,6 +2519,8 @@ def main() -> int:
         return 1
     if arguments.check:
         stale = [name for name, text in pages.items() if not (HERE / name).exists() or (HERE / name).read_text() != text]
+        if "topics.md" in pages and lesson_topics.lesson(lesson_topics.LESSON.read_text(), pages["topics.md"]) != lesson_topics.LESSON.read_text():
+            stale.append(rel(lesson_topics.LESSON))
         if stale:
             print(f"gen.py: not current: {', '.join(stale)}; run python3.12 sdk/reference/gen.py", file=sys.stderr)
             return 1
@@ -2458,6 +2528,7 @@ def main() -> int:
         return 0
     for name, text in pages.items():
         (HERE / name).write_text(text)
+    lesson_topics.LESSON.write_text(lesson_topics.lesson(lesson_topics.LESSON.read_text(), (HERE / "topics.md").read_text()))
     print(f"gen.py: wrote {', '.join(pages)} in {rel(HERE)}")
     return 0
 

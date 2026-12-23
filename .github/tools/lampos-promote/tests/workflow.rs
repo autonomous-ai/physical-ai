@@ -13,11 +13,18 @@ fn promotion_is_manual_separate_and_branch_protected() {
             .unwrap()
             .0;
         assert!(header.contains("needs: [route, reuse, ask]\n"), "{job}");
-        assert!(header.contains(concat!(
-            "if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''\n",
-            "      && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' ",
-            "&& needs.ask.outputs.ready == 'yes')) }}\n",
-        )), "{job}");
+        // A draft defers the build, except into first/brain-v3, whose pull
+        // requests stay drafts by rule (#11446).
+        assert!(
+            header.contains(concat!(
+                "if: ${{ !cancelled() && (github.event_name != 'pull_request' ",
+                "|| !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')\n",
+                "      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''\n",
+                "      && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' ",
+                "&& needs.ask.outputs.ready == 'yes')) }}\n",
+            )),
+            "{job}"
+        );
         assert!(header.contains("name: lampOS — build and test on Linux ARM64 ("));
     }
     let publish = workflow
@@ -51,6 +58,8 @@ fn promotion_is_manual_separate_and_branch_protected() {
         "actions: read",
         "LAMPOS_UPDATE_PUBLIC_KEY",
         "PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}",
+        "RENAME_GATE_PASS: ${{ inputs.rename_gate_pass }}",
+        "LAMPOS_RENAME_GATE_PASS: ${{ vars.LAMPOS_RENAME_GATE_PASS }}",
         "test \"$PROMOTE_FULL\" = false",
         "--sequence \"$PROMOTE_SEQUENCE\"",
     ] {
@@ -204,8 +213,9 @@ fn privileged_jobs_follow_the_repository_and_owner_ids_across_a_rename() {
     let identity =
         "github.repository_id == '1259624583' && github.repository_owner_id == '98006261'";
     for (workflow, count) in [
-        (include_str!("../../../workflows/lampos-arm64.yml"), 5),
+        (include_str!("../../../workflows/lampos-arm64.yml"), 6),
         (include_str!("../../../workflows/lampos-cdn-probe.yml"), 1),
+        (include_str!("../../../workflows/lampos-dev-feed.yml"), 1),
         (include_str!("../../../workflows/lampos-harness-pin.yml"), 1),
         (
             include_str!("../../../workflows/lampos-studio-watchdog.yml"),

@@ -211,7 +211,7 @@ def _language_ok(key: str) -> bool:
 
 
 def _help_errors(help_: object) -> list[str]:
-    """`help` as the lamp and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    """`help` as the lamp and the Store take it (`pai_msgs::app_help::help_ok`, the Store's own words): English is
     required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
     link. Empty is no help."""
     if not isinstance(help_, dict):
@@ -459,7 +459,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
     try:
         source = json.loads((folder / SOURCE).read_text("utf-8"))
     except FileNotFoundError:
-        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/lampOS/blob/lamp-voice/os/docs/apps.md)")
+        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/apps.md)")
         return None, {}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         report.errors.append(f"{SOURCE}: {error}")

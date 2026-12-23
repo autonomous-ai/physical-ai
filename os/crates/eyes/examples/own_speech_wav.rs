@@ -1,8 +1,8 @@
-//! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157) on a WAV
+//! The eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, #9157) on a WAV
 //! file, offline: `cargo run -q -p pai-eyes --release --example
 //! own_speech_wav MODEL WAV [--held FILE] [--probs FILE]`, the model the
 //! pinned Silero VAD (`models/speech/SOURCE.md`) and the file 16-bit mono
-//! 16 kHz PCM. The windows are read as lamp-eyes reads them: the gate
+//! 16 kHz PCM. The windows are read as pai-eyes reads them: the gate
 //! leaves a quiet one unread, and they are read in bursts of
 //! `own_speech::BURST_WINDOWS`.
 //!
@@ -12,8 +12,8 @@
 //! line: the spans in seconds, when each opened (the end of the block it
 //! opened on: up to 100 ms later than one window at a time), the windows
 //! read, those the gate left unread, the bursts, the seconds of sound and
-//! the seconds the model took (wall time on this thread; tract runs one
-//! thread), for the tuning's check (lamp-vision-evals
+//! the seconds the model took (wall time on this thread, where the network
+//! runs), for the tuning's check (lamp-vision-evals
 //! `data/attention-own-vad-20261209/`, `data/npu-silero-20261211/`) and the
 //! cost on a lamp.
 //!

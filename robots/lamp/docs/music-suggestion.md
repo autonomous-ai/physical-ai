@@ -1,5 +1,7 @@
 # Proactive Music Suggestion
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 > Lamp proactively suggests music that fits the user's mood — **never auto-plays**, it only suggests by voice and waits for confirmation.
 >
 > Vietnamese version: [vi/music-suggestion_vi.md](vi/music-suggestion_vi.md)
@@ -214,16 +216,16 @@ Lamp has a single speaker shared between TTS and music:
 
 ```bash
 # Today's suggestion history (admin-gated)
-curl -s -H "Authorization: Bearer <admin-token>" "http://<LAMP_IP>:5000/api/agent/music-suggestion-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
+curl -s -H "Authorization: Bearer <admin-token>" "http://<lamp-ip>:5000/api/agent/music-suggestion-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
 
 # Mood history (admin-gated)
-curl -s -H "Authorization: Bearer <admin-token>" "http://<LAMP_IP>:5000/api/agent/mood-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
+curl -s -H "Authorization: Bearer <admin-token>" "http://<lamp-ip>:5000/api/agent/mood-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
 
 # Audio status
-curl -s "http://<LAMP_IP>:5001/audio/status"
+curl -s "http://<lamp-ip>:5001/audio/status"
 
 # Audio history
-curl -s "http://<LAMP_IP>:5001/audio/history?person=gray&last=10"
+curl -s "http://<lamp-ip>:5001/audio/history?person=gray&last=10"
 ```
 
 ### Web UI

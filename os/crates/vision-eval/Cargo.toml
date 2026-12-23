@@ -8,11 +8,12 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 
 [lints]
 workspace = true
 
 [[bin]]
-name = "lamp-vision-eval"
+name = "pai-vision-eval"
 path = "src/main.rs"

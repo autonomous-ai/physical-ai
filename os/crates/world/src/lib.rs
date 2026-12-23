@@ -1,20 +1,20 @@
-//! lamp-world (#9154, the core loop #9152, `docs/world.md`): the senses,
+//! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
 //! merged into one snapshot of the moment, `world/state`. It decides nothing
 //! and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
 pub mod read;
 
-/// The bus name lamp-world publishes `world/state` and its diagnostics
+/// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
-/// `lamp-world` stopped it at its start (#9161).
+/// `pai-world` stopped it at its start (#9161).
 pub const PUBLISHER: &str = "lamp_world";
 /// The bus name it reads every sense's topic under.
 pub const SUBSCRIBER: &str = "world";
-/// Every name lamp-world publishes under. A new one is added here, and a
+/// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
 pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
-/// Every name lamp-world subscribes under, held to the same rule.
+/// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
@@ -67,6 +67,10 @@ pub struct World {
     familiar: Option<(u64, bool)>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
+    /// `room/presence` held 20 s, as it read before the eyes could see the
+    /// room empty: a call is carried through a turn away
+    /// (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
     room: Option<Room>,
     another_voice_at: Option<u64>,
     /// The voice's state, and when it said it.
@@ -119,6 +123,7 @@ impl World {
 
     /// Nobody at the lamp for a while clears who was talking to whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
+        let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
@@ -138,7 +143,7 @@ impl World {
         self.room = None;
     }
 
-    /// lamp-name heard its name: the call a line may be let out on, and
+    /// pai-name heard its name: the call a line may be let out on, and
     /// the start of its 15 s carry.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);

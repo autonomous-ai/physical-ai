@@ -319,3 +319,197 @@ fn a_first_update_owed_after_the_walk_began_keeps_every_rule_of_a_round() {
     let outcome = lamp.round();
     assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
 }
+
+const RENAMED_PROGRESS: &str = "/var/lib/pai/voice/onboarding/progress.json";
+const PRODUCT_VOICE: &str = include_str!("../../../../deploy/product/pai-voice.service");
+
+fn renamed_walk() -> Lamp {
+    let mut lamp = super::product_adds::walk_candidate();
+    put(&lamp, "/var/lib/pai-setup/done", "");
+    put(
+        &lamp,
+        "/etc/systemd/system/pai-voice.service",
+        PRODUCT_VOICE,
+    );
+    std::os::unix::fs::symlink(
+        "pai-voice.service",
+        lamp.root.join("etc/systemd/system/lamp-voice.service"),
+    )
+    .unwrap();
+    let active = lamp.systemd.units.remove("lamp-voice.service").unwrap();
+    lamp.systemd
+        .units
+        .insert("pai-voice.service".into(), active);
+    lamp
+}
+
+fn owe_first(lamp: &mut Lamp) {
+    lamp.config.first_update = true;
+    let now = pai_update::records::unix_ms();
+    put(
+        lamp,
+        pai_msgs::FIRST_UPDATE_FILE,
+        &format!(r#"{{"at_unix_ms":{now}}}"#),
+    );
+    assert!(pai_update::first_update::owed(&lamp.config, now));
+}
+
+#[test]
+fn shipped_walks_distinguish_first_update_and_agent_admission() {
+    use pai_update::{
+        first_update,
+        hermes_schedule::{self, Moment},
+    };
+    for renamed in [false, true] {
+        let mut lamp = if renamed {
+            renamed_walk()
+        } else {
+            let lamp = Lamp::new();
+            set_up(&lamp);
+            put(
+                &lamp,
+                "/etc/systemd/system/lamp-voice.service",
+                include_str!("../fixtures/21233/product/lamp-voice.service.fixture"),
+            );
+            lamp
+        };
+        owe_first(&mut lamp);
+        let progress = if renamed {
+            RENAMED_PROGRESS
+        } else {
+            walk::PROGRESS
+        };
+        let dated = walked().replacen('{', r#"{"done_at_unix_ms":12345,"#, 1);
+        for (text, begun, active, end) in [
+            (None, false, true, None),
+            (Some(TWO_STEPS_IN), true, true, None),
+            (Some(dated.as_str()), true, false, Some(12345)),
+        ] {
+            if let Some(data) = text {
+                put(&lamp, progress, data);
+            }
+            let config = &lamp.config;
+            let moment = Moment {
+                walk_under_way: walk::under_way(config),
+            };
+            assert_eq!(
+                hermes_schedule::window(&moment).is_err(),
+                active,
+                "{progress}"
+            );
+            assert_eq!(walk::begun(config), begun);
+            assert_eq!(
+                first_update::before_walk(config, pai_update::records::unix_ms()),
+                !begun
+            );
+            assert_eq!(walk::holds(config), active && begun);
+            assert_eq!(walk::ended_at_unix_ms(config), end);
+        }
+    }
+}
+
+#[test]
+fn renamed_partial_walk_holds_an_owed_round_before_fetch_and_during_quiet_wait() {
+    for after_fetch in [false, true] {
+        let mut lamp = renamed_walk();
+        owe_first(&mut lamp);
+        if !after_fetch {
+            put(&lamp, RENAMED_PROGRESS, TWO_STEPS_IN);
+        }
+        // The channel also fetches a rollout grant before the first walk
+        // check. Wait for an actual staged binary to test the second check.
+        let progress = lamp.config.on(RENAMED_PROGRESS);
+        let outcome = lamp.round_observing(&mut |line| {
+            if after_fetch && line.starts_with("installed /opt/pai/eyes/") {
+                fs::create_dir_all(progress.parent().unwrap()).unwrap();
+                fs::write(&progress, TWO_STEPS_IN).unwrap();
+            }
+        });
+        assert_eq!(outcome, held(1), "{:?}", lamp.said);
+        assert!(lamp.calls().is_empty());
+        assert_eq!(
+            lamp.exists(&format!("/opt/pai/eyes/{}/pai-eyes", sha("eyes 2"))),
+            after_fetch
+        );
+    }
+}
+
+#[test]
+fn missing_renamed_walk_allows_the_owed_round_but_defers_agents() {
+    let mut lamp = renamed_walk();
+    owe_first(&mut lamp);
+    assert!(walk::under_way(&lamp.config));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+}
+
+#[test]
+fn renamed_voice_uses_its_own_override_and_default_without_a_legacy_alias() {
+    let lamp = renamed_walk();
+    fs::remove_file(lamp.config.on("/etc/systemd/system/lamp-voice.service")).unwrap();
+    let unit = "/etc/systemd/system/pai-voice.service";
+    put(&lamp, walk::PROGRESS, &walked());
+    put(&lamp, unit, "[Service]\nEnvironment=PAI_ONBOARDING=on\n");
+    assert!(walk::under_way(&lamp.config));
+    assert!(!walk::begun(&lamp.config));
+    put(&lamp, RENAMED_PROGRESS, TWO_STEPS_IN);
+    assert!(walk::begun(&lamp.config));
+    let custom = "/var/lib/pai/voice/onboarding/custom.json";
+    put(
+        &lamp,
+        unit,
+        &PRODUCT_VOICE.replace(RENAMED_PROGRESS, custom),
+    );
+    put(&lamp, custom, &walked());
+    assert!(!walk::under_way(&lamp.config));
+    assert!(walk::begun(&lamp.config));
+}
+
+/// A robot that is not a lamp isn't onboarded through the app's walk (the
+/// product owner, Queue #11258): its walk never holds its agents' installs,
+/// which it needs to take a task. Its updates keep the walk's own bound.
+/// A lamp's walk, and a profile missing or not read, still hold them.
+#[test]
+fn a_robots_walk_does_not_hold_its_agents_and_a_lamps_still_does() {
+    use pai_update::hermes_schedule::{self, Moment, Window};
+    let window = |lamp: &Lamp| {
+        hermes_schedule::window(&Moment {
+            walk_under_way: walk::holds_agents(&lamp.config),
+        })
+    };
+    let lamp = Lamp::new();
+    set_up(&lamp);
+    put(&lamp, walk::PROGRESS, TWO_STEPS_IN);
+    assert!(walk::under_way(&lamp.config));
+    // No profile: the lamp's.
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+    // The lamp's own profile.
+    put(
+        &lamp,
+        "/etc/pai/robot.toml",
+        include_str!("../../../../deploy/robots/lamp/robot.toml"),
+    );
+    put(
+        &lamp,
+        "/etc/pai/ROBOT.md",
+        include_str!("../../../../deploy/robots/lamp/ROBOT.md"),
+    );
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+    // The Reachy Mini's.
+    put(
+        &lamp,
+        "/etc/pai/robot.toml",
+        "id = \"reachy-mini\"\nname = \"Reachy Mini\"\n\n[voice]\n",
+    );
+    put(
+        &lamp,
+        "/etc/pai/ROBOT.md",
+        "# Reachy Mini\n\nIts parts are in robot.toml.\n",
+    );
+    assert_eq!(window(&lamp), Ok(Window::Reached));
+    // Its updates are still held by the walk, at most eight rounds.
+    assert!(walk::under_way(&lamp.config));
+    // A profile that doesn't read (no ROBOT.md beside it) is no proof of a
+    // robot: held.
+    fs::remove_file(lamp.root.join("etc/pai/ROBOT.md")).unwrap();
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+}

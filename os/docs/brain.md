@@ -26,25 +26,25 @@ section here when it is written.
 
 | Brain | Its job | Ours today | Fit |
 |---|---|---|---|
-| Senses, sensory cortex | Turn light, sound and touch into meaning | `lamp-eyes`, `lamp-ears`, `lamp-controls` (touch), `lamp-air`, `lamp-seen` (activity) | strong |
-| The "cocktail party" effect | Hear your own name through noise | `lamp-name`: "Hey Lamp" | strong |
+| Senses, sensory cortex | Turn light, sound and touch into meaning | `pai-eyes`, `pai-ears`, `pai-controls` (touch), `pai-air`, `pai-seen` (activity) | strong |
+| The "cocktail party" effect | Hear your own name through noise | `pai-name`: "Hey Lamp" | strong |
 | Thalamus | The relay station; filters what gets through | the bus and `world/state`: relays everything, filters nothing, no single focus | partly |
 | Spinal cord, brainstem | Reflexes: act before thinking | look up at its name, startle, stop talking on a tap, the privacy slide's cut | strong |
-| Hypothalamus | Body clock, balance, drives (hunger, tiredness) | `lamp-health` and the self-test, night limits, night sleep; no drives | partly |
+| Hypothalamus | Body clock, balance, drives (hunger, tiredness) | `pai-health` and the self-test, night limits, night sleep; no drives | partly |
 | Amygdala | Fast feelings, before thought | the startle only; reading a person's mood is in progress | missing |
-| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `lamp-mood` (energy, warmth, attention, [mood.md](mood.md)); only the breath and the idle moves read it | partly |
-| Hippocampus | Records the day, replays it in sleep | `lamp-memory`'s nightly pass and weekly chapters, partly on ([memory.md](memory.md)) | partly |
+| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-mood` (energy, warmth, attention, [mood.md](mood.md)); only the breath and the idle moves read it | partly |
+| Hippocampus | Records the day, replays it in sleep | `pai-memory`'s nightly pass and weekly chapters, partly on ([memory.md](memory.md)) | partly |
 | Cortex memory | Facts, faces, voices | kept facts about a person, known faces, voice prints | strong |
 | Procedural memory | Skills and habits | skills and moves; no habits | partly |
-| Prospective memory | Remembering to do things later | `lamp-schedule`: reminders and timers | strong |
+| Prospective memory | Remembering to do things later | `pai-schedule`: reminders and timers | strong |
 | Working memory | Holding the current thought | the chat's context; the 20 s follow-up window | strong |
 | System 1 | Fast, intuitive talk and action | the conductor: the voice with a fast model | strong |
-| System 2 (prefrontal cortex) | Slow, deliberate planning | task agents such as Claude Code, Codex, OpenClaw and Hermes, through `lamp-tasks` | strong |
+| System 2 (prefrontal cortex) | Slow, deliberate planning | task agents such as Claude Code, Codex, OpenClaw and Hermes, through `pai-tasks` | strong |
 | Prefrontal inhibition | Stopping yourself | mute, quiet hours and cooldowns, in several places | partly |
-| Basal ganglia | Go or no-go on each action; learns from reward | `lamp-policy` and its small decision model, used only for the hello | partly |
+| Basal ganglia | Go or no-go on each action; learns from reward | `pai-policy` and its small decision model, used only for the hello | partly |
 | Anterior cingulate | Notices "that went wrong" | only our tests notice, afterwards (the awkward-moments measure) | missing |
 | Cerebellum | Timing, smooth movement, prediction | motion playback and the lean check; turn-end timing | partly |
-| Motor cortex | Movement programs | `lamp-body` (21 moves), `lamp-expression` (glances, nods, [expression.md](expression.md)), the breath ([alive.md](alive.md)) | strong |
+| Motor cortex | Movement programs | `pai-body` (21 moves), `pai-expression` (glances, nods, [expression.md](expression.md)), the breath ([alive.md](alive.md)) | strong |
 | Social brain | Reading others' attention and feelings | who faces the lamp and whose mouth moves; mood reading in progress | partly |
 | Default mode network | The mind at rest: daydreams, plans | nothing: idle is only the breath | missing |
 | The predictive brain | Always predicting; surprise grabs attention | a snapshot of now, with no expectations | missing |
@@ -64,8 +64,9 @@ how the lamp is (needs, mood, body), how the person is (mood, focus), and what t
 3. **Fast feelings and mood everywhere (amygdala, the dials).** Light and posture react to how a person sounds and
    looks in about 0.3 s, before any words. The voice reads the lamp's mood too: its length and its tone.
 4. **The body answers first (cerebellum).** People reply in about 0.2 s, because they predict the end of a
-   sentence. The lamp's first sound took 1.25 s at the median in the release gate of 15 December. A nod or a pulse
-   of light at 0.2 s, then the words.
+   sentence. The lamp's first sound came 4.2 s after the person stopped, at the median, on 11 December (#9658); the
+   release gate's 1.25 s of 15 December is timed from the final words, not from the person stopping. A nod or a
+   pulse of light at 0.2 s, then the words.
 5. **An idle mind and a fuller sleep (default mode, hippocampus).** Alone: connect memories, prepare tomorrow,
    keep one thought to share. At night: keep what mattered and let the rest fade.
 6. **Noticing its own mistakes (anterior cingulate).** Catch "that went badly" as it happens (the person repeats

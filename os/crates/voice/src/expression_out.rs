@@ -48,7 +48,7 @@ pub fn session_named(base: &str, n: u64) -> String {
 }
 
 /// `on` for the three to be published. Anything else: nothing.
-pub const ENVIRONMENT: &str = "LAMP_EXPRESSION_OUT";
+pub const ENVIRONMENT: &str = "PAI_EXPRESSION_OUT";
 
 /// A state that has not changed is said again this often. The topics
 /// promise one every 100 ms.
@@ -651,7 +651,7 @@ impl ExpressionOut {
     /// this machine's boot identity can be had. Otherwise it is said once
     /// and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let made = Bus::from_environment().and_then(|bus| {
@@ -665,7 +665,7 @@ impl ExpressionOut {
         match made {
             Ok(out) => Some(out),
             Err(error) => {
-                eprintln!("lamp-voice: its timing is not published for expression: {error}");
+                eprintln!("pai-voice: its timing is not published for expression: {error}");
                 None
             }
         }
@@ -721,13 +721,22 @@ impl ExpressionOut {
         };
         let checked = match &said {
             Said::Timing(value) => value.check().map(|()| {
-                let _ = self.to_timing.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_timing.publish_json(now_us, value),
+                    self.to_timing.topic(),
+                );
             }),
             Said::Activity(value) => value.check().map(|()| {
-                let _ = self.to_activity.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_activity.publish_json(now_us, value),
+                    self.to_activity.topic(),
+                );
             }),
             Said::Playout(value) => value.check().map(|()| {
-                let _ = self.to_playout.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_playout.publish_json(now_us, value),
+                    self.to_playout.topic(),
+                );
             }),
         };
         let checked = checked.and_then(|()| {
@@ -741,7 +750,7 @@ impl ExpressionOut {
             self.refused += 1;
             if self.refused.is_power_of_two() {
                 eprintln!(
-                    "lamp-voice: a timing message failed its own check ({} so far): {why:?}",
+                    "pai-voice: a timing message failed its own check ({} so far): {why:?}",
                     self.refused
                 );
             }
@@ -751,10 +760,16 @@ impl ExpressionOut {
     fn put_second(&mut self, now_us: u64, said: &ResumableSaid) -> Result<(), pai_msgs::Invalid> {
         match said {
             ResumableSaid::Progress(value) => value.check().map(|()| {
-                let _ = self.to_progress.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_progress.publish_json(now_us, value),
+                    self.to_progress.topic(),
+                );
             }),
             ResumableSaid::Sound(value) => value.check().map(|()| {
-                let _ = self.to_sound.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_sound.publish_json(now_us, value),
+                    self.to_sound.topic(),
+                );
             }),
         }
     }
@@ -765,7 +780,7 @@ impl ExpressionOut {
             // What was gathered and not said is not to be said now.
             self.timing.piece = None;
             if let Err(why) = self.put_second(seen.now_us, &held) {
-                eprintln!("lamp-voice: a held turn could not be said: {why:?}");
+                eprintln!("pai-voice: a held turn could not be said: {why:?}");
             }
         }
         for said in self.timing.tick(seen) {
@@ -843,7 +858,7 @@ pub fn sounds(frames: usize, queued_frames: usize, queue_observed_at_us: u64) ->
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -863,7 +878,7 @@ mod tests {
     const MS: u64 = 1_000;
     const SECOND: u64 = 1_000_000;
 
-    fn seen(now_us: u64, turn: Option<u64>, phase: Option<RingPhase>) -> Seen {
+    pub(crate) fn seen(now_us: u64, turn: Option<u64>, phase: Option<RingPhase>) -> Seen {
         Seen {
             now_us,
             turn,

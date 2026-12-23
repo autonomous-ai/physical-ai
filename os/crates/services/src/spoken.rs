@@ -1,20 +1,20 @@
 //! What a made skill may read of a linked service, and what of it is said
-//! (#5288): one rule, keyed by service, for `lamp-skills`' read step (what
+//! (#5288): one rule, keyed by service, for `pai-skills`' read step (what
 //! it takes and the lines it says) and the voice's made skills (the brief
 //! and the spoken yes). A later ruling for a service changes [`SPOKEN`]
 //! alone.
 //!
 //! - **Which services**: every one in [`catalog::SERVICES`] with a read of
 //!   a fixed shape, and none that [`reads::never_read`] refuses
-//!   (`gmail-app`, which only sends). The MCP services and Ahrefs have only
-//!   free-form reads, so none yet.
+//!   (`gmail-app`, which only sends). The MCP services, Ahrefs and GrokBot
+//!   have only free-form reads, so none yet.
 //! - **Never a whole text**: a read that gives one item's whole text (a
 //!   mail, a file's text, a page's blocks, comments) is never a skill's
 //!   ([`WHOLE_TEXTS`]).
 //! - **Never a free-form read** (Thirteen's P2 on #5303): a GraphQL query,
 //!   any API path or an MCP tool's call can put any text where a title
 //!   goes, so a skill reads only fixed lists ([`FREE_FORM`]).
-//!   `lamp-services` holds both at its door ([`skill_read_refused`]).
+//!   `pai-services` holds both at its door ([`skill_read_refused`]).
 //! - **What is said**: the count, then one short line for each item: a
 //!   mail's sender and subject, an event's time and title, and for every
 //!   other service the item's title or name ([`TITLE_KEYS`]), never a body,
@@ -49,9 +49,10 @@ pub const SPOKEN: &[(&str, Option<&str>, Spoken)] = &[
 ];
 
 /// Reads whose shape the asker writes, never a made skill's: a GraphQL
-/// query (GitHub, Linear), any path on the allow-list (`get`, Ahrefs) and
-/// an MCP tool's call.
-pub const FREE_FORM: &[&str] = &["query", "get", "call"];
+/// query (GitHub, Linear), any path on the allow-list (`get`, Ahrefs), an
+/// MCP tool's call and a question to Grok (`ask`, GrokBot), whose answer is
+/// any text from the web.
+pub const FREE_FORM: &[&str] = &["query", "get", "call", "ask"];
 
 /// Reads that give an item's whole text, never a made skill's: a mail, a
 /// mail's attachment, a Drive file's text, Figma's comments.
@@ -107,8 +108,8 @@ pub fn not_readable(code: &str) -> Option<String> {
 
 /// Why a made skill may not read `what` of `code`, or None when it may: a
 /// readable service, one of its fixed reads, never a whole text or a
-/// free-form read. `lamp-skills` and the voice hold a skill to it, and
-/// `lamp-services` holds every call from `lamp-skills` to it.
+/// free-form read. `pai-skills` and the voice hold a skill to it, and
+/// `pai-services` holds every call from `pai-skills` to it.
 pub fn skill_read_refused(code: &str, what: &str) -> Option<String> {
     if let Some(why) = not_readable(code) {
         return Some(why);

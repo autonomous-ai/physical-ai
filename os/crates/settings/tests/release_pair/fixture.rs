@@ -70,7 +70,7 @@ impl Case {
             assert_eq!(std::env::consts::OS, "linux");
             assert_eq!(std::env::consts::ARCH, "aarch64");
         }
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
         assert!(parent.is_absolute() && parent.is_dir());
@@ -114,10 +114,10 @@ impl Case {
     }
     fn artifact(&mut self, release: u64) {
         let original = if release == 0 {
-            PathBuf::from(env!("CARGO_BIN_EXE_lamp-settings"))
+            PathBuf::from(env!("CARGO_BIN_EXE_pai-settings"))
         } else {
             PathBuf::from(
-                std::env::var_os(format!("LAMP_COMPAT_SETTINGS_{release}"))
+                std::env::var_os(format!("PAI_COMPAT_SETTINGS_{release}"))
                     .expect("released Settings input required"),
             )
         };

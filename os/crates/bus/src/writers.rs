@@ -25,16 +25,48 @@ pub const REFUSED_SAID: usize = 16;
 /// message's sender, run as the user named, both and never one alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Writer {
-    /// The system service, as its cgroup names it (`lamp-voice.service`).
+    /// The system service, as its cgroup names it (`pai-voice.service`).
     pub unit: &'static str,
     /// The user it runs as, by name (`root`, `lampos`): its uid is read
     /// from `/etc/passwd` when the subscriber is made (root's is 0).
     pub user: &'static str,
 }
 
+/// [`Writer::by_hand`]'s unit: no system service is named so (a unit's name
+/// ends in `.service`), so no unit's sender is ever taken for it.
+pub const BY_HAND: &str = "a login session";
+
+/// [`Writer::same_user`]'s unit and user: no system service or user is named
+/// so.
+pub const SAME_USER: &str = "the service's own user";
+
 impl Writer {
     pub const fn new(unit: &'static str, user: &'static str) -> Self {
         Self { unit, user }
+    }
+
+    /// Root in a login session, a person's own root shell on the lamp
+    /// ([`crate::caller::in_login_session`], read as each call comes): an
+    /// asker a service may take (`service::Server`), for a tool run by hand
+    /// (#10557's rule for the eyes' who service). A subscriber's writer list
+    /// never takes it: a topic's writer is a part.
+    pub const fn by_hand() -> Self {
+        Self {
+            unit: BY_HAND,
+            user: "root",
+        }
+    }
+
+    /// Any process of the user the service itself runs as, whatever its
+    /// unit, as the kernel names it: a service's asker for a developer's
+    /// stand-in alone (the simulator's eyes, `docs/bus.md`, "On a
+    /// developer's machine"), never a product service, which lists its parts
+    /// by unit. A subscriber's writer list never takes it.
+    pub const fn same_user() -> Self {
+        Self {
+            unit: SAME_USER,
+            user: SAME_USER,
+        }
     }
 }
 
@@ -53,7 +85,7 @@ pub(crate) fn uid_of(user: &str) -> Option<u32> {
     }
 }
 
-/// `writers` as said in a refusal: `lamp-voice.service as root`, several
+/// `writers` as said in a refusal: `pai-voice.service as root`, several
 /// joined by `or`.
 pub(crate) fn listed(writers: &[Writer]) -> String {
     writers
@@ -79,7 +111,7 @@ pub fn refused_line(
         (None, Some(uid)) => format!("no system service as uid {uid}"),
     };
     format!(
-        "lamp-bus: {topic}: a message from {from} refused: only {} may write it ({refused} refused so far)",
+        "pai-bus: {topic}: a message from {from} refused: only {} may write it ({refused} refused so far)",
         listed(writers)
     )
 }
@@ -111,6 +143,17 @@ impl Writers {
 
     pub(crate) fn listed(&self) -> &'static [Writer] {
         self.listed
+    }
+
+    /// The uids a caller sends to: the listed writers' (a name with no uid
+    /// here gives none), or with a test's namer, the test's own, since its
+    /// servers are bound by the test itself.
+    pub(crate) fn owners(&self) -> Vec<u32> {
+        if self.namer.is_some() {
+            vec![rustix::process::geteuid().as_raw()]
+        } else {
+            self.uids.iter().flatten().copied().collect()
+        }
     }
 
     pub(crate) fn refused(&self) -> u64 {
@@ -164,7 +207,7 @@ impl Writers {
 mod tests {
     use super::*;
 
-    const VOICE: &[Writer] = &[Writer::new("lamp-voice.service", "root")];
+    const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 
     fn caller(uid: u32, unit: Option<&str>) -> Caller {
         Caller {
@@ -183,8 +226,8 @@ mod tests {
         let said = std::sync::Arc::clone(&lines);
         writers.saying(move |line| said.lock().unwrap().push(line));
         for cgroup in [
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
-            "0::/system.slice/lamp-voice.service/worker\n",
+            "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
+            "0::/system.slice/pai-voice.service/worker\n",
         ] {
             let unit = caller::unit_of(cgroup);
             assert!(
@@ -193,11 +236,11 @@ mod tests {
             );
         }
         let users = caller::unit_of(
-            "0::/user.slice/user-0.slice/user@0.service/app.slice/lamp-voice.service\n",
+            "0::/user.slice/user-0.slice/user@0.service/app.slice/pai-voice.service\n",
         );
         for refused in [
-            Some(caller(990, Some("lamp-voice.service"))),
-            Some(caller(0, Some("lamp-skills.service"))),
+            Some(caller(990, Some("pai-voice.service"))),
+            Some(caller(0, Some("pai-skills.service"))),
             Some(caller(0, None)),
             Some(caller(0, users.as_deref())),
             None,
@@ -206,15 +249,15 @@ mod tests {
         }
         assert_eq!(writers.refused(), 5);
         // Each sender said once, by unit and uid only.
-        assert!(!writers.admit("t", Some(&caller(0, Some("lamp-skills.service")))));
+        assert!(!writers.admit("t", Some(&caller(0, Some("pai-skills.service")))));
         assert_eq!(writers.refused(), 6);
         assert_eq!(
             *lines.lock().unwrap(),
             [
-                "lamp-bus: t: a message from lamp-voice.service as uid 990 refused: only lamp-voice.service as root may write it (1 refused so far)",
-                "lamp-bus: t: a message from lamp-skills.service as uid 0 refused: only lamp-voice.service as root may write it (2 refused so far)",
-                "lamp-bus: t: a message from no system service as uid 0 refused: only lamp-voice.service as root may write it (3 refused so far)",
-                "lamp-bus: t: a message from a sender the kernel did not name refused: only lamp-voice.service as root may write it (5 refused so far)",
+                "pai-bus: t: a message from pai-voice.service as uid 990 refused: only pai-voice.service as root may write it (1 refused so far)",
+                "pai-bus: t: a message from pai-skills.service as uid 0 refused: only pai-voice.service as root may write it (2 refused so far)",
+                "pai-bus: t: a message from no system service as uid 0 refused: only pai-voice.service as root may write it (3 refused so far)",
+                "pai-bus: t: a message from a sender the kernel did not name refused: only pai-voice.service as root may write it (5 refused so far)",
             ]
         );
     }
@@ -240,23 +283,23 @@ mod tests {
     fn a_namer_names_the_sender_the_list_judges() {
         let mut writers = Writers::new(
             VOICE,
-            Some(Box::new(|_| Some(caller(0, Some("lamp-voice.service"))))),
+            Some(Box::new(|_| Some(caller(0, Some("pai-voice.service"))))),
         );
         writers.saying(|_| {});
         assert!(writers.admit("t", None));
         let mut writers = Writers::new(VOICE, Some(Box::new(|_| None)));
         writers.saying(|_| {});
-        assert!(!writers.admit("t", Some(&caller(0, Some("lamp-voice.service")))));
+        assert!(!writers.admit("t", Some(&caller(0, Some("pai-voice.service")))));
     }
 
     #[test]
     fn several_writers_are_said_with_or() {
         assert_eq!(
             listed(&[
-                Writer::new("lamp-voice.service", "root"),
-                Writer::new("lamp-cloud.service", "lampos")
+                Writer::new("pai-voice.service", "root"),
+                Writer::new("pai-cloud.service", "pai")
             ]),
-            "lamp-voice.service as root or lamp-cloud.service as lampos"
+            "pai-voice.service as root or pai-cloud.service as pai"
         );
     }
 }

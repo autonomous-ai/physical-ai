@@ -3,10 +3,66 @@
 // publish) and every service (call), as the Python library's pai.client gives them.
 // Node 22 or newer, or a browser: the platform's own WebSocket, no packages.
 
+import { topics as installedNames } from "./bridge_names.js";
 import * as wire from "./wire.js";
 import { RobotError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
 
+const legacyNames = new Map([...installedNames].map(([old, current]) => [current, old]));
+const currentName = (name) => installedNames.get(name) ?? name;
+
 export const DEFAULT_PORT = 8765;
+
+// A deploy takes the Python library along, as the Python kit's does (pai/client.py, _library_for):
+// when the robot's bridge carries an older physical-ai-sdk, or one of a former name, which gives its
+// programs lamp and no pai (build 21233's says lampos-kit 0.1.110). Its files, pai and the
+// websockets it runs on, are in pai_library.json, written as the package is packed
+// (scripts/pai-library.mjs); without that file, or outside Node, a program goes alone.
+const DISTRIBUTION = "physical-ai-sdk";
+const FORMER_DISTRIBUTIONS = ["lampos-kit", "lampos", "physical-ai"];
+const MOST_APP_BYTES = 5 * 1024 * 1024;
+let ownLibrary;
+
+async function readOwnLibrary() {
+  if (!globalThis.process?.versions?.node) return null;
+  const { readFile } = await import("node:fs/promises");
+  try {
+    return JSON.parse(await readFile(new URL("./pai_library.json", import.meta.url), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+// Whether version (as 0.1.23, 0.1.113rc4 or 0.1.113rc5.dev0) is older than than, in PEP 440's order (a
+// development build comes before its version); false when either isn't one (client.py _older).
+function older(version, than) {
+  const parts = (text) => {
+    const match = typeof text === "string" && /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?(?:\.dev(\d+))?$/.exec(text);
+    if (!match) return null;
+    const stage = match[4] !== undefined ? [0, +match[4]] : match[5] !== undefined ? [-1, 0] : [1, 0];
+    return [+match[1], +match[2], +match[3], ...stage, match[5] === undefined ? 1 : 0, +(match[5] ?? 0)];
+  };
+  const mine = parts(than), theirs = parts(version);
+  if (!mine || !theirs) return false;
+  for (let i = 0; i < mine.length; i++) if (theirs[i] !== mine[i]) return theirs[i] < mine[i];
+  return false;
+}
+
+// An apps/deploy request with this library's files added when the robot's is older or of a former
+// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all.
+export async function withLibrary(request, metadata = {}) {
+  const files = request.files;
+  if (files === null || typeof files !== "object" || Array.isArray(files)) return request;
+  const named = metadata.library, theirs = metadata.library_version;
+  const former = FORMER_DISTRIBUTIONS.includes(named);
+  ownLibrary ??= readOwnLibrary();
+  const own = await ownLibrary;
+  if (!own || !(former || (named === DISTRIBUTION && older(theirs, own.version)))) return request;
+  if (Object.keys(files).some((path) => ["pai", "websockets"].includes(path.split("/")[0]))) return request;
+  const bytes = (all) => Object.values(all).reduce((sum, data) => sum + (typeof data === "string" ? Buffer.byteLength(data, "base64") : 0), 0);
+  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) return request;
+  return { ...request, files: { ...files, ...own.files } };
+}
 
 // What a topic a robot's bridge advertises may be named (client.py _ANY_TOPIC).
 const ANY_TOPIC = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/;
@@ -19,19 +75,91 @@ const TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
+// Only Node can ask the CLI for the selected robot and its current address. Browser callers pass a host as before.
+async function localRobot() {
+  const env = globalThis.process?.env;
+  if (!env || !globalThis.process?.versions?.node) return;
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const args = ["robot", "info", "--json"];
+  if (env.PAI_PYTHON) args.unshift("-m", "pai");
+  try {
+    const { stdout } = await promisify(execFile)(env.PAI_PYTHON || "pai", args, { timeout: 3000 });
+    const { address, virtual } = JSON.parse(stdout);
+    if (typeof address !== "string" || !address) return;
+    if (virtual === false) return address;
+    const match = /^127\.0\.0\.1:([0-9]{1,5})$/.exec(address);
+    if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) return address;
+  } catch {
+    // Missing CLI or unavailable simulator status: keep the usual host prompt.
+  }
+}
+
 /**
- * Connect to the bridge on the robot at `host` (ws://host:8765), or at $ROBOT when no host is given.
- * `host` may carry its own port, as `pai sim` prints it ("127.0.0.1:53817").
+ * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT or the robot selected with pai robot use.
+ * A program deployed to a lamp that has not migrated is given its address as LAMP (beside its app's name), read when ROBOT is unset.
+ * `host` may carry its own port, as `pai robot info` prints it ("127.0.0.1:53817").
  * Resolves once the bridge has said what it serves.
  */
 export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
-  const where = host ?? globalThis.process?.env?.ROBOT;
-  if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai sim");
-  const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
+  if (host !== null && host !== undefined && typeof host !== "string") {
+    throw new RobotError(`pai.connect() takes the robot's address first, such as pai.connect("127.0.0.1:8765", { timeout: 5 }), not ${typeName(host)}`);
+  }
+  checkSeconds(timeout, "timeout", false);
+  const env = globalThis.process?.env;
+  const where = host ?? (env?.ROBOT?.trim() || ((env?.PAI_APP || env?.LAMP_APP) && env.LAMP?.trim()) || await localRobot());
+  if (!where) throw new RobotError("Pass a host to pai.connect(), set ROBOT or select a running robot with pai robot use NAME");
+  const url = robotUrl(where, port);
   const robot = new Robot(url, onStatus);
   await robot._opened(timeout);
   current = robot;
   return robot;
+}
+
+/** A timeout is a number of seconds above 0 (null, where allowed, waits for ever): a RangeError otherwise. */
+export function checkSeconds(value, what = "timeout", allowNull = true) {
+  if (value === null && allowNull) return;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new RangeError(`${what} is a number of seconds above 0${allowNull ? " (or null to wait for ever)" : ""}, not ${String(value)}`);
+  }
+}
+
+/** The WebSocket address of the robot named `where` ("name", "ip:port", "[::1]:port", ws:// or http:// forms). */
+export function robotUrl(where, port = DEFAULT_PORT) {
+  const wrong = new RobotError(`${JSON.stringify(where)} is not a robot's address: use a name or an IP, with :port if it has its own`);
+  const text = String(where).trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(text);
+  let protocol = "ws:", authority = text;
+  if (scheme) {
+    protocol = { ws: "ws:", wss: "wss:", http: "ws:", https: "wss:" }[scheme[1].toLowerCase()];
+    authority = text.slice(scheme[0].length).split(/[/?#]/, 1)[0];
+    if (!protocol) throw wrong;
+  }
+  if (!authority || /[\s/?#@\\]/.test(authority)) throw wrong;
+  // The port is read from the text: URL drops 80 and 443, which would make them look unsaid.
+  let name = authority, number = port;
+  // ws:// and wss:// with no port stay on their scheme's own, as in the Python library.
+  if (scheme?.[1].toLowerCase() === "ws") number = 80;
+  if (scheme?.[1].toLowerCase() === "wss") number = 443;
+  if (authority.startsWith("[") || authority.indexOf(":") === authority.lastIndexOf(":")) {
+    const said = /:(\d*)$/.exec(authority);
+    if (said) {
+      name = authority.slice(0, said.index);
+      if (said[1]) number = Number(said[1]);
+      else if (!scheme) throw wrong;
+    }
+  } else {
+    name = `[${authority}]`; // an IPv6 address with no brackets has no port of its own
+  }
+  if (!name || !Number.isInteger(number) || !(number > 0 && number < 65536)) throw wrong;
+  let url;
+  try {
+    url = new URL(`ws://${name}`);
+  } catch {
+    throw wrong;
+  }
+  if (!url.hostname || url.port) throw wrong;
+  return `${protocol}//${url.hostname}:${number}`;
 }
 
 // The connection `api`'s entries use: the last one made, as the Python library's module functions do.
@@ -74,7 +202,7 @@ export class Robot {
     this._ws.binaryType = "arraybuffer";
     this._ws.addEventListener("message", (event) => this._message(event.data));
     this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
-    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}`)));
+    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}: check ROBOT or run pai robot doctor --robot NAME for the selected robot`)));
   }
 
   /** Whether the connection has ended. */
@@ -103,7 +231,9 @@ export class Robot {
    * rejects with UnknownTopic.
    */
   async latest(topic, { timeout = 1 } = {}) {
+    checkSeconds(timeout, "timeout", false);
     checkTopic(topic);
+    topic = currentName(topic);
     this._checkOpen();
     const deadline = Date.now() + timeout * 1000;
     const kind = this._kind(topic);
@@ -134,7 +264,10 @@ export class Robot {
    */
   listen(topic, { seconds, timeout, queueSize = 100 } = {}) {
     checkTopic(topic);
+    topic = currentName(topic);
     this._checkOpen();
+    if (seconds !== undefined) checkSeconds(seconds, "seconds", false);
+    if (timeout !== undefined) checkSeconds(timeout);
     const until = seconds === undefined ? undefined : Date.now() + seconds * 1000;
     if (timeout === undefined) this._warnNear(topic);
     const inbox = this._attach(topic, queueSize);
@@ -166,6 +299,7 @@ export class Robot {
   publish(topic, msg, { latest = false } = {}) {
     const why = topicProblem(topic);
     if (why !== null) throw new RangeError(why);
+    topic = currentName(topic);
     const payload = encode(msg, "the message");
     this._checkOpen();
     this._require("clientPublish", "takes no messages from clients");
@@ -180,7 +314,7 @@ export class Robot {
       this._send({
         op: "advertise",
         channels: [{
-          id: mine.channel, topic, encoding: "json", schemaName: String(known?.schemaName || "json"),
+          id: mine.channel, topic: known?.wireTopic ?? legacyNames.get(topic) ?? topic, encoding: "json", schemaName: String(known?.schemaName || "json"),
           schemaEncoding: "jsonschema", schema: "{}", ...(latest ? { lamp_kind: "latest" } : {}),
         }],
       });
@@ -194,9 +328,21 @@ export class Robot {
    * comes within `timeout` seconds (null waits for ever), NotConnected when the connection ends first.
    */
   call(service, request = {}, { timeout = 30 } = {}) {
+    try {
+      checkSeconds(timeout);
+    } catch (error) {
+      return Promise.reject(error);
+    }
     if (request === null || typeof request !== "object" || Array.isArray(request)) {
       return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
     }
+    if (currentName(service) === "apps/deploy") {
+      return withLibrary(request, this.serverInfo?.metadata ?? {}).then((sent) => this._call(service, sent, timeout));
+    }
+    return this._call(service, request, timeout);
+  }
+
+  _call(service, request, timeout) {
     let payload;
     try {
       payload = encode(request, "the request");
@@ -205,7 +351,7 @@ export class Robot {
     } catch (error) {
       return Promise.reject(error);
     }
-    const serviceId = this._serviceOf.get(service);
+    const serviceId = this._serviceOf.get(currentName(service));
     if (serviceId === undefined) {
       return Promise.reject(new UnknownService(unknown("service", service, [...this._serviceOf.keys()], "robot.services()")));
     }
@@ -224,6 +370,28 @@ export class Robot {
       this._calls.set(callId, pending);
       this._ws.send(wire.serviceCallRequest(serviceId, callId, "json", payload));
     });
+  }
+
+  /**
+   * Light the robot's ring: `colour` (one of COLOURS) at `level` 1 (the dimmest) to 5, for `seconds`
+   * (omitted: until released). Asked on light/request as a skill's claim, until a time on the robot's
+   * own clock (read from expression/state); a claim holds 10 s, so a longer light is asked again
+   * every 4 s while held, and lapses a few seconds after the program ends. As a skill it gives way
+   * to talk. Resolves with a Glow: `.release()` (or `await using`) gives the ring back. RangeError
+   * for another colour, level or seconds; ServiceError when the robot says no clock.
+   * Unlike the Python kit it does not wait for the ring's word (light/reached), so `shown` is null.
+   */
+  async light(colour, level, seconds = null, { source = null } = {}) {
+    if (!COLOURS.includes(colour)) throw new RangeError(`a colour is one of ${COLOURS.join(", ")}; not ${JSON.stringify(colour)}`);
+    if (!Number.isInteger(level) || level < 1 || level > 5) throw new RangeError(`a level is 1 (the dimmest) to 5; not ${String(level)}`);
+    if (seconds !== null && !(typeof seconds === "number" && seconds > 0 && Number.isFinite(seconds))) {
+      throw new RangeError(`seconds is a number above 0, or null until released; not ${String(seconds)}`);
+    }
+    if (source !== null) checkSource(source);
+    const claimed = claimName(source ?? "skill:pai-js", `#${lightPrefix}-${++lightSequence}`);
+    const glow = new Glow(this, { source: claimed, priority: "skill" }, { on: true, colour, level }, seconds);
+    await glow._ask();
+    return glow;
   }
 
   /** Close the connection: listeners end (their loop just finishes), calls under way reject with NotConnected. */
@@ -320,7 +488,8 @@ export class Robot {
         this._readyIfAll();
         break;
       case "advertise":
-        for (const channel of message.channels ?? []) {
+        for (const raw of message.channels ?? []) {
+          const channel = { ...raw, wireTopic: raw.topic, topic: currentName(raw.topic) };
           const old = this._channelOf.get(channel.topic);
           if (old !== undefined && old !== channel.id) this._channels.delete(old);
           this._channels.set(channel.id, channel);
@@ -344,7 +513,8 @@ export class Robot {
         }
         break;
       case "advertiseServices":
-        for (const service of message.services ?? []) {
+        for (const raw of message.services ?? []) {
+          const service = { ...raw, name: currentName(raw.name) };
           this._services.set(service.id, service);
           this._serviceOf.set(service.name, service.id);
         }
@@ -472,6 +642,76 @@ export class Robot {
       if (this._closed === null) this._send({ op: "unsubscribe", subscriptionIds: [listened.subscription] });
     }
     this._topics.delete(inbox.topic);
+  }
+}
+
+const COLOURS = ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"];
+// Distinguish tabs and processes, then number claims across all their connections.
+const lightPrefix = crypto.getRandomValues(new Uint32Array(2)).join("-");
+let lightSequence = 0;
+const LIGHT_HOLD = 10;
+const LIGHT_RENEW = 4;
+
+/** One light asked for with `robot.light()`: `release()` gives the ring back to what it showed. */
+export class Glow {
+  constructor(robot, claim, light, seconds) {
+    this.shown = null;
+    this._robot = robot;
+    this._claim = claim;
+    this._light = light;
+    this._ends = seconds === null ? null : Date.now() + seconds * 1000;
+    this._done = false;
+    this._timer = null;
+  }
+
+  async _clock() {
+    const state = await this._robot.latest("expression/state", { timeout: 2 });
+    const stamp = state?.stamp;
+    if (!stamp?.clock_id || !Number.isInteger(stamp.at_us)) {
+      throw new ServiceError("light/request needs the robot's clock from expression/state, which it does not say");
+    }
+    return stamp;
+  }
+
+  async _ask() {
+    if (this._done) return;
+    const left = this._ends === null ? null : (this._ends - Date.now()) / 1000;
+    if (left !== null && left <= 0) return this._over();
+    const hold = left === null ? LIGHT_HOLD : Math.min(left, LIGHT_HOLD);
+    const stamp = await this._clock();
+    if (this._done) return; // release() may have run while the clock was pending.
+    const claim = { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us + Math.round(hold * 1e6) };
+    this._robot.publish("light/request", { claim, light: this._light });
+    if (this._timer === null && (left === null || left > hold)) {
+      this._timer = setInterval(() => {
+        this._ask().catch(() => this._over());
+      }, LIGHT_RENEW * 1000);
+      this._timer.unref?.();
+    }
+  }
+
+  _over() {
+    this._done = true;
+    if (this._timer !== null) clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  /** Give the ring back: the claim ends now. Nothing once it is over; a robot gone lapses it by itself. */
+  async release() {
+    if (this._done) return;
+    const running = this._ends === null || Date.now() < this._ends;
+    this._over();
+    if (!running) return;
+    try {
+      const stamp = await this._clock();
+      this._robot.publish("light/request", { claim: { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us }, light: this._light });
+    } catch {
+      // the robot is gone: what was asked lapses by itself
+    }
+  }
+
+  async [Symbol.asyncDispose]() {
+    await this.release();
   }
 }
 
@@ -702,4 +942,30 @@ function typeName(value) {
 function defaultStatus({ level, message }) {
   if (level >= 2) console.error(`robot: ${message}`);
   else console.warn(message.startsWith("robot:") ? message : `robot: ${message}`);
+}
+
+// Who asks, as the body takes it (moves.rs Source::new; Python's _check_source): 1 to 64 bytes of
+// text, no control character (C0, DEL and C1).
+const MOST_SOURCE_BYTES = 64;
+
+function checkSource(source) {
+  if (
+    typeof source !== "string" ||
+    source === "" ||
+    utf8.encode(source).length > MOST_SOURCE_BYTES ||
+    /[\u0000-\u001f\u007f-\u009f]/u.test(source)
+  ) {
+    throw new RangeError(`a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not ${JSON.stringify(source)}`);
+  }
+}
+
+// A light's claim: the base cut at a character's edge so base + tail stays within 64 bytes (Python's _claim_name).
+function claimName(base, tail) {
+  const room = MOST_SOURCE_BYTES - utf8.encode(tail).length;
+  let cut = "";
+  for (const character of base) {
+    if (utf8.encode(cut + character).length > room) break;
+    cut += character;
+  }
+  return cut + tail;
 }

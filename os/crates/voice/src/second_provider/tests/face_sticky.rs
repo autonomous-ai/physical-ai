@@ -1,6 +1,6 @@
 //! The sticky identity plan (`docs/face-recognition-sticky-identity-plan.md`):
-//! what a line from a name the eyes hold (`LAMP_FACE_STICKY`), or one held
-//! with nobody in view (`LAMP_FACE_NO_FACE_HOLD`), may run.
+//! what a line from a name the eyes hold (`PAI_FACE_STICKY`), or one held
+//! with nobody in view (`PAI_FACE_NO_FACE_HOLD`), may run.
 use super::*;
 use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
 
@@ -22,14 +22,13 @@ fn call(name: &str, args: Value) -> net::ToolCall {
 }
 
 /// (d): on a line from a held name, a forget, `forget_everything`, a face's
-/// forget, a correction and every rule call are refused, the single-item
-/// yes (#5627) included, by every runner; a plain keep runs. The lamp is
+/// forget, a correction and every rule call are refused, by every runner;
+/// a plain keep runs. The lamp is
 /// asked no question about it. The same line matched runs them as before.
 #[test]
 fn a_held_name_runs_no_forget_correction_or_rule() {
     let held = RequestScope::new(key(1), ScopeSnapshot::sticky_of("A"));
     let lease = held.lease();
-    lease.mark_forget_agreed(&OneFaceForgetYes(()), 9, None);
     for (name, args) in [
         (crate::remember::FORGET, json!({"source_id": 9})),
         (crate::remember::FORGET, json!({"about": "the coffee"})),
@@ -52,7 +51,7 @@ fn a_held_name_runs_no_forget_correction_or_rule() {
         Some(&lease),
         &call(crate::remember::REMEMBER, json!({"text": "I like tea"}))
     ));
-    // Matched, not held: the agreed forget and a correction run as before.
+    // Matched, not held: a forget by id and a correction run as before.
     let seen = RequestScope::new(key(2), ScopeSnapshot::of("A"));
     let seen = seen.lease();
     for (name, args) in [
@@ -66,7 +65,7 @@ fn a_held_name_runs_no_forget_correction_or_rule() {
     }
 }
 
-/// A fresh observation of `name`, as the refresh reads the eyes' known file.
+/// A fresh observation of `name`, as the refresh reads the eyes' known answer.
 fn observation(name: &str) -> crate::known_faces::FaceObservation {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -75,13 +74,13 @@ fn observation(name: &str) -> crate::known_faces::FaceObservation {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::write(&path, name).unwrap();
+    crate::eyes_known::text(&path, name);
     let observation = crate::known_faces::FaceObservation::read(&path).unwrap();
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
     observation
 }
 
-/// The plan's T1 (`LAMP_FACE_NO_FACE_HOLD`, the owner's call on #7933,
+/// The plan's T1 (`PAI_FACE_NO_FACE_HOLD`, the owner's call on #7933,
 /// 20 Nov 01:55, overruling #7814's held-only condition): the person matched
 /// and answered, then nobody in view for 25 s: a line reads, keeps and is
 /// journalled as theirs, but every forget, correction and rule is refused
@@ -103,7 +102,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(!memory_refused(Some(&lease), name), "{name}");
     }
-    assert!(withheld(Some(&lease)).is_empty());
+    assert!(withheld(Some(&lease), true).is_empty());
     assert!(!held_by_gap(Some(&lease)));
     assert!(!worker::keep_out_scoped(&lease), "journalled as theirs");
     for (name, args) in [
@@ -133,12 +132,12 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(memory_refused(Some(&lease), name), "{name}");
     }
-    assert_eq!(withheld(Some(&lease)), MEMORY_CALLS);
+    assert_eq!(withheld(Some(&lease), true), MEMORY_CALLS);
 }
 
 /// T9 (Friday's P2 on #7933): a carried line read as its person's (their
 /// own face the one face in view through it,
-/// `LAMP_CONVERSATION_CARRIED_MEMORY`) is journalled in their record, and
+/// `PAI_CONVERSATION_CARRIED_MEMORY`) is journalled in their record, and
 /// the journal says so with counts only. A held line is kept out.
 #[test]
 fn a_carried_line_read_as_theirs_is_journalled() {
@@ -146,7 +145,7 @@ fn a_carried_line_read_as_theirs_is_journalled() {
     let line = worker::carried_journalled_line(7, 3);
     assert_eq!(
         line,
-        "lamp-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far)"
+        "pai-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far)"
     );
     let carried = RequestScope::new(key(7_814_001), ScopeSnapshot::room());
     let lease = carried.lease();
@@ -189,11 +188,11 @@ fn a_rematch_written_held_runs_no_forget_and_is_never_the_owner_alone() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     let socket = directory.join("who.sock");
-    let known = crate::known_faces::known_file_of(&socket);
+    let known = crate::known_faces::known_of(&socket);
     let owners = [crate::known_faces::memory_person("A")];
     // The eyes' rematch: the name and the mark.
-    std::fs::write(&known, "A\n").unwrap();
-    std::fs::write(crate::known_faces::known_held_of(&known), b"").unwrap();
+    crate::eyes_known::name(&known, "A", None);
+    crate::eyes_known::held(&known, true);
     let held = crate::known_faces::known_for_owner_checks_in(true, Some(&socket));
     assert_eq!(held, None, "held: no known name for the owner's checks");
     let in_view = crate::services::owner_known(held, &owners);
@@ -206,7 +205,7 @@ fn a_rematch_written_held_runs_no_forget_and_is_never_the_owner_alone() {
         &call(crate::remember::FORGET, json!({"about": "the coffee"}))
     ));
     // A real match: the eyes clear the mark; the owner in view, as before.
-    std::fs::remove_file(crate::known_faces::known_held_of(&known)).unwrap();
+    crate::eyes_known::held(&known, false);
     let matched = crate::known_faces::known_for_owner_checks_in(true, Some(&socket));
     assert!(crate::services::owner_known(matched, &owners));
     std::fs::remove_dir_all(&directory).unwrap();

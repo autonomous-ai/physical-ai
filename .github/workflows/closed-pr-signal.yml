@@ -1,0 +1,19 @@
+name: PR closed
+run-name: Closed PR ${{ github.event.number }}
+on:
+  pull_request:
+    types: [closed]
+
+# No token privileges, checkout or runner. The default branch handles
+# workflow_run using GitHub's metadata and rechecks the PR through the API.
+permissions: {}
+concurrency:
+  group: closed-pr-signal-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  signal:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo closed

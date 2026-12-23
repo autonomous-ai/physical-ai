@@ -16,11 +16,20 @@ use std::{
 pub(crate) mod query;
 
 pub trait Systemd {
+    /// Full, untruncated service inventory. Refuse migration if unavailable.
+    fn service_inventory(&mut self) -> Result<String, String> {
+        Err("service inventory unavailable".into())
+    }
+    /// Strict per-instance proof. Ordinary watch samples default absent PIDs
+    /// to zero, which cannot prove that a writer stopped.
+    fn instance_stopped(&mut self, _unit: &str) -> bool {
+        false
+    }
     /// Each unit's state, as `systemctl show` gives it.
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String>;
     /// Fresh effective product Setup identity after reload, including loaded
     /// aliases and drop-ins. Unknown managers retain normal restart/watch.
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {
         None
     }
     /// The installed fallback can run, and its deadline timer is armed now
@@ -55,11 +64,20 @@ pub trait Systemd {
     fn start_added(&mut self, unit: &str) -> Result<(), String> {
         Err(format!("{unit} cannot be started here"))
     }
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Err("cannot inspect product settings unit".into())
+    }
     /// `systemctl show` of [`crate::writer_unit::PROPERTIES`] for the
     /// settings writer's one-shot, [`crate::writer_unit::UNIT`], and only
     /// it. A systemd that cannot say refuses: the unit is then never started.
     fn writer_unit_properties(&mut self) -> Result<String, String> {
         Err("this systemd cannot show the writer's unit".to_owned())
+    }
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        Err("cannot inspect SDK unit".into())
+    }
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        Err("cannot start SDK unit".into())
     }
     /// `systemctl start` of [`crate::writer_unit::UNIT`], and only it:
     /// returns once the one-shot has ended. A systemd that cannot refuses.
@@ -173,7 +191,60 @@ impl Default for Systemctl {
     }
 }
 
+fn stopped_instance(text: &str, unit: &str) -> bool {
+    let mut fields = BTreeMap::new();
+    for line in text.lines() {
+        let Some((name, value)) = line.split_once('=') else {
+            return false;
+        };
+        if fields.insert(name, value).is_some() {
+            return false;
+        }
+    }
+    fields.get("Id") == Some(&unit)
+        && matches!(
+            fields.get("ActiveState").copied(),
+            Some("inactive" | "failed")
+        )
+        && matches!(fields.get("SubState").copied(), Some("dead" | "failed"))
+        && fields.get("MainPID") == Some(&"0")
+        && fields.get("ControlPID") == Some(&"0")
+}
+
 impl Systemd for Systemctl {
+    fn service_inventory(&mut self) -> Result<String, String> {
+        output_within(
+            Command::new("systemctl")
+                .env("LC_ALL", "C")
+                .env("SYSTEMD_COLORS", "0")
+                .args([
+                    "list-units",
+                    "--type=service",
+                    "--all",
+                    "--plain",
+                    "--full",
+                    "--no-legend",
+                    "--no-pager",
+                ]),
+            JOURNAL_WITHIN,
+        )
+        .ok_or_else(|| "cannot list service instances".into())
+    }
+
+    fn instance_stopped(&mut self, unit: &str) -> bool {
+        output_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                "--property=Id,ActiveState,SubState,MainPID,ControlPID",
+                "--",
+                unit,
+            ]),
+            JOURNAL_WITHIN,
+        )
+        .is_some_and(|text| stopped_instance(&text, unit))
+    }
+
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String> {
         let stdout = show_within(
             Command::new("systemctl")
@@ -188,14 +259,14 @@ impl Systemd for Systemctl {
         Ok(parse_show(&stdout))
     }
 
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, name: &str) -> Option<String> {
         output_within(
             Command::new("systemctl").args([
                 "show",
                 "--no-pager",
                 "--property=Id,Names,LoadState,FragmentPath,DropInPaths",
                 "--",
-                "lamp-setup.service",
+                name,
             ]),
             JOURNAL_WITHIN,
         )
@@ -221,6 +292,19 @@ impl Systemd for Systemctl {
         run(&["daemon-reload"], self.restart_within)
     }
 
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        show_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                &format!("--property={}", crate::writer_unit::PROPERTIES),
+                "--",
+                crate::apply::PRODUCT_UNIT,
+            ]),
+            JOURNAL_WITHIN,
+        )
+    }
+
     fn writer_unit_properties(&mut self) -> Result<String, String> {
         use crate::writer_unit::{PROPERTIES, UNIT};
         show_within(
@@ -233,6 +317,24 @@ impl Systemd for Systemctl {
             ]),
             JOURNAL_WITHIN,
         )
+    }
+
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        use crate::{sdk_unit::UNIT, writer_unit::PROPERTIES};
+        show_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                &format!("--property={PROPERTIES}"),
+                "--",
+                UNIT,
+            ]),
+            JOURNAL_WITHIN,
+        )
+    }
+
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        run(&["start", crate::sdk_unit::UNIT], WRITER_WITHIN)
     }
 
     fn back_began_unix_ms(&mut self) -> Option<u64> {
@@ -1356,5 +1458,28 @@ mod tests {
         mute.publish_json(2, &asleep).unwrap();
         let heard = ears.listen(Duration::from_millis(500));
         assert!(heard.contains(&Heard::Mute(asleep)), "{heard:?}");
+    }
+}
+
+#[cfg(test)]
+mod instance_tests {
+    use super::stopped_instance;
+    #[test]
+    fn instance_proof_needs_both_pids_and_exact_identity() {
+        let unit = "pai-app@private.service";
+        let proof =
+            format!("Id={unit}\nActiveState=inactive\nSubState=dead\nMainPID=0\nControlPID=0\n");
+        assert!(stopped_instance(&proof, unit));
+        for bad in [
+            proof.replace("private", "other"),
+            proof.replace("MainPID=0", "MainPID=unknown"),
+            proof.replace("ControlPID=0", "ControlPID=2"),
+            proof.replace("ControlPID=0", ""),
+            proof.replace("dead", "auto-restart"),
+            proof.replace("inactive", "activating"),
+            format!("{proof}MainPID=0"),
+        ] {
+            assert!(!stopped_instance(&bad, unit));
+        }
     }
 }

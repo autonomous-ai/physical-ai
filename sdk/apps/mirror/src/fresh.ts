@@ -1,7 +1,7 @@
 // How old what Mirror shows is. A camera picture says when it was captured, by the lamp's own clock; this computer's
 // clock may differ from the lamp's by any amount, and a picture may come late (a slow network, a queue in the bridge).
 // So a picture's age is the lamp's time now less its capture time, with the lamp's time now worked out from the
-// messages themselves: every message on the bus carries the time it was sent, by the lamp's clock (lamp-bridge puts it
+// messages themselves: every message on the bus carries the time it was sent, by the lamp's clock (pai-bridge puts it
 // in each message's frame). The least difference seen between this computer's clock at arrival and that time, over
 // the last minute, is the two clocks' difference plus the quickest delivery; this computer's clock less it is the
 // lamp's time now. The camera's own frames carry their capture time there, not a sending time, so they are left out.
@@ -75,7 +75,7 @@ export type LightSource = 'light/drawn' | 'light/state';
 
 /** The ten colours a light may be (crates/msgs Light::COLOURS). */
 export const LIGHT_COLOURS: readonly string[] = ['yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm'];
-/** A light as the lamp says it (lamp_msgs/Light). */
+/** A light as the lamp says it (pai_msgs/Light). */
 export type Light = { on: boolean; colour: string; level: number };
 
 /** `value` as a light, if it is one as crates/msgs Light::check holds it: `on` true or false, `colour` one of the ten,

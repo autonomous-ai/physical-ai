@@ -1,4 +1,4 @@
-//! `lamp-cloud` reads setup's account where the product's setup writes it,
+//! `pai-cloud` reads setup's account where the product's setup writes it,
 //! and in the form setup writes it: the two had drifted to different paths
 //! once (Fourth on #1404), and a lamp set up with the app would never have
 //! come online.
@@ -6,7 +6,7 @@ use pai_cloud::account::{self, Account};
 use pai_setup::serve::{Config, Files, Save, SetupRequest, backend_link};
 use std::path::PathBuf;
 
-const UNIT: &str = include_str!("../../../../deploy/product/lamp-cloud.service");
+const UNIT: &str = include_str!("../../../../deploy/product/pai-cloud.service");
 
 /// The product's setup settings, as `lamp-update`'s install writes them.
 fn product_setup() -> Config {
@@ -29,11 +29,15 @@ fn the_unit_reads_the_account_where_the_products_setup_writes_it() {
             .any(|line| line == format!("LoadCredential=account:{backend}")),
         "the unit's account is not setup's {backend}"
     );
+    // Without it the unit still starts, for the agents' forwarder alone
+    // (#10751): an empty account in its place, never a skipped unit.
     assert!(
-        UNIT.lines()
+        !UNIT
+            .lines()
             .any(|line| line == format!("ConditionPathExists={backend}")),
-        "the unit does not wait for setup's {backend}"
+        "the unit waits for setup's {backend}, so a robot's agents have no forwarder"
     );
+    assert!(UNIT.lines().any(|line| line == "SetCredential=account:\\n"));
     let marker = setup.marker.display().to_string();
     assert!(
         UNIT.lines()

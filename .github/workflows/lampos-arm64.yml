@@ -1,8 +1,8 @@
 name: lampOS on ARM64
 
-# Builds and tests lampOS natively on Linux ARM64 on READ ASK, trains into
-# lamp-voice and every push to lamp-voice, on Ubuntu 22.04 (glibc 2.35), so the binaries also run on the
-# lamps' Debian 12 (glibc 2.36). Not in a container: tests that take a
+# Build on READ ASK, trains and pushes that touch release inputs.
+# Ubuntu 22.04 ARM64 (glibc 2.35) keeps the binaries compatible with the
+# lamps' Debian 12 (glibc 2.36). Outside a container: tests that take a
 # permission away must not run as root. The binaries are kept
 # as an artifact for a week, with their SHA-256, so the first builder can put
 # a builder's work on a lamp without building it again. See
@@ -84,17 +84,64 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    # Push publication follows release inputs. Kit workflows still test sdk/**.
+    # The bridge embeds Mirror and Python. Rust also reads SDK fixtures and skills.
+    paths:
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
+      - '.github/workflows/lampos-arm64.yml'
+      - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
+      - '.github/scripts/lampos-source-times.py'
+      - '.github/scripts/lampos-route*.py'
+      - '.github/scripts/lampos-publish*.py'
+      - '.github/scripts/lampos-reuse*.py'
+      - '.github/scripts/lampos-stable-notes*.py'
+      - '.github/tools/lampos-promote/**'
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
-      - 'skills/**'
-      - 'sdk/**'
-      - 'models/**'
       - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
       - '!team/builders/**'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
@@ -123,6 +170,10 @@ on:
         type: choice
         options: ['3', '1']
         default: '3'
+      rename_gate_pass:
+        description: 'Level 17+ promotion only. URL of the approved rename PASS comment on #10966'
+        type: string
+        default: ''
       promote_sequence:
         description: 'Promote an already published lamp-voice sequence to the stable feed; no product rebuild or signing (leave empty for a build)'
         type: string
@@ -267,7 +318,8 @@ jobs:
     needs: [route, reuse, ask]
     # Also when route was skipped (not asked) or failed: then GitHub-hosted.
     # Not when lamp-voice's push reuses the train's tested build (#6556).
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (build)
@@ -275,7 +327,17 @@ jobs:
     # "Re-run failed jobs" doesn't re-run route, so its attempt-1 answer would
     # send the job back to the Studio (40813878711 attempts 2 and 3, 29 Oct;
     # Fourth on #3997).
-    runs-on: ${{ github.run_attempt == '1' && fromJSON(needs.route.outputs.runner || '"ubuntu-22.04-arm"') || 'ubuntu-22.04-arm' }}
+    # A train's pull request from this repository builds its test archive on Mac 3,
+    # the team's dedicated build machine (the owner, 18 Dec), when vars.LAMPOS_MAC3
+    # is on: one Ubuntu 22.04 ARM64 VM with one runner, building cold each time
+    # (22 CPUs: 7 min cold against 21-23 cached here; a warm folder was no faster,
+    # #9961). Only this job: the release, the test runners and signing stay
+    # GitHub-hosted. A re-run, another branch or a fork's pull request: GitHub-hosted.
+    runs-on: >-
+      ${{ github.run_attempt == '1' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'first/train-')
+      && github.event.pull_request.head.repo.full_name == github.repository && vars.LAMPOS_MAC3 == 'on'
+      && fromJSON('["self-hosted","lampos-mac3"]')
+      || (github.run_attempt == '1' && fromJSON(needs.route.outputs.runner || '"ubuntu-22.04-arm"') || 'ubuntu-22.04-arm') }}
     timeout-minutes: 90
     permissions:
       actions: read  # a train's pull request lists lamp-voice's caches (#6556)
@@ -378,6 +440,16 @@ jobs:
           restore-keys: |
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('os/Cargo.lock')) || '' }}
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
+      # Mac 3 builds cold: nothing an earlier run built, on any head, may reach
+      # an archive that lamp-voice's push can sign (Reviewer 4's HOLD on #11526).
+      # So no workspace build output survives into this job, and the restored
+      # cache it records, `none`, is true. Crate downloads stay in ~/.cargo,
+      # checked against Cargo.lock's checksums.
+      - name: Mac 3 builds cold
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          rm -rf os/target
+          test ! -e os/target
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
@@ -414,13 +486,28 @@ jobs:
       - name: build the test binaries into a nextest archive
         working-directory: os
         run: cargo nextest archive --locked --release --workspace --archive-file "$RUNNER_TEMP/lampos-tests.tar.zst"
+      # A whole upload takes 12-40 s (1.07 GB). Twice on the Mac 3 runner its
+      # last block stalled with no progress until the 10 minutes ran out
+      # (trains 29 and 39), and the job's rerun cost about 35 minutes: give up
+      # after 3 and upload once more, which `overwrite` allows.
       - uses: actions/upload-artifact@v4
-        timeout-minutes: 10
+        id: upload-tests
+        timeout-minutes: 3
+        continue-on-error: true
         with:
           name: lampos-arm64-tests
           path: ${{ runner.temp }}/lampos-tests.tar.zst
           retention-days: 1
           # Already zstd.
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: steps.upload-tests.outcome == 'failure'
+        timeout-minutes: 5
+        with:
+          name: lampos-arm64-tests
+          path: ${{ runner.temp }}/lampos-tests.tar.zst
+          retention-days: 1
           compression-level: 0
           overwrite: true
       # The cache this job restored, `none` when cold, as arm64-release records its
@@ -460,7 +547,8 @@ jobs:
   arm64-release:
     needs: [route, reuse, ask]
     # Not when lamp-voice's push reuses the train's tested build, as the build job.
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (release)
@@ -526,7 +614,9 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: artifact provenance regression (offline, disposable Cargo workspace)
-        run: python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+        run: |
+          python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+          python3 -B -I .github/scripts/lampos-publish-proof-test.py
       - name: stable promotion tests (offline, disposable test key)
         run: cargo test --locked --manifest-path .github/tools/lampos-promote/Cargo.toml
       # As the build job: a train's pull request restores only lamp-voice's cache (#6556).
@@ -578,9 +668,6 @@ jobs:
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
         working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
-      - name: every built lamp-* binary is classified for the lamp-os package
-        working-directory: os
-        run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json target/release
       - name: build the two selected artifact examples without filename collisions
         working-directory: os
         # Both controls and expression have replay_cost. Export expression's
@@ -606,6 +693,11 @@ jobs:
           --build-log os/arm64-schedule-example.jsonl
           --build-log os/arm64-expression-example.jsonl
           --out os/arm64-out
+      # A restored target/release can also contain retired executables.
+      # The fresh export covers every binary in the current Cargo inventory.
+      - name: classify every exported product binary for the lamp-os package
+        working-directory: os
+        run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json arm64-out
       # Exercise the exact release export before a train can lend it to a push.
       # Shared startup code can live anywhere in the workspace.
       - name: unit start smoke (product services under systemd)
@@ -626,6 +718,8 @@ jobs:
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
         run: git rev-parse 'HEAD^{tree}' > os/arm64-out/TREE
+      - name: check the tested tree, Cargo export and package classification before reuse
+        run: python3 -IB .github/scripts/lampos-publish-proof.py os/arm64-out
       - uses: actions/upload-artifact@v4
         # A bad route from the Studio crawled at 9 KB/s once: fail in minutes, not at the job's 90.
         timeout-minutes: 10
@@ -659,7 +753,8 @@ jobs:
   # Runs the build job's nextest archive, its share of it on each runner: no compile here.
   arm64-test:
     needs: [route, reuse, arm64]
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')
+      && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
     name: lampOS — build and test on Linux ARM64 (${{ matrix.shard }}/${{ strategy.job-total }})
     # As the build job: the route's runner on the first attempt, GitHub-hosted after.
     runs-on: ${{ github.run_attempt == '1' && fromJSON(needs.route.outputs.runner || '"ubuntu-22.04-arm"') || 'ubuntu-22.04-arm' }}
@@ -944,6 +1039,39 @@ jobs:
           LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
         run: python3 -I .github/scripts/lampos-publish.py --artifact build --source .
 
+  dev-feed:
+    name: lampOS — grant the development lamps' feed
+    needs: publish
+    # The lamps named in LAMPOS_DEV_LAMPS follow the rolling lamp-voice release:
+    # each signed build is granted to them as soon as it is its head. Only the
+    # rolling release's grant is written; stable and its grants are untouched.
+    # The hourly renewal is lampos-dev-feed.yml.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261' && vars.LAMPOS_UPDATE_PUBLISH == 'on' && vars.LAMPOS_DEV_LAMPS != '' }}
+    environment: lampos-update-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # A feed grant that fails never makes the build's run unsuccessful: the
+    # build stays grantable by hand, and the hourly run tries again.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: lampos-dev-feed
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: sign the head build's grant for the development lamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAMPOS_UPDATE_PUBLISH: ${{ vars.LAMPOS_UPDATE_PUBLISH }}
+          LAMPOS_DEV_LAMPS: ${{ vars.LAMPOS_DEV_LAMPS }}
+          LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
+        run: python3 -IB .github/scripts/lampos-dev-feed.py publish >> "$GITHUB_STEP_SUMMARY"
+
   promote-stable:
     name: lampOS — promote a tested release to the stable feed
     if: >-
@@ -977,6 +1105,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}
           PROMOTE_FULL: ${{ inputs.full }}
+          RENAME_GATE_PASS: ${{ inputs.rename_gate_pass }}
+          LAMPOS_RENAME_GATE_PASS: ${{ vars.LAMPOS_RENAME_GATE_PASS }}
           LAMPOS_STABLE_PROMOTION: ${{ vars.LAMPOS_STABLE_PROMOTION }}
           LAMPOS_UPDATE_PUBLIC_KEY: ${{ vars.LAMPOS_UPDATE_PUBLIC_KEY }}
         run: |
@@ -1000,7 +1130,7 @@ jobs:
       # never touched. Never a gate either. Read and built at the promoted
       # build's own commit, the receipt's from its signed manifest, not this
       # checkout's: lamp-voice's head may be past the build (9276 on 31 Oct,
-      # with LAMP_WINDOW_FROM_START turned on after it), and which unit
+      # with PAI_WINDOW_FROM_START turned on after it), and which unit
       # install places is that build's lamp-update's to say.
       - name: fill the stable notes' built-but-not-on part
         continue-on-error: true

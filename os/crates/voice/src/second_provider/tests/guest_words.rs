@@ -15,11 +15,11 @@
 use super::*;
 use crate::memory_scope::{FaceCache, Gap, ScopeLease};
 
-/// The owner's name, as the eyes' known file names them.
+/// The owner's name, as the eyes' known answer names them.
 const OWNER: &str = "A";
 
 /// The private room on and `OWNER` the lamp's owner, for this thread, with
-/// `LAMP_MEMORY_GUEST_MARKED` as `guest_switch` sets it; put back when
+/// `PAI_MEMORY_GUEST_MARKED` as `guest_switch` sets it; put back when
 /// dropped (a red assertion included).
 struct OwnersRoom;
 
@@ -49,16 +49,16 @@ fn owner() -> String {
     crate::remember::person_id(OWNER)
 }
 
-/// The eyes' known file naming `OWNER`, read as a fresh sighting.
+/// The eyes' known answer naming `OWNER`, read as a fresh sighting.
 fn owner_seen(what: &str) -> crate::known_faces::FaceObservation {
     let path = std::env::temp_dir().join(format!(
         "guest-words-{what}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, OWNER).unwrap();
+    crate::eyes_known::text(&path, OWNER);
     let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
     seen
 }
 
@@ -68,7 +68,7 @@ type Refreshes = Vec<(Option<crate::known_faces::FaceObservation>, usize)>;
 
 /// The lease line 1 is admitted with, the face cache refreshed by
 /// `refreshes` first, as the worker's refresh does. The cache holds the
-/// product's no-face hold (`LAMP_FACE_NO_FACE_HOLD`, on). The engine is kept
+/// product's no-face hold (`PAI_FACE_NO_FACE_HOLD`, on). The engine is kept
 /// with it: dropped, it revokes the lease.
 fn admitted(refreshes: Refreshes) -> (Engine, ScopeLease) {
     admitted_after(None, refreshes)

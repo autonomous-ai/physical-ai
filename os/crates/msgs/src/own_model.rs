@@ -1,7 +1,7 @@
 //! A person's own model key (#8362, #8420, #8735, `docs/own-keys.md`): which
 //! of the kept keys is the lamp's model, and the endpoint each named service
-//! is asked at. Read here by its three users, root's keys helper (`lamp-setup
-//! keys`, the check), the voice (its chat) and lamp-cloud's forwarder (the
+//! is asked at. Read here by its three users, root's keys helper (`pai-setup
+//! keys`, the check), the voice (its chat) and pai-cloud's forwarder (the
 //! agent's chat), so they never disagree on which key is in use or where it
 //! goes.
 
@@ -39,6 +39,22 @@ pub const PRECEDENCE: [Model; 5] = [
     Model::Anthropic,
     Model::DeepSeek,
 ];
+
+/// The task engines that may have a model of their own (#10758 part 2),
+/// beside every reasoning agent's (`for: "agents"`): each a `for:` name, a
+/// folder `<agents folder>/<engine>` the keys helper keeps, credentials
+/// `own_engine_<engine>_<file>` and a forwarder token
+/// `engine-token-<engine>`. Hermes keeps the shared `hermes-token`.
+pub const ENGINES: [&str; 6] = ["codex", "claude", "openclaw", "gemini", "opencode", "grok"];
+
+/// The level a `for:` names (#10758): `agents`, every reasoning agent, or
+/// one of the [`ENGINES`]; `None` for any other name. The one rule the keys
+/// helper and pai-cloud read.
+pub fn level(name: &str) -> Option<&'static str> {
+    std::iter::once("agents")
+        .chain(ENGINES)
+        .find(|level| *level == name)
+}
 
 impl Model {
     /// The service's name, as the app and the reply say it and as its files

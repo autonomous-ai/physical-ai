@@ -57,7 +57,7 @@ pub const STOP: &str = "stop_agent_task";
 pub const WHICH: &str = "which";
 /// [`STOP`]'s parameter for the work's id, as its hand-over answered it.
 pub const TASK: &str = "task";
-/// The reason, or code, a task the person stopped ends with (lamp-tasks).
+/// The reason, or code, a task the person stopped ends with (pai-tasks).
 pub const STOPPED_BY_PERSON: &str = "stopped_by_person";
 
 /// The longest the person waits for the stop's answer before the lamp
@@ -76,36 +76,54 @@ const AGAIN_AFTER: Duration = Duration::from_millis(100);
 
 /// The work this voice started, each by its store and id, with the memory
 /// id of the person whose yes started it (`agent_tasks::Asker::person`:
-/// the lamp's owner, heard), or none (#8995). A stop sees only the
-/// speaker's own ([`handed_by`]).
+/// the lamp's owner, heard), or none (#8995), and what they asked for, as
+/// "<agent>: <task>", with the request they asked it in (#10672,
+/// [`asked_by`]). A stop sees only the speaker's own ([`handed_by`]).
 // ponytail: memory only, the last HANDED_BY_MOST; work started before a
 // restart, or from elsewhere, is nobody's to stop by voice. Keep it on
 // disk if that matters.
-static HANDED_BY: Mutex<VecDeque<(String, u64, Option<String>)>> = Mutex::new(VecDeque::new());
+type HandedBy = (String, u64, Option<String>, (String, u64));
+static HANDED_BY: Mutex<VecDeque<HandedBy>> = Mutex::new(VecDeque::new());
 const HANDED_BY_MOST: usize = 64;
 
 /// Work `id` of `store` was started on `person`'s yes (none: not the
-/// owner's, or not heard).
-pub(crate) fn keep_handed_by(store: &str, id: u64, person: Option<&str>) {
+/// owner's, or not heard), asking for `asked` in the request `asked_in`.
+pub(crate) fn keep_handed_by(
+    store: &str,
+    id: u64,
+    person: Option<&str>,
+    (asked, asked_in): (&str, u64),
+) {
     if let Ok(mut all) = HANDED_BY.lock() {
-        all.retain(|(kept, kept_id, _)| !(kept == store && *kept_id == id));
+        all.retain(|(kept, kept_id, _, _)| !(kept == store && *kept_id == id));
         if all.len() >= HANDED_BY_MOST {
             all.pop_front();
         }
-        all.push_back((store.to_owned(), id, person.map(str::to_owned)));
+        all.push_back((
+            store.to_owned(),
+            id,
+            person.map(str::to_owned),
+            (asked.to_owned(), asked_in),
+        ));
     }
 }
 
 /// Whether work `id` of `store` was started on `speaker`'s own yes: a
 /// known speaker only, and only their own work.
 pub(crate) fn handed_by(store: &str, id: u64, speaker: Option<&str>) -> bool {
-    let Some(speaker) = speaker else {
-        return false;
-    };
-    HANDED_BY.lock().is_ok_and(|all| {
-        all.iter().any(|(kept, kept_id, person)| {
-            kept == store && *kept_id == id && person.as_deref() == Some(speaker)
-        })
+    speaker.is_some_and(|speaker| asked_by(store, id, speaker).is_some())
+}
+
+/// What `person` asked for in work `id` of `store`, and the request they
+/// asked it in, when it was started on their own yes (#10672): the one
+/// record [`handed_by`] reads too.
+pub(crate) fn asked_by(store: &str, id: u64, person: &str) -> Option<(String, u64)> {
+    HANDED_BY.lock().ok().and_then(|all| {
+        all.iter()
+            .find(|(kept, kept_id, by, _)| {
+                kept == store && *kept_id == id && by.as_deref() == Some(person)
+            })
+            .map(|(_, _, _, asked)| asked.clone())
     })
 }
 
@@ -565,7 +583,7 @@ pub fn run(
 ) -> (Value, bool) {
     if speaker.is_none() {
         eprintln!(
-            "lamp-voice: tasks: request {request}: {STOP}: the speaker is not known, nothing read"
+            "pai-voice: tasks: request {request}: {STOP}: the speaker is not known, nothing read"
         );
         return (not_known(), true);
     }
@@ -596,7 +614,7 @@ fn run_among(
         return (unreached(place), false);
     };
     if record.get("ok") != Some(&json!(true)) {
-        eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
+        eprintln!("pai-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
     let store = record["store_id"].as_str().unwrap_or_default().to_owned();
@@ -611,7 +629,7 @@ fn run_among(
     let unread = ids.iter().any(|id| !asks.contains_key(id));
     // Work going whose ask could not be read: never "nothing is running".
     if going.is_empty() && unread {
-        eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
+        eprintln!("pai-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
     let which = args.get(WHICH).and_then(Value::as_str);
@@ -630,17 +648,17 @@ fn run_among(
         Named::Id(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
         // Not one of the work going (over, a make brief, unread, unknown).
         Named::Id(id) => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id} is not work going");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: task {id} is not work going");
             ask_instead()
         }
         // Given but no work id at all (the Reviewer's P2 4 on #8996): never
         // taken as no id, so never the only work going in its place.
         Named::Malformed => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a task that is no work id");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: a task that is no work id");
             ask_instead()
         }
         Named::Unnamed if which_malformed => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a which that is no words");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: a which that is no words");
             ask_instead()
         }
         Named::Unnamed => choose(&going, which),
@@ -652,7 +670,7 @@ fn run_among(
     let choice = match choice {
         Choice::One(id) if unread && named != Named::Id(id) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
+                "pai-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
             );
             Choice::AskWhich(only_this(id))
         }
@@ -663,7 +681,7 @@ fn run_among(
         Choice::Nothing => return (nothing_running(), true),
         Choice::AskWhich(labels) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: {} pieces of work going, asked which",
+                "pai-voice: tasks: request {request}: {STOP}: {} pieces of work going, asked which",
                 labels.len()
             );
             return (ask_which(&labels), true);
@@ -680,7 +698,7 @@ fn run_among(
         Ok(flight) => flight,
         Err(outcome) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: task {id}: a stop already in flight or too many: {outcome}"
+                "pai-voice: tasks: request {request}: {STOP}: task {id}: a stop already in flight or too many: {outcome}"
             );
             return (told(outcome), true);
         }
@@ -695,7 +713,7 @@ fn run_among(
         if !kept_as_asked(outcome) {
             let_go_stopped(&store, id);
         }
-        eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
+        eprintln!("pai-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
         drop(flight);
     });
     // Its thread never started, or the trusted socket could not be reached
@@ -716,7 +734,7 @@ fn run_among(
     }
     if outcome == UNSENT {
         eprintln!(
-            "lamp-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
+            "pai-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
         );
     }
     (told(&outcome), true)
@@ -806,7 +824,7 @@ fn stop_aside(
     let (reached, connecting) = std::sync::mpsc::channel();
     let (sent, answered) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-task-stop".into())
+        .name("pai-voice-task-stop".into())
         .spawn(move || {
             let Ok(connected) = connect_stop(&socket) else {
                 let _ = reached.send(false);
@@ -1313,9 +1331,14 @@ mod tests {
     #[test]
     fn stop_only_the_speakers_own_work() {
         const STORE: &str = "s-own-8995";
-        keep_handed_by(STORE, 9, Some("p-me"));
-        keep_handed_by(STORE, 7, Some("p-other"));
-        keep_handed_by(STORE, 5, None);
+        keep_handed_by(
+            STORE,
+            9,
+            Some("p-me"),
+            ("Claude Code: plan the London trip", 1),
+        );
+        keep_handed_by(STORE, 7, Some("p-other"), ("Claude Code: book a table", 2));
+        keep_handed_by(STORE, 5, None, ("Claude Code: tidy the notes", 3));
         assert!(handed_by(STORE, 9, Some("p-me")));
         assert!(!handed_by(STORE, 7, Some("p-me")));
         assert!(!handed_by(STORE, 5, None), "no speaker owns nothing");
@@ -1786,7 +1809,7 @@ mod tests {
             {"task":7,"agent":"claude","target":"office","state":"working"},
             {"task":5,"agent":"codex","target":"office","state":"idle"}]});
         let asks = vec![
-            (9, "Write one lamp skill (lampOS lamp-skills): a timer"),
+            (9, "Write one lamp skill (pai pai-skills): a timer"),
             (7, "Fix the parser"),
             (5, "Write a short poem about tea"),
         ];

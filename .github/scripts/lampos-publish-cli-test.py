@@ -22,6 +22,16 @@ SOURCE = Path(__file__).resolve().parents[2]
 UPDATER = None
 
 
+def fixture_names(source):
+    # The real CLI uses the checkout's package list. Keep the expected
+    # release membership independent of how the publisher classifies it.
+    groups = json.loads((source / "os/deploy/package-binaries.json").read_bytes())
+    prefix = "pai-" if "pai-voice" in groups["core"] else "lamp-"
+    retained = {"lamp-update", prefix + "voice", prefix + "body-measure", prefix + "body-mood"}
+    excluded = {prefix + "station", "schedule_check", "replay_cost"}
+    return retained, excluded
+
+
 class LocalCommands(T.FakeCommands):
     def __init__(self):
         super().__init__(None)
@@ -72,7 +82,8 @@ class CliTests(unittest.TestCase):
         self.artifact.mkdir()
         shutil.copyfile(UPDATER, self.artifact / "lamp-update")
         (self.artifact / "lamp-update").chmod(0o600)  # Downloaded artifact loses executable mode.
-        for name in sorted((T.RETAINED | T.EXCLUDED) - {"lamp-update"}):
+        self.retained, self.excluded = fixture_names(SOURCE)
+        for name in sorted((self.retained | self.excluded) - {"lamp-update"}):
             (self.artifact / name).write_bytes(b"test-only payload, never executed\n")
         (self.artifact / "SHA256SUMS").write_text("".join(f"{P.digest(path)}  {path.name}\n" for path in sorted(self.artifact.iterdir())))
         (self.artifact / "TREE").write_text(T.TREE + "\n")  # what the fake git answers for SHA^{tree}
@@ -124,7 +135,7 @@ class CliTests(unittest.TestCase):
         receipt = self.publish()
         self.assertEqual(receipt["sequence"], 10)
         release = self.fake.release_map[receipt["published"]]
-        T.assert_release_subset(self, self.artifact, release["assets"])
+        T.assert_release_subset(self, self.artifact, release["assets"], self.retained, self.excluded)
         self.assertEqual(P.tree_info(self.artifact), original)
         manifest = json.loads(release["assets"]["manifest.json"]["data"])
         self.assertIn("lamp-product-skills", {file["name"] for file in manifest["files"]})
@@ -132,10 +143,40 @@ class CliTests(unittest.TestCase):
         pinned = json.loads((SOURCE / "os/deploy/product/models.json").read_text())["models"]
         self.assertTrue(pinned)
         self.assertEqual(manifest["models"], pinned)
+        # Migrated lamps still clean up logs under /var/lib/lamp-journal.
+        self.assertFalse(manifest.get("image"))
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
+    def test_explicit_journal_image_in_offline_manifest(self):
+        # Exercise the CLI option only in this disposable rehearsal.
+        run = self.fake.updater
+
+        def with_journal(words):
+            if words[1] == "manifest":
+                words = [*words, "--journal-image", SOURCE / "robots/lamp"]
+            return run(words)
+
+        with mock.patch.object(self.fake, "updater", side_effect=with_journal):
+            receipt = self.publish()
+        release = self.fake.release_map[receipt["published"]]
+        manifest = json.loads(release["assets"]["manifest.json"]["data"])
+        variants = json.loads((SOURCE / "os/deploy/image/shipped.json").read_bytes())["variants"]
+        journal = {
+            "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
+            "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+            "/etc/systemd/system/pai-journal-setup.service",
+            "/etc/systemd/system/pai-journal-setup.timer",
+            "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
+            "/usr/local/libexec/pai-journal-keep",
+        }
+        self.assertEqual({(f["variant"], f["path"]) for f in manifest["image"]},
+                         {(v, path) for v in variants for path in journal})
+        for entry in manifest["image"]:
+            if entry["path"].endswith("zz-lamp-journal.conf"):
+                self.assertIn("ForwardToSyslog=no", entry["text"].splitlines())
+
     def test_real_excluded_artifact_tampering_refuses_before_execution(self):
-        for name in sorted(T.EXCLUDED):
+        for name in sorted(self.excluded):
             with self.subTest(name=name):
                 original = (self.artifact / name).read_bytes()
                 try:

@@ -77,7 +77,7 @@ pub struct ControlGesture {
 }
 
 impl ControlGesture {
-    pub const TYPE: &str = "lamp_msgs/ControlGesture";
+    pub const TYPE: &str = "pai_msgs/ControlGesture";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/gesture";
 
@@ -245,7 +245,7 @@ pub struct ControlsState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy: Option<PrivacySwitch>,
     /// Controls runs the privacy route for a lamp with no slide
-    /// (`LAMP_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is
+    /// (`PAI_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is
     /// read. A positive statement, never inferred from `privacy` being
     /// absent, and never with it. Not a permit: Voice grants from its own
     /// controller. Left out when false, so other states are as before.
@@ -254,7 +254,7 @@ pub struct ControlsState {
 }
 
 impl ControlsState {
-    pub const TYPE: &str = "lamp_msgs/ControlsState";
+    pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
 
@@ -415,40 +415,54 @@ pub enum TouchIntent {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TouchEvent {
+    /// Clock ID, publication time and sequence number for this event.
     pub stamp: ClockStamp,
+    /// ID of the controls session that recognized the gesture.
     pub session_id: String,
+    /// ID of the hardware reader session that supplied the samples.
     pub reader_session_id: String,
+    /// Whether touch controls were enabled for this event.
     pub enabled: bool,
+    /// Physical input that detected the contact.
     pub source: TouchSource,
+    /// Configured button name, or `head` or `strip` for a touch surface.
     pub name: String,
+    /// ID shared by events from one continuous contact in this session.
     pub contact_id: u64,
+    /// Gesture recognized during the contact.
     pub gesture: TouchGesture,
-    /// These are alternatives, selected once using the owner's current state.
+    /// Action requested if the robot is speaking when it handles the gesture.
     pub when_speaking: TouchIntent,
+    /// Action requested if the robot is awake and quiet when it handles the gesture.
     pub when_quiet: TouchIntent,
-    /// The owner binds lifecycle state at contact begin, not again after Wake.
-    /// Unknown contact-begin lifecycle history must never authorize Sleep.
-    /// Physical primary/reset requests keep their same one-way meaning asleep;
-    /// None means no asleep action for that advisory gesture.
+    /// Action requested if the robot was asleep when contact began, absent for gestures
+    /// with no sleep action. Waking does not change that choice. Unknown contact-begin
+    /// lifecycle history must never authorize Sleep. Physical primary/reset requests keep
+    /// their same one-way meaning asleep.
     pub when_asleep: Option<TouchIntent>,
+    /// Time contact began on the event clock.
     pub began_us: u64,
+    /// Time of the sample that triggered this event on the same clock.
     pub observed_us: u64,
+    /// Time contact ended on the same clock, absent until release.
     pub released_us: Option<u64>,
-    /// Head bits follow configured pad-name order; strip bits are electrodes.
+    /// Bit mask of active pads in configured head-pad order or by strip electrode number.
     pub active_mask: u16,
+    /// Names of the active head pads, empty for other inputs.
     pub active_names: Vec<String>,
-    /// Position on the full configured strip span, 0..1; sparse working sets
-    /// retain missing physical slots. Not millimetres or a guessed side.
+    /// Contact position from 0 to 1 along the full strip, including gaps for disabled
+    /// electrodes.
     pub position: Option<f32>,
-    /// Physical electrode at the destination end, never a guessed left/right.
+    /// Number of the physical electrode at the end the finger is moving toward.
     pub toward_pad: Option<u8>,
-    /// Cumulative normalized travel, and normalized units per second.
+    /// Total travel in strip spans since contact began, including changes of direction.
     pub distance: f32,
+    /// Recent travel speed in strip spans per second.
     pub speed: f32,
 }
 
 impl TouchEvent {
-    pub const TYPE: &str = "lamp_msgs/TouchEvent";
+    pub const TYPE: &str = "pai_msgs/TouchEvent";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/touch";
     pub fn declaration() -> Declaration {
@@ -726,7 +740,7 @@ pub struct TouchState {
     pub rejected_inputs: u64,
 }
 impl TouchState {
-    pub const TYPE: &str = "lamp_msgs/TouchState";
+    pub const TYPE: &str = "pai_msgs/TouchState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/touch_state";
     pub fn declaration() -> Declaration {
@@ -841,30 +855,34 @@ pub const HEAD_PET_MOST_PER_SECOND: f32 = 25.0;
 /// by Controls where the lamp has head pads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeadPet {
+    /// Clock ID, publication time and sequence number for this event.
     pub stamp: ClockStamp,
+    /// ID of the controls session that recognized the gesture.
     pub session_id: String,
+    /// ID of the hardware reader session that supplied the samples.
     pub reader_session_id: String,
+    /// Whether touch controls were enabled for this event.
     pub enabled: bool,
-    /// The head contact, as `controls/touch` names it.
+    /// ID of the same head contact on `controls/touch`.
     pub contact_id: u64,
+    /// Time the hand first touched the head on the event clock.
     pub began_us: u64,
-    /// When the pet was told apart: its [`HEAD_PET_SWAPS`]th swap.
+    /// Time of the swap that first qualified as a pet (three swaps within 1.2 s).
     pub petted_us: u64,
-    /// The acquisition this message says.
+    /// Time of the sample behind this update on the same clock.
     pub observed_us: u64,
-    /// The swaps counted in the contact so far.
+    /// Number of swaps between head pads since contact began.
     pub swaps: u32,
-    /// Swaps a second over the contact so far: how lively the pet is, for a
-    /// light or a purr to follow.
+    /// Average rate of head-pad swaps per second since contact began, capped at 25.
     pub swaps_per_second: f32,
-    /// The hand is still between swaps: none for a while, or let go.
+    /// Whether the hand has paused between swaps or lifted off.
     pub resting: bool,
-    /// The contact ended: the last message of this pet.
+    /// True on the final update when the hand lifts off.
     pub ended: bool,
 }
 
 impl HeadPet {
-    pub const TYPE: &str = "lamp_msgs/HeadPet";
+    pub const TYPE: &str = "pai_msgs/HeadPet";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/pet";
     pub fn declaration() -> Declaration {

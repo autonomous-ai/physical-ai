@@ -2,7 +2,7 @@
 # The measurement before any cut-in bound changes (#2602, "Cutting in", piece 1): how often the lamp yields to nobody
 # while it tells a long story, and how fast it hears asides and cut-ins played into one. Run from the played kit:
 #
-#   LAMP_HOST=<lamp> os/tools/played/cutin.sh LABEL [IDLE_STORIES] [ROUNDS]
+#   PAI_HOST=<lamp> os/tools/played/cutin.sh LABEL [IDLE_STORIES] [ROUNDS]
 #
 # - (a) Idle: IDLE_STORIES (default 3) long stories asked for and let run about 100 s with nobody talking, then
 #   stopped. Every duplex_yield in them is a false yield; the rate is per minute of blocks the reply had something to
@@ -12,7 +12,7 @@
 #   and 25 s into a fresh story, then "Lamp, stop. That's enough." For each: the actual offset (from the story's first
 #   accepted write), onset to yield, yield to commit or resume, and for a commit, end of words to the first answer
 #   audio. Each episode is its own story, so no fruitless yield of one carries into the next.
-# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's LAMP_
+# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's PAI_ and LAMP_
 #   environment, and the session's duplex_policy); per-block hearing in the bounded window from the yield's onset run
 #   to its decision (0 still, 1 clear, 2 under, 3 own, 4 over, 5 unknown, - unjudged, . not in the journal), with its
 #   frame sequences; stop-word results (stop_words, stop_heard); discontinuities (capture_gap, playback_gap,
@@ -32,14 +32,14 @@
 #   never timed by a later turn. The acoustic proxy counts only
 #   the answer's own blocks: before its turn finished, another turn's audio began, or the stop line.
 # - Exit: 1 when any episode's scene, journal read or report failed (the rest still run; the failure is in the
-#   report), 6 when putting lamp-voice back failed after an otherwise clean run; an earlier failure's code is kept.
+#   report), 6 when putting pai-voice back failed after an otherwise clean run; an earlier failure's code is kept.
 #
-# CUTIN_ENV, optional: space-separated NAME=VALUE pairs for lamp-voice, put
+# CUTIN_ENV, optional: space-separated NAME=VALUE pairs for pai-voice, put
 # on through a /run drop-in (zz-cutin-check.conf) and the voice restarted; on any exit the drop-in is removed and the
 # voice restarted without it. Without CUTIN_ENV nothing on the lamp is changed: it measures the voice as it runs.
 #
 # It plays sound in the room, about 2 minutes a story: about 25 minutes with the defaults. Not between 12:00 and 14:00
-# on weekdays. Settings: as the kit's (README.md); LAMP_SSH, CUTIN_SCENARIO and CUTIN_QUIET_GATE replace this kit's
+# on weekdays. Settings: as the kit's (README.md); PAI_SSH, CUTIN_SCENARIO and CUTIN_QUIET_GATE replace this kit's
 # lamp_ssh, scenario.py and quiet_gate.sh; CUTIN_LEAD (3 s) is the wait from the ask's end to the story's first audio
 # that the offsets assume; CUTIN_QUIET_MAX (600 s) is the longest wait for a quiet lamp before a story.
 set -uo pipefail
@@ -48,14 +48,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE" || exit 9
 # shellcheck source=settings.sh
 . ./settings.sh
-LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/lamp_ssh}}
 SCENARIO=${CUTIN_SCENARIO:-$HERE/scenario.py}
 QUIET=${CUTIN_QUIET_GATE:-$HERE/quiet_gate.sh}
 QUIET_MAX=${CUTIN_QUIET_MAX:-600}
 LEAD=${CUTIN_LEAD:-3}
 OUT=$PLAYED_OUT/scenarios
 GEN=$PLAYED_OUT/prompts/generated
-DROPIN=/run/systemd/system/lamp-voice.service.d/zz-cutin-check.conf
+DROPIN=/run/systemd/system/pai-voice.service.d/zz-cutin-check.conf
 LABEL=${1:-}
 IDLE=${2:-3}
 ROUNDS=${3:-1}
@@ -66,21 +66,22 @@ if [[ -z $LABEL || ! $IDLE =~ ^[0-9]$ || ! $ROUNDS =~ ^[0-9]$ ]]; then
   echo "usage: cutin.sh LABEL [IDLE_STORIES, 0 to 9] [ROUNDS, 0 to 9]" >&2
   exit 2
 fi
+# A staged older voice may still read the fallback spelling.
 for pair in ${CUTIN_ENV:-}; do
-  [[ $pair =~ ^LAMP_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not LAMP_NAME=value" >&2; exit 2; }
+  [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
-if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
+if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}} != yes ]]; then
   echo "cutin.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi
 
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
 
-unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart lamp-voice') \
+unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') \
   || { echo "cutin.sh: no answer from the lamp" >&2; exit 3; }
-[[ $unit == *ActiveState=active* ]] || { echo "cutin.sh: lamp-voice is not active; nothing changed" >&2; exit 3; }
+[[ $unit == *ActiveState=active* ]] || { echo "cutin.sh: pai-voice is not active; nothing changed" >&2; exit 3; }
 [[ $unit == *"--turn-taking duplex"* ]] \
-  || { echo "cutin.sh: lamp-voice is not on --turn-taking duplex: there is nothing to yield; nothing changed" >&2; exit 3; }
+  || { echo "cutin.sh: pai-voice is not on --turn-taking duplex: there is nothing to yield; nothing changed" >&2; exit 3; }
 bin=$(sed -n 's/.*ExecStart={ path=\([^ ;]*\).*/\1/p' <<<"$unit" | head -n 1)
 
 mkdir -p "$OUT"
@@ -91,10 +92,10 @@ put_back() { # on every exit: keeps the exit's own failure, and a failed put-bac
   local rc=$?
   rm -rf "$work"
   if [[ $changed == yes ]]; then
-    if lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice"; then
-      echo "cutin.sh: drop-in removed, lamp-voice restarted without it"
+    if lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice"; then
+      echo "cutin.sh: drop-in removed, pai-voice restarted without it"
     else
-      echo "cutin.sh: putting lamp-voice back FAILED: remove $DROPIN, daemon-reload and restart lamp-voice by hand" >&2
+      echo "cutin.sh: putting pai-voice back FAILED: remove $DROPIN, daemon-reload and restart pai-voice by hand" >&2
       ((rc)) || rc=6
     fi
   fi
@@ -106,10 +107,10 @@ trap 'exit 130' INT TERM HUP
 if [[ -n ${CUTIN_ENV:-} ]]; then
   changed=yes
   lines=$(for pair in $CUTIN_ENV; do printf 'Environment=%s\\n' "$pair"; done)
-  lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\\n$lines' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice" \
+  lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\\n$lines' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice" \
     || { echo "cutin.sh: the drop-in could not be put on (sudo -n)" >&2; exit 4; }
-  echo "cutin.sh: lamp-voice restarted with $CUTIN_ENV"
-  unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart lamp-voice') || unit=""
+  echo "cutin.sh: pai-voice restarted with $CUTIN_ENV"
+  unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') || unit=""
 fi
 
 report=$OUT/cutin-$LABEL.txt
@@ -117,9 +118,9 @@ tally=$work/tally.tsv
 : >"$report"
 : >"$tally"
 {
-  echo "cutin $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
+  echo "cutin $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp ${PAI_HOST:-$LAMP_HOST}"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
-  echo "flags: $(grep -o 'LAMP_[A-Z0-9_]*=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
+  echo "flags: $(grep -Eo '(PAI|LAMP)_[A-Z0-9_]+=[^ ]*' <<<"$unit" | grep -Ev '^[^=]*(_KEY|_TOKEN|_SECRET|_URL|_PASSWORD|_CREDENTIAL)[^=]*=' | sort -u | tr '\n' ' ')"
   echo "args: $(sed -n 's/.*argv\[\]=\([^;]*\);.*/\1/p' <<<"$unit" | head -n 1)"
 } | tee -a "$report"
 
@@ -133,7 +134,7 @@ quiet() { # until the lamp has heard and said nothing for 45 s (a voice just res
 }
 
 # shellcheck disable=SC2016 # expanded on the lamp, not here
-READ='S=$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/lampOS/voice/sessions/$S/metadata/events-*.jsonl"'
+READ='S=$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/pai/voice/sessions/$S/metadata/events-*.jsonl"'
 
 episode() { # episode MODE OFFSET NAME LINE...: play the scene, read the events, report one line or block
   local mode=$1 offset=$2 name=$3 scene old rc
@@ -150,7 +151,7 @@ episode() { # episode MODE OFFSET NAME LINE...: play the scene, read the events,
   [[ -n $scene ]] || { echo "$name: the scene wrote no file; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
   lamp "$READ" >"$work/events.jsonl" \
     || { echo "$name: the lamp's journal could not be read; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
-  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${LAMP_SAY_RATE:-185}" <<'PY' | tee -a "$report" \
+  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}" <<'PY' | tee -a "$report" \
     || { echo "$name: its report failed" >&2; failed=1; }
 import hashlib, json, sys, wave
 mode, offset, name, scene, events, tally, gen, rate = sys.argv[1:9]

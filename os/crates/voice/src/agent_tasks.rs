@@ -1,5 +1,5 @@
 //! Work handed to an agent on another computer: the voice's side of
-//! `lamp-tasks` (`docs/tasks.md`), which starts a Claude Code session there
+//! `pai-tasks` (`docs/tasks.md`), which starts a Claude Code session there
 //! through Harness.
 //!
 //! Two functions for the model. [`START`] prepares the task: nothing runs,
@@ -15,10 +15,10 @@
 //! through [`CONFIRM`]'s own path ([`yes_taken`], #7027): a round that never
 //! began, or a model that answered in words alone, lost it.
 //!
-//! Off unless set: `LAMP_TASKS_DIR=/absolute/directory` holding `lamp-tasks`'s
+//! Off unless set: `PAI_TASKS_DIR=/absolute/directory` holding `pai-tasks`'s
 //! `request.sock` and `voice.sock`, passed to the provider worker as
 //! `--tasks-dir DIR`. The target is the tasks part's alias `office` unless
-//! `LAMP_TASKS_TARGET` names another.
+//! `PAI_TASKS_TARGET` names another.
 //!
 //! Who gets the work (`docs/tasks.md`, "Who gets the work"), always on
 //! with the tasks part (`--tasks-who`): the person is the boss and the
@@ -112,9 +112,9 @@ use std::{
 };
 
 /// Where the coordinator reads the tasks part's directory.
-pub const ENVIRONMENT: &str = "LAMP_TASKS_DIR";
+pub const ENVIRONMENT: &str = "PAI_TASKS_DIR";
 /// Where it reads the target's alias, if not [`DEFAULT_TARGET`].
-pub const TARGET_ENVIRONMENT: &str = "LAMP_TASKS_TARGET";
+pub const TARGET_ENVIRONMENT: &str = "PAI_TASKS_TARGET";
 /// The provider worker's flags for them.
 pub const FLAG: &str = "--tasks-dir";
 pub const TARGET_FLAG: &str = "--tasks-target";
@@ -130,7 +130,7 @@ pub const ASKED_FLAG: &str = "--tasks-asked";
 /// Harness program its unit's condition names). While it is missing, a call
 /// that cannot reach the part is told it isn't set up; otherwise as a part
 /// not running. Unset, always the latter.
-pub const NEEDS_ENVIRONMENT: &str = "LAMP_TASKS_NEEDS";
+pub const NEEDS_ENVIRONMENT: &str = "PAI_TASKS_NEEDS";
 pub const NEEDS_FLAG: &str = "--tasks-needs";
 /// Work goes only to the agent the person named ([`Place::named_only`],
 /// #1722): always with the tasks part, and only with [`WHO_FLAG`].
@@ -142,7 +142,7 @@ pub const CORRECT_FLAG: &str = "--tasks-correct";
 /// A spoken hand-over needs only one yes ([`Place::one_yes`], #5169):
 /// `start_agent_task` is called before the read-back, and confirming with
 /// nothing prepared says to prepare it first. Always with the tasks part:
-/// its switch, `LAMP_TASKS_ONE_YES`, was removed on 11 Dec 2026 (the
+/// its switch, `PAI_TASKS_ONE_YES`, was removed on 11 Dec 2026 (the
 /// owner: features ship on). A plain yes heard after a read-back said only
 /// in words may start the task prepared in its own turn too (#6547 A), and
 /// so may a confirm with nothing prepared after such a yes say to prepare
@@ -151,7 +151,7 @@ pub const ONE_YES_FLAG: &str = "--tasks-one-yes";
 /// The person may name one of their sessions for the work
 /// ([`Place::reply_named`], #5535): [`START`] takes a `session`, sent to
 /// the tasks part with the task, which types it into that session
-/// (`lamp-tasks serve --reply-named`). Always with the tasks part.
+/// (`pai-tasks serve --reply-named`). Always with the tasks part.
 pub const REPLY_NAMED_FLAG: &str = "--tasks-reply-named";
 /// The longest session words sent, as the tasks part takes them
 /// (`pai_tasks::harness::MOST_SESSION_BYTES`).
@@ -170,23 +170,23 @@ const LOOK_AGAIN: Duration = Duration::from_millis(250);
 /// lamp's own news (`attention::AFTER_NEWS`), when its words ask for new
 /// agent-shaped work ([`new_work_after_news`]), has its first chat round
 /// made to call [`START`] (#8701). `on` only.
-pub const AFTER_NEWS_ENVIRONMENT: &str = "LAMP_TASKS_AFTER_NEWS";
+pub const AFTER_NEWS_ENVIRONMENT: &str = "PAI_TASKS_AFTER_NEWS";
 /// Where the second route reads whether work handed over behind earlier
 /// work still under way is said so in the hand-over's own reply, and a
 /// repeat of the work still waiting is joined to it, never prepared again
 /// (#8966: lamp-52e6, task 86 waited silently behind task 85's 695 s, and
 /// the same ask said again made task 87). Always on: this is the removed
 /// switch's name (11 Dec), kept as the name the coordinator passes on.
-pub const BEHIND_ENVIRONMENT: &str = "LAMP_TASKS_BEHIND";
+pub const BEHIND_ENVIRONMENT: &str = "PAI_TASKS_BEHIND";
 /// Signing the lamp's Harness in by voice (#1676, [`crate::sign_in`]):
-/// `on`, and nothing else. Needs `lamp-tasks serve --sign-in-by-code`.
-pub const SIGN_IN_ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN";
+/// `on`, and nothing else. Needs `pai-tasks serve --sign-in-by-code`.
+pub const SIGN_IN_ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN";
 pub const SIGN_IN_FLAG: &str = "--tasks-sign-in";
 /// Harness signed in from the owner's app too (#5198): `on`, and only with
-/// [`SIGN_IN_ENVIRONMENT`]. lamp-cloud reads the same switch for the app's
+/// [`SIGN_IN_ENVIRONMENT`]. pai-cloud reads the same switch for the app's
 /// kinds. In the voice, the code is said more slowly, digit by digit with a
 /// pause after each, and a sign-in the app started is never said.
-pub const SIGN_IN_APP_ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN_APP";
+pub const SIGN_IN_APP_ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN_APP";
 pub const SIGN_IN_APP_FLAG: &str = "--tasks-sign-in-app";
 pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 pub const NOW_FLAG: &str = "--tasks-now";
@@ -198,7 +198,7 @@ pub const STOP_FLAG: &str = "--tasks-stop";
 /// ([`STATUS`], #6061 part B): signed in or not, which computers and agents
 /// it has, and how much work is under way. `on` only, and only with the
 /// tasks part.
-pub const STATUS_ENVIRONMENT: &str = "LAMP_TASKS_HARNESS_STATUS";
+pub const STATUS_ENVIRONMENT: &str = "PAI_TASKS_HARNESS_STATUS";
 pub const STATUS_FLAG: &str = "--tasks-harness-status";
 /// How a question task begins, with [`QUESTIONS_FLAG`]: the agent answers
 /// and changes nothing. The person's question follows it, in their words.
@@ -257,7 +257,7 @@ pub fn is_task_tool(name: &str) -> bool {
 pub const WHO: &str = "who";
 /// A yes counts this long after the task was prepared.
 pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
-/// The longest task text the tasks part takes (lamp-tasks'
+/// The longest task text the tasks part takes (pai-tasks'
 /// `MAX_PROMPT_BYTES`, 2,000 since #2813: a made skill's repair carries its
 /// brief, the request and the check's lines; #7245, 18 Nov: 3,000, the
 /// user's call, room for the make's reading list).
@@ -321,7 +321,7 @@ fn same_start_again(
         kept.id == waiting.id && kept.at == waiting.at && kept.directory == place.directory
     })?;
     eprintln!(
-        "lamp-voice provider: request {request}: the same start again in this request: told task {}'s answer, nothing prepared (#8556)",
+        "pai-voice provider: request {request}: the same start again in this request: told task {}'s answer, nothing prepared (#8556)",
         kept.id
     );
     Some(kept.told.clone())
@@ -344,21 +344,21 @@ pub const DEADLINE: Duration = Duration::from_millis(3_500);
 const READ_AGAIN: Duration = Duration::from_secs(30);
 /// Who gets the work when the switch is off: as it always was.
 const CLAUDE_CODE: &str = "Claude Code";
-/// Who does the work on the lamp itself when `lamp-tasks` runs Hermes there
-/// ([`LAMP_TARGET`], #5978), the lamp's default engine (`LAMP_LAMP_ENGINE`
+/// Who does the work on the lamp itself when `pai-tasks` runs Hermes there
+/// ([`PAI_TARGET`], #5978), the lamp's default engine (`PAI_LAMP_ENGINE`
 /// unset, #6498).
 const HERMES: &str = "Hermes";
-/// Who does the work on the lamp itself when `lamp-tasks` runs OpenClaw
-/// there (#6226; `LAMP_LAMP_ENGINE=openclaw`, or Hermes not installed).
+/// Who does the work on the lamp itself when `pai-tasks` runs OpenClaw
+/// there (#6226; `PAI_LAMP_ENGINE=openclaw`, or Hermes not installed).
 const OPENCLAW: &str = "OpenClaw";
 /// What the model is told when the work was asked for on the lamp itself
 /// and the lamp has no target of its own (#5978): nothing goes elsewhere.
-const LAMP_NOT_SET_UP: &str = "Work can't be done here on the lamp itself: that isn't set up on this lamp, so nothing was handed over. Say so plainly in a few words.";
+const PAI_NOT_SET_UP: &str = "Work can't be done here on the lamp itself: that isn't set up on this lamp, so nothing was handed over. Say so plainly in a few words.";
 
 /// Said when the tasks part answers `"lamp":"installing"` (#5978: Hermes on
 /// the lamp is switched on but not installed yet) and no target of the
 /// engine asked for is there: never that a computer needs setting up.
-const LAMP_INSTALLING: &str = "The lamp's own helper is still being installed (it sets itself up in a quiet moment), so nothing was handed over. Say so plainly in a few words.";
+const PAI_INSTALLING: &str = "The lamp's own helper is still being installed (it sets itself up in a quiet moment), so nothing was handed over. Say so plainly in a few words.";
 
 /// What the model is told when the tasks part answers `"lamp":"starting"`
 /// (just after a start or a sign-in, before its first targets look
@@ -473,7 +473,7 @@ pub fn agent_names() -> Vec<&'static str> {
     names
 }
 
-/// The engines `lamp-tasks` takes. "Cloud" and "codecs" are what the issue
+/// The engines `pai-tasks` takes. "Cloud" and "codecs" are what the issue
 /// (#733) expects the model to hear for Claude and Codex; none of these
 /// forms is close to another engine's. Devin (#1854) may come as "Devon" or
 /// "Kevin"; "Kevin" is said to the model as a mishearing, never taken as
@@ -566,22 +566,37 @@ const KINDS: [Kind; 7] = [
 ];
 
 /// The lamp's own target, an engine on the lamp itself (OpenClaw by default)
-/// (`lamp-tasks`, #5978, #6226): never one of the staff, so the person's
+/// (`pai-tasks`, #5978, #6226): never one of the staff, so the person's
 /// computers come first; the work goes there only when the person asks for
 /// it to be done on the lamp ([`START`]'s `where`), or when the tasks part
 /// finds no computer there and says it prepared it there instead.
-pub(crate) const LAMP_TARGET: &str = "lamp";
+pub(crate) const PAI_TARGET: &str = "lamp";
 /// Whether the tasks part last said it has the lamp's own target.
-static LAMP_THERE: AtomicBool = AtomicBool::new(false);
+static PAI_THERE: AtomicBool = AtomicBool::new(false);
 
 /// Whether the tasks part has the lamp's own target now: as last read; a
 /// test sets its own, on its own thread.
 fn lamp_there() -> bool {
     #[cfg(test)]
-    if let Some(there) = tests::LAMP_THERE_HERE.with(std::cell::Cell::get) {
+    if let Some(there) = tests::PAI_THERE_HERE.with(std::cell::Cell::get) {
         return there;
     }
-    LAMP_THERE.load(Ordering::Relaxed)
+    PAI_THERE.load(Ordering::Relaxed)
+}
+
+/// Whether the tasks part has anywhere to hand work to now, as last read:
+/// the lamp's own target or a computer (`second_provider::cold_start_example`).
+pub(crate) fn has_a_target() -> bool {
+    // A test reads only its own thread's: one that reads a tasks part
+    // ([`read_staff`]) sets the process's [`PAI_THERE`], which would give
+    // every other thread's spoken turn the example.
+    #[cfg(test)]
+    let lamp = tests::PAI_THERE_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or(false);
+    #[cfg(not(test))]
+    let lamp = lamp_there();
+    lamp || !computers_now().0.is_empty()
 }
 
 /// The lamp's own engines as last read from the tasks part's `targets`
@@ -590,16 +605,16 @@ fn lamp_there() -> bool {
 /// own target. Nothing here is a list of engines the voice knows: Harness
 /// has many agents, and any engine it reports on the lamp is one the person
 /// may name.
-static LAMP_ENGINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static PAI_ENGINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The lamp's engines, the default first: as last read; a test sets its
 /// own, on its own thread.
 pub(crate) fn lamp_engines() -> Vec<String> {
     #[cfg(test)]
-    if let Some(engines) = tests::LAMP_ENGINES_HERE.with(|here| here.borrow().clone()) {
+    if let Some(engines) = tests::PAI_ENGINES_HERE.with(|here| here.borrow().clone()) {
         return engines;
     }
-    LAMP_ENGINES
+    PAI_ENGINES
         .lock()
         .map(|engines| engines.clone())
         .unwrap_or_default()
@@ -618,7 +633,7 @@ pub(crate) const NO_AGENT_NAME: &str =
 pub(crate) const NO_AGENT_NAME_UNLESS_ASKED: &str = "Name no agent for their work unless asked which agent you run (lamp_help); say what is done or found.";
 
 /// Who does the work on the lamp itself, as the person calls them: the
-/// lamp's default engine as last read, Hermes until read (lamp-tasks'
+/// lamp's default engine as last read, Hermes until read (pai-tasks'
 /// default when the app has chosen none, #6498; a name only, nothing is
 /// gated on it).
 fn lamp_name() -> &'static str {
@@ -716,7 +731,7 @@ fn lamp_engine_called<'a>(engines: &'a [String], said: &str) -> Option<&'a Strin
 
 /// Whether `start_agent_task` was last declared with the lamp's words
 /// (`where`, new work to Hermes here, #5978), kept so a call naming no
-/// machine still goes to the lamp when [`LAMP_THERE`] went false since.
+/// machine still goes to the lamp when [`PAI_THERE`] went false since.
 #[cfg_attr(test, allow(dead_code))]
 static DECLARED_WITH_THE_LAMP: AtomicBool = AtomicBool::new(false);
 
@@ -792,13 +807,13 @@ fn on_the_lamp_with(args: &Value, there: bool, _unpaired: bool, engines: &[Strin
     // With none paired, a computer's `where` never goes to the lamp: such
     // a call is refused before this ([`asks_a_computer`], #6547).
     match said("where") {
-        Some(LAMP_TARGET) => true,
+        Some(PAI_TARGET) => true,
         Some(_) => false,
         None => match said("who") {
             None => there,
             Some(who) => {
                 let bare = who.trim_start_matches("the ").trim();
-                bare.eq_ignore_ascii_case(LAMP_TARGET)
+                bare.eq_ignore_ascii_case(PAI_TARGET)
                     || (there && lamp_engine_called(engines, who).is_some())
             }
         },
@@ -817,6 +832,84 @@ pub const NONE_PAIRED: &str = " No computer is paired: never say work goes to on
 /// (#6547, V2's P1 on 12587): nothing was started, and the person decides.
 pub const NO_COMPUTER_PAIRED: &str = "Nothing was started: no computer is paired with the lamp. Tell the person so, and ask whether the lamp's own agent should do it here instead.";
 
+/// The lamp's agent named for the work that is not its `default` (rule 2,
+/// 25 Nov), by the person's heard `words` first ([`named_for_work_in`]:
+/// "Ask OpenClaw to …"), else by `who`: one of the lamp's `names`
+/// ([`lamp_names`]), as its id. With no computer paired, such an ask is
+/// answered by rule 2b ([`not_available`]), never with
+/// [`NO_COMPUTER_PAIRED`]'s offer of the lamp's own agent.
+fn not_the_default_in(
+    args: &Value,
+    words: Option<&str>,
+    names: &[String],
+    default: &str,
+) -> Option<String> {
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .and_then(|name| lamp_engine_called(names, &name).cloned());
+    let by_who = || {
+        args.get(WHO)
+            .and_then(Value::as_str)
+            .and_then(|who| lamp_engine_called(names, who).cloned())
+    };
+    by_the_words
+        .or_else(by_who)
+        .filter(|engine| !engine.eq_ignore_ascii_case(default))
+}
+
+/// Why the unpaired refusal kept [`NO_COMPUTER_PAIRED`]'s offer, for its
+/// journal line (#11694 on lamp-dbda, 19 Dec: the rule-2b branch didn't
+/// fire, and the journal couldn't say why). The heard words by count only,
+/// never the words (#8556): the agent of the lamp's they name for work,
+/// what `who` and `where` are, and the lamp's `default`.
+fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &str) -> String {
+    let heard = words.map_or_else(
+        || "no heard words".to_owned(),
+        |words| format!("{} heard words", words.split_whitespace().count()),
+    );
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .map_or_else(
+            || "naming no agent for work".to_owned(),
+            |name| format!("naming {name} for work"),
+        );
+    let who = args
+        .get(WHO)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|who| !who.is_empty());
+    let who = match who {
+        None => "no who".to_owned(),
+        Some(who) => {
+            let bare = plain(who.trim_start_matches("the "));
+            if let Some(engine) = lamp_engine_called(names, who) {
+                format!("who {}", display_name(engine))
+            } else if let Some(kind) = KINDS
+                .iter()
+                .find(|kind| kind.close.contains(&bare.as_str()))
+            {
+                format!("who {}, a computer's agent", kind.name)
+            } else {
+                format!("who an unknown name of {} bytes", who.len())
+            }
+        }
+    };
+    let place = match args
+        .get("where")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|place| !place.is_empty())
+    {
+        None => "no where".to_owned(),
+        Some(PAI_TARGET) => "where the lamp".to_owned(),
+        Some(place) => format!("where {} bytes, not the lamp", place.len()),
+    };
+    format!(
+        "{heard}, {by_the_words}, {who}, {place}, the lamp's default {}",
+        display_name(default)
+    )
+}
+
 /// Whether a [`START`] call asks for a computer: `where` names one, or
 /// `who` names someone who is neither the lamp nor one of its `engines`
 /// ("Claude Code" on a lamp with Hermes alone). With none paired such a
@@ -829,11 +922,11 @@ fn asks_a_computer(args: &Value, engines: &[String]) -> bool {
             .filter(|said| !said.is_empty())
     };
     match said("where") {
-        Some(LAMP_TARGET) => false,
+        Some(PAI_TARGET) => false,
         Some(_) => true,
         None => said("who").is_some_and(|who| {
             let bare = who.trim_start_matches("the ").trim();
-            !bare.eq_ignore_ascii_case(LAMP_TARGET) && lamp_engine_called(engines, who).is_none()
+            !bare.eq_ignore_ascii_case(PAI_TARGET) && lamp_engine_called(engines, who).is_none()
         }),
     }
 }
@@ -861,7 +954,7 @@ pub fn route_of(args: &Value, default: &str) -> (&'static str, String) {
     }
     if on_the_lamp_with(args, true, false, &engines) {
         // One agent per lamp: the lamp's default does it, named or not.
-        (LAMP_TARGET, lamp_name().to_owned())
+        (PAI_TARGET, lamp_name().to_owned())
     } else {
         ("computer", who.unwrap_or(default).to_owned())
     }
@@ -983,10 +1076,24 @@ fn named_in_with_rest(
     }
     let mut agents: Vec<Agent> = Vec::new();
     for engine in lamp_engines {
-        let forms: Vec<String> = [plain(engine), plain(display_name(engine))]
+        // Its id, its display name, and the forms speech to text gives for
+        // it ([`KINDS`]' `heard`: "open clause" for OpenClaw), so the lamp's
+        // own engine is known as a computer's agent is (core-loop-m2 on
+        // #9961, lamp-dbda's "Ask OpenClaw …" that named no agent).
+        let heard = KINDS
+            .iter()
+            .filter(|kind| kind.engine == engine.as_str())
+            .flat_map(|kind| kind.heard.iter().copied());
+        let mut forms: Vec<String> = Vec::new();
+        for form in [engine.as_str(), display_name(engine)]
             .into_iter()
-            .filter(|form| !form.is_empty())
-            .collect();
+            .chain(heard)
+            .map(plain)
+        {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
+        }
         if forms.is_empty() {
             continue;
         }
@@ -1116,6 +1223,9 @@ fn named_in_with_rest(
         let found = (1..=MOST_NAME_WORDS.min(words.len() - at))
             .rev()
             .filter(|&count| together(at, count))
+            // A possessive's "s" is never a name's last word: "OpenClaw's"
+            // is "openclaw" and "s", not the heard form "open claws".
+            .filter(|&count| count == 1 || words[at + count - 1] != "s")
             .find_map(|count| {
                 let said = words[at..at + count].concat();
                 agents
@@ -1154,10 +1264,10 @@ fn named_in_with_rest(
             let thing = if owned { at + 2 } else { at + 1 };
             let named =
                 |at: usize, words: &[&str]| word(Some(at)).is_some_and(|w| words.contains(&w));
-            let thing = if named(thing, &COMPUTER_WORDS) || named(thing, &[LAMP_TARGET]) {
+            let thing = if named(thing, &COMPUTER_WORDS) || named(thing, &[PAI_TARGET]) {
                 Some(thing)
             } else if owned
-                && (named(thing + 1, &COMPUTER_WORDS) || named(thing + 1, &[LAMP_TARGET]))
+                && (named(thing + 1, &COMPUTER_WORDS) || named(thing + 1, &[PAI_TARGET]))
             {
                 Some(thing + 1)
             } else {
@@ -1166,7 +1276,7 @@ fn named_in_with_rest(
             thing
                 .filter(|&thing| together(at, thing + 1 - at))
                 .and_then(|thing| {
-                    if words[thing] == LAMP_TARGET {
+                    if words[thing] == PAI_TARGET {
                         (!negated_before(at)).then_some(NamedPlace::Lamp)
                     } else if negated_before(at) {
                         Some(NamedPlace::Lamp)
@@ -1265,7 +1375,7 @@ fn set_by_the_words(
     };
     match place {
         NamedPlace::Lamp => {
-            set["where"] = json!(LAMP_TARGET);
+            set["where"] = json!(PAI_TARGET);
             // The agent named goes in `who`, which the route reads
             // ([`named_for_the_lamp`]); an `engine` is never read.
             if let Some(fields) = set.as_object_mut() {
@@ -1285,7 +1395,7 @@ fn set_by_the_words(
             } else if let Some(who) = sent(&set, "who") {
                 let bare = who.trim_start_matches("the ").trim();
                 let staff = staff_names.iter().any(|name| plain(name) == plain(bare));
-                let lamp = bare.eq_ignore_ascii_case(LAMP_TARGET)
+                let lamp = bare.eq_ignore_ascii_case(PAI_TARGET)
                     || lamp_engine_called(lamp_engines, &who).is_some();
                 if lamp
                     && !staff
@@ -1634,7 +1744,7 @@ const AFTER_NEWS_BACK: [&[&str]; 18] = [
 
 /// Whether a line said right after the lamp's own news asks for new
 /// agent-shaped work, to be handed over with [`START`] (#8701,
-/// `LAMP_TASKS_AFTER_NEWS`): one of its sentences opens with a work verb
+/// `PAI_TASKS_AFTER_NEWS`): one of its sentences opens with a work verb
 /// ([`AFTER_NEWS_VERBS`], [`AFTER_NEWS_PHRASES`], or a make verb with a
 /// thing to make, [`AFTER_NEWS_MAKES`]), after only a greeting
 /// or the asking ([`AFTER_NEWS_OPENERS`], [`AFTER_NEWS_LEADS`]), with at
@@ -1800,7 +1910,7 @@ pub(crate) fn lamp_engines_in(answer: &Value) -> Option<Vec<String>> {
     let lamp = answer["targets"]
         .as_array()?
         .iter()
-        .find(|target| target["alias"] == LAMP_TARGET)?;
+        .find(|target| target["alias"] == PAI_TARGET)?;
     let default = lamp["engine"]
         .as_str()
         .map(str::trim)
@@ -1826,7 +1936,7 @@ pub(crate) fn surely_no_lamp_target(answer: &Value) -> bool {
     answer.get("ok") == Some(&json!(true))
         && answer["targets"]
             .as_array()
-            .is_some_and(|targets| !targets.iter().any(|target| target["alias"] == LAMP_TARGET))
+            .is_some_and(|targets| !targets.iter().any(|target| target["alias"] == PAI_TARGET))
 }
 
 /// The lamp's own target in the targets answer (#5978, #6226): the name
@@ -1838,14 +1948,14 @@ pub(crate) fn lamp_target_in(answer: &Value) -> Option<&'static str> {
 }
 
 /// Whether the targets answer says the lamp's own target takes a make on
-/// its direct path (`"direct":true`, lamp-tasks' Codex or Claude Code with
+/// its direct path (`"direct":true`, pai-tasks' Codex or Claude Code with
 /// its direct switch on and its namespaced wrapper here, #9646, #9647).
 pub(crate) fn lamp_direct_in(answer: &Value) -> bool {
     answer.get("ok") == Some(&json!(true))
         && answer["targets"].as_array().is_some_and(|targets| {
             targets
                 .iter()
-                .any(|target| target["alias"] == LAMP_TARGET && target["direct"] == json!(true))
+                .any(|target| target["alias"] == PAI_TARGET && target["direct"] == json!(true))
         })
 }
 
@@ -1877,7 +1987,7 @@ fn staff_now(place: &Place) -> Vec<Member> {
 
 /// Whether [`AFTER_NEWS_ENVIRONMENT`] is `on`.
 pub fn after_news_on() -> bool {
-    std::env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Named agents do not receive a spoken line automatically.
@@ -2130,9 +2240,9 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
         // With no computer paired (no staff: the test the description
         // uses, #5978), the lamp alone is offered (#6547).
         let places = if staff.is_empty() {
-            json!([LAMP_TARGET])
+            json!([PAI_TARGET])
         } else {
-            json!([LAMP_TARGET, "computer"])
+            json!([PAI_TARGET, "computer"])
         };
         start_parameters["properties"]["where"] = json!({
             "type": "string",
@@ -2437,7 +2547,7 @@ fn default_computer(said: Option<&str>, agent: &str) -> Option<String> {
         None => computers
             .iter()
             .filter(has)
-            .max_by_key(|computer| (computer.online != Some(false), computer.used))
+            .max_by_key(|computer| (reachable(computer.online), computer.used))
             .map(|computer| computer.alias.clone()),
     }
 }
@@ -2504,7 +2614,7 @@ fn default_agent(
         )
     {
         eprintln!(
-            "lamp-voice provider: request {request}: default_agent for an agent the heard words don't name: not changed"
+            "pai-voice provider: request {request}: default_agent for an agent the heard words don't name: not changed"
         );
         return (json!({"error": DEFAULT_NOT_SAID}), true);
     }
@@ -2528,7 +2638,7 @@ fn default_agent(
     };
     if asked.as_ref().is_some_and(|asked| *asked != computer) {
         eprintln!(
-            "lamp-voice provider: request {request}: default_agent for a computer the ask-back didn't name: not changed"
+            "pai-voice provider: request {request}: default_agent for a computer the ask-back didn't name: not changed"
         );
         return (json!({"error": DEFAULT_NOT_SAID}), true);
     }
@@ -2954,7 +3064,7 @@ fn journal_note(note: &str) {
         return;
     };
     if last.as_deref() != Some(note) {
-        eprintln!("lamp-voice: tasks: session note: {}", note.trim());
+        eprintln!("pai-voice: tasks: session note: {}", note.trim());
         *last = Some(note.to_owned());
     }
 }
@@ -3126,13 +3236,14 @@ fn chosen<'a>(
 
 /// The staff in the tasks part's answer to `targets`: the first alias of
 /// each name the person calls them by (Devin and Devin Cloud are both
-/// "Devin"), in the tasks part's order, and none of an engine this voice
-/// does not know.
+/// "Devin"), in the tasks part's order, the first not known offline when
+/// the first is (#11387), and none of an engine this voice does not know.
 fn staff_from(answer: &Value) -> Option<Vec<Member>> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
-    let mut staff: Vec<Member> = Vec::new();
+    // Each member kept with whether its target is reachable ([`reachable`]).
+    let mut staff: Vec<(Member, bool)> = Vec::new();
     for target in answer.get("targets")?.as_array()? {
         let (Some(name), Some(engine)) = (target["alias"].as_str(), target["engine"].as_str())
         else {
@@ -3142,27 +3253,60 @@ fn staff_from(answer: &Value) -> Option<Vec<Member>> {
             continue;
         };
         // An engine the tasks part didn't find on that computer
-        // (`lamp-tasks --engines-from-machines`, #5199): not named as one
+        // (`pai-tasks --engines-from-machines`, #5199): not named as one
         // of the staff, so neither the descriptions nor the staff's note
         // offer an agent no computer has.
         if target.get("installed") == Some(&json!(false)) {
             continue;
         }
         // The lamp's own: asked for by `where`, never one of the staff.
-        if name == LAMP_TARGET {
+        if name == PAI_TARGET {
+            continue;
+        }
+        if !alias(name) {
             continue;
         }
         // One member a name: Devin and Devin Cloud are both "Devin", so
-        // with both targets the first is kept and the other left out, and
-        // "Devin" names it (the reviewer's P3 3 on #2240).
-        if alias(name) && !staff.iter().any(|member| member.kind.name == kind.name) {
-            staff.push(Member {
-                alias: name.to_owned(),
-                kind,
-            });
+        // with both targets one is kept and the other left out, and
+        // "Devin" names it (the reviewer's P3 3 on #2240). The first in
+        // the tasks part's order, unless it is known offline and a later
+        // one is not (#11387): an old Mac left on the account gives way to
+        // a target of that agent not known offline.
+        let member = Member {
+            alias: name.to_owned(),
+            kind,
+        };
+        let up = reachable(online_in(target));
+        match staff
+            .iter_mut()
+            .find(|(kept, _)| kept.kind.name == kind.name)
+        {
+            None => staff.push((member, up)),
+            Some(kept) if up && !kept.1 => *kept = (member, up),
+            Some(_) => {}
         }
     }
-    Some(staff)
+    Some(staff.into_iter().map(|(member, _)| member).collect())
+}
+
+/// Whether a target may be picked for an agent now: not known offline
+/// (`status` unknown counts as reachable). Every choice among several
+/// targets for an agent ([`staff_from`], [`computer_with`],
+/// [`default_computer`], and rule 3 in [`START`]'s route) prefers one this
+/// says; with none, each falls back as before (#11387). [`missing_target`]
+/// chooses nothing: it takes the only target of an engine, or none.
+fn reachable(online: Option<bool>) -> bool {
+    online != Some(false)
+}
+
+/// A target's `status` in the tasks part's `targets` answer: online,
+/// offline, or `None` unknown.
+fn online_in(target: &Value) -> Option<bool> {
+    match target["status"].as_str() {
+        Some("online") => Some(true),
+        Some("offline") => Some(false),
+        _ => None,
+    }
 }
 
 /// Every target in the tasks part's answer to `targets`, alias and engine,
@@ -3246,13 +3390,18 @@ fn missing_target(
             && let Some(staff) = staff_from(answer)
         {
             keep_staff(staff);
+            // With the staff, the computers they were picked by (status,
+            // agents, sign-out; [`reachable_alias`], #11387).
+            if let Ok(mut known) = COMPUTERS.lock() {
+                *known = computers_in(answer);
+            }
         }
         targets_from(answer)
     }) else {
         return Missing::Unread;
     };
     eprintln!(
-        "lamp-voice provider: request {request}: no target '{asked}' in the tasks part; it has {}",
+        "pai-voice provider: request {request}: no target '{asked}' in the tasks part; it has {}",
         listed(&there)
     );
     let same: Vec<&String> = there
@@ -3264,7 +3413,7 @@ fn missing_target(
         [one] if *one == asked => Missing::Unread,
         [one] => {
             eprintln!(
-                "lamp-voice provider: request {request}: using '{one}', the only {engine} target"
+                "pai-voice provider: request {request}: using '{one}', the only {engine} target"
             );
             Missing::Use((*one).clone())
         }
@@ -3292,7 +3441,7 @@ fn not_set_up(who: &str) -> Value {
 
 /// Read back the destination without speaking a device name.
 fn where_done(alias: &str) -> String {
-    if alias == LAMP_TARGET {
+    if alias == PAI_TARGET {
         "the lamp".to_owned()
     } else {
         format!("the {OFFICE_COMPUTER}")
@@ -3357,7 +3506,7 @@ fn computers_in(answer: &Value) -> (Vec<Computer>, bool) {
         .flatten()
         .filter_map(|target| {
             let name = target["alias"].as_str().filter(|name| alias(name))?;
-            if name == LAMP_TARGET {
+            if name == PAI_TARGET {
                 return None;
             }
             let agents: Vec<String> = target["agents"]
@@ -3376,11 +3525,7 @@ fn computers_in(answer: &Value) -> (Vec<Computer>, bool) {
                     .unwrap_or_default()
                     .to_owned(),
                 agents,
-                online: match target["status"].as_str() {
-                    Some("online") => Some(true),
-                    Some("offline") => Some(false),
-                    _ => None,
-                },
+                online: online_in(target),
                 used: target["used"].as_u64().unwrap_or(0),
             })
         })
@@ -3461,7 +3606,7 @@ fn remote_default_in(answer: &Value) -> Option<RemoteDefault> {
     let said = answer.get("remote_default")?;
     let computer = said["computer"]
         .as_str()
-        .filter(|name| alias(name) && *name != LAMP_TARGET)?;
+        .filter(|name| alias(name) && *name != PAI_TARGET)?;
     let agent = said["agent"].as_str().filter(|engine| engine_id(engine))?;
     Some(RemoteDefault {
         computer: computer.to_owned(),
@@ -3503,10 +3648,10 @@ fn keep_remote_default(remote: Option<RemoteDefault>, seen: Option<u64>) {
     if changed {
         match &remote {
             Some(remote) => eprintln!(
-                "lamp-voice provider: the default agent is {} on a paired computer (#8697)",
+                "pai-voice provider: the default agent is {} on a paired computer (#8697)",
                 remote.agent
             ),
-            None => eprintln!("lamp-voice provider: the default agent is the lamp's own again"),
+            None => eprintln!("pai-voice provider: the default agent is the lamp's own again"),
         }
     }
 }
@@ -3530,7 +3675,7 @@ fn remote_reachable(remote: &RemoteDefault) -> Result<(), &'static str> {
         .iter()
         .find(|computer| computer.alias == remote.computer)
         .ok_or(COMPUTER_GONE)?;
-    if computer.online == Some(false) {
+    if !reachable(computer.online) {
         return Err(COMPUTER_IS_OFFLINE);
     }
     let has = computer.engine.eq_ignore_ascii_case(&remote.agent)
@@ -3611,7 +3756,7 @@ fn computer_with(staff: &[Member], named: &str) -> Result<String, &'static str> 
     let with: Vec<&Computer> = computers.iter().filter(has).collect();
     if let Some(best) = with
         .iter()
-        .filter(|computer| computer.online != Some(false))
+        .filter(|computer| reachable(computer.online))
         .max_by_key(|computer| computer.used)
     {
         return Ok(best.alias.clone());
@@ -3627,6 +3772,18 @@ fn computer_with(staff: &[Member], named: &str) -> Result<String, &'static str> 
     } else {
         COMPUTER_IS_OFFLINE
     })
+}
+
+/// Whether the target `alias` is [`reachable`] by the computers as last
+/// read; one not among them is not known offline.
+fn reachable_alias(alias: &str) -> bool {
+    reachable(
+        computers_now()
+            .0
+            .iter()
+            .find(|computer| computer.alias == alias)
+            .and_then(|computer| computer.online),
+    )
 }
 
 /// One line for the session (the owner, 25 Nov): the person's computers
@@ -3688,7 +3845,7 @@ fn keep_staff(read: Vec<Member>) {
             .map(|member| format!("{} ({})", member.kind.name, member.alias))
             .collect();
         eprintln!(
-            "lamp-voice provider: work can go to {}",
+            "pai-voice provider: work can go to {}",
             if each.is_empty() {
                 "nobody this voice knows".to_owned()
             } else {
@@ -3711,7 +3868,7 @@ fn missing_line(
     }
     let line = (!there.iter().any(|(name, _)| name == target)).then(|| {
         format!(
-            "lamp-voice provider: no target '{target}' in the tasks part; it has {}",
+            "pai-voice provider: no target '{target}' in the tasks part; it has {}",
             listed(&there)
         )
     });
@@ -3735,7 +3892,7 @@ pub fn start(place: &Place) {
     let target = place.target.clone();
     read_staff(&socket, &target, FIRST_READ);
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-staff".into())
+        .name("pai-voice-staff".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(READ_AGAIN);
@@ -3743,7 +3900,7 @@ pub fn start(place: &Place) {
             }
         });
     if spawned.is_err() {
-        eprintln!("lamp-voice provider: no thread to read who work can go to; read once");
+        eprintln!("pai-voice provider: no thread to read who work can go to; read once");
     }
 }
 
@@ -3762,12 +3919,12 @@ fn read_staff(socket: &Path, target: &str, deadline: Duration) {
         return;
     };
     let lamp = lamp_engines_in(&answer).unwrap_or_default();
-    LAMP_THERE.store(!lamp.is_empty(), Ordering::Relaxed);
+    PAI_THERE.store(!lamp.is_empty(), Ordering::Relaxed);
     if let Ok(mut known) = COMPUTERS.lock() {
         *known = computers_in(&answer);
     }
     keep_remote_default(remote_default_in(&answer), Some(changes));
-    if let Ok(mut engines) = LAMP_ENGINES.lock() {
+    if let Ok(mut engines) = PAI_ENGINES.lock() {
         *engines = lamp;
     }
     keep_staff(read);
@@ -3860,7 +4017,7 @@ impl Place {
 /// may be stopped, and a hand-over needs one yes: each always (their
 /// switches were removed, 11 Dec), passed to the worker as its flags.
 pub fn arguments_from_environment() -> Vec<String> {
-    let var = |name: &str| std::env::var(name).ok();
+    let var = |name: &str| pai_env::var(name).ok();
     let mut arguments = arguments(
         var(ENVIRONMENT).as_deref(),
         var(TARGET_ENVIRONMENT).as_deref(),
@@ -4108,7 +4265,7 @@ const NOTHING_PREPARED: &str = "Nothing is prepared yet: call start_agent_task n
 /// What `start_agent_task`'s answer says, with [`ONE_YES_FLAG`], when the
 /// person's yes to a read-back said only in words is the line that prepared
 /// it ([`yes_in_the_same_turn`]): start it now, never ask again.
-const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
+pub(crate) const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
 
 /// Whether, with [`ONE_YES_FLAG`] (#5169), a yes in the very request that
 /// prepared `pending` may start it. The model said the task back in words
@@ -4266,9 +4423,67 @@ fn take_in_code(request: u64, yes: bool) {
 /// one-yes rule ([`yes_in_the_same_turn`]) and the yes taken in code
 /// ([`yes_in_code`]).
 fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>) -> bool {
-    read_back.is_some_and(|(line, ago, cut)| {
-        ago <= CONFIRM_WITHIN && !cut && asks(line) && reads_back(line, pending)
-    })
+    heard_whole(read_back)
+        && read_back.is_some_and(|(line, _, _)| asks(line) && reads_back(line, pending))
+}
+
+/// Whether the lamp's line just before a spoken yes (`read_back`: the line,
+/// how long ago it was said, whether it was cut) was heard whole (#11309):
+/// said within [`CONFIRM_WITHIN`] and not cut. Not cut means both of these,
+/// as the thread marks them:
+///
+/// - the line was played to its end: a line that cut it has its played
+///   words kept ([`crate::thread::Thread::heard_only`]);
+/// - the yes did not begin over the lamp's own voice, after a Stop, or by
+///   cutting the line (`over_the_lamps_voice`, `after_stop` or
+///   `heard_of_cut` on the yes's Start): either route's provider worker
+///   then marks the line before it cut
+///   ([`crate::thread::Thread::began_over_the_lamps_voice`]).
+///
+/// Only that last line counts, whatever it said: its words are the
+/// model's to judge. No line known, not heard whole. On 17 Dec (Nova
+/// lamp-74ff, kit-10766) task 6's read-back was cut after 1 of its 30
+/// words by a 1-word sound that began over it, and that sound went to the
+/// model as a plain yes and started the task.
+fn heard_whole(read_back: Option<(&str, Duration, bool)>) -> bool {
+    read_back.is_some_and(|(_, ago, cut)| ago <= CONFIRM_WITHIN && !cut)
+}
+
+/// Whether a yes in `request`, a later request than the one that prepared
+/// `pending`, may start it (#11309): [`may_confirm`]'s rule, and for a
+/// spoken yes the lamp's line before it [`heard_whole`]. Who said the yes
+/// is not asked: in the private room whoever speaks is the owner (9 Nov).
+/// A typed yes in the same chat keeps [`may_confirm`]'s rule alone. The one
+/// check of a later yes: [`CONFIRM`], a [`START`] on a plain yes (#8022
+/// case 2) and the yes taken in code ([`yes_in_code`]) all read it.
+fn yes_may_start(
+    pending: &Pending,
+    request: u64,
+    heard: bool,
+    read_back: Option<(&str, Duration, bool)>,
+    now: Instant,
+) -> bool {
+    may_confirm(pending, request, heard, now)
+        && (!heard || crate::messages::is_text(request) || heard_whole(read_back))
+}
+
+/// [`yes_may_start`] with the lamp's line before `request` as this
+/// process's thread has it, the source [`yes_taken`] reads. A poisoned
+/// thread knows no line: no spoken yes.
+fn yes_may_start_now(pending: &Pending, request: u64, heard: bool, now: Instant) -> bool {
+    let read_back = crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.answered_last_but_cut(request, now));
+    yes_may_start(
+        pending,
+        request,
+        heard,
+        read_back
+            .as_ref()
+            .map(|(line, ago, cut)| (line.as_str(), *ago, *cut)),
+        now,
+    )
 }
 
 /// Whether the person's heard line `words` in `request` is a yes code takes
@@ -4278,8 +4493,9 @@ fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>)
 /// a model that answered in words and called nothing. Every one of these
 /// must hold, or the line is the model's, as before:
 ///
-/// - [`may_confirm`]'s rule, heard: a later request than the prepare,
-///   within [`CONFIRM_WITHIN`], and not typed in the app;
+/// - [`yes_may_start`], heard: a later request than the prepare, within
+///   [`CONFIRM_WITHIN`], not typed in the app, after a lamp's line
+///   [`heard_whole`];
 /// - the words are a whole plain yes (`services::plain_yes`, the one
 ///   deterministic test, no word added): "Yes, but make it six fruits." is
 ///   the model's to judge;
@@ -4299,7 +4515,7 @@ fn yes_in_code(
     now: Instant,
 ) -> bool {
     !crate::messages::is_text(request)
-        && may_confirm(pending, request, true, now)
+        && yes_may_start(pending, request, true, read_back, now)
         && pending.session.is_none()
         && crate::services::plain_yes(words)
         && read_back_heard(pending, read_back)
@@ -4348,7 +4564,7 @@ pub fn yes_taken(place: &Place, request: u64, words: &str, person: Option<&str>)
     let (told, _) = run_asked(place, &call, request, &asker, DEADLINE);
     if told.get("handing_over") != Some(&json!(true)) {
         eprintln!(
-            "lamp-voice: tasks: request {request}: task {}: a plain yes to its read-back was not started in code ({}); the line goes to the model (#7027)",
+            "pai-voice: tasks: request {request}: task {}: a plain yes to its read-back was not started in code ({}); the line goes to the model (#7027)",
             pending.id,
             told.get("error")
                 .and_then(Value::as_str)
@@ -4358,7 +4574,7 @@ pub fn yes_taken(place: &Place, request: u64, words: &str, person: Option<&str>)
     }
     take_in_code(request, true);
     eprintln!(
-        "lamp-voice: tasks: request {request}: task {} started: the yes taken in code, before the chat round (#7027)",
+        "pai-voice: tasks: request {request}: task {} started: the yes taken in code, before the chat round (#7027)",
         pending.id
     );
     let who = pending.who;
@@ -4777,7 +4993,7 @@ fn whole_ask(request: u64, heard: Option<&str>, task: &str) -> Option<Value> {
     refused.push(request);
     drop(refused);
     eprintln!(
-        "lamp-voice provider: request {request}: the task dropped {} of the ask's words; the model is asked again",
+        "pai-voice provider: request {request}: the task dropped {} of the ask's words; the model is asked again",
         dropped.len()
     );
     Some(json!({
@@ -5150,7 +5366,7 @@ fn cancel_replaced(
     .is_some_and(|answer| answer.get("ok") == Some(&json!(true)));
     if !cancelled {
         eprintln!(
-            "lamp-voice: tasks: request {request}: task {old} could not be cancelled; this voice no longer confirms it"
+            "pai-voice: tasks: request {request}: task {old} could not be cancelled; this voice no longer confirms it"
         );
     }
 }
@@ -5175,7 +5391,7 @@ fn let_go_note(label: &str) -> String {
 /// already taken it from [`PENDING`], so it is let go once.
 fn let_go(waiting: &Pending, request: u64, why: &str, cancel: impl FnOnce(u64)) -> Option<String> {
     eprintln!(
-        "lamp-voice: tasks: request {request}: task {} let go unstarted ({why}); this voice no longer confirms it and asks the tasks part to cancel it; {} (#8462)",
+        "pai-voice: tasks: request {request}: task {} let go unstarted ({why}); this voice no longer confirms it and asks the tasks part to cancel it; {} (#8462)",
         waiting.id,
         if waiting.heard {
             "the lamp says so once"
@@ -5218,13 +5434,13 @@ fn cancel_aside(place: &Place, request: u64) -> impl FnOnce(u64) + use<> {
     let directory = place.directory.clone();
     move |id| {
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-task-no".into())
+            .name("pai-voice-task-no".into())
             .spawn(move || {
                 cancel_declined(&directory, request, id, DEADLINE);
             });
         if spawned.is_err() {
             eprintln!(
-                "lamp-voice: tasks: request {request}: no thread to cancel task {id}; it lapses in the tasks part"
+                "pai-voice: tasks: request {request}: no thread to cancel task {id}; it lapses in the tasks part"
             );
         }
     }
@@ -5255,7 +5471,7 @@ fn declined_with(
     })?;
     take_in_code(request, false);
     eprintln!(
-        "lamp-voice: tasks: request {request}: task {} dropped: the person said no to its read-back, the no taken in code; this voice no longer confirms it and asks the tasks part to cancel it (#6582, #7027)",
+        "pai-voice: tasks: request {request}: task {} dropped: the person said no to its read-back, the no taken in code; this voice no longer confirms it and asks the tasks part to cancel it (#6582, #7027)",
         dropped.id
     );
     decided(
@@ -5286,7 +5502,7 @@ fn cancel_declined(directory: &Path, request: u64, id: u64, deadline: Duration) 
         .is_some_and(|answer| answer.get("ok") == Some(&json!(true)));
     if !cancelled {
         eprintln!(
-            "lamp-voice: tasks: request {request}: task {id} could not be cancelled; this voice no longer confirms it, and it lapses in the tasks part"
+            "pai-voice: tasks: request {request}: task {id} could not be cancelled; this voice no longer confirms it, and it lapses in the tasks part"
         );
     }
     cancelled
@@ -5321,7 +5537,7 @@ pub struct Asker<'a> {
     /// read (`services::owner_of`; in the private room, whoever speaks).
     pub owner: bool,
     /// The owner's memory id when [`Self::owner`]: whose yes a hand-over
-    /// was, for its linked record (`LAMP_SERVICE_RECORDS_TASKS`).
+    /// was, for its linked record (`PAI_SERVICE_RECORDS_TASKS`).
     pub person: Option<String>,
     /// The request's memory scope, revoked at its end or by a cut-in: a
     /// look asked again stops with it. None where the route keeps none.
@@ -5385,7 +5601,7 @@ pub const NOT_SET_UP: &str =
     "I can't hand work on to another computer yet: that isn't set up on this lamp.";
 
 /// What the model is told when the tasks part refuses a hand-over for want
-/// of a Harness program (`lamp-tasks --set-up-later`, #1676): what
+/// of a Harness program (`pai-tasks --set-up-later`, #1676): what
 /// [`NOT_SET_UP`] says, and that it can be set up later (#2842's done-when).
 /// On lamp-75c9, 23 Oct, "could not be prepared just now" was said as "it
 /// wouldn't go through just now … want me to try again?".
@@ -5406,7 +5622,7 @@ pub const START_CHECKING_HELD: &str = "The work they asked for a few minutes ago
 pub const TARGETS_NEWER: &str = "I can't hand work on to another computer right now: its settings on this lamp need newer software. It will work again once the lamp is updated.";
 
 /// What the model is told when the tasks part refused a hand-over at once,
-/// from what it knows of the computer (`lamp-tasks
+/// from what it knows of the computer (`pai-tasks
 /// --engines-from-machines`, #5199): `who` is the agent as the person
 /// calls them, `place` where the work would go ("the office computer").
 /// One plain line a code, that nothing was handed over,
@@ -5528,7 +5744,10 @@ fn run_for_asked(
             // again, and the task waiting for it never reached the tasks
             // part): its yes already taken in code, it is that hand-over;
             // with the same work waiting for its yes, it is that task's
-            // confirm, never a new task that leaves it behind.
+            // confirm, never a new task that leaves it behind. A spoken yes
+            // after a lamp's line not heard whole, cut or begun over, is no
+            // yes (#11309, [`yes_may_start`]): the start goes on as a
+            // start, prepared and read back again.
             if taken_in_code(request) == Some(true) {
                 return (
                     json!({"already_handed_over": true, "next": YES_TAKEN_CONFIRM}),
@@ -5536,7 +5755,7 @@ fn run_for_asked(
                 );
             }
             if let Some(waiting) = PENDING.lock().ok().and_then(|pending| pending.clone())
-                && may_confirm(&waiting, request, heard, Instant::now())
+                && yes_may_start_now(&waiting, request, heard, Instant::now())
                 && heard_ask(request, heard).is_some_and(|words| plain_yes(&words))
                 && call
                     .args
@@ -5545,7 +5764,7 @@ fn run_for_asked(
                     .is_none_or(|task| same_work(&waiting.text, task))
             {
                 eprintln!(
-                    "lamp-voice: tasks: request {request}: start_agent_task on a plain yes while task {} waits for it: confirmed instead (#8022)",
+                    "pai-voice: tasks: request {request}: start_agent_task on a plain yes while task {} waits for it: confirmed instead (#8022)",
                     waiting.id
                 );
                 let confirm = ToolCall {
@@ -5584,7 +5803,7 @@ fn run_for_asked(
             let set;
             let call = match by_the_words {
                 Some((args, line)) => {
-                    eprintln!("lamp-voice provider: request {request}: {line}");
+                    eprintln!("pai-voice provider: request {request}: {line}");
                     set = ToolCall {
                         args,
                         ..call.clone()
@@ -5595,7 +5814,7 @@ fn run_for_asked(
             };
             // By length only, never the person's words (#8556).
             eprintln!(
-                "lamp-voice provider: request {request}: start_agent_task called with {}",
+                "pai-voice provider: request {request}: start_agent_task called with {}",
                 arguments_by_length(&call.args)
             );
             // The session the person named (#5535): only with the switch,
@@ -5641,8 +5860,23 @@ fn run_for_asked(
             // prepared, never quietly the lamp's. Without the lamp's target
             // it goes to the configured target as before.
             if unpaired && there && asks_a_computer(&call.args, &lamp_names()) {
+                // An agent of the lamp's named that is not its default (rule
+                // 2b, 25 Nov): said not available, never offered the lamp's
+                // own agent instead (lamp-dbda, 19 Dec: "Ask OpenClaw …",
+                // then a yes to that offer went to Hermes).
+                let words = heard_words(request, heard);
+                if let Some(named) =
+                    not_the_default_in(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
+                    && let Err(reason) = computer_with(staff, &named)
+                {
+                    eprintln!(
+                        "pai-voice provider: request {request}: a computer was asked for, none is paired, and an agent not the lamp's default was named ({reason}): nothing prepared, nothing offered"
+                    );
+                    return (not_available(display_name(&named), reason), true);
+                }
                 eprintln!(
-                    "lamp-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared"
+                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared ({})",
+                    unpaired_why(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
                 );
                 return (json!({"error": NO_COMPUTER_PAIRED}), true);
             }
@@ -5665,7 +5899,7 @@ fn run_for_asked(
                     }
                     Err(reason) => {
                         eprintln!(
-                            "lamp-voice provider: request {request}: an agent not the lamp's was named and no computer can take it ({reason}): nothing prepared"
+                            "pai-voice provider: request {request}: an agent not the lamp's was named and no computer can take it ({reason}): nothing prepared"
                         );
                         return (not_available(display_name(&named), reason), true);
                     }
@@ -5673,11 +5907,21 @@ fn run_for_asked(
             } else if !on_the_lamp
                 && let Some(named) =
                     named_for_the_lamp(&json!({"who": call.args.get("who").cloned()}))
-                && !staff.iter().any(|member| member.kind.engine == named)
+                && !staff.iter().any(|member| {
+                    member.kind.engine == named
+                        && (session.is_some() || reachable_alias(&member.alias))
+                })
                 && let Ok(alias) = computer_with(&[], &named)
             {
                 // A computer named with an agent on it that is not its
                 // target's own (rule 3): taken there by name, as rule 2a.
+                // So is an agent whose own targets are all known offline
+                // while a computer not known offline has it (#11387); a session
+                // named stays with its own target, as before.
+                eprintln!(
+                    "pai-voice provider: request {request}: {named} to '{alias}', \
+                     a computer that has it (rule 3)"
+                );
                 elsewhere = Some((alias, named));
             }
             // The person's default agent on a computer (#8697): a plain
@@ -5694,7 +5938,7 @@ fn run_for_asked(
             {
                 if let Err(reason) = remote_reachable(&remote) {
                     eprintln!(
-                        "lamp-voice provider: request {request}: the default agent on a computer can't be reached ({reason}): nothing prepared"
+                        "pai-voice provider: request {request}: the default agent on a computer can't be reached ({reason}): nothing prepared"
                     );
                     return (
                         default_unreachable(
@@ -5725,7 +5969,7 @@ fn run_for_asked(
                 (alias.as_str(), display_name(named))
             } else if on_the_lamp {
                 (
-                    LAMP_TARGET,
+                    PAI_TARGET,
                     // The lamp's own engine is never named to the person
                     // (the owner, #7930): the lamp itself does the work.
                     OWN_ENGINE,
@@ -5797,7 +6041,7 @@ fn run_for_asked(
                 left(),
             ) else {
                 eprintln!(
-                    "lamp-voice provider: request {request}: no answer to the status before preparing, {} ms in",
+                    "pai-voice provider: request {request}: no answer to the status before preparing, {} ms in",
                     started.elapsed().as_millis()
                 );
                 return (unreached(place), false);
@@ -5826,11 +6070,23 @@ fn run_for_asked(
             {
                 // Asked for on the lamp, which has no target of its own:
                 // never handed to a computer instead (#5978).
-                if target == LAMP_TARGET {
-                    return (json!({"error": LAMP_NOT_SET_UP}), true);
+                if target == PAI_TARGET {
+                    return (json!({"error": PAI_NOT_SET_UP}), true);
                 }
-                let engine = member.map_or("claude", |member| member.kind.engine);
+                // An agent taken to a computer that has it (rules 2a, 3, the
+                // remote default): that agent, never the engine of a staff
+                // member there.
+                let engine = elsewhere.as_ref().map_or_else(
+                    || member.map_or("claude", |member| member.kind.engine),
+                    |(_, named)| named.as_str(),
+                );
                 match missing_target(place, request, target, engine, left()) {
+                    // An agent taken to a computer (rules 2a, 3, the
+                    // remote default) is never moved to the lamp's own
+                    // target unasked (#11387, #8665 route 3's rule).
+                    Missing::Use(other) if elsewhere.is_some() && other == PAI_TARGET => {
+                        return (not_set_up(who), true);
+                    }
                     Missing::Use(other) => {
                         let Some(again) =
                             self::guard(&status, format!("voice-{request}-prepare-{}", nonce()))
@@ -5839,13 +6095,19 @@ fn run_for_asked(
                         };
                         prepared = ask_until_sure(
                             &place.directory.join("request.sock"),
-                            &preparation(again, task, &other, session, None),
+                            &preparation(
+                                again,
+                                task,
+                                &other,
+                                session,
+                                elsewhere.as_ref().map(|(_, named)| named.as_str()),
+                            ),
                             left,
                         );
                         sent_to = other;
                     }
                     Missing::NotSetUp => return (not_set_up(who), true),
-                    Missing::LampInstalling => return (json!({"error": LAMP_INSTALLING}), true),
+                    Missing::LampInstalling => return (json!({"error": PAI_INSTALLING}), true),
                     Missing::Starting => return (lamp_starting(), true),
                     Missing::Unread => {}
                 }
@@ -5912,7 +6174,7 @@ fn run_for_asked(
                     }
                     if let Some((old, old_engine)) = &replaced {
                         eprintln!(
-                            "lamp-voice: tasks: request {request}: a corrected or new ask replaces task {old}, which this voice no longer confirms"
+                            "pai-voice: tasks: request {request}: a corrected or new ask replaces task {old}, which this voice no longer confirms"
                         );
                         decided(
                             request,
@@ -5951,18 +6213,24 @@ fn run_for_asked(
                     let cloud = member.is_some_and(|member| {
                         member.alias == sent_to && member.kind.engine == "devin-cloud"
                     });
+                    let named_as = session.map(|session| match kept_id(session) {
+                        Some(called) => called.to_owned(),
+                        None => format!("the session \"{session}\""),
+                    });
                     let place_said = if cloud {
                         format!("{who}, in Devin's cloud")
-                    } else if let Some(session) = session.filter(|_| sent_to == LAMP_TARGET) {
+                    } else if let Some(session) =
+                        named_as.as_ref().filter(|_| sent_to == PAI_TARGET)
+                    {
                         // Looked for on the lamp first, then the computers
                         // (#5978): where it is found is said once it is.
                         format!(
-                            "the session \"{session}\", on the lamp or, found only there, on their computer, not a new one"
+                            "{session}, on the lamp or, found only there, on their computer, not a new one"
                         )
-                    } else if let Some(session) = session {
+                    } else if let Some(session) = named_as {
                         // The read-back says who, and where it goes (#5535).
                         format!(
-                            "{who}, in the session \"{session}\" on {}, not a new one",
+                            "{who}, in {session} on {}, not a new one",
                             where_done(&sent_to)
                         )
                     } else if who == OWN_ENGINE {
@@ -6012,7 +6280,7 @@ fn run_for_asked(
                 Some(answer) => {
                     // The tasks part's code only, never the task's words.
                     eprintln!(
-                        "lamp-voice provider: request {request}: the tasks part did not prepare the work ({}, {} ms in)",
+                        "pai-voice provider: request {request}: the tasks part did not prepare the work ({}, {} ms in)",
                         answer
                             .get("error")
                             .and_then(Value::as_str)
@@ -6020,7 +6288,7 @@ fn run_for_asked(
                             .unwrap_or("no code"),
                         started.elapsed().as_millis()
                     );
-                    // No Harness to hand over with (`lamp-tasks
+                    // No Harness to hand over with (`pai-tasks
                     // --set-up-later`, #2842), or task targets this build
                     // can't follow (Eighth's P3 on #3131): not failures of
                     // the moment, so no "just now" for the model to offer a
@@ -6043,7 +6311,7 @@ fn run_for_asked(
                 }
                 None => {
                     eprintln!(
-                        "lamp-voice provider: request {request}: no answer to the preparation, {} ms in",
+                        "pai-voice provider: request {request}: no answer to the preparation, {} ms in",
                         started.elapsed().as_millis()
                     );
                     (unreached(place), false)
@@ -6080,7 +6348,9 @@ fn run_for_asked(
             // prepared in its own request (#5169; switch or not, #6547 A).
             let same_turn = !may_confirm(&pending, request, heard, Instant::now())
                 && yes_in_the_same_turn_now(&pending, request, heard);
-            if !same_turn && !may_confirm(&pending, request, heard, Instant::now()) {
+            // A later yes, spoken, only after a lamp's line heard whole:
+            // not cut, and the yes not begun over it (#11309).
+            if !same_turn && !yes_may_start_now(&pending, request, heard, Instant::now()) {
                 return (
                     json!({"error": "Not started: the person has not said yes to it since you asked. Ask again if they still want it."}),
                     true,
@@ -6127,10 +6397,14 @@ fn run_for_asked(
                             store,
                             pending.id,
                             asker.person.as_deref(),
+                            (
+                                &format!("{}: {}", pending.who, pending.text),
+                                pending.request,
+                            ),
                         );
                     }
                     // Its linked record, for the person whose yes it was
-                    // (`LAMP_SERVICE_RECORDS_TASKS`); a skill's brief is
+                    // (`PAI_SERVICE_RECORDS_TASKS`); a skill's brief is
                     // the lamp's own make, never one.
                     if let Some(store) = status.get("store_id").and_then(Value::as_str)
                         && !crate::made_skill::is_brief(&pending.text)
@@ -6146,7 +6420,7 @@ fn run_for_asked(
                     }
                     if same_turn {
                         eprintln!(
-                            "lamp-voice: tasks: request {request}: task {} started on a yes in the turn that prepared it, after its read-back in words",
+                            "pai-voice: tasks: request {request}: task {} started on a yes in the turn that prepared it, after its read-back in words",
                             pending.id
                         );
                     }
@@ -6194,7 +6468,7 @@ fn run_for_asked(
                         .and_then(|works| earlier_work(&works, &pending.id.to_string()));
                     if let Some((other, label)) = &behind {
                         eprintln!(
-                            "lamp-voice: tasks: request {request}: work {} behind work {other}: told in the hand-over (#8966)",
+                            "pai-voice: tasks: request {request}: work {} behind work {other}: told in the hand-over (#8966)",
                             pending.id
                         );
                         next = format!("{next} {}", behind_next(label));
@@ -6321,7 +6595,7 @@ fn session_target<'a>(
         lamp_there() || declared_with_the_lamp(),
         place.who && staff.is_empty(),
     ) {
-        return Ok(LAMP_TARGET);
+        return Ok(PAI_TARGET);
     }
     let member = chosen(place, staff, &call.args)?;
     // Devin's cloud has no sessions of the person's to name.
@@ -6410,12 +6684,16 @@ fn look_at(
 /// none to open or say (#6274): plainly, never a guess, nothing new
 /// started.
 fn not_looked(code: &str, said: &str) -> Value {
+    let fits = match kept_id(said) {
+        Some(called) => format!("is {called}"),
+        None => format!("fits \"{said}\""),
+    };
     let told = match code {
         "session_not_found" => format!(
-            "No session of theirs fits \"{said}\". Say so plainly in a few words; never guess one, and start nothing new."
+            "No session of theirs {fits}. Say so plainly in a few words; never guess one, and start nothing new."
         ),
         "session_ambiguous" => format!(
-            "More than one of their sessions fits \"{said}\": ask which one they mean, in a few words. Never guess."
+            "More than one of their sessions {fits}: ask which one they mean, in a few words. Never guess."
         ),
         "session_stopped" | "session_closed" => "That session is closed, and I can't open it again from here. Say so in a few words: they can open it in the Harness app and ask again, or ask for new work.".to_owned(),
         "cancelled" => "Nothing more: the conversation moved on before their sessions were read.".to_owned(),
@@ -6436,8 +6714,15 @@ fn session_said(found: &Value, said: &str) -> String {
             "the one asked to {}",
             crate::task_news::quoted(&without_paths(ask), MOST_NOW_ASKED_CHARS).0
         ),
-        _ => said.to_owned(),
+        _ => kept_id(said).unwrap_or(said).to_owned(),
     }
+}
+
+/// How a session named by a kept Harness agent id (#10738, a recalled
+/// task's `session`) is said in the words the model is given: as that
+/// task's session, never the id. `None` for a session named in words.
+fn kept_id(session: &str) -> Option<&'static str> {
+    pai_msgs::harness_agent_id(session.trim()).then_some("the session of that earlier task")
 }
 
 /// [`START`] with a session named and no work (#6274): the session is
@@ -6615,7 +6900,7 @@ fn check(
         }
     }
     // The newest that is the person's work: a make handed to the lamp's
-    // agent (`LAMP_MAKE_SKILL_AGENT`, a brief's text) is never theirs to
+    // agent (`PAI_MAKE_SKILL_AGENT`, a brief's text) is never theirs to
     // ask after (Twelve's P2 on #6439).
     accepted.sort_unstable_by(|a, b| b.cmp(a));
     let mut newest = None;
@@ -6630,10 +6915,10 @@ fn check(
     }
     let Some((id, task)) = newest else {
         let next = only.map_or_else(
-            || "Tell them there is no work handed over just now.".to_owned(),
+            || format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}"),
             |member| {
                 format!(
-                    "Tell them there is no work handed over to {} just now.",
+                    "Tell them there is no work handed over to {} just now.{EARLIER_WORK_RECALL}",
                     member.kind.name
                 )
             },
@@ -6834,7 +7119,7 @@ fn step_tool(record: &Value) -> Option<String> {
     (!tool.is_empty()).then_some(tool)
 }
 
-/// The longest session id passed on, as lamp-tasks cuts it (#7930).
+/// The longest session id passed on, as pai-tasks cuts it (#7930).
 const MOST_SESSION_ID_CHARS: usize = 64;
 
 /// One session id of a work record's `session`: no spaces or controls, at
@@ -6850,7 +7135,7 @@ fn session_id(id: &Value) -> Option<String> {
 }
 
 /// A work record's session (#7930): `{"machine","agent"}`, ids only, once
-/// its agent started; `None` before that, or from a lamp-tasks that gives
+/// its agent started; `None` before that, or from a pai-tasks that gives
 /// none. On OpenClaw `machine` is empty and `agent` is its session key.
 fn work_session(record: &Value) -> Option<(String, String)> {
     let session = record["session"].as_object()?;
@@ -6907,7 +7192,7 @@ fn no_such_work() -> Value {
 /// What the model is told of the work the voice itself handed over last,
 /// within [`OPEN_WORK_WITHIN`], when the tasks part has no record of it
 /// (#7930): its records are kept in memory only, so a restart of
-/// lamp-tasks loses them while the agent may still be at work. No state is
+/// pai-tasks loses them while the agent may still be at work. No state is
 /// made up for it, and it is never said done or that nothing is running.
 const LOST_AFTER_RESTART: &str = "The lamp lost track of this piece of work's status after a restart, so it can't tell how far it has got; it may still be running. Tell them so in a few plain words and offer to check again later. Never say it is done, never say nothing is running, and never make up how far it is.";
 
@@ -6924,6 +7209,13 @@ fn lost_after_restart(id: &str) -> Option<Value> {
 /// What [`CHECK`]'s `next` gains when its list names more than one piece
 /// of work (#7930).
 const WORKS_NEXT: &str = " works lists the work you handed over lately, newest first, this one among them: speak of another only if they asked about it, by its label, and call this again with its id as task to hear more of it.";
+
+/// What [`CHECK`]'s list and its "none" gain (#10672): only recent work is
+/// listed, and earlier work is recall's. In #10703's ROW on Alex on 19 Dec,
+/// asks after an earlier task that called only this said there was
+/// nothing. The model judges which work was asked about; no word is
+/// matched.
+pub(crate) const EARLIER_WORK_RECALL: &str = " Only recent work is listed here: for earlier work they asked about, call recall before saying there is none.";
 
 /// [`CHECK`] (#7930): with `task`, how that one piece of work is going, from
 /// the tasks part's record of it (`work`); without, a short list of the
@@ -6980,7 +7272,7 @@ fn check_work(
             return (lost, true);
         }
         return (
-            json!({"none": true, "next": "Tell them there is no work handed over just now."}),
+            json!({"none": true, "next": format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}")}),
             true,
         );
     };
@@ -6988,10 +7280,9 @@ fn check_work(
     if !ok {
         return (answered, ok);
     }
-    if listed.len() > 1 {
-        let next = answered["next"].as_str().unwrap_or_default().to_owned();
-        answered["next"] = json!(format!("{next}{WORKS_NEXT}"));
-    }
+    let next = answered["next"].as_str().unwrap_or_default().to_owned();
+    let works_next = if listed.len() > 1 { WORKS_NEXT } else { "" };
+    answered["next"] = json!(format!("{next}{works_next}{EARLIER_WORK_RECALL}"));
     answered["works"] = json!(listed);
     (answered, true)
 }
@@ -7150,7 +7441,7 @@ fn work_finished(record: &Value) -> bool {
 
 /// The id and label of the earliest work on `works` (a `work_list` answer's
 /// records) that is not finished and started at or before work `id`, as
-/// `hand_wait::decide` counts work it waits behind (#8966): lamp-tasks runs
+/// `hand_wait::decide` counts work it waits behind (#8966): pai-tasks runs
 /// one at a time, so `id` waits its turn behind it. None when nothing is
 /// ahead; work `id` not on the records counts every other unfinished one.
 fn earlier_work(works: &[Value], id: &str) -> Option<(String, String)> {
@@ -7175,7 +7466,7 @@ fn earlier_work(works: &[Value], id: &str) -> Option<(String, String)> {
         })
 }
 
-/// The work records lamp-tasks lists at `directory`, read once within
+/// The work records pai-tasks lists at `directory`, read once within
 /// `deadline` (#8966, as `hand_wait` reads them): none unread or refused.
 fn work_records(directory: &Path, deadline: Duration) -> Option<Vec<Value>> {
     let answer = ask(
@@ -7220,7 +7511,7 @@ fn same_ask_waiting(
     // ask words): a new task, with no I/O.
     if to != handed_to {
         eprintln!(
-            "lamp-voice: tasks: request {request}: not the same agent or session as waiting work {id} (#8966)"
+            "pai-voice: tasks: request {request}: not the same agent or session as waiting work {id} (#8966)"
         );
         return None;
     }
@@ -7232,7 +7523,7 @@ fn same_ask_waiting(
     let works = works.unwrap_or_default();
     let behind = earlier_work(&works, &id);
     eprintln!(
-        "lamp-voice: tasks: request {request}: the same ask as waiting work {id}: nothing prepared (#8966)"
+        "pai-voice: tasks: request {request}: the same ask as waiting work {id}: nothing prepared (#8966)"
     );
     let waits = match &behind {
         Some((_, earlier)) => format!(
@@ -7271,7 +7562,7 @@ fn joins(
         Some((works, work))
     }) else {
         return Err(format!(
-            "lamp-voice: tasks: request {request}: no records of work {id}"
+            "pai-voice: tasks: request {request}: no records of work {id}"
         ));
     };
     // Behind earlier unfinished work it cannot be with its agent yet (one
@@ -7280,7 +7571,7 @@ fn joins(
     let behind = !work_finished(work) && earlier_work(works, id).is_some();
     if !crate::hand_wait::still_waits(work) && !behind {
         return Err(format!(
-            "lamp-voice: tasks: request {request}: work {id} not waiting ({})",
+            "pai-voice: tasks: request {request}: work {id} not waiting ({})",
             work["state"].as_str().unwrap_or("unknown")
         ));
     }
@@ -7291,7 +7582,7 @@ fn joins(
     if !(by_heard || by_task) {
         let said = |same: bool| if same { "same" } else { "other" };
         return Err(format!(
-            "lamp-voice: tasks: request {request}: not the same ask as waiting work {id} (heard {}, task {})",
+            "pai-voice: tasks: request {request}: not the same ask as waiting work {id} (heard {}, task {})",
             said(by_heard),
             said(by_task)
         ));
@@ -7352,7 +7643,7 @@ pub fn open_work_note(
 /// or `none` with no record (unreached, refused, or none of it).
 fn open_work_read_line(request: u64, id: &str, took: Duration, state: Option<&str>) -> String {
     format!(
-        "lamp-voice: tasks: request {request}: open work {id} read in {} ms ({})",
+        "pai-voice: tasks: request {request}: open work {id} read in {} ms ({})",
         took.as_millis(),
         state.unwrap_or("none")
     )
@@ -7383,7 +7674,7 @@ fn open_work_note_logged(
     let answer = answer?;
     if answer["error"] == json!("no_such_work") {
         // Handed over by this voice within the note's life, yet no record:
-        // lamp-tasks restarted and lost it. Kept, and told as lost.
+        // pai-tasks restarted and lost it. Kept, and told as lost.
         return Some(format!(
             "(For you to know: you handed over \"{label}\" (work_id \"{id}\"). {LABEL_QUOTED} {LOST_AFTER_RESTART} If they ask about it, call {CHECK} with its work_id as task.)"
         ));
@@ -7504,7 +7795,7 @@ fn tasks_now(place: &Place, deadline: Duration) -> (Value, bool) {
             .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
             .take(32)
             .collect();
-        eprintln!("lamp-voice: tasks: {NOW} was refused: {code}");
+        eprintln!("pai-voice: tasks: {NOW} was refused: {code}");
         return (crate::tools::unavailable(), true);
     }
     let listed = record["tasks"].as_array().cloned().unwrap_or_default();
@@ -7567,7 +7858,7 @@ fn harness_state(place: &Place, deadline: Duration) -> (Value, bool) {
     };
     if status.get("ok") != Some(&json!(true)) {
         eprintln!(
-            "lamp-voice: tasks: {STATUS} was refused: {}",
+            "pai-voice: tasks: {STATUS} was refused: {}",
             refusal_code(&status)
         );
         return (crate::tools::unavailable(), true);
@@ -7602,7 +7893,7 @@ fn harness_state(place: &Place, deadline: Duration) -> (Value, bool) {
             if !alias(alias_said) {
                 continue;
             }
-            lamp_here |= alias_said == LAMP_TARGET;
+            lamp_here |= alias_said == PAI_TARGET;
             let Some(agent) = name_of(engine) else {
                 continue;
             };
@@ -7968,12 +8259,12 @@ pub(crate) fn forget_sessions_if(
         Some(answer) if answer["ok"] == true => {
             if answer["forgotten"] == true {
                 eprintln!(
-                    "lamp-voice: the sessions the lamp started were forgotten with everything about them"
+                    "pai-voice: the sessions the lamp started were forgotten with everything about them"
                 );
             }
         }
         _ => eprintln!(
-            "lamp-voice: the sessions the lamp started could not be forgotten with everything about them"
+            "pai-voice: the sessions the lamp started could not be forgotten with everything about them"
         ),
     }
     told
@@ -8029,11 +8320,11 @@ pub(crate) mod tests {
     std::thread_local! {
         /// Whether the tasks part has the lamp's own target, for a test on
         /// this thread only ([`super::lamp_there`], #5978).
-        pub(crate) static LAMP_THERE_HERE: std::cell::Cell<Option<bool>> =
+        pub(crate) static PAI_THERE_HERE: std::cell::Cell<Option<bool>> =
             const { std::cell::Cell::new(None) };
         /// The lamp's engines, the default first, for a test on this thread
         /// only ([`super::lamp_engines`], #6492).
-        pub(crate) static LAMP_ENGINES_HERE: std::cell::RefCell<Option<Vec<String>>> =
+        pub(crate) static PAI_ENGINES_HERE: std::cell::RefCell<Option<Vec<String>>> =
             const { std::cell::RefCell::new(None) };
         /// Whether the tools were last declared with the lamp's words, for
         /// a test on this thread only ([`super::declared_with_the_lamp`]).
@@ -8056,10 +8347,25 @@ pub(crate) mod tests {
         pub(crate) static REMOTE_DEFAULT_HERE: std::cell::RefCell<Option<super::RemoteDefault>> =
             const { std::cell::RefCell::new(None) };
     }
+    /// One paired Mac known, or none, for a test on this thread only
+    /// ([`super::computers_now`]).
+    pub(crate) fn one_computer_here(one: bool) {
+        COMPUTERS_HERE.with(|here| {
+            here.borrow_mut().0 = if one {
+                super::computers_in(&serde_json::json!({"targets": [
+                    {"alias": "macbook", "engine": "claude", "status": "online"}
+                ]}))
+                .0
+            } else {
+                Vec::new()
+            };
+        });
+    }
+
     /// Sets the lamp's engines, the default first, for a test on this
     /// thread only (#6492); `None` goes back to the engines as last read.
     pub(crate) fn lamp_engines_here(engines: Option<&[&str]>) {
-        LAMP_ENGINES_HERE.with(|here| {
+        PAI_ENGINES_HERE.with(|here| {
             *here.borrow_mut() =
                 engines.map(|engines| engines.iter().map(|&engine| engine.to_owned()).collect());
         });
@@ -8357,6 +8663,71 @@ pub(crate) mod tests {
             yes,
             false,
             at + CONFIRM_WITHIN + Duration::from_secs(1)
+        ));
+    }
+
+    /// #11309: a later spoken yes starts a task only after the lamp's line
+    /// just before it was heard whole, not cut and not begun over, in
+    /// whatever words (the strict read-back match stays the one-yes
+    /// rule's) ([`yes_may_start`]). A typed yes in the same chat keeps
+    /// [`may_confirm`]'s rule alone.
+    #[test]
+    fn a_later_spoken_yes_needs_the_line_before_it_heard_whole() {
+        let at = Instant::now();
+        let pending = moon(at);
+        let now = at + Duration::from_secs(1);
+        let said = |line: &'static str, cut: bool| Some((line, Duration::from_secs(1), cut));
+        for line in [
+            MOON_BACK,
+            // The model's own words: a question without the task's words,
+            // a statement, and one without the agent's name.
+            "Want me to have Claude look into it?",
+            "I'll send that to Claude Code.",
+            "Okay, I can hand that over for you.",
+            // Other words for the task, no name, the question alone (as
+            // `prepared_next` may ask), and a statement after the question.
+            "Claude Code will write a short moon poem. Shall I start it?",
+            "I'll have it write a two-line poem about the moon. Shall I start it?",
+            "Shall I start it?",
+            "Shall I start it? It runs on your office computer.",
+        ] {
+            assert!(
+                yes_may_start(&pending, 10, true, said(line, false), now),
+                "{line}"
+            );
+            assert!(
+                !yes_may_start(&pending, 10, true, said(line, true), now),
+                "cut: {line}"
+            );
+        }
+        assert!(
+            !yes_may_start(&pending, 10, true, None, now),
+            "no line known"
+        );
+        let old = Some((MOON_BACK, CONFIRM_WITHIN + Duration::from_secs(1), false));
+        assert!(
+            !yes_may_start(&pending, 10, true, old, now),
+            "said too long ago"
+        );
+        assert!(
+            !yes_may_start(&pending, 9, true, said(MOON_BACK, false), now),
+            "the request that prepared it"
+        );
+        // Typed in the same chat: unchanged, whatever the lamp said.
+        let mut chats = crate::messages::Chats::default();
+        let asked = chats.next_request("s1");
+        let yes = chats.next_request("s1");
+        let typed = Pending {
+            request: asked,
+            ..moon(at)
+        };
+        assert!(yes_may_start(&typed, yes, false, None, now));
+        assert!(yes_may_start(
+            &typed,
+            yes,
+            false,
+            said(MOON_BACK, true),
+            now
         ));
     }
 
@@ -9360,6 +9731,120 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    /// #10738: a session named by the Harness agent id the memory kept for
+    /// a past task goes to the tasks part as that id, and nothing the model
+    /// is given to say holds it: the read-back says the session of that
+    /// earlier task, for a computer's target and for the lamp's own (which
+    /// looks on the computers too), and so do a look's not found, ambiguous
+    /// and fallback.
+    #[test]
+    fn a_kept_agent_id_is_sent_and_never_put_in_words_to_say() {
+        const KEPT: &str = "11111111-1111-4111-8111-111111111111";
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-kept-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let seen = tasks_part(
+            &directory,
+            vec![
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1}),
+                ),
+                ("request.sock", status),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":8,"prepared_digest":"abd","revision":1}),
+                ),
+            ],
+        );
+        let mut on = place(&directory, false);
+        on.reply_named = true;
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT}),
+            },
+            3,
+            true,
+            PEER_WAIT,
+        );
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        assert_eq!(seen.recv().unwrap()["session"], KEPT);
+        // To the lamp's own target.
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
+        lamp_engines_here(Some(&["hermes", "openclaw"]));
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT,"where":"lamp"}),
+            },
+            4,
+            true,
+            PEER_WAIT,
+        );
+        lamp_engines_here(None);
+        PAI_THERE_HERE.with(|here| here.set(None));
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .starts_with("the session of that earlier task, on the lamp or"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        let prepare = seen.recv().unwrap();
+        assert_eq!(
+            (&prepare["session"], &prepare["target"]),
+            (&json!(KEPT), &json!(PAI_TARGET)),
+            "{prepare}"
+        );
+        for code in ["session_not_found", "session_ambiguous", "look_failed"] {
+            let told = not_looked(code, KEPT).to_string();
+            assert!(!told.contains(KEPT), "{code}: {told}");
+        }
+        assert!(
+            not_looked("session_not_found", KEPT)["error"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task")
+        );
+        assert_eq!(
+            session_said(&json!({}), KEPT),
+            "the session of that earlier task"
+        );
+        // A session named in words is said as before.
+        assert_eq!(session_said(&json!({}), "docs"), "docs");
+        assert!(
+            not_looked("session_not_found", "docs")["error"]
+                .as_str()
+                .unwrap()
+                .contains("fits \"docs\"")
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     /// #5535: with the switch, a session the person named goes to the tasks
     /// part with the task, and the read-back says it goes into that
     /// session, not a new one. Without the switch, or with none named, the
@@ -10294,7 +10779,7 @@ pub(crate) mod tests {
         assert_eq!(
             line.as_deref(),
             Some(
-                "lamp-voice provider: no target 'office-claude' in the tasks part; it has 'office' (claude)"
+                "pai-voice provider: no target 'office-claude' in the tasks part; it has 'office' (claude)"
             )
         );
         assert_eq!(missing_line(&mut seen, office(), "office-claude"), None);
@@ -10395,6 +10880,7 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, deadline);
         assert!(told.get("error").is_some(), "{told}");
         // The next thing the person said can.
+        let _back = heard_back(3);
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, deadline);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -10488,6 +10974,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        let _back = heard_back(20);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 21, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let nowhere = directory.join("no-typed-file");
@@ -10568,6 +11055,7 @@ pub(crate) mod tests {
         let first = seen.recv().unwrap();
         assert_eq!(first["op"], "prepare");
         assert_eq!(seen.recv().unwrap(), first, "asked again exactly");
+        let _back = heard_back(3);
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, DEADLINE);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -10647,7 +11135,7 @@ pub(crate) mod tests {
     }
 
     /// Twelve's P2 on #6439: a make handed to the lamp's agent after the
-    /// person's own hand-over (`LAMP_MAKE_SKILL_AGENT`, a brief's text) is
+    /// person's own hand-over (`PAI_MAKE_SKILL_AGENT`, a brief's text) is
     /// never the work a check tells: the person's task is.
     #[test]
     fn a_check_after_a_make_handed_to_the_agent_tells_the_persons_task() {
@@ -11017,7 +11505,7 @@ pub(crate) mod tests {
         run(place, &call, 5, true, PEER_WAIT)
     }
 
-    /// A task's record lamp-tasks keeps whose store task it no longer has
+    /// A task's record pai-tasks keeps whose store task it no longer has
     /// (`get_task` is not asked: its id is no store id), told from the
     /// record alone.
     fn stale_record() -> Value {
@@ -11161,7 +11649,7 @@ pub(crate) mod tests {
         assert_eq!(lines.len(), 2, "{lines:?}");
         for (line, state) in lines.iter().zip(["(working)", "(none)"]) {
             let ms = line
-                .strip_prefix("lamp-voice: tasks: request 7: open work w3 read in ")
+                .strip_prefix("pai-voice: tasks: request 7: open work w3 read in ")
                 .and_then(|rest| rest.strip_suffix(&format!(" ms {state}")))
                 .unwrap_or_else(|| panic!("{line}"));
             assert!(ms.parse::<u64>().is_ok(), "{line}");
@@ -11173,7 +11661,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #7930: after a lamp-tasks restart the work the voice handed over
+    /// #7930: after a pai-tasks restart the work the voice handed over
     /// itself has no record (`no_such_work`): within the note's life the
     /// hand-over is kept, and both the note and check_agent_task, by its id
     /// or with none, say the lamp lost track of it after a restart, never
@@ -11298,7 +11786,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// #7930: with a work id, check_agent_task asks lamp-tasks for that one
+    /// #7930: with a work id, check_agent_task asks pai-tasks for that one
     /// record (`work`) and answers about it: a task the store no longer holds, its
     /// step's tool and tool count, never the agent's words.
     #[test]
@@ -11505,14 +11993,42 @@ pub(crate) mod tests {
         assert_eq!(told["answer"], "The plants are watered.", "{told}");
         let next = told["next"].as_str().unwrap();
         assert!(next.starts_with("Give them the gist"), "{next}");
-        assert!(next.ends_with(WORKS_NEXT), "{next}");
+        assert!(
+            next.ends_with(&format!("{WORKS_NEXT}{EARLIER_WORK_RECALL}")),
+            "{next}"
+        );
+        // #10672: earlier work than the list is recall's, and the answer
+        // still goes to the model.
+        assert!(EARLIER_WORK_RECALL.contains(crate::remember::RECALL));
+        assert!(EARLIER_WORK_RECALL.contains("before saying there is none"));
+        assert!(crate::tools::sendable(&told), "{told}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// #10672: an empty list is "nothing just now", with earlier work
+    /// left to recall, never "nothing" alone.
+    #[test]
+    fn an_empty_list_leaves_earlier_work_to_recall() {
+        let directory = work_directory("empty");
+        let _seen = tasks_part_with(
+            &directory,
+            vec![("request.sock", json!({"ok":true,"works":[]}))],
+            true,
+        );
+        let (told, answered) = checking(&serving_place(&directory), json!({}));
+        assert!(answered, "{told}");
+        assert_eq!(told["none"], true, "{told}");
+        assert_eq!(
+            told["next"],
+            format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}")
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 
     /// #7930: a record's session (ids only) is passed on: whole in the
     /// answer about one piece of work, and in the list as the agent's id
     /// with the machine's only when there is one. A record with none yet,
-    /// or from a lamp-tasks that gives none, has no session.
+    /// or from a pai-tasks that gives none, has no session.
     #[test]
     fn a_works_session_is_passed_on_by_id_and_in_the_list() {
         let directory = work_directory("session");
@@ -11534,7 +12050,7 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(told["session"], json!({"machine":"","agent":key}), "{told}");
         // The list: one on a computer, OpenClaw's, one not started, and one
-        // from a lamp-tasks with no session at all.
+        // from a pai-tasks with no session at all.
         let _ = std::fs::remove_file(directory.join("request.sock"));
         let _ = std::fs::remove_file(directory.join("voice.sock"));
         let mut computer = stale_record();
@@ -11571,7 +12087,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #7930: an id lamp-tasks has no record of, or one that can't be an
+    /// #7930: an id pai-tasks has no record of, or one that can't be an
     /// id, is told in words, never a crash and never a guess.
     #[test]
     fn a_check_with_an_unknown_work_id_is_told_in_words() {
@@ -11598,7 +12114,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// #7930: a lamp-tasks built before the work records refuses `work_list`
+    /// #7930: a pai-tasks built before the work records refuses `work_list`
     /// and `work` as lines it can't read; the answer is then today's, byte
     /// for byte, from `list`, `get_task` and `get_observation`.
     #[test]
@@ -11635,7 +12151,7 @@ pub(crate) mod tests {
     }
 
     /// [`an_older_tasks_part_is_answered_exactly_as_before`]'s answers: with
-    /// `refusing`, an older lamp-tasks' refusal of the new op first.
+    /// `refusing`, an older pai-tasks' refusal of the new op first.
     fn old_answers(refusing: bool) -> Vec<(&'static str, Value)> {
         let mut answers = Vec::new();
         if refusing {
@@ -11663,7 +12179,7 @@ pub(crate) mod tests {
     }
 
     /// Today's [`check`] (`new` false) or [`check_work`] against an older
-    /// lamp-tasks (`new` true), each with a told file of its own.
+    /// pai-tasks (`new` true), each with a told file of its own.
     fn checked_value(directory: &Path, new: bool) -> (Value, bool) {
         let _seen = tasks_part_with(directory, old_answers(new), true);
         let place = serving_place(directory);
@@ -11901,9 +12417,9 @@ pub(crate) mod tests {
     }
     /// #8022 case 2, the Reviewer-lead's HOLD at e93e06d22c: with the
     /// product's tasks flags on (lead-in, who, asked, named only, correct,
-    /// reply named and stop, always; `LAMP_TASKS_SIGN_IN`, `_SIGN_IN_APP`,
-    /// `_HARNESS_STATUS`, `LAMP_STAFF_NOTE`,
-    /// `LAMP_MAKE_SKILL`), the lamp's own target and one paired computer
+    /// reply named and stop, always; `PAI_TASKS_SIGN_IN`, `_SIGN_IN_APP`,
+    /// `_HARNESS_STATUS`, `PAI_STAFF_NOTE`,
+    /// `PAI_MAKE_SKILL`), the lamp's own target and one paired computer
     /// (the `who` read-back), `start_agent_task` as the product's second
     /// route declares it still says a make is make_skill's, within that
     /// route's bound (#8756), whichever of the lamp's engines is its default.
@@ -11912,7 +12428,7 @@ pub(crate) mod tests {
         let _staff = STAFF_HELD
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut product = place(Path::new("/run/lampos-tasks"), true);
+        let mut product = place(Path::new("/run/pai-tasks"), true);
         product.lead_in = true;
         product.asked = true;
         product.staff_note = true;
@@ -11924,7 +12440,7 @@ pub(crate) mod tests {
         product.harness_status = true;
         product.stop = true;
         *STAFF.lock().unwrap() = vec![member("office", "claude")];
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         let settings = crate::tools::Settings {
             tasks: Some(product),
             make_skill: true,
@@ -11959,7 +12475,7 @@ pub(crate) mod tests {
             );
         }
         lamp_engines_here(None);
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         STAFF.lock().unwrap().clear();
     }
 
@@ -12033,9 +12549,9 @@ pub(crate) mod tests {
         assert!(!who.contains("then Claude Code does it"), "{who}");
         assert!(SESSION.contains("A change to work handed over in this talk is that work"));
         let note = |there: bool| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(there)));
+            PAI_THERE_HERE.with(|here| here.set(Some(there)));
             let note = session_note(&at).unwrap();
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             note
         };
         let (before, lamp) = (note(false), note(true));
@@ -12170,6 +12686,40 @@ pub(crate) mod tests {
         }
     }
 
+    /// The lamp's read-back of the task waiting, heard whole (not cut), as
+    /// its line in `prepared_in` (#11309: a later spoken yes needs it,
+    /// [`yes_may_start`]), none with nothing waiting. Said in the model's
+    /// own words, never the task's, with or without a question or the
+    /// agent's name, or the bare question alone (by `prepared_in`): only
+    /// that it was not cut counts. Holds this process's thread for the test
+    /// until dropped, then leaves it empty.
+    struct HeardBack(#[allow(dead_code)] crate::provider_worker::tests::OneThread);
+
+    impl Drop for HeardBack {
+        fn drop(&mut self) {
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                *thread = crate::thread::Thread::new();
+            }
+        }
+    }
+
+    fn heard_back(prepared_in: u64) -> HeardBack {
+        let held = crate::provider_worker::tests::one_thread();
+        let who = PENDING.lock().unwrap().as_ref().map(|pending| pending.who);
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        *thread = crate::thread::Thread::new();
+        if let Some(who) = who {
+            let said = match prepared_in % 4 {
+                0 => "Okay, I can hand that over for you.".to_owned(),
+                1 => format!("I'll send that to {who}."),
+                2 => format!("Want me to have {who} take care of it?"),
+                _ => "Shall I start it?".to_owned(),
+            };
+            thread.lamp(prepared_in, &said, Instant::now());
+        }
+        HeardBack(held)
+    }
+
     /// One task prepared and started through a tasks part of one socket
     /// pair: what the tasks part was sent (each guard's request id, made
     /// new each time, left out) and what the model was told.
@@ -12218,14 +12768,21 @@ pub(crate) mod tests {
         };
         let deadline = PEER_WAIT;
         let calls = [(call(START, start), 3), (call(CONFIRM, json!({})), 4)];
+        let mut back = None;
         let told: Vec<Value> = calls
             .iter()
-            .map(|(call, request)| match staff {
-                // As the provider worker runs it, staff and all.
-                None => run(&place, call, *request, true, deadline).0,
-                Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+            .map(|(call, request)| {
+                if *request == 4 {
+                    back = Some(heard_back(3));
+                }
+                match staff {
+                    // As the provider worker runs it, staff and all.
+                    None => run(&place, call, *request, true, deadline).0,
+                    Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+                }
             })
             .collect();
+        drop(back);
         let sent = (0..4)
             .map(|_| {
                 let mut line = seen.recv_timeout(PEER_WAIT).unwrap();
@@ -12640,7 +13197,7 @@ pub(crate) mod tests {
     }
 
     /// #4342: `tasks_now` is declared, taken from the flags and run only
-    /// with `LAMP_TASKS_NOW=on` and the tasks part; with it,
+    /// with `PAI_TASKS_NOW=on` and the tasks part; with it,
     /// check_agent_task says progress and older work are tasks_now's, and
     /// is otherwise as without it.
     #[test]
@@ -12729,7 +13286,7 @@ pub(crate) mod tests {
             args: json!({}),
         };
         let nowhere = Place {
-            directory: "/nonexistent/lamp-tasks".into(),
+            directory: "/nonexistent/pai-tasks".into(),
             ..off
         };
         assert_eq!(
@@ -12739,12 +13296,12 @@ pub(crate) mod tests {
     }
 
     /// #8995: `stop_agent_task` on its own flag. [`STOP_FLAG`]
-    /// alone offers and runs it, never `tasks_now`; `LAMP_TASKS_NOW=on`
+    /// alone offers and runs it, never `tasks_now`; `PAI_TASKS_NOW=on`
     /// alone offers both, as before; neither offers neither. The second
     /// route's spoken-stop hand-off reads the same [`Place::stops`].
     #[test]
     fn stop_agent_task_is_offered_on_its_own_switch() {
-        let neither = place(Path::new("/nonexistent/lamp-tasks"), false);
+        let neither = place(Path::new("/nonexistent/pai-tasks"), false);
         let stop = Place {
             stop: true,
             ..neither.clone()
@@ -12805,7 +13362,7 @@ pub(crate) mod tests {
     }
 
     /// #6061 part B: `harness_status` is declared, taken from the flags and
-    /// run only with `LAMP_TASKS_HARNESS_STATUS=on` and the tasks part;
+    /// run only with `PAI_TASKS_HARNESS_STATUS=on` and the tasks part;
     /// without it every declared tool is as before.
     #[test]
     fn harness_status_is_declared_and_run_only_with_its_switch() {
@@ -12866,7 +13423,7 @@ pub(crate) mod tests {
             args: json!({}),
         };
         let nowhere = Place {
-            directory: "/nonexistent/lamp-tasks".into(),
+            directory: "/nonexistent/pai-tasks".into(),
             ..off
         };
         assert_eq!(
@@ -13405,7 +13962,7 @@ pub(crate) mod tests {
                         .flat_map(|switches| [(switches, false), (switches, true)])
                 {
                     switched.correct = correct;
-                    // `LAMP_TASKS_NOW` (#4342): its own description, and
+                    // `PAI_TASKS_NOW` (#4342): its own description, and
                     // check_agent_task's with what it says of it.
                     switched.now = now;
                     // [`ONE_YES_FLAG`]'s read-back sentence (#5169).
@@ -13872,6 +14429,170 @@ pub(crate) mod tests {
         assert_eq!(staff_from(&none), Some(vec![]));
     }
 
+    /// #11387: of one agent's targets, the first in the tasks part's order
+    /// is the member unless it is known offline and a later one is not; all
+    /// known offline, the first, as before; an online target of another
+    /// engine never stands in for it.
+    #[test]
+    fn the_staff_take_an_online_target_before_an_offline_one() {
+        let aliases = |targets: Value| -> Vec<String> {
+            staff_from(&json!({"ok":true,"targets":targets}))
+                .unwrap()
+                .into_iter()
+                .map(|member| member.alias)
+                .collect()
+        };
+        // Offline first by name, online second: the online one, in the
+        // first one's place.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude","status":"offline"},
+                {"alias":"laptop","engine":"codex","status":"online"},
+                {"alias":"office","engine":"claude","status":"online"}])),
+            ["office", "laptop"]
+        );
+        // Online first, offline later: the first, as before.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"office","engine":"claude","status":"online"},
+                {"alias":"old-mac","engine":"claude","status":"offline"}])),
+            ["office"]
+        );
+        // Not known offline (no status) is reachable: kept first.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude"},
+                {"alias":"office","engine":"claude","status":"online"}])),
+            ["old-mac"]
+        );
+        // All offline: the first, as before.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude","status":"offline"},
+                {"alias":"office","engine":"claude","status":"offline"}])),
+            ["old-mac"]
+        );
+        // One name, two engines: an online Devin Cloud over an offline Devin.
+        let devin = staff_from(&json!({"ok":true,"targets":[
+            {"alias":"office-devin","engine":"devin","status":"offline"},
+            {"alias":"devin","engine":"devin-cloud","status":"online"}]}))
+        .unwrap();
+        assert_eq!(devin, [member("devin", "devin-cloud")]);
+        // Online without the agent: Claude Code is still the offline Mac's.
+        let staff = staff_from(&json!({"ok":true,"targets":[
+            {"alias":"old-mac","engine":"claude","status":"offline"},
+            {"alias":"laptop","engine":"codex","status":"online"}]}))
+        .unwrap();
+        assert_eq!(
+            named(&staff, "Claude Code").map(|member| member.alias.as_str()),
+            Some("old-mac")
+        );
+    }
+
+    /// #11387, rule 3: Claude Code named while its own target is known
+    /// offline goes to an online computer that has it in its agents, with
+    /// that engine; none online has it, its own target not known offline,
+    /// or a session named: to its own target, as before.
+    #[test]
+    fn a_named_agent_whose_own_target_is_offline_goes_to_an_online_computer_with_it() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let staff = [member("old-mac", "claude"), member("laptop", "codex")];
+        let computer = |alias: &str, engine: &str, agents: &[&str], online| Computer {
+            alias: alias.to_owned(),
+            engine: engine.to_owned(),
+            agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
+            online,
+            used: 0,
+        };
+        let ask = json!({"task":"Write hello.txt","who":"Claude Code","where":"computer"});
+        let (both, codex) = (&["codex", "claude"][..], &["codex"][..]);
+        // The old Mac's status, the laptop's agents and status, and where
+        // the work goes, with what engine.
+        for (tag, old_mac, laptop_agents, laptop, target, engine) in [
+            // Offline, an online laptop has it: there, as Claude Code.
+            (
+                "offline-11387",
+                Some(false),
+                both,
+                Some(true),
+                "laptop",
+                json!("claude"),
+            ),
+            // No online computer has it: its own target, as before.
+            (
+                "none-11387",
+                Some(false),
+                codex,
+                Some(true),
+                "old-mac",
+                Value::Null,
+            ),
+            (
+                "both-off-11387",
+                Some(false),
+                both,
+                Some(false),
+                "old-mac",
+                Value::Null,
+            ),
+            // Not known offline: its own target, as before.
+            (
+                "unknown-11387",
+                None,
+                both,
+                Some(true),
+                "old-mac",
+                Value::Null,
+            ),
+        ] {
+            COMPUTERS_HERE.with(|here| {
+                *here.borrow_mut() = (
+                    vec![
+                        computer("old-mac", "claude", &["claude"], old_mac),
+                        computer("laptop", "codex", laptop_agents, laptop),
+                    ],
+                    false,
+                );
+            });
+            let (sent, _) = handed_over(tag, true, Some(&staff), ask.clone());
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+            assert_eq!(
+                (&sent[1]["target"], &sent[1]["engine"]),
+                (&json!(target), &engine),
+                "{tag}: {sent:?}"
+            );
+        }
+        // A session named stays with its own target, offline or not.
+        COMPUTERS_HERE.with(|here| {
+            *here.borrow_mut() = (
+                vec![
+                    computer("old-mac", "claude", &["claude"], Some(false)),
+                    computer("laptop", "codex", both, Some(true)),
+                ],
+                false,
+            );
+        });
+        let mut in_session = ask.clone();
+        in_session["session"] = json!("docs");
+        let (sent, _) = handed_over_with(
+            "session-11387",
+            |place| {
+                place.who = true;
+                place.reply_named = true;
+            },
+            Some(&staff),
+            in_session,
+        );
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+        assert_eq!(
+            (&sent[1]["target"], &sent[1]["engine"], &sent[1]["session"]),
+            (&json!("old-mac"), &Value::Null, &json!("docs")),
+            "{sent:?}"
+        );
+    }
+
     #[test]
     fn the_staff_are_the_first_target_of_each_engine_the_voice_knows() {
         let answer = json!({"ok":true,"store_id":"s1","targets":[
@@ -14008,7 +14729,9 @@ pub(crate) mod tests {
         let (told, _) = run_for(&on, &two(), &call("Codex"), 6, true, deadline);
         assert_eq!(
             told["next"],
-            "Tell them there is no work handed over to Codex just now."
+            format!(
+                "Tell them there is no work handed over to Codex just now.{EARLIER_WORK_RECALL}"
+            )
         );
         // Nobody by that name: nothing is asked.
         let (told, answered) = run_for(&on, &two(), &call("Cursor"), 7, true, deadline);
@@ -14565,6 +15288,7 @@ pub(crate) mod tests {
         assert!(next.starts_with(REPLACED_NEXT), "{next}");
         assert!(next.ends_with(CORRECTED_NEXT), "{next}");
         // The yes starts the tea, never the coffee.
+        let _back = heard_back(2);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -14689,7 +15413,7 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// One `work_list` record, as lamp-tasks lists it (#8966).
+    /// One `work_list` record, as pai-tasks lists it (#8966).
     fn work_listed(id: &str, state: &str, started_ms: u64, words: &str) -> Value {
         let done = matches!(
             state,
@@ -14740,6 +15464,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(prepared["prepared"] == json!(true), "{prepared}");
+        let _back = heard_back(3);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 4, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let ops = seen
@@ -15001,7 +15726,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             tea_coffee("Research the history of tea", "Research the history of coffee"),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
+            Err("pai-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
         );
         // Behind earlier work still under way, read `working` with
         // `waiting` false (OpenClaw direct before the watch reads it): it
@@ -15011,13 +15736,13 @@ pub(crate) mod tests {
         behind[1] = work_listed("85", "done", 1_000, "Compare three laptops");
         assert_eq!(
             why(Some(&queued), "Look up the best laptops for coding", None),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
+            Err("pai-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
         );
         assert_eq!(
             why(Some(&behind), FIRST_ASK, None),
-            Err("lamp-voice: tasks: request 9: work 86 not waiting (working)".to_owned())
+            Err("pai-voice: tasks: request 9: work 86 not waiting (working)".to_owned())
         );
-        let no_records = Err("lamp-voice: tasks: request 9: no records of work 86".to_owned());
+        let no_records = Err("pai-voice: tasks: request 9: no records of work 86".to_owned());
         assert_eq!(why(None, FIRST_ASK, None), no_records);
         assert_eq!(why(Some(&queued[1..]), FIRST_ASK, None), no_records);
     }
@@ -15764,7 +16489,7 @@ pub(crate) mod tests {
         let at = place(&directory, true);
         assert!(staff_now(&at).is_empty());
         let run_with = |heard: Option<&'static str>, args: Value, request: u64| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+            PAI_THERE_HERE.with(|here| here.set(Some(true)));
             lamp_engines_here(Some(&["hermes"]));
             HEARD_HERE.with(|here| here.set(heard));
             let call = ToolCall {
@@ -15775,7 +16500,7 @@ pub(crate) mod tests {
             let told = run(&at, &call, request, true, PEER_WAIT).0;
             HEARD_HERE.with(|here| here.set(None));
             lamp_engines_here(None);
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             told
         };
         let prepare = || loop {
@@ -15901,6 +16626,81 @@ pub(crate) mod tests {
         }
         // Past the kept few, the oldest is let go.
         assert!(asked.first(6_547_001));
+    }
+
+    #[test]
+    fn the_unpaired_refusal_says_why_without_the_words() {
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        assert_eq!(
+            unpaired_why(
+                &json!({"who": "computer"}),
+                Some("Ask Open Law to write a poem"),
+                &names,
+                "hermes"
+            ),
+            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, no where, the lamp's default Hermes"
+        );
+        assert_eq!(
+            unpaired_why(&json!({"where": "computer"}), None, &names, "hermes"),
+            "no heard words, naming no agent for work, no who, where 8 bytes, not the lamp, the lamp's default Hermes"
+        );
+        let why = unpaired_why(
+            &json!({"who": "Codex"}),
+            Some("Ask OpenClaw to write a poem"),
+            &names,
+            "openclaw",
+        );
+        assert_eq!(
+            why,
+            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, no where, the lamp's default OpenClaw"
+        );
+        // Never the words themselves.
+        assert!(!why.contains("poem"));
+    }
+
+    #[test]
+    fn with_none_paired_an_agent_not_the_default_is_never_offered_the_lamps() {
+        // lamp-dbda, 19 Dec (#9961): "Ask OpenClaw to write a poem" on a
+        // Hermes lamp with no computer paired was offered Hermes instead,
+        // and a yes took it. Rule 2b: said not available, nothing offered.
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        let none = json!({});
+        let say = |words: &str, args: &Value, default: &str| {
+            not_the_default_in(args, Some(words), &names, default)
+        };
+        assert_eq!(
+            say(
+                "Ask OpenClaw to write a two line poem about the morning.",
+                &none,
+                "hermes"
+            )
+            .as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            say("Open Claw, make a file called tea.md", &none, "hermes").as_deref(),
+            Some("openclaw")
+        );
+        // By `who` when the words name none.
+        assert_eq!(
+            say("write a poem", &json!({"who": "OpenClaw"}), "hermes").as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            not_the_default_in(&json!({"who": "the Hermes"}), None, &names, "openclaw").as_deref(),
+            Some("hermes")
+        );
+        // The default named, a computer's agent, a mention, or none: the
+        // offer as before.
+        for (words, args) in [
+            ("Ask Hermes to write a poem.", none.clone()),
+            ("Ask Codex to fix my repo.", none.clone()),
+            ("What is OpenClaw?", none.clone()),
+            ("write a poem on my computer", json!({"where": "computer"})),
+            ("write a poem", json!({"who": "Claude Code"})),
+        ] {
+            assert_eq!(say(words, &args, "hermes"), None, "{words}");
+        }
     }
 
     /// #7023: a name called first in the line, as speech to text hears it:
@@ -16249,11 +17049,11 @@ pub(crate) mod tests {
             args,
         };
         let run_with = |there: bool, args: Value, request: u64| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(there)));
+            PAI_THERE_HERE.with(|here| here.set(Some(there)));
             lamp_engines_here(Some(&["hermes", "openclaw"]));
             let told = run(&at, &call(args), request, true, PEER_WAIT).0;
             lamp_engines_here(None);
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             told
         };
         let lamp = run_with(true, json!({"task":"Write a poem"}), 3);
@@ -16269,7 +17069,7 @@ pub(crate) mod tests {
             "{before}"
         );
         let none = run_with(false, json!({"task":"Write a poem","where":"lamp"}), 6);
-        assert_eq!(none, json!({"error": LAMP_NOT_SET_UP}));
+        assert_eq!(none, json!({"error": PAI_NOT_SET_UP}));
         // Hermes, the default, named is the lamp's, never a computer's (the
         // eval's find), said as the lamp's own (25 Nov rule 1).
         let named = run_with(true, json!({"task":"Write a poem","who":"Hermes"}), 7);
@@ -16364,7 +17164,7 @@ pub(crate) mod tests {
         let seen = tasks_part(&directory, answers);
         let at = place(&directory, false);
         let run_with = |engines: &[&str], agents: &[&str], args: Value, request: u64| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+            PAI_THERE_HERE.with(|here| here.set(Some(true)));
             lamp_engines_here(Some(engines));
             COMPUTERS_HERE.with(|here| {
                 *here.borrow_mut() = if agents.is_empty() {
@@ -16388,7 +17188,7 @@ pub(crate) mod tests {
             let told = run(&at, &call, request, true, PEER_WAIT).0;
             COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
             lamp_engines_here(None);
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             told
         };
         let prepare = || loop {
@@ -16583,9 +17383,9 @@ pub(crate) mod tests {
         // The session's line, only while the lamp has its own target.
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (computers.clone(), false));
         let note = computers_note();
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         let there = computers_note();
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
         assert_eq!(note, None);
         assert_eq!(
@@ -16618,7 +17418,7 @@ pub(crate) mod tests {
         request: u64,
         asker: &Asker,
     ) -> Value {
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         lamp_engines_here(Some(engines));
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (office.into_iter().collect(), signed_out));
         REMOTE_DEFAULT_HERE.with(|here| {
@@ -16635,7 +17435,7 @@ pub(crate) mod tests {
         let told = run_asked(at, &call, request, asker, PEER_WAIT).0;
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
         lamp_engines_here(None);
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         told
     }
 
@@ -17058,7 +17858,7 @@ pub(crate) mod tests {
             json!({"op":"remote_default_clear"})
         );
         assert_eq!(REMOTE_DEFAULT_HERE.with(|here| here.borrow().clone()), None);
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         lamp_engines_here(Some(&["openclaw"]));
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (office().into_iter().collect(), false));
         let call = ToolCall {
@@ -17069,7 +17869,7 @@ pub(crate) mod tests {
         let told = run_asked(&at, &call, 103, &OWNER, PEER_WAIT).0;
         COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
         lamp_engines_here(None);
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         assert_eq!(told["where"], "the lamp", "{told}");
         let sent = loop {
             let line = seen.recv_timeout(PEER_WAIT).unwrap();
@@ -17225,7 +18025,7 @@ pub(crate) mod tests {
         let run = |line: &str, heard: &str, args: Value, request: u64| {
             LAST_IN_TEST.with(|here| *here.borrow_mut() = fresh(line));
             HEARD_IN_TEST.with(|said| *said.borrow_mut() = Some(heard.into()));
-            LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+            PAI_THERE_HERE.with(|here| here.set(Some(true)));
             lamp_engines_here(Some(&["openclaw"]));
             COMPUTERS_HERE.with(|here| *here.borrow_mut() = both());
             let call = ToolCall {
@@ -17236,7 +18036,7 @@ pub(crate) mod tests {
             let told = run_asked(&at, &call, request, &OWNER, PEER_WAIT).0;
             COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
             lamp_engines_here(None);
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             told
         };
         REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
@@ -17358,6 +18158,20 @@ pub(crate) mod tests {
             ("Plan my week using OpenClaw", lamp("openclaw")),
             ("send it via open claw", lamp("openclaw")),
             ("get Open Claw to tidy up my notes", lamp("openclaw")),
+            // The lamp's own engine as speech to text gives it (KINDS'
+            // `heard`), one line per form.
+            ("Ask Open Clause to write a two line poem", lamp("openclaw")),
+            ("ask open close to plan my day", lamp("openclaw")),
+            ("Tell open clow to check the weather", lamp("openclaw")),
+            ("have open klaw write a packing list", lamp("openclaw")),
+            ("get open claws to tidy up my notes", lamp("openclaw")),
+            ("Hey Lamp, open clause, plan my day.", lamp("openclaw")),
+            ("ask codecs to fix the tests", lamp("codex")),
+            // The same words as everyday words name nothing.
+            ("open the blinds and close the door", none.clone()),
+            ("Open, close, open again.", none.clone()),
+            ("Tell me about Open Claw's update.", none.clone()),
+            ("what does open clause mean?", none.clone()),
             ("can you ask Hermes to turn on the light", lamp("hermes")),
             // First in the line before a comma, after an opening.
             ("Hermes, write me a haiku.", lamp("hermes")),
@@ -17577,7 +18391,7 @@ pub(crate) mod tests {
         let seen = tasks_part(&directory, answers);
         let at = place(&directory, false);
         let run_with = |heard: &'static str, args: Value, request: u64| {
-            LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+            PAI_THERE_HERE.with(|here| here.set(Some(true)));
             lamp_engines_here(Some(&["hermes", "openclaw", "codex"]));
             HEARD_HERE.with(|here| here.set(Some(heard)));
             let call = ToolCall {
@@ -17588,7 +18402,7 @@ pub(crate) mod tests {
             let told = run(&at, &call, request, true, PEER_WAIT).0;
             HEARD_HERE.with(|here| here.set(None));
             lamp_engines_here(None);
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             told
         };
         let prepare = || loop {
@@ -17729,6 +18543,96 @@ pub(crate) mod tests {
         assert!(!start(&paired, &staff, false).contains(NONE_PAIRED));
     }
 
+    /// #11387 with #1390: work taken by rule 3 to a computer that has the
+    /// agent, whose target is then gone, is prepared again on the only
+    /// target of that agent's own engine, sent as that agent, never as the
+    /// engine of the staff member on that computer; the lamp's own target
+    /// as that only one is never taken: said not set up.
+    #[test]
+    fn a_rule_3_hand_over_whose_target_is_gone_is_sent_again_as_that_agent() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _staff = STAFF_HELD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let staff = [member("old-mac", "claude"), member("laptop", "codex")];
+        let call = ToolCall {
+            id: "c".into(),
+            name: START.into(),
+            args: json!({"task":"Write hello.txt","who":"Claude Code","where":"computer"}),
+        };
+        let laptop = (json!("laptop"), json!("claude"));
+        for (tag, only, prepared_again) in [
+            (
+                "desk",
+                "desk",
+                vec![laptop.clone(), (json!("desk"), json!("claude"))],
+            ),
+            ("lamp", PAI_TARGET, vec![laptop.clone()]),
+        ] {
+            let directory =
+                std::env::temp_dir().join(format!("agent-gone-11387-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            let seen = tasks_part(
+                &directory,
+                vec![
+                    ("request.sock", status.clone()),
+                    ("request.sock", json!({"ok":false,"error":"target"})),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"targets":[
+                            {"alias":only,"engine":"claude"},
+                            {"alias":"old-mac","engine":"codex"}]}),
+                    ),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1}),
+                    ),
+                ],
+            );
+            let mut at = place(&directory, false);
+            at.who = true;
+            COMPUTERS_HERE.with(|here| {
+                *here.borrow_mut() = (
+                    vec![
+                        Computer {
+                            alias: "old-mac".to_owned(),
+                            engine: "claude".to_owned(),
+                            agents: vec!["claude".to_owned()],
+                            online: Some(false),
+                            used: 0,
+                        },
+                        Computer {
+                            alias: "laptop".to_owned(),
+                            engine: "codex".to_owned(),
+                            agents: vec!["codex".to_owned(), "claude".to_owned()],
+                            online: Some(true),
+                            used: 0,
+                        },
+                    ],
+                    false,
+                );
+            });
+            let told = run_for(&at, &staff, &call, 9, true, PEER_WAIT).0;
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+            let prepared: Vec<(Value, Value)> = seen
+                .try_iter()
+                .filter(|line| line["op"] == "prepare")
+                .map(|line| (line["target"].clone(), line["engine"].clone()))
+                .collect();
+            assert_eq!(prepared, prepared_again, "{tag}: {told}");
+            if only == PAI_TARGET {
+                assert_eq!(told, not_set_up(CLAUDE_CODE), "{tag}");
+            }
+            forget_staff();
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+    }
+
     /// #5978, the Reviewer-lead's P3 on #6094: declared with the lamp's
     /// words ("new work goes to Hermes here"), then the lamp's target gone
     /// before the call, a call naming no machine still goes to the lamp and
@@ -17751,7 +18655,7 @@ pub(crate) mod tests {
             ],
         );
         let at = place(&directory, false);
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         let start = tools(&at)
             .into_iter()
             .find(|tool| tool.name == START)
@@ -17761,16 +18665,16 @@ pub(crate) mod tests {
             start.parameters.unwrap()["properties"]["where"]["enum"],
             json!(["lamp"])
         );
-        LAMP_THERE_HERE.with(|here| here.set(Some(false)));
+        PAI_THERE_HERE.with(|here| here.set(Some(false)));
         let call = ToolCall {
             id: "c".into(),
             name: START.into(),
             args: json!({"task":"Write a poem"}),
         };
         let told = run(&at, &call, 8, true, PEER_WAIT).0;
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         DECLARED_HERE.with(|here| here.set(false));
-        assert_eq!(told, json!({"error": LAMP_NOT_SET_UP}));
+        assert_eq!(told, json!({"error": PAI_NOT_SET_UP}));
         let prepared: Vec<Value> = seen
             .try_iter()
             .filter(|line| line["op"] == "prepare")
@@ -17816,9 +18720,9 @@ pub(crate) mod tests {
             }
             let seen = tasks_part(&directory, answers);
             let at = place(&directory, false);
-            LAMP_THERE_HERE.with(|here| here.set(Some(false)));
+            PAI_THERE_HERE.with(|here| here.set(Some(false)));
             let told = run(&at, &call, 9, true, PEER_WAIT).0;
-            LAMP_THERE_HERE.with(|here| here.set(None));
+            PAI_THERE_HERE.with(|here| here.set(None));
             *PENDING.lock().unwrap() = None;
             let prepares: Vec<Value> = seen
                 .try_iter()
@@ -17829,7 +18733,7 @@ pub(crate) mod tests {
         };
         let (installing, prepares) =
             told(json!({"ok":true,"targets":[],"lamp":"installing"}), false);
-        assert_eq!(installing, json!({"error": LAMP_INSTALLING}));
+        assert_eq!(installing, json!({"error": PAI_INSTALLING}));
         assert_eq!(prepares.len(), 1, "nothing prepared after: {prepares:?}");
         let (before, _) = told(json!({"ok":true,"targets":[]}), false);
         assert_eq!(before, not_set_up("Claude Code"));
@@ -17837,7 +18741,7 @@ pub(crate) mod tests {
             json!({"ok":true,"targets":[{"alias":"office-claude","engine":"claude"}],"lamp":"installing"}),
             true,
         );
-        assert_ne!(used, json!({"error": LAMP_INSTALLING}), "{used}");
+        assert_ne!(used, json!({"error": PAI_INSTALLING}), "{used}");
         assert_eq!(prepares.last(), Some(&json!("office-claude")), "{used}");
         // Just after a start, before the tasks part's first targets look:
         // the lamp is still getting ready, never "not set up".
@@ -17892,7 +18796,7 @@ pub(crate) mod tests {
             name: START.into(),
             args,
         };
-        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
         lamp_engines_here(Some(&["openclaw"]));
         decided_here();
         let lamp = run(
@@ -17912,7 +18816,7 @@ pub(crate) mod tests {
         )
         .0;
         lamp_engines_here(None);
-        LAMP_THERE_HERE.with(|here| here.set(None));
+        PAI_THERE_HERE.with(|here| here.set(None));
         assert_eq!(lamp["where"], "the lamp", "{lamp}");
         // The lamp's own work: no engine name and no doubled lamp (#7930).
         let said = lamp["where"].as_str().unwrap();
@@ -18027,6 +18931,7 @@ pub(crate) mod tests {
         HEARD_HERE.with(|here| here.set(None));
         assert!(told["prepared"] == json!(true), "{told}");
         // The yes starts the plants, never the fruits.
+        let _back = heard_back(2);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -18097,6 +19002,7 @@ pub(crate) mod tests {
         assert!(new_ask(question));
         assert!(pending_note(2, question, Instant::now(), |_| {}).is_some());
         // Answered in words, no START; then "Yes.": the fruits start.
+        let _back = heard_back(1);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -18110,7 +19016,7 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// Linked records, slice 3 (`LAMP_SERVICE_RECORDS_TASKS`): a task
+    /// Linked records, slice 3 (`PAI_SERVICE_RECORDS_TASKS`): a task
     /// started on the owner's heard yes is their `prepared` task row, keyed
     /// by the tasks part's store and task, its summary the work as asked.
     #[test]
@@ -18167,6 +19073,7 @@ pub(crate) mod tests {
             person: Some("p-0123456789abcdef".into()),
             lease: None,
         };
+        let _back = heard_back(1);
         let (told, _) = run_asked(&place, &call(CONFIRM, json!({})), 3, &owner, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let rows = crate::service_records::linked::waiting();
@@ -18241,6 +19148,7 @@ pub(crate) mod tests {
                 assert!(told["prepared"] == json!(true), "{line}: {told}");
                 let note = pending_note(2, line, Instant::now(), |_| {}).unwrap();
                 assert!(note.contains("If they say yes now"), "{line}: {note}");
+                let _back = heard_back(1);
                 HEARD_HERE.with(|here| here.set(Some(line)));
                 let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
                 HEARD_HERE.with(|here| here.set(None));
@@ -18307,6 +19215,7 @@ pub(crate) mod tests {
         let handed =
             |request, stage| pai_msgs::VoiceDecision::handed(request, 7, Some("claude"), stage);
         assert_eq!(decided_here(), [handed(1, pai_msgs::HandStage::Prepared)]);
+        let _back = heard_back(1);
         HEARD_HERE.with(|here| here.set(Some("Yes, go ahead and start it now.")));
         let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
         HEARD_HERE.with(|here| here.set(None));
@@ -18743,6 +19652,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        let _back = heard_back(3);
         HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
         let (told, _) = run(
             &place,
@@ -18784,6 +19694,258 @@ pub(crate) mod tests {
         assert!(seen.try_recv().is_err(), "nothing more asked");
         set_handed(None);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A tasks part for the #11309 tests: a prepare of task 4, a second
+    /// prepare (task 5) and a confirm of 5, each after a status.
+    fn yes_tasks_part(directory: &std::path::Path) -> std::sync::mpsc::Receiver<Value> {
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        tasks_part(
+            directory,
+            vec![
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":4,"prepared_digest":"moon","revision":1}),
+                ),
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":5,"prepared_digest":"moon2","revision":2}),
+                ),
+                ("request.sock", status),
+                (
+                    "voice.sock",
+                    json!({"ok":true,"id":5,"queued":true,"revision":3}),
+                ),
+            ],
+        )
+    }
+
+    /// #11309: the lamp's line before a spoken yes not heard whole starts
+    /// nothing, through `confirm_agent_task` or a start on a plain yes
+    /// (#8022 case 2), which prepares and reads it back again; a yes to
+    /// that read-back, heard whole in the model's own words, starts it
+    /// through the #8022 path. `not_whole` marks request 8's line on the
+    /// thread as the provider worker does for the yes that is request 9.
+    fn a_yes_to_a_line_not_heard_whole_starts_nothing(
+        tag: &str,
+        not_whole: impl Fn(&mut crate::thread::Thread),
+    ) {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _thread = crate::provider_worker::tests::one_thread();
+        *PENDING.lock().unwrap() = None;
+        decided_here();
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-{tag}-yes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let seen = yes_tasks_part(&directory);
+        let place = correcting(&directory, false);
+        let moon_task = "Write a two-line poem about the moon";
+        let call = |name: &str, args: Value| ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args,
+        };
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            8,
+            true,
+            PEER_WAIT,
+        );
+        assert!(told["prepared"] == json!(true), "{tag}: {told}");
+        {
+            let now = Instant::now();
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            *thread = crate::thread::Thread::new();
+            thread.person(
+                "Ask Claude Code for a two-line poem about the moon",
+                true,
+                now,
+            );
+            thread.lamp(8, MOON_BACK, now);
+            not_whole(&mut thread);
+            thread.line_of(9, "Yes.");
+        }
+        assert!(yes_taken(&place, 9, "Yes.", None).is_none(), "{tag}");
+        let (told, _) = run(&place, &call(CONFIRM, json!({})), 9, true, PEER_WAIT);
+        assert!(
+            told["error"]
+                .as_str()
+                .is_some_and(|error| error.starts_with("Not started: the person has not said yes")),
+            "{tag}: {told}"
+        );
+        assert_eq!(PENDING.lock().unwrap().as_ref().map(|p| p.id), Some(4));
+        // A start on that plain yes is no confirm: prepared and read back
+        // again, never told the yes was given.
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            9,
+            true,
+            PEER_WAIT,
+        );
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = None);
+        assert!(told["prepared"] == json!(true), "{tag}: {told}");
+        assert!(told.get("handing_over").is_none(), "{tag}: {told}");
+        assert_ne!(told["next"], ALREADY_YES, "{tag}: {told}");
+        assert_eq!(PENDING.lock().unwrap().as_ref().map(|p| p.id), Some(5));
+        // Read back whole this time, in the model's own words (no question,
+        // not every word of the task), and the yes begun after the lamp's
+        // words ended: a start on it is its confirm (#8022 case 2).
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.lamp(9, "I'll send the moon poem to Claude Code.", Instant::now());
+            thread.line_of(10, "Yes.");
+        }
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            10,
+            true,
+            PEER_WAIT,
+        );
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = None);
+        assert_eq!(told["handing_over"], json!(true), "{tag}: {told}");
+        assert!(PENDING.lock().unwrap().is_none(), "nothing waits after it");
+        let ops: Vec<String> = std::iter::from_fn(|| seen.recv_timeout(PEER_WAIT).ok())
+            .take(6)
+            .map(|line| line["op"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                "status", "prepare", "status", "prepare", "status", "confirm"
+            ],
+            "{tag}"
+        );
+        assert!(seen.try_recv().is_err(), "{tag}: nothing more asked");
+        decided_here();
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #11309, Nova lamp-74ff on 17 Dec (kit-10766): task 6's read-back
+    /// was cut after 1 of its 30 words by the 1-word sound that is request
+    /// 7 ("request 7 is asked with only those as the lamp's"), and that
+    /// sound, a plain yes to the model, started the task. As the second
+    /// route's worker marks it: the played word kept (`keep_heard`) and the
+    /// line begun by cutting it (`mark_cut_read_back`).
+    #[test]
+    fn a_yes_to_a_cut_read_back_starts_nothing_until_it_is_read_back_whole() {
+        a_yes_to_a_line_not_heard_whole_starts_nothing("cut", |thread| {
+            thread.heard_only(8, "Claude");
+            thread.began_over_the_lamps_voice(9);
+        });
+    }
+
+    /// #11309: a read-back played to its end, then a yes begun over the
+    /// lamp's own voice (`over_the_lamps_voice` on its Start, so the
+    /// worker marks the line before it cut,
+    /// `a_start_over_the_lamps_voice_or_after_a_stop_marks_the_read_back_cut`)
+    /// is the lamp's own echo as much as a person: it starts nothing.
+    #[test]
+    fn a_yes_begun_over_the_lamps_voice_after_a_whole_read_back_starts_nothing() {
+        a_yes_to_a_line_not_heard_whole_starts_nothing("over", |thread| {
+            thread.began_over_the_lamps_voice(9);
+        });
+    }
+
+    /// #11309 and the 9 Nov rule: in the private room whoever speaks is the
+    /// owner, with no voice-print check. A yes from a voice nobody placed
+    /// (no print, no face) after a read-back heard whole starts the task,
+    /// taken in code or through `confirm_agent_task`.
+    #[test]
+    fn in_the_private_room_an_unplaced_yes_after_a_whole_read_back_starts_it() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _thread = crate::provider_worker::tests::one_thread();
+        crate::person::set_private_room_for_test(Some(true));
+        let call = |name: &str, args: Value| ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args,
+        };
+        // Each way in its own requests: a yes taken in code is kept for its
+        // request.
+        for (in_code, asked) in [(true, 8), (false, 18)] {
+            *PENDING.lock().unwrap() = None;
+            decided_here();
+            let directory = std::env::temp_dir().join(format!(
+                "agent-tasks-room-yes-{in_code}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            let status =
+                json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+            let seen = tasks_part(
+                &directory,
+                vec![
+                    ("request.sock", status.clone()),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"id":4,"prepared_digest":"moon","revision":1}),
+                    ),
+                    ("request.sock", status),
+                    (
+                        "voice.sock",
+                        json!({"ok":true,"id":4,"queued":true,"revision":2}),
+                    ),
+                ],
+            );
+            let place = correcting(&directory, false);
+            // No print and no face: in the private room, the owner.
+            let unplaced = Asker::of(true, None);
+            let (told, _) = run_asked(
+                &place,
+                &call(
+                    START,
+                    json!({"task": "Write a two-line poem about the moon"}),
+                ),
+                asked,
+                &unplaced,
+                PEER_WAIT,
+            );
+            assert!(told["prepared"] == json!(true), "{told}");
+            {
+                let mut thread = crate::thread::THREAD.lock().unwrap();
+                *thread = crate::thread::Thread::new();
+                thread.lamp(asked, MOON_BACK, Instant::now());
+                thread.line_of(asked + 1, "Yes.");
+            }
+            if in_code {
+                let owner = unplaced.person.clone();
+                assert!(yes_taken(&place, asked + 1, "Yes.", owner.as_deref()).is_some());
+            } else {
+                let (told, _) = run_asked(
+                    &place,
+                    &call(CONFIRM, json!({})),
+                    asked + 1,
+                    &unplaced,
+                    PEER_WAIT,
+                );
+                assert_eq!(told["handing_over"], json!(true), "{told}");
+            }
+            assert!(PENDING.lock().unwrap().is_none(), "nothing waits after it");
+            let ops: Vec<String> = std::iter::from_fn(|| seen.recv_timeout(PEER_WAIT).ok())
+                .take(4)
+                .map(|line| line["op"].as_str().unwrap().to_owned())
+                .collect();
+            assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
+            decided_here();
+            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+        crate::person::set_private_room_for_test(None);
     }
 
     /// #8022 case 2 (V2 on #8043): a second, different start in a later
@@ -19066,7 +20228,7 @@ pub(crate) mod tests {
             args: json!({}),
         };
         let nowhere = Place {
-            directory: "/nonexistent/lamp-tasks".into(),
+            directory: "/nonexistent/pai-tasks".into(),
             ..off
         };
         assert_eq!(

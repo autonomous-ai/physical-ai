@@ -9,6 +9,7 @@ name: lampOS virtual lamp image
 # Nothing else publishes: not a pull request (those build their own image), not a tag, not a manual run.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
@@ -16,11 +17,15 @@ on:
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
       - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       - 'os/tools/sim-control/**'
+      - 'os/crates/sim/src/audio.mjs'
+      - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
   workflow_dispatch:
@@ -39,6 +44,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS virtual lamp image (${{ matrix.arch }})
     strategy:
       fail-fast: false

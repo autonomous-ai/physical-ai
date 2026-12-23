@@ -1,52 +1,59 @@
-//! `lamp-npu serve`: the lamp's NPU service (docs/npu.md). Off unless
-//! `LAMP_NPU=on`: off, it idles until stopped and touches nothing (no
+//! `pai-npu serve`: the lamp's NPU service (docs/npu.md). Off unless
+//! `PAI_NPU=on`: off, it idles until stopped and touches nothing (no
 //! socket, no file, no NPU, no network).
 //!
-//! `lamp-npu pack`: the Store's side, the three files a model is served as,
-//! signed with the Store's key (as `lamp-skills pack --key-file`).
+//! `pai-npu pack`: the Store's side, the three files a model is served as,
+//! signed with the Store's key (as `pai-skills pack --key-file`).
 //!
-//! With `--faces-socket`, `serve` also runs `faces`, the eyes' face
-//! detector, on that second socket for lamp-eyes alone (`pai_npu::faces`,
-//! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
-//! same socket: in the product while `LAMP_EYES_NPU` in its own environment
-//! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
-//! `,asd` for Light-ASD's two encoders, #9157), the models fetched from the
-//! Store as `pose`'s is; for development with `--faces-model` (and
+//! `serve` also runs `faces`, the eyes' face detector, for pai-eyes alone
+//! on the bus's private call `npu/look` (`pai_npu::faces`, #8964, #10152),
+//! and the eyes' face mesh (`mesh`), face print (`print`), gaze (`gaze`,
+//! `gaze_mesh`) and hands (`palm`, `hand`) on the same call, Light-ASD's two
+//! encoders on `npu/asd`, the expression read on `npu/expression` and the
+//! activity read on `npu/activity`: in the product while `PAI_EYES_NPU` in
+//! its own environment is `shadow` or `on` (`,mesh` for the mesh, `,print`
+//! for the print, `,asd` for Light-ASD's two encoders, #9157, `,gaze` for the
+//! gaze model, `,expression` for the expression read, #1671, `,activity` for
+//! the activity read, #10529), the models fetched from the Store as `pose`'s
+//! is; for development with `--faces-model` (and
 //! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
-//! with `--faces-asd-audio-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
-//! off, nothing of it runs.
+//! with `--faces-asd-audio-model`, `--faces-gaze-model`,
+//! `--faces-expression-model`, `--faces-activity-model`, `--faces-palm-model`
+//! with `--faces-hand-model`), files copied by hand. With the switch off and
+//! no model by path, nothing of it runs. `--faces-socket`, which units from
+//! before #10152 pass, is taken and ignored.
 //!
-//! `lamp-npu print-check`: aligned faces kept as files through `print`'s own
-//! load, conversion, run and answer, without the socket or a face at the
+//! `pai-npu print-check`: aligned faces kept as files through `print`'s own
+//! load, conversion, run and answer, without the bus or a face at the
 //! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
-//! `lamp-npu pose`: asks a running service for one JPEG's pose, and
-//! `lamp-npu status` for what it has: for a person at the lamp, through
-//! the same socket lamp-control uses.
+//! `pai-npu pose`: asks a running service for one JPEG's pose, and
+//! `pai-npu status` for what it has, on the bus's `npu/app`, which
+//! answers pai-control.service run as `pai` alone: from the lamp's
+//! shell, run in that unit's cgroup as `pai` (docs/npu.md).
 use pai_npu::{
-    BOARD, SOCKET, STATE, SWITCH, faces,
+    BOARD, STATE, SWITCH, faces,
     model::{self, Source, Store},
     on, serve,
     service::{Config, Service},
     vip::{self, Vip},
 };
 use std::{
-    io::{BufRead, BufReader, Write},
-    os::unix::{fs::PermissionsExt, net::UnixListener, net::UnixStream},
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-npu serve [--socket PATH] [--state DIR] [--bus-root DIR] [--board TARGET]\n\
+const USAGE: &str = "usage: pai-npu serve [--state DIR] [--bus-root DIR] [--board TARGET]\n\
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
-     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
-     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH]]]\n\
-     \x20      lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|asd_visual|asd_audio] --out DIR\n\
-     \x20      lamp-npu pose [--socket PATH] JPEG\n\
-     \x20      lamp-npu status [--socket PATH]";
+     \x20                     [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
+     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH] [--faces-expression-model PATH]\n\
+     \x20                       [--faces-activity-model PATH] [--faces-palm-model PATH --faces-hand-model PATH]]\n\
+     \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
+     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|expression|activity|palm|hand|asd_visual|asd_audio] --out DIR\n\
+     \x20      pai-npu pose [--bus-root DIR] JPEG\n\
+     \x20      pai-npu status [--bus-root DIR]";
 
 /// How often idle models are let go and installed apps looked at.
 const TICK: Duration = Duration::from_secs(10);
@@ -56,6 +63,9 @@ const APPS_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(1);
 /// The exit status when the NPU's run hung (`EX_SOFTWARE`).
 const HUNG_EXIT: i32 = 70;
+/// How long `pai-npu pose` and `status` wait for their answer, as
+/// pai-control waits for a pose.
+const CLI_WAIT: Duration = Duration::from_secs(5);
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -69,7 +79,7 @@ fn main() {
         _ => Err(USAGE.to_owned()),
     };
     if let Err(why) = result {
-        eprintln!("lamp-npu: {why}");
+        eprintln!("pai-npu: {why}");
         std::process::exit(2);
     }
 }
@@ -121,13 +131,18 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             "faces-print-model",
             "faces-asd-visual-model",
             "faces-asd-audio-model",
+            "faces-gaze-model",
+            "faces-palm-model",
+            "faces-hand-model",
+            "faces-expression-model",
+            "faces-activity-model",
         ],
     )?;
     if !words.is_empty() {
         return Err(USAGE.to_owned());
     }
-    if !on(std::env::var(SWITCH).ok().as_deref()) {
-        eprintln!("[lamp-npu] {SWITCH} is not on: idle");
+    if !on(pai_env::var(SWITCH).ok().as_deref()) {
+        eprintln!("[pai-npu] {SWITCH} is not on: idle");
         loop {
             std::thread::park();
         }
@@ -135,22 +150,36 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let get = |name: &str, default: &str| -> PathBuf {
         flags.get(name).map_or(default.into(), PathBuf::from)
     };
-    let socket = get("socket", SOCKET);
+    if flags.contains_key("socket") {
+        eprintln!(
+            "[pai-npu] --socket is no longer used: pai-control asks on the bus's {} (#10152)",
+            pai_msgs::NpuApp::NAME
+        );
+    }
     let state = get("state", STATE);
     let bus_root = get("bus-root", pai_bus::DEFAULT_ROOT);
-    let skills = get("skills", "/var/lib/lampOS/skills");
+    let skills = get("skills", "/var/lib/pai/skills");
     let store_key = get("store-key", pai_skills::package::STORE_KEY);
-    let apps_root = get("apps", "/opt/lampOS/apps");
+    let apps_root = get("apps", "/opt/pai/apps");
     let board = flags.get("board").map_or(BOARD, String::as_str);
     // The eyes' switch, read here as the eyes read it: what of `faces`
     // runs when its models come from the Store (#8964).
     let wanted =
-        faces::Wanted::parse(std::env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
-            eprintln!("[lamp-npu] {why}");
+        faces::Wanted::parse(pai_env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
+            eprintln!("[pai-npu] {why}");
             faces::Wanted::OFF
         });
+    if flags.contains_key("faces-socket") {
+        eprintln!(
+            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's npu/* calls ({}, {}, {}, {}, {}; #10152)",
+            pai_msgs::NpuLook::NAME,
+            pai_msgs::NpuAsd::NAME,
+            pai_msgs::NpuBody::NAME,
+            pai_msgs::NpuExpression::NAME,
+            pai_msgs::NpuActivity::NAME
+        );
+    }
     let faces_settings = faces::Settings::from_flags(
-        flags.get("faces-socket").map(String::as_str),
         flags.get("faces-model").map(String::as_str),
         flags.get("faces-mesh-model").map(String::as_str),
         flags.get("faces-print-model").map(String::as_str),
@@ -160,6 +189,23 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         faces_settings,
         flags.get("faces-asd-visual-model").map(String::as_str),
         flags.get("faces-asd-audio-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_gaze_path(
+        faces_settings,
+        flags.get("faces-gaze-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_hands_paths(
+        faces_settings,
+        flags.get("faces-palm-model").map(String::as_str),
+        flags.get("faces-hand-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_expression_path(
+        faces_settings,
+        flags.get("faces-expression-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_activity_path(
+        faces_settings,
+        flags.get("faces-activity-model").map(String::as_str),
     )?;
     let source = match (flags.get("models-url"), flags.get("models-host")) {
         (Some(url), Some(host)) => Some(Source::new(url, host)?),
@@ -209,14 +255,10 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         channels,
         spawn,
     );
-    let _ = std::fs::remove_file(&socket);
-    let listener =
-        UnixListener::bind(&socket).map_err(|error| format!("{}: {error}", socket.display()))?;
-    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))
-        .map_err(|error| format!("{}: {error}", socket.display()))?;
     eprintln!(
-        "[lamp-npu] serving {} (board {board}, models {})",
-        socket.display(),
+        "[pai-npu] serving {} on the bus for {} only (board {board}, models {})",
+        pai_msgs::NpuApp::NAME,
+        pai_msgs::NpuApp::CALLERS[0].unit,
         source
             .as_ref()
             .map_or("not set", |source| source.base.as_str())
@@ -224,32 +266,51 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for lamp-eyes alone, on its own socket and thread (#8964).
+    // `faces`, for pai-eyes alone, on the bus's npu/look, npu/asd,
+    // npu/expression and npu/activity, and the eyes' body on npu/body, each
+    // on its own thread (#8964, #10152).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the
         // rest serve on, and the eyes use the CPU's.
         Some(settings) if settings.from_store() && faces_store.is_none() => {
             eprintln!(
-                "[lamp-npu] faces: {} asks for it, but its models come from the Store and no --models-url is set: not served",
+                "[pai-npu] faces: {} asks for it, but its models come from the Store and no --models-url is set: not served",
                 faces::SWITCH
             );
             None
         }
-        Some(settings) => Some(start_faces(
-            &settings,
-            faces_backend,
-            faces_store,
-            conditions.clone(),
-        )?),
+        Some(settings) => Some(start_faces(&settings, faces_backend, faces_store)?),
     };
-    pai_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
-        .map_err(|e| format!("NPU bus services: {e}"))?;
+    // The eyes' body (`humans/bodies/tracked`, `npu/body`): their input run
+    // by this service's `pose`, its model, rules and heat budget.
+    let posing = service.clone();
+    let pose: faces::Pose = Arc::new(move |rgb, now, conditions| {
+        posing.pose_rgb(
+            faces::POSE_CLIENT,
+            rgb,
+            (faces::POSE_SIDE, faces::POSE_SIDE),
+            now,
+            conditions,
+        )
+    });
+    // Each call declared on its own: one the bus refuses is said, the others
+    // serve, and it is tried again on each tick; only none served is an
+    // exit (#10152).
+    let mut waiting = pai_npu::services::start(
+        bus,
+        service.clone(),
+        faces.clone(),
+        faces.is_some().then_some(pose),
+        conditions.clone(),
+    )
+    .map_err(|e| format!("NPU bus services: {e}"))?;
     let ticking = service.clone();
     std::thread::spawn(move || {
         let mut apps_at: Option<Instant> = None;
         loop {
             let now = Instant::now();
+            waiting.retry();
             ticking.tick(now);
             // A newer model the Store offers, at most each 6 h.
             ticking.refresh(now);
@@ -274,25 +335,27 @@ fn serve_command(args: &[String]) -> Result<(), String> {
                 .or_else(|| faces.as_ref().and_then(|faces| faces.hung(now)))
             {
                 eprintln!(
-                    "[lamp-npu] the NPU's run or load has taken {} ms, past its deadline: exiting for a restart",
+                    "[pai-npu] the NPU's run or load has taken {} ms, past its deadline: exiting for a restart",
                     taken.as_millis()
                 );
                 std::process::exit(HUNG_EXIT);
             }
         }
     });
-    serve::serve(listener, service, conditions);
-    Ok(())
+    drop((service, conditions));
+    // Every call is served on its own thread: this one only waits.
+    loop {
+        std::thread::park();
+    }
 }
 
-/// Binds `faces`' socket (mode 0600, in the service's own 0700 folder) and
-/// serves it on a thread of its own, the model loaded first so the eyes'
-/// first look does not wait for it.
+/// `faces` made from `settings`, and said in the journal: its calls are
+/// bound and served by `pai_npu::services::start`, each on its own thread,
+/// its models loaded first there so the eyes' first look does not wait.
 fn start_faces(
     settings: &faces::Settings,
     backend: Vip,
     from_store: Option<faces::FromStore>,
-    conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync>,
 ) -> Result<Arc<faces::Faces>, String> {
     let faces = faces::Faces::from_settings(
         faces::Config::default(),
@@ -300,19 +363,29 @@ fn start_faces(
         Box::new(backend),
         from_store,
     )?;
-    let socket = &settings.socket;
-    let _ = std::fs::remove_file(socket);
-    let listener =
-        UnixListener::bind(socket).map_err(|error| format!("{}: {error}", socket.display()))?;
-    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))
-        .map_err(|error| format!("{}: {error}", socket.display()))?;
     let said = |origin: &faces::Origin| match origin {
         faces::Origin::Path(path) => path.display().to_string(),
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[lamp-npu] faces on {} for {} only (model {}{}{}{})",
-        socket.display(),
+        "[pai-npu] faces on the bus's {}{}{}{}, and the body on {}, for {} only (model {}{}{}{}{}{}{})",
+        pai_msgs::NpuLook::NAME,
+        if settings.asd_models.is_some() {
+            format!(", {}", pai_msgs::NpuAsd::NAME)
+        } else {
+            String::new()
+        },
+        if settings.expression_model.is_some() {
+            format!(", {}", pai_msgs::NpuExpression::NAME)
+        } else {
+            String::new()
+        },
+        if settings.activity_model.is_some() {
+            format!(", {}", pai_msgs::NpuActivity::NAME)
+        } else {
+            String::new()
+        },
+        pai_msgs::NpuBody::NAME,
         faces::EYES_UNIT,
         said(&settings.model),
         settings
@@ -330,14 +403,30 @@ fn start_faces(
                 ", Light-ASD visual {} and audio {}",
                 said(visual),
                 said(audio)
+            )),
+        settings
+            .hands_models
+            .as_ref()
+            .map_or(String::new(), |(palm, hand)| format!(
+                ", hands' palm {} and hand {}",
+                said(palm),
+                said(hand)
+            )),
+        settings
+            .expression_model
+            .as_ref()
+            .map_or(String::new(), |expression| format!(
+                ", expression {}",
+                said(expression)
+            )),
+        settings
+            .activity_model
+            .as_ref()
+            .map_or(String::new(), |activity| format!(
+                ", activity {}",
+                said(activity)
             ))
     );
-    let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));
-    let serving = faces.clone();
-    std::thread::spawn(move || {
-        let _ = serving.preload(Instant::now());
-        faces::serve(listener, serving, conditions, may);
-    });
     Ok(faces)
 }
 
@@ -458,26 +547,48 @@ fn pack_command(args: &[String]) -> Result<(), String> {
 }
 
 fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
-    let (flags, words) = flags(args, &["socket"])?;
-    let socket = flags.get("socket").map_or(SOCKET.into(), PathBuf::from);
-    let line = if command == "status" {
-        serde_json::json!({"op": "status"})
+    let (flags, words) = flags(args, &["socket", "bus-root"])?;
+    if flags.contains_key("socket") {
+        eprintln!("pai-npu: --socket is no longer used: pai-npu is asked on the bus's npu/app");
+    }
+    let (body, jpeg) = if command == "status" {
+        if !words.is_empty() {
+            return Err(USAGE.to_owned());
+        }
+        (serde_json::json!({"op": "status"}), None)
     } else {
         let [jpeg] = words.as_slice() else {
             return Err(USAGE.to_owned());
         };
         let bytes = std::fs::read(jpeg).map_err(|error| format!("{jpeg}: {error}"))?;
-        use base64::Engine;
-        serde_json::json!({"op": "pose", "client": "lamp-npu",
-            "jpeg": base64::engine::general_purpose::STANDARD.encode(bytes)})
+        (
+            serde_json::json!({"op": "pose", "client": "pai-npu"}),
+            Some(bytes),
+        )
     };
-    let mut stream =
-        UnixStream::connect(&socket).map_err(|error| format!("{}: {error}", socket.display()))?;
-    writeln!(stream, "{line}").map_err(|error| error.to_string())?;
-    let mut answer = String::new();
-    BufReader::new(stream)
-        .read_line(&mut answer)
-        .map_err(|error| error.to_string())?;
-    print!("{answer}");
+    let root = flags
+        .get("bus-root")
+        .map_or(pai_bus::DEFAULT_ROOT.into(), PathBuf::from);
+    let bus = pai_bus::Bus::new(root).map_err(|error| error.to_string())?;
+    let mut client = pai_bus::service::Client::new_private_from(
+        &bus,
+        pai_msgs::NpuApp::NAME,
+        pai_msgs::NpuApp::STEM,
+        "npu_cli",
+        pai_msgs::NPU_SERVER,
+    )
+    .map_err(|error| format!("{}: {error}", pai_msgs::NpuApp::NAME))?;
+    let call = format!("cli.{}", std::process::id());
+    let (answer, _) = client
+        .call_attached(&call, &body, jpeg.as_deref(), 0, CLI_WAIT)
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::PermissionDenied => format!(
+                "no answer: {} answers only {} run as pai ({error})",
+                pai_msgs::NpuApp::NAME,
+                pai_msgs::NpuApp::CALLERS[0].unit
+            ),
+            _ => format!("{}: {error}", pai_msgs::NpuApp::NAME),
+        })?;
+    println!("{answer}");
     Ok(())
 }

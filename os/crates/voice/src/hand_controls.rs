@@ -3,19 +3,22 @@
 //!
 //! A mute request closes live authority before persistence. Before audio opens,
 //! `arm_active` stores a conservative muted recovery record without changing the
-//! live preference. A crash/fault therefore restores muted; only verified clean
+//! live preference. A crash/fault therefore leaves it muted on the disk, and the
+//! next start, its marker naming it, saves the person's own latch back (below);
+//! only verified clean
 //! cleanup, or a stop the service was asked for (SIGTERM, an update; #960),
 //! may disarm that guard, writing the live latch as it was. An unacknowledged request before any durable
 //! write cannot be promised to survive arbitrary storage/power failure.
 //!
-//! With `LAMP_RESTORED_MUTE=on` (#960), arming also leaves a marker beside the
+//! Arming also leaves a marker beside the
 //! record, removed with the guard, by a mute the person chose, or by a clear.
 //! A restart that finds the record muted and the marker present knows the mute
 //! was restored by the guard after a fault, not chosen.
 //!
-//! A guard from an earlier boot is a power cut, not a fault of this run
-//! (#4332): pulling the plug is how most people turn a lamp off. That restart
-//! starts with the person's own mute only ([`released_after_power_cut`]),
+//! A guard is never restored as a mute (#9961): a crash never mutes, and a
+//! guard from an earlier boot is a power cut (#4332), how most people turn a
+//! lamp off. The restart starts with the person's own mute only
+//! ([`released_after_power_cut`]),
 //! and since #9036 a power cut ends that too, and a sleep
 //! ([`ended_by_power_cut`]): only the privacy switch stays across a replug.
 use pai_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
@@ -55,23 +58,20 @@ const FINAL_JOIN_WAIT: Duration = Duration::from_millis(20);
 /// `voice/mute` is said when it changes and at least this often.
 const MUTE_SAID_EVERY: Duration = Duration::from_secs(1);
 const SUBSCRIBER: &str = "voice_hand";
-/// Off unless `on`: keep the restart guard's marker, so a restored mute can be
-/// told from a chosen one (#960).
-pub const RESTORED_MUTE_ENVIRONMENT: &str = "LAMP_RESTORED_MUTE";
 /// The owed-sleep note's suffix on the mute record's name.
 const OWED_NOTE_SUFFIX: &str = ".owed-sleep";
 const GUARD_MARKER_SUFFIX: &str = ".restart-guard";
 /// Off unless `on`: a run that fails before it heard anything, with no
 /// control input in flight, does not leave the lamp muted (#1567, B), and a
 /// fault raised after the stop's signal is the stop's (A).
-pub const NEVER_LISTENED_ENVIRONMENT: &str = "LAMP_GUARD_NEVER_LISTENED";
+pub const NEVER_LISTENED_ENVIRONMENT: &str = "PAI_GUARD_NEVER_LISTENED";
 /// Off unless `on` (#3748): a hand's hold on the head says the recorded
 /// line "Going to sleep. Tap my head to wake me." in place of the falling
 /// breath, and its sleep waits for that cue: the Hold at 3 s makes the sleep
 /// owed, and the mute comes once the cue has played whole
 /// ([`Self::sleep_cue_sounding`]), or at [`SLEEP_OWED_CAP_US`]. A hand let go
 /// before the Hold cuts the cue ([`Observation::head_lifted`]).
-pub const SLEEP_LINE_ENVIRONMENT: &str = "LAMP_SLEEP_LINE";
+pub const SLEEP_LINE_ENVIRONMENT: &str = "PAI_SLEEP_LINE";
 /// The latest a hold's owed sleep waits for its cue, from the Hold: the
 /// line runs about 2.5 s from the hold's 2 s mark.
 pub const SLEEP_OWED_CAP_US: u64 = 6_000_000;
@@ -88,23 +88,23 @@ pub struct ControlsOptions {
     pub stop: bool,
     /// Existing trusted private directory, absolute filename; enables mute.
     pub mute_record: Option<PathBuf>,
-    /// Overrides `LAMP_BUS_ROOT`; neither setting alone enables consumption.
+    /// Overrides `PAI_BUS_ROOT`; neither setting alone enables consumption.
     pub bus_root: Option<PathBuf>,
     /// The head pads' requests on `controls/touch` (#711): a qualified touch
     /// stops the lamp while it speaks. With `mute_record` too, a hand held on
     /// the head puts it to sleep (the software mute, reason `sleep`), a tap
     /// wakes it, and `voice/mute` says which (it is said with the durable
-    /// mute alone too, [`Self::says_mute`]). `LAMP_HEAD_TOUCH=on`; off
+    /// mute alone too, [`Self::says_mute`]). `PAI_HEAD_TOUCH=on`; off
     /// unless set.
     pub head_touch: bool,
 }
 
 /// `on` for the head pads' requests ([`ControlsOptions::head_touch`]).
-pub const HEAD_TOUCH_ENVIRONMENT: &str = "LAMP_HEAD_TOUCH";
+pub const HEAD_TOUCH_ENVIRONMENT: &str = "PAI_HEAD_TOUCH";
 
-/// Whether the environment says `LAMP_HEAD_TOUCH=on`.
+/// Whether the environment says `PAI_HEAD_TOUCH=on`.
 pub fn head_touch_from_environment() -> bool {
-    std::env::var(HEAD_TOUCH_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(HEAD_TOUCH_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 impl ControlsOptions {
@@ -121,7 +121,7 @@ impl ControlsOptions {
     /// touch says: the button's mute, the restart guard's and an untrusted
     /// record are the voice's to say with head touch off too, and with no
     /// publisher every reader keeps the last voice's value, stale (the PM
-    /// on #9697, 11 Dec 02:54: `LAMP_HEAD_TOUCH=off`, 2 h 55 min stale).
+    /// on #9697, 11 Dec 02:54: `PAI_HEAD_TOUCH=off`, 2 h 55 min stale).
     pub fn says_mute(&self) -> bool {
         self.mute_record.is_some()
     }
@@ -176,7 +176,7 @@ pub struct Observation {
     /// `held_us`), for the breath in a hold's last second (#1362). None
     /// with no hand, or one Controls gives no time.
     pub head_held: Option<(u64, u64)>,
-    /// With `LAMP_SLEEP_LINE=on` and no sleep owed once this poll's events
+    /// With `PAI_SLEEP_LINE=on` and no sleep owed once this poll's events
     /// are taken, a Hold among them included (#3748): the newest touch
     /// state taken in this poll says the hand has left the head (its contact
     /// ended, past the pads' short gaps), so a sleep cue still sounding is
@@ -281,8 +281,6 @@ const LATCH_NONE: u8 = 0;
 const LATCH_OPEN: u8 = 1;
 const LATCH_MUTED: u8 = 2;
 const LATCH_ASLEEP: u8 = 3;
-/// Muted by the restart guard after a fault ([`HandControls::restored_after_fault`]).
-const LATCH_GUARD: u8 = 4;
 /// Muted because the record could not be trusted ([`HandControls::unreadable`]).
 const LATCH_UNREADABLE: u8 = 5;
 /// Beside any latch above: a paired computer holds a mute
@@ -313,7 +311,6 @@ fn latch_message(latch: u8) -> Option<VoiceMute> {
             hears_name: false,
         }),
         LATCH_MUTED => muted(MutedBy::Button),
-        LATCH_GUARD => muted(MutedBy::RestartGuard),
         LATCH_UNREADABLE => muted(MutedBy::Unreadable),
         LATCH_ASLEEP => Some(VoiceMute {
             muted: true,
@@ -473,20 +470,16 @@ pub struct HandControls {
     /// The head pads' requests, checked as Controls' own receiver does:
     /// fresh, from the current Controls and reader, each once.
     touch: Option<TouchReceiver>,
-    /// `LAMP_RESTORED_MUTE=on`: arming leaves the guard's marker.
-    mark_guard: bool,
     /// The owed sleep the note on disk says, as last written: the hold's
     /// begin and its time (#9998).
     noted: Option<(u64, u64)>,
     /// Writes the note off the poll; none in a test, which writes inline.
     owed_writer: Option<OwedWriter>,
-    /// `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
+    /// `PAI_GUARD_NEVER_LISTENED=on` (#1567).
     never_listened: bool,
     /// Runs in a row that failed before they heard anything, since the last
     /// that did ([`Self::could_not_start`]).
     could_not_start: u32,
-    /// The record was muted by the restart guard, not by the person.
-    restored_after_fault: bool,
     /// The record could not be trusted at the start and was read as muted
     /// (#1505's newer build, #4378's unfinished write): `load_noting`'s
     /// note, kept to be said as `muted_by` (#4332).
@@ -499,7 +492,7 @@ pub struct HandControls {
     late_sleep: Option<LateSleep>,
     /// A sleep asked aloud, for the next poll ([`Self::ask_sleep`]).
     sleep_asked: bool,
-    /// `LAMP_SLEEP_LINE=on` ([`SLEEP_LINE_ENVIRONMENT`], #3748).
+    /// `PAI_SLEEP_LINE=on` ([`SLEEP_LINE_ENVIRONMENT`], #3748).
     sleep_line: bool,
     /// A hold's sleep owed until its cue has played: when the Hold was
     /// taken, on the poll's clock, and when its contact began, so the
@@ -716,19 +709,6 @@ impl HandControls {
         )
     }
 
-    /// As [`Self::with_test_muted`], the mute the restart guard's after a
-    /// fault, not the person's ([`Self::restored_after_fault`], #7224).
-    #[cfg(test)]
-    pub(crate) fn with_test_restored(
-        clock_id: &str,
-        started_us: u64,
-        record: &Path,
-    ) -> io::Result<Self> {
-        let mut controls = Self::with_test_muted(clock_id, started_us, record)?;
-        controls.restored_after_fault = true;
-        Ok(controls)
-    }
-
     /// A hand on the head since `now_us - held_us` (#1362), lifted when it
     /// has been there `lifted_us` (3.2 s or more: kept past the sleep), with
     /// head sleep and its durable mute at `record` (in a private
@@ -937,7 +917,7 @@ impl HandControls {
         )
     }
 
-    /// With `LAMP_SLIDE_WAKES=on` (migrate-P4).
+    /// With `PAI_SLIDE_WAKES=on` (migrate-P4).
     #[cfg(test)]
     pub(crate) fn with_test_slide_wakes(mut self) -> Self {
         self.slide_wake = Some(crate::slide_wake::SlideWake::default());
@@ -945,7 +925,7 @@ impl HandControls {
     }
 
     /// A listening lamp with its mute record at `record` (in a private
-    /// directory) and `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
+    /// directory) and `PAI_GUARD_NEVER_LISTENED=on` (#1567).
     #[cfg(test)]
     pub(crate) fn with_test_guard(
         clock_id: &str,
@@ -1009,7 +989,7 @@ impl HandControls {
         let root = options
             .bus_root
             .clone()
-            .or_else(|| std::env::var_os(pai_bus::ROOT_VARIABLE).map(PathBuf::from))
+            .or_else(|| pai_env::var_os(pai_bus::ROOT_VARIABLE).map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
         let pump_shared = Arc::clone(&self.shared);
         let head_touch = options.head_touch;
@@ -1045,12 +1025,11 @@ impl HandControls {
         now_us: u64,
     ) -> io::Result<Self> {
         let mut restored = restored;
-        let mark_guard = std::env::var(RESTORED_MUTE_ENVIRONMENT).ok().as_deref() == Some("on");
         if let Some(path) = &options.mute_record
-            && released_after_power_cut(path, mark_guard, &mut restored)?
+            && released_after_power_cut(path, &mut restored)?
         {
             eprintln!(
-                "lamp-voice: the restart guard was left by an earlier boot (a power cut), so the lamp starts with its person's own mute: listening"
+                "pai-voice: the restart guard was left by a crash or a power cut; a crash never mutes, so the lamp starts with its person's own mute: listening"
             );
         }
         // A sleep or a mute of an earlier boot ends with the power (#9036).
@@ -1060,14 +1039,14 @@ impl HandControls {
         };
         if back_after_cut {
             eprintln!(
-                "lamp-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
+                "pai-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
             );
         }
         if let Some(path) = &options.mute_record
             && land_owed_note(path, &mut restored)?
         {
             eprintln!(
-                "lamp-voice: a sleep owed as the last run of this boot ended lands at this start: asleep"
+                "pai-voice: a sleep owed as the last run of this boot ended lands at this start: asleep"
             );
         }
         let mut controls = Self::from_parts(
@@ -1078,19 +1057,18 @@ impl HandControls {
             shared,
             now_us,
         )?;
-        controls.mark_guard = mark_guard;
         if controls.options.mute_record.is_some() {
             controls.owed_writer = Some(OwedWriter::start()?);
         }
         controls.never_listened =
-            std::env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
-        controls.sleep_line = std::env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
+            pai_env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
+        controls.sleep_line = pai_env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
         controls.load_could_not_start();
         // A hand held on the head while no voice ran is still taken (#1607).
         if let Some(window) = restored.late_sleep {
             controls.allow_late_sleep(window);
         }
-        controls.restore_guard_marker(restored.stored);
+        controls.restore_guard_marker();
         controls.restored_unreadable = restored.unreadable;
         controls.back_after_cut = back_after_cut;
         controls.share_latch();
@@ -1127,12 +1105,10 @@ impl HandControls {
             heard: false,
             persistence_failed: false,
             touch,
-            mark_guard: false,
             noted: None,
             owed_writer: None,
             never_listened: false,
             could_not_start: 0,
-            restored_after_fault: false,
             restored_unreadable: false,
             closed_unreadable: false,
             late_sleep: None,
@@ -1198,8 +1174,6 @@ impl HandControls {
             LATCH_OPEN
         } else if self.asleep() {
             LATCH_ASLEEP
-        } else if self.restored_after_fault() {
-            LATCH_GUARD
         } else if self.unreadable() {
             LATCH_UNREADABLE
         } else {
@@ -1229,7 +1203,7 @@ impl HandControls {
         self.options.mute_record.is_some() && self.receiver.mute_record().muted
     }
 
-    /// The head pads' requests are read (`LAMP_HEAD_TOUCH=on`, #711).
+    /// The head pads' requests are read (`PAI_HEAD_TOUCH=on`, #711).
     pub fn head_touch(&self) -> bool {
         self.options.head_touch
     }
@@ -1256,7 +1230,7 @@ impl HandControls {
     }
 
     /// A sleep asked aloud (`go_to_sleep`) while the lamp says the cached
-    /// sleep line (#3748, `LAMP_SLEEP_LINE=on`): owed as a hand's hold's
+    /// sleep line (#3748, `PAI_SLEEP_LINE=on`): owed as a hand's hold's
     /// is, until that cue is no longer sounding or at [`SLEEP_OWED_CAP_US`]
     /// ([`Self::land_owed_sleep`]). Only with head sleep: a tap on the head
     /// is how it is woken. A hold already owed keeps its own.
@@ -1271,13 +1245,13 @@ impl HandControls {
         }
     }
 
-    /// `LAMP_SLEEP_LINE=on` (#3748): a hand's hold says the recorded sleep
+    /// `PAI_SLEEP_LINE=on` (#3748): a hand's hold says the recorded sleep
     /// line, and its sleep waits for the cue.
     pub fn sleep_line(&self) -> bool {
         self.sleep_line
     }
 
-    /// A loop test's `LAMP_SLEEP_LINE`, without the process environment.
+    /// A loop test's `PAI_SLEEP_LINE`, without the process environment.
     #[cfg(test)]
     pub(crate) fn set_sleep_line(&mut self, on: bool) {
         self.sleep_line = on;
@@ -1310,7 +1284,7 @@ impl HandControls {
         };
         if !said {
             eprintln!(
-                "lamp-voice: the button's hold: its sleep line is not kept yet, so it sleeps at once"
+                "pai-voice: the button's hold: its sleep line is not kept yet, so it sleeps at once"
             );
         }
         self.owe_hold(now_us, began_us);
@@ -1355,28 +1329,23 @@ impl HandControls {
     }
 
     /// Whether the lamp sleeps from a hand's hold (or a sleep asked aloud),
-    /// and nothing else holds it: not the restart guard's mute, not a record
-    /// it could not trust, not a person's own mute, not while the walk
+    /// and nothing else holds it: not a record it could not trust, not a person's own mute, not while the walk
     /// is under way (#3747), and not under a paired computer's mute, which
     /// closed the microphones.
     pub fn asleep_by_choice(&self) -> bool {
-        self.asleep()
-            && !self.restored_after_fault()
-            && !self.unreadable()
-            && !self.onboarding
-            && !self.control_held()
+        self.asleep() && !self.unreadable() && !self.onboarding && !self.control_held()
     }
 
     /// The replug's line goes unsaid: the switch was read closed first.
     fn drop_back_line(&mut self) {
         if std::mem::take(&mut self.back_after_cut) {
             eprintln!(
-                "lamp-voice: the privacy switch is closed: the replug's \"I'm back and listening.\" is not said"
+                "pai-voice: the privacy switch is closed: the replug's \"I'm back and listening.\" is not said"
             );
         }
     }
 
-    /// The wait read the slide (migrate-P4, `LAMP_SLIDE_WAKES`).
+    /// The wait read the slide (migrate-P4, `PAI_SLIDE_WAKES`).
     pub fn slide_said(&mut self, state: crate::privacy::PrivacyState) {
         if state == crate::privacy::PrivacyState::Muted {
             self.drop_back_line();
@@ -1414,11 +1383,7 @@ impl HandControls {
             .and_then(|slide| slide.look(now_us));
         match asked {
             Some(crate::slide_wake::Asked::Sleep) => {
-                if self.restored_after_fault() {
-                    self.sleep_over_guard(now_us);
-                } else {
-                    self.ask_sleep();
-                }
+                self.ask_sleep();
                 false
             }
             Some(crate::slide_wake::Asked::Wake) => {
@@ -1430,38 +1395,6 @@ impl HandControls {
             }
             None => false,
         }
-    }
-
-    /// The guard's mute becomes a sleep under a closed slide: saved, then its
-    /// marker goes, and a marker a cut leaves no longer matches the record. A
-    /// save that fails leaves the guard's mute, which the slide still clears.
-    fn sleep_over_guard(&mut self, now_us: u64) {
-        if !self.options.head_sleep() || self.onboarding || self.persistence_failed {
-            return;
-        }
-        let Some(path) = self.options.mute_record.clone() else {
-            return;
-        };
-        match self.receiver.sleep_over_guard(now_us, &path) {
-            Ok(true) => {
-                if let Err(error) = self.drop_guard_marker() {
-                    eprintln!("lamp-voice: the restart guard's marker stays: {error}");
-                }
-                eprintln!("lamp-voice: the slide closed on the restart guard's mute: it sleeps");
-            }
-            Ok(false) => {}
-            Err(error) => {
-                add(&self.shared.rejected, 1);
-                eprintln!("lamp-voice: the slide's sleep was not saved: {error}");
-            }
-        }
-    }
-
-    /// The live mute was restored by the restart guard after a fault, and the
-    /// person has neither chosen a mute since nor cleared it (#960). Always
-    /// false without `LAMP_RESTORED_MUTE=on`.
-    pub fn restored_after_fault(&self) -> bool {
-        self.restored_after_fault && self.muted()
     }
 
     /// The live mute is the one read from a record the voice could not
@@ -1478,31 +1411,17 @@ impl HandControls {
         Some(path.with_file_name(name))
     }
 
-    /// At restore: a muted record with the marker beside it was muted by the
-    /// guard. An unmuted record's leftover marker (a fault between writing it
-    /// and the guard) means nothing and is removed. Without the switch, a
-    /// marker left by an earlier run is removed and never read.
-    ///
-    /// The marker names the very guard record it was written with (its
-    /// `clock_id` and `through_us`), and counts only while the record on
-    /// disk, as stored before any rebase, still is that one. Every person's
-    /// mute moves `through_us` forward, so a person's saved mute never matches
-    /// a marker left beside it, even one a failed removal could not take.
-    ///
-    /// Only a guard of this boot gets here matched: one from an earlier boot
-    /// was released before ([`released_after_power_cut`], #4332), so the
-    /// record is not rebased and the marker still names it as saved.
-    fn restore_guard_marker(&mut self, stored: Option<(String, u64)>) {
+    /// At restore, after [`released_after_power_cut`]: a marker that named
+    /// the stored guard record was released there and is gone, so one left
+    /// here means nothing (an unmuted record's, from a fault between writing
+    /// it and the guard, or beside a mute a person saved since: every
+    /// person's mute moves `through_us` on, so it never matches) and is
+    /// removed.
+    fn restore_guard_marker(&mut self) {
         let Some(marker) = self.guard_marker() else {
             return;
         };
-        let present = marker.symlink_metadata().is_ok_and(|m| m.is_file());
-        let names = std::fs::read_to_string(&marker)
-            .ok()
-            .and_then(|text| marker_identity(&text));
-        if self.mark_guard && present && self.muted() && names.is_some() && names == stored {
-            self.restored_after_fault = true;
-        } else if present {
+        if marker.symlink_metadata().is_ok_and(|m| m.is_file()) {
             let _ = std::fs::remove_file(&marker);
         }
     }
@@ -1516,19 +1435,16 @@ impl HandControls {
     /// reviewer on #997).
     fn set_guard_marker(&mut self, present: bool) {
         if !present {
-            self.restored_after_fault = false;
             self.restored_unreadable = false;
         }
         let Some(marker) = self.guard_marker() else {
             return;
         };
         if present {
-            if self.mark_guard {
-                // The guard record's identity, written with it.
-                let record = self.receiver.mute_record();
-                let identity = (record.clock_id.clone(), record.through_us);
-                let _ = write_guard_marker(&marker, &identity);
-            }
+            // The guard record's identity, written with it.
+            let record = self.receiver.mute_record();
+            let identity = (record.clock_id.clone(), record.through_us);
+            let _ = write_guard_marker(&marker, &identity);
         } else if marker.symlink_metadata().is_ok() {
             let _ = std::fs::remove_file(&marker);
         }
@@ -1539,7 +1455,6 @@ impl HandControls {
     /// person's mute. A removal or sync that fails is a persistence fault,
     /// as a failed save is: nothing opens until recovery.
     fn drop_guard_marker(&mut self) -> io::Result<()> {
-        self.restored_after_fault = false;
         self.restored_unreadable = false;
         let Some(marker) = self.guard_marker() else {
             return Ok(());
@@ -1663,7 +1578,7 @@ impl HandControls {
                                 earlier(&mut observation.acquired_at_us, stop.released_us);
                             }
                             eprintln!(
-                                "lamp-voice: a short press on a muted lamp: it wakes, as a head tap wakes it"
+                                "pai-voice: a short press on a muted lamp: it wakes, as a head tap wakes it"
                             );
                         }
                         // A press on a listening lamp cancels the button's
@@ -1676,9 +1591,7 @@ impl HandControls {
                                     .take_if(|owed| owed.who == BY_BUTTON.0)
                                     .is_some())
                         {
-                            eprintln!(
-                                "lamp-voice: a short press cancels the button's hold's sleep"
-                            );
+                            eprintln!("pai-voice: a short press cancels the button's hold's sleep");
                         }
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;
@@ -1699,7 +1612,7 @@ impl HandControls {
                         {
                             if self.onboarding {
                                 eprintln!(
-                                    "lamp-voice: the button's hold: no sleep, onboarding is under way"
+                                    "pai-voice: the button's hold: no sleep, onboarding is under way"
                                 );
                             } else if ready_for_line
                                 && self.sleep_line
@@ -1715,7 +1628,7 @@ impl HandControls {
                                         observation.mute_changed = true;
                                         earlier(&mut observation.acquired_at_us, released_us);
                                         eprintln!(
-                                            "lamp-voice: the button's hold puts the lamp to sleep"
+                                            "pai-voice: the button's hold puts the lamp to sleep"
                                         );
                                     }
                                     Ok(false) => {}
@@ -1799,7 +1712,7 @@ impl HandControls {
         // The app's `mic.set` (#9036): the wake a tap asks, of a sleep or
         // any software mute; the privacy switch stays as it is.
         if self.control_mutes.take_clear() && self.head_wake_any(now_us, now_us, now_us) {
-            eprintln!("lamp-voice: the app's mic.set clears the software mute");
+            eprintln!("pai-voice: the app's mic.set clears the software mute");
         }
         let control_held = self.control_mutes.take();
         if control_held != std::mem::replace(&mut self.control_held, control_held) {
@@ -1873,13 +1786,13 @@ impl HandControls {
             Some(writer) => writer.send(path, note),
             None => {
                 if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
-                    eprintln!("lamp-voice: the owed sleep's note: {error}");
+                    eprintln!("pai-voice: the owed sleep's note: {error}");
                 }
             }
         }
     }
 
-    /// A hold's owed sleep (`LAMP_SLEEP_LINE`, #3748), asked once its cue
+    /// A hold's owed sleep (`PAI_SLEEP_LINE`, #3748), asked once its cue
     /// is no longer sounding, or at [`SLEEP_OWED_CAP_US`] from the Hold. A
     /// tap or new speech meanwhile does not cancel it: the person held the
     /// head past three seconds. Never while the walk is under way.
@@ -1901,7 +1814,7 @@ impl HandControls {
         self.hold_owed = None;
         let cue_seen = self.cue_seen_us.take();
         if self.onboarding {
-            eprintln!("lamp-voice: {who}: its owed sleep is dropped: onboarding is under way");
+            eprintln!("pai-voice: {who}: its owed sleep is dropped: onboarding is under way");
             return;
         }
         // When the contact began, for the receiver's fence: a hand that woke
@@ -1915,16 +1828,16 @@ impl HandControls {
                 let after_hold = (now_us - held_at) / 1_000;
                 if capped {
                     eprintln!(
-                        "lamp-voice: {who}: its owed sleep lands at the cap, {after_hold} ms after {since}, its cue still sounding"
+                        "pai-voice: {who}: its owed sleep lands at the cap, {after_hold} ms after {since}, its cue still sounding"
                     );
                 } else if let Some(seen) = cue_seen.filter(|seen| *seen >= held_at) {
                     eprintln!(
-                        "lamp-voice: {who}: its owed sleep lands {} ms after its cue ended ({after_hold} ms after {since})",
+                        "pai-voice: {who}: its owed sleep lands {} ms after its cue ended ({after_hold} ms after {since})",
                         now_us.saturating_sub(seen) / 1_000
                     );
                 } else {
                     eprintln!(
-                        "lamp-voice: {who}: its owed sleep lands {after_hold} ms after {since}, no cue sounding then"
+                        "pai-voice: {who}: its owed sleep lands {after_hold} ms after {since}, no cue sounding then"
                     );
                 }
             }
@@ -1950,7 +1863,7 @@ impl HandControls {
             // giving way tells the person to hold the head, and the hold
             // already counted as the touch at 20 ms. The latch stays open,
             // and is said so, so Expression doesn't fold either.
-            // With `LAMP_SLEEP_LINE=on` (#3748) the hold's sleep is owed
+            // With `PAI_SLEEP_LINE=on` (#3748) the hold's sleep is owed
             // until its cue has played ([`Self::land_owed_sleep`]).
             TouchGesture::Hold if mute && !self.onboarding && self.sleep_line => {
                 if self.hold_owed.is_none() {
@@ -2020,20 +1933,16 @@ impl HandControls {
         if self.options.mute_record.is_none() {
             return false;
         }
-        let asked = if self.restored_after_fault() {
-            self.receiver
-                .request_wake_after_fault(now_us, began_us, at_us)
-        } else {
-            self.receiver.request_wake(now_us, began_us, at_us)
-        };
-        asked.unwrap_or_else(|_| {
-            add(&self.shared.rejected, 1);
-            false
-        })
+        self.receiver
+            .request_wake(now_us, began_us, at_us)
+            .unwrap_or_else(|_| {
+                add(&self.shared.rejected, 1);
+                false
+            })
     }
 
-    /// A head tap's wake (#9036): of a sleep or any software mute (the
-    /// restart guard's, an older build's), as a short press wakes them
+    /// A head tap's wake (#9036): of a sleep or any software mute (a
+    /// person's, an older build's), as a short press wakes them
     /// ([`Receiver::request_wake_after_fault`]'s rule, which clears any mute).
     /// Never the privacy switch, which this record does not hold. Whether
     /// it is pending.
@@ -2198,7 +2107,18 @@ impl HandControls {
         Ok(())
     }
 
-    /// The restart guard stored again (a press came while a release saved).
+    /// A press came while a stop's release looked and saved (#1622): the
+    /// next start is muted whatever the press was. Saved muted as the guard
+    /// saves it, then without the guard's marker (the reviewer on #11576):
+    /// a guard's marker is a crash's, released at the next start since
+    /// #9961, and this mute is the person's press, which always survives a
+    /// restart.
+    fn keep_muted_for_press(&mut self) -> io::Result<()> {
+        self.arm_guard()?;
+        self.drop_guard_marker()
+    }
+
+    /// The restart guard stored again.
     fn arm_guard(&mut self) -> io::Result<()> {
         match self.options.mute_record.clone() {
             Some(path) => self.arm_guard_at(&path),
@@ -2230,7 +2150,7 @@ impl HandControls {
     /// The guard released when the service stops while it waits after a run
     /// that closed on an unreadable switch, as the latch was, only with
     /// nothing in flight (as [`Self::release_if_still_quiet`]). An update
-    /// restarts lamp-controls before the voice, so the old voice reads the
+    /// restarts pai-controls before the voice, so the old voice reads the
     /// switch as gone half a second before its own stop (lamp-06c1, 29 Oct,
     /// 08:33:16): that is the stop's, not a crash. The switch is read again
     /// at every start. Whether it released.
@@ -2300,99 +2220,12 @@ impl HandControls {
         self.disarm_after_cleanup()?;
         let pressed = shared.pressed_while_held.load(Ordering::Acquire);
         if pressed {
-            self.arm_guard()?;
+            self.keep_muted_for_press()?;
         }
         // Best effort: without it the floor is the save's own write, a
         // moment after the look.
         self.set_record_time(looked);
         Ok(!pressed)
-    }
-
-    /// A mute the restart guard restored, ended by a stop the service was
-    /// asked for (#4332, lamp-0c89, 29 Oct 15:22): the app's Restart
-    /// stopped the voice clean, and the next start read the guard's mute
-    /// again, so until a tap it was the saved state. The guard's mute is
-    /// not the person's ([`Self::restored_after_fault`]), and a clean stop is
-    /// no fault, so it ends here, saved listening, the marker removed after.
-    /// A mute the person chose since keeps, as does one a press may be
-    /// making: only with nothing in flight or taken unsaved
-    /// ([`Self::still_quiet`]), from the look through the save, and a press
-    /// that came meanwhile puts the guard back, as
-    /// [`Self::release_if_still_quiet`] does. Whether it ended.
-    pub fn release_restored_on_stop(&mut self) -> io::Result<bool> {
-        if !self.restored_after_fault() || self.persistence_failed {
-            return Ok(false);
-        }
-        let Some(path) = self.options.mute_record.clone() else {
-            return Ok(false);
-        };
-        let shared = Arc::clone(&self.shared);
-        let _quiet = shared
-            .quiet
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        shared.pressed_while_held.store(false, Ordering::Release);
-        if !self.still_quiet() {
-            return Ok(false);
-        }
-        #[cfg(test)]
-        if let Some(press) = self.while_held.take() {
-            press();
-        }
-        if let Err(error) = self
-            .receiver
-            .clear_after_explicit_user_request(monotonic_us(), &path)
-        {
-            self.persistence_failed = true;
-            return Err(error);
-        }
-        // Saved listening first: a marker left beside an unmuted record is
-        // removed at the next start.
-        self.drop_guard_marker()?;
-        if shared.pressed_while_held.load(Ordering::Acquire) {
-            self.arm_guard()?;
-            return Ok(false);
-        }
-        Ok(true)
-    }
-
-    /// Why a guard's mute [`Self::kept_on_stop_why`] found nothing keeping
-    /// was kept all the same: a press came while the release saved, and put
-    /// the guard back (#7368, El's P3).
-    pub const PRESSED_AS_SAVED: &'static str = "a press came as it was saved";
-
-    /// What a stop's line names (#7368) once the release ran: none when it
-    /// `released`, or the mute was not the guard's (`restored`, looked at
-    /// before it); else `why` ([`Self::kept_on_stop_why`], before it), or
-    /// with none, [`Self::PRESSED_AS_SAVED`].
-    pub fn kept_after_release(
-        restored: bool,
-        why: Option<&'static str>,
-        released: bool,
-    ) -> Option<&'static str> {
-        (restored && !released).then(|| why.unwrap_or(Self::PRESSED_AS_SAVED))
-    }
-
-    /// Why a mute the restart guard restored would be kept at a stop
-    /// ([`Self::release_restored_on_stop`]'s own gates), for its one
-    /// journal line (#7368): a save that failed earlier, a control in
-    /// flight, or one taken and not saved. (With no mute record the lamp is
-    /// never muted, so no guard's mute is.) None when
-    /// the mute is not the guard's, or when nothing keeps it. Looked at
-    /// before the release, so a press that comes during its save is not one
-    /// of these: the stop says it apart ([`Self::PRESSED_AS_SAVED`]).
-    pub fn kept_on_stop_why(&self) -> Option<&'static str> {
-        if !self.restored_after_fault() {
-            None
-        } else if self.persistence_failed {
-            Some("the mute record could not be saved earlier")
-        } else if !self.nothing_in_flight() {
-            Some("a control was in flight")
-        } else if self.dirty {
-            Some("a control was taken and not yet saved")
-        } else {
-            None
-        }
     }
 
     /// The guard released after a clean stop's cleanup (#960), as
@@ -2444,7 +2277,7 @@ impl HandControls {
         self.nothing_in_flight() && !self.dirty
     }
 
-    /// `LAMP_GUARD_NEVER_LISTENED`, for a test.
+    /// `PAI_GUARD_NEVER_LISTENED`, for a test.
     #[cfg(test)]
     pub(crate) fn set_never_listened_for_test(&mut self, on: bool) {
         self.never_listened = on;
@@ -2463,7 +2296,7 @@ impl HandControls {
         &self.shared.pressing
     }
 
-    /// Whether `LAMP_GUARD_NEVER_LISTENED=on` (#1567).
+    /// Whether `PAI_GUARD_NEVER_LISTENED=on` (#1567).
     pub fn never_listened_on(&self) -> bool {
         self.never_listened
     }
@@ -2508,7 +2341,7 @@ impl HandControls {
             .unwrap_or(0)
     }
 
-    /// With `LAMP_GUARD_NEVER_LISTENED=on` (#1567, B): a run that ended in a
+    /// With `PAI_GUARD_NEVER_LISTENED=on` (#1567, B): a run that ended in a
     /// fault before its capture delivered any audio, with no control input
     /// unread (`queued`) or unsaved (`dirty`), releases the guard as a clean
     /// stop does, the latch written as it was. It heard nothing, so the guard
@@ -2581,7 +2414,7 @@ fn restored_record(path: &Path, clock_id: &str, now_us: u64) -> io::Result<Resto
     // Kept as a flag, for `voice/mute` to say why it is muted (#4332).
     let unreadable = note.is_some();
     if let Some(note) = note {
-        eprintln!("lamp-voice: {note}");
+        eprintln!("pai-voice: {note}");
     }
     // The stored record as it is on disk, before a new boot's rebase: what
     // the guard's marker must still match (the reviewer on #997). Read only
@@ -2605,37 +2438,33 @@ fn restored_record(path: &Path, clock_id: &str, now_us: u64) -> io::Result<Resto
     })
 }
 
-/// At a start, before the controls are built (#4332): a muted record that is
-/// the restart guard of an earlier boot, its marker naming it as stored, is
-/// a power cut, not a fault of this run. It is saved again as the person
-/// left it, listening, and the marker removed. Whether it was.
+/// At a start, before the controls are built: a muted record that is the
+/// restart guard's, its marker naming it as stored, is saved again as the
+/// person left it, listening, and the marker removed. Whether it was. A
+/// guard of an earlier boot is a power cut (#4332); since #9961 (the Lead's
+/// item 2, the PM's item 4) a guard of this boot, a crash or a voice that
+/// ended before its stop, is released too: a crash never mutes, only the
+/// person does. A request in flight when it crashed is lost, as any unsaved
+/// one is; the privacy switch is read again at every start and stays the
+/// last word.
 ///
 /// The person's own mute is what the guard stood over: [`HandControls::arm_active`]
 /// arms only an unmuted latch, and every mute a person makes after it drops
 /// the marker before it is saved ([`HandControls::mute_chosen`]) and moves
 /// `through_us` on, so a marker that still names the record means no mute
-/// was chosen since. The record's `clock_id` is the boot id
-/// (`pai_controls::runtime::clock_id`), so another clock is another boot; a
-/// marker from a build before this one names its clock the same way. A
-/// guard of this boot (a crash, or a voice that ended before its stop) keeps
-/// its mute: a mute or a privacy change may have been in flight. A press
-/// accepted in the last moment before the power went, before it was saved,
-/// is lost, as any unsaved request is (the module's note).
+/// was chosen since. A press accepted in the last moment before the power
+/// went or the voice crashed, before it was saved, is lost, as any unsaved
+/// request is (the module's note).
 ///
 /// The record is saved first: a fault between the two leaves an unmuted
 /// record beside the marker, which [`HandControls::restore_guard_marker`]
-/// removes. Without `LAMP_RESTORED_MUTE=on` there is no marker to trust, and
-/// the mute stays.
-fn released_after_power_cut(
-    path: &Path,
-    mark_guard: bool,
-    restored: &mut Restored,
-) -> io::Result<bool> {
+/// removes.
+fn released_after_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> {
     let record = &mut restored.record;
     let Some(stored) = &restored.stored else {
         return Ok(false);
     };
-    if !mark_guard || !record.muted || record.reason.is_some() || stored.0 == record.clock_id {
+    if !record.muted || record.reason.is_some() {
         return Ok(false);
     }
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -2810,7 +2639,7 @@ impl OwedWriter {
             .spawn(move || {
                 for (path, note) in notes {
                     if let Err(error) = write_owed_note_at(&path, note.as_ref()) {
-                        eprintln!("lamp-voice: the owed sleep's note: {error}");
+                        eprintln!("pai-voice: the owed sleep's note: {error}");
                     }
                 }
             })?;

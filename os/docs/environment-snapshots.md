@@ -1,6 +1,6 @@
 # Environmental snapshot contract
 
-`lamp-environment` is an I/O-free Rust state component, not a sensor driver or
+`pai-environment` is an I/O-free Rust state component, not a sensor driver or
 integrated runtime. It has three fixed source slots and nine fixed fields.
 There is no bus probing, scheduler, recovery loop, lock, queue, heap allocation
 in ingest/snapshot, GPIO access, movement, speech or environmental safety policy.
@@ -18,10 +18,10 @@ per-field timestamps, sample-driven continuity, status faults and partial warmup
 The readiness invariant is usable fresh fields, not an initialized thread or a
 completed poll. Retrying or receiving a not-ready response adds no valid sample.
 
-The shared `lamp-turn-owner::ObservationTracker`, `BootId` and `MonoTime` provide
+The shared `pai-turn-owner::ObservationTracker`, `BootId` and `MonoTime` provide
 ordering, worker identity and monotonic time semantics without a new common
 framework. This component has no new external dependency. Its local dependency
-on `lamp-turn-owner` transitively retains that crate's existing serde dependency.
+on `pai-turn-owner` transitively retains that crate's existing serde dependency.
 
 | Explicit profile | Exported fields | Inherited freshness window, caller supplies |
 |---|---|---:|

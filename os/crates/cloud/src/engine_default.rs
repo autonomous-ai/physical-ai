@@ -1,18 +1,18 @@
 //! The lamp's default agent chosen in the owner's app (#6492):
 //! `engines.default` (`{"engine": "<name>"}`, any engine Harness reports on
 //! the lamp: "hermes", "openclaw", "claude", "codex", …), with the same
-//! switches as `engines.install` (`crate::update`). lamp-cloud keeps no list of
+//! switches as `engines.install` (`crate::update`). pai-cloud keeps no list of
 //! engines: it refuses only an empty or missing name, and hands any other to
-//! lamp-tasks' route for the app ([`crate::harness_sign_in::SOCKET`]) as one
-//! JSON line, `{"op":"app_engine_default","engine":…}`; lamp-tasks decides
+//! pai-tasks' route for the app ([`crate::harness_sign_in::SOCKET`]) as one
+//! JSON line, `{"op":"app_engine_default","engine":…}`; pai-tasks decides
 //! whether that engine is on the lamp and keeps the choice, and answers
 //! `{"default":…, "chosen_in_app":true}` or a refusal's code
 //! (`engine_unknown`, `engine_not_installed`, `engine_default_unsaved`),
 //! passed on as the call's error.
 //!
-//! `update.status`'s `engines` carries the default as lamp-tasks says it
+//! `update.status`'s `engines` carries the default as pai-tasks says it
 //! (`app_engine_default_state`): `default` and `default_chosen_in_app`,
-//! left out when lamp-tasks cannot be reached within its short wait or
+//! left out when pai-tasks cannot be reached within its short wait or
 //! has none, so the status never fails for it.
 //!
 //! The default agent's gateway (#9210, the contract agreed with App Only
@@ -20,42 +20,156 @@
 //! and the heartbeat's `engines` ([`gateway`]): `gateway` is `switching`
 //! from the switch until the default's gateway answers, and while that
 //! gateway is down or still starting, with `gateway_at_unix_ms`, since
-//! when, as lamp-tasks says them (`direct::gateway_said`); `ready`; or
-//! `failed` with `gateway_reason`, said here while lamp-tasks says
+//! when, as pai-tasks says them (`direct::gateway_said`); `ready`; or
+//! `failed` with `gateway_reason`, said here while pai-tasks says
 //! `switching`: `not_installed` when the default's own install `state` is
 //! `not_installed` or `failed` (its gateway can't come up until it is
 //! installed), `gateway_failed` when its gateway unit
 //! (`lamp-openclaw-gateway`, `lamp-hermes-gateway`) is `failed` in systemd,
 //! past its start limit, read with `systemctl is-failed` within
-//! [`crate::apps::SYSTEMCTL_WAIT`]. All left out when lamp-tasks can't be
+//! [`crate::apps::SYSTEMCTL_WAIT`]. All left out when pai-tasks can't be
 //! reached or says no `gateway`. The app's own bound (about 10 min, then
 //! "Couldn't switch") adds nothing here.
 use serde_json::{Map, Value, json};
-use std::path::Path;
+use std::path::PathBuf;
 
 /// The call's kind.
 pub const KIND: &str = "engines.default";
 
-/// Refused: no agent named (here, before lamp-tasks is asked), or one
-/// lamp-tasks does not know.
+/// Refused: no agent named (here, before pai-tasks is asked), or one
+/// pai-tasks does not know.
 pub const ENGINE_UNKNOWN: &str = "engine_unknown";
-/// Refused by lamp-tasks: the agent is not installed on the lamp.
+
+/// pai-tasks' unit, run as `pai`: the only one whose answers are taken on
+/// the bus.
+const TASKS_SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-tasks.service", "pai")];
+
+/// Where pai-tasks' app default is asked: on the bus's private
+/// `tasks/app_engine_default` and `tasks/app_engine_default_state` when
+/// pai-cloud has a bus (#10152), else its app socket.
+#[derive(Clone)]
+pub enum Tasks {
+    Bus(Box<OnBus>),
+    Socket(PathBuf),
+}
+
+/// pai-tasks' two app-default services on the bus, each from any number
+/// of threads.
+#[derive(Clone)]
+pub struct OnBus {
+    choose: pai_bus::service::Calls,
+    state: pai_bus::service::Calls,
+}
+
+impl Tasks {
+    /// pai-tasks' two app-default services on `bus`, as `cloud`.
+    pub fn on_bus(bus: &pai_bus::Bus) -> Self {
+        let calls = |op: &str, type_name: &str| {
+            pai_bus::service::Calls::new_private_from(
+                bus,
+                &format!("tasks/{op}"),
+                type_name,
+                "cloud",
+                TASKS_SERVER,
+            )
+        };
+        Self::Bus(Box::new(OnBus {
+            choose: calls("app_engine_default", "pai_msgs/TasksEngineDefault"),
+            state: calls(
+                "app_engine_default_state",
+                "pai_msgs/TasksEngineDefaultState",
+            ),
+        }))
+    }
+}
+
+impl Tasks {
+    /// [`Tasks::on_bus`] with the calls given, for a test whose server is
+    /// named in the kernel's place.
+    #[cfg(test)]
+    fn on_bus_calls(choose: pai_bus::service::Calls, state: pai_bus::service::Calls) -> Self {
+        Self::Bus(Box::new(OnBus { choose, state }))
+    }
+}
+
+/// A call id no other call has: this process, when it first called, and its count.
+fn call_id() -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// A refusal's code as pai-tasks gives it, if it is one (a short
+/// lowercase word or words joined by `_`), else `unreachable`: the same
+/// rule as the app socket's answers.
+fn code(said: Option<&str>) -> String {
+    said.filter(|code| {
+        !code.is_empty()
+            && code.len() <= 32
+            && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+    })
+    .unwrap_or(crate::harness_sign_in::UNREACHABLE)
+    .to_owned()
+}
+
+/// One of pai-cloud's two asks of pai-tasks' app default (`line`'s `op`):
+/// its answer, or the refusal's code, or `unreachable`, on the bus as on
+/// the socket. On the bus pai-tasks' refusal comes back as the call's
+/// error, its code as the error's words.
+fn exchange(tasks: &Tasks, line: &Value) -> Result<Value, String> {
+    let on_bus = match tasks {
+        Tasks::Socket(socket) => return crate::harness_sign_in::exchange(socket, line),
+        Tasks::Bus(on_bus) => on_bus,
+    };
+    let calls = match line["op"].as_str() {
+        Some("app_engine_default") => &on_bus.choose,
+        Some("app_engine_default_state") => &on_bus.state,
+        _ => return Err(crate::harness_sign_in::UNREACHABLE.to_owned()),
+    };
+    let reply = match calls.call_attached(&call_id(), line, None, 0, crate::harness_sign_in::WAIT) {
+        Ok((reply, _)) => reply,
+        Err(error) if error.kind() == std::io::ErrorKind::Other => {
+            return Err(code(Some(&error.to_string())));
+        }
+        Err(_) => return Err(crate::harness_sign_in::UNREACHABLE.to_owned()),
+    };
+    match reply.get("ok").and_then(Value::as_bool) {
+        Some(true) => Ok(reply),
+        Some(false) => Err(code(reply.get("error").and_then(Value::as_str))),
+        None => Err(crate::harness_sign_in::UNREACHABLE.to_owned()),
+    }
+}
+/// Refused by pai-tasks: the agent is not installed on the lamp.
 pub const ENGINE_NOT_INSTALLED: &str = "engine_not_installed";
 
-/// `engines.default` with the app's `data`, asked of lamp-tasks at
+/// `engines.default` with the app's `data`, asked of pai-tasks at
 /// `socket`: `{"default":…,"chosen_in_app":…}` with the gateway's fields
 /// ([`gateway_of`], `engines` the agents' install states as
 /// `update.status` gives them, `Null` when it has none), or the refusal's
 /// code ([`ENGINE_UNKNOWN`], [`ENGINE_NOT_INSTALLED`], `unreachable`, …).
-pub fn choose(socket: &Path, data: &Value, engines: &Value) -> Result<Value, String> {
-    // Any name: whether it is on the lamp is lamp-tasks' to say (#6492).
+pub fn choose(tasks: &Tasks, data: &Value, engines: &Value) -> Result<Value, String> {
+    // Any name: whether it is on the lamp is pai-tasks' to say (#6492).
     let engine = data["engine"]
         .as_str()
         .map(str::trim)
         .filter(|engine| !engine.is_empty())
         .ok_or(ENGINE_UNKNOWN)?;
-    let said = crate::harness_sign_in::exchange(
-        socket,
+    let said = exchange(
+        tasks,
         &json!({"op": "app_engine_default", "engine": engine}),
     )?;
     let mut reply = json!({
@@ -68,22 +182,20 @@ pub fn choose(socket: &Path, data: &Value, engines: &Value) -> Result<Value, Str
     Ok(reply)
 }
 
-/// The default as lamp-tasks at `socket` says it, put in `status`'s
+/// The default as pai-tasks at `socket` says it, put in `status`'s
 /// `engines` (`default`, `default_chosen_in_app`) with its gateway
-/// ([`gateway_of`]); nothing when there is no `engines`, lamp-tasks is not
+/// ([`gateway_of`]); nothing when there is no `engines`, pai-tasks is not
 /// reached, or it has no default.
-pub fn add_to(status: &mut Value, socket: &Path) {
-    add_with(status, socket, &unit_failed);
+pub fn add_to(status: &mut Value, tasks: &Tasks) {
+    add_with(status, tasks, &unit_failed);
 }
 
 /// [`add_to`], with `failed` saying whether a gateway unit is `failed`.
-fn add_with(status: &mut Value, socket: &Path, failed: &dyn Fn(&str) -> bool) {
+fn add_with(status: &mut Value, tasks: &Tasks, failed: &dyn Fn(&str) -> bool) {
     let Some(engines) = status.get("engines").filter(|engines| engines.is_object()) else {
         return;
     };
-    let Ok(said) =
-        crate::harness_sign_in::exchange(socket, &json!({"op": "app_engine_default_state"}))
-    else {
+    let Ok(said) = exchange(tasks, &json!({"op": "app_engine_default_state"})) else {
         return;
     };
     let Some(default) = said["default"].as_str().filter(|e| !e.trim().is_empty()) else {
@@ -100,22 +212,22 @@ fn add_with(status: &mut Value, socket: &Path, failed: &dyn Fn(&str) -> bool) {
     engines.extend(gateway);
 }
 
-/// The default's gateway as lamp-tasks at `socket` says it now
+/// The default's gateway as pai-tasks at `socket` says it now
 /// ([`gateway_of`], `engines` the agents' install states), for the
-/// heartbeat: empty when lamp-tasks can't be reached or has no default.
-pub fn gateway(socket: &Path, engines: &Value) -> Map<String, Value> {
-    crate::harness_sign_in::exchange(socket, &json!({"op": "app_engine_default_state"}))
+/// heartbeat: empty when pai-tasks can't be reached or has no default.
+pub fn gateway(tasks: &Tasks, engines: &Value) -> Map<String, Value> {
+    exchange(tasks, &json!({"op": "app_engine_default_state"}))
         .map(|said| gateway_of(&said, engines, &unit_failed))
         .unwrap_or_default()
 }
 
 /// The gateway's fields for the app (#9210, this module's head) from
-/// lamp-tasks' answer `said` (`default`, `gateway`, `gateway_at_unix_ms`)
+/// pai-tasks' answer `said` (`default`, `gateway`, `gateway_at_unix_ms`)
 /// and `engines`, the agents' install states by name: `gateway` and, with
-/// `switching`, `gateway_at_unix_ms` when lamp-tasks gives it; with
+/// `switching`, `gateway_at_unix_ms` when pai-tasks gives it; with
 /// `failed`, `gateway_reason`. `failed` says whether a gateway unit is
-/// `failed` in systemd, asked only while lamp-tasks says `switching` and
-/// the default is installed. Empty for a `gateway` lamp-tasks could not
+/// `failed` in systemd, asked only while pai-tasks says `switching` and
+/// the default is installed. Empty for a `gateway` pai-tasks could not
 /// have said, or none.
 pub fn gateway_of(
     said: &Value,
@@ -164,8 +276,8 @@ pub const GATEWAY_FAILED: &str = "gateway_failed";
 /// Hermes's only; any other engine has none here.
 fn gateway_unit(engine: &str) -> Option<&'static str> {
     match engine {
-        "openclaw" => Some("lamp-openclaw-gateway.service"),
-        "hermes" => Some("lamp-hermes-gateway.service"),
+        "openclaw" => Some("pai-openclaw-gateway.service"),
+        "hermes" => Some("pai-hermes-gateway.service"),
         _ => None,
     }
 }
@@ -197,12 +309,157 @@ pub fn message_for(error: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// pai-tasks' two app-default services, stand-ins on a test bus, each
+    /// answering with `answer` (`op`'s reply, or a refusal's code as `Err`),
+    /// both sides named in the kernel's place (#10152).
+    fn on_test_bus(
+        root: &std::path::Path,
+        answer: fn(&str) -> Result<Value, String>,
+    ) -> (Tasks, Vec<std::thread::JoinHandle<()>>) {
+        use pai_bus::service::{Caller, Calls, Server, Writer};
+        const CLOUD: &[Writer] = &[Writer::new("pai-cloud.service", "root")];
+        const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
+        fn named(unit: &str) -> Caller {
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            }
+        }
+        let bus = pai_bus::Bus::new(root).unwrap();
+        let services = [
+            ("app_engine_default", "pai_msgs/TasksEngineDefault"),
+            (
+                "app_engine_default_state",
+                "pai_msgs/TasksEngineDefaultState",
+            ),
+        ];
+        let mut serving = Vec::new();
+        for (op, type_name) in services {
+            let mut server = Server::bind_private_for_test(
+                &bus,
+                &format!("tasks/{op}"),
+                type_name,
+                "tasks",
+                CLOUD,
+                named("pai-cloud.service"),
+            )
+            .unwrap();
+            serving.push(std::thread::spawn(move || {
+                if let Some(request) = server.recv(std::time::Duration::from_secs(5)).unwrap() {
+                    assert_eq!(request.body["op"], op);
+                    server.reply(request, answer(op)).unwrap();
+                }
+            }));
+        }
+        let calls = |(op, type_name): (&str, &str)| {
+            Calls::new_private_from_naming(
+                &bus,
+                &format!("tasks/{op}"),
+                type_name,
+                "cloud",
+                TASKS,
+                std::sync::Arc::new(|| Box::new(|_| Some(named("pai-tasks.service")))),
+            )
+        };
+        let tasks = Tasks::on_bus_calls(calls(services[0]), calls(services[1]));
+        (tasks, serving)
+    }
+
+    fn short_root(tag: &str) -> std::path::PathBuf {
+        let root = std::fs::canonicalize("/tmp")
+            .unwrap()
+            .join(format!("ed-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn on_the_bus_the_default_is_chosen_and_read_from_lamp_tasks() {
+        let root = short_root("ok");
+        let (tasks, serving) = on_test_bus(&root, |_| {
+            Ok(json!({"ok": true, "default": "hermes", "chosen_in_app": true}))
+        });
+        let reply = choose(&tasks, &json!({"engine": "hermes"}), &Value::Null).unwrap();
+        assert_eq!(reply["default"], "hermes", "{reply}");
+        assert_eq!(reply["chosen_in_app"], true, "{reply}");
+        let mut status = json!({"engines": {"hermes": {"installed": true}}});
+        add_to(&mut status, &tasks);
+        assert_eq!(status["engines"]["default"], "hermes", "{status}");
+        assert_eq!(status["engines"]["default_chosen_in_app"], true, "{status}");
+        for thread in serving {
+            thread.join().unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn on_the_bus_lamp_tasks_refusal_is_passed_on_with_its_code() {
+        let root = short_root("no");
+        let (tasks, serving) = on_test_bus(&root, |_| Err(ENGINE_NOT_INSTALLED.into()));
+        assert_eq!(
+            choose(&tasks, &json!({"engine": "codex"}), &Value::Null),
+            Err(ENGINE_NOT_INSTALLED.to_owned())
+        );
+        let mut status = json!({"engines": {}});
+        add_to(&mut status, &tasks);
+        assert_eq!(
+            status,
+            json!({"engines": {}}),
+            "a refused state adds nothing"
+        );
+        for thread in serving {
+            thread.join().unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn on_the_bus_with_no_lamp_tasks_the_default_is_unreachable() {
+        use pai_bus::service::{Caller, Calls, Writer};
+        const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
+        let root = short_root("none");
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let calls = |op: &str, type_name: &str| {
+            Calls::new_private_from_naming(
+                &bus,
+                &format!("tasks/{op}"),
+                type_name,
+                "cloud",
+                TASKS,
+                std::sync::Arc::new(|| {
+                    Box::new(|_| {
+                        Some(Caller {
+                            pid: 1,
+                            uid: 0,
+                            unit: Some("pai-tasks.service".into()),
+                        })
+                    })
+                }),
+            )
+        };
+        let tasks = Tasks::on_bus_calls(
+            calls("app_engine_default", "pai_msgs/TasksEngineDefault"),
+            calls(
+                "app_engine_default_state",
+                "pai_msgs/TasksEngineDefaultState",
+            ),
+        );
+        assert_eq!(
+            choose(&tasks, &json!({"engine": "hermes"}), &Value::Null),
+            Err(crate::harness_sign_in::UNREACHABLE.to_owned())
+        );
+        assert!(gateway(&tasks, &json!({})).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
     use crate::harness_sign_in::tests::{folder, tasks};
 
-    /// #6492: the engine goes to lamp-tasks as `app_engine_default`; its
+    /// #6492: the engine goes to pai-tasks as `app_engine_default`; its
     /// answer comes back; any engine name goes, a third one ("codex") as
     /// "hermes" (no list of engines here); an empty or missing name is
-    /// refused before lamp-tasks is asked; lamp-tasks' refusal passes
+    /// refused before pai-tasks is asked; pai-tasks' refusal passes
     /// through; no socket, unreachable.
     #[test]
     fn the_default_is_handed_to_lamp_tasks_and_its_refusals_passed_on() {
@@ -217,7 +474,11 @@ mod tests {
         );
         let socket = dir.join("app.sock");
         assert_eq!(
-            choose(&socket, &json!({"engine": "hermes"}), &Value::Null),
+            choose(
+                &Tasks::Socket(socket.clone()),
+                &json!({"engine": "hermes"}),
+                &Value::Null
+            ),
             Ok(json!({"default": "hermes", "chosen_in_app": true}))
         );
         assert_eq!(
@@ -225,7 +486,11 @@ mod tests {
             json!({"op": "app_engine_default", "engine": "hermes"})
         );
         assert_eq!(
-            choose(&socket, &json!({"engine": " codex "}), &Value::Null),
+            choose(
+                &Tasks::Socket(socket.clone()),
+                &json!({"engine": " codex "}),
+                &Value::Null
+            ),
             Ok(json!({"default": "codex", "chosen_in_app": true}))
         );
         assert_eq!(
@@ -239,13 +504,17 @@ mod tests {
             json!({"engine": 1}),
         ] {
             assert_eq!(
-                choose(&socket, &data, &Value::Null),
+                choose(&Tasks::Socket(socket.clone()), &data, &Value::Null),
                 Err(ENGINE_UNKNOWN.to_owned()),
                 "{data}"
             );
         }
         assert_eq!(
-            choose(&socket, &json!({"engine": "openclaw"}), &Value::Null),
+            choose(
+                &Tasks::Socket(socket.clone()),
+                &json!({"engine": "openclaw"}),
+                &Value::Null
+            ),
             Err(ENGINE_NOT_INSTALLED.to_owned())
         );
         assert_eq!(
@@ -259,7 +528,7 @@ mod tests {
         );
         assert_eq!(
             choose(
-                &dir.join("none.sock"),
+                &Tasks::Socket(dir.join("none.sock")),
                 &json!({"engine": "hermes"}),
                 &Value::Null
             ),
@@ -268,7 +537,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #9210: lamp-tasks' `switching` and its time, and `ready`, go into
+    /// #9210: pai-tasks' `switching` and its time, and `ready`, go into
     /// `update.status`'s `engines` and the `engines.default` reply as it
     /// says them; no `gateway` said, none added.
     #[test]
@@ -287,7 +556,7 @@ mod tests {
             json!({"hermes": {"state": "installed"}, "openclaw": {"state": "installed"}});
         let never = |_: &str| false;
         let mut switching = json!({ "engines": installed });
-        add_with(&mut switching, &socket, &never);
+        add_with(&mut switching, &Tasks::Socket(socket.clone()), &never);
         assert_eq!(switching["engines"]["gateway"], "switching");
         assert_eq!(
             switching["engines"]["gateway_at_unix_ms"],
@@ -295,10 +564,15 @@ mod tests {
         );
         assert!(switching["engines"].get("gateway_reason").is_none());
         let mut ready = json!({ "engines": installed });
-        add_with(&mut ready, &socket, &never);
+        add_with(&mut ready, &Tasks::Socket(socket.clone()), &never);
         assert_eq!(ready["engines"]["gateway"], "ready");
         assert!(ready["engines"].get("gateway_at_unix_ms").is_none());
-        let reply = choose(&socket, &json!({"engine": "openclaw"}), &installed).unwrap();
+        let reply = choose(
+            &Tasks::Socket(socket.clone()),
+            &json!({"engine": "openclaw"}),
+            &installed,
+        )
+        .unwrap();
         assert_eq!(
             reply,
             json!({"default": "openclaw", "chosen_in_app": true, "gateway": "switching",
@@ -307,7 +581,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #9210: while lamp-tasks says `switching`, the default not installed
+    /// #9210: while pai-tasks says `switching`, the default not installed
     /// or failed is `failed`/`not_installed`; its gateway unit `failed` in
     /// systemd is `failed`/`gateway_failed`, asked of that agent's unit
     /// only; `ready` never asks systemd; any other word is left out.
@@ -319,7 +593,7 @@ mod tests {
         let asked = std::cell::RefCell::new(Vec::new());
         let failed = |unit: &str| {
             asked.borrow_mut().push(unit.to_owned());
-            unit == "lamp-openclaw-gateway.service"
+            unit == "pai-openclaw-gateway.service"
         };
         let never = |_: &str| false;
         for state in ["not_installed", "failed"] {
@@ -354,10 +628,7 @@ mod tests {
         }
         assert_eq!(
             *asked.borrow(),
-            [
-                "lamp-openclaw-gateway.service",
-                "lamp-hermes-gateway.service"
-            ]
+            ["pai-openclaw-gateway.service", "pai-hermes-gateway.service"]
         );
         let ready = json!({"default": "openclaw", "gateway": "ready"});
         assert_eq!(
@@ -419,7 +690,7 @@ mod tests {
         }
     }
 
-    /// #6492: the default is put in `engines` when lamp-tasks says one,
+    /// #6492: the default is put in `engines` when pai-tasks says one,
     /// left out when it says none or cannot be reached, and never added
     /// where there is no `engines`.
     #[test]
@@ -435,7 +706,7 @@ mod tests {
         let socket = dir.join("app.sock");
         let engines = || json!({"engines": {"hermes": {"state": "installed"}}});
         let mut status = engines();
-        add_to(&mut status, &socket);
+        add_to(&mut status, &Tasks::Socket(socket.clone()));
         assert_eq!(status["engines"]["default"], "openclaw");
         assert_eq!(status["engines"]["default_chosen_in_app"], false);
         assert_eq!(
@@ -443,13 +714,13 @@ mod tests {
             json!({"op": "app_engine_default_state"})
         );
         let mut none = engines();
-        add_to(&mut none, &socket);
+        add_to(&mut none, &Tasks::Socket(socket.clone()));
         assert_eq!(none, engines());
         let mut unreached = engines();
-        add_to(&mut unreached, &dir.join("none.sock"));
+        add_to(&mut unreached, &Tasks::Socket(dir.join("none.sock")));
         assert_eq!(unreached, engines());
         let mut without = json!({"now": "idle"});
-        add_to(&mut without, &socket);
+        add_to(&mut without, &Tasks::Socket(socket.clone()));
         assert_eq!(without, json!({"now": "idle"}));
         let _ = std::fs::remove_dir_all(&dir);
     }

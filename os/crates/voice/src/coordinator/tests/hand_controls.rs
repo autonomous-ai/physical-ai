@@ -2126,7 +2126,7 @@ fn head_tap() -> HandControls {
 /// waits out a mute gets the asleep face for about a second, said in the
 /// trace; none without a tap, none for the tap that wakes it, and one at a
 /// time. Only where that face is the muted look: head touch on, not the
-/// Controls privacy route, and not shown all along by `LAMP_RING_ASLEEP`.
+/// Controls privacy route, and not shown all along by `PAI_RING_ASLEEP`.
 #[test]
 fn a_tap_while_muted_gets_the_asleep_face_once() {
     use crate::hand_controls::Observation;
@@ -2272,98 +2272,6 @@ fn the_muted_waits_own_closures_count_the_slide_for_a_taps_face() {
     assert_eq!(faces_for(PrivacyState::Allowed), 0, "the slide open");
 }
 
-/// #7224: the muted wait tells the asleep face the
-/// guard's mute on every look while it holds, with one time for the wait,
-/// the first pulse once the face has come in; nothing from the look where
-/// the mute is no longer the guard's, and nothing for a person's mute or a
-/// hand's sleep.
-#[test]
-fn the_muted_wait_tells_the_asleep_face_of_the_guards_mute_only_while_it_holds() {
-    use crate::privacy::PrivacyState;
-    use crate::ring_asleep::{Asleep, Owed, SleepFace, TapFace};
-    use crate::service_privacy::WaitOutcome;
-    let directory =
-        std::env::temp_dir().join(format!("lamp-voice-guard-sign-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&directory);
-    fs::create_dir(&directory).unwrap();
-    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
-    let told = |controls: HandControls, chosen_at: Option<usize>| {
-        let controls = RefCell::new(Some(controls));
-        let reminders = RefCell::new(None);
-        let guard = std::sync::Arc::new(Owed::default());
-        let mut told = Vec::new();
-        let mut trace = SessionState::default();
-        let began = Instant::now();
-        let outcome = muted_wait_pulsing(
-            &mut trace,
-            &mut None,
-            &controls,
-            &reminders,
-            None::<TapFace<fn() -> Option<Asleep>>>,
-            None::<SleepFace<fn() -> Option<Asleep>>>,
-            None,
-            Some(guard.clone()),
-            None,
-            |on_state, gate| {
-                on_state(
-                    PrivacyState::Allowed,
-                    crate::process::new_boot().unwrap(),
-                    1,
-                )?;
-                for look in 0..4 {
-                    if chosen_at == Some(look) {
-                        controls
-                            .borrow_mut()
-                            .as_mut()
-                            .unwrap()
-                            .mute_chosen()
-                            .unwrap();
-                    }
-                    assert!(!gate(&mut |_| Ok(()))?, "still muted");
-                    told.push(guard.guarded());
-                }
-                Ok(WaitOutcome::Stopped)
-            },
-        )
-        .unwrap();
-        assert_eq!(outcome, WaitOutcome::Stopped);
-        (began, told)
-    };
-    let guarded = || {
-        HandControls::with_test_restored(
-            "test-hand-clock",
-            monotonic_us(),
-            &directory.join("guard.json"),
-        )
-        .unwrap()
-    };
-    // The guard's mute: told on every look, the same time, once the face is in.
-    let (began, all) = told(guarded(), None);
-    let first = all[0].expect("told the guard's mute");
-    assert!(all.iter().all(|since| *since == Some(first)), "{all:?}");
-    assert!(first >= began + crate::ring_asleep::GUARD_FIRST_AFTER);
-    // The person chooses a mute at the third look: no longer the guard's.
-    let (_, chosen) = told(guarded(), Some(2));
-    assert!(chosen[..2].iter().all(Option::is_some), "{chosen:?}");
-    assert!(chosen[2..].iter().all(Option::is_none), "{chosen:?}");
-    // A person's own mute, and a hand's sleep: never.
-    let muted = HandControls::with_test_muted(
-        "test-hand-clock",
-        monotonic_us(),
-        &directory.join("muted.json"),
-    )
-    .unwrap();
-    assert!(told(muted, None).1.iter().all(Option::is_none));
-    let asleep = HandControls::with_test_asleep(
-        "test-hand-clock",
-        monotonic_us(),
-        &directory.join("asleep.json"),
-    )
-    .unwrap();
-    assert!(told(asleep, None).1.iter().all(Option::is_none));
-    let _ = fs::remove_dir_all(&directory);
-}
-
 /// #1362: the muted wait's own closures, for a lamp a hand put to sleep,
 /// as the privacy wait calls them. The sleep's face begins at the first
 /// look, said once in the trace. With the privacy slide's route, the slide
@@ -2430,7 +2338,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         Some(face),
         None,
         None,
-        None,
         |on_state, gate| {
             let boot = crate::process::new_boot().unwrap();
             on_state(PrivacyState::Allowed, boot, 1)?;
@@ -2490,7 +2397,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         Some(face),
-        None,
         None,
         None,
         |on_state, gate| {
@@ -2584,6 +2490,97 @@ fn the_muted_wait_says_the_switch_cannot_be_read_while_workers_end_at_start() {
         "{said:?}"
     );
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// lamp-dbda's first move to the new OS (#9961, bug (1)): the voice started
+/// in the privacy wait ("Controls privacy unavailable while waiting"), on a
+/// bus root that is a link to the old OS's bus with the old voice's
+/// `lamp_msgs` declarations left in it, and Health never heard `voice`. A
+/// voice that starts so reports `voice` while it waits and, once its run's
+/// publishers take over, reports it ok, all within Health's 120 s.
+#[test]
+fn a_voice_started_in_the_privacy_wait_reports_voice_and_its_state_within_120_s() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 600_000_000).unwrap();
+    use crate::privacy::PrivacyState;
+    use crate::service_privacy::WaitOutcome;
+    use pai_msgs::{Diagnostic, Level};
+    let place = std::path::PathBuf::from(format!("/tmp/lvw-pw-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&place);
+    let old = place.join("o");
+    for (topic, declared) in [
+        (
+            "diagnostics",
+            r#"{"type":"lamp_msgs/Diagnostic","version":1,"kind":"event","period_ms":1000}"#,
+        ),
+        (
+            "voice/state",
+            r#"{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}"#,
+        ),
+    ] {
+        let at = old.join(topic);
+        std::fs::create_dir_all(at.join("pubs")).unwrap();
+        std::fs::create_dir_all(at.join("subs")).unwrap();
+        std::fs::write(at.join("declaration"), format!("{declared}\n")).unwrap();
+    }
+    std::os::unix::fs::symlink("o", place.join("n")).unwrap();
+    let bus = pai_bus::Bus::new(place.join("n")).unwrap();
+    let mut health = bus
+        .subscribe_typed(Diagnostic::TOPIC, "health", Diagnostic::TYPE)
+        .unwrap();
+    let mut state = bus
+        .subscribe_typed(
+            pai_msgs::VoiceState::TOPIC,
+            "expression",
+            pai_msgs::VoiceState::TYPE,
+        )
+        .unwrap();
+    let controls = RefCell::new(None);
+    let reminders = RefCell::new(None);
+    let mut trace = SessionState::default();
+    let outcome = muted_wait(
+        &mut trace,
+        &mut None,
+        &controls,
+        &reminders,
+        None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
+        Some(crate::bus_out::WaitHealth::on(&bus).unwrap()),
+        |on_state, gate| {
+            let boot = crate::process::new_boot().unwrap();
+            on_state(PrivacyState::Unavailable, boot, monotonic_us())?;
+            gate(&mut |_| Ok(()))?;
+            on_state(PrivacyState::Allowed, boot, monotonic_us())?;
+            gate(&mut |_| Ok(()))?;
+            Ok(WaitOutcome::Allowed)
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome, WaitOutcome::Allowed);
+    let mut waited = Vec::new();
+    while let Some(message) = health.recv(Duration::from_millis(50)).unwrap() {
+        waited.push(message.parse::<Diagnostic>().unwrap());
+    }
+    assert!(waited.iter().any(|d| d.name == "voice"), "{waited:?}");
+    // And `voice/state` while it waits: resting, never a voice not started.
+    let mut rested = false;
+    while let Some(message) = state.recv(Duration::from_millis(50)).unwrap() {
+        rested |=
+            message.parse::<pai_msgs::VoiceState>().unwrap().state == pai_msgs::Voice::Resting;
+    }
+    assert!(rested, "no voice/state while it waited");
+    // The run's own publishers, as serve opens them after the wait.
+    let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let mut ok = false;
+    while !ok && std::time::Instant::now() < deadline {
+        out.report_now(true, None, monotonic_us(), None);
+        while let Some(message) = health.recv(Duration::from_millis(200)).unwrap() {
+            let report = message.parse::<Diagnostic>().unwrap();
+            ok |= report.name == "voice" && report.level == Level::Ok;
+        }
+    }
+    assert!(ok, "Health heard no voice report ok after the wait");
+    let _ = std::fs::remove_dir_all(place);
 }
 
 /// The reviewer-lead's P3 on #2549: the light a hand's sleep keeps on is
@@ -3002,7 +2999,7 @@ fn the_retention_heartbeat_counts_from_a_gaps_reopen() {
 }
 
 /// The loop on the Controls privacy route, the switch read open every 5 ms
-/// for 1.5 s, with `LAMP_PRIVACY_RIDES_STALL` `on` and a reply under way,
+/// for 1.5 s, with `PAI_PRIVACY_RIDES_STALL` `on` and a reply under way,
 /// and the whole board stalled at `stall_at` for `stall_us` (#5611); with
 /// the switch read closed from `closed_from`, if given. The rig has its
 /// camera. What it left, and when it began.
@@ -3040,7 +3037,7 @@ fn stall_run(on: bool, stall_at: u64, stall_us: u64, closed_from: Option<u64>) -
 /// together for 120-132 ms during an SD log flush while it was saying an
 /// answer; the voice ended on "service privacy freshness lost", its workers
 /// with it, and came back muted by the restart guard. With
-/// `LAMP_PRIVACY_RIDES_STALL=on` a 300 ms stall of the whole board is
+/// `PAI_PRIVACY_RIDES_STALL=on` a 300 ms stall of the whole board is
 /// ridden closed: the answer is cut, from the stall nothing is played, no
 /// authority allows the microphones or the camera until the switch reads
 /// open and steady again, and the conversation goes on, listening within
@@ -3257,7 +3254,7 @@ fn a_120_ms_stall_inside_a_pass_is_ridden_and_the_voice_stays_up() {
 /// muted boot's five-minute wait a hand un-mute started a new session, the
 /// coordinator stalled 274 ms as it began, both workers ended on their
 /// lapsed leases (exit 1), and the voice exited on `privacy.c.p: Connection
-/// refused; verified cleanup failed`, with `LAMP_PRIVACY_RIDES_STALL` off in
+/// refused; verified cleanup failed`, with `PAI_PRIVACY_RIDES_STALL` off in
 /// the product unit. A session after the wait is a new one, so its stall
 /// lands this early. A 275 ms stall 60 or 100 ms in ends the voice with the
 /// switch off, and is ridden closed with it on: one gap, with the voice up
@@ -3580,7 +3577,7 @@ fn held_run(held_us: u64, lifted_us: u64, fresh_us: u64) -> (Ran, u64) {
     held_run_with(held_us, lifted_us, fresh_us, None)
 }
 
-/// As [`held_run`], with `LAMP_SLEEP_LINE=on` when `sleep_line` is given
+/// As [`held_run`], with `PAI_SLEEP_LINE=on` when `sleep_line` is given
 /// (#3748): the line kept in the speech cache, or none kept.
 fn held_run_with(
     held_us: u64,
@@ -3789,7 +3786,7 @@ fn slept_owed(ran: &Ran) -> u64 {
     cancel["at_us"].as_u64().unwrap()
 }
 
-/// #3748 (`LAMP_SLEEP_LINE=on`, the recording there): a hand kept on the
+/// #3748 (`PAI_SLEEP_LINE=on`, the recording there): a hand kept on the
 /// head gets the recorded line at its 2 s mark in place of the breath, as
 /// a turn of its own; the Hold at 3 s does not mute at once, and the
 /// microphones close only once the line has played whole.
@@ -3937,7 +3934,7 @@ fn with_the_sleep_line_in_the_quiet_hours_the_breath_plays_not_the_line() {
 }
 
 /// A run whose button is let go after a 3 s hold 300 ms in (#9036), with
-/// the sleep line kept and `LAMP_SLEEP_LINE=on`, in the quiet hours or not.
+/// the sleep line kept and `PAI_SLEEP_LINE=on`, in the quiet hours or not.
 fn button_hold_run(quiet: bool) -> Ran {
     use std::os::unix::fs::PermissionsExt;
     RIG_SPEAKER_PLAYS.with(|plays| plays.set(true));
@@ -4707,7 +4704,7 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-/// #7224, lamp-c0a4 on 13309: lamp-voice exited 1 twice within about a
+/// #7224, lamp-c0a4 on 13309: pai-voice exited 1 twice within about a
 /// minute of every boot, before it had heard anything. The selected-route
 /// wait itself retries a new Controls publisher (`unreadable_retried`); the
 /// exit is the first session after the wait, whose coordinator stalls past
@@ -4719,12 +4716,12 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
 fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
     let unit = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../deploy/product/lamp-voice.service"),
+            .join("../../deploy/product/pai-voice.service"),
     )
     .unwrap();
     let product_on = unit
         .lines()
-        .any(|line| line.trim() == "Environment=LAMP_PRIVACY_RIDES_STALL=on");
+        .any(|line| line.trim() == "Environment=PAI_PRIVACY_RIDES_STALL=on");
     let (ran, began) = stall_run(product_on, 100_000, 275_000, None);
     assert!(
         ran.ended_us >= began + 1_500_000,

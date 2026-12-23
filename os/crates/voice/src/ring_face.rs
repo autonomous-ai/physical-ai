@@ -113,8 +113,7 @@ const LEVEL_GLOW: [(f32, f32); LEVELS as usize] = [
     (0.68, 0.08),
     (0.90, 0.10),
 ];
-/// The offline breath's warm amber (#830), also the restart guard's pulse
-/// on the asleep face (#7224, [`crate::ring_asleep::guard_pixels`]).
+/// The offline breath's warm amber (#830).
 pub const OFFLINE_TINT: [f32; 3] = [1.0, 0.55, 0.12];
 
 /// A light that is off still shows an ember, in amber: the ring at rest
@@ -319,7 +318,7 @@ pub struct Face {
     /// toward the person, and at rest it blinks now and then.
     eye: bool,
     /// The strong eye, with the eye only: it leans sooner and further, and
-    /// notices a person who arrives (`LAMP_RING_EYE=strong`).
+    /// notices a person who arrives (`PAI_RING_EYE=strong`).
     strong: bool,
     /// When a face was last seen, and when the eye last noticed one.
     seen_us: Option<u64>,

@@ -5,31 +5,31 @@ For new robot programs start with the [developer kit](../../sdk/README.md). Thes
 A developer's quick-start, for decision 1, developers first. It covers:
 - turning the lamp's door on, and pairing your computer;
 - the Python and JavaScript SDKs: hello, events, say, light, and a gesture under a body lease;
-- `lamp-mcp`, for an agent;
+- `pai-mcp`, for an agent;
 - writing a skill the lamp runs on its own, then checking, pushing, signing and sharing it.
 
 The protocol itself is [control.md](control.md). The skill format is
 [skill-format.md](skill-format.md).
 
-**What runs today.** Customer lamps run the stable build, **11450**
-(main `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
-from the git history of that commit (what is in it and what is not); a row was
+**What runs today.** Customer lamps run the stable build, **21233**
+(`0fc31b4f00`, promoted 16 Dec). The table below was read against that
+commit's code on 20 December (what is in it and what is not); a row was
 last tried on a lamp on 10824, skill push on 11091 and a head tap on 11372.
 Everything below works there, except what this table marks. The full list, with what to do instead, is in
 [the connection guide](guides/connect-your-computer.md).
 
-| step | on a customer lamp (stable 11450) |
+| step | on a customer lamp (stable 21233) |
 |---|---|
-| The fake lamp, the SDKs, `lamp-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
-| lamp-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
+| The fake lamp, the SDKs, `pai-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
+| pai-control on the lamp | on by default after setup, pairing required for this protocol |
 | Pairing through the app | works; pass the lamp's address with `--host` (no lamp announces itself by mDNS yet) |
-| Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion; the next build ends it at the body's `done` |
+| Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` ends at the body's `done`, when the motion has ended or the body dropped it (#4209) |
 | `look` at `ahead`, an angle or a `hand`, under a body lease | works; on a resting lamp a look ends `finished` or `clamped` with where the head stopped (on 10824 it could end `cut_short`) |
-| `look` at `face` | next build (one turn toward the face in view) |
+| `look` at `face` | works: one turn toward the face the eyes last showed |
 | `look` at `name` | not in this release (the lamp has no sound direction) |
 | `joints` | all five joints: `roll`, `shoulder` and `elbow` as the body's pose, only while the lamp stands (11048 and older: `yaw` and `pitch` only) |
-| `play` | from the next build: a move recorded in one of your pushed skills, by name ("Play a recorded move" in control.md); on the customer build refused: "not routed yet: waits for client packages" |
-| `camera.snapshot`, `camera.stream` | works, local network only (not the fast frame path) |
+| `play` | works: a move recorded in one of your pushed skills, by name ("Play a recorded move" in control.md), sent as the `move` it is (the same lease, rate and checks) |
+| `camera.snapshot`, `camera.stream` | works, local network only: a stream sends each new frame as a binary frame (the fast stream), as the camera made it, or as `camera.frame` events without a binary sink |
 | `skill.push`, `lamp skill push/list/remove` | works from 11091 on (the product unit passes `--manage-socket`), onto the developer's own lamp, with a yes at the lamp; refused on 10824 and older: "skill push is not on this lamp". No route to the Store from the SDK yet |
 | Signed skills (`keygen`, `pack --sign`, `install`) | not in this release |
 
@@ -53,15 +53,21 @@ Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc4
 # in another terminal:
-sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
-$sim code ~/.lampsim/native                  # a code and a pin
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) platform=linux-x64 ;;
+  Darwin-arm64) platform=macos-arm64 ;;
+esac
+bundle="${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim/bin/lamp-sim-$platform"
+sim="$bundle/pai-sim"
+[ -x "$sim" ] || sim="$bundle/lamp-sim"     # earlier published bundle
+"$sim" code ~/.lampsim/native                  # a code and a pin
 lamp pair CODE --pin PIN --host 127.0.0.1
 ```
 
-`first.py` below runs on it unchanged (without `LAMPOS_HOME`); `$sim people 1 ~/.lampsim/native` walks
-someone in, `$sim hear "good night lamp" ~/.lampsim/native` says the phrase.
+`first.py` below runs on it unchanged (without `LAMPOS_HOME`); `"$sim" people 1 ~/.lampsim/native` walks
+someone in, `"$sim" hear "good night lamp" ~/.lampsim/native` says the phrase.
 
 `lamp fake` is a quicker stand-in with no body. It has every grant, pairs with
 this computer at once, and every few seconds says that a person arrived,
@@ -81,7 +87,7 @@ and `sound` (`hum`, the lamp's own short hum) with `{"to": "voice"}` and
 their `done`. `look` at `ahead`, `hand` or an angle is taken, and `joints`
 naming only `yaw` and `pitch`, as stable 10824 took them.
 `play`, and `joints` naming `roll`, `shoulder` or `elbow`, are refused in
-lamp-control's own words ("not routed yet: waits for …").
+pai-control's own words ("not routed yet: waits for …").
 `--everything` answers every op instead.
 
 ## 2. Your first program (3 minutes)
@@ -222,11 +228,14 @@ For JavaScript use the [developer kit](../../sdk/js/README.md) with the bridge. 
 
 ## 3. Your lamp (2 minutes)
 
-**Turn the door on.** `lamp-control` serves the protocol on
-`wss://<lamp>.local:7731/v1` ([control.md](control.md), "Running the
-door"). It is on every lamp, and nothing listens until the owner turns
-developer access on in the app, which starts it within moments. Turning it
-off closes every computer's connection.
+**Choose the protocol.** The [public SDK](../../sdk/README.md) uses the bridge
+on port 8765. After setup, run `pai robot ls` and `pai robot doctor` from the lamp's
+network. No pairing or approval is required. Use a trusted network because
+any computer on it can deploy programs.
+
+The steps below use the separate paired protocol served by `pai-control`
+at `wss://<lamp>.local:7731/v1` ([control.md](control.md)). Both listeners
+start by default. The app's **Connect SDK** switch closes or reopens both.
 
 **Pair once.** In the app, the owner adds a developer computer and ticks
 the grants. The lamp says the first 8 characters of its pin aloud, and the
@@ -238,7 +247,7 @@ address, its name (`lamp-xxxx.local`) or its IP address. A step-by-step
 walkthrough is in [the connection guide](guides/connect-your-computer.md).
 
 On a test lamp without the app, its keeper can make a code as root:
-`lamp-control code --grants body,light,speak,look`. It prints the code and
+`pai-control code --grants body,light,speak,look`. It prints the code and
 the pin.
 
 ```sh
@@ -259,14 +268,14 @@ Use the [kit MCP server](../../sdk/mcp/README.md) with a running bridge. Install
 
 ```sh
 python -m pip install ./sdk/python ./sdk/mcp
-claude mcp add lamp -- lamp-mcp --robot 127.0.0.1:8765
+claude mcp add lamp -- pai-mcp --robot 127.0.0.1:8765
 ```
 
 The default session is read-only.
 
 ### Teach a coding agent to program the lamp
 
-The [Physical AI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+The [PhysicalAI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
 uses the developer kit (`import pai` and `ROBOT`). It teaches a coding agent
 to read topics, call services and verify actions on a virtual lamp.
 From the repository root, with the kit installed, run the example.
@@ -344,12 +353,12 @@ It checks the front matter, the shape against the format's schema, the
 moves and the sounds, and refuses any script. It says
 `desk-hello: ok, format 2`, and reads `look = true` as the lamp does: in
 format 2 that is presence (someone there, how near), never the picture.
-`lamp-skills install` says the same: "It may use: light, body, look".
+`pai-skills install` says the same: "It may use: light, body, look".
 
 ## 6. Push it, sign it, share it (not in this release)
 
 **Push works on the developer's own lamp from stable 11091 on** (the product
-lamp-control is started with `--manage-socket`); on 10824 and older every
+pai-control is started with `--manage-socket`); on 10824 and older every
 push, list and remove is refused, "skill push is not on this lamp". There is
 no route to the Store from the SDK yet (`lamp skill submit` waits for it). Signing waits on blue's
 `blue/sdk-skill-sign` in the SDK. Push, list and remove run against the fake
@@ -408,7 +417,7 @@ granted, and the picture still waits for the owner's yes.
 
 Each line says what was tried (2 Dec, on the virtual lamp) and what is read from the code and was not tried.
 
-**What changes on a lamp the backend places in mainland China** (its region file, `/var/lib/lampos-cloud/region`, says `CN`):
+**What changes on a lamp the backend places in mainland China** (its region file, `/var/lib/pai-cloud/region`, says `CN`):
 - **The voice runs its second route alone** (speech to text, a text model, speech out, through the Autonomous relay); Gemini Live is never used. *Tried 2 Dec on the virtual lamp (lampos-virtual:try): the voice said "the voice route is second only ... Gemini Live is not used"; no Google key is involved.*
 - **A first round may begin later:** 5 s, or 4 s after the wait's sound, instead of 3 s and 3 s. *Tried 2 Dec on the virtual lamp with the region file set to `CN` before the voice's second worker started: the worker said `region CN: a first round may begin as late as 5000 ms, 4000 ms after the wait's sound`. The limits were not timed on a spoken turn (the container has no microphone).*
 - **Name servers and time:** after the router's, AliDNS (223.5.5.5) and DNSPod (119.29.29.29), then 1.1.1.1 and 8.8.8.8; time from ntp.aliyun.com, ntp.tencent.com, cn.pool.ntp.org and Debian's pool. *From the code (`crates/update/src/install.rs`), not tried: the container has no name-server or time setup, and 75c9's region file says `VN`.*
@@ -427,7 +436,7 @@ Each line says what was tried (2 Dec, on the virtual lamp) and what is read from
 
 ## Where next
 
-- [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through lamp-mcp (the hackathon path).
+- [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through pai-mcp (the hackathon path).
 - [control.md](control.md): every op, its fields, the rates and errors.
 - [crates/tasks/script-helper/README.md](../crates/tasks/script-helper/README.md), [sdk/js/README.md](../../sdk/js/README.md):
   each SDK, its examples (`greet`, `follow`, `phrase`, `pomodoro`,

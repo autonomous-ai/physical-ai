@@ -418,6 +418,7 @@ impl Adding {
     fn added(&self) -> Added {
         Added {
             wants: self.wants.clone(),
+            image_stage: None,
             link: self.link.as_ref().map(|(path, _)| path.clone()),
         }
     }
@@ -458,7 +459,19 @@ pub fn round_with_result(
     world: &mut World,
     result: &mut Option<pai_msgs::UpdateResult>,
 ) -> Outcome {
+    observed_round(config, world, result, &mut None)
+}
+
+/// Report the exact signed release seen in this dry round, without a second
+/// fetch that could race the publisher. The caller still checks the outcome.
+pub(crate) fn observed_round(
+    config: &Config,
+    world: &mut World,
+    result: &mut Option<pai_msgs::UpdateResult>,
+    observed: &mut Option<(u64, String)>,
+) -> Outcome {
     *result = None;
+    *observed = None;
     let records = Records::new(config.on(&config.records));
     let quiet = Quiet::new(world.clock.now_ms());
     let mut run = Run {
@@ -477,8 +490,11 @@ pub fn round_with_result(
         model_backs: Vec::new(),
         exit_notes: Vec::new(),
         aside: Vec::new(),
+        stand_in_owed: false,
+        stand_in_back: None,
         envelope: Vec::new(),
         setting_writes: Vec::new(),
+        pins_planned: Vec::new(),
         image_writes: Vec::new(),
         applying: None,
         rollback_order: None,
@@ -493,7 +509,14 @@ pub fn round_with_result(
     if !config.apply {
         // A dry round: the state is only looked at, never kept.
         let mut state = run.records.peek_state();
-        return match run.look(&mut state) {
+        let looked = run.look(&mut state);
+        if let Some(build) = &run.seen
+            && crate::rollout::renamed(build)
+            && let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
+        {
+            *observed = Some((build.sequence, file.sha256.clone()));
+        }
+        return match looked {
             Ok((manifest, changes, placing))
                 if changes.is_empty()
                     && run.placings.is_empty()
@@ -531,9 +554,12 @@ pub fn round_with_result(
         }
         Err(error) => return Outcome::Failed(error.to_string()),
     });
-    run.phase("checking");
-    // An Update now that started this round (#7517).
-    run.hear_now();
+    let updater_only = crate::migration::updater_only(&config.root);
+    if !updater_only {
+        run.phase("checking");
+        // An Update now that started this round (#7517).
+        run.hear_now();
+    }
     // A switch of lamp-update's own not yet confirmed: no round acts, so
     // an updater restarted in phase 2, or the old one run by hand, never
     // begins a second round (#1680). The new one confirms before its first.
@@ -561,9 +587,27 @@ pub fn round_with_result(
         }
     };
     if let Some(why) = waits {
+        if updater_only {
+            return Outcome::Refused(why);
+        }
         let outcome = Outcome::Refused(why);
         *result = Some(run.record(&outcome));
         return outcome;
+    }
+    if updater_only {
+        return run.updater_only();
+    }
+    if let Err(why) = crate::migration::admission::settled(&config.root) {
+        let outcome = Outcome::Refused(why.into());
+        *result = Some(run.record(&outcome));
+        return outcome;
+    }
+    // A lamp moved before its old program folders became links (Names
+    // goal 3, #9961) gets them from its own rounds; one already linked has
+    // nothing to do, and nothing is said.
+    for line in crate::migration::program_links::forward(&config.root) {
+        run.say(&line);
+        run.records.log("old-program-folder", &line);
     }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
@@ -682,14 +726,27 @@ struct Run<'r, 'w> {
     /// lamp paths: journaled, and removed again with a build put back.
     exit_notes: Vec<String>,
     /// The factory's acceleration drop-ins the switch moves aside
-    /// ([`Self::acceleration_drop_ins`], #7946): journaled, and put back
+    /// ([`Self::acceleration_drop_ins`], #7946), and the HAT v2 kit's reset
+    /// stand-in ([`Self::hatv2_aside`], #9865): journaled, and put back
     /// where they were with a build put back.
     aside: Vec<crate::records::SetAside>,
+    /// The HAT v2 kit's reset stand-in, written back by a put-back, still to
+    /// be started once the units are back (#9865).
+    stand_in_owed: bool,
+    /// The HAT v2 kit's reset stand-in's unit, written back from the records'
+    /// `aside/` folder by this switch, whose Controls cannot read
+    /// `button_chip` ([`Self::hatv2_back`], #9865): started once that
+    /// Controls is, and stopped and taken away again with a build put back.
+    /// Empty in a recovery, which only takes it away.
+    stand_in_back: Option<String>,
     /// The envelope read, as it came: staged for `lamp-update-apply`.
     envelope: Vec<u8>,
     /// The settings the build writes here (crate::apply), and the build
     /// `lamp-update-apply` was asked to write them for: put back with it.
     setting_writes: Vec<String>,
+    /// The pins files among them, each with the text written
+    /// ([`Self::hatv2_aside`] reads what Controls will).
+    pins_planned: Vec<(String, String)>,
     /// Those of them that are the image's own files (crate::image).
     image_writes: Vec<String>,
     applying: Option<u64>,
@@ -766,47 +823,10 @@ impl Run<'_, '_> {
         if !self.config.apply {
             return;
         }
-        let folder = self.records.folder().to_owned();
-        // A writer refreshed and not proved yet is never refreshed over: its
-        // `back` that failed puts it back, and one that ended well since
-        // proves it. Until either, it is waited on.
-        if crate::writer_swap::unproven(&self.config.root, &folder) {
-            let unit = crate::writer_swap::BACK_UNIT;
-            let failed = self
-                .world
-                .systemd
-                .states(&[unit.to_owned()])
-                .ok()
-                .and_then(|states| states.into_iter().find(|state| state.unit == unit))
-                .is_some_and(|state| state.active == "failed");
-            let done = crate::writer_swap::done(&folder);
-            let proved = done
-                .as_ref()
-                .is_some_and(|done| crate::writer_swap::proved(&folder, done));
-            // A `back` that began by the second of the refresh may be the
-            // copy before's, which a refresh landing mid-run leaves to fail
-            // after the unit's `reset-failed`: waited past, to the next
-            // `back`, never put back for. Not known, it counts (El's P3 on
-            // #4178).
-            // Asked only of a `failed` one.
-            let before_refresh = failed
-                && done.as_ref().is_some_and(|done| {
-                    self.world
-                        .systemd
-                        .back_began_unix_ms()
-                        .is_some_and(|began| began <= done.at_unix_ms)
-                });
-            if before_refresh {
-                self.say(
-                    "the settings writer's back failed in a run that began before it was refreshed: the next back judges it",
-                );
-            } else if failed {
-                self.writer_op(crate::writer_swap::Op::PutBack, "its back failed");
-            } else if proved {
-                self.writer_op(crate::writer_swap::Op::Proven, "its back ended well");
-            }
+        if self.judge_writer() {
             return;
         }
+        let folder = self.records.folder().to_owned();
         let build = manifest::sha256_hex(running.bytes());
         let Some(held) = self.held.as_ref() else {
             return;
@@ -818,6 +838,8 @@ impl Run<'_, '_> {
             // before, is put there by the same unit when it differs (#7415).
             Ok(false) => {
                 if crate::writer_swap::holds(&self.config.root, running.bytes())
+                    && (crate::sdk_tree::standalone(&self.config.root)
+                        || crate::sdk_tree::admitted(&self.config.root))
                     && !crate::sdk_tree::present(&self.config.root)
                 {
                     self.writer_op(crate::writer_swap::Op::Sdk, "it differs from this build's");
@@ -850,6 +872,58 @@ impl Run<'_, '_> {
         }
     }
 
+    /// A writer refreshed and not proved yet is never refreshed over: its
+    /// `back` that failed puts it back, and one that ended well since proves
+    /// it. Until either, it is waited on (`true`). Also on the old OS
+    /// before its move (`updater_only`), which never refreshes a writer:
+    /// one refreshed while the new OS ran, before a return, is judged there
+    /// too, or the updater's own switch would wait on it for ever (Alex and
+    /// Nova, #9961 c7847636256).
+    fn judge_writer(&mut self) -> bool {
+        if self.config.writer_from.is_none() || !self.config.apply {
+            return false;
+        }
+        let folder = self.records.folder().to_owned();
+        if !crate::writer_swap::unproven(&self.config.root, &folder) {
+            return false;
+        }
+        let unit = crate::writer_swap::BACK_UNIT;
+        let failed = self
+            .world
+            .systemd
+            .states(&[unit.to_owned()])
+            .ok()
+            .and_then(|states| states.into_iter().find(|state| state.unit == unit))
+            .is_some_and(|state| state.active == "failed");
+        let done = crate::writer_swap::done(&folder);
+        let proved = done
+            .as_ref()
+            .is_some_and(|done| crate::writer_swap::proved(&folder, done));
+        // A `back` that began by the second of the refresh may be the
+        // copy before's, which a refresh landing mid-run leaves to fail
+        // after the unit's `reset-failed`: waited past, to the next
+        // `back`, never put back for. Not known, it counts (El's P3 on
+        // #4178).
+        // Asked only of a `failed` one.
+        let before_refresh = failed
+            && done.as_ref().is_some_and(|done| {
+                self.world
+                    .systemd
+                    .back_began_unix_ms()
+                    .is_some_and(|began| began <= done.at_unix_ms)
+            });
+        if before_refresh {
+            self.say(
+                "the settings writer's back failed in a run that began before it was refreshed: the next back judges it",
+            );
+        } else if failed {
+            self.writer_op(crate::writer_swap::Op::PutBack, "its back failed");
+        } else if proved {
+            self.writer_op(crate::writer_swap::Op::Proven, "its back ended well");
+        }
+        true
+    }
+
     /// The writer's unit asked to put a refreshed writer back, or to take
     /// it as proved (crate::writer_swap), and what became of it said.
     fn writer_op(&mut self, op: crate::writer_swap::Op, why: &str) {
@@ -859,7 +933,14 @@ impl Run<'_, '_> {
         };
         let folder = self.records.folder().to_owned();
         let ran = crate::writer_swap::request(held, running.bytes(), op, records::unix_ms())
-            .and_then(|()| crate::writer_unit::run(&self.config.root, self.world.systemd));
+            .and_then(|()| {
+                if op == crate::writer_swap::Op::Sdk && crate::sdk_tree::admitted(&self.config.root)
+                {
+                    crate::sdk_unit::run(&self.config.root, self.world.systemd)
+                } else {
+                    crate::writer_unit::run(&self.config.root, self.world.systemd)
+                }
+            });
         let line = match (op, ran) {
             (crate::writer_swap::Op::PutBack, Ok(())) => {
                 format!(
@@ -881,13 +962,17 @@ impl Run<'_, '_> {
             {
                 format!(
                     "the build's lampos SDK is written at {} ({why})",
-                    crate::sdk_tree::DIR
+                    crate::sdk_tree::directory(&self.config.root)
                 )
             }
             (crate::writer_swap::Op::Sdk, Ok(())) => format!(
                 "{} ran, and the build's lampos SDK is still not at {}",
-                crate::writer_unit::UNIT,
-                crate::sdk_tree::DIR
+                if crate::sdk_tree::admitted(&self.config.root) {
+                    crate::sdk_unit::UNIT
+                } else {
+                    crate::writer_unit::UNIT
+                },
+                crate::sdk_tree::directory(&self.config.root)
             ),
             (crate::writer_swap::Op::Sdk, Err(error)) => {
                 crate::writer_swap::forget(&folder);
@@ -909,8 +994,8 @@ impl Run<'_, '_> {
             &back.unit,
             &back.text,
             after,
-        ) && self.world.systemd.setup_unit_properties()
-            .as_deref().is_some_and(crate::setup_lifecycle::manager_matches)
+        ) && self.world.systemd.setup_unit_properties(&back.unit)
+            .as_deref().is_some_and(|text| crate::setup_lifecycle::manager_matches(&self.config.root, &back.unit, text))
             // The bounded manager query can take time; reset may have removed
             // completion meanwhile. This last observation is not a reset lock.
             && crate::setup_lifecycle::done(&self.config.root)
@@ -1063,10 +1148,10 @@ impl Run<'_, '_> {
         // A reset of the lamp may be under way, or the lamp has only just
         // booted: no switch yet, and not refused either (crate::reset_hold,
         // #6266).
-        if crate::reset_hold::stale_beside_marker(self.config) {
+        if let Some(journal) = crate::reset_hold::stale_beside_marker(self.config) {
             self.say(&format!(
                 "{} is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing",
-                crate::reset_hold::JOURNAL
+                journal
             ));
         }
         if let Some(why) = crate::reset_hold::hold(self.config, self.forced()) {
@@ -1076,7 +1161,10 @@ impl Run<'_, '_> {
         // instances run.
         let units: Vec<String> = changes
             .iter()
-            .filter(|change| change.kind != Some(companion::Kind::Template))
+            .filter(|change| {
+                change.kind != Some(companion::Kind::Template)
+                    && added::image::text(&change.unit).is_none()
+            })
             .map(|change| change.unit.clone())
             .collect();
         match self.world.systemd.states(&units) {
@@ -1098,11 +1186,27 @@ impl Run<'_, '_> {
         }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+            if manifest.rollout_bps.is_some()
+                && let Err(why) = crate::rollout::authorize(
+                    self.config,
+                    self.records.folder(),
+                    self.world.channel,
+                    &self.envelope,
+                )
+            {
+                return Outcome::Refused(why.into());
+            }
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
         }
-        self.switch(&mut state, build, changes, placing)
+        self.switch(
+            &mut state,
+            build,
+            changes,
+            placing,
+            manifest.rollout_bps.is_some(),
+        )
     }
 
     /// Each core skill's file put back over what the lamp did to it, said
@@ -1177,12 +1281,73 @@ impl Run<'_, '_> {
         .map_err(|error| format!("the product skills cannot be read: {error}"))
     }
 
-    /// Steps 2 to 5: what the newest build would change here, or why
-    /// nothing will.
-    fn look(
-        &mut self,
-        state: &mut State,
-    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
+    // No product recovery, writer refresh, bus requests, cleanup or
+    // installation history here. Even a refused round normally does work.
+    fn updater_only(&mut self) -> Outcome {
+        if let Err(why) = crate::migration::admission::settled(&self.config.root) {
+            return Outcome::Refused(why.into());
+        }
+        if !matches!(self.records.journal(), Ok(None)) {
+            return Outcome::Refused("product recovery must finish before migration".into());
+        }
+        // Never a refresh here, only a writer refreshed before judged: the
+        // own switch below waits on it.
+        self.judge_writer();
+        let mut state = match self.records.legacy_state() {
+            Ok(state) => state,
+            Err(why) => return Outcome::Refused(why.into()),
+        };
+        let floor = match own::confirmed_sequence(self.records.folder()) {
+            Ok(sequence) => sequence,
+            Err(why) => return Outcome::Refused(why.into()),
+        };
+        if let Some(installed) = &mut state.installed {
+            installed.sequence = installed.sequence.max(floor);
+        } else if floor != 0 {
+            return Outcome::Refused("missing installed build before migration".into());
+        }
+        let build = match self.release(&state) {
+            Ok((build, _)) => build,
+            Err(outcome) => {
+                return self
+                    .climb
+                    .take()
+                    .and_then(|needed| self.climb(&needed))
+                    .unwrap_or(outcome);
+            }
+        };
+        // A later signed bridge can carry a fixed updater at the same
+        // level. Never follow the old product sequence back to an older
+        // updater, and never consume the product grant on this path.
+        if self.config.self_switch
+            && crate::rollout::renamed(&build)
+            && floor != 0
+            && state
+                .installed
+                .is_some_and(|old| build.sequence > old.sequence)
+        {
+            let link = self.config.on(own::CURRENT);
+            if let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
+                && fs::read_link(&link).is_ok_and(|t| t == Path::new(&file.sha256))
+                && file_sha256(&link.join(own::BINARY)).is_ok_and(|sha| sha == file.sha256)
+            {
+                // A later signed build can carry exactly the same updater.
+                // Advance the replay floor without re-exec or product writes.
+                if let Err(why) = own::remember(self.records.folder(), build.sequence) {
+                    return Outcome::Refused(why);
+                }
+                return Outcome::Refused("first product rename requires the migration job".into());
+            }
+            match self.own_switch(&build) {
+                Ok(Some(switched)) => return switched,
+                Ok(None) => (),
+                Err(why) => return Outcome::Refused(why),
+            }
+        }
+        Outcome::Refused("first product rename requires the migration job".into())
+    }
+
+    fn release(&mut self, state: &State) -> Result<(Manifest, Vec<u8>), Outcome> {
         let url = format!("{}{}", self.config.channel_url, manifest::ENVELOPE);
         let mut envelope = Vec::new();
         match self
@@ -1207,11 +1372,76 @@ impl Run<'_, '_> {
                 manifest.channel, self.config.channel
             )));
         }
+        Ok((manifest, envelope))
+    }
+
+    // The old updater may already have installed this product before
+    // handing over. Only fill vacant static slots, never reapply the build.
+    fn after_handover(
+        &mut self,
+        manifest: &Manifest,
+        state: &State,
+        envelope: &[u8],
+    ) -> Result<Vec<Change>, Outcome> {
+        let current = Outcome::UpToDate(manifest.sequence);
+        if !self.config.apply
+            || !self.managed_updater()
+            || manifest.rollout_bps.is_none()
+            || state
+                .installed
+                .as_ref()
+                .is_none_or(|b| b.commit != manifest.commit)
+        {
+            return Err(current);
+        }
+        let mut adding = BTreeMap::new();
+        added::image::collect(self.config, manifest, &mut adding);
+        if adding.is_empty() {
+            return Err(current);
+        }
+        let installed =
+            installed_units(self.config).map_err(|error| Outcome::Failed(error.to_string()))?;
+        if installed.is_empty() || !installed.iter().all(|part| part.program.linked) {
+            return Err(current);
+        }
+        let mut changes = Vec::new();
+        add_image_units(self.config, &adding, &mut changes).map_err(Outcome::Refused)?;
+        if changes.is_empty() {
+            return Err(current);
+        }
+        self.check_refusal(state, manifest)?;
+        crate::rollout::authorize(
+            self.config,
+            self.records.folder(),
+            self.world.channel,
+            envelope,
+        )
+        .map_err(|why| Outcome::Refused(why.into()))?;
+        self.envelope = envelope.to_vec();
+        self.rollback_order = Some(changes.iter().map(|c| c.unit.clone()).collect());
+        Ok(changes)
+    }
+
+    /// Steps 2 to 5: what the newest build would change here, or why
+    /// nothing will.
+    fn look(
+        &mut self,
+        state: &mut State,
+    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
+        let (manifest, envelope) = self.release(state)?;
+        if self.config.apply {
+            crate::migration::admission::ordinary(
+                &self.config.on(&self.config.units),
+                crate::rollout::renamed(&manifest),
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
         self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
-                return Err(Outcome::UpToDate(manifest.sequence));
+                let changes = self.after_handover(&manifest, state, &envelope)?;
+                return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {
                 return Err(Outcome::Refused(format!(
@@ -1219,6 +1449,23 @@ impl Run<'_, '_> {
                     manifest.sequence, installed.sequence
                 )));
             }
+        }
+        if manifest.rollout_bps.is_some() {
+            if !self.config.apply {
+                // A waiting lamp must be able to confirm the signed updater
+                // even before its own product wave or a writer refresh.
+                return Err(Outcome::Would(vec![
+                    "signed staged release, requires a rollout grant".into(),
+                ]));
+            }
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+            self.envelope.clone_from(&envelope);
         }
         // A build put back while a part was held by a passing local state is no
         // fault of its own: one more try after 24 hours or a reboot (#6266).
@@ -1311,7 +1558,9 @@ impl Run<'_, '_> {
             .chain(
                 self.setting_writes
                     .iter()
-                    .filter(|path| *path != manifest::RESET_PLAN)
+                    .filter(|path| {
+                        *path != manifest::RESET_PLAN && *path != crate::apply::OLD_RESET
+                    })
                     .cloned(),
             )
             .collect();
@@ -1321,7 +1570,7 @@ impl Run<'_, '_> {
         let forced: Vec<String> = self
             .image_writes
             .iter()
-            .filter_map(|path| image::restarts(path))
+            .filter_map(|path| self.image_restart(path))
             .map(str::to_owned)
             .collect();
         let (changes, rollback_order) = plan(
@@ -1348,7 +1597,7 @@ impl Run<'_, '_> {
         if self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS)
+            .any(|path| crate::head_touch::is_pins(path))
             && crate::head_touch::active_pins(
                 &self.config.root,
                 &self.config.on(&self.config.units),
@@ -1356,10 +1605,14 @@ impl Run<'_, '_> {
             )
             .map_err(Outcome::Refused)?
             .as_deref()
-                == Some(crate::head_touch::PINS)
+            .is_some_and(crate::head_touch::is_pins)
             && !changes.iter().any(|change| {
-                change.unit == "lamp-controls.service"
-                    && models::reads(&change.after, crate::head_touch::PINS)
+                matches!(
+                    change.unit.as_str(),
+                    "lamp-controls.service" | "pai-controls.service"
+                ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&change.after, path))
             })
         {
             return Err(Outcome::Refused(
@@ -1428,14 +1681,16 @@ impl Run<'_, '_> {
         installed: &[Installed],
         carried: &BTreeMap<String, String>,
     ) -> Result<Option<Placing>, Outcome> {
-        let Some(part) = installed
-            .iter()
-            .find(|part| part.program.binary == SKILLS_BINARY)
-        else {
+        let Some(part) = installed.iter().find(|part| {
+            matches!(
+                part.program.binary.as_str(),
+                SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+            )
+        }) else {
             return Ok(None);
         };
         let unit = carried.get(&part.unit).unwrap_or(&part.text);
-        if skills_dir(unit) != product_skills::FOLDER {
+        if skills_dir(unit, &part.program.builds) != product_skills::FOLDER {
             return Ok(None);
         }
         let Some(file) = manifest
@@ -1725,6 +1980,7 @@ impl Run<'_, '_> {
             }
             adding.insert(name, text);
         }
+        added::image::collect(self.config, manifest, &mut adding);
         Ok(adding)
     }
 
@@ -1740,6 +1996,7 @@ impl Run<'_, '_> {
         future_units: &BTreeMap<String, String>,
     ) -> Result<(), Outcome> {
         self.setting_writes.clear();
+        self.pins_planned.clear();
         self.image_writes.clear();
         let mut writes = Vec::new();
         let settings = self.config.settings || self.product_settings_of(manifest);
@@ -1806,6 +2063,7 @@ impl Run<'_, '_> {
                     && !these.is_empty()
                     && let Some(newer) = manifest.settings.iter().find(|setting| {
                         setting.path == manifest::STORE_ENV
+                            || setting.path == "/etc/lampOS/skills/store.env"
                             || setting.path == manifest::MODELS_ENV
                             || setting.path == manifest::UPDATE_ENV
                     })
@@ -1831,6 +2089,16 @@ impl Run<'_, '_> {
                     )));
                 }
                 self.say_kept(&steps);
+                self.pins_planned = steps
+                    .iter()
+                    .filter(|step| {
+                        crate::head_touch::is_pins(&step.setting.path)
+                            && matches!(step.act, apply::Act::Write | apply::Act::Merge(_))
+                    })
+                    .filter_map(|step| {
+                        Some((step.setting.path.clone(), step.setting.text.clone()?))
+                    })
+                    .collect();
                 writes.extend(these);
             }
         }
@@ -1844,11 +2112,11 @@ impl Run<'_, '_> {
             && manifest
                 .image
                 .iter()
-                .any(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                .any(|file| manifest::journal_file(&file.path));
         let others = manifest
             .image
             .iter()
-            .any(|file| !manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+            .any(|file| !manifest::journal_file(&file.path));
         if !manifest.image.is_empty() && !self.config.image && (!journal_only || others) {
             self.say(&format!(
                 "build {}'s image files {}are not written: {}=on is not set",
@@ -1866,7 +2134,7 @@ impl Run<'_, '_> {
                 Ok(Some(variant)) => {
                     let (mut files, shipped) = image::for_variant(&manifest.image, &variant);
                     if journal_only {
-                        files.retain(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                        files.retain(|file| manifest::journal_file(&file.path));
                     }
                     apply::plan(
                         &self.config.root,
@@ -1966,16 +2234,22 @@ impl Run<'_, '_> {
             .as_ref()
             .and_then(|seen| seen.reset_plan.as_ref())
             .and_then(|plan| plan.sha256.clone());
-        if self
-            .setting_writes
-            .iter()
-            .any(|path| path == manifest::RESET_PLAN)
-            && state.settings.get(manifest::RESET_PLAN) != plan.as_ref()
-        {
+        if let Some(path) = self.setting_writes.iter().find(|path| {
+            matches!(
+                path.as_str(),
+                manifest::RESET_PLAN | crate::apply::OLD_RESET
+            ) && state.settings.get(*path) != plan.as_ref()
+        }) {
             self.say(&format!(
-                "{} was not written: this lamp's lamp-update-back is older than it, so install again",
-                manifest::RESET_PLAN
+                "{path} was not written: this lamp's lamp-update-back is older than it, so install again"
             ));
+        }
+    }
+
+    fn image_restart(&self, path: &str) -> Option<&'static str> {
+        match image::restarts(path) {
+            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            other => other,
         }
     }
 
@@ -1999,10 +2273,10 @@ impl Run<'_, '_> {
                     && change.link.as_ref().is_none_or(|link| link.old == link.new)
                     && missing
                         .iter()
-                        .any(|path| image::restarts(path) == Some(change.unit.as_str()))
+                        .any(|path| self.image_restart(path) == Some(change.unit.as_str()))
                     && !written.iter().any(|path| {
                         models::reads(&change.before, path)
-                            || image::restarts(path) == Some(change.unit.as_str())
+                            || self.image_restart(path) == Some(change.unit.as_str())
                     })
             })
             .map(|change| change.unit.clone())
@@ -2017,20 +2291,21 @@ impl Run<'_, '_> {
         let wrote = op == apply::Op::Apply && !self.image_writes.is_empty();
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
+        let writer = apply::writer(&self.config.root, self.world.systemd)?;
         apply::stage_journal(&records, op, sequence, envelope, image, journal)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd
-            .restart(apply::UNIT)
-            .map_err(|why| format!("{}: {why}", apply::UNIT))?;
+            .restart(writer)
+            .map_err(|why| format!("{}: {why}", writer))?;
         let mut state = self
             .records
             .state(self.world.say)
             .map_err(|error| format!("the state cannot be read: {error}"))?;
         let done = apply::merge_for(&records, &mut state, op, sequence)
-            .map_err(|error| format!("what {} did cannot be read: {error}", apply::UNIT))?;
+            .map_err(|error| format!("what {} did cannot be read: {error}", writer))?;
         if !done {
-            return Err(format!("{} did nothing (is it installed?)", apply::UNIT));
+            return Err(format!("{} did nothing (is it installed?)", writer));
         }
         self.records
             .save_state(&state)
@@ -2255,17 +2530,28 @@ impl Run<'_, '_> {
         if self.fetching.is_empty() {
             return Ok(());
         }
-        models::make_store(self.config)
-            .map_err(|error| Outcome::Failed(format!("{}: {error}", manifest::STORE)))?;
+        let path = &self.fetching[0].path;
+        let store = models::store_for(path);
+        if self
+            .fetching
+            .iter()
+            .any(|m| models::store_for(&m.path) != store)
+        {
+            return Err(Outcome::Refused("mixed model stores".into()));
+        }
+        models::make_store_for(self.config, path)
+            .map_err(|error| Outcome::Failed(format!("{store}: {error}")))?;
         let mut fetched = Vec::new();
         for model in self.fetching.clone() {
-            let at = self.config.on(&models::store_path(&model.sha256));
+            let at = self
+                .config
+                .on(&models::entry_path(&model.path, &model.sha256));
             match crate::install::fetch_model(self.world.channel, &model, &at) {
                 Ok(()) => {
                     self.say(&format!(
                         "fetched {} into {}",
                         model.path,
-                        models::store_path(&model.sha256)
+                        models::entry_path(&model.path, &model.sha256)
                     ));
                     fetched.push(at);
                 }
@@ -2274,7 +2560,7 @@ impl Run<'_, '_> {
                         let _ = fs::remove_file(at);
                     }
                     // Made for this round and empty: gone too.
-                    let _ = fs::remove_dir(self.config.on(manifest::STORE));
+                    let _ = fs::remove_dir(self.config.on(store));
                     return Err(match why {
                         Fetch::Unreachable(why) => Outcome::Unreachable(why),
                         why => Outcome::Refused(format!("{}: {why}", model.path)),
@@ -2337,9 +2623,10 @@ impl Run<'_, '_> {
                         .map_err(failed)?;
                 }
                 Source::Model { model, from } => {
-                    let from = from
-                        .clone()
-                        .unwrap_or_else(|| self.config.on(&models::store_path(&model.sha256)));
+                    let from = from.clone().unwrap_or_else(|| {
+                        self.config
+                            .on(&models::entry_path(&model.path, &model.sha256))
+                    });
                     if fs::hard_link(&from, &path).is_err() {
                         fs::copy(&from, &path).map_err(failed)?;
                         fs::File::open(&path)
@@ -2392,17 +2679,19 @@ impl Run<'_, '_> {
                 let installed = installed_units(self.config).map_err(|error| {
                     Outcome::Failed(format!("the units cannot be read: {error}"))
                 })?;
-                let Some(part) = installed
-                    .into_iter()
-                    .find(|part| part.program.binary == SKILLS_BINARY)
-                else {
+                let Some(part) = installed.into_iter().find(|part| {
+                    matches!(
+                        part.program.binary.as_str(),
+                        SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+                    )
+                }) else {
                     return Ok(());
                 };
                 (part.program.folder(), part.program.folder(), part.text)
             }
             None => return Ok(()),
         };
-        let dir = skills_dir(&unit);
+        let dir = skills_dir(&unit, &new_folder);
         let folder = self.config.on(&dir);
         let staged = self.records.folder().join(STAGED);
         let judged = match placing {
@@ -2436,7 +2725,7 @@ impl Run<'_, '_> {
         old_folder: &str,
         new_folder: &str,
     ) -> Result<(), Outcome> {
-        let binary = |build: &str| self.config.on(build).join(SKILLS_BINARY);
+        let binary = |build: &str| self.config.on(build).join(skills_binary(build));
         let after = match list_skills(&binary(new_folder), judged) {
             Ok(Some(refused)) => refused,
             // Older than `list`, so older than its checks (both came with
@@ -2444,8 +2733,9 @@ impl Run<'_, '_> {
             Ok(None) => return Ok(()),
             Err(why) => {
                 return Err(Outcome::Failed(format!(
-                    "build {}'s lamp-skills cannot list {dir}: {why}; nothing is switched",
-                    manifest.sequence
+                    "build {}'s {} cannot list {dir}: {why}; nothing is switched",
+                    manifest.sequence,
+                    skills_binary(new_folder)
                 )));
             }
         };
@@ -2572,15 +2862,29 @@ impl Run<'_, '_> {
         self.tell_waiting(None);
     }
 
+    fn installed_name(&self, old: &'static str, new: &'static str) -> &'static str {
+        if self
+            .config
+            .on(&self.config.units)
+            .join("pai.target")
+            .is_file()
+        {
+            new
+        } else {
+            old
+        }
+    }
+
     /// Whether the voice runs here: one that does not hears nobody. Not
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
+        let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
         self.world
             .systemd
-            .states(&[VOICE_UNIT.to_owned()])
+            .states(&[voice.to_owned()])
             .map(|states| {
                 states.iter().any(|state| {
-                    state.unit == VOICE_UNIT
+                    state.unit == voice
                         && !matches!(state.active.as_str(), "inactive" | "failed" | "")
                 })
             })
@@ -2649,7 +2953,7 @@ impl Run<'_, '_> {
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            change.unit == VOICE_UNIT
+            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
                 && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
                     == Some(crate::install::SECOND_PATH)
         });
@@ -2736,6 +3040,8 @@ impl Run<'_, '_> {
         // An added unit is stopped and removed before the reload, so systemd
         // forgets it with the rest put back.
         self.remove_added(backs, &mut troubles);
+        // So is the HAT v2 stand-in this switch wrote back (#9865).
+        self.take_stand_in_back(&mut troubles);
         // The exit notes the switch wrote, before the same reload: a lamp
         // put back has the drop-ins it had. One that is not install's
         // exactly is not the switch's, and is left.
@@ -2753,14 +3059,32 @@ impl Run<'_, '_> {
         }
         // The factory's acceleration drop-ins moved aside, where they were,
         // before the same reload: the old lamp-body needs its own (#7946).
+        // So is the HAT v2 kit's reset stand-in, started after it (#9865).
+        let mut stand_in = false;
         for aside in std::mem::take(&mut self.aside) {
             let path = self.config.on(&aside.path);
             let put = path
                 .parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| crate::records::write_whole(&path, aside.text.as_bytes(), 0o644));
+            let issue = if [
+                crate::hatv2_buttons::STAND_IN_PATH,
+                crate::hatv2_buttons::KIT_PINS,
+            ]
+            .contains(&aside.path.as_str())
+            {
+                "#9865"
+            } else {
+                "#7946"
+            };
             match put {
-                Ok(()) => self.say(&format!("{} is put back where it was (#7946)", aside.path)),
+                Ok(()) => {
+                    stand_in |= aside.path == crate::hatv2_buttons::STAND_IN_PATH;
+                    self.say(&format!(
+                        "{} is put back where it was ({issue})",
+                        aside.path
+                    ));
+                }
                 Err(error) => troubles.push(format!("{} cannot be put back: {error}", aside.path)),
             }
         }
@@ -2772,6 +3096,10 @@ impl Run<'_, '_> {
         ) {
             troubles.push(why);
         }
+        // The stand-in, read again by the reload above, is started once the
+        // units are back ([`Self::start_owed_stand_in`]): the build's Controls
+        // holds BT_3's line until the old one is restarted.
+        self.stand_in_owed |= stand_in;
         if let Err(why) = self.set_links(backs.iter().filter_map(|back| {
             let link = back.link.as_ref()?;
             Some((link.path.as_str(), link.build.as_str()))
@@ -2847,19 +3175,33 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    fn write_changes(&mut self, changes: &[Change]) -> Result<(), String> {
-        // An added unit's enabling links, and any exit note a unit lacks,
-        // before the reload reads them.
+    fn clear_switch(&self, backs: &[Back]) -> io::Result<()> {
+        self.records.clear_journal()?;
+        for addition in backs.iter().filter_map(|back| back.added.as_ref()) {
+            added::image::clear(self.config, addition);
+        }
+        Ok(())
+    }
+
+    fn write_changes(&mut self, changes: &[Change], backs: &[Back]) -> Result<(), String> {
+        for back in backs {
+            if let Some(addition) = &back.added
+                && addition.image_stage.is_some()
+            {
+                self.say(&format!("adding {}", back.unit));
+                added::image::publish(self.config, &back.unit, addition)
+                    .map_err(|error| format!("{} cannot be added: {error}", back.unit))?;
+            }
+        }
+        // An added unit's enabling links, any exit note a unit lacks, and
+        // every `current` link, before the reload reads them. systemd may
+        // start an added unit enabled in a running target as soon as the
+        // reload makes it known, before the round's own start (tests-9674
+        // on 22641: the new camera helper ran the old `pai-eyes`, 0.3 s
+        // before the eyes' link moved, and was restarted). So no unit it
+        // learns of can run an old build's program.
         self.enable_added(changes)
             .and_then(|()| self.write_exit_notes())
-            .and_then(|()| {
-                self.write_units(
-                    changes
-                        .iter()
-                        .filter(|change| change.link.is_none() || change.after != change.before)
-                        .map(|change| (change.unit.as_str(), change.after.as_str())),
-                )
-            })
             .and_then(|()| {
                 self.set_links(changes.iter().filter_map(|change| {
                     let link = change.link.as_ref()?;
@@ -2873,6 +3215,17 @@ impl Run<'_, '_> {
                     Some((path.as_str(), build.as_str()))
                 }))
             })
+            .and_then(|()| {
+                self.write_units(
+                    changes
+                        .iter()
+                        .filter(|change| {
+                            added::image::text(&change.unit).is_none()
+                                && (change.link.is_none() || change.after != change.before)
+                        })
+                        .map(|change| (change.unit.as_str(), change.after.as_str())),
+                )
+            })
             .and_then(|()| self.switch_models())
     }
 
@@ -2884,12 +3237,15 @@ impl Run<'_, '_> {
     /// at the servo's own cap, so the drop-in is no longer needed, and its
     /// old command line would run over the build's unit.
     fn acceleration_drop_ins(&self, changes: &[Change]) -> Vec<crate::records::SetAside> {
-        if !changes.iter().any(|change| change.unit == BODY_UNIT) {
+        let Some(body) = changes
+            .iter()
+            .map(|c| c.unit.as_str())
+            .find(|n| matches!(*n, BODY_UNIT | "pai-body.service"))
+        else {
             return Vec::new();
-        }
-        let folder = format!("/etc/systemd/system/{BODY_UNIT}.d");
-        let Ok(unit) =
-            fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{BODY_UNIT}")))
+        };
+        let folder = format!("/etc/systemd/system/{body}.d");
+        let Ok(unit) = fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{body}")))
         else {
             return Vec::new();
         };
@@ -2913,11 +3269,283 @@ impl Run<'_, '_> {
         aside
     }
 
+    /// The HAT v2 kit's reset stand-in written back by a put-back, started
+    /// again once the units are back (#9865): its start count reset first,
+    /// so a start that waited on Controls' line can't have ended it. What
+    /// fails is said, as the rest of a put-back's troubles.
+    fn start_owed_stand_in(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.stand_in_owed) {
+            return None;
+        }
+        let unit = crate::hatv2_buttons::STAND_IN;
+        let _ = self.world.systemd.reset_failed(unit);
+        match self.world.systemd.start_unit(unit) {
+            Ok(()) => {
+                self.say(&format!("{unit} is started again (#9865)"));
+                None
+            }
+            Err(why) => Some(format!("{unit} cannot be started again: {why}")),
+        }
+    }
+
+    /// Whether the Controls this switch restarts reads `button_chip`, so BT_3
+    /// when its pins name it (#9865): the executable its unit starts, in the
+    /// build's folder, names the field ([`crate::hatv2_buttons::reads_button_chip`]).
+    fn controls_reads_button_chip(&self, controls: &Change) -> bool {
+        let binary = unit::program(&controls.after)
+            .map(|program| program.binary)
+            .or_else(|| unit::linked(&controls.after).map(|(_, binary)| binary));
+        binary.is_some_and(|binary| {
+            crate::hatv2_buttons::reads_button_chip(
+                &self.config.on(&controls.new_folder).join(binary),
+            )
+        })
+    }
+
+    /// The HAT v2 kit's reset stand-in to write back at this switch (#9865;
+    /// the later round of the Reviewer-lead's and Reviewer 3's P2 on
+    /// #11361): an earlier round moved it aside for a Controls that read
+    /// BT_3, and this switch restarts Controls on a build whose executable
+    /// cannot read `button_chip` (any before #11342, stable 21233 among
+    /// them), which would leave the reset unread. Its unit as kept in the
+    /// records' `aside/` folder, when that is the kit's and nothing is at
+    /// its path (a unit of a person's there keeps BT_3 as it is).
+    fn hatv2_back(&self, changes: &[Change]) -> Option<String> {
+        use crate::hatv2_buttons as v2;
+        let controls = controls_change(changes)?;
+        if self.controls_reads_button_chip(controls) {
+            return None;
+        }
+        match fs::symlink_metadata(self.config.on(v2::STAND_IN_PATH)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+        let kept =
+            fs::read_to_string(self.records.folder().join("aside").join(v2::STAND_IN)).ok()?;
+        v2::is_stand_in(&kept).then_some(kept)
+    }
+
+    /// [`Self::stand_in_back`] written where the kit put it, after the
+    /// journal and before the units' reload reads it (#9865). Its copy stays
+    /// in `aside/`.
+    fn write_stand_in_back(&mut self) -> Result<(), String> {
+        use crate::hatv2_buttons as v2;
+        let Some(text) = self.stand_in_back.clone() else {
+            return Ok(());
+        };
+        crate::records::write_whole(&self.config.on(v2::STAND_IN_PATH), text.as_bytes(), 0o644)
+            .map_err(|error| format!("{} cannot be put back: {error}", v2::STAND_IN_PATH))?;
+        self.say(&format!(
+            "{} is put back from {}: the build's Controls doesn't read button_chip, so BT_3, the reset, is the stand-in's again (#9865)",
+            v2::STAND_IN_PATH,
+            self.records.folder().join("aside").join(v2::STAND_IN).display()
+        ));
+        Ok(())
+    }
+
+    /// [`Self::stand_in_back`] started once Controls is restarted on the
+    /// build (#9865): the Controls it replaces held BT_3's line until then.
+    /// Its start count reset first.
+    fn start_stand_in_back(&mut self) -> Result<(), String> {
+        if self.stand_in_back.is_none() {
+            return Ok(());
+        }
+        let unit = crate::hatv2_buttons::STAND_IN;
+        let _ = self.world.systemd.reset_failed(unit);
+        self.world
+            .systemd
+            .start_unit(unit)
+            .map_err(|why| format!("{unit} cannot be started: {why}"))?;
+        self.say(&format!(
+            "{unit} is started: it reads BT_3, the reset (#9865)"
+        ));
+        Ok(())
+    }
+
+    /// With a build put back (#9865): [`Self::stand_in_back`] stopped and
+    /// taken from its path again, before the units' reload, so the build
+    /// put back, whose Controls reads BT_3, has its line. Only the kit's own
+    /// unit is taken; its copy stays in `aside/`.
+    fn take_stand_in_back(&mut self, troubles: &mut Vec<String>) {
+        use crate::hatv2_buttons as v2;
+        if self.stand_in_back.take().is_none() {
+            return;
+        }
+        let path = self.config.on(v2::STAND_IN_PATH);
+        let Ok(text) = fs::read_to_string(&path) else {
+            return;
+        };
+        if !v2::is_stand_in(&text) {
+            return;
+        }
+        if let Err(why) = self.world.systemd.stop(v2::STAND_IN) {
+            troubles.push(format!("{} cannot be stopped: {why}", v2::STAND_IN));
+            return;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => self.say(&format!(
+                "{} is taken away again: the build put back reads BT_3 itself; kept in {} (#9865)",
+                v2::STAND_IN_PATH,
+                self.records
+                    .folder()
+                    .join("aside")
+                    .join(v2::STAND_IN)
+                    .display()
+            )),
+            Err(error) => troubles.push(format!(
+                "{} cannot be taken away: {error}",
+                v2::STAND_IN_PATH
+            )),
+        }
+    }
+
+    /// The pins file the Controls this switch restarts reads (#9865): the
+    /// kit's, when its dev drop-in copies them over Controls' before each
+    /// start, else the one its unit names with `--pins`. None when the
+    /// switch restarts no Controls, or its unit names no pins: then it
+    /// reads no button at all.
+    fn bt3_pins(&self, changes: &[Change]) -> Option<String> {
+        let controls = controls_change(changes)?;
+        if crate::hatv2_buttons::kit_dev_drop_in(&self.config.root) {
+            return Some(crate::hatv2_buttons::KIT_PINS.to_owned());
+        }
+        crate::head_touch::argument(&controls.after, "--pins")
+            .ok()
+            .flatten()
+            .map(str::to_owned)
+    }
+
+    /// After the settings are written (#9865): with the kit's stand-in moved
+    /// aside on the pins this round planned, the pins Controls will read,
+    /// as they are on the lamp now, must have it read BT_3. A settings
+    /// writer older than this lamp-update gives no `button_chip`, and then
+    /// what this switch moved aside for HAT v2 is put back where it was and
+    /// the stand-in started again, before Controls is restarted: the switch
+    /// goes on, and BT_3 stays the stand-in's. Never a lamp with neither
+    /// reading its reset. Err, with [`Self::aside`] as it was, when that
+    /// cannot be done: the build is then put back with it.
+    fn stand_in_back_unless_bt3(&mut self, changes: &[Change]) -> Result<(), String> {
+        use crate::hatv2_buttons as v2;
+        if !self
+            .aside
+            .iter()
+            .any(|aside| aside.path == v2::STAND_IN_PATH)
+        {
+            return Ok(());
+        }
+        let pins = self.bt3_pins(changes).unwrap_or_default();
+        if fs::read_to_string(self.config.on(&pins)).is_ok_and(|text| v2::reads_bt3(&text)) {
+            return Ok(());
+        }
+        let ours = |aside: &crate::records::SetAside| {
+            [v2::STAND_IN_PATH, v2::KIT_PINS].contains(&aside.path.as_str())
+        };
+        for aside in self.aside.clone().iter().filter(|aside| ours(aside)) {
+            let path = self.config.on(&aside.path);
+            path.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| crate::records::write_whole(&path, aside.text.as_bytes(), 0o644))
+                .map_err(|error| format!("{} cannot be put back: {error}", aside.path))?;
+            self.say(&format!(
+                "{} is put back where it was: the pins Controls reads, {pins}, don't have it read BT_3 as written (#9865)",
+                aside.path
+            ));
+        }
+        self.world.systemd.reload()?;
+        self.aside.retain(|aside| !ours(aside));
+        self.stand_in_owed = true;
+        match self.start_owed_stand_in() {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    /// HAT v2's buttons at this switch (#9865), when it restarts a Controls
+    /// that reads `button_chip` ([`Self::controls_reads_button_chip`]; in
+    /// `changes`: its unit changes, or it reads what this round writes),
+    /// whose pins are [`Self::bt3_pins`]: the kit's pins,
+    /// which its dev drop-in copies over Controls' before each start, given
+    /// `button_chip` ([`crate::hatv2_buttons::given_text`]); then the kit's
+    /// reset stand-in moved aside, when its own unit is at
+    /// [`crate::hatv2_buttons::STAND_IN_PATH`] and the pins Controls will
+    /// read have it read BT_3 itself ([`crate::hatv2_buttons::reads_bt3`]):
+    /// the kit's as given, else those this round writes, else the lamp's.
+    /// The stand-in holds BT_3's line, so Controls' request would fail beside
+    /// it; with pins that don't name BT_3 it stays, so a lamp never ends with
+    /// neither reading its reset. A unit of a person's at that path keeps
+    /// BT_3, and nothing here changes. Each is put back, the stand-in started
+    /// again, with a build put back.
+    fn hatv2_aside(&self, changes: &[Change]) -> Vec<crate::records::SetAside> {
+        use crate::hatv2_buttons as v2;
+        let Some(pins) = self.bt3_pins(changes) else {
+            return Vec::new();
+        };
+        // A Controls that cannot read `button_chip` (before #11342) leaves
+        // BT_3 to the stand-in, whatever its pins say: nothing is moved, and
+        // the kit's pins are not given the section either.
+        if !controls_change(changes)
+            .is_some_and(|controls| self.controls_reads_button_chip(controls))
+        {
+            return Vec::new();
+        }
+        let root = &self.config.root;
+        if !v2::stand_in_allows(root) {
+            return Vec::new();
+        }
+        let mut aside = Vec::new();
+        let after = if pins == v2::KIT_PINS {
+            let Ok(kit) = fs::read_to_string(self.config.on(v2::KIT_PINS)) else {
+                return Vec::new();
+            };
+            match v2::given_text(&kit, true) {
+                Some(given) => {
+                    aside.push(crate::records::SetAside {
+                        path: v2::KIT_PINS.to_owned(),
+                        text: kit,
+                    });
+                    Some(given)
+                }
+                None => Some(kit),
+            }
+        } else {
+            match self
+                .pins_planned
+                .iter()
+                .find(|(planned, _)| *planned == pins)
+            {
+                Some((_, text)) => Some(text.clone()),
+                None => fs::read_to_string(self.config.on(&pins)).ok(),
+            }
+        };
+        if !after.is_some_and(|after| v2::reads_bt3(&after)) {
+            return Vec::new();
+        }
+        if let Ok(text) = fs::read_to_string(self.config.on(v2::STAND_IN_PATH)) {
+            aside.push(crate::records::SetAside {
+                path: v2::STAND_IN_PATH.to_owned(),
+                text,
+            });
+        }
+        aside
+    }
+
     /// Each of [`Self::aside`] copied into the records' `aside/` folder, then
     /// taken from its place: never deleted. One journal line each, no values.
+    /// The kit's reset stand-in is stopped first; the kit's pins are not
+    /// taken but given HAT v2's buttons in their place.
     fn move_aside(&mut self) -> Result<(), String> {
         let kept = self.records.folder().join("aside");
         for aside in self.aside.clone() {
+            let stand_in = aside.path == crate::hatv2_buttons::STAND_IN_PATH;
+            let given = (aside.path == crate::hatv2_buttons::KIT_PINS)
+                .then(|| crate::hatv2_buttons::given_text(&aside.text, true))
+                .flatten();
+            if stand_in {
+                self.world
+                    .systemd
+                    .stop(crate::hatv2_buttons::STAND_IN)
+                    .map_err(|why| format!("{} cannot be stopped: {why}", aside.path))?;
+            }
             let path = self.config.on(&aside.path);
             let name = path
                 .file_name()
@@ -2927,10 +3555,26 @@ impl Run<'_, '_> {
                 .and_then(|()| {
                     crate::records::write_whole(&kept.join(&name), aside.text.as_bytes(), 0o600)
                 })
-                .and_then(|()| fs::remove_file(&path))
+                .and_then(|()| match &given {
+                    Some(given) => crate::records::write_whole(&path, given.as_bytes(), 0o644),
+                    None => fs::remove_file(&path),
+                })
                 .map_err(|error| format!("{} cannot be moved aside: {error}", aside.path))?;
+            if given.is_some() {
+                self.say(&format!(
+                    "gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to {}, the kit's pins Controls starts from; as it was, it is kept in {} (#9865)",
+                    aside.path,
+                    kept.join(&name).display()
+                ));
+                continue;
+            }
+            let why = if stand_in {
+                "the build's Controls reading BT_3, the reset, itself (#9865)"
+            } else {
+                "the build's pai-body taking the servo's own acceleration cap (#7946)"
+            };
             self.say(&format!(
-                "{} is moved aside to {}, the build's lamp-body taking the servo's own acceleration cap (#7946)",
+                "{} is moved aside to {}, {why}",
                 aside.path,
                 kept.join(&name).display()
             ));
@@ -3003,6 +3647,9 @@ impl Run<'_, '_> {
             for link in change.added.iter().flat_map(|adding| &adding.wants) {
                 let path = self.config.on(link);
                 let to = Path::new(added::UNITS).join(&change.unit);
+                if added::image::text(&change.unit).is_some() {
+                    continue;
+                }
                 let made = path
                     .parent()
                     .map_or(Ok(()), fs::create_dir_all)
@@ -3023,11 +3670,31 @@ impl Run<'_, '_> {
             let Some(added) = &back.added else {
                 continue;
             };
-            if let Err(why) = self.world.systemd.stop(&back.unit) {
+            // systemd may have an implicit, populated slice. Stopping it
+            // would stop every process below it, including unchanged parts.
+            let unit = format!("{}/{}", added::UNITS, back.unit);
+            let image = added::image::text(&back.unit);
+            let owned = image.is_none_or(|text| {
+                added::image::owns(self.config, added, &unit)
+                    && added::image::installed(&self.config.on(&unit), text)
+            });
+            if owned
+                && !back.unit.ends_with(".slice")
+                && let Err(why) = self.world.systemd.stop(&back.unit)
+            {
                 troubles.push(format!("{} cannot be stopped: {why}", back.unit));
             }
-            let unit = format!("{}/{}", added::UNITS, back.unit);
             for path in added.wants.iter().chain([&unit]).chain(added.link.as_ref()) {
+                if image.is_some()
+                    && if path == &unit {
+                        !owned
+                    } else {
+                        !added::image::owns(self.config, added, path)
+                            || !added::image::created_link(&self.config.on(path), &back.unit)
+                    }
+                {
+                    continue;
+                }
                 match fs::remove_file(self.config.on(path)) {
                     Err(error) if error.kind() != io::ErrorKind::NotFound => {
                         troubles.push(format!("{path} cannot be removed: {error}"));
@@ -3068,6 +3735,7 @@ impl Run<'_, '_> {
         build: Build,
         changes: Vec<Change>,
         placing: Option<Placing>,
+        staged: bool,
     ) -> Outcome {
         // A walk begun while this round fetched or waited holds it too, at
         // any look of the wait, before anything is written (crate::walk).
@@ -3103,6 +3771,17 @@ impl Run<'_, '_> {
         };
         if let Err(why) = waited {
             return Outcome::NotQuiet(why);
+        }
+        // A pause or expiry during the quiet wait overrides earlier admission.
+        if staged
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
         }
         // A reset that began while the round fetched or waited holds it too,
         // before anything is written (crate::reset_hold, #6266).
@@ -3173,8 +3852,23 @@ impl Run<'_, '_> {
             .iter()
             .map(|placing| placing.back.clone())
             .collect();
-        self.exit_notes = self.exit_notes_owed(&changes);
+        // Fetch and quiet can take minutes. Do not journal a local file
+        // or a newly inherited link as ours to remove.
+        for change in &changes {
+            if added::image::text(&change.unit).is_some() {
+                let plan = added::image::plan(self.config, &change.unit);
+                if plan.as_ref().ok() != change.added.as_ref().map(|a| &a.wants) {
+                    return Outcome::Failed(format!("{} changed while waiting", change.unit));
+                }
+            }
+        }
+        let handover = state.installed.as_ref() == Some(&build);
+        if !handover {
+            self.exit_notes = self.exit_notes_owed(&changes);
+        }
         self.aside = self.acceleration_drop_ins(&changes);
+        self.aside.extend(self.hatv2_aside(&changes));
+        self.stand_in_back = self.hatv2_back(&changes);
         // Only now have fetch, compatibility, quiet and reset checks passed.
         // Spend before the journal: even a cut between the two writes cannot
         // permit a third switch. Leave the refusal in place until success.
@@ -3200,6 +3894,19 @@ impl Run<'_, '_> {
         {
             return Outcome::Failed(format!("cannot record the second attempt: {error}"));
         }
+        let mut stages = Vec::new();
+        for back in &mut backs {
+            if let Some(adding) = &mut back.added
+                && added::image::text(&back.unit).is_some()
+            {
+                match added::image::stage(self.config, &back.unit, adding) {
+                    Ok(stage) => stages.push(stage),
+                    Err(error) => {
+                        return Outcome::Failed(format!("cannot stage {}: {error}", back.unit));
+                    }
+                }
+            }
+        }
         let journal = Journal {
             startup: retry,
             build: build.clone(),
@@ -3218,32 +3925,41 @@ impl Run<'_, '_> {
             skills: skills.clone(),
             exit_notes: self.exit_notes.clone(),
             aside: self.aside.clone(),
+            stand_in_back: self.stand_in_back.is_some(),
             refusing: None,
         };
-        if let Err(error) = self
-            .records
-            .keep_previous(&previous)
-            .and_then(|()| self.records.save_journal(&journal))
-        {
+        let keep = if handover {
+            Ok(())
+        } else {
+            self.records.keep_previous(&previous)
+        };
+        if let Err(error) = keep.and_then(|()| self.records.save_journal(&journal)) {
             return Outcome::Failed(format!("the journal cannot be written: {error}"));
+        }
+        for stage in stages {
+            let _ = stage.keep();
         }
         // The factory's acceleration drop-in out of the way of the build's
         // own lamp-body unit, which takes the servo's cap itself (#7946):
         // after the journal, so a put-back, or a round cut short, puts it
         // back.
-        if let Err(why) = self.move_aside() {
+        if let Err(why) = self.move_aside().and_then(|()| self.write_stand_in_back()) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         // Head pins depend on the candidate units; other settings retain
         // their established apply-before-units ordering.
         let head_pins = changes.iter().any(|change| {
-            change.unit == "lamp-controls.service"
-                && models::reads(&change.after, crate::head_touch::PINS)
+            matches!(
+                change.unit.as_str(),
+                "lamp-controls.service" | "pai-controls.service"
+            ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                .iter()
+                .any(|path| models::reads(&change.after, path))
         }) && self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS);
-        if head_pins && let Err(why) = self.write_changes(&changes) {
+            .any(|path| crate::head_touch::is_pins(path));
+        if head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         // Read the candidate units now installed on disk, before restarting
@@ -3268,7 +3984,10 @@ impl Run<'_, '_> {
                 unrestarted = self.only_for(&changes, &missing);
             }
         }
-        if !head_pins && let Err(why) = self.write_changes(&changes) {
+        if let Err(why) = self.stand_in_back_unless_bt3(&changes) {
+            return self.put_back(state, &build, &backs, None, why, String::new());
+        }
+        if !head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         if let Err(why) = crate::head_touch::verify(
@@ -3289,13 +4008,13 @@ impl Run<'_, '_> {
             && !self.auto
             && let Err(why) = self.quiet.for_at_least(self.quiet_needed(), now)
         {
-            let restored = self.put_units_and_links_back(&backs, &state.models);
+            let restored = self
+                .put_units_and_links_back(&backs, &state.models)
+                .and_then(|()| self.start_owed_stand_in().map_or(Ok(()), Err));
             self.settings_now(state);
-            if let Err(error) = restored.and_then(|()| {
-                self.records
-                    .clear_journal()
-                    .map_err(|error| error.to_string())
-            }) {
+            if let Err(error) =
+                restored.and_then(|()| self.clear_switch(&backs).map_err(|error| error.to_string()))
+            {
                 return Outcome::Failed(format!("the units could not be put back: {error}"));
             }
             return Outcome::NotQuiet(format!("someone spoke as the switch began: {why}"));
@@ -3321,7 +4040,9 @@ impl Run<'_, '_> {
         // a build without it (the 7071 lamps, #3689; 06c1 on 8474), and a
         // climb makes this updater the one that runs their round.
         let voice_at = backs.iter().position(|back| {
-            back.unit == VOICE_UNIT && back.was_active && !unrestarted.contains(&back.unit)
+            matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && back.was_active
+                && !unrestarted.contains(&back.unit)
         });
         let voice_stopped = match voice_at {
             Some(voice_at)
@@ -3336,9 +4057,10 @@ impl Run<'_, '_> {
                     return self.put_back(state, &build, &backs, None, why, String::new());
                 }
                 backs[voice_at].restarted = true;
-                if let Err(why) = self.world.systemd.stop(VOICE_UNIT) {
-                    let told = self.told(VOICE_UNIT);
-                    return self.put_back(state, &build, &backs, Some(VOICE_UNIT), why, told);
+                let voice = backs[voice_at].unit.as_str();
+                if let Err(why) = self.world.systemd.stop(voice) {
+                    let told = self.told(voice);
+                    return self.put_back(state, &build, &backs, Some(voice), why, told);
                 }
                 self.say("the voice is stopped before the parts it reads restart");
                 true
@@ -3371,7 +4093,8 @@ impl Run<'_, '_> {
                 );
                 continue;
             }
-            if backs[at].unit == VOICE_UNIT && !voice_stopped {
+            if matches!(backs[at].unit.as_str(), VOICE_UNIT | "pai-voice.service") && !voice_stopped
+            {
                 // A prerequisite's restart can take time. Drain speech
                 // queued during it and judge quiet at Voice's own boundary,
                 // before marking it restarted or stopping its old process.
@@ -3414,6 +4137,11 @@ impl Run<'_, '_> {
                     .conditions_unchanged(unchanged),
             );
         }
+        // Controls restarted on a build that cannot read BT_3: the stand-in
+        // written back takes it now, before the parts are judged (#9865).
+        if let Err(why) = self.start_stand_in_back() {
+            return self.put_back(state, &build, &backs, None, why, String::new());
+        }
         self.phase("watching");
         let watched = self.watch(&mut watches);
         let held = watches.iter().find_map(|watch| watch.held.clone());
@@ -3430,7 +4158,9 @@ impl Run<'_, '_> {
         }
         record_skills(state, &steps);
         state.installed_retry(build.sequence);
-        state.previous = state.installed.replace(build.clone());
+        if !handover {
+            state.previous = state.installed.replace(build.clone());
+        }
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
         if !self.placings.is_empty() {
@@ -3449,7 +4179,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(&backs))
         {
             return Outcome::Failed(format!(
                 "switched, and the state cannot be written: {error}"
@@ -3530,11 +4260,12 @@ impl Run<'_, '_> {
     /// refused restart, or lamp-body's second, puts the build back as before.
     fn restart_part(&mut self, unit: &str) -> Result<(), String> {
         let why = match self.world.systemd.restart(unit) {
-            Err(why) if unit == BODY_UNIT => why,
+            Err(why) if matches!(unit, BODY_UNIT | "pai-body.service") => why,
             done => return done,
         };
+        let body = unit.trim_end_matches(".service");
         self.say(&format!(
-            "lamp-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "{body}'s restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3544,16 +4275,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("lamp-body's start count is not reset: {why}"));
+            self.say(&format!("{body}'s start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("lamp-body's restart tried once more: it stands");
+                self.say(&format!("{body}'s restart tried once more: it stands"));
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "lamp-body's restart tried once more: refused again ({again})"
+                    "{body}'s restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }
@@ -3568,11 +4299,12 @@ impl Run<'_, '_> {
     /// start. Starting it when it already runs does nothing; a start that
     /// fails is said and the round stays switched.
     fn start_recover_if_enabled(&mut self) {
-        let path = format!("{}{RECOVER_UNIT}", crate::install::UNITS);
+        let recover = self.installed_name(RECOVER_UNIT, "pai-setup-recover.service");
+        let path = format!("{}{recover}", crate::install::UNITS);
         let Ok(text) = fs::read_to_string(self.config.on(&path)) else {
             return;
         };
-        let enabled = crate::added::wants(RECOVER_UNIT, &text).is_ok_and(|links| {
+        let enabled = crate::added::wants(recover, &text).is_ok_and(|links| {
             !links.is_empty()
                 && links
                     .iter()
@@ -3581,10 +4313,10 @@ impl Run<'_, '_> {
         if !enabled {
             return;
         }
-        match self.world.systemd.start_unit(RECOVER_UNIT) {
-            Ok(()) => self.say(&format!("started {RECOVER_UNIT}")),
+        match self.world.systemd.start_unit(recover) {
+            Ok(()) => self.say(&format!("started {recover}")),
             Err(why) => self.say(&format!(
-                "{RECOVER_UNIT} could not be started ({why}); it starts at the next boot"
+                "{recover} could not be started ({why}); it starts at the next boot"
             )),
         }
     }
@@ -3593,8 +4325,10 @@ impl Run<'_, '_> {
     /// enabled into `lampos.target`. It always serves the owner's side and a
     /// skill's runs, so one that ended cleanly is started again.
     fn control_kept_up(&self) -> bool {
-        let path = format!("{}{CONTROL_UNIT}", crate::install::UNITS);
-        let link = format!("{}/{}.wants/{CONTROL_UNIT}", added::UNITS, added::LAMP);
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
+        let path = format!("{}{control_unit}", crate::install::UNITS);
+        let link = format!("{}/{}.wants/{control_unit}", added::UNITS, target);
         fs::metadata(self.config.on(&path)).is_ok()
             && fs::symlink_metadata(self.config.on(&link)).is_ok()
     }
@@ -3616,6 +4350,8 @@ impl Run<'_, '_> {
     /// until the lamp's next start, through any number of updates. Started
     /// once, on the same terms; one still off by its own switch exits again.
     fn start_added(&mut self, backs: &[Back], sequence: u64) {
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
         let read = |back: &Back| {
             let path = format!("{}/{}", added::UNITS, back.unit);
             let text = fs::read_to_string(self.config.on(&path)).ok()?;
@@ -3632,25 +4368,33 @@ impl Run<'_, '_> {
             .filter_map(read)
             .collect();
         let enabled = |unit: &str| {
-            let link = format!("{}/{}.wants/{unit}", added::UNITS, added::LAMP);
+            let link = format!("{}/{}.wants/{unit}", added::UNITS, target);
             fs::symlink_metadata(self.config.on(&link)).is_ok()
         };
-        let picked = added::to_start(&added, enabled);
+        let mut picked = added::to_start(&added, enabled);
+        picked.extend(
+            added
+                .iter()
+                .filter(|(name, _)| {
+                    name.ends_with(".path") && added::image::enabled(self.config, name)
+                })
+                .map(|(name, _)| name.clone()),
+        );
         let ended: Vec<String> = added::to_start(&ended, enabled)
             .into_iter()
             .filter(|unit| !picked.contains(unit))
             .collect();
         let control =
-            !picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT) && self.control_kept_up();
+            !picked.iter().chain(&ended).any(|unit| unit == control_unit) && self.control_kept_up();
         if picked.is_empty() && ended.is_empty() && !control {
             return;
         }
         let mut asked = picked.clone();
         asked.extend(ended.iter().cloned());
         if control {
-            asked.push(CONTROL_UNIT.to_owned());
+            asked.push(control_unit.to_owned());
         }
-        asked.push(added::LAMP.to_owned());
+        asked.push(target.to_owned());
         let states = match self.world.systemd.states(&asked) {
             Ok(states) => states,
             Err(why) => {
@@ -3661,10 +4405,10 @@ impl Run<'_, '_> {
             }
         };
         let state = |unit: &str| states.iter().find(|state| state.unit == unit).cloned();
-        if state(added::LAMP).is_none_or(|state| state.active != "active") {
+        if state(target).is_none_or(|state| state.active != "active") {
             self.say(&format!(
                 "the parts build {sequence} added or changed start with {}, which is not running",
-                added::LAMP
+                target
             ));
             return;
         }
@@ -3691,13 +4435,13 @@ impl Run<'_, '_> {
                 control
                     .then_some(())
                     .filter(|_| {
-                        state(CONTROL_UNIT).is_some_and(|state| {
+                        state(control_unit).is_some_and(|state| {
                             state.ended_cleanly() && !state.skipped_by_condition()
                         })
                     })
                     .map(|()| {
                         (
-                            CONTROL_UNIT.to_owned(),
+                            control_unit.to_owned(),
                             "ended cleanly, and lamp-control is always kept up".to_owned(),
                         )
                     }),
@@ -3881,7 +4625,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(backs))
         {
             return Outcome::Failed(format!(
                 "put back, and the state cannot be written: {error}"
@@ -3980,7 +4724,9 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if back.unit == VOICE_UNIT && failed != Some(VOICE_UNIT) {
+            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && failed != Some(back.unit.as_str())
+            {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
@@ -4006,6 +4752,9 @@ impl Run<'_, '_> {
             }
             troubles.push(why);
         }
+        // The HAT v2 kit's stand-in after the old Controls is back, whether
+        // or not it came up well: BT_3 is never left unread (#9865).
+        troubles.extend(self.start_owed_stand_in());
         if troubles.is_empty() {
             (Ok(()), told, files_back)
         } else {
@@ -4075,6 +4824,7 @@ impl Run<'_, '_> {
         self.model_backs = journal.models.clone();
         self.exit_notes = journal.exit_notes.clone();
         self.aside = journal.aside.clone();
+        self.stand_in_back = journal.stand_in_back.then(String::new);
         self.applying = journal.settings.then_some(journal.build.sequence);
         let mut backs = Vec::new();
         for switching in &journal.units {
@@ -4083,7 +4833,10 @@ impl Run<'_, '_> {
             if let Some(added) = &switching.added {
                 let unit = format!("{}/{}", added::UNITS, switching.unit);
                 let there = |path: &String| fs::symlink_metadata(self.config.on(path)).is_ok();
-                if !(there(&unit) || added.wants.iter().any(there) || added.link.iter().any(there))
+                if added.image_stage.is_none()
+                    && !(there(&unit)
+                        || added.wants.iter().any(there)
+                        || added.link.iter().any(there))
                 {
                     continue;
                 }
@@ -4123,7 +4876,9 @@ impl Run<'_, '_> {
             // Controls may have read the candidate pins after a reboot even
             // when its binary and unit never changed. Reload restored pins.
             let head_pins_to_restore = journal.settings
-                && models::reads(&text, crate::head_touch::PINS)
+                && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&text, path))
                 && apply::wrote(self.records.folder(), journal.build.sequence);
             if now.is_ok_and(|now| now == text)
                 && link_as_was
@@ -4134,11 +4889,7 @@ impl Run<'_, '_> {
             }
             backs.push(Back {
                 unit: switching.unit.clone(),
-                part: switching
-                    .unit
-                    .trim_start_matches("lamp-")
-                    .trim_end_matches(".service")
-                    .to_owned(),
+                part: part_of(switching.unit.trim_end_matches(".service")).to_owned(),
                 text,
                 was_active: switching.was_active,
                 restarted: switching.was_active,
@@ -4228,6 +4979,7 @@ impl Run<'_, '_> {
             files: vec![carried],
             units: Vec::new(),
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
@@ -4312,16 +5064,20 @@ impl Run<'_, '_> {
             fs::rename(&temporary, &there)
                 .and_then(|()| sync_parent(&there))
                 .map_err(|error| format!("{new_folder} cannot be named: {error}"))?;
-            let mut state = self
-                .records
-                .state(self.world.say)
-                .map_err(|error| format!("the state cannot be read: {error}"))?;
-            if !state.made.contains(&new_folder) {
-                state.made.push(new_folder.clone());
+            // Keep state.json byte-identical on the old layout. Only
+            // the updater's own switch receipt tracks this bridge.
+            if !crate::migration::updater_only(&self.config.root) {
+                let mut state = self
+                    .records
+                    .state(self.world.say)
+                    .map_err(|error| format!("the state cannot be read: {error}"))?;
+                if !state.made.contains(&new_folder) {
+                    state.made.push(new_folder.clone());
+                }
+                self.records
+                    .save_state(&state)
+                    .map_err(|error| format!("the state cannot be written: {error}"))?;
             }
-            self.records
-                .save_state(&state)
-                .map_err(|error| format!("the state cannot be written: {error}"))?;
             self.say(&format!(
                 "installed {new_folder} beside {}",
                 unit::folder(own::FOLDER, &old)
@@ -4438,13 +5194,12 @@ impl Run<'_, '_> {
         state.made = left;
         // And whatever a model path links to now: state.json set aside as
         // unreadable names nothing, and a live link is never left dangling.
-        let mut kept: BTreeSet<String> = state
+        let kept: BTreeSet<String> = state
             .models
             .values()
             .chain(state.models_before.values())
             .cloned()
             .collect();
-        kept.extend(models::linked_now(self.config));
         for removed in models::prune(self.config, &kept) {
             match removed {
                 Ok(path) => self.say(&format!("removed {path}, which no kept build names")),
@@ -4549,7 +5304,7 @@ fn describe(
         lines.push(format!(
             "{}: -> {} (model)",
             placing.model.path,
-            models::store_path(&placing.model.sha256)
+            models::entry_path(&placing.model.path, &placing.model.sha256)
         ));
     }
     for model in fetching {
@@ -4709,14 +5464,24 @@ fn wants_of(
     // The tools install puts beside this binary, when the build carries
     // them: a folder made before one shipped gets it at the next round, not
     // only at an install (lamp-same-voice on lamp-06c1, 10 Nov).
+    // The install tables use current names. An updater running ahead of
+    // the product switch must still select tools in the installed family.
+    let installed = |name: &str| {
+        if program.binary.starts_with("lamp-")
+            && let Some(part) = name.strip_prefix("pai-")
+        {
+            return format!("lamp-{part}");
+        }
+        name.to_owned()
+    };
     names.extend(
         crate::install::BESIDE
             .iter()
             .chain(crate::install::BESIDE_IF_CARRIED)
-            .filter(|(owner, _)| *owner == program.binary)
+            .filter(|(owner, _)| installed(owner) == program.binary)
             .flat_map(|(_, tools)| tools.iter())
-            .filter(|tool| files.contains_key(**tool))
-            .map(|tool| (*tool).to_owned()),
+            .map(|tool| installed(tool))
+            .filter(|tool| files.contains_key(tool.as_str())),
     );
     if let Ok(entries) = fs::read_dir(config.on(&old_folder)) {
         for entry in entries {
@@ -5149,12 +5914,76 @@ fn add_units(
             }),
         });
     }
+    add_image_units(config, adding, changes)
+}
+
+fn add_image_units(
+    config: &Config,
+    adding: &BTreeMap<String, String>,
+    changes: &mut Vec<Change>,
+) -> Result<(), String> {
+    for (name, text) in adding {
+        if added::image::text(name).is_none() {
+            continue;
+        }
+        if name.ends_with(".path") {
+            let target = text
+                .lines()
+                .find_map(|line| line.strip_prefix("Unit="))
+                .ok_or("path has no target")?;
+            if !changes.iter().any(|change| change.unit == target)
+                && !fs::symlink_metadata(config.on(&config.units).join(target))
+                    .is_ok_and(|m| m.is_file())
+            {
+                continue;
+            }
+        }
+        changes.push(Change {
+            unit: name.clone(),
+            part: String::new(),
+            before: String::new(),
+            after: text.clone(),
+            old_folder: String::new(),
+            new_folder: String::new(),
+            make: None,
+            was_active: false,
+            was_held: false,
+            link: None,
+            kind: None,
+            added: Some(Adding {
+                wants: added::image::plan(config, name)?,
+                link: None,
+            }),
+        });
+    }
     Ok(())
 }
 
 /// The skills part, and its binary.
 const SKILLS_PART: &str = "skills";
 const SKILLS_BINARY: &str = "lamp-skills";
+const PRODUCT_SKILLS_BINARY: &str = "pai-skills";
+
+/// Controls' change in a switch, under either generation's name.
+fn controls_change(changes: &[Change]) -> Option<&Change> {
+    changes.iter().find(|change| {
+        matches!(
+            change.unit.as_str(),
+            "lamp-controls.service" | "pai-controls.service"
+        )
+    })
+}
+
+// unit::command validates the binary prefix against the install root.
+// Never fall back to the other generation when the signed file is absent.
+fn skills_binary(folder: &str) -> &'static str {
+    if folder.starts_with(unit::RENAMED) {
+        PRODUCT_SKILLS_BINARY
+    } else {
+        SKILLS_BINARY
+    }
+}
+
 /// Where lamp-skills reads its skills when its unit gives no `--dir`.
 const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// The skills folder as a round would leave it, judged before anything is
@@ -5164,7 +5993,7 @@ const STAGED: &str = "skills-staged";
 const LIST_WITHIN: Duration = Duration::from_secs(30);
 
 /// The folder a lamp-skills unit reads: its `ExecStart=`'s `--dir`.
-fn skills_dir(unit: &str) -> String {
+fn skills_dir(unit: &str, builds: &str) -> String {
     unit.lines()
         .find_map(|line| line.trim().strip_prefix("ExecStart="))
         .and_then(|exec| {
@@ -5172,7 +6001,14 @@ fn skills_dir(unit: &str) -> String {
             words.find(|word| *word == "--dir")?;
             words.next().map(str::to_owned)
         })
-        .unwrap_or_else(|| SKILLS_DIR.to_owned())
+        .unwrap_or_else(|| {
+            if builds.starts_with(unit::RENAMED) {
+                product_skills::FOLDER
+            } else {
+                SKILLS_DIR
+            }
+            .to_owned()
+        })
 }
 
 /// Shared with lamp-skills list --refusals. Free text never exempts a skill.
@@ -5310,7 +6146,7 @@ fn to_fetch(config: &Config, changes: &[Change], placings: &[models::Placing]) -
         .iter()
         .map(|placing| &placing.model)
         .chain(folder_models)
-        .filter(|model| !models::stored(config, &model.sha256))
+        .filter(|model| !models::stored_for(config, &model.path, &model.sha256))
         .filter(|model| seen.insert(model.sha256.clone()))
         .cloned()
         .collect()
@@ -5371,6 +6207,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn reset_holds_follow_both_journals_without_crossing_markers() {
+        for (current, other) in [("pai-setup", "lampos-setup"), ("lampos-setup", "pai-setup")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let config = config(&root);
+            let dir = root.join("var/lib").join(current);
+            let backup = root.join("var/lib").join(other);
+            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join("done"), b"").unwrap();
+            let journal = fs::File::create(dir.join("reset.json")).unwrap();
+            assert!(
+                crate::reset_hold::hold(&config, true)
+                    .unwrap()
+                    .contains(current)
+            );
+            journal
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_some());
+            fs::write(dir.join("done"), b"").unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_none());
+            assert!(
+                crate::reset_hold::stale_beside_marker(&config)
+                    .unwrap()
+                    .contains(current)
+            );
+        }
+    }
+
     fn file(name: &str) -> manifest::File {
         manifest::File {
             name: name.into(),
@@ -5386,31 +6253,61 @@ mod tests {
     /// as install does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
+        check_carried_tools(
+            "/opt/lampOS/voice/",
+            "lamp-voice",
+            "lamp-turn-end",
+            "lamp-same-voice",
+            "lamp-body-measure",
+            "pai-same-voice",
+        );
+        check_carried_tools(
+            "/opt/pai/voice/",
+            "pai-voice",
+            "pai-turn-end",
+            "pai-same-voice",
+            "pai-body-measure",
+            "lamp-same-voice",
+        );
+    }
+
+    fn check_carried_tools(
+        builds: &str,
+        voice: &str,
+        turn: &str,
+        same: &str,
+        unrelated: &str,
+        other_family: &str,
+    ) {
         let folder = tempfile::tempdir().unwrap();
         let build = "a".repeat(64);
-        let old = folder.path().join(format!("opt/lampOS/voice/{build}"));
+        let old = folder
+            .path()
+            .join(builds.trim_start_matches('/'))
+            .join(&build);
         fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("lamp-voice"), "voice 1").unwrap();
-        fs::write(old.join("lamp-turn-end"), "turn-end 1").unwrap();
+        fs::write(old.join(voice), "voice 1").unwrap();
+        fs::write(old.join(turn), "turn-end 1").unwrap();
         let carried = [
-            file("lamp-voice"),
-            file("lamp-turn-end"),
-            file("lamp-same-voice"),
-            file("lamp-body-measure"),
+            file(voice),
+            file(turn),
+            file(same),
+            file(unrelated),
+            file(other_family),
         ];
         let files: BTreeMap<&str, &manifest::File> = carried
             .iter()
             .map(|file| (file.name.as_str(), file))
             .collect();
         let program = Program {
-            builds: "/opt/lampOS/voice/".into(),
+            builds: builds.into(),
             build,
-            binary: "lamp-voice".into(),
+            binary: voice.into(),
             linked: true,
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-same-voice", "lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [same, turn, voice]);
         assert!(
             wants
                 .iter()
@@ -5420,11 +6317,11 @@ mod tests {
         // A build without it still makes the folder, without it.
         let older: BTreeMap<&str, &manifest::File> = files
             .iter()
-            .filter(|(name, _)| **name != "lamp-same-voice")
+            .filter(|(name, _)| **name != same)
             .map(|(name, file)| (*name, *file))
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [turn, voice]);
     }
 }

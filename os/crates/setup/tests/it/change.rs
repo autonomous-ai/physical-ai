@@ -1,5 +1,5 @@
 //! Names and the time zone changed after setup (#1959): root's helper,
-//! `lamp-setup change`, against files in a folder of the test's own.
+//! `pai-setup change`, against files in a folder of the test's own.
 use crate::change_rig::{Root, S, Script};
 use pai_msgs::Voice;
 use pai_setup::change::{self, Change, answer, parse, wait_for_quiet};
@@ -113,7 +113,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
         }
     );
 
-    // The old string form, as an older lamp-cloud sends it: the chosen 2
+    // The old string form, as an older pai-cloud sends it: the chosen 2
     // stays (#7566, the first builder's 18:36); with none chosen it is
     // worked out.
     let (reply, _) = answer(r#"{"character": "calm and quiet"}"#, &config, true);
@@ -428,12 +428,12 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     assert_eq!(reply, json!({ "done": kept }));
     assert_eq!(
         journal.trim(),
-        "lamp-setup: change: the owner's place was set"
+        "pai-setup: change: the owner's place was set"
     );
     let (_, journal) = run(&config, true, r#"{"owner_place": null}"#);
     assert_eq!(
         journal.trim(),
-        "lamp-setup: change: the owner's place was cleared"
+        "pai-setup: change: the owner's place was cleared"
     );
     // Off, refused as every change is.
     let (reply, _) = answer(&line, &config, false);
@@ -441,10 +441,10 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     assert!(!place.exists());
 }
 
-/// The owner's local agent switch (`control.set_agent`): on writes lamp-control's
+/// The owner's local agent switch (`control.set_agent`): on writes pai-control's
 /// second drop-in with FIXED text (the user is a constant, no request names
 /// one), only while developer access is on; off removes it; only a change asks
-/// for lamp-control's restart.
+/// for pai-control's restart.
 #[test]
 fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_on() {
     let root = Root::new();
@@ -481,7 +481,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
         json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     fs::write(root.0.join("etc/group"), "root:x:0:\n").unwrap();
-    fs::create_dir_all(root.0.join("run/lampos-agent")).unwrap();
+    fs::create_dir_all(root.0.join("run/pai-agent")).unwrap();
     let (reply, _) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,
@@ -507,7 +507,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     // Fixed: the user, the group and the folder are the constants, nothing else.
     assert_eq!(
         text,
-        "[Service]\nEnvironment=LAMP_CONTROL_LOCAL_AGENT=lampagent\nSupplementaryGroups=lamp-agents\nReadWritePaths=/run/lampos-agent\n"
+        "[Service]\nEnvironment=PAI_CONTROL_LOCAL_AGENT=lampagent\nSupplementaryGroups=lamp-agents\nReadWritePaths=/run/pai-agent\n"
     );
     assert_eq!(mode(agent), 0o644);
     assert_eq!(fs::read_dir(agent.parent().unwrap()).unwrap().count(), 2);
@@ -517,7 +517,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     assert!(!done.unwrap().restart_control);
     fs::write(
         agent,
-        "[Service]\nEnvironment=LAMP_CONTROL_LOCAL_AGENT=root\n",
+        "[Service]\nEnvironment=PAI_CONTROL_LOCAL_AGENT=root\n",
     )
     .unwrap();
     let (_, done) = answer(r#"{"local_agent": true}"#, &config, true);
@@ -536,7 +536,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
         assert!(reply.get("refused").is_some(), "{line}: {reply}");
         assert!(done.is_none());
     }
-    // Off: removed, lamp-control restarted to close the socket; the developer
+    // Off: removed, pai-control restarted to close the socket; the developer
     // drop-in stays (the agent's switch is its own).
     let (reply, done) = answer(r#"{"local_agent": false}"#, &config, true);
     assert_eq!(reply, json!({"done": {"on": false}}));
@@ -550,7 +550,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.agent_dropin,
-        std::path::Path::new("/etc/systemd/system/lamp-control.service.d/agent.conf")
+        std::path::Path::new("/etc/systemd/system/pai-control.service.d/agent.conf")
     );
     // The reset forgets the switch, as it forgets the developer setting.
     for plan in [
@@ -563,14 +563,14 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|path| path == "/etc/systemd/system/lamp-control.service.d/agent.conf")
+                .any(|path| path == "/etc/systemd/system/pai-control.service.d/agent.conf")
         );
     }
 }
 
-/// The owner's developer setting (`control.set`): on writes lamp-control's
+/// The owner's developer setting (`control.set`): on writes pai-control's
 /// drop-in, folder and all, 0644; off removes it; only a change asks for
-/// lamp-control's restart, and an off with none there is no error.
+/// pai-control's restart, and an off with none there is no error.
 #[test]
 fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     let root = Root::new();
@@ -592,11 +592,11 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     assert_eq!(done.said, "developer access is on");
     assert_eq!(
         fs::read_to_string(dropin).unwrap(),
-        "[Service]\nEnvironment=LAMP_CONTROL=on\n"
+        "[Service]\nEnvironment=PAI_CONTROL=on\n"
     );
     assert_eq!(
         change::CONTROL_DROPIN_TEXT,
-        "[Service]\nEnvironment=LAMP_CONTROL=on\n"
+        "[Service]\nEnvironment=PAI_CONTROL=on\n"
     );
     assert_eq!(mode(dropin), 0o644);
     // No temporary left beside it.
@@ -605,14 +605,14 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     let (_, done) = answer(r#"{"control": true}"#, &config, true);
     assert!(!done.unwrap().restart_control);
     // A drop-in that says something else is written over.
-    fs::write(dropin, "[Service]\nEnvironment=LAMP_CONTROL=off\n").unwrap();
+    fs::write(dropin, "[Service]\nEnvironment=PAI_CONTROL=off\n").unwrap();
     let (_, done) = answer(r#"{"control": true}"#, &config, true);
     assert!(done.unwrap().restart_control);
     assert_eq!(
         fs::read_to_string(dropin).unwrap(),
         change::CONTROL_DROPIN_TEXT
     );
-    // Off: removed, and lamp-control restarted to close the door.
+    // Off: removed, and pai-control restarted to close the door.
     let (reply, done) = answer(r#"{"control": false}"#, &config, true);
     assert_eq!(reply, json!({"done": {"on": false}}));
     let done = done.unwrap();
@@ -648,7 +648,7 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.control_dropin,
-        std::path::Path::new("/etc/systemd/system/lamp-control.service.d/developer.conf")
+        std::path::Path::new("/etc/systemd/system/pai-control.service.d/developer.conf")
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -661,8 +661,8 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     );
 }
 
-/// The owner's dev monitor (`monitor.set`, #5883): on writes lamp-peek's
-/// drop-in, 0644, and asks for lamp-peek's restart only when it changed;
+/// The owner's dev monitor (`monitor.set`, #5883): on writes pai-peek's
+/// drop-in, 0644, and asks for pai-peek's restart only when it changed;
 /// anything but one boolean is refused; the product's path is the one the
 /// reset forgets.
 #[test]
@@ -700,7 +700,7 @@ fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.monitor_dropin,
-        std::path::Path::new("/etc/systemd/system/lamp-peek.service.d/monitor.conf")
+        std::path::Path::new("/etc/systemd/system/pai-peek.service.d/monitor.conf")
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -738,7 +738,6 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(done.said, "Loudness boost is on");
     assert_eq!(
@@ -807,7 +806,6 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(fs::read_to_string(mark).unwrap(), "off\n");
     assert_eq!(mode(mark), 0o644);
@@ -870,7 +868,6 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     assert_eq!(mode(file), 0o644);
@@ -934,7 +931,7 @@ fn the_lamps_name_in_the_app_is_kept_readable_and_never_empty() {
         fs::read_to_string(&config.display_name).unwrap(),
         "Desk lamp\n"
     );
-    // lamp-cloud reads it as lampos.
+    // pai-cloud reads it as lampos.
     assert_eq!(mode(&config.display_name), 0o644);
     // The person's name is another file, untouched.
     assert!(!config.name.exists());
@@ -964,8 +961,8 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
         "Europe/Paris\n"
     );
     let env = fs::read_to_string(&config.zone_env).unwrap();
-    assert!(env.contains("LAMP_ZONE=Europe/Paris\n"), "{env}");
-    assert!(env.contains("LAMP_UTC_OFFSET_MINUTES="), "{env}");
+    assert!(env.contains("PAI_ZONE=Europe/Paris\n"), "{env}");
+    assert!(env.contains("PAI_UTC_OFFSET_MINUTES="), "{env}");
     // The same zone again: nothing for schedule to take up.
     let (_, done) = answer(r#"{"timezone": "Europe/Paris"}"#, &config, true);
     assert!(!done.unwrap().restart_schedule);
@@ -974,7 +971,7 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
     assert!(
         fs::read_to_string(&config.zone_env)
             .unwrap()
-            .contains("LAMP_ZONE=Asia/Ho_Chi_Minh\n")
+            .contains("PAI_ZONE=Asia/Ho_Chi_Minh\n")
     );
 }
 
@@ -1175,7 +1172,7 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
     });
     assert!(at.is_some());
     assert_eq!(ears.now, 25 * S);
-    assert_eq!(said, "the voice rested; lampos.target restarted");
+    assert_eq!(said, "the voice rested; pai.target restarted");
     // A turn that never ends: restarted at 45 s all the same, and said so.
     let mut ears = Script {
         now: 0,
@@ -1188,7 +1185,7 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
         "{said}"
     );
     assert!(
-        said.ends_with("; lampos.target could not be restarted: exit status: 1"),
+        said.ends_with("; pai.target could not be restarted: exit status: 1"),
         "{said}"
     );
     // A new language restarts the voice after the same wait (#4473).
@@ -1196,9 +1193,9 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
         now: 0,
         at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
     };
-    let said = change::when_rested(&mut ears, "lamp-voice.service", || Ok(()));
+    let said = change::when_rested(&mut ears, "pai-voice.service", || Ok(()));
     assert_eq!(ears.now, 5 * S);
-    assert_eq!(said, "the voice rested; lamp-voice.service restarted");
+    assert_eq!(said, "the voice rested; pai-voice.service restarted");
 }
 
 /// The binary as its unit runs it: one line in on standard input, one
@@ -1212,7 +1209,7 @@ fn run(config: &Config, enable: bool, line: &str) -> (Value, String) {
         .unwrap()
         .join("serve.json");
     fs::write(&file, serde_json::to_vec(config).unwrap()).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-setup"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-setup"));
     command.args(["change", "--config"]).arg(&file);
     if enable {
         command.arg("--enable");
@@ -1239,9 +1236,9 @@ fn run(config: &Config, enable: bool, line: &str) -> (Value, String) {
     )
 }
 
-/// On the socket systemd hands over, only lamp-cloud may ask, as for the
+/// On the socket systemd hands over, only pai-cloud may ask, as for the
 /// keys: a peer that isn't it (here, this test, outside
-/// `lamp-cloud.service`) is refused before its line is read, and nothing
+/// `pai-cloud.service`) is refused before its line is read, and nothing
 /// is changed. Standard input that isn't a socket is the helper run by hand
 /// (the test above).
 #[test]
@@ -1261,7 +1258,7 @@ fn a_socket_peer_that_is_not_lamp_cloud_is_refused_and_nothing_changes() {
     let before = fs::read_to_string(&config.name).ok();
     for helper in ["change", "wifi"] {
         let (mut ours, theirs) = UnixStream::pair().unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-setup"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_pai-setup"))
             .args([helper, "--config"])
             .arg(&file)
             .arg("--enable")
@@ -1289,7 +1286,7 @@ fn a_socket_peer_that_is_not_lamp_cloud_is_refused_and_nothing_changes() {
         );
         let journal = String::from_utf8(output.stderr).unwrap();
         assert!(
-            journal.contains("refused: the peer is not lamp-cloud.service"),
+            journal.contains("refused: the peer is not pai-cloud.service"),
             "{helper}: {journal}"
         );
         assert!(!journal.contains("Lan"), "{journal}");
@@ -1301,18 +1298,18 @@ fn a_socket_peer_that_is_not_lamp_cloud_is_refused_and_nothing_changes() {
     );
 }
 
-/// lamp-skills may ask the turn-off its unplug sends (#5747), exactly the
+/// pai-skills may ask the turn-off its unplug sends (#5747), exactly the
 /// app's shutdown request, and no other change: no restart, no name, no
 /// shutdown with anything more in it.
 #[test]
 fn lamp_skills_may_ask_only_the_turn_off() {
-    // The line lamp-skills writes (its `TURN_OFF_REQUEST`).
+    // The line pai-skills writes (its `TURN_OFF_REQUEST`).
     let skills = include_str!("../../../skills/src/main.rs");
     let sent = skills
         .lines()
         .find_map(|line| line.strip_prefix("const TURN_OFF_REQUEST: &str = r#\""))
         .and_then(|rest| rest.strip_suffix("\"#;"))
-        .expect("lamp-skills' TURN_OFF_REQUEST");
+        .expect("pai-skills' TURN_OFF_REQUEST");
     assert!(change::turn_off_asker_may(sent), "{sent}");
     assert!(change::turn_off_asker_may(" {\"shutdown\": \"lamp\"}\n"));
     for line in [
@@ -1348,7 +1345,7 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// lamp-voice may ask the language or the voice, one of them, as the
+/// pai-voice may ask the language or the voice, one of them, as the
 /// person at the lamp asked out loud, and no other change.
 #[test]
 fn lamp_voice_may_ask_only_the_language_or_the_voice() {
@@ -1384,7 +1381,7 @@ fn the_helper_answers_one_line_and_never_journals_a_name() {
     assert_eq!(reply, json!({"done": {"name": "Minh Anh"}}));
     assert_eq!(
         journal.trim(),
-        "lamp-setup: change: the person's name was changed (8 characters)"
+        "pai-setup: change: the person's name was changed (8 characters)"
     );
     let (reply, journal) = run(&config, true, r#"{"display_name": "Bàn học"}"#);
     assert_eq!(reply["done"]["name"], "Bàn học");
@@ -1403,10 +1400,10 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     let wiped = |path: &str| plan["wipe"].as_array().unwrap().iter().any(|w| w == path);
-    assert!(wiped("/etc/lampOS/setup/display-name"));
+    assert!(wiped("/etc/pai/setup/display-name"));
     // The name and the owner's place beside it (#4333), in the person's
     // folder the plan empties whole (#7771).
-    assert!(wiped("/etc/lampOS/person"));
+    assert!(wiped("/etc/pai/person"));
     // The chosen voice and character words, beside the language (#5394).
     assert!(wiped(pai_msgs::chosen_voice::VOICE_FILE));
     assert!(wiped(pai_msgs::chosen_voice::CHARACTER_FILE));
@@ -1416,11 +1413,11 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     // voice's record of the language it last announced, so the first start
     // after a reset announces no change it did not make.
     for kept in [
-        "/etc/lampOS/setup/language",
-        "/var/lib/lampOS/voice/language-said",
+        "/etc/pai/setup/language",
+        "/var/lib/pai/voice/language-said",
         "/etc/timezone",
         "/etc/localtime",
-        "/etc/lampOS/zone.env",
+        "/etc/pai/zone.env",
     ] {
         assert!(
             !plan["wipe"]
@@ -1439,12 +1436,12 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     );
     assert_eq!(
         own.display_name,
-        std::path::Path::new("/etc/lampOS/setup/display-name")
+        std::path::Path::new("/etc/pai/setup/display-name")
     );
     // Where the voice's unit reads it.
     assert_eq!(
         own.language,
-        std::path::Path::new("/etc/lampOS/setup/language")
+        std::path::Path::new("/etc/pai/setup/language")
     );
     // Where the voice reads the chosen voice and character (#5394).
     assert_eq!(
@@ -1460,17 +1457,17 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
     assert!(
-        include_str!("../../../../deploy/product/lamp-voice.service")
-            .contains("Environment=LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language\n")
+        include_str!("../../../../deploy/product/pai-voice.service")
+            .contains("Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n")
     );
-    let unit = include_str!("../../../../deploy/product/lamp-setup-change@.service");
+    let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
     assert!(unit.contains(
-        "ExecStart=/opt/lampOS/setup/current/lamp-setup change --config /etc/lampOS/setup/serve.json --bus-root /run/lampos-bus --enable\n"
+        "ExecStart=/opt/pai/setup/current/pai-setup change --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable\n"
     ));
     assert!(unit.contains("StandardInput=socket\nStandardOutput=socket\n"));
-    let socket = include_str!("../../../../deploy/product/lamp-setup-change.socket");
-    assert!(socket.contains("ListenStream=/run/lampos-setup-change/change.sock\n"));
-    assert!(socket.contains("SocketGroup=lampos\nSocketMode=0660\n"));
+    let socket = include_str!("../../../../deploy/product/pai-setup-change.socket");
+    assert!(socket.contains("ListenStream=/run/pai-setup-change/change.sock\n"));
+    assert!(socket.contains("SocketGroup=pai\nSocketMode=0660\n"));
     assert!(socket.contains("Accept=yes\n"));
 }
 
@@ -1478,7 +1475,7 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
 /// as `{"desk_noticing": {"allow", "request_id"}}`): the voice's file but for
 /// `by`, in its mode; a spoken yes already there is left as it is; off
 /// removes the file whoever gave it, as the voice's `stop_looking_at_my_desk`
-/// does, and nothing restarts (lamp-seen reads it every 2 s).
+/// does, and nothing restarts (pai-seen follows it on `consent/state`).
 #[test]
 fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let root = Root::new();
@@ -1496,7 +1493,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let (reply, done) = desk(true, 10);
     assert_eq!(reply, json!({"done": {"seen_activity": true}}));
     let done = done.unwrap();
-    assert!(!done.restart_ears && !done.restart_voice && !done.restart_control);
+    assert!(!done.restart_voice && !done.restart_control);
     assert_eq!(
         done.said,
         "the seen activity yes is on from the app's desk noticing"
@@ -1521,7 +1518,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let mark = pai_msgs::consent::mark_in(folder);
     assert_eq!(mode(&mark), mode(&file));
     let (_, done) = desk(false, 20);
-    assert!(!done.unwrap().restart_ears && !file.exists());
+    assert!(done.is_some() && !file.exists());
     // The voice's yes: kept by an app yes, removed by an app off.
     fs::write(
         &file,
@@ -1540,7 +1537,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     assert!(!file.exists());
 }
 
-/// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, where a missing file is on,
+/// #7767: with `PAI_NOTICING_BY_DEFAULT` on, where a missing file is on,
 /// the app's off keeps a no (`"by":"app"`) in place of the removal, and the
 /// mark is raised as before, so a late yes still loses to it; a later yes
 /// turns the no back to a yes. Off, the off removes the file, as before.
@@ -1653,7 +1650,6 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         // On by default with no file: an off is the app's kept no.
         let done = set(key, false, true);
         assert!(!done.said.ends_with("already"), "{key}: {}", done.said);
-        assert!(!done.restart_ears);
         let text = fs::read_to_string(&file).unwrap();
         let kept = serde_json::from_str::<Value>(&text).unwrap();
         let at = kept["at_unix_s"].as_u64().unwrap();
@@ -1671,11 +1667,10 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         set(key, false, true);
         assert!(pai_msgs::consent::kept_no(&file, key), "{key}");
         // A yes with no file, on by default already: nothing written, and
-        // lamp-ears, already hearing by default, is not restarted.
+        // pai-ears, already hearing by default, is not restarted.
         fs::remove_file(&file).unwrap();
         let done = set(key, true, true);
         assert!(done.said.ends_with("already"), "{key}: {}", done.said);
-        assert!(!done.restart_ears);
         assert!(!file.exists());
         // The switch since turned off, the old nos kept: still a no.
         set(key, false, false);
@@ -1955,7 +1950,7 @@ fn rev_now(folder: &std::path::Path, key: &str) -> String {
     pai_msgs::consent::rev(folder, key, &pai_msgs::consent::Revs::read(folder))
 }
 
-/// A `consent.set` line from the app, as lamp-cloud hands it on.
+/// A `consent.set` line from the app, as pai-cloud hands it on.
 fn consent_line(key: &str, yes: bool, seen: &str) -> String {
     json!({"consent": {key: yes}, "if": seen}).to_string()
 }
@@ -2003,7 +1998,7 @@ fn an_old_rev_stays_stale_after_any_number_of_other_sets() {
             json!({"stale": {"face_expressions": false},
                    "rev": {"face_expressions": format!("gone-{t1}")}})
         );
-        assert!(!done.unwrap().restart_ears);
+        assert!(done.is_some());
         assert!(!face.exists());
     }
 }
@@ -2029,7 +2024,7 @@ fn a_corrupt_state_makes_every_old_rev_stale_and_a_fresh_get_works() {
     let seen = rev_now(folder, "face_expressions");
     for garbage in ["not json", "{\"version\":1,\"revs\":[]}", ""] {
         fs::write(&state, garbage).unwrap();
-        // lamp-cloud, which can't write, says it unknown meanwhile.
+        // pai-cloud, which can't write, says it unknown meanwhile.
         assert_eq!(rev_now(folder, "face_expressions"), "unknown");
         for old in [t0.as_str(), t1.as_str(), seen.as_str(), "unknown"] {
             let (reply, _) = answer(&consent_line("face_expressions", true, old), &config, true);
@@ -2241,7 +2236,7 @@ fn a_no_while_already_off_still_makes_an_older_yes_stale() {
 
 /// #5500, the second reviewer's P2 2: a state file removed never brings a
 /// revision back. Holding the folder puts a fresh boundary in its place
-/// before anything is compared, and lamp-cloud, which can't write, says
+/// before anything is compared, and pai-cloud, which can't write, says
 /// `unknown`, which no set matches.
 #[test]
 fn a_removed_state_never_lets_an_old_yes_apply() {
@@ -2295,7 +2290,7 @@ fn a_removed_state_never_lets_an_old_yes_apply() {
 /// #5500: the owner's yeses from the app, kept as the voice's onboarding
 /// keeps them with `"by":"app"` and the revision, 0640 and the folder's
 /// group (0600 where it is root's), as the state is; off removes the file;
-/// only a new room sounds yes asks for lamp-ears' restart; anything but
+/// nothing asks for pai-ears' restart (it follows `consent/state`); anything but
 /// one known key as true or false with a fit `if` is refused with nothing
 /// written. The product's unit may write the folder, and the reset's plan
 /// wipes both files.
@@ -2321,7 +2316,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     let (reply, done) = set("face_expressions", true);
     assert_eq!(reply["done"], json!({"face_expressions": true}));
     let done = done.unwrap();
-    assert!(!done.restart_ears && !done.restart_voice && !done.restart_control);
+    assert!(!done.restart_voice && !done.restart_control);
     let kept: Value = serde_json::from_str(&fs::read_to_string(&face).unwrap()).unwrap();
     assert_eq!(kept["version"], 1);
     assert_eq!(kept["face_expressions"], "yes");
@@ -2348,22 +2343,23 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
         "the face expressions yes is on from the app already"
     );
     assert_eq!(fs::read(&face).unwrap(), before);
-    // A new room sounds yes restarts lamp-ears; the same one again doesn't.
+    // A new room sounds yes restarts nothing: pai-ears follows it on
+    // `consent/state` (#11414). The same one again changes nothing.
     let (reply, done) = set("room_sounds", true);
     assert_eq!(reply["done"], json!({"room_sounds": true}));
-    assert!(done.unwrap().restart_ears);
+    assert!(done.is_some());
     assert_eq!(
         serde_json::from_str::<Value>(&fs::read_to_string(&room).unwrap()).unwrap()["room_sounds"],
         "yes"
     );
     let (_, done) = set("room_sounds", true);
-    assert!(!done.unwrap().restart_ears);
-    // Off removes it, and needs no restart: the readers look every 2 s.
+    assert!(done.is_some());
+    // Off removes it, and needs no restart: the readers follow consent/state.
     for key in ["face_expressions", "room_sounds"] {
         let (reply, done) = set(key, false);
         assert_eq!(reply["done"], json!({key: false}));
         assert!(rev_in(&reply, key).starts_with("gone-"));
-        assert!(!done.unwrap().restart_ears);
+        assert!(done.is_some());
     }
     assert!(!face.exists() && !room.exists());
     // Off again, with nothing there: no error.
@@ -2420,10 +2416,11 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     let own: Config =
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(own.consent, std::path::Path::new(pai_msgs::consent::FOLDER));
-    let unit = include_str!("../../../../deploy/product/lamp-setup-change@.service");
+    let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
     assert!(
-        unit.lines().any(|line| line.starts_with("ReadWritePaths=")
-            && line.contains(" -/var/lib/lampOS/consent"))
+        unit.lines()
+            .any(|line| line.starts_with("ReadWritePaths=")
+                && line.contains(" -/var/lib/pai/consent"))
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -2457,7 +2454,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
     assert_eq!(reply, json!({"done": {"look": "red"}}), "no file is red");
     assert!(!path.exists(), "a get writes nothing");
     let done = done.unwrap();
-    assert!(!done.restart_voice && !done.restart_schedule && !done.restart_ears);
+    assert!(!done.restart_voice && !done.restart_schedule);
     for look in ["dim", "off", "red", "dim"] {
         let (reply, done) = answer(&format!(r#"{{"privacy_light": "{look}"}}"#), &config, true);
         assert_eq!(reply, json!({"done": {"look": look}}), "{look}");
@@ -2466,7 +2463,6 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
             !done.restart_voice
                 && !done.restart_schedule
                 && !done.restart_control
-                && !done.restart_ears
                 && !done.restart_peek
         );
         assert_eq!(done.said, format!("the privacy light is now {look}"));
@@ -2519,23 +2515,25 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
         own.privacy_light,
         std::path::Path::new(pai_msgs::privacy_light::PATH)
     );
-    let unit = include_str!("../../../../deploy/product/lamp-setup-change@.service");
-    assert!(unit.lines().any(
-        |line| line.starts_with("ReadWritePaths=") && line.contains(" -/var/lib/lampOS/light")
-    ));
-    let tmpfiles = include_str!("../../../../deploy/product/lampos.conf");
+    let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
+    assert!(
+        unit.lines().any(
+            |line| line.starts_with("ReadWritePaths=") && line.contains(" -/var/lib/pai/light")
+        )
+    );
+    let tmpfiles = include_str!("../../../../deploy/product/pai.conf");
     assert!(
         tmpfiles
             .lines()
-            .any(|line| line == "d /var/lib/lampOS/light 0700 root root -")
+            .any(|line| line == "d /var/lib/pai/light 0700 root root -")
     );
 }
 
 /// The first builder's rule on #8696: the helper takes the privacy light's
-/// set and get only from lamp-cloud's own process, by the kernel's peer
+/// set and get only from pai-cloud's own process, by the kernel's peer
 /// credentials (`SO_PEERCRED`): its uid is `lampos`'s and its cgroup is
-/// lamp-cloud's unit where the system's manager puts it, both, whatever
-/// else connects to the 0660 socket. lamp-skills, the one other unit the
+/// pai-cloud's unit where the system's manager puts it, both, whatever
+/// else connects to the 0660 socket. pai-skills, the one other unit the
 /// socket takes, is refused it, as is any other `lampos` process. Root run
 /// by hand (standard input not a socket) may, as for every change.
 #[test]
@@ -2546,47 +2544,35 @@ fn only_lamp_clouds_own_process_may_ask_the_privacy_light() {
         uid,
         cgroup: cgroup.into(),
     };
-    let cloud = peer(
-        LAMPOS,
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-    );
+    let cloud = peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-cloud.service\n");
     assert!(change::privacy_light_asker_may(Some(&cloud), Some(LAMPOS)));
     assert!(change::privacy_light_asker_may(
         Some(&peer(
             LAMPOS,
-            "1:name=systemd:/lampos.slice/lampos-parts.slice/lamp-cloud.service\n0::/\n"
+            "1:name=systemd:/pai.slice/pai-parts.slice/pai-cloud.service\n0::/\n"
         )),
         Some(LAMPOS)
     ));
     let others = [
-        // lamp-skills, which may ask the turn-off alone.
-        peer(
-            LAMPOS,
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-        ),
+        // pai-skills, which may ask the turn-off alone.
+        peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-skills.service\n"),
         // Any other lampos part, the agent's actions among them.
         peer(
             LAMPOS,
-            "0::/lampos.slice/lampos-parts.slice/lamp-actions.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-actions.service\n",
         ),
-        // lamp-cloud's unit name under a login user's own manager.
+        // pai-cloud's unit name under a login user's own manager.
         peer(
             LAMPOS,
-            "0::/user.slice/user-990.slice/user@990.service/app.slice/lamp-cloud.service\n",
+            "0::/user.slice/user-990.slice/user@990.service/app.slice/pai-cloud.service\n",
         ),
-        peer(LAMPOS, "0::/system.slice/lamp-cloud.service\n"),
-        peer(
-            LAMPOS,
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service2\n",
-        ),
-        // lamp-cloud's cgroup with another user's uid.
-        peer(
-            0,
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-        ),
+        peer(LAMPOS, "0::/system.slice/pai-cloud.service\n"),
+        peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-cloud.service2\n"),
+        // pai-cloud's cgroup with another user's uid.
+        peer(0, "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"),
         peer(
             LAMPOS + 1,
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
         ),
         peer(LAMPOS, ""),
     ];

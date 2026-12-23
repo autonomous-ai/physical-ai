@@ -51,6 +51,9 @@ def main():
         if not raw or raw.startswith((".github/", "os/docs/verification/", "os/vendor/",
                                       "os/third_party/")):
             continue
+        # These references are part of the skill bundle shipped to lamps.
+        if raw in {"skills/head-pat/README.md", "skills/head-pat-wiggle/README.md"}:
+            continue
         path = ROOT / raw
         manifest = path in MANIFESTS or path in (OS / "Cargo.toml", ROOT / "sdk/bridge/Cargo.toml")
         if not (manifest or path.suffix in {".md", ".rs", ".sh", ".py", ".bash", ".zsh"}
@@ -70,7 +73,7 @@ def main():
         if path.suffix == ".rs":
             text = re.sub(r"(?m)^(extern crate self as )lamp_body;", r"\1pai_body;", text)
         # The voice source scanner constructs Rust paths from separate tokens.
-        # Restrict this exception to that scanner. Bus strings keep lamp_msgs.
+        # Restrict this exception to that scanner. Bus strings keep pai_msgs.
         if raw == "os/crates/voice/src/process/switch_census_tests.rs":
             text = text.replace('"lamp_msgs"', '"pai_msgs"').replace("`lamp_msgs`", "`pai_msgs`")
         if manifest:

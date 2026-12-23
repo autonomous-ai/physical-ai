@@ -1,4 +1,4 @@
-//! #7976, lamp-9adf, 19 Nov 18:34 (`LAMP_MAKE_NO_ASKS=on`): "Lamp, make a
+//! #7976, lamp-9adf, 19 Nov 18:34 (`PAI_MAKE_NO_ASKS=on`): "Lamp, make a
 //! skill called tea reminder: every day at five in the afternoon, glow
 //! green and say time for tea." came as two lines, cut at the colon.
 //! Request 16 began 0.76 s after request 15 ended and cut it short before
@@ -41,7 +41,7 @@ const CUT_ANSWERS: [&str; 2] = ["Sure.", "Okay."];
 /// speech is never heard, and each after the first begun `gaps_ms` after
 /// the one before it ended, cutting it short; the join's verdict is
 /// `verdict` ([`nothing_to_tell`] on 9adf), and the last line's rounds are
-/// `rounds`. With `on`, `LAMP_MAKE_NO_ASKS`. The calls run (name and
+/// `rounds`. With `on`, `PAI_MAKE_NO_ASKS`. The calls run (name and
 /// arguments) and what each chat was asked.
 async fn split_lines(
     on: bool,
@@ -429,7 +429,7 @@ async fn a_split_line_keeps_in_the_rooms_scope() {
     let run = |gap_ms: u64| async move {
         let path =
             std::env::temp_dir().join(format!("split-make-scope-{}-{gap_ms}", std::process::id()));
-        std::fs::write(&path, "Maya").unwrap();
+        crate::eyes_known::text(&path, "Maya");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
         let scopes: Arc<Mutex<Vec<RanIn>>> = Arc::default();
@@ -462,7 +462,7 @@ async fn a_split_line_keeps_in_the_rooms_scope() {
             },
         )
         .await;
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
         let scopes = scopes.lock().unwrap().clone();
         (asked, scopes)
     };

@@ -156,14 +156,15 @@ pub struct MoodState {
     /// nothing about the breath.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breath: Option<MoodBreath>,
-    /// What the lamp felt, while it holds (#3691). Optional: a state
-    /// without it felt nothing to name, and an older reader ignores it.
+    /// What the lamp felt, while it holds (#3691), kept on the lamp: the
+    /// bridge takes it out of every state it sends (#1671). Optional: a
+    /// state without it felt nothing to name, and an older reader ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<Felt>,
 }
 
 impl MoodState {
-    pub const TYPE: &str = "lamp_msgs/MoodState";
+    pub const TYPE: &str = "pai_msgs/MoodState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mood/state";
 
@@ -222,6 +223,42 @@ impl MoodState {
             ));
         }
         Ok(())
+    }
+
+    /// The field of a state that names what the lamp felt ([`Felt`]). A
+    /// face read starts some of it (glad at a smile, low beside someone low:
+    /// #1671, #3691), so it never leaves the lamp
+    /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and a skill sees it only with the
+    /// face-expressions yes ([`Self::for_skills`]).
+    pub const FELT: &str = "felt";
+
+    /// A message on `topic` as skills may see it: on [`Self::TOPIC`],
+    /// [`Self::FELT`] is taken out unless `allowed`, the face-expressions yes
+    /// as `consent/state` holds it now ([`crate::ConsentFollow::allowed`]: no
+    /// message, one run out, a kept no or a file the voice can't read is no
+    /// yes), says so; it is asked only for a state that carries a feeling. As
+    /// [`crate::Faces::for_skills`] takes out where a face looks: a skill can
+    /// send what it reads off the lamp. Any other topic, a state with no
+    /// feeling, or not JSON, is passed as it came.
+    pub fn for_skills<'a>(
+        topic: &str,
+        payload: &'a [u8],
+        allowed: impl FnOnce() -> bool,
+    ) -> std::borrow::Cow<'a, [u8]> {
+        use std::borrow::Cow;
+        if topic != Self::TOPIC {
+            return Cow::Borrowed(payload);
+        }
+        let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(payload) else {
+            return Cow::Borrowed(payload);
+        };
+        let had = value
+            .as_object_mut()
+            .is_some_and(|state| state.remove(Self::FELT).is_some());
+        if !had || allowed() {
+            return Cow::Borrowed(payload);
+        }
+        Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
     }
 
     /// The breath at `now_us` on the stamp's monotonic clock: its phase,

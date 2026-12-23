@@ -154,6 +154,7 @@ async fn a_written_turn_is_told_nothing() {
     rig.parent
         .data
         .send(ProviderInput::Written {
+            moment: false,
             request: news,
             session: dial.session.get(),
             privacy_generation: rig.snapshot.microphone_generation(),
@@ -161,6 +162,7 @@ async fn a_written_turn_is_told_nothing() {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         })
         .unwrap();

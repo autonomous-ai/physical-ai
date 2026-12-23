@@ -34,7 +34,7 @@ REFUSED = sorted(set(SERVICES) - set(ANSWERED))
 @pytest.fixture
 def sim():
     bridge = lamp_bridge()
-    for part in (FakeBody, FakeRing, FakeAgent, SimApps, seed_catalog, SimServices):  # as pai sim
+    for part in (FakeBody, FakeRing, FakeAgent, SimApps, seed_catalog, SimServices):  # as python -m pai.sim_worker
         part(bridge)
     yield bridge
     bridge.close()
@@ -43,7 +43,7 @@ def sim():
 def run_cli(bridge, name: str, request: dict) -> subprocess.CompletedProcess:
     env = {**os.environ, "ROBOT": f"127.0.0.1:{bridge.port}"}
     return subprocess.run(
-        [sys.executable, "-m", "pai", "call", name, json.dumps(request)],
+        [sys.executable, "-m", "pai", "service", "call", name, json.dumps(request)],
         capture_output=True, text=True, env=env, timeout=30,
     )
 
@@ -88,9 +88,13 @@ def test_a_refusal_by_design(sim, name: str) -> None:
 
 def test_a_pushed_skill_is_listed_and_removed(sim) -> None:
     with pai.connect(f"127.0.0.1:{sim.port}") as conn:
-        conn.call("skills/push", SKILL)
+        reply = conn.call("skills/push", SKILL)
+        assert "The virtual robot saved the skill. To run it, deploy it to a real robot." in reply["said"]
+        refusal = conn.call("skills/call", {"name": "pep_talk"})
+        assert refusal["ok"] is False and "cannot run deployed skills" in refusal["error"]
         assert [s["name"] for s in conn.call("skills/list", {})["skills"]] == ["pep-talk"]
-        assert conn.call("skills/remove", {"name": "pep-talk"})["ok"]
+        removed = conn.call("skills/remove", {"name": "pep-talk"})
+        assert removed["ok"] and "a running pai-skills" in removed["said"]
         assert conn.call("skills/list", {})["skills"] == []
         assert not conn.call("skills/remove", {"name": "pep-talk"})["ok"]
 
@@ -99,3 +103,13 @@ def test_lamp_socket_reaches_only_the_kits_sockets(sim) -> None:
     with pai.connect(f"127.0.0.1:{sim.port}") as conn:
         with pytest.raises(Exception, match="reaches only the kit's sockets"):
             conn.call("lamp/socket", {"path": "/run/other.sock", "line": "x"})
+
+
+@pytest.mark.parametrize("name,folder", [("lamp/socket", "lampos"), ("robot/socket", "pai")])
+def test_both_socket_names_apply_the_same_allowlist(sim, name, folder):
+    with pai.connect(f"127.0.0.1:{sim.port}") as conn:
+        path = f"/run/{folder}-schedule/call.sock"
+        result = conn.call(name, {"path": path, "line": {"op": "status"}})
+        assert result["lines"][0]["pending"] == 0
+        with pytest.raises(pai.ServiceError, match="reaches only"):
+            conn.call(name, {"path": path.replace("call.sock", "../call.sock"), "line": "x"})

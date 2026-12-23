@@ -4,8 +4,8 @@ use super::*;
 use crate::records::sync_parent;
 
 /// A sibling of the live home, on the same filesystem and outside its namespace.
-pub(super) const STAGE: &str = "/var/lib/lampos-openclaw.next";
-const INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
+pub(super) const STAGE: &str = "/var/lib/pai-openclaw.next";
+const INTERRUPTED: &str = "/var/lib/pai-openclaw.interrupted";
 
 pub(super) struct Staged {
     pub(super) path: PathBuf,
@@ -449,6 +449,25 @@ mod tests {
     #[test]
     fn staging_mounts_the_sibling_as_home_before_running_the_pinned_commands() {
         let text = staging_script().unwrap();
+        // The old names a move leaves (#9961), shown inside too; not in 21233.
+        let old_names = "# A moved folder's old name, a link on the lamp (#9961), is shown here too: launchers name it as text.\n\
+            for n in \"$H\" \"$W\"; do on=${n#/var/lib/}; on=${on%%/*}; case $on in pai-?*) [ -L \"/var/lib/lampos-${on#pai-}\" ] || ln -s \"$on\" \"/var/lib/lampos-${on#pai-}\" || fail \"old name of $n not shown\" ;; esac; done; unset n on\n\
+            if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n";
+        assert_eq!(text.matches(old_names).count(), 1, "{text}");
+        let text = text.replacen(old_names, "", 1);
+        // Keep the 21233 script pinned byte for byte outside the renamed paths and IDs.
+        let expected = include_str!("../../tests/fixtures/21233/openclaw-stage.fixture")
+            .replace("/etc/lampOS", "/etc/pai")
+            .replace("/var/lib/lampos-openclaw", "/var/lib/pai-openclaw")
+            .replace(
+                "/var/lib/lampos-tasks/harnesses/lamp-tasks",
+                "/var/lib/pai-tasks/harnesses/pai-tasks",
+            )
+            .replace("/var/lib/lampOS/skills", "/var/lib/pai/skills")
+            .replace("/usr/local/lib/lampos/ns-bin", "/usr/local/lib/pai/ns-bin")
+            .replace("LAMP_NS_UID", "PAI_NS_UID")
+            .replace("LAMP_NS_GID", "PAI_NS_GID");
+        assert_eq!(text, expected);
         let bind = text
             .find(&format!("mount --bind {STAGE} \"$S/h\""))
             .unwrap();

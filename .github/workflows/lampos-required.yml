@@ -8,11 +8,15 @@ name: lampOS required checks
 # - a pull request: for each of the two, if its filter takes the changed
 #   files, waits for its run on the head and passes only if it succeeded;
 #   otherwise passes without it;
+#   A draft needing builds reports pending until ready_for_review starts them.
 # - a merge group: waits for both runs on the group's commit.
+# - a pull request into Brain v3's branch alone: never; nothing there requires it, and each
+#   evaluation takes one of the runners everyone waits for (21 Dec).
 # Evaluate once at submission and on build transitions. The required
 # context belongs to the tested SHA, not workflow_run's default-branch SHA.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main']
   merge_group:
     types: [checks_requested]
@@ -26,6 +30,10 @@ permissions:
   pull-requests: read
   statuses: write
 
+concurrency:
+  group: lampos-required-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   required:
     name: evaluate lampOS build results
@@ -33,7 +41,9 @@ jobs:
       github.event_name != 'workflow_run' ||
       ((github.event.action == 'completed' || github.event.workflow_run.run_attempt > 1) &&
        (github.event.workflow_run.event == 'pull_request' ||
-        github.event.workflow_run.event == 'merge_group'))
+        github.event.workflow_run.event == 'merge_group') &&
+       (!contains(github.event.workflow_run.pull_requests.*.base.ref, 'first/brain-v3') ||
+        contains(github.event.workflow_run.pull_requests.*.base.ref, github.event.repository.default_branch)))
     concurrency:
       group: lampos-required-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
       cancel-in-progress: false

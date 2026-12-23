@@ -345,6 +345,10 @@ pub struct Added {
     /// `/etc/systemd/system/lampos.target.wants/lamp-x.service`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wants: Vec<String>,
+    /// Private directory holding hard links to this addition until the
+    /// journal clears. Only an embedded path or slice can name one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_stage: Option<String>,
     /// The `current` link made for a part new to the lamp:
     /// `/opt/lampOS/x/current`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -397,6 +401,12 @@ pub struct Journal {
     /// journal written before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aside: Vec<SetAside>,
+    /// The switch writes the HAT v2 kit's reset stand-in back from `aside/`,
+    /// its build's Controls not reading `button_chip` (#9865): stopped and
+    /// taken away again with the rest put back. Absent from a journal
+    /// written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stand_in_back: bool,
     /// Why the build was being put back, when a put-back for a fault of the
     /// build (a part not well, a failed watch) could not put every file back
     /// and left the journal (#6266). Its recovery refuses the build for this
@@ -414,6 +424,18 @@ impl Journal {
     /// recovery excludes units already restored. It is never guessed from
     /// a malformed list, nor replaced with the current installed graph.
     fn validate_rollback_order(&self) -> io::Result<()> {
+        for entry in &self.units {
+            if (entry.unit.ends_with(".slice")
+                || entry.unit.ends_with(".path")
+                || entry
+                    .added
+                    .as_ref()
+                    .is_some_and(|a| a.image_stage.is_some()))
+                && (self.rollback_order.is_none() || !crate::added::image::valid_addition(entry))
+            {
+                return Err(io::Error::other("invalid image unit addition"));
+            }
+        }
         let Some(order) = &self.rollback_order else {
             return Ok(());
         };
@@ -423,7 +445,9 @@ impl Journal {
             || saved.len() != order.len()
             || saved != units
             || units.iter().any(|name| {
-                !(crate::manifest::is_unit_name(name) || crate::companion::kind(name).is_some())
+                !(crate::manifest::is_unit_name(name)
+                    || crate::companion::kind(name).is_some()
+                    || crate::added::image::text(name).is_some())
                     || *name == crate::round::OWN_UNIT
             })
         {
@@ -467,6 +491,57 @@ pub fn unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64)
+}
+
+/// Set the final mode on a newly created directory, independent of the
+/// launcher's umask. An existing directory is never ours to chmod.
+pub(crate) fn create_folder(path: &Path, mode: u32) -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, open};
+    fs::DirBuilder::new().mode(0o700).create(path)?;
+    let dir = File::from(open(
+        path,
+        OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    dir.set_permissions(fs::Permissions::from_mode(mode))?;
+    dir.sync_all()
+}
+
+/// Like create_dir_all, with the requested mode on every new component.
+pub(crate) fn create_folders(path: &Path, mode: u32) -> io::Result<()> {
+    let mut missing = Vec::new();
+    for part in path.ancestors() {
+        if part.as_os_str().is_empty() || part.is_dir() {
+            break;
+        }
+        missing.push(part);
+    }
+    for part in missing.into_iter().rev() {
+        match create_folder(part, mode) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && part.is_dir() => (),
+            result => result?,
+        }
+    }
+    Ok(())
+}
+
+// A shared lock or log may already exist. Set permissions only on the
+// exclusively created descriptor, never on an existing inode.
+fn private_file(path: &Path, append: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .append(append)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    match options.create_new(true).open(path) {
+        Ok(file) => {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            Ok(file)
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => options.create_new(false).open(path),
+        Err(e) => Err(e),
+    }
 }
 
 /// Writes `bytes` to `path` whole: beside, synced, renamed, folder synced.
@@ -553,21 +628,13 @@ impl Records {
     }
 
     fn make(&self) -> io::Result<()> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(self.folder.join("previous"))
+        create_folders(&self.folder.join("previous"), 0o700)
     }
 
     /// One lamp-update at a time: a second is told, and does nothing.
     pub fn lock(&self) -> io::Result<Lock> {
         self.make()?;
-        let file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(self.folder.join("lock"))?;
+        let file = private_file(&self.folder.join("lock"), false)?;
         rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).map_err(
             |_| io::Error::new(io::ErrorKind::WouldBlock, "another lamp-update is at work"),
         )?;
@@ -608,6 +675,18 @@ impl Records {
             },
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(State::default()),
             Err(error) => Err(error),
+        }
+    }
+
+    /// An old product's receipt must never be repaired by a newer updater.
+    /// Distinguish a missing receipt from damage without moving either.
+    pub(crate) fn legacy_state(&self) -> Result<State, &'static str> {
+        match crate::regular_file::read(&self.folder.join("state.json"), 16 * 1024 * 1024) {
+            Ok(bytes) => {
+                serde_json::from_slice(&bytes).map_err(|_| "invalid legacy product receipt")
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(State::default()),
+            Err(_) => Err("unreadable legacy product receipt"),
         }
     }
 
@@ -884,12 +963,7 @@ impl Records {
         // after it must start on a line of its own, or both would be lost to
         // one broken line (#6266).
         let cut = ends_cut(&path);
-        if let Ok(mut file) = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(&path)
-        {
+        if let Ok(mut file) = private_file(&path, true) {
             let _ = if cut {
                 writeln!(file, "\n{entry}")
             } else {
@@ -1024,6 +1098,7 @@ mod tests {
             settings: false,
             exit_notes: vec!["/etc/systemd/system/lamp-tasks.service.d/exit-note.conf".into()],
             aside: Vec::new(),
+            stand_in_back: false,
             refusing: None,
             startup: None,
         };
@@ -1187,6 +1262,7 @@ mod tests {
             }],
             exit_notes: Vec::new(),
             aside: Vec::new(),
+            stand_in_back: false,
             refusing: None,
             startup: None,
         };
