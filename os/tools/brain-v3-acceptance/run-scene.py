@@ -44,7 +44,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-mood", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")

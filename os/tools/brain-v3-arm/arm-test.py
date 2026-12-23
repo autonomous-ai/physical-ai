@@ -620,10 +620,11 @@ class TheRepo(unittest.TestCase):
         lamp = {name: sorted(parts) for name, parts in takers.items() if on_the_lamp(name)}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
 
-    def test_the_choice_runs_once_in_b(self):
-        """pai-choice is added and today's pai-policy kept down, never swapped: two
-        deciders side by side would each let an impulse through (docs/choice.md)."""
-        self.assertIn("pai-choice", arm.NEW)
+    def test_no_decider_runs_in_b(self):
+        """Today's pai-policy is kept down, never swapped, and no choice is added: each part
+        takes its own action from the stream's step (23 Dec 2026), so a decider beside them
+        would carry each action out twice."""
+        self.assertNotIn("pai-choice", arm.SWAP + arm.NEW)
         self.assertIn("pai-policy", arm.STOP)
         self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
 

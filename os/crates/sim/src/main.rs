@@ -1630,17 +1630,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-choice, as every lamp runs it: it lets the impulses of the skills and the mood through at an opening, to the
-    // mind or to their skill (kit_parts.rs `choice`). A program of its own, not pai-policy's, so it needs no `--full`.
-    match pai_sim::kit_parts::choice(&bin, &bus_root) {
-        Ok(part) => {
-            let mut args = part.args;
-            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
-            extras.push((part.name, child));
-        }
-        Err(line) => eprintln!("pai-sim: {line}"),
-    }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
