@@ -2118,7 +2118,9 @@ impl Pause {
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its
-/// `--stand-share`. Published by `pai-skills` for the pose skill.
+/// `--stand-share`. Published by `pai-skills` for the pose skill, which also
+/// asks [`StandAsked::MOST`], the stand as made, once the lamp falls asleep
+/// (`pai_skills::height`): a person's height ends when the lamp next sleeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandAsked {
     pub share: u8,

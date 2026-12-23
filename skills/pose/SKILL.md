@@ -9,7 +9,8 @@ when: When asked to get lower, sit down, or stand back up to normal height. Aske
 Ask the lamp to get lower and it lowers its arm and stays there; ask it to
 sit down and it sits lower still; ask it to stand up tall or go back to
 normal and it rises to its usual height. It keeps the height you asked for
-until you ask again or it is switched off and on.
+until you ask again, or until it next goes to sleep with nobody around; it
+wakes at its usual height.
 
 What it can and cannot do:
 

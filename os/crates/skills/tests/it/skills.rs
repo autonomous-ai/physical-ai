@@ -8981,6 +8981,78 @@ fn a_stand_is_published_to_the_body() {
     );
 }
 
+/// The main test lamp on 23 Dec stood at 30% from a height asked on 20 Dec,
+/// kept by the bus. The PM's 18:23 on #12464: a height a person asked ends
+/// when the lamp next sleeps. The running program, told the lamp fell asleep
+/// on `thought/state`, asks the stand as made, as `skills`; awake, it keeps
+/// the height.
+#[test]
+fn a_height_a_person_asked_ends_when_the_lamp_falls_asleep() {
+    let skill = "tool = \"set_pose\"\n[permissions]\nbody = true\nspeak = true\n\
+                 [choice]\nname = \"pose\"\nabout = \"How tall.\"\none_of = [\"sit\"]\n\
+                 [[do]]\nsay = \"Say it.\"\n[[do]]\nif_choice = [\"sit\"]\nstand = 30\n";
+    let program = ToolProgram::with_env("pose", skill, &[], &[]);
+    let bus = Bus::new(program._dir.path().join("bus")).unwrap();
+    let kept = |bus: &Bus| {
+        bus.latest(pai_msgs::StandAsked::TOPIC)
+            .unwrap()
+            .map(|message| {
+                (
+                    message.header.source.clone(),
+                    message.parse::<pai_msgs::StandAsked>().unwrap().share,
+                )
+            })
+    };
+    let mut asks = bus
+        .publisher_declared(
+            pai_msgs::StandAsked::TOPIC,
+            &pai_msgs::StandAsked::declaration(),
+            "skills",
+        )
+        .unwrap();
+    asks.publish_json(pai_bus::monotonic_us(), &pai_msgs::StandAsked { share: 30 })
+        .unwrap();
+    let mut thought = bus
+        .publisher_declared(
+            pai_msgs::ThoughtState::TOPIC,
+            &pai_msgs::ThoughtState::declaration(),
+            "thought",
+        )
+        .unwrap();
+    let state = |asleep: bool, since_us: u64| pai_msgs::ThoughtState {
+        at_us: pai_bus::monotonic_us(),
+        asleep,
+        since_us,
+    };
+    // Awake for 2.5 s, said each 100 ms: the height stays.
+    let woke = pai_bus::monotonic_us();
+    let until = Instant::now() + Duration::from_millis(2_500);
+    while Instant::now() < until {
+        thought
+            .publish_json(pai_bus::monotonic_us(), &state(false, woke))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(kept(&bus), Some(("skills".to_owned(), 30)));
+    // Asleep: the stand as made within 3 s.
+    let slept = pai_bus::monotonic_us();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        thought
+            .publish_json(pai_bus::monotonic_us(), &state(true, slept))
+            .unwrap();
+        if kept(&bus) == Some(("skills".to_owned(), 100)) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the height asked wasn't ended: {:?}",
+            kept(&bus)
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// A short show for the program's tests: three frames of two seconds.
 const SHORT_SHOW: &str = r#"
 [[light]]

@@ -1858,7 +1858,7 @@ A person can ask the lamp lower ("get lower",
 the lamp's own stand on `body/stand_asked` (`pai_msgs::StandAsked`, kept
 like `robot/pause` until the next ask or until the bus is made again at power-up).
 pai-body reads it at most once a second (`stand_in.rs`) and takes it in place
-of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. The core skill Pose
+of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one, power-up, or **the lamp next falls asleep** (`thought/state`, nobody around for 15 minutes): pai-skills then asks 100, the stand as made, so the lamp wakes at its full height (the PM's 18:23 on #12464, `pai_skills::height`; the main test lamp stood at 30% for three days from one ask). The core skill Pose
 (`skills/pose`, its tool `set_pose`) publishes it through pai-skills' `stand`
 step: 100 for normal, 60 for lower, 30 for sit ([skills.md](skills.md),
 `do.stand`); on since lamp-52e6's run of 29 Oct.

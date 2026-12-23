@@ -1709,6 +1709,10 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
+    // A height a person asked ends when the lamp next sleeps, looked at once
+    // a second (`pai_skills::height`).
+    let mut height_ends = pai_skills::height::HeightEnds::new();
+    let mut height_looked: Option<Instant> = None;
     eprintln!(
         "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light {}",
         dir.display(),
@@ -1778,6 +1782,10 @@ fn serve(
             &mut out,
             &runner,
         );
+        if height_looked.is_none_or(|at| at.elapsed() >= HEIGHT_EVERY) {
+            height_looked = Some(Instant::now());
+            end_height_asleep(&mut height_ends, &runner.bus);
+        }
         // The owner's desk-noticing yes covers the four seen reactions
         // (the owner's call, 23 Nov on #7668): taken from `consent/state` as
         // pai-seen takes it, at every turn of this loop (one atomic read),
@@ -8910,6 +8918,43 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
 /// Each skill's reminders set within the last day
 /// ([`pai_skills::remind::MOST_A_DAY`]). Kept while the program runs.
 static REMINDS: Mutex<pai_skills::remind::Tally> = Mutex::new(pai_skills::remind::Tally::new());
+
+/// How often a kept height is looked at against the lamp's sleep: as often
+/// as `thought/state` is said.
+const HEIGHT_EVERY: Duration = Duration::from_secs(1);
+
+/// A height a person asked ends when the lamp next sleeps (the PM's 18:23 on
+/// #12464, `pai_skills::height`): asleep by the newest fresh `thought/state`
+/// with a kept `body/stand_asked` under the stand as made, the stand as made
+/// is asked, once a sleep, and the journal says so.
+fn end_height_asleep(ends: &mut pai_skills::height::HeightEnds, bus: &Bus) {
+    let now_us = clock::stamp_us();
+    let asleep = bus
+        .latest(pai_msgs::ThoughtState::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| pai_msgs::ThoughtState::fresh_in(&message, now_us))
+        .map(|state| (state.asleep, state.since_us));
+    // Read only once asleep: awake, nothing is asked of the bus.
+    if !asleep.is_some_and(|(asleep, _)| asleep) {
+        let _ = ends.due(asleep, None);
+        return;
+    }
+    // The bus not read just now: looked at again next time, not passed.
+    let Ok(kept) = bus.latest(StandAsked::TOPIC) else {
+        return;
+    };
+    let kept = kept
+        .and_then(|message| message.parse::<StandAsked>().ok())
+        .map(|asked| asked.share);
+    if ends.due(asleep, kept) {
+        let said = stand(StandAsked::MOST, bus);
+        eprintln!(
+            "pai-skills: the lamp fell asleep: the height a person asked ({}%) ends, {said}",
+            kept.unwrap_or_default()
+        );
+    }
+}
 
 /// The stand a person asked for (#4135): one `body/stand_asked`, kept by
 /// the bus.

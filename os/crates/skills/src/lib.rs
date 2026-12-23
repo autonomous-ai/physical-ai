@@ -42,6 +42,7 @@ pub mod daily;
 pub mod did;
 pub mod gate;
 pub mod glow;
+pub mod height;
 pub mod holds;
 pub mod impulses;
 pub mod journal;
