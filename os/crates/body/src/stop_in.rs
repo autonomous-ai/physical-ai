@@ -1,0 +1,109 @@
+//! A person's stop (`gate/stop`, contract 0.57, `docs/body.md`), straight
+//! from `pai-gate`: the motors stop on it without waiting on any other part.
+//! Looked at once a step and never waited for. Taken from `pai-gate.service`
+//! alone (`GateStop::WRITERS`), by datagram only: a writer-checked subscriber
+//! never reads the kept value, so a stop said before the body started is
+//! never acted on.
+
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::GateStop;
+use std::{io, time::Duration};
+
+/// What the body keeps of the stops it was told: the last one acted on, and
+/// when, on the body's own clock.
+#[derive(Debug, Default)]
+pub struct Stops {
+    acted: Option<String>,
+    at_us: Option<u64>,
+}
+
+impl Stops {
+    /// A stop read at `now_us`: whether it is a new one to act on now. Each
+    /// stop's `id` is acted on once.
+    pub fn take(&mut self, stop: &GateStop, now_us: u64) -> bool {
+        if stop.check().is_err() || self.acted.as_deref() == Some(stop.id.as_str()) {
+            return false;
+        }
+        self.acted = Some(stop.id.clone());
+        self.at_us = Some(now_us);
+        true
+    }
+
+    /// Whether `now_us` is within [`GateStop::HOLDS`] of the newest stop
+    /// acted on: the lamp starts no shift at rest, as the gate holds its own
+    /// acts for that long.
+    pub fn holding(&self, now_us: u64) -> bool {
+        self.at_us
+            .is_some_and(|at| now_us.saturating_sub(at) < GateStop::HOLDS.as_micros() as u64)
+    }
+}
+
+/// The body's end of `gate/stop`.
+pub struct StopIn {
+    stops: Subscriber,
+    kept: Stops,
+}
+
+impl StopIn {
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            stops: bus.subscribe_from(
+                GateStop::TOPIC,
+                crate::bus_out::SOURCE,
+                GateStop::TYPE,
+                GateStop::WRITERS,
+            )?,
+            kept: Stops::default(),
+        })
+    }
+
+    /// Whether a new stop came since the last look. Never waits.
+    pub fn stopped(&mut self, now_us: u64) -> bool {
+        let mut stopped = false;
+        for _ in 0..8 {
+            let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(stop) = message.parse::<GateStop>() {
+                stopped |= self.kept.take(&stop, now_us);
+            }
+        }
+        stopped
+    }
+
+    /// [`Stops::holding`].
+    pub fn holding(&self, now_us: u64) -> bool {
+        self.kept.holding(now_us)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::StopBy;
+
+    fn stop(id: &str) -> GateStop {
+        GateStop {
+            id: id.into(),
+            by: StopBy::Said,
+            at_us: 7,
+        }
+    }
+
+    const HOLDS_US: u64 = GateStop::HOLDS.as_micros() as u64;
+
+    #[test]
+    fn each_stop_is_acted_on_once_and_holds_the_shifts_for_a_while() {
+        let mut stops = Stops::default();
+        assert!(!stops.holding(0));
+        assert!(stops.take(&stop("line-1"), 1_000));
+        // Said again (the gate's kept value, a second datagram): the same one.
+        assert!(!stops.take(&stop("line-1"), 2_000));
+        assert!(stops.holding(1_000 + HOLDS_US - 1));
+        assert!(!stops.holding(1_000 + HOLDS_US));
+        assert!(stops.take(&stop("touch-1"), 10_000_000));
+        assert!(stops.holding(10_000_000));
+        // One that doesn't check is none.
+        assert!(!stops.take(&stop("a line"), 11_000_000));
+    }
+}

@@ -216,6 +216,9 @@ struct Script {
     /// The body says it is pushed (`body/hand`, #2904), from then on, on
     /// the bus `TEST_HAND_IN` reads.
     push: Option<When>,
+    /// `pai-call` says a line is a pause then, or `pai-gate` a stop, on the
+    /// bus `TEST_PAUSES` reads.
+    pause: Option<When>,
     /// Alone, the first look's turn is answered only this many capture
     /// frames after the push, as a model thinks over a picture: the push
     /// lands while the answer is awaited.
@@ -376,6 +379,7 @@ impl Script {
             murmur: None,
             hand_stop: None,
             push: None,
+            pause: None,
             answer_after_push: None,
             first_look_waits: false,
             first_look_holds: 0,
@@ -622,6 +626,16 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// Says a verdict or a stop at that time.
+type Says = Box<dyn FnMut(u64)>;
+
+thread_local! {
+    /// What says it, at a time, on the bus `TEST_PAUSES` reads
+    /// (`Script::pause`).
+    static TEST_CALL: std::cell::RefCell<Option<Says>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 struct Peers {
     script: Script,
     peers: Vec<Peer>,
@@ -827,6 +841,12 @@ impl Peers {
                     }
                 });
             }
+        }
+        if let Some(When::Accepted(count)) = self.script.pause
+            && self.accepted >= count
+        {
+            self.script.pause = None;
+            TEST_CALL.with(|slot| slot.borrow_mut().as_mut().unwrap()(monotonic_us()));
         }
         if let (Some(after), Some(at)) = (self.script.answer_after_push, self.pushed_at)
             && self.frames >= at + after
@@ -3006,6 +3026,100 @@ fn pushed_search_answering(
     let _ = std::fs::remove_file(&still);
     let _ = std::fs::remove_dir_all(&root);
     run
+}
+
+/// `pai-call` judges a line a pause while the lamp answers (#12464), or
+/// `pai-gate` says a stop: the speech is cut at once, each with its own
+/// reason, and the conversation stays open. Without one the answer is played
+/// whole.
+#[test]
+fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
+    use crate::receipt_history::{SPOKEN_PAUSE, SPOKEN_STOP};
+    let _one = super::pilot_faults::one_session();
+    let session = |stop: bool, when: Option<When>| {
+        let root = PathBuf::from(format!("/tmp/lv-pause-loop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let says: Says = if stop {
+            let mut gate = bus
+                .publisher_declared(
+                    pai_msgs::GateStop::TOPIC,
+                    &pai_msgs::GateStop::declaration(),
+                    "gate",
+                )
+                .unwrap();
+            Box::new(move |at_us| {
+                let stop = pai_msgs::GateStop {
+                    id: "line-2".into(),
+                    by: pai_msgs::StopBy::Said,
+                    at_us,
+                };
+                gate.publish_json(at_us, &stop).unwrap();
+            })
+        } else {
+            let mut call = bus
+                .publisher_declared(
+                    pai_msgs::CallVerdict::TOPIC,
+                    &pai_msgs::CallVerdict::declaration(),
+                    "call",
+                )
+                .unwrap();
+            Box::new(move |at_us| {
+                let verdict = pai_msgs::CallVerdict {
+                    line: "line-2".into(),
+                    called: pai_msgs::Called {
+                        open: false,
+                        why: None,
+                    },
+                    score: None,
+                    waited_ms: 0,
+                    at_us,
+                    kind: Some(pai_msgs::CallKind::Pause),
+                    unsure: false,
+                };
+                call.publish_json(at_us, &verdict).unwrap();
+            })
+        };
+        TEST_CALL.with(|slot| *slot.borrow_mut() = Some(says));
+        TEST_PAUSES.with(|slot| {
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
+        });
+        let run = run(Script {
+            only: true,
+            second: false,
+            pause: when,
+            mute_at_frame: Some(1_100),
+            written: Written::Said(6),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_PAUSES.with(|slot| *slot.borrow_mut() = None);
+        TEST_CALL.with(|slot| *slot.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(&root);
+        run
+    };
+    let cuts = |run: &Run| {
+        [SPOKEN_PAUSE, SPOKEN_STOP].map(|reason| {
+            run.events("hand_control_cancel")
+                .iter()
+                .filter(|event| event["reason"] == reason)
+                .count()
+        })
+    };
+    let whole = session(false, None);
+    whole.assert_clean();
+    assert_eq!(cuts(&whole), [0, 0], "{}", whole.summary());
+    for (stop, told) in [(false, [1, 0]), (true, [0, 1])] {
+        let cut = session(stop, Some(When::Accepted(3)));
+        cut.assert_clean();
+        assert_eq!(cuts(&cut), told, "{}", cut.summary());
+        assert!(
+            cut.played(1).len() < whole.played(1).len(),
+            "{}",
+            cut.summary()
+        );
+    }
+    assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
 }
 
 /// #2904: a push on the body while the lamp says it will look ends the
