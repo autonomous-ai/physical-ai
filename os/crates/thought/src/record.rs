@@ -152,9 +152,10 @@ const NOT_A_TIMER: &str = "a timer without its seconds";
 /// The move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
-/// door` gives `("glance", "at the door")`. A look that names its side keeps it, and
-/// the rest after it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]).
-/// A bare `look` turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
+/// door` gives `("glance", "at the door")`. A look that names its side keeps it, and the rest after
+/// it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]). `look` alone
+/// turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the
+/// head the opposite way, and is no move (#12524).
 /// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
 /// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
