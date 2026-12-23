@@ -130,7 +130,8 @@ light and a paired computer's moves go as before.
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
   10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
-  once and only within 1 s of its `at_us`): every turn ends, as every part
+  once; the kept one found at the start only within 1 s of its `at_us`, so a
+  late start never stops for an old one): every turn ends, as every part
   ends what it has under way. A step's later moves and the talks still waiting
   for a verdict go no further, each told `passed` as `held` (the gate holds
   `all` for 3 s just after a stop), and no request made before the stop gets a

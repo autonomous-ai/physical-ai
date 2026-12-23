@@ -108,7 +108,8 @@ pub struct Act {
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
-    /// The last person's stop acted on: each is acted on once.
+    /// The last person's stop read: each is acted on once. None until the
+    /// first is read.
     stopped: Option<String>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
@@ -457,10 +458,18 @@ impl Act {
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
-            && stop.fresh(now_us)
             && self.stopped.as_deref() != Some(stop.id.as_str())
         {
-            self.stop(&stop, now_us);
+            // The kept stop found at the start counts only if it is fresh
+            // (`GateStop::FRESH`), so a late start never stops for an old one.
+            // A stop said while running is new by its id: it is judged by
+            // that alone, since on a scene the gate's clock is the scene's.
+            let first = self.stopped.is_none();
+            if !first || stop.fresh(now_us) {
+                self.stop(&stop, now_us);
+            } else {
+                self.stopped = Some(stop.id);
+            }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
