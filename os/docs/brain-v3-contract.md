@@ -65,6 +65,8 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 
 Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id.
 
+**An answer to a person's line says so:** a `voice/say` ask from the talker (`skill: "mind"`) whose `talk` had `answers` carries `answers: true`. The conversation it answers then doesn't hold it; it still waits while a person or the lamp is speaking, and begins by its `start_before_us` or not at all. The care hold holds it as any other. The lamp's own line carries `answers: false` and waits for the conversation to end.
+
 **A line the voice says for a claimed `voice/say` ask names that ask** on `voice/line` (`ask`), and the voice's own `robot/outcome` for it is the only one: no other part tells an outcome for that line.
 
 **The claim is the one the code already has:** `pai_msgs::arbitration::Claim`, `{source, priority, clock_id, until_us}`. No second kind of claim is added.
