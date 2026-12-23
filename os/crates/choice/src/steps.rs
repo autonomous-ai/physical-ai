@@ -446,18 +446,25 @@ pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"]
 fn body_word(what: &str) -> Option<String> {
     let what = what.trim().to_ascii_lowercase();
     let what = what.trim_end_matches(|c: char| c.is_ascii_punctuation());
-    if pai_msgs::BodyMoveRequest::NAMED.contains(&what) {
-        return Some(what.to_owned());
+    // One of the body's own names, written with spaces or not ("look down"
+    // is `look_down`).
+    let named = what.replace(' ', "_");
+    if pai_msgs::BodyMoveRequest::NAMED.contains(&named.as_str()) {
+        return Some(named);
     }
     let what = what.replace('_', " ");
-    BODY_WORDS
-        .iter()
-        .find(|word| {
-            what.strip_prefix(**word).is_some_and(|rest| {
-                rest.is_empty() || rest.starts_with(|c: char| !c.is_ascii_alphanumeric())
-            })
-        })
-        .map(|word| (*word).to_owned())
+    let (word, rest) = BODY_WORDS.iter().find_map(|word| {
+        let rest = what.strip_prefix(*word)?;
+        (rest.is_empty() || rest.starts_with(|c: char| !c.is_ascii_alphanumeric()))
+            .then_some((*word, rest.trim_start()))
+    })?;
+    // `look` turns the head to the face in view. So it is taken bare or as
+    // "look at …", and any other aim after it ("look away", "look out of the
+    // window") is passed over: the head would go the opposite way.
+    if word == "look" && !(rest.is_empty() || rest == "at" || rest.starts_with("at ")) {
+        return None;
+    }
+    Some(word.to_owned())
 }
 
 /// The level a light takes when the step names only its colour.
@@ -1105,6 +1112,11 @@ mod tests {
             ("lean in", Some("lean")),
             ("headshake", Some("headshake")),
             ("look_up", Some("look_up")),
+            ("look down", Some("look_down")),
+            ("Look left.", Some("look_left")),
+            ("look away", None),
+            ("look out of the window", None),
+            ("look at the door", Some("look_at_face")),
             ("wave", None),
             ("looking around", None),
             ("nodding slowly", None),
