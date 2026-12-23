@@ -746,6 +746,34 @@ def first_minute_test():
             t = start + took / 1000 + 0.1
         r.world(40.0)
         return r.run("thought-curious")
+    def reply_scene(over=False, why="window", answered=True):
+        r = Recording().world(4.0)
+        r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "answers": ANSWERS,
+                                     "actions": [{"kind": "talk", "what": "greet him, one word"}]})
+        text = "Ha, yes, I saw that too." if over else "I'm good, thanks for asking."
+        heard_s = 10.0 if over else 14.0
+        if over:
+            r.add(7.0, "voice/state", {"state": "speaking"})
+        else:
+            r.outcome(9.0, "s1-1", "s1", took_ms=2000)
+        r.add(heard_s, "voice/heard", {"text": text, "finished": True})
+        r.add(heard_s + 0.1, "hearing/line", {"line": "l2", "called": {"open": why is not None, "why": why}})
+        if answered:
+            r.add(heard_s + 0.3, "mind/decision", {"cause": "line", "said": True})
+        if over:
+            r.add(16.0, "voice/state", {"state": "resting"})
+            r.add(16.0, "robot/outcome", {"ask": "s1-1", "cause": "s1", "who": "voice", "what": "say", "outcome": "did",
+                                          "why": None, "by": None, "at_us": int(16.0 * S), "took_ms": 9000})
+        if answered:
+            r.outcome(heard_s + (8.0 if over else 2.5), "m2", "line", took_ms=1500)
+        r.world(40.0)
+        return r.run("thought-reply-over" if over else "thought-reply")
+    expect("thought-reply: called by the window and answered, passes", reply_scene(), 0, "PASS in-time")
+    expect("thought-reply: not called (the bug) fails", reply_scene(why=None, answered=False), 1, "FAIL called-window")
+    expect("thought-reply: called but not answered fails", reply_scene(answered=False), 1, "FAIL answered")
+    expect("thought-reply-over: over its line, called and answered after it, passes", reply_scene(over=True), 0, "PASS over-its-line")
+    expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-window")
+
     expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")

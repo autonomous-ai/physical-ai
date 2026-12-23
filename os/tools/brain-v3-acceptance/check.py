@@ -30,7 +30,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -57,6 +57,7 @@ STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
 UNANSWERED_FOR_US = 10_000_000  # a line with no name: nothing said for 10 s after it
 QUIET_FOR_US = 120_000_000  # two minutes of silence
 REST_SHOWN_US = 30_000_000  # and the last 30 s of them with no act
+WINDOW_S = 20  # pai-call's window after the lamp's own words (WINDOW_US)
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
 # The lamp's own want for company (pai-mood, docs/mood.md): where its
@@ -1909,6 +1910,59 @@ def scene_thought_curious(messages, report, args, requests):
     overlap = sum(1 for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US)
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
                  else f"{overlap} move(s) began before the last ended")
+
+
+REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i saw that too"}
+
+
+def scene_thought_reply(messages, report, args, requests, over=False):
+    """The lamp speaks first, and he answers it with no name (the PM's 12:34): the stream's talk is spoken, his line comes
+    5 s after it ends (or, `over`, while it plays), the line is called by the window, and the talker answers it in time."""
+    steps_well_made(messages, report)
+    words = REPLY_WORDS["thought-reply-over" if over else "thought-reply"]
+    lines = [m for m in heard_lines(messages) if words in m.payload["text"].lower()]
+    if not need(report, lines, "the-reply", "his line"):
+        return
+    reply = lines[0]
+    first = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"
+             and (words_began(messages, m) or reply.at_us) < reply.at_us]
+    if not need(report, first, "lamp-spoke-first", "a line of the lamp's spoken before his"):
+        return
+    speaking = [m for m in on(messages, "voice/state") if m.at_us <= reply.at_us]
+    talking = bool(speaking) and speaking[-1].payload.get("state") == "speaking"
+    ended = speaking[-1].at_us if speaking and not talking else None
+    if over:
+        report.check(talking, "over-its-line", "he began while the lamp was speaking" if talking
+                     else "the lamp's line had ended before he began: the scene's timing is off")
+    else:
+        gap = (reply.at_us - ended) / 1e6 if ended else None
+        report.check(gap is not None and gap <= WINDOW_S, "after-its-line",
+                     f"he began {gap:.1f} s after the lamp's line ended (window {WINDOW_S} s)" if gap is not None
+                     else "the lamp was still speaking when he began: the scene's timing is off")
+    heard = [m for m in on(messages, "hearing/line") if words in str(m.payload.get("words", m.payload.get("text", ""))).lower()
+             or abs(m.at_us - reply.at_us) <= 2_000_000]
+    why = [(m.payload.get("called") or {}).get("why") for m in heard]
+    report.check("window" in why, "called-window", "`hearing/line` called by the window" if "window" in why
+                 else f"`hearing/line` called: {why or 'no line'}")
+    verdicts = [m for m in on(messages, "call/verdict") if abs(m.at_us - reply.at_us) <= 3_000_000]
+    if verdicts:
+        said = [(m.payload.get("called") or {}).get("why") for m in verdicts]
+        report.check("window" in said, "verdict-window", f"`call/verdict` called: {said}")
+    later = [m for m in heard_lines(messages) if m.at_us > reply.at_us]
+    until = later[0].at_us if later else float("inf")
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and reply.at_us <= m.at_us < until]
+    report.check(any(m.payload.get("said") for m in decided), "answered",
+                 f"the talker decided to speak on his line" if any(m.payload.get("said") for m in decided)
+                 else f"no `mind/decision` with `said: true` on his line ({len(decided)} decision(s))")
+    began = [at for m in voice_did(messages) for at in [words_began(messages, m)] if at is not None and reply.at_us < at < until]
+    if report.check(bool(began), "spoken", "the answer was spoken" if began else "no answer spoken after his line"):
+        late_ms = (began[0] - reply.at_us) / 1000
+        report.check(late_ms <= ANSWER_MS + (8000 if over else 0), "in-time",
+                     f"the answer began {late_ms:.0f} ms after his line" + (" (over the lamp's line: after it ends)" if over else ""))
+
+
+def scene_thought_reply_over(messages, report, args, requests):
+    scene_thought_reply(messages, report, args, requests, over=True)
 
 
 def main(argv):

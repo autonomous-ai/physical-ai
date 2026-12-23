@@ -1,0 +1,17 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "greet him",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Oh hi, you're back! I was just watching the light move across the desk, it went from the window all the way over to your keyboard while you were gone, and now it is sitting right on your mug."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Glad to hear it. Enjoy the coffee."
+    }
+  ]
+}
