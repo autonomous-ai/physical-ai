@@ -393,8 +393,16 @@ mod tests {
         // Still turning: no frame is the look's.
         look.body(Head::Moving, 10_000, 3);
         assert!(!look.take(4));
-        // Stopped, with three frames come: the fourth is the first after.
+        // Stopped after turning: a pause inside the move until it has stayed put for
+        // `STILL_FOR_US`, so not yet the look's frame.
         look.body(Head::Stopped([0.0; 3]), 600_000, 3);
+        assert!(!look.take(4));
+        // Still for that long, with three frames come: the fourth is the first after.
+        look.body(
+            Head::Stopped([0.0; 3]),
+            600_000 + head_settle::STILL_FOR_US,
+            3,
+        );
         assert!(!look.take(3));
         assert!(look.take(4));
         assert!(!look.given_up(600_000));
