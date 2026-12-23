@@ -1650,6 +1650,61 @@ fn the_unplug_skills_exact_line_answers_the_conversation_it_is_in() {
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
 }
 
+/// The product owner's session, 23 Dec: the mind's answer to a person's line
+/// must begin within 3 s, and the conversation it answers held it for up to
+/// 45 s, so it was never said. Asked as an answer it plays in that
+/// conversation, once the person and the lamp are quiet; the mind's own
+/// line still waits for the conversation to end.
+#[test]
+fn the_minds_answer_plays_in_the_conversation_it_answers() {
+    let mut owner = resting_owner();
+    let (mut reply, mut trace) = (None, SessionState::default());
+    let admission = InputAdmission::default();
+    let (mut own, own_answered) =
+        crate::say::Says::exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let talking = crate::say::SoundNow {
+        conversing: true,
+        ..sound_now(&mut owner, &reply, &admission, &own)
+    };
+    assert!(
+        !take_exact(&mut own, &talking, &mut owner, &mut reply, &mut trace),
+        "its own line waits"
+    );
+    assert!(own_answered.try_recv().is_err(), "still waiting");
+    let (mut says, answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let (mut cared, _cared_answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    assert_eq!(
+        cared.refuse_unasked_sounds(std::time::Instant::now()),
+        1,
+        "the care hold still holds it"
+    );
+    for busy in [
+        crate::say::SoundNow {
+            playing: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            speaking: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            listening: true,
+            ..talking
+        },
+    ] {
+        assert!(
+            !take_exact(&mut says, &busy, &mut owner, &mut reply, &mut trace),
+            "it waits while someone or the lamp is speaking"
+        );
+    }
+    assert!(take_exact(
+        &mut says, &talking, &mut owner, &mut reply, &mut trace
+    ));
+    assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+}
+
 /// #7363 (El's P1): on the product's second route a made skill is run now
 /// in the worker's process, and the say service reads the run in the
 /// coordinator's. The worker tells it as `MadeRunNow`, over the wire, and

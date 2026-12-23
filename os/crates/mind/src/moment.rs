@@ -201,6 +201,8 @@ struct Wording<'a> {
     /// Impulses said before, answered taken with them.
     before: Vec<String>,
     by: Instant,
+    /// Whether they answer a person's line.
+    answers: bool,
 }
 
 /// What a moment came to: the impulses taken, and whether anything was said.
@@ -315,6 +317,7 @@ impl Mind {
             ids,
             before,
             by,
+            answers: false,
         };
         self.say_moment(wording, current, decide, &mut reply).await
     }
@@ -401,6 +404,7 @@ impl Mind {
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
+            answers: talk.answers.is_some(),
         };
         self.say_moment(wording, current, decide, &mut reply).await
     }
@@ -423,6 +427,7 @@ impl Mind {
             ids,
             before,
             by,
+            answers,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -492,7 +497,7 @@ impl Mind {
                 .await;
         }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, first, within).await;
+        let said = self.say(id, 1, first, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -530,7 +535,7 @@ impl Mind {
         }
         if !rest.is_empty() && current() {
             let _ = self
-                .say(id, 2, rest.join(" "), Duration::from_secs(3))
+                .say(id, 2, rest.join(" "), answers, Duration::from_secs(3))
                 .await;
         }
         let decision = decide(true, None);
@@ -557,11 +562,12 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, within))
+        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, answers, within))
             .await
             .unwrap_or_else(|_| Err("failed".to_owned()))
     }

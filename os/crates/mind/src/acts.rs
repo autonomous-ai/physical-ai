@@ -103,12 +103,14 @@ pub trait Actors: Send + Sync + 'static {
     fn settings(&self) -> Vec<Value>;
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them).
+    /// the voice never starts them). `answers`: they answer a person's line, so the conversation
+    /// that line is in doesn't hold them.
     fn say(
         &self,
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
@@ -446,6 +448,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
@@ -474,7 +477,7 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
+        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
         match client.goal(call_id, &asked, within) {

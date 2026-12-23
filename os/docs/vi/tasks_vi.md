@@ -4654,7 +4654,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
 
 - **Lời dừng nói đè lên câu trả lời của đèn, hoặc ngay sau đó.** Khi
   `PAI_SPOKEN_STOP_ENDS=on`, một lời dừng ngắn nói lúc đó ("Stop.", "Stop
-  it.") được đáp "Okay, I'll stop there." mà không hỏi model (not-speech.md).
+  it.") làm đèn ngừng nói, không đáp gì và không hỏi model (not-speech.md).
   Lời dừng có nêu việc của agent thì được đưa tới model, nên "Stop that
   task." nói ngay sau "I'm still getting ready; I'll start in a moment." sẽ
   gọi `stop_agent_task`, không bao giờ báo đã dừng khi việc chưa dừng. Điều

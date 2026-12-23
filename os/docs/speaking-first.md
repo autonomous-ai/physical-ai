@@ -761,7 +761,7 @@ be answered (lamp-75c9 on 3 Nov: a room line 36 s after an end was
 answered as the conversation going on). The person's own stop closes it
 the same way, the button's Stop or "stop" said over the lamp's voice
 (`coordinator::closes_conversation`), and so does a stop said over the
-lamp's answer that `PAI_SPOKEN_STOP_ENDS` answers "Okay, I'll stop there."
+lamp's answer that `PAI_SPOKEN_STOP_ENDS` ends, with nothing said
 (`Thread::close_conversation_with`: the line stays in the thread but keeps
 no conversation going); a touch on the head while the lamp
 speaks, the voice's own cuts and a mute don't (a mute ends the whole
