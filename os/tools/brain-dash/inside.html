@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The lamp, live: visual debugger</title>
+<title>Inside the lamp</title>
 <style>
 :root{
   --bg:#000; --card:#1c1c1e; --card2:#232325; --sep:#2c2c2e; --sep2:#3a3a3c;
@@ -27,7 +27,17 @@ button{background:var(--card2);color:var(--text);border:1px solid var(--sep2);bo
 button.on{background:var(--blue);border-color:var(--blue)}
 #scrub{flex:1;min-width:260px;accent-color:var(--blue)}
 #when{font:12px var(--mono);min-width:150px}
-main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px 16px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:14px 16px}
+aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 70px);overflow:auto}
+.stage{background:var(--card);border-radius:12px;padding:10px 12px;transition:box-shadow .25s}
+.stage.lit{box-shadow:0 0 0 1px var(--green) inset}
+.stage>h2{margin:0 0 8px;font:600 13px var(--sans)}
+.stage>h2 b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--sep2);margin-right:6px;font-size:11px}
+.stage h3{margin:10px 0 4px;font:600 10.5px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--grey)}
+.think{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+.arrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin:6px 0;color:var(--faint);font-size:11px}
+.arrow .down{font-size:14px;margin-right:4px}
+#msg{max-height:none}
 section.pane{background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:14px}
 section.pane>h2{margin:0 0 8px;font:600 11px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--grey)}
 /* picture 09, live */
@@ -49,7 +59,7 @@ section.pane>h2{margin:0 0 8px;font:600 11px var(--sans);letter-spacing:.05em;te
 #others .pill{margin-bottom:2px}
 /* media (Bench M2's page) */
 .media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.media iframe{width:100%;height:330px;border:0;border-radius:8px;background:var(--card2)}
+.media iframe{width:100%;height:380px;border:0;border-radius:8px;background:var(--card2)}
 /* world */
 table{border-collapse:collapse;width:100%}
 td,th{text-align:left;padding:3px 6px;border-bottom:.5px solid var(--sep);vertical-align:top;font-size:12px}
@@ -73,7 +83,7 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
 </head>
 <body>
 <header>
-  <h1>The lamp, live</h1>
+  <h1>Inside the lamp</h1>
   <span id="conn"><i></i><span>connecting</span></span>
   <button id="play" class="on" title="Follow live (space)">Live</button>
   <button id="pause" title="Stop here (space)">Pause</button>
@@ -85,22 +95,36 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
 </header>
 <main>
   <div>
-    <section class="pane"><h2>The flow (picture 09), live: a box lights as data passes; click a topic for its newest message</h2>
-      <div id="flow"></div>
+    <section class="stage"><h2><b>1</b> What it sees and hears, raw</h2>
+      <div class="media" id="media"><div class="q">Loading the camera and the microphone…</div></div>
     </section>
-    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></section>
+    <div class="arrow" data-a="senses"></div>
+    <section class="stage"><h2><b>2</b> What the senses make of it</h2><div id="senses" class="q">Nothing from the senses yet.</div></section>
+    <div class="arrow" data-a="world"></div>
+    <section class="stage"><h2><b>3</b> The shared world, now</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
+    <div class="arrow" data-a="think"></div>
+    <section class="stage"><h2><b>4</b> How it thinks</h2>
+      <div class="think">
+        <div><h3>The stream, each step: what went in, what it thought, what it chose</h3><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></div>
+        <div>
+          <h3>Reflexes</h3><div id="reflexes" class="q">No reflex yet.</div>
+          <h3>Conversation</h3><div id="talk" class="q">No call yet.</div>
+          <h3>Curious</h3><div id="curious" class="q">Nothing yet.</div>
+        </div>
+      </div>
+    </section>
+    <div class="arrow" data-a="act"></div>
+    <section class="stage"><h2><b>5</b> What it does</h2>
+      <h3>Each act: given or passed by rank, then what the part did</h3><div id="does" class="q">No act yet.</div>
+      <h3>By rank, the last 10 minutes</h3><div id="act" class="q">No turn from pai-act yet.</div>
+      <h3>Body and voice: plain facts</h3><div id="body" class="q">No move or own line yet.</div>
+    </section>
+    <div class="arrow" data-a="back"></div>
   </div>
-  <div>
-    <section class="pane"><h2 id="msghead">A topic's newest message</h2><pre id="msg" class="q">Click a topic above.</pre></section>
-    <section class="pane"><h2>Camera and audio</h2>
-      <div class="media" id="media"><div class="q">Loading the camera and audio panes…</div></div>
-    </section>
-    <section class="pane"><h2>The shared action: pai-act's turns by rank, the last 10 minutes</h2><div id="act" class="q">No turn from pai-act yet.</div></section>
-    <section class="pane"><h2>Body and voice: plain facts, the last minute and the last 10</h2><div id="body" class="q">No move or own line yet.</div></section>
-    <section class="pane"><h2>The shared world: people, faces, events</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
-    <section class="pane"><h2>Curious: what it noticed, asked and learned</h2><div id="curious" class="q">Nothing yet.</div></section>
+  <aside>
+    <section class="pane"><h2 id="msghead">Click a topic on an arrow for its raw message</h2><pre id="msg" class="q">Every arrow on the left is a real bus message.</pre></section>
     <section class="pane"><h2>Every other topic seen</h2><div id="others" class="pills"></div></section>
-  </div>
+  </aside>
 </main>
 <script>
 "use strict";
@@ -111,43 +135,18 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clock = ms => new Date(ms).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
 
-// Picture 09: each layer, what it is, and its topics (a pill each). A layer lights when one of its topics
-// carries a message; `fam` adds topic families that light it too without a pill of their own.
-const FLOW = [
-  {id:"lamp", name:"1. The lamp", what:"camera, microphones, touch, air; motors, ring light, speaker",
-   topics:[], fam:["body/servos", "light/state", "controls/"]},
-  {arrow:"raw data: frames, audio, touch"},
-  {id:"senses", name:"2. Senses", what:"pai-eyes, pai-ears, pai-voice, pai-name, pai-stop, pai-controls, pai-air, pai-posture",
-   topics:["humans/faces/tracked", "ears/classes", "hearing/line", "name/heard", "stop/heard", "controls/touch",
-           "controls/state", "air/state", "body/posture", "eyes/saw"], fam:["humans/", "ears/", "hearing/", "name/", "stop/"]},
-  {arrow:"to the shared world"},
-  {id:"world", name:"3. The shared world", what:"pai-world: all of it in one picture of now", topics:["world/state", "world/events"],
-   fam:["world/", "room/"]},
-  {arrow:"world/state, world/events to all three"},
-  {row:[
-    {id:"reflex", name:"4a. Reflexes", what:"pai-gate, pai-attention, pai-expression, pai-health",
-     topics:["gate/hold", "mood/state", "act/request"], fam:["gate/", "attention/", "expression/", "health/"]},
-    {id:"talk", name:"4b. Conversation", what:"pai-call decides; pai-talk answers",
-     topics:["call/verdict", "thought/listening", "mind/moment", "act/request"], fam:["call/", "talk/", "mind/"]},
-    {id:"thought", name:"4c. The stream", what:"pai-thought, thinking nonstop while awake",
-     topics:["thought/step", "mood/state", "act/request"], fam:["thought/"]},
-  ]},
-  {arrow:"act/request"},
-  {id:"act", name:"5. The shared action", what:"pai-act: one turn at a time per device, by rank",
-   topics:["act/request", "act/turns"], fam:["act/"]},
-  {arrow:"body/move, light/request, mind/words, skills/run, tasks/run, memory/page, schedule/call"},
-  {row:[
-    {id:"basic", name:"6a. Basic actions", what:"pai-body, pai-light, pai-voice, pai-memory, pai-schedule",
-     topics:["body/move", "light/request", "mind/words", "memory/page", "schedule/call"], fam:["body/", "light/", "memory/", "schedule/"]},
-    {id:"skills", name:"6b. Skills", what:"pai-skills", topics:["skills/run"], fam:["skills/"]},
-    {id:"tasks", name:"6c. Tasks", what:"pai-tasks", topics:["tasks/run", "tasks/status"], fam:["tasks/"]},
-  ]},
-  {arrow:"robot/outcome: every part says what it did, back to pai-act and the stream"},
-  {id:"outcome", name:"Outcomes", what:"what each part did, and what the person did next", topics:["robot/outcome", "learn/notes"], fam:["robot/", "learn/"]},
-];
-const LAYERS = [];
-FLOW.forEach(x => x.row ? LAYERS.push(...x.row) : x.id && LAYERS.push(x));
-const PILLED = new Set(LAYERS.flatMap(l => l.topics));
+// The arrows between the stages: the topics that carry each step of the lamp's flow. A pill flashes as a message
+// crosses; click it for the raw message. A stage lights while a topic into it carries one.
+const ARROWS = {
+  senses: {to: 1, label: "the senses' features", topics: ["humans/faces/tracked", "ears/classes", "ears/level", "hearing/line",
+    "name/heard", "stop/heard", "controls/touch", "controls/state", "air/state", "body/posture", "eyes/saw"]},
+  world: {to: 2, label: "into one picture of now", topics: ["world/state", "world/events"]},
+  think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
+    topics: ["thought/step", "mood/state", "gate/hold", "call/verdict"]},
+  act: {to: 4, label: "every wish to act, to the shared action", topics: ["act/request", "act/turns"]},
+  back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
+};
+const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
 
 // -- what the page holds -------------------------------------------------------------------------------------
 const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
@@ -194,13 +193,14 @@ function famFlashing(fams, t){
   return false;
 }
 
-// -- the flow ----------------------------------------------------------------------------------------------------
+// -- the arrows ---------------------------------------------------------------------------------------------------
 let selected = null;
 function drawFlowOnce(){
-  const layer = l => `<div class="layer" data-l="${l.id}"><b>${esc(l.name)}</b><span class="what">${esc(l.what)}</span>` +
-    `<div class="pills">${l.topics.map(t => `<span class="pill" data-t="${esc(t)}">${esc(t)}</span>`).join("")}</div></div>`;
-  $("flow").innerHTML = FLOW.map(x => x.arrow ? `<div class="arrow">▼ ${esc(x.arrow)}</div>` :
-    x.row ? `<div class="row3">${x.row.map(layer).join("")}</div>` : layer(x)).join("");
+  document.querySelectorAll(".arrow").forEach(el => {
+    const a = ARROWS[el.dataset.a];
+    el.innerHTML = `<span class="down">▼</span><span>${esc(a.label)}:</span>` +
+      a.topics.map(t => `<span class="pill" data-t="${esc(t)}">${esc(t)}</span>`).join("");
+  });
 }
 document.addEventListener("click", e => {
   const p = e.target.closest(".pill");
@@ -209,10 +209,10 @@ document.addEventListener("click", e => {
   render();
 });
 function renderFlow(t){
-  for (const l of LAYERS){
-    const el = document.querySelector(`.layer[data-l="${l.id}"]`);
-    el.classList.toggle("lit", l.topics.some(x => flashing(x, t)) || famFlashing(l.fam || [], t));
-  }
+  const stages = document.querySelectorAll(".stage");
+  Object.values(ARROWS).forEach(a => {
+    if (stages[a.to]) stages[a.to].classList.toggle("lit", a.topics.some(x => flashing(x, t)));
+  });
   document.querySelectorAll(".pill").forEach(p => {
     const t2 = p.dataset.t;
     p.classList.toggle("flash", !!flashing(t2, t));
@@ -232,6 +232,50 @@ function renderFlow(t){
     const text = x ? JSON.stringify(x[1], null, 2) : "No message on this topic in the last 10 minutes.";
     if ($("msg").textContent !== text){ $("msg").textContent = text; $("msg").classList.toggle("q", !x); }
   }
+}
+
+function setHtml(id, html){ const el = $(id); if (el.dataset.h !== html){ el.dataset.h = html; el.innerHTML = html; el.classList.remove("q"); } }
+
+// -- 2: what the senses make of it: each sense topic's newest message, in short ---------------------------------------
+const brief = b => esc(JSON.stringify(b)).slice(0, 220);
+function renderSenses(t){
+  const rows = ARROWS.senses.topics.map(topic => [topic, latest(topic, t)]).filter(([, x]) => x);
+  if (!rows.length) return;
+  setHtml("senses", `<table><thead><tr><th>Sense</th><th>When</th><th>Newest</th></tr></thead><tbody>` +
+    rows.map(([topic, [at, b]]) => `<tr><td class="mono"><span class="pill${flashing(topic, t) ? " flash" : ""}" data-t="${esc(topic)}">${esc(topic)}</span></td>` +
+      `<td class="mono q">${esc(clock(at))}</td><td class="mono">${brief(b)}</td></tr>`).join("") + `</tbody></table>`);
+}
+
+// -- 4, beside the stream: the reflexes and the conversation ----------------------------------------------------------
+function renderReflexes(t){
+  const asks = (byTopic.get("act/request") || []).filter(x => x[0] <= t && ["attention", "expression"].includes(x[1].from)).slice(-8).reverse();
+  const h = latest("gate/hold", t);
+  const hold = h && Array.isArray(h[1].scopes) && h[1].scopes.length ? `<div class="kv warn">the gate holds ${esc(h[1].scopes.join(", "))}${h[1].why ? " (" + esc(h[1].why) + ")" : ""}</div>` : "";
+  if (!asks.length && !hold) return;
+  setHtml("reflexes", hold + asks.map(([at, b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> <b>${esc(b.from)}</b> ${esc(b.kind)} ${esc(b.what)}</div>`).join(""));
+}
+function renderTalk(t){
+  const verdicts = (byTopic.get("call/verdict") || []).filter(x => x[0] <= t).map(x => [x[0], "verdict", x[1]]);
+  const items = verdicts.slice(-12).reverse();
+  if (!items.length) return;
+  // the words both ways (heard, and what the lamp said) are in section 1's audio pane, from pai-voice
+  setHtml("talk", `<div class="q" style="margin-bottom:4px">pai-call's verdicts; the words both ways are in the audio pane above</div>` +
+    items.map(([at, , b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> call: <b>${esc(b.kind || "start")}</b> <span class="q">${brief(b)}</span></div>`).join(""));
+}
+
+// -- 5: each act, its turn and what the part did --------------------------------------------------------------------
+function renderDoes(t){
+  const asks = (byTopic.get("act/request") || []).filter(x => x[0] <= t).slice(-15).reverse();
+  if (!asks.length) return;
+  const turns = byTopic.get("act/turns") || [], outs = byTopic.get("robot/outcome") || [];
+  setHtml("does", `<table><thead><tr><th>When</th><th>From (rank)</th><th>Act</th><th>pai-act</th><th>What the part did</th></tr></thead><tbody>` +
+    asks.map(([at, b]) => {
+      const turn = turns.filter(x => x[1].id === b.id).pop(), out = outs.filter(x => x[1].ask === b.id).pop();
+      return `<tr><td class="mono q">${esc(clock(at))}</td><td>${esc(b.from)} <span class="q">${esc(RANK[b.from] || "?")}</span></td>` +
+        `<td><b>${esc(b.kind)}</b> ${esc(b.what)}</td>` +
+        `<td>${turn ? `<span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""}` : `<span class="q">—</span>`}</td>` +
+        `<td>${out ? `<span class="${OUT[out[1].outcome] || ""}">${esc(out[1].who)} ${esc(out[1].outcome)}</span>${out[1].why ? " " + esc(out[1].why) : ""}${out[1].took_ms != null ? ` <span class="q">${esc(out[1].took_ms)} ms</span>` : ""}` : `<span class="q">—</span>`}</td></tr>`;
+    }).join("") + `</tbody></table>`);
 }
 
 // -- the shared world --------------------------------------------------------------------------------------------
@@ -473,6 +517,10 @@ function render(){
   else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
   renderFlow(t);
   renderHold(t);
+  renderSenses(t);
+  renderReflexes(t);
+  renderTalk(t);
+  renderDoes(t);
   renderAct(t);
   renderBody(t);
   renderWorld(t);
@@ -483,7 +531,7 @@ function render(){
 // -- the camera and audio panes: Bench M2's /media page, when this server has it ---------------------------------
 fetch("/media?pane=camera").then(r => {
   $("media").innerHTML = r.ok ? `<iframe src="/media?pane=camera" title="camera"></iframe><iframe src="/media?pane=audio" title="audio"></iframe>`
-    : `<div class="q">The camera and audio panes come with Bench M2's /media page; this server doesn't serve it yet.</div>`;
+    : `<div class="q">The camera and the microphone come from pai-eyes and pai-ears through /media; this server has no media yet.</div>`;
 }).catch(() => {});
 
 // -- the stream from serve.py ------------------------------------------------------------------------------------
