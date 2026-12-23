@@ -128,6 +128,8 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    "first-hold-wait": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    "first-hold-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),

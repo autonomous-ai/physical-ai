@@ -31,7 +31,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-wait", "first-hold-stop")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -2077,6 +2077,54 @@ def scene_thought_reply(messages, report, args, requests, over=False):
 
 def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
+
+
+HOLD_AT_TURN_US = 500_000    # the hold comes with the hearing (PM 13:16: "at once")
+HOLD_LIFTS_US = 1_000_000    # "wait" lifts it at once
+
+
+def holding_move(m):
+    return bool({"move", "all"} & set(m.payload.get("scopes") or []))
+
+
+def hold_at_turn(messages, report, line):
+    """`gate/hold` holds `move` with the hearing (the turn that opens before the line's words), within 500 ms."""
+    turns = [m for m in on(messages, "hearing/turn") if m.payload.get("state") == "speaking"
+             and line.at_us - 5_000_000 <= m.at_us <= line.at_us]
+    begun = turns[0].at_us if turns else line.at_us
+    held = [m for m in on(messages, "gate/hold") if holding_move(m) and begun - 100_000 <= m.at_us <= begun + HOLD_AT_TURN_US]
+    report.check(bool(held), "hold-at-turn", f"`gate/hold` holds move {(held[0].at_us - begun) / 1000:.0f} ms after the hearing "
+                 f"began" if held else f"no `gate/hold` of move within {HOLD_AT_TURN_US // 1000} ms of the hearing"
+                 + ("" if turns else " (no `hearing/turn` before the line: timed from the line)"))
+    return held
+
+
+def scene_first_hold_wait(messages, report, args, requests):
+    """The hold (PM 13:16, World c7981894158): a hearing over the lamp's words holds `move` at once; its words say "wait",
+    so the hold lifts at once (the talker's pause holds the rest); then the pause scene's own checks."""
+    scene_first_pause(messages, report, args, requests)
+    waits = [m for m in heard_lines(messages) if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
+    if not waits:
+        return
+    held = hold_at_turn(messages, report, waits[0])
+    holds = [m for m in on(messages, "gate/hold") if m.at_us >= waits[0].at_us]
+    lifted = next((m for m in holds if not holding_move(m)), None)
+    report.check(bool(held) and lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
+                 f"move no longer held {(lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
+                 else "move still held after the wait" if holds else "no `gate/hold` after the wait")
+
+
+def scene_first_hold_stop(messages, report, args, requests):
+    """The hold, then a stop: a hearing over the lamp's words holds `move` at once; its words say "stop", so `gate/stop`
+    follows within 1 s; then the stop scene's own checks (quiet in 1 s, nothing said for 10 s)."""
+    scene_first_stop(messages, report, args, requests)
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not stops:
+        return
+    hold_at_turn(messages, report, stops[0])
+    gated = [m for m in on(messages, "gate/stop") if stops[0].at_us - HOLD_AT_TURN_US <= m.at_us <= stops[0].at_us + 1_000_000]
+    report.check(bool(gated), "gate-stop", f"`gate/stop` {(gated[0].at_us - stops[0].at_us) / 1000:.0f} ms after the stop"
+                 if gated else "no `gate/stop` within 1 s of the stop")
 
 
 def main(argv):

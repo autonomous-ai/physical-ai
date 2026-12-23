@@ -777,6 +777,18 @@ def first_minute_test():
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped, but with no stop verdict, fails", stop(verdict=False).run("first-stop"), 1, "FAIL verdict-stop")
 
+    def hold_stop(hold=True, gate=True):
+        r = stop()
+        if hold:
+            r.add(19.7, "hearing/turn", {"line": "l2", "state": "speaking", "since_us": int(19.7 * S), "request": None})
+            r.add(19.8, "gate/hold", {"scopes": ["move"], "why": "hearing"})
+        if gate:
+            r.add(20.3, "gate/stop", {"line": "l2", "at_us": int(20.3 * S)})
+        return r.run("first-hold-stop")
+    expect("first-hold-stop: held at the turn, then gate/stop, passes", hold_stop(), 0, "PASS gate-stop")
+    expect("first-hold-stop: no hold at the turn fails", hold_stop(hold=False), 1, "FAIL hold-at-turn")
+    expect("first-hold-stop: no gate/stop fails", hold_stop(gate=False), 1, "FAIL gate-stop")
+
     def stop_word(answered=False, okay=False, quiet_decision=False):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
@@ -979,12 +991,20 @@ def first_minute_test():
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
     expect("act-rank: no turn asked doesn't make the case", rank_scene(no_attention=True), 1, "FAIL collide")
 
-    def pause_scene(quiet_ms=400, verdict=True, spoke_in_pause=False, went_on_s=31.0, speaking=True, asked_again=False):
+    def pause_scene(quiet_ms=400, verdict=True, spoke_in_pause=False, went_on_s=31.0, speaking=True, asked_again=False,
+                    hold=None, scene="first-pause"):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         if speaking:
             r.add(16.0, "voice/state", {"state": "speaking"})
+        if hold:
+            r.add(21.6, "hearing/turn", {"line": "l2", "state": "speaking", "since_us": int(21.6 * S), "request": None})
+            r.add(21.7, "gate/hold", {"scopes": ["move"], "why": "hearing"})
         r.add(22.0, "voice/heard", {"text": "wait", "finished": True})
+        if hold == "lifts":
+            r.add(22.2, "gate/hold", {"scopes": [], "why": None})
+        elif hold == "stays":
+            r.add(22.2, "gate/hold", {"scopes": ["move"], "why": "hearing"}).add(23.2, "gate/hold", {"scopes": ["move"], "why": "hearing"})
         if verdict:
             r.add(22.3, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "pause",
                                          "waited_ms": 0, "at_us": int(22.3 * S)})
@@ -997,7 +1017,7 @@ def first_minute_test():
         if went_on_s:
             r.add(went_on_s, "voice/state", {"state": "speaking"}).add(went_on_s + 4, "voice/state", {"state": "resting"})
         r.world(50.0)
-        return r.run("first-pause")
+        return r.run(scene)
     expect("first-pause: paused in 400 ms, quiet, on again 1 s after go on, passes", pause_scene(), 0, "PASS goes-on")
     expect("first-pause: no pause verdict fails", pause_scene(verdict=False), 1, "FAIL verdict-pause")
     expect("first-pause: still speaking 2 s after wait fails", pause_scene(quiet_ms=2000), 1, "FAIL paused-within-1s")
@@ -1005,6 +1025,9 @@ def first_minute_test():
     expect("first-pause: silent after go on fails", pause_scene(went_on_s=None), 1, "FAIL goes-on")
     expect("first-pause: the brain turning to the go on line still passes (PM 10:46)", pause_scene(asked_again=True), 0, "PASS goes-on")
     expect("first-pause: not speaking at the wait doesn't make the case", pause_scene(speaking=False), 1, "FAIL speaking-at-the-wait")
+    expect("first-hold-wait: held at the turn, lifted at the wait, passes", pause_scene(hold="lifts", scene="first-hold-wait"), 0, "PASS wait-lifts")
+    expect("first-hold-wait: no hold at the turn fails", pause_scene(scene="first-hold-wait"), 1, "FAIL hold-at-turn")
+    expect("first-hold-wait: the hold kept after the wait fails", pause_scene(hold="stays", scene="first-hold-wait"), 1, "FAIL wait-lifts")
 
     def mood_scene(felt_after_ms=300, drop_after_s=90.5, repeat=False, named="glad"):
         r = Recording().world(4.0)
