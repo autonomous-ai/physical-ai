@@ -11351,6 +11351,16 @@ pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 /// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
 /// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
 /// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
+/// The model `model` as `hearing/line` names it: the split hears by these two alone.
+fn heard_by_of(model: crate::second_config::SttModel) -> pai_msgs::HeardBy {
+    match model {
+        crate::second_config::SttModel::Parakeet => pai_msgs::HeardBy::Parakeet,
+        crate::second_config::SttModel::Nova | crate::second_config::SttModel::Split => {
+            pai_msgs::HeardBy::Nova
+        }
+    }
+}
+
 async fn reread(shared: &Shared, request: u64, sound: &[i16]) -> Option<String> {
     use crate::second_config::SttModel;
     if sound.is_empty() {
@@ -11486,6 +11496,10 @@ async fn spoken(
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
+    // Which model hears it, on its final `hearing/line` (`sound.heard_by`).
+    if let Some(model) = heard_by {
+        crate::hearing::heard_by(request, heard_by_of(model));
+    }
     // How long the line's sound waited for it, in its 10 ms blocks.
     eprintln!(
         "pai-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
