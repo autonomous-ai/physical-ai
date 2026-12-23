@@ -1904,7 +1904,8 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 - **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
   followed. A stop is not a freeze.
 
-Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
+lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
 
 ### Its moves held (`gate/hold`)
 

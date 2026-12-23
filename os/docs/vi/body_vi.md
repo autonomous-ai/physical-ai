@@ -293,7 +293,8 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   Dừng không có nghĩa là đứng đơ.
 
 Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
-chạy như trước.
+chạy như trước. Trong một cảnh của đèn ảo, `pai-gate` chạy theo đồng hồ của cảnh, nên body đọc lệnh dừng
+và lệnh giữ của nó theo đồng hồ ấy.
 
 ## Khi các động tác bị giữ (`gate/hold`)
 
