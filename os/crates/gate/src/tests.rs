@@ -441,7 +441,25 @@ fn the_gate_follows_only_the_voices_kept_mute() {
     assert_eq!(heard_from("pai-cloud.service"), None);
 }
 
-use pai_msgs::{ControlGesture, ControlIntent, ControlSource, GateStop, Gesture, StopBy};
+use pai_msgs::{
+    CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
+    StopBy,
+};
+
+/// `pai-call`'s verdict on `line` (empty: none), of `kind`, said at `at_us`.
+fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
+    CallVerdict {
+        line: line.into(),
+        called: Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 300,
+        at_us,
+        kind,
+    }
+}
 
 /// A press the controls read as a stop, numbered `sequence`.
 fn pressed(sequence: u64, enabled: bool) -> ControlsState {
