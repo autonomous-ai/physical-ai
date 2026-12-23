@@ -704,3 +704,37 @@ fn the_tidy_reads_the_persons_page_and_their_last_days() {
     );
     assert!(pages.tidy_read("../x", 14, now).is_err());
 }
+
+/// A forget of the person or of everyone between the tidy's read and its write refuses the
+/// write, and the forgotten page is not made again; with no forget the write goes (Reviewer 1
+/// on #12638).
+#[test]
+fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
+    let scratch = Scratch::new("tidy-forget");
+    let pages = scratch.pages();
+    let now = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let page = scratch.0.join(DIR).join("people").join("owner.md");
+    for forget in [
+        Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
+        |pages: &Pages, _: &str| pages.forget_all(),
+    ] {
+        assert!(pages.note_about("owner", now, "likes coffee").unwrap());
+        let read = pages.tidy_read("owner", 14, now).unwrap();
+        forget(&pages, "owner").unwrap();
+        assert_eq!(
+            pages
+                .set_routines_unless_forgotten("owner", std::slice::from_ref(&coffee), read.forgets)
+                .unwrap(),
+            None
+        );
+        assert!(!page.exists(), "the forgotten page came back");
+    }
+    let read = pages.tidy_read("owner", 14, now).unwrap();
+    assert_eq!(
+        pages
+            .set_routines_unless_forgotten("owner", std::slice::from_ref(&coffee), read.forgets)
+            .unwrap(),
+        Some(true)
+    );
+}

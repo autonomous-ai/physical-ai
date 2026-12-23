@@ -101,6 +101,7 @@ routine is a fact, never a rule.
   the watch judge does (`think`): the routines seen on 3 or more days, each a
   line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
   people.
+- **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
 - **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
   with none that doesn't say `none` writes nothing, so a bad night never
   clears the section; `none` clears it.

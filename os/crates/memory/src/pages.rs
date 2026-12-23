@@ -76,7 +76,7 @@ pub struct Pages {
     /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
     /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
     /// it is never renamed back after it.
-    people: std::sync::Mutex<()>,
+    people: std::sync::Mutex<u64>,
 }
 
 impl Pages {
@@ -104,7 +104,7 @@ impl Pages {
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
-            people: std::sync::Mutex::new(()),
+            people: std::sync::Mutex::new(forgets_from()),
         })
     }
 
@@ -246,14 +246,47 @@ impl Pages {
     /// written: no fit person, or a page that would pass [`MOST_PERSON_BYTES`]. A routine is a
     /// fact the stream reads; nothing here decides an act.
     pub fn set_routines(&self, who: &str, list: &[routines::Routine]) -> io::Result<bool> {
+        Ok(self.set_routines_since(who, list, None)?.unwrap_or(false))
+    }
+
+    /// The forgets counted so far ([`Self::tidy_read`]).
+    pub fn forgets(&self) -> u64 {
+        *self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// [`Self::set_routines`] for the night's tidy, which read the pages when the forgets were at
+    /// `forgets` ([`Self::tidy_read`]): `None`, and nothing written, when anything was forgotten
+    /// since, so routines drawn from pages a person had forgotten never come back (Reviewer 1 on
+    /// #12638).
+    pub fn set_routines_unless_forgotten(
+        &self,
+        who: &str,
+        list: &[routines::Routine],
+        forgets: u64,
+    ) -> io::Result<Option<bool>> {
+        self.set_routines_since(who, list, Some(forgets))
+    }
+
+    fn set_routines_since(
+        &self,
+        who: &str,
+        list: &[routines::Routine],
+        forgets: Option<u64>,
+    ) -> io::Result<Option<bool>> {
         if !memory_page::person_id(who) {
-            return Ok(false);
+            return Ok(Some(false));
         }
         // From the read to the rename, nothing else writes a person's page.
-        let _people = self
+        let people = self
             .people
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if forgets.is_some_and(|forgets| forgets != *people) {
+            return Ok(None);
+        }
         let file = self.root.join("people").join(format!("{who}.md"));
         let old = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -289,7 +322,7 @@ impl Pages {
             .collect();
         let new = with_routines(&old, &section);
         if new.len() as u64 > MOST_PERSON_BYTES {
-            return Ok(false);
+            return Ok(Some(false));
         }
         let partial = self.root.join("people").join(format!(".{who}.md.new"));
         let _ = fs::remove_file(&partial);
@@ -302,7 +335,7 @@ impl Pages {
         out.write_all(new.as_bytes())?;
         out.sync_data()?;
         fs::rename(&partial, &file)?;
-        Ok(true)
+        Ok(Some(true))
     }
 
     /// The answer to `page`, at `now_unix_ms`.
@@ -351,6 +384,13 @@ impl Pages {
         if !memory_page::person_id(who) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
         }
+        // Read under the people lock, beside the forgets so far: the tidy's write hands them
+        // back, and is refused if anything was forgotten in between.
+        let people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let forgets = *people;
         let person = read_page(&self.root.join("people").join(format!("{who}.md")))?;
         let today = self.local.day(now_unix_ms);
         let mut pages = Vec::new();
@@ -364,9 +404,11 @@ impl Pages {
                 });
             }
         }
+        drop(people);
         Ok(routines::Pages {
             person: memory_page::newest_within(&person, routines::READ_PERSON_BYTES),
             days: pages,
+            forgets,
         })
     }
 
@@ -422,10 +464,12 @@ impl Pages {
     /// day's page, since a day's page can't yet be told apart by person (no
     /// tidy strips one person's lines).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
-        let _people = self
+        let mut people = self
             .people
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Counted first: a tidy that read before it writes nothing after ([`Self::tidy_read`]).
+        *people = people.wrapping_add(1);
         if memory_page::person_id(who) {
             match fs::remove_file(self.root.join("people").join(format!("{who}.md"))) {
                 Ok(()) => {}
@@ -440,10 +484,11 @@ impl Pages {
     pub fn forget_all(&self) -> io::Result<()> {
         // A person's page being rewritten ([`Self::set_routines`]) is never put back over the
         // forget with the notes it read (Reviewer 1 on #12584).
-        let _people = self
+        let mut people = self
             .people
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         for file in ["place.md", "self.md"] {
@@ -681,6 +726,14 @@ pub fn notes_about(step: &ThoughtStep) -> Vec<(Option<String>, String)> {
 
 /// The wall clock, in milliseconds since 1970: the pages' days are the
 /// lamp's own, never a scene's.
+/// Where the forgets are counted from in this process: its start, so a count read before a
+/// restart never matches one after it.
+fn forgets_from() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64)
+}
+
 pub fn now_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

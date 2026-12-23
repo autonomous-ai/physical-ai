@@ -346,18 +346,24 @@ pub(super) fn take_routines(
     use pai_msgs::routines::{Answer, Ask};
     let ask = serde_json::from_value::<Ask>(body.clone()).map_err(|_| "bad_request".to_owned())?;
     let list = ask.check().map_err(|_| "bad_request".to_owned())?;
-    let answer = match pages.map(|pages| pages.set_routines(&ask.who, &list)) {
+    let answer = match pages
+        .map(|pages| pages.set_routines_unless_forgotten(&ask.who, &list, ask.forgets))
+    {
         None => Answer {
             taken: false,
             why: Some("none".to_owned()),
         },
-        Some(Ok(true)) => Answer {
+        Some(Ok(Some(true))) => Answer {
             taken: true,
             why: None,
         },
-        Some(Ok(false)) => Answer {
+        Some(Ok(Some(false))) => Answer {
             taken: false,
             why: Some("full".to_owned()),
+        },
+        Some(Ok(None)) => Answer {
+            taken: false,
+            why: Some("forgotten".to_owned()),
         },
         Some(Err(_)) => Answer {
             taken: false,

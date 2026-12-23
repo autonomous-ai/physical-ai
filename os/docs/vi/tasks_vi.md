@@ -81,6 +81,7 @@ Mỗi ngày một lần, `pai-tasks` tìm thói quen của chủ đèn trong cá
 - **Khi nào:** `thought/state` báo đèn vừa ngủ, theo luật ngủ duy nhất, và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần ngủ sau.
 - **Đọc gì:** trang của chủ đèn và trang của 14 ngày gần nhất, qua phần đọc của `memory/routines` (`{who, days}`), mà `pai-memory` chỉ cho unit này.
 - **Hỏi gì:** mô hình, qua bộ chuyển tiếp của pai-cloud với token của nó, như bộ chấm việc theo dõi (`think`): các thói quen thấy từ 3 ngày trở lên, mỗi cái một dòng `- HH:MM DAYS: what`, tối đa 8, không tên, không sức khỏe, tiền bạc hay người khác.
+- **Nếu có lệnh quên giữa chừng:** câu trả lời của phần đọc mang số lần quên của memory, và lần ghi gửi lại số đó; memory từ chối lần ghi (`forgotten`) nếu người đó hoặc mọi người đã bị quên trong lúc hỏi mô hình, nên không có gì rút ra từ trang đã quên được ghi lại.
 - **Giữ gì:** chỉ những dòng đúng dạng đó (`pai_msgs::routines`). Câu trả lời không có dòng nào và không nói `none` thì không ghi gì, nên một đêm tệ không xóa mục; `none` thì xóa.
 - **Nói gì:** một dòng nhật ký, chỉ có số đếm và mã, không bao giờ một chữ nào của các trang.
 

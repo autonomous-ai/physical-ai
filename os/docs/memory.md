@@ -145,7 +145,8 @@ They start with `--bus-root`.
   list removes the section. A routine is a fact the stream reads, never a rule.
   The tidy reads on the same ask, `{who, days}`: the person's page and their
   last 1 to 14 days' pages, each cut to its newest whole lines (8 KiB, 2.5 KiB a
-  day). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
+  day), with memory's count of forgets, which the write hands back: a write after
+  any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
   night's tidy for routines").
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
   `yesterday` (the newest day before today with a page), `today`, `place`,

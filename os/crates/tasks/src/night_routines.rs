@@ -52,7 +52,8 @@ none, write: none";
 pub enum Ended {
     /// Written: how many days were read, and how many routines.
     Written { days: usize, routines: usize },
-    /// Nothing written, and why (`no_pages`, `unread`, `no_model`, `no_routines_form`, `unwritten`).
+    /// Nothing written, and why (`no_pages`, `unread`, `no_model`, `no_routines_form`,
+    /// `forgotten`, `unwritten`).
     Not(&'static str),
 }
 
@@ -111,7 +112,7 @@ pub fn found(reply: &str) -> Option<Vec<String>> {
 pub fn tidy(
     read: impl FnOnce() -> Option<routines::Pages>,
     ask: impl FnOnce(Vec<Value>) -> Option<String>,
-    write: impl FnOnce(Vec<String>) -> Option<routines::Answer>,
+    write: impl FnOnce(Vec<String>, u64) -> Option<routines::Answer>,
 ) -> Ended {
     let Some(pages) = read() else {
         return Ended::Not("unread");
@@ -127,11 +128,15 @@ pub fn tidy(
         return Ended::Not("no_routines_form");
     };
     let count = lines.len();
-    match write(lines) {
+    match write(lines, pages.forgets) {
         Some(routines::Answer { taken: true, .. }) => Ended::Written {
             days,
             routines: count,
         },
+        // Something was forgotten while the model was asked: nothing of it is written.
+        Some(routines::Answer { why: Some(why), .. }) if why == "forgotten" => {
+            Ended::Not("forgotten")
+        }
         _ => Ended::Not("unwritten"),
     }
 }
@@ -168,7 +173,10 @@ fn watch(bus: &Bus, last: &PathBuf) {
                 let ended = tidy_on(bus);
                 eprintln!("{}", ended.line());
                 // A night whose read or model failed may try again at the next sleep.
-                if matches!(ended, Ended::Written { .. } | Ended::Not("no_pages")) {
+                if matches!(
+                    ended,
+                    Ended::Written { .. } | Ended::Not("no_pages" | "forgotten")
+                ) {
                     let _ = std::fs::write(last, now.to_string());
                 }
             }
@@ -196,11 +204,11 @@ fn tidy_on(bus: &Bus) -> Ended {
     tidy(
         || pages,
         ask_model,
-        |lines| {
+        |lines, forgets| {
             client
                 .call(
                     &call_id("write"),
-                    &json!({"who": WHO, "routines": lines}),
+                    &json!({"who": WHO, "routines": lines, "forgets": forgets}),
                     MEMORY_WAIT,
                 )
                 .ok()
@@ -271,6 +279,7 @@ mod tests {
                     text: (*text).into(),
                 })
                 .collect(),
+            forgets: 7,
         }
     }
 
@@ -316,7 +325,8 @@ mod tests {
                 asked = messages;
                 Some("- 09:30 mon-fri: coffee".into())
             },
-            |lines| {
+            |lines, forgets| {
+                assert_eq!(forgets, 7, "the read's forgets go back with the write");
                 written = lines;
                 Some(routines::Answer {
                     taken: true,
@@ -338,7 +348,8 @@ mod tests {
             "{data}"
         );
         assert_eq!(written, vec!["- 09:30 mon-fri: coffee".to_owned()]);
-        let never = |_: Vec<String>| -> Option<routines::Answer> { panic!("nothing is written") };
+        let never =
+            |_: Vec<String>, _: u64| -> Option<routines::Answer> { panic!("nothing is written") };
         assert_eq!(
             tidy(|| Some(pages("", &[])), |_| panic!("not asked"), never),
             Ended::Not("no_pages")
@@ -356,7 +367,7 @@ mod tests {
             tidy(
                 read,
                 |_| Some("none".into()),
-                |lines| {
+                |lines, _| {
                     assert!(lines.is_empty());
                     Some(routines::Answer {
                         taken: false,
@@ -365,6 +376,18 @@ mod tests {
                 }
             ),
             Ended::Not("unwritten")
+        );
+        // A forget while the model was asked: memory refuses the write, and it is said so.
+        assert_eq!(
+            tidy(
+                read,
+                |_| Some("- 09:30 mon-fri: coffee".into()),
+                |_, _| Some(routines::Answer {
+                    taken: false,
+                    why: Some("forgotten".into()),
+                })
+            ),
+            Ended::Not("forgotten")
         );
     }
 

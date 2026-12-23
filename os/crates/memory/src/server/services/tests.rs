@@ -726,8 +726,8 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
         .create(&store_dir)
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-    let ask =
-        json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"]});
+    let forgets = pages.forgets();
+    let ask = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"], "forgets": forgets});
     assert_eq!(
         take_routines(&ask, Some(&pages)),
         Ok(json!({"taken": true}))
@@ -740,7 +740,8 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
     )
     .unwrap();
     assert_eq!(pai_msgs::routines::of_page(&page).len(), 2, "{page}");
-    let prose = json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"]});
+    let prose =
+        json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"], "forgets": forgets});
     assert_eq!(
         take_routines(&prose, Some(&pages)),
         Err("bad_request".to_owned())
@@ -773,6 +774,27 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
     assert_eq!(
         read_for_tidy(&json!({"who": "owner", "days": 14}), None),
         Err("none".to_owned())
+    );
+    // A forget between the tidy's read and its write: the write is refused, and the page the
+    // person had forgotten is not made again (Reviewer 1 on #12638).
+    let before = read.forgets;
+    pages.forget_person("owner").unwrap();
+    let late = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee"], "forgets": before});
+    assert_eq!(
+        take_routines(&late, Some(&pages)),
+        Ok(json!({"taken": false, "why": "forgotten"}))
+    );
+    assert!(
+        !store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md")
+            .exists()
+    );
+    let missing = json!({"who": "owner", "routines": []});
+    assert_eq!(
+        take_routines(&missing, Some(&pages)),
+        Err("bad_request".to_owned())
     );
     let (name, ty, callers) = Operation::Routines.descriptor();
     assert_eq!(

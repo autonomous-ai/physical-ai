@@ -133,6 +133,9 @@ pub const TYPE: &str = "pai_msgs/MemoryRoutines";
 pub struct Ask {
     pub who: String,
     pub routines: Vec<String>,
+    /// The forgets as the tidy's [`Read`] found them ([`Pages::forgets`]): the write is refused
+    /// (`why: "forgotten"`) if anything was forgotten since.
+    pub forgets: u64,
 }
 
 impl Ask {
@@ -200,9 +203,13 @@ pub struct DayPage {
 pub struct Pages {
     pub person: String,
     pub days: Vec<DayPage>,
+    /// How many forgets `pai-memory` had seen as it read, counted from its start: handed back
+    /// with the write ([`Ask::forgets`]).
+    pub forgets: u64,
 }
 
-/// The answer: `taken` once the section is written, else `why` (`full`, `none`, `failed`).
+/// The answer: `taken` once the section is written, else `why` (`full`, `none`, `failed`, or
+/// `forgotten` when something was forgotten since the tidy's read).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Answer {
@@ -220,6 +227,7 @@ mod tests {
         let ask = |who: &str, lines: &[&str]| Ask {
             who: who.into(),
             routines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            forgets: 0,
         };
         assert_eq!(
             ask("owner", &["- 09:30 mon-fri: coffee"])
