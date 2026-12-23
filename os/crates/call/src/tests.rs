@@ -247,3 +247,164 @@ fn what_it_remembers_is_bounded() {
     call.heard(f32::NAN, 200);
     assert_eq!(call.hearings.back(), Some(&(99, 0.5)));
 }
+
+/// A step that answers `line`, its listening answer as given.
+fn step(listening: &str, line: &str) -> ThoughtStep {
+    serde_json::from_value(serde_json::json!({
+        "id": "s-1", "at_us": 1, "cause": "clock",
+        "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
+                    "awareness": "", "thought": "", "habits": "", "selection": "",
+                    "learning": ""},
+        "actions": [{"kind": "talk", "what": "tell them", "answers": line}],
+    }))
+    .unwrap()
+}
+
+/// The eyes' look at `at_us`: each face's id, whether it is turned to the
+/// lamp, its mouth, and what that was judged from.
+fn look(call: &mut Call, at_us: u64, faces: &[(&str, bool, &str, &str)]) {
+    let faces: Vec<_> = faces
+        .iter()
+        .map(|(id, facing, state, from)| {
+            serde_json::json!({
+                "id": id, "xmin": 0.4, "ymin": 0.3, "xmax": 0.5, "ymax": 0.45, "confidence": 1.0,
+                "facing": facing, "speaking": {"state": state, "score": 0.1, "from": from},
+            })
+        })
+        .collect();
+    let faces: Faces = serde_json::from_value(serde_json::json!({ "faces": faces })).unwrap();
+    call.looked(&faces, at_us);
+}
+
+/// A 2 s line from 100 s with `faces` seen four times in it, then the
+/// stream's `listening` answer 1.5 s after its end: why it was called.
+fn no_name(listening: &str, faces: &[(&str, bool, &str, &str)]) -> Option<CalledWhy> {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    for nth in 0..4 {
+        look(&mut call, 100 * S + 500 * MS * (nth + 1), faces);
+    }
+    call.turn("l-1", TurnState::Ended, 102 * S);
+    assert!(take(&mut call, 103 * S).is_empty());
+    call.thought(&step(listening, "l-1"));
+    let mut verdicts = take(&mut call, 103 * S + 500 * MS);
+    if verdicts.is_empty() {
+        verdicts = take(&mut call, 102 * S + STREAM_WITHIN_US);
+    }
+    assert_eq!(verdicts.len(), 1, "{verdicts:?}");
+    verdicts[0].called.why
+}
+
+#[test]
+fn a_line_said_to_its_face_is_called_with_no_name_once_the_stream_says_so() {
+    let to_it: &[(&str, bool, &str, &str)] = &[("f1", true, "yes", "mesh")];
+    let said = "for me: he asks when his meeting is";
+    assert_eq!(no_name(said, to_it), Some(CalledWhy::Faced));
+    assert_eq!(
+        no_name("For me: he asks the time", to_it),
+        Some(CalledWhy::Faced)
+    );
+    // Someone else in view who says nothing changes nothing.
+    let with_another = [("f1", true, "yes", "mesh"), ("f2", true, "no", "mesh")];
+    assert_eq!(no_name(said, &with_another), Some(CalledWhy::Faced));
+}
+
+#[test]
+fn no_noise_calls_the_lamp_without_its_name() {
+    let said = "for me: he asks when his meeting is";
+    for (why, listening, faces) in [
+        (
+            "the stream doesn't say it is for the lamp",
+            "he asks when his meeting is",
+            &[("f1", true, "yes", "mesh")][..],
+        ),
+        (
+            "the stream says it is not",
+            "not for me: he is on a call",
+            &[("f1", true, "yes", "mesh")],
+        ),
+        ("they look away", said, &[("f1", false, "yes", "mesh")]),
+        (
+            "they face it, their mouth still: another desk's voice",
+            said,
+            &[("f1", true, "no", "mesh")],
+        ),
+        (
+            "their mouth is only guessed from the sound",
+            said,
+            &[("f1", true, "yes", "heard")],
+        ),
+        (
+            "two people speak",
+            said,
+            &[("f1", true, "yes", "mesh"), ("f2", true, "yes", "mesh")],
+        ),
+        (
+            "someone else speaks, turned away",
+            said,
+            &[("f1", true, "yes", "mesh"), ("f2", false, "yes", "mesh")],
+        ),
+        ("nobody is in view", said, &[]),
+    ] {
+        assert_eq!(no_name(listening, faces), None, "{why}");
+    }
+}
+
+#[test]
+fn only_a_line_said_to_its_face_waits_for_the_stream() {
+    // Nobody seen: judged as before, 3.3 s after its start.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    assert_eq!(why(&mut call, 100 * S + NOTHING_CALLS_US), None);
+    // Said to its face, and the stream never answers: not called, 8 s after
+    // its end, and a step later than that changes nothing.
+    let mut call = Call::new();
+    begun(&mut call, "l-2", 100 * S);
+    for nth in 0..4 {
+        let at_us = 100 * S + 500 * MS * (nth + 1);
+        look(&mut call, at_us, &[("f1", true, "yes", "mesh")]);
+    }
+    call.turn("l-2", TurnState::Ended, 102 * S);
+    assert!(take(&mut call, 100 * S + NOTHING_CALLS_US).is_empty());
+    assert!(take(&mut call, 102 * S + STREAM_WITHIN_US - 1).is_empty());
+    assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None);
+    call.thought(&step("for me: hello", "l-2"));
+    assert!(take(&mut call, 112 * S).is_empty());
+}
+
+#[test]
+fn a_glance_at_it_mid_talk_or_a_step_for_another_line_calls_nothing() {
+    // Two looks of seven turned to the lamp: talking past it.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    for nth in 0..7 {
+        let at_us = 100 * S + 300 * MS * nth;
+        look(&mut call, at_us, &[("f1", nth < 2, "yes", "mesh")]);
+    }
+    call.turn("l-1", TurnState::Ended, 102 * S);
+    call.thought(&step("for me: hello", "l-1"));
+    assert_eq!(why(&mut call, 104 * S), None);
+    // The step answers another line.
+    let mut call = Call::new();
+    begun(&mut call, "l-2", 100 * S);
+    for nth in 0..4 {
+        let at_us = 100 * S + 500 * MS * (nth + 1);
+        look(&mut call, at_us, &[("f1", true, "yes", "mesh")]);
+    }
+    call.turn("l-2", TurnState::Ended, 102 * S);
+    call.thought(&step("for me: hello", "l-9"));
+    assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None);
+}
+
+#[test]
+fn the_name_still_calls_a_line_said_to_its_face_at_once() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    look(
+        &mut call,
+        100 * S + 500 * MS,
+        &[("f1", true, "yes", "mesh")],
+    );
+    call.heard(0.95, 100 * S + 200 * MS);
+    assert_eq!(why(&mut call, 100 * S + 900 * MS), Some(CalledWhy::Name));
+}
