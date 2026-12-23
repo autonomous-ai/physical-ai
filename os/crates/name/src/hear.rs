@@ -55,7 +55,7 @@ pub const FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "na
 /// The stop model, installed beside them, and the SHA-256 it must have
 /// (`models/stop/SOURCE.md`): another file under its name is refused.
 pub const STOP_FILE: &str = "stop.onnx";
-pub const STOP_SHA256: &str = "70ac9b1714a281e8bf92112a99e2a2d3cec6ad4bb800c861ae325f566c5c9d45";
+pub const STOP_SHA256: &str = "4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6";
 
 /// Whether `bytes` are the stop model: its pinned SHA-256.
 pub fn is_the_stop_model(bytes: &[u8]) -> Result<(), String> {

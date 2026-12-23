@@ -228,7 +228,6 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--device", default="cpu", help="cpu, as models/stop's was made, or mps for a Mac's GPU: much faster, not the same last bits")
     p.add_argument("--office", type=float, default=0.0, help="the share of the talk half drawn from office-*.npz (make_data.py office)")
-    p.add_argument("--bar", type=float, default=0.9, help="write every score lower, so that this one reads 0.9, the lamp's bar")
     p.add_argument("--over", type=float, default=0.0, help="the share of targets drawn from those under another voice (0: as they come)")
     p.add_argument("--talk", default="talk-*", help="which talk files to train on")
     p.add_argument("--words", default="words-*", help="which words files to train on")
@@ -318,9 +317,6 @@ def main() -> None:
             print(f"step {step + 1} loss {loss.item():.4f} | thr: FA-per-h/" + "/".join(list(v[0.5])[1:]) + f" {line}", flush=True)
     model.eval()
     model.cpu()
-    with torch.no_grad():
-        # Not a step of training: the last sum, moved by the distance between the two scores.
-        model.last.bias -= float(np.log(args.bar / (1 - args.bar)) - np.log(9.0))
     out = Path(args.out)
     export(model, out)
     runs = Path(args.inputs).parent / "runs"

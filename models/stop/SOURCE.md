@@ -6,12 +6,12 @@ had SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`.
 
 | | |
 |---|---|
-| File | `stop.onnx`, 346,093 bytes |
-| SHA-256 | `70ac9b1714a281e8bf92112a99e2a2d3cec6ad4bb800c861ae325f566c5c9d45` |
+| File | `stop.onnx`, 816,471 bytes |
+| SHA-256 | `4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6` |
 | Input | `input`, float32 `[1, 16, 96]`: the newest sixteen openWakeWord embeddings, exactly as `crates/name/src/hear.rs` makes them for `name.onnx` |
 | Output | `output`, float32 `[1, 1]`: a score from 0 to 1 that one of the three was just said |
-| Graph | ONNX opset 13, IR 8: Transpose, Conv (96 to 128, three embeddings wide), Relu, Conv (128 to 128), Relu, ReduceMax over time, Gemm (128 to 1), Sigmoid. 86,401 weights |
-| Runs under | tract-onnx 0.23.8 (default features off), through `hear.rs` itself: on macOS. The model before it, of the same operations, gave the same scores as onnxruntime 1.31 to within 6e-6, there and in a Linux ARM64 container; that wasn't measured again |
+| Graph | ONNX opset 13, IR 8: three models side by side, each Transpose, Conv, Relu, Conv, Relu, ReduceMax over time, Gemm; then Add and Sigmoid. The first is the model of 2026-10-14 (64 wide), the other two are 128 wide. 203,716 weights |
+| Runs under | tract-onnx 0.23.8 (default features off), through `hear.rs` itself: on macOS. The model before it, of the same operations but the Add, gave the same scores as onnxruntime 1.31 to within 6e-6, there and in a Linux ARM64 container; that wasn't measured again |
 | Front end it needs | openWakeWord v0.5.1 `melspectrogram.onnx` (SHA-256 `ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f`) and `embedding_model.onnx` (`70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f`), as the name already uses. Not in this directory |
 
 ## What it was trained on, and under which licences
@@ -40,7 +40,8 @@ Each downloaded file's SHA-256 is in
 
 ## The command that made it
 
-From `models/training/stop/`, on an Apple M2 Max laptop (macOS 26.6),
+From `models/training/stop/`; the first model on an Apple M2 Max laptop
+(macOS 26.6), the other two on another Mac's GPU,
 Python 3.12 from `uv sync` (`uv.lock`):
 
     sh make.sh
@@ -51,12 +52,14 @@ which, after the downloads, does:
     sh make_speech.sh
     sh run.sh clips.py sc mswc words libri more vi piper
     sh make_inputs.sh words talk talk-more talk-vi check check-talk office
-    OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --bar 0.92 --out ../../models/stop/stop.onnx
+    sh run.sh train.py --talk 'talk-[0-9m]*' --words 'words-[0-9]*' --out first.onnx
+    sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --out long.onnx
+    sh run.sh train.py --device mps --hidden 128 --office 0.3 --over 0.6 --out short.onnx
+    sh run.sh average.py ../../models/stop/stop.onnx --bar 0.82 0.34:first.onnx 0.33:long.onnx 0.33:short.onnx
 
-The office needs `STOP_OFFICE`, a folder of a lamp's room sound. `train.py`
-with no options is the configuration of the model before this one. `--bar
-0.92` writes every score lower, so that what was 0.92 reads 0.9, the lamp's
-bar. It was picked from three of this shape, by how they did on the tests
-below. Made again, it will not be the same file to the bit: Piper
+The office needs `STOP_OFFICE`, a folder of a lamp's room sound.
+`average.py` averages the three sums before the sigmoid. `--bar 0.82` writes
+every score higher, so that what was 0.82 reads 0.9, the lamp's bar. This file
+was made with the first model as it was on 2026-10-14, not trained again. Made again, it will not be the same file to the bit: Piper
 draws its own noise when it speaks, and another number of threads changes
 the order of sums. Its measurements are in the document.

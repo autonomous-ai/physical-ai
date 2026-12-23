@@ -82,8 +82,15 @@ fi
 [ -n "$STOP_OFFICE" ] || { echo "set STOP_OFFICE to a folder of a lamp's room sound"; exit 1; }
 sh make_inputs.sh words talk talk-more talk-vi check check-talk office
 # 5. Train and write the model.
-# As it was made, on a Mac's GPU (--device mps), one seed (0). Another device changes the last bits.
-OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --bar 0.92 --out "$here/../../stop/stop.onnx"
+# Three models, one seed (0), then their average. The first is the one of 14 October 2026, made on
+# three threads without the room or the Vietnamese; the others on a Mac's GPU (--device mps).
+# Another device or thread count changes the last bits.
+mkdir -p "$cache/models"
+OMP_NUM_THREADS=3 sh run.sh train.py --talk 'talk-[0-9m]*' --words 'words-[0-9]*' --out "$cache/models/first.onnx"
+OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --out "$cache/models/long.onnx"
+OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --office 0.3 --over 0.6 --out "$cache/models/short.onnx"
+sh run.sh average.py "$here/../../stop/stop.onnx" --bar 0.82 \
+  "0.34:$cache/models/first.onnx" "0.33:$cache/models/long.onnx" "0.33:$cache/models/short.onnx"
 # 6. Measure it on held-out speakers.
 # Two halves side by side, three threads each.
 OMP_NUM_THREADS=3 sh run.sh evaluate.py "$here/../../stop/stop.onnx" --only catches &
