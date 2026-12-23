@@ -9655,8 +9655,9 @@ The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, a
 Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
 route's spoken turn:
 
-- **A line in a conversation is Nova's from its first sound:** one that takes the next line's
-  socket kept from the last, follows the lamp's words, cuts in, or begins over its voice.
+- **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
+  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
+  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
   and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
 - **A Parakeet line that is answered was called,** by its name heard partway or by the call
@@ -9672,5 +9673,5 @@ route's spoken turn:
   `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did). A `parakeet` line
   that is called is the one Nova re-reads, so the re-read needs no mark of its own.
 - **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
-  before it is answered; the line after a typed one follows the lamp's words, so it is Nova's.
+  before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
 - **Not yet:** `voice/stt`, when each model opens.

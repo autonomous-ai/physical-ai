@@ -11099,6 +11099,14 @@ impl Shared {
         .await;
     }
 
+    /// Whether a line begun at `began_us` is in the reply window: the lamp's
+    /// words are still playing, or finished at most
+    /// [`crate::follows_on::WITHIN_US`] before.
+    fn in_the_reply_window(&self, began_us: u64) -> bool {
+        let until_us = self.said_until_us.load(Ordering::Relaxed);
+        until_us > 0 && began_us.saturating_sub(until_us) <= crate::follows_on::WITHIN_US
+    }
+
     /// When `samples` more of the lamp's words sent at `now_us` will have
     /// been played, after those sent before them ([`Did::Said`]).
     fn said_through(&self, samples: usize, now_us: u64) -> u64 {
@@ -11344,13 +11352,6 @@ fn split_other(model: crate::second_config::SttModel) -> crate::second_config::S
     }
 }
 
-/// The longest a re-read is waited for; past it, the line's own words answer.
-pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
-
-/// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
-/// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
-/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
-/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
 /// The model `model` as `hearing/line` names it: the split hears by these two alone.
 fn heard_by_of(model: crate::second_config::SttModel) -> pai_msgs::HeardBy {
     match model {
@@ -11361,6 +11362,13 @@ fn heard_by_of(model: crate::second_config::SttModel) -> pai_msgs::HeardBy {
     }
 }
 
+/// The longest a re-read is waited for; past it, the line's own words answer.
+pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
+
+/// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
+/// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
+/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
 async fn reread(shared: &Shared, request: u64, sound: &[i16]) -> Option<String> {
     use crate::second_config::SttModel;
     if sound.is_empty() {
@@ -11445,12 +11453,13 @@ async fn spoken(
         "opened"
     };
     // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
-    // (the next line's socket kept from the last, after the lamp's words, cutting in or over
-    // its voice) is Nova's from its first sound; any other line is Parakeet's, re-read by Nova
-    // from its kept sound if it is answered ([`reread`]).
+    // (begun within the reply window of the lamp's words, cutting in or over its voice) is
+    // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
+    // sound if it is answered ([`reread`]).
     let heard_by = shared.services.splits().then(|| {
-        let conversation =
-            kept.is_some() || marks.follows_on || marks.cut_in || marks.over_the_lamps_voice;
+        let conversation = shared.in_the_reply_window(monotonic_us())
+            || marks.cut_in
+            || marks.over_the_lamps_voice;
         if conversation {
             crate::second_config::SttModel::Nova
         } else {
@@ -16392,8 +16401,13 @@ fn unsay_pieces(shared: &Shared, request: u64, carried: &Carried) -> Option<usiz
 
 /// Opens a listener for the next line under privacy `generation` and keeps
 /// it, in place of any kept before, at most [`KEPT_FOR`]: a lamp nobody
-/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]).
+/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). None
+/// under the speech split, where the next line's model is not known until it
+/// begins.
 fn keep_a_listener(shared: &Arc<Shared>, generation: u64) {
+    if shared.services.splits() {
+        return;
+    }
     let number = shared.spares.fetch_add(1, Ordering::Relaxed) + 1;
     if let Ok(mut spare) = shared.spare.lock()
         && let Some(old) = spare.replace(Kept {
