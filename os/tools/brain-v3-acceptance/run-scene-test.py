@@ -124,7 +124,7 @@ class Table(unittest.TestCase):
     def test_only_the_asleep_scene_is_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"hello-asleep": "23:30", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00"}
+                 "sleep-muted": "14:00", "alone-awake": "14:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
