@@ -76,24 +76,25 @@ pub struct PauseIn {
 impl PauseIn {
     pub fn on(root: &Path) -> io::Result<Self> {
         let bus = Bus::new(root)?;
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let verdicts = bus.subscribe_from(
             CallVerdict::TOPIC,
             SUBSCRIBER,
             CallVerdict::TYPE,
             CallVerdict::WRITERS,
         )?;
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let stops = bus.subscribe_from(
             GateStop::TOPIC,
             SUBSCRIBER,
             GateStop::TYPE,
             GateStop::WRITERS,
         )?;
-        // Off Linux no sender is named, so a writer list would take nothing.
-        #[cfg(not(target_os = "linux"))]
+        // Off Linux no sender is named, and a test on Linux is neither
+        // program, so a writer list would take nothing.
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let stops = bus.subscribe_typed(GateStop::TOPIC, SUBSCRIBER, GateStop::TYPE)?;
         Ok(Self {
             verdicts,
