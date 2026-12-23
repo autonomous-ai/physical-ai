@@ -14,7 +14,7 @@ use pai_name::{
     said::GAP,
 };
 use pai_stop::{
-    LEAST, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, bar, own::Own,
+    Bar, LEAST, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own,
     speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
@@ -66,7 +66,7 @@ struct Voice {
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
     speaking: bool,
-    /// When the lamp last spoke: the bar is lower over its voice ([`bar`]).
+    /// When the lamp last spoke: the bar is lower over its voice ([`Bar`]).
     spoke_us: Option<u64>,
 }
 
@@ -228,6 +228,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
         "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} step_ms={STEP_MS}",
         started.elapsed().as_millis()
     ));
+    let mut bar = Bar::default();
     let mut once = Once::default();
     let mut bare = Once::default();
     let mut speaks = Speaks::new();
@@ -254,6 +255,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             resting = !resting;
             // What it held is of before the rest.
             hearer.forget();
+            bar.forget();
             once.forget();
             bare.forget();
             speaks.forget();
@@ -290,6 +292,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                     if follows != Follows::On {
                         counts.lost += u64::from(follows == Follows::Lost);
                         hearer.forget();
+                        bar.forget();
                         once.forget();
                         bare.forget();
                         speaks.forget();
@@ -309,8 +312,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                             counts.busy += now.elapsed();
                             counts.steps += given.scores.len() as u64;
                             let steps = given.scores.len();
-                            let least = bar(voice.spoke_us, monotonic_us());
                             for (at, score) in given.scores.iter().enumerate() {
+                                let least = bar.at(score.name, voice.spoke_us, monotonic_us());
                                 if let Some(best) = nears.score(score.name, least) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }

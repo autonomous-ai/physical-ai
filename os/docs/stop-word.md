@@ -666,7 +666,10 @@ stop model; the offline replay example below still does.
   listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
   eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
-  or 0.7 over the lamp's own voice and for 1.5 s after it, once a word: the next counts after the score has fallen and 1 s has passed.
+  or 0.7 over the lamp's own voice and for 1.5 s after it, once a word: the
+  next counts after the score has fallen and 1 s has passed. A score that
+  rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
+  the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
   `pai-call` decides what a hearing means ([call.md](call.md)).
 - **The lamp's own "wait" is not said.** The voice writes the lamp's words

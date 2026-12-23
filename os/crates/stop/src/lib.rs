@@ -39,8 +39,32 @@ pub const STEP_MS: usize = 40;
 /// warm it.
 pub const LISTENS_ON_US: u64 = 5_000_000;
 
+/// The bar at each step. A run of scores keeps the one it began under: a score
+/// left up by talk in the quiet is no stop as the lamp begins to answer it.
+#[derive(Default)]
+pub struct Bar {
+    run: Option<f32>,
+}
+
+impl Bar {
+    /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`.
+    pub fn at(&mut self, score: f32, spoke_us: Option<u64>, now_us: u64) -> f32 {
+        let least = bar(spoke_us, now_us);
+        if score < LEAST_OVER_ITS_VOICE {
+            self.run = None;
+            return least;
+        }
+        *self.run.get_or_insert(least)
+    }
+
+    /// The models began again: the run that was up is of before.
+    pub fn forget(&mut self) {
+        self.run = None;
+    }
+}
+
 /// The bar at `now_us`, the lamp last speaking at `spoke_us`.
-pub fn bar(spoke_us: Option<u64>, now_us: u64) -> f32 {
+fn bar(spoke_us: Option<u64>, now_us: u64) -> f32 {
     if spoke_us.is_some_and(|us| now_us.saturating_sub(us) <= ITS_VOICE_LASTS_US) {
         LEAST_OVER_ITS_VOICE
     } else {
@@ -80,7 +104,7 @@ pub struct Once {
 }
 
 impl Once {
-    /// A step's score, and the bar at that step ([`bar`]): whether a word
+    /// A step's score, and the bar at that step ([`Bar`]): whether a word
     /// begins to be heard with it.
     pub fn score(&mut self, score: f32, least: f32, now: Instant) -> bool {
         let was_up = std::mem::replace(&mut self.up, score >= least);
@@ -151,6 +175,25 @@ mod tests {
         assert_eq!(bar(Some(9_000_000), 9_000_000), LEAST_OVER_ITS_VOICE);
         assert_eq!(bar(Some(9_000_000), 10_500_000), LEAST_OVER_ITS_VOICE);
         assert_eq!(bar(Some(9_000_000), 10_500_001), LEAST);
+    }
+
+    #[test]
+    fn a_score_up_since_the_quiet_is_no_stop_as_the_lamp_begins_to_speak() {
+        let (mut bar, mut once, now) = (Bar::default(), Once::default(), Instant::now());
+        let mut heard = |score, spoke_us| {
+            let least = bar.at(score, spoke_us, 9_000_000);
+            once.score(score, least, now)
+        };
+        assert!(!heard(0.8, None));
+        assert!(!heard(0.8, Some(9_000_000)), "of before its voice");
+        assert!(!heard(0.6, Some(9_000_000)));
+        assert!(heard(0.8, Some(9_000_000)), "a word over its voice");
+        // A run begun over its voice keeps its bar too.
+        let mut bar = Bar::default();
+        assert_eq!(bar.at(0.75, Some(1), 1), LEAST_OVER_ITS_VOICE);
+        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST_OVER_ITS_VOICE);
+        bar.forget();
+        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST);
     }
 
     #[test]
