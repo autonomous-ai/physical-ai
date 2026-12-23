@@ -1226,3 +1226,84 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
         assert_eq!((record.actions.len(), record.dropped), (1, 1), "{loose}");
     }
 }
+
+/// What the lamp itself said is told in every moment for ten minutes, with how long ago, so the
+/// stream doesn't say it again (the PM's 11:53 on #12464). It starts no step; a forget lets it go.
+#[tokio::test]
+async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
+    use crate::stream::{SAID_MOST, Said};
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let said = |at_us: u64, text: &str, cut: bool| Said {
+        at_us,
+        text: text.into(),
+        cut,
+    };
+    // Said two minutes and a minute ago, the newest cut short; the first step tells both.
+    let both = Fresh {
+        said: vec![
+            said(31_000_000, "Oh, you're back!", false),
+            said(91_000_000, "What \"is\"\nthat?", true),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(151_000_000, &awake(), both);
+    let out = until_said(&mut stream, 640_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    // They started no step of their own: the first was the clock's.
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What you said in the last 10 minutes, oldest first:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 2 min ago: \"Oh, you're back!\"\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: \"What 'is' that?\" (cut short)\n"),
+        "{words}"
+    );
+    // The next step began at 640 s: past ten minutes the first went, the second stays.
+    until_said(&mut stream, 641_000_000, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(
+        !words.contains("you're back") && words.contains("What 'is' that?"),
+        "{words}"
+    );
+    // At most the newest twelve.
+    let many = Fresh {
+        said: (0..SAID_MOST + 3)
+            .map(|n| said(641_000_000, &format!("line {n}"), false))
+            .collect(),
+        ..Fresh::default()
+    };
+    stream.poll(641_000_000, &awake(), many);
+    until_said(&mut stream, 642_000_000, &awake()).await;
+    until_said(&mut stream, 642_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        words.contains("\"line 14\"") && !words.contains("\"line 2\""),
+        "{words}"
+    );
+    assert_eq!(words.matches(" ago: \"").count(), SAID_MOST, "{words}");
+    // A wake's fresh conversation keeps them: it still knows what it said.
+    stream.afresh("opening".into());
+    stream.poll(643_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 643_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("What you said") && words.contains("\"line 14\""),
+        "{words}"
+    );
+    // A forget lets every one go.
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(644_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 644_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("What you said"), "{words}");
+}
