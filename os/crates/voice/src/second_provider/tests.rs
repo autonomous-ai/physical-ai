@@ -158,6 +158,8 @@ struct Script {
     splits: bool,
     /// Each model a listener was opened for by `listen_as`, in order.
     models: Mutex<Vec<crate::second_config::SttModel>>,
+    /// Models whose listener can't be opened, as one down.
+    down: Vec<crate::second_config::SttModel>,
     closed: Arc<AtomicBool>,
     /// Each listener's stream drops after this many samples sent, as a
     /// connection lost mid-line does (#1844's D); `None`, never.
@@ -309,6 +311,9 @@ impl Services for Script {
         model: crate::second_config::SttModel,
     ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.models.lock().unwrap().push(model);
+        if self.down.contains(&model) {
+            return Box::pin(async { Err(net::Error::Transport("speech-to-text connect")) });
+        }
         self.listen()
     }
 
@@ -19169,6 +19174,64 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         *script.models.lock().unwrap(),
         [SttModel::Nova],
         "no re-read"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("And tomorrow?".to_owned())]
+    );
+}
+
+/// Under the split, one model down (rows 10 and 11 of the table): with Parakeet down, a line
+/// nobody was talking in is Nova's from its start, with no re-read; with Nova down, a line in a
+/// conversation is Parakeet's, and its re-read failing too, Parakeet's words answer. Nothing
+/// waits on the model missing.
+#[tokio::test]
+async fn under_the_split_one_model_down_the_other_hears_the_line() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        down: vec![SttModel::Parakeet],
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Five."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Parakeet, SttModel::Nova],
+        "Parakeet down: Nova hears it, and no re-read"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("What time is it?".to_owned())]
+    );
+
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        down: vec![SttModel::Nova],
+        heard: Mutex::new([Ok("And tomorrow?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Rain."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    let mut follows = start(1);
+    if let ProviderInput::Start { follows_on, .. } = &mut follows {
+        *follows_on = true;
+    }
+    engine.submit(follows);
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Nova, SttModel::Parakeet, SttModel::Nova],
+        "Nova down: Parakeet hears it, and its re-read finds Nova down too"
     );
     assert_eq!(
         script.asked.lock().unwrap()[0],

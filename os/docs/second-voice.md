@@ -9659,6 +9659,10 @@ route's spoken turn:
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. The journal says
   `re-read by nova: N words in T ms`, never the words.
+- **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
+  Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
+  answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
+  and the journal says `<model> could not open: <other> hears it`.
 - **Not yet:** `hearing/line`'s `heard_by` and `reread`, and `voice/stt`, wait for #12629's
   `hearing/line` (Hearing's). A tap's and a typed line's conversation don't yet open Nova on
-  their next line, and a Parakeet line isn't yet given Nova if Parakeet itself is down.
+  their next line.
