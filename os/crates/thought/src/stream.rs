@@ -168,6 +168,9 @@ pub struct Fresh {
     /// What the body and the light did (`robot/outcome`): told in every moment for
     /// [`DID_KEEPS`], never a change.
     pub did: Vec<Did>,
+    /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
+    /// [`LEARNED_KEEPS`], never a change.
+    pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -185,11 +188,31 @@ pub struct Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
+    /// The act's ask, which a person's note after it names (`learn/notes`' `after`).
+    pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
     /// How it went: `did`, `dropped`, `failed` or `cut`.
     pub went: String,
 }
+
+/// What a person did just after one of the lamp's acts, as `learn/notes` gives it: no words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Learned {
+    pub at_us: u64,
+    /// The act's ask id.
+    pub after: String,
+    /// `cut_in`, `corrected`, `left`, `thanked`, `repeated` or `went_on`.
+    pub what: String,
+    /// How soon after the act.
+    pub within_ms: u32,
+}
+
+/// How long what people did after the lamp's acts is told in each moment, so the brain learns
+/// from being cut in on or thanked, with no rule in code (the PM's 13:35 on #12464, item 4).
+pub const LEARNED_KEEPS: Duration = Duration::from_secs(600);
+/// The most of them told in one moment: the newest.
+pub const LEARNED_MOST: usize = 12;
 
 /// How long what the body and the light did is told in each moment, with how long ago, so the
 /// stream knows it is already looking at him and doesn't ask the same look again (the product
@@ -434,6 +457,10 @@ pub struct Stream {
     said: std::collections::VecDeque<Said>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
+    /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
+    learned: std::collections::VecDeque<Learned>,
+    /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
+    acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -490,6 +517,8 @@ impl Stream {
             quiet: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            learned: std::collections::VecDeque::new(),
+            acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -597,6 +626,24 @@ impl Stream {
                 ));
             }
         }
+        if !self.learned.is_empty() {
+            text.push_str("What people did just after your acts, in the last 10 minutes:\n");
+            for learned in &self.learned {
+                let act = self
+                    .acts
+                    .iter()
+                    .rev()
+                    .find(|(ask, _)| *ask == learned.after)
+                    .map_or("one of your acts", |(_, what)| what.as_str());
+                text.push_str(&format!(
+                    "  - {}: {}, {:.1} s after {}\n",
+                    ago(now_us.saturating_sub(learned.at_us)),
+                    learned.what,
+                    f64::from(learned.within_ms) / 1000.0,
+                    act
+                ));
+            }
+        }
         if !self.said.is_empty() {
             text.push_str("What you said in the last 10 minutes, oldest first:\n");
             for said in &self.said {
@@ -669,7 +716,21 @@ impl Stream {
         while self.said.len() > SAID_MOST {
             self.said.pop_front();
         }
+        for did in &fresh.did {
+            self.acts.push_back((did.ask.clone(), did.what.clone()));
+        }
+        while self.acts.len() > 64 {
+            self.acts.pop_front();
+        }
         self.did.extend(std::mem::take(&mut fresh.did));
+        self.learned.extend(std::mem::take(&mut fresh.learned));
+        let learned_from = now_us.saturating_sub(LEARNED_KEEPS.as_micros() as u64);
+        while self.learned.front().is_some_and(|l| l.at_us < learned_from) {
+            self.learned.pop_front();
+        }
+        while self.learned.len() > LEARNED_MOST {
+            self.learned.pop_front();
+        }
         let did_from = now_us.saturating_sub(DID_KEEPS.as_micros() as u64);
         while self.did.front().is_some_and(|did| did.at_us < did_from) {
             self.did.pop_front();
