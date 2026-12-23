@@ -1316,6 +1316,22 @@ pub enum ProviderOutput {
     DownLineSaid {
         request: u64,
     },
+    /// A phrase of `request`'s answer is marked, told under `of`
+    /// (`voice/phrase`). The route reads the marks and the coordinator, a
+    /// process of its own, times them at the speaker
+    /// ([`crate::phrases::Phrases::observe`]). Sent before the piece of words
+    /// the phrase begins in; never what the mark stands for.
+    Marked {
+        request: u64,
+        of: String,
+        mark: pai_msgs::WordMark,
+    },
+    /// All the sound of the newest piece of `request`'s answer is sent: a
+    /// phrase near its end has its time before the next piece comes. Only
+    /// for an answer with a marked phrase.
+    PieceOver {
+        request: u64,
+    },
     /// With the make's one run path (always on, #7371),
     /// the make's waiting line, or its long-wait line, was said whole for
     /// `request`: sent just after that line's `GenerationComplete`, which
@@ -1738,6 +1754,8 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
+        | ProviderOutput::Marked { request, .. }
+        | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::StayedQuiet { request }

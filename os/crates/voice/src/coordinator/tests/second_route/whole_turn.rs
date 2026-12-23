@@ -72,6 +72,8 @@ fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
         0,
     );
     let pcm: Arc<[i16]> = recording.into();
+    // The coordinator's alone, as on the lamp, where the route is another
+    // process: the pieces and their sound come to it as the route sends them.
     let phrases = Arc::new(crate::phrases::Phrases::default());
     for (id, at) in MARKS {
         let mark = pai_msgs::WordMark { id: id.into(), at };
@@ -82,8 +84,8 @@ fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut told = bus.subscribe(pai_msgs::VoicePhrase::TOPIC, "test").unwrap();
     let out = crate::bus_out::BusOut::on(&bus).unwrap();
-    TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases.clone())));
-    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES, phrases);
+    TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases)));
+    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES);
     let run = run_with_engine(
         Script {
             recording: Some(pcm.clone()),

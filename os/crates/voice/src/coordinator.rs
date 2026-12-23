@@ -3887,6 +3887,8 @@ fn observe_provider_output(
         | ProviderOutput::StepCallHeard { .. }
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
+        | ProviderOutput::Marked { .. }
+        | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
         ProviderOutput::MakesUnderWay { .. } => {}
@@ -8129,6 +8131,7 @@ fn conversation_with_gate_inner(
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
+            phrases.observe(&event);
             let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
@@ -8347,6 +8350,9 @@ fn conversation_with_gate_inner(
                 // Put on its turn by `observe_provider_output`.
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
+                // Taken by `Phrases::observe`.
+                | ProviderOutput::Marked { .. }
+                | ProviderOutput::PieceOver { .. }
                 | ProviderOutput::Cases { .. }
                 | ProviderOutput::MakeWaiting { .. }
                 | ProviderOutput::StayedQuiet { .. } => {}
