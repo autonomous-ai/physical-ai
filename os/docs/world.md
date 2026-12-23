@@ -99,13 +99,13 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
-**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. It is what makes the stream (`pai-thought`) step at once.
+**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. Seven of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called` and `laughed` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
 
 | About | `kind` | `ref` |
 |---|---|---|
 | Someone | `arrived`, `left` (when the held presence says nobody) | none |
 | A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
-| Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused` | none |
+| Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
 | A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told) | none |
 | The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s) | none |
 | Tasks | `task_began`, `task_ended` | none |
