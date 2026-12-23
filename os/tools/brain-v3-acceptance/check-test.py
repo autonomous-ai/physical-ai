@@ -889,6 +889,15 @@ def first_minute_test():
     for at, asleep in ((10.0, False), (40.0, False), (70.0 + 15.5 * 60, True)):
         r.add(at, "thought/state", {"state": "asleep" if asleep else "awake", "since_us": int(at * S)})
     expect("sleep-afternoon: `thought/state` (no pai-mood) is read the same", r.run("sleep-afternoon"), 0, "PASS asleep-after-15min")
+    def wake_asks(woke_len):
+        r = sleep(back_s=1100.0)
+        r.files = {"thought.jsonl": stream_asked([ask(5.2, "arrived", 2), ask(30.0, "a moment", 6), ask(60.0, "a moment", 10),
+                                                  ask(1100.2, "arrived", woke_len)])}
+        return r.run("sleep-wakes", "--thought-asked", "{dir}/thought.jsonl")
+    expect("sleep-wakes: the first ask after the return is fresh (2 messages), passes", wake_asks(2), 0, "PASS fresh-on-wake")
+    expect("sleep-wakes: the first ask after the return carries the old talk (12 messages), fails", wake_asks(12), 1,
+           "FAIL fresh-on-wake")
+
     # Reviewer 4's HOLD (#12521): with any `thought/state`, `pai-mood`'s sleep is not read, so a stream that never sleeps fails.
     r = sleep()
     t = 10.0

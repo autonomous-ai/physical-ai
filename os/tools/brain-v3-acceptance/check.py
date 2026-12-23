@@ -1622,6 +1622,29 @@ def scene_sleep_wakes(messages, report, args, requests):
     stepped = [m for m in steps(messages) if back[0].at_us <= m.at_us <= back[0].at_us + WAKE_WITHIN_US]
     report.check(bool(stepped), "steps-on-wake", f"a step {(stepped[0].at_us - back[0].at_us) / 1e3:.0f} ms after the return"
                  if stepped else "no `thought/step` within 3 s of the return")
+    fresh_on_wake(report, args.thought_requests, came[0].at_us, slept, back[0].at_us)
+
+
+def chat_length(request):
+    return len((request.get("body") or {}).get("messages") or [])
+
+
+def fresh_on_wake(report, requests, came_us, slept_us, back_us):
+    """Each wake starts a fresh conversation (#12537, the product owner's one sleep rule): the stream's first ask after
+    the return is no longer than its first ask after the first arrival, and shorter than its last ask before sleep."""
+    if not requests:
+        return
+    timed = [r for r in requests if r.get("scene_us") is not None]
+    first = next((r for r in timed if r["scene_us"] >= came_us), None)
+    before = [r for r in timed if came_us <= r["scene_us"] < slept_us]
+    after = next((r for r in timed if r["scene_us"] >= back_us), None)
+    if not (first and before and after):
+        report.check(False, "fresh-on-wake", "no ask of the stream's model before the sleep and after the return to compare")
+        return
+    fresh, grown, woke = chat_length(first), chat_length(before[-1]), chat_length(after)
+    report.check(woke <= fresh and woke < grown, "fresh-on-wake",
+                 f"the first ask after the return has {woke} message(s): the first after the arrival had {fresh}, "
+                 f"the last before sleep {grown}")
 
 
 def scene_sleep_muted(messages, report, args, requests):
