@@ -506,6 +506,8 @@ fn run(args: Args) -> Result<(), String> {
     // which now finds none of what was forgotten, and the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
+    let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -674,7 +676,9 @@ fn run(args: Args) -> Result<(), String> {
                     });
                 }
             }
-            if !take(&mut forgets).is_empty() {
+            let one_forgotten = !take(&mut forgets_one).is_empty();
+            let all_forgotten = !take(&mut forgets).is_empty();
+            if all_forgotten {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -696,11 +700,19 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
                 stream.forget_said();
+                felt = None;
+            }
+            // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
+            // can't tell which description or picture shows what was forgotten. The conversation
+            // goes on after one thing's.
+            if all_forgotten || one_forgotten {
+                glimpses.forget();
                 describer.forget();
                 moments.let_go();
-                felt = None;
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
+                } else if seen.is_some() {
+                    eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
             let at = std::time::Instant::now();

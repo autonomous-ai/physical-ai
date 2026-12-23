@@ -90,6 +90,9 @@ pub struct Pages {
     /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
     /// it is never renamed back after it.
     people: std::sync::Mutex<u64>,
+    /// When something was last forgotten, on the wall clock, 0 for not since the start: set under
+    /// `people`. A moment whose picture is from before it is refused ([`Self::moment`]).
+    forgot_ms: AtomicU64,
     /// The `learned` list's mark ([`Self::list_mark`]).
     mark: AtomicU64,
 }
@@ -125,6 +128,7 @@ impl Pages {
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
             people: std::sync::Mutex::new(forgets_from()),
+            forgot_ms: AtomicU64::new(0),
             mark: AtomicU64::new(now_unix_ms().saturating_mul(1_000)),
         })
     }
@@ -500,6 +504,7 @@ impl Pages {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Counted first: a tidy that read before it writes nothing after ([`Self::tidy_read`]).
         *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
         if memory_page::person_id(who) {
             match fs::remove_file(self.root.join("people").join(format!("{who}.md"))) {
                 Ok(()) => {}
@@ -590,13 +595,23 @@ impl Pages {
     /// Keep a moment for good (contract 0.103): its picture, then its page,
     /// `# YYYY-MM-DD HH:MM`, what the lamp felt, and the words, with the
     /// owner's name as "the person". The days' expiry never reaches it. The
-    /// same moment again replaces itself. A short code when it isn't kept.
+    /// same moment again replaces itself. A short code when it isn't kept:
+    /// `forgotten` for a picture from before the last forget, which was on
+    /// its way here when something was forgotten and may show it.
     pub fn moment(&self, moment: &Moment, jpeg: &[u8]) -> Result<(), &'static str> {
         if moment.check().is_err() || moment.at_unix_ms < CLOCK_SET_UNIX_MS {
             return Err("bad_moment");
         }
         if jpeg.len() > memory_moment::MOST_BYTES || !jpeg.starts_with(&[0xff, 0xd8, 0xff]) {
             return Err("bad_picture");
+        }
+        // Held to the end, so no forget comes between this check and the page.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if moment.at_unix_ms <= self.forgot_ms.load(Ordering::Relaxed) {
+            return Err("forgotten");
         }
         let failed = |_| "failed";
         let mut held = 0;
@@ -663,6 +678,7 @@ impl Pages {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
         let mut files = vec![self.root.join("place.md"), self.root.join("self.md")];
         for dir in ["days", "people"] {
             for entry in fs::read_dir(self.root.join(dir))? {
@@ -719,6 +735,7 @@ impl Pages {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
         self.forget_list()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;

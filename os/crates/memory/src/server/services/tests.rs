@@ -1119,6 +1119,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         )
         .unwrap();
     server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
     let stop = server.stopper();
     let options = Options {
         dir: store_dir,
@@ -1150,6 +1151,17 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         assert_eq!(socket(&path, line)["ok"], true);
     }
     let mut forget = client(&bus, Operation::Forget);
+    let watch = |topic, ty| {
+        Bus::new(scratch.0.join("b"))
+            .unwrap()
+            .subscribe_typed(topic, "watch", ty)
+            .unwrap()
+    };
+    let mut one = watch(
+        pai_msgs::MemoryForgotOne::TOPIC,
+        pai_msgs::MemoryForgotOne::TYPE,
+    );
+    let mut all = watch(MemoryForgot::TOPIC, MemoryForgot::TYPE);
     // Nothing but the one ask, in its one shape.
     for (n, body) in [
         json!({"op":"forget_all"}),
@@ -1175,6 +1187,14 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         json!({"ok":true,"removed":3})
     );
     assert_eq!(forget.call("f2", &ask, WAIT).unwrap()["removed"], 0);
+    // Told once for each that was done, found or not, never for a refused one, and never what it
+    // was about; `memory/forgot` isn't said (contract 0.108).
+    for _ in 0..2 {
+        let told = one.recv(WAIT).unwrap().expect("memory/forgot_one is said");
+        assert_eq!(told.parse::<Value>().unwrap(), json!({}));
+    }
+    assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
+    assert!(all.recv(Duration::ZERO).unwrap().is_none());
     let mut recall = client(&bus, Operation::Recall);
     let found = recall
         .call("r1", &json!({"query":"recheck party"}), WAIT)

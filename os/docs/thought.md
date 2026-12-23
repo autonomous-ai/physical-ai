@@ -411,7 +411,8 @@ the day.
   the feeling the last step named, and the description, up to 4,096 bytes. The day is at most 4 MB of
   words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
-  day at once, and the description under way, since any of them may hold what was forgotten. When the
+  day at once, and the description under way, since any of them may hold what was forgotten; so does
+  a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
   camera closes, the one under way goes. A factory reset wipes the folder.
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.

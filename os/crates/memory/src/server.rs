@@ -597,6 +597,20 @@ impl Server {
         }
     }
 
+    /// One thing was forgotten, or looked for and not found (`memory/forgot_one`).
+    fn tell_one(&self, log: &mut dyn FnMut(&str)) {
+        let Some(out) = self.forgot.as_ref() else {
+            return;
+        };
+        let told = out
+            .lock()
+            .map_err(|_| io::Error::other("poisoned"))
+            .and_then(|mut out| out.tell_one());
+        if told.is_err() {
+            log("a forget could not be told on the bus (memory/forgot_one)");
+        }
+    }
+
     /// The store's answer to one request line, measured when reporting.
     fn answer(
         &self,

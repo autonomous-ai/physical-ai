@@ -624,9 +624,33 @@ fn a_moment_is_kept_for_good_until_it_is_forgotten() {
     assert!(!picture.exists());
     pages.forget_person("p-0123456789abcdef").unwrap();
     assert_eq!(kept(), 0);
-    pages.moment(&moment(MORNING, "x"), JPEG).unwrap();
+    // One from before the last forget was on its way here then: refused. One from after is kept.
+    assert_eq!(pages.moment(&moment(MORNING, "x"), JPEG), Err("forgotten"));
+    assert_eq!(kept(), 0);
+    let after = now_unix_ms() + 60_000;
+    pages.moment(&moment(after, "x"), JPEG).unwrap();
+    assert_eq!(kept(), 2);
     pages.forget_all().unwrap();
     assert_eq!(kept(), 0);
+}
+
+/// Each kind of forget refuses a picture taken before it, one that found nothing too.
+#[test]
+fn each_forget_refuses_a_moment_from_before_it() {
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff];
+    let forgets: [fn(&Pages); 3] = [
+        |pages| assert_eq!(pages.forget_about(&[vec!["party".into()]]).unwrap(), 0),
+        |pages| pages.forget_person("p-0123456789abcdef").unwrap(),
+        |pages| pages.forget_all().unwrap(),
+    ];
+    for (n, forget) in forgets.into_iter().enumerate() {
+        let scratch = Scratch::new(&format!("moment-late{n}"));
+        let pages = scratch.pages();
+        let taken = now_unix_ms();
+        forget(&pages);
+        assert_eq!(pages.moment(&moment(taken, "x"), JPEG), Err("forgotten"));
+        pages.moment(&moment(taken + 60_000, "x"), JPEG).unwrap();
+    }
 }
 
 /// The list alone holds the owner's own name (the PM's 02:14, 24 Dec): it is where a wrong name

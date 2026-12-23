@@ -505,6 +505,9 @@ impl Server {
                 }
                 value
             });
+        // Told once the store is done, even if the pages then fail or nothing was found: what the
+        // lamp saw is kept elsewhere, and memory can't tell what is in it.
+        let one = subjects.is_some() && result.is_ok();
         if let (Some(subjects), Ok(value)) = (subjects, result.as_mut()) {
             match self
                 .pages
@@ -526,6 +529,9 @@ impl Server {
             log("memory service reply failed");
         }
         self.tell(forgot, log);
+        if one {
+            self.tell_one(log);
+        }
     }
 }
 

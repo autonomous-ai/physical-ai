@@ -1655,6 +1655,24 @@ impl MemoryForgot {
     }
 }
 
+/// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
+/// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
+/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
+/// about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {}
+
+impl MemoryForgotOne {
+    pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/forgot_one";
+
+    /// Once a forget: no period is promised.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}
+
 /// The voice's tone of each line, apart from the first topics.
 pub fn tone_topics() -> Vec<(&'static str, Declaration)> {
     vec![(VoiceTone::TOPIC, VoiceTone::declaration())]
@@ -3199,6 +3217,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (MemoryForgotOne::TOPIC, MemoryForgotOne::declaration()),
         (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
@@ -4234,6 +4253,11 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
+        round_trip(&MemoryForgotOne {}, "{}");
+        assert_eq!(
+            declaration_of(MemoryForgotOne::TOPIC),
+            Some(MemoryForgotOne::declaration())
+        );
         assert_eq!(MemoryForgot::declaration().kind, Kind::Event);
         assert_eq!(
             declaration_of(MemoryForgot::TOPIC),
