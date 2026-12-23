@@ -158,8 +158,8 @@ phrase it goes with: `<nod> Yeah, I saw that.` It is offered the named moves (`B
 and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark out as the text streams,
 so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
-a thought in `<think>`, told by how it is written, never by its words; a stressed word (`I *love* that`) only
-loses its stars. Each
+a thought in `<think>`, told by how it is written, never by its words; starred words inside a sentence, and a title,
+only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on `mind/words`, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`), and a cut drops those still waiting. With no

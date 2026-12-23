@@ -11,8 +11,8 @@ use pai_msgs::{ActFrom, ActRequest, ActWhen, ActionKind, StepAction};
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
-/// How a model's own thoughts begin and end when they come as text.
-const THINK: (&str, &str) = ("think", "</think>");
+/// How a model's own thoughts begin when they come as text, and how they end.
+const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
 /// The longest a mark or a stage direction is, in characters: past it, what opened it is only text.
 const SPAN_MOST: usize = 60;
 
@@ -86,9 +86,10 @@ pub enum Bit {
 /// lamp read them out (the PM's 00:20 on #12464, 24 Dec). They are told by how they
 /// are written, never by their words:
 /// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
-/// - `*…*` is one where a sentence begins, or when it is more than one word. One word inside a
-///   sentence is stressed ("I *love* it"), and so is a sentence's first word that the sentence
-///   goes on from ("*What* is that?"): the stars go, the word stays. `**…**` only loses its stars.
+/// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
+///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
+///   goes on from them ("*What* is that?"), or when a later word is a capital's too ("*Pride and
+///   Prejudice* is long"). The stars always go.
 ///
 /// `(…)` stays: people speak in asides.
 #[derive(Debug, Default)]
@@ -97,7 +98,7 @@ pub struct Marks {
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
     thinking: bool,
-    /// A capitalised word in stars where a sentence began, until what follows says which it is.
+    /// Words in stars, the first a capital's, where a sentence began, until what follows says which it is.
     maybe: Option<String>,
     /// The last letter of the text so far.
     last: Option<char>,
@@ -120,13 +121,19 @@ impl Marks {
                     self.maybe = Some(word);
                     continue;
                 }
-                if c.is_lowercase() || matches!(c, ',' | '!' | '?' | '\'' | '’') {
+                let one = !word.trim_end().contains(' ');
+                if c.is_lowercase() || one && matches!(c, ',' | '!' | '?' | '\'' | '’') {
                     word.chars().for_each(|c| self.text(&mut out, c));
                 }
             }
             if self.thinking {
                 self.open.push(c);
-                if self.open.ends_with(THINK.1) {
+                let ends = |(_, end): &(&str, &str)| {
+                    let from = self.open.len().checked_sub(end.len());
+                    let tail = from.and_then(|from| self.open.get(from..));
+                    tail.is_some_and(|tail| tail.eq_ignore_ascii_case(end))
+                };
+                if c == '>' && THINK.iter().any(ends) {
                     (self.thinking, self.marked) = (false, true);
                     self.open.clear();
                 }
@@ -163,8 +170,8 @@ impl Marks {
         if std::mem::take(&mut self.thinking) {
             self.open.clear();
         }
-        if self.open.starts_with(['*', '[']) {
-            self.open.remove(0);
+        while self.open.starts_with(['*', '[']) {
+            self.unopened(&mut out);
         }
         self.let_out(&mut out);
         out
@@ -203,10 +210,11 @@ impl Marks {
         if c != closer {
             self.open.push(c);
             if self.open.chars().count() > SPAN_MOST {
-                if opener != '<' {
-                    self.open.remove(0);
+                if opener == '<' {
+                    self.let_out(out);
+                } else {
+                    self.unopened(out);
                 }
-                self.let_out(out);
             }
             return;
         }
@@ -215,19 +223,30 @@ impl Marks {
         if opener == '<' {
             // A name nobody knows is dropped: it is never words to say.
             self.marked = true;
-            self.thinking = inside == THINK.0;
+            self.thinking = THINK
+                .iter()
+                .any(|(name, _)| inside.eq_ignore_ascii_case(name));
             out.extend(Marked::named(&inside).map(Bit::Mark));
             return;
         }
-        let word = opener == '*' && !inside.contains(char::is_whitespace);
-        if word && !self.begins() {
-            inside.chars().for_each(|c| self.text(out, c));
-            return;
-        }
-        if word && inside.starts_with(char::is_uppercase) {
-            self.maybe = Some(inside);
+        if opener == '*' {
+            let capital = |word: &str| word.starts_with(char::is_uppercase);
+            let title = capital(&inside) && inside.split_whitespace().skip(1).any(capital);
+            if title || !self.begins() {
+                inside.chars().for_each(|c| self.text(out, c));
+                return;
+            }
+            self.maybe = capital(&inside).then_some(inside);
         }
         self.marked = true;
+    }
+
+    /// An open `*` or `[` that never closed was no direction: it goes, and what came after it is
+    /// read again, for the marks in it.
+    fn unopened(&mut self, out: &mut Vec<Bit>) {
+        let rest = self.open.split_off(1);
+        self.open.clear();
+        out.extend(self.push(&rest));
     }
 
     fn let_out(&mut self, out: &mut Vec<Bit>) {
@@ -372,7 +391,30 @@ mod tests {
             ("<think>Okay, <b>so</b> they\nask.</think>\n\nHi!", "Hi!"),
             ("Hi! <think>and it never closes", "Hi!"),
             ("Oh! *perks up* You're back.", "Oh! You're back."),
-            ("Hm, *looks at it* what is it?", "Hm, what is it?"),
+            (
+                "Please do *not touch* the stove.",
+                "Please do not touch the stove.",
+            ),
+            ("*Do not touch* the stove.", "Do not touch the stove."),
+            ("I *really love* that.", "I really love that."),
+            (
+                "My favourite is *The Little Prince*.",
+                "My favourite is The Little Prince.",
+            ),
+            ("Try *The Hobbit* or *Dune*.", "Try The Hobbit or Dune."),
+            (
+                "It's by *Pink Floyd*, I think.",
+                "It's by Pink Floyd, I think.",
+            ),
+            (
+                "*Pride and Prejudice* is by Jane Austen.",
+                "Pride and Prejudice is by Jane Austen.",
+            ),
+            ("*Tilts head* Is it?", "Is it?"),
+            ("*Tilts head*, hm.", "hm."),
+            ("<Think>So.</Think> Hi!", "Hi!"),
+            ("<thinking>So <b>.</thinking>Hi!", "Hi!"),
+            ("I *love <nod> it", "I love it"),
             ("I *love* that.", "I love that."),
             ("*What* is that?", "What is that?"),
             ("*Wow*! So **very** big.", "Wow! So very big."),

@@ -130,7 +130,8 @@ từ đi cùng nó: `<nod> Yeah, I saw that.` Nó được cho các động tác
 bốn ánh sáng (`warm`, `dim`, `lift`, `settle`). `marks.rs` lấy từng dấu ra khi chữ đang chảy về, nên lời
 được nói, được giữ và được hiện không bao giờ có dấu nào; tên lạ thì bị bỏ. Lời chỉ dẫn viết như
 trong kịch bản (`*tilts head*`, `[light warms]`, `<leans in>`) và suy nghĩ trong `<think>` cũng bị bỏ, nhận ra bằng cách
-viết, không bao giờ bằng từ ngữ; một từ được nhấn (`I *love* that`) thì chỉ mất dấu sao. Mỗi dấu thành một
+viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câu, và tên tác phẩm,
+thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một
 `act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
 cụm từ bắt đầu (`marks` trên `mind/words`, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
 (`voice/phrase`), và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
