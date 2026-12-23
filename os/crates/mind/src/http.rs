@@ -213,6 +213,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
     let line = Line {
         line: crate::new_id("h"),
         words,
+        why: None,
         who: None,
         start_us: crate::clock::now_us(),
         cut: None,

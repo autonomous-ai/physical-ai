@@ -108,7 +108,7 @@ differs. Folders are what the unit makes or names.
 | light | `pai-light --bus-root /run/pai-bus` (`light.md`) | pai | none | none | the bus (`light/show`, `light/outranked`) |
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`learn/notes`) |
-| choice | `pai-choice --zone system --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`policy/decisions`) |
+| act | `pai-act --bus-root /run/pai-bus` (`act.md`) | pai | none | none | the bus (`act/turns`, `policy/decisions`, `light/request`) |
 | mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json` (`mind.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`mind/hear`, `mind/words`, `mind/decision`) and the chat door on loopback |
 | thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`, `mood/state`) |
 | call | `pai-call --bus-root /run/pai-bus` (`call.md`) | pai | none | none | the bus (`call/verdict`) |

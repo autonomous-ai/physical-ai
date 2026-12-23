@@ -740,7 +740,7 @@ Example values (made up from the type, not from a lamp):
     "pace": 0.5
   },
   "felt": {
-    "kind": "glad",
+    "kind": "curious",
     "until_us": 1
   }
 }
@@ -7385,7 +7385,7 @@ A feeling and until when it holds, on the stamp's monotonic clock.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `kind` | one of `glad`, `lively`, `low` | — | — |
+| `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
 | `until_us` | integer | µs | — |
 
 <a id="type-handover"></a>
@@ -8123,6 +8123,26 @@ The fault category the voice already gives a failed service call (`net::Error::f
 | `server_unavailable` | — |
 | `server_rejected` | — |
 | `protocol` | — |
+
+<a id="type-feltkind"></a>
+
+### `FeltKind`
+
+What the lamp feels, as its own mind names it.
+
+| Value | Meaning |
+|---|---|
+| `curious` | — |
+| `excited` | — |
+| `happy` | — |
+| `amused` | — |
+| `playful` | — |
+| `surprised` | — |
+| `scared` | — |
+| `shy` | — |
+| `sad` | — |
+| `sleepy` | — |
+| `confused` | — |
 
 <a id="type-keypoint"></a>
 
