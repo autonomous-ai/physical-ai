@@ -3,7 +3,7 @@ use crate::record::{self, Kind, Refused};
 use crate::route;
 use crate::stream::{
     Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, PACE_ALONE, PACE_EMPTY,
-    PACE_TALKING, Stream, View, awake as awake_for, pace, picture,
+    PACE_TALKING, Pace, Stream, View, awake as awake_for, pace, picture,
 };
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
@@ -323,7 +323,7 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         Turn::says(&[RECORD]),
         Turn::says(&[RECORD]),
     ]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
     stream.poll(1_000, &awake(), Fresh::default());
     tokio::time::sleep(Duration::from_millis(120)).await;
     // A line every few tens of ms, as an office's: none cuts the step.
@@ -374,8 +374,8 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         asked[1].words
     );
     assert!(asked[2].words.contains("\"lamp?\"") && !asked[2].words.contains("\"mm\""));
-    // Every step whole, and each kept.
-    assert_eq!(stream.conversation().exchanges(), 3);
+    // Every step whole; the two rests leave only their count, the third, which acts, its line.
+    assert_eq!(stream.conversation().exchanges(), 1);
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -460,7 +460,7 @@ async fn it_never_steps_asleep_and_never_tells_what_came_while_asleep() {
 #[tokio::test]
 async fn the_clock_steps_only_when_its_turn_comes() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
     stream.poll(1, &awake(), Fresh::default());
     until_said(&mut stream, 1_000, &awake()).await;
     let pace_us = PACE_ALONE.as_micros() as u64;
@@ -524,7 +524,7 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
     turns.push(Turn::says(&["He worked all morning."]));
     turns.push(Turn::says(&[RECORD]));
     let model = Scripted::new(turns);
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
     let pace_us = PACE_ALONE.as_micros() as u64;
     let mut now = 1;
     for _ in 0..steps {
@@ -558,7 +558,7 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
 async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
     let slow = Turn::says(&["seeing: ", "a ", "desk"]).every(Duration::from_millis(100));
     let model = Scripted::new(vec![Turn::says(&[RECORD]), slow, Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
     stream.poll(1, &awake(), Fresh::default());
     until_said(&mut stream, 2, &awake()).await;
     let own = || Fresh {
@@ -607,8 +607,11 @@ fn a_step_the_contract_refuses_never_goes_out() {
     assert!(record::parse(&many).is_err());
 }
 
+/// Awake is the mood's alone, and online (the product owner's one sleep rule, #12464
+/// c7974470185): mute, the slide, quiet hours and the gate's holds only close the lamp's ears,
+/// eyes or speech, and never stop its thinking.
 #[test]
-fn awake_needs_the_slide_open_the_mood_awake_and_no_sleep_hold() {
+fn awake_is_the_moods_alone_and_online() {
     let world = json!({"muted": false, "quiet_hours": false, "privacy": "open", "hold": []});
     assert!(awake_for(Some(&world), None, Some(false)));
     assert!(awake_for(Some(&world), Some(true), Some(false)));
@@ -624,17 +627,132 @@ fn awake_needs_the_slide_open_the_mood_awake_and_no_sleep_hold() {
         ("privacy", json!("unknown")),
         ("hold", json!([{"scope": "own", "why": "asleep"}])),
     ] {
-        let mut not = world.clone();
-        not[field] = value;
-        assert!(!awake_for(Some(&not), None, Some(false)), "{field}");
+        let mut held = world.clone();
+        held[field] = value;
+        assert!(awake_for(Some(&held), None, Some(false)), "{field}");
     }
-    let mut no_slide = world.clone();
-    no_slide.as_object_mut().unwrap().remove("privacy");
-    assert!(!awake_for(Some(&no_slide), None, Some(false)));
-    // Another hold isn't sleep.
-    let mut held = world.clone();
-    held["hold"] = json!([{"scope": "voice", "why": "talking"}]);
-    assert!(awake_for(Some(&held), None, Some(false)));
+}
+
+/// A wake is asleep at the last look and awake now; the first look after the start is none.
+#[test]
+fn a_wake_is_asleep_then_awake() {
+    use crate::stream::woke;
+    assert!(woke(Some(false), true));
+    assert!(!woke(None, true));
+    assert!(!woke(Some(true), true));
+    assert!(!woke(Some(false), false));
+}
+
+/// Nonstop: while awake the next step starts as soon as the last ends, with no event and no
+/// clock (the product owner's word, #12464 c7973776660). A failure waits, doubling.
+#[tokio::test]
+async fn nonstop_steps_back_to_back_and_a_failure_waits() {
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    // The same instant on the clock: each step starts as the last ends.
+    for id in ["1", "2"] {
+        let out = until_said(&mut stream, 2, &awake()).await;
+        assert!(
+            matches!(out.as_slice(), [Out::Step(step, _)] if step.id == id),
+            "{out:?}"
+        );
+        assert!(stream.stepping(), "the next starts at once after {id}");
+    }
+    let out = until_said(&mut stream, 2, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(3, _)]), "{out:?}");
+    // The first failure waits 5 s, the next 10 s.
+    assert!(!stream.stepping());
+    assert!(
+        stream
+            .poll(4_999_999, &awake(), Fresh::default())
+            .is_empty()
+    );
+    assert!(!stream.stepping());
+    stream.poll(5_000_002, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 5_000_003, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(4, _)]), "{out:?}");
+    assert!(
+        stream
+            .poll(15_000_000, &awake(), Fresh::default())
+            .is_empty()
+    );
+    assert!(!stream.stepping());
+    stream.poll(15_000_004, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 15_000_005, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "5"));
+    assert!(stream.stepping(), "through again: back to back");
+    assert_eq!(crate::stream::failed_wait(1), Duration::from_secs(5));
+    assert_eq!(crate::stream::failed_wait(3), Duration::from_secs(20));
+    assert_eq!(crate::stream::failed_wait(9), Duration::from_secs(60));
+}
+
+/// A rest leaves only a count in the history (the PM's 08:01, #12464 c7974271836): 300 quiet
+/// steps back to back stay under 2,000 characters and ask no summary, and an arrival in the
+/// middle keeps its line, with the calm before it counted.
+#[tokio::test]
+async fn three_hundred_quiet_steps_leave_only_a_count() {
+    let rest = "seeing: an empty desk\nthought: nothing new\nactions: none\n";
+    let mut turns: Vec<Turn> = (0..150).map(|_| Turn::says(&[rest])).collect();
+    turns.push(Turn::says(&[RECORD]));
+    turns.extend((0..150).map(|_| Turn::says(&[rest])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let arrival = Fresh {
+        events: vec!["arrived (track-1)".into()],
+        cause_id: Some("track-1".into()),
+        ..Fresh::default()
+    };
+    let mut steps = 0;
+    let began = Instant::now();
+    while steps < 301 && began.elapsed() < Duration::from_secs(20) {
+        // The arrival comes while the 150th step runs, so the 151st, which acts, tells it.
+        let sent = steps == 149 && stream.stepping();
+        let fresh = if sent {
+            arrival.clone()
+        } else {
+            Fresh::default()
+        };
+        for said in stream.poll(1 + steps as u64, &awake(), fresh) {
+            match said {
+                Out::Step(..) => steps += 1,
+                Out::Summarised(_) => panic!("no summary for quiet steps"),
+                other => panic!("{other:?}"),
+            }
+        }
+        if sent {
+            while steps == 149 {
+                for said in stream.poll(1 + steps as u64, &awake(), Fresh::default()) {
+                    assert!(matches!(said, Out::Step(..)), "{said:?}");
+                    steps += 1;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(steps, 301, "every step ended");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    assert!(
+        stream.conversation().chars() < 2_000,
+        "{}",
+        stream.conversation().chars()
+    );
+    let next = stream.conversation().ask("now");
+    let kept = next.messages[1]["content"].as_str().unwrap();
+    assert!(
+        kept.starts_with("(150 quiet steps since). A moment (change)"),
+        "{kept}"
+    );
+    assert!(kept.contains("arrived (track-1)"), "{kept}");
 }
 
 #[tokio::test]
@@ -731,7 +849,7 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     turns.push(Turn::says(&[long.as_str()]));
     turns.push(Turn::says(&["He worked all morning."]));
     let model = Scripted::new(turns);
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
     let pace_us = PACE_ALONE.as_micros() as u64;
     let mut now = 1;
     for _ in 0..steps {

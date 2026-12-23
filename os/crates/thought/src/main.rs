@@ -6,7 +6,7 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldState};
 use pai_thought::route::{self, DEFAULT_MODEL};
-use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
+use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Pace, Stream, View, cause_name};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,10 +14,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--model-base URL] [--pace nonstop|rhythm] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
   --model-base     the model's OpenAI-compatible base, in place of the relay's route for it\n\
+  --pace           nonstop (default): the next step as soon as the last ends; rhythm: every 5 to 15 s\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
@@ -35,6 +36,7 @@ struct Args {
     second_config: Option<PathBuf>,
     model: String,
     model_base: Option<String>,
+    pace: Pace,
     openings: Vec<PathBuf>,
     clock: Option<(PathBuf, String)>,
 }
@@ -44,6 +46,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut second_config = None;
     let mut model = DEFAULT_MODEL.to_owned();
     let mut model_base = None;
+    let mut pace = Pace::default();
     let mut openings = Vec::new();
     let (mut clock_file, mut boot_id) = (None, None);
     while let Some(arg) = given.next() {
@@ -53,6 +56,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
             "--model" => model = value()?,
             "--model-base" => model_base = Some(value()?),
+            "--pace" => {
+                pace = match value()?.as_str() {
+                    "nonstop" => Pace::Nonstop,
+                    "rhythm" => Pace::Rhythm,
+                    other => return Err(format!("--pace is nonstop or rhythm, not {other}")),
+                }
+            }
             "--opening" => openings.push(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
@@ -76,6 +86,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         second_config,
         model,
         model_base,
+        pace,
         openings,
         clock,
     })
@@ -383,9 +394,15 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("signal: {error}"))?;
     }
     eprintln!(
-        "pai-thought: started, a step on thought/step at once on a change, and every {} to {} s while awake",
-        stream::PACE_ALONE.as_secs(),
-        stream::PACE_EMPTY.as_secs()
+        "pai-thought: started, {} while awake",
+        match args.pace {
+            Pace::Nonstop => "a step on thought/step as soon as the last ends".to_owned(),
+            Pace::Rhythm => format!(
+                "a step on thought/step at once on an event, and every {} to {} s",
+                stream::PACE_ALONE.as_secs(),
+                stream::PACE_EMPTY.as_secs()
+            ),
+        }
     );
     runtime.block_on(async {
         if let Some(chat) = &chat {
@@ -405,7 +422,11 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
-        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        let mut stream = Stream::new(Arc::clone(&model), opening)
+            .marked(&run)
+            .paced(args.pace);
+        // Awake at the last look; none before the first.
+        let mut was_awake = None;
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -481,6 +502,19 @@ fn run(args: Args) -> Result<(), String> {
             }
             let mut view = view(&bus);
             view.awake &= stepping;
+            // Each wake starts a fresh conversation with what memory holds (the product owner's
+            // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
+            if stream::woke(was_awake, view.awake) {
+                eprintln!("pai-thought: awake: the conversation starts afresh");
+                let (opening, day) = opening_with_day(&asks, &base_opening);
+                refresh.forgot(&day, std::time::Instant::now());
+                if let Some(old) = asking.take() {
+                    old.abort();
+                }
+                // Nothing runs while asleep, so there is no step to cut.
+                let _ = stream.afresh(opening);
+            }
+            was_awake = Some(view.awake);
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {
@@ -538,6 +572,8 @@ mod tests {
             "/a",
             "--opening",
             "/b",
+            "--pace",
+            "rhythm",
             "--clock-file",
             "/d/scene-clock",
             "--boot-id",
@@ -545,6 +581,9 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.model, "other");
+        assert_eq!(args.pace, Pace::Rhythm);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pace, Pace::Nonstop);
+        assert!(given(&["--bus-root", "/b", "--pace", "fast"]).is_err());
         assert_eq!(args.openings, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(
             args.clock,

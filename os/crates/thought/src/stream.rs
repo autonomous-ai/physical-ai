@@ -3,14 +3,19 @@
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
 //! and the skills). Each step appends the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
-//! After its step, the moment is kept in the history as one short line, so the history grows by
-//! a line and a record a step, never by a whole picture.
+//! After a step that did something, the moment is kept in the history as one short line, so the
+//! history grows by a line and a record a step, never by a whole picture. A step that ends in
+//! rest (no action) leaves only a count, which the next kept line carries ("(12 quiet steps
+//! since)"): the history grows with what happens, not with the clock.
 //!
-//! When to step: at once on one of seven events of the world (`world/events`, the kinds that
+//! When to step ([`Pace`]): nonstop, by default, the next step as soon as the last ends while
+//! awake, each carrying all that is new (the product owner's "streaming means nonstop", 23 Dec,
+//! #12464); a failed step waits [`failed_wait`]. At the rhythm (`--pace rhythm`), at once on one
+//! of seven events of the world (`world/events`, the kinds that
 //! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a face comes
-//! into view, a touch, its name, a laugh), otherwise on the clock while awake ([`pace`]).
-//! A line heard is part of the moment, like a frame, and waits for the next step: it never
-//! starts one. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
+//! into view, a touch, its name, a laugh), otherwise on the clock ([`pace`]). Either way a line
+//! heard is part of the moment, like a frame, and never starts a step. Never while asleep (the
+//! mood's) or offline ([`awake`]). A step in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
 //! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
@@ -80,7 +85,37 @@ pub fn cause_name(cause: Cause) -> &'static str {
     }
 }
 
-/// The clock's step for what is in view.
+/// When the next step starts once the last has ended (`--pace`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pace {
+    /// At once, while awake: the stream never stops thinking (the product owner's word, 23 Dec
+    /// 07:42, #12464 c7973776660), about a step a second, each carrying all that is new.
+    #[default]
+    Nonstop,
+    /// On the clock ([`pace`]): every 5 to 15 s, or at once on an event.
+    Rhythm,
+}
+
+/// A failed step's wait before the next, doubling while failures run, so a relay that refuses
+/// or is down isn't asked once a second.
+pub const FAILED_WAIT: Duration = Duration::from_secs(5);
+/// The longest wait after failures in a row.
+pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
+
+/// The wait after `failures` failed steps in a row (1 or more).
+pub fn failed_wait(failures: u32) -> Duration {
+    FAILED_WAIT
+        .saturating_mul(1 << failures.saturating_sub(1).min(4))
+        .min(FAILED_WAIT_MOST)
+}
+
+/// Whether the lamp just woke: asleep at the last look, awake now. The first look awake after the
+/// start is no wake: the conversation is fresh already.
+pub fn woke(was_awake: Option<bool>, awake: bool) -> bool {
+    was_awake == Some(false) && awake
+}
+
+/// The clock's step for what is in view, at the rhythm's pace.
 pub fn pace(view: &View) -> Duration {
     if view.people == 0 {
         PACE_EMPTY
@@ -108,19 +143,7 @@ pub struct View {
 /// acts (`own`, held while it sleeps), online, and the mood fresh and awake. No fresh world or
 /// mood is asleep.
 pub fn awake(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> bool {
-    let Some(world) = world else {
-        return false;
-    };
-    let flag = |field: &str| world[field].as_bool().unwrap_or(false);
-    let own_held = world["hold"]
-        .as_array()
-        .is_some_and(|holds| holds.iter().any(|hold| hold["scope"] == "own"));
-    !flag("muted")
-        && !flag("quiet_hours")
-        && world["privacy"] == "open"
-        && !own_held
-        && online != Some(false)
-        && mood_asleep == Some(false)
+    world.is_some() && online != Some(false) && mood_asleep == Some(false)
 }
 
 /// The view from the newest fresh `world/state`, `robot/online` and `mood/state`'s `asleep`.
@@ -361,6 +384,12 @@ pub struct Stream {
     due_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
+    /// When the next step starts.
+    pace: Pace,
+    /// Failed steps in a row, for [`failed_wait`].
+    failures: u32,
+    /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
+    quiet: usize,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step.
@@ -408,6 +437,9 @@ impl Stream {
             run: String::new(),
             due_us: None,
             pending: false,
+            pace: Pace::default(),
+            failures: 0,
+            quiet: 0,
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -427,6 +459,12 @@ impl Stream {
         self.let_go = 0;
         self.cause_id = None;
         self.pending = false;
+    }
+
+    /// Steps at `pace` from now on.
+    pub fn paced(mut self, pace: Pace) -> Self {
+        self.pace = pace;
+        self
     }
 
     /// Marks every step's id with `run` (this start's time), so ids stay unique across restarts.
@@ -461,6 +499,7 @@ impl Stream {
         self.frames.clear();
         self.let_go = 0;
         self.cause_id = None;
+        self.quiet = 0;
         self.conversation = Conversation::new(opening);
         cut
     }
@@ -500,6 +539,11 @@ impl Stream {
     /// The moment as it stays in the history: one line, the picture left out.
     fn line(&self, cause: Cause) -> String {
         let mut parts = vec![format!("A moment ({})", cause_name(cause))];
+        // The calm since the last kept exchange, as one count (the PM's 08:01, #12464
+        // c7974271836): the history grows with what happens, not with the clock.
+        if self.quiet > 0 {
+            parts.insert(0, format!("({} quiet steps since)", self.quiet));
+        }
         if !self.events.is_empty() {
             parts.push(format!("events: {}", self.events.join("; ")));
         }
@@ -543,7 +587,7 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
             }
-            // Falling asleep (a mute, the slide shut) forgets what was waiting too: nothing
+            // Falling asleep (the mood's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
             self.forget();
             self.due_us = None;
@@ -595,6 +639,7 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
+                            let rest = step.actions.is_empty();
                             match step.check() {
                                 Ok(()) => out.push(Out::Step(Box::new(step), took)),
                                 Err(_) => out.push(Out::Refused(
@@ -602,7 +647,14 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            self.conversation.keep(running.line, text);
+                            // A rest leaves only its count; a step that did something keeps its
+                            // line and record, the count of the calm before it on its line.
+                            if rest {
+                                self.quiet += 1;
+                            } else {
+                                self.conversation.keep(running.line, text);
+                                self.quiet = 0;
+                            }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),
@@ -618,8 +670,21 @@ impl Stream {
                     out.push(Out::Failed(running.id, why));
                 }
             }
-            self.due_us = Some(now_us + pace(view).as_micros() as u64);
+            let failed = matches!(out.last(), Some(Out::Failed(..)));
+            self.failures = if failed { self.failures + 1 } else { 0 };
+            self.due_us = Some(
+                now_us
+                    + match (failed, self.pace) {
+                        (true, _) => failed_wait(self.failures),
+                        (false, Pace::Nonstop) => Duration::ZERO,
+                        (false, Pace::Rhythm) => pace(view),
+                    }
+                    .as_micros() as u64,
+            );
         }
+        // A summary waiting is swapped in between two steps, before the next starts: a stream
+        // that never stops has no other quiet moment.
+        self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
@@ -628,7 +693,6 @@ impl Stream {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
-        self.summarise(changed, &mut out);
         out
     }
 

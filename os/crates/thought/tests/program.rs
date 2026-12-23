@@ -144,6 +144,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
+            // The rhythm, so the call's step is the next after it; nonstop has its own test.
+            .args(["--pace", "rhythm"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -296,6 +298,95 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // No words of the moment or the answer in the journal.
     assert!(
         !stderr.contains("line-7") && !stderr.contains("let him work"),
+        "{stderr}"
+    );
+}
+
+/// Nonstop, the default: while awake, the binary steps back to back, each step as soon as the
+/// last ends, with no event and no clock.
+#[test]
+fn nonstop_steps_back_to_back() {
+    let root = root("thn");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut mood = bus
+        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .unwrap();
+    // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
+    let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
+    let awake = serde_json::json!({"asleep": false});
+    // Said again and again, as pai-world and pai-mood say them: kept states that run out.
+    let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saying = {
+        let stop = std::sync::Arc::clone(&stop_world);
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = world.publish_json(monotonic_us(), &picture);
+                let _ = mood.publish_json(monotonic_us(), &awake);
+                thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let first = next_step(&mut steps, &mut program);
+    let began = Instant::now();
+    let mut last = first;
+    for _ in 0..5 {
+        last = next_step(&mut steps, &mut program);
+    }
+    stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    saying.join().unwrap();
+    // Five more within a second or so: no 5 s clock between them.
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert!(last.id.ends_with("-6"), "{}", last.id);
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    assert!(
+        stderr.contains(
+            "pai-thought: started, a step on thought/step as soon as the last ends while awake"
+        ),
         "{stderr}"
     );
 }
