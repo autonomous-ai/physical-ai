@@ -292,10 +292,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-posture.service" => {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
-        // Its comment names `thought/state`, the sleep it reads now (#12537),
-        // and it no longer waits for `pai-mood.service`, retired (#12577).
+        // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("22090da1ba25de779abda6e7e4b20d7b3cd7d7c1ba670939734da782ab7c0801")
+            Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")

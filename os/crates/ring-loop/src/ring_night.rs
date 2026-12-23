@@ -8,7 +8,7 @@
 //!
 //! It shapes the resting frame only: the ring stays the one writer, a cue
 //! paints over it as over any resting frame, and the person's light, on,
-//! wins. The bus is read by a thread
+//! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
 //! of its own, never by the ring's loop.
 use crate::ring_asleep::{AFTER, FADE_IN, breath_at};
 use pai_bus::{Bus, Message};

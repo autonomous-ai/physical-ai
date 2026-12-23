@@ -4,8 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, NameHeard, ScheduleDue, StepCause as Cause,
-    ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, NameHeard, ScheduleDue,
+    StepCause as Cause, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -447,16 +447,16 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
     let mut said = |now: u64| {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            if let Some(message) = bus.latest(ThoughtState::TOPIC).unwrap()
-                && let Some(state) = ThoughtState::fresh_in(&message, now)
-                && state.at_us >= now
+            if let Some(message) = bus.latest(MoodState::TOPIC).unwrap()
+                && let Some(state) = MoodState::fresh_in(&message, now)
+                && state.stamp.at_us >= now
             {
                 return state;
             }
             if let Some(status) = program.0.try_wait().unwrap() {
                 panic!("pai-thought ended, {status}: {}", program.stderr());
             }
-            assert!(Instant::now() < deadline, "no thought/state at {now}");
+            assert!(Instant::now() < deadline, "no mood/state at {now}");
             thread::sleep(Duration::from_millis(10));
         }
     };
@@ -468,7 +468,7 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
     set(slept);
     let state = said(slept);
     assert!(state.asleep);
-    assert_eq!(state.since_us, slept);
+    assert_eq!((state.awake, state.session_id.is_empty()), (0.0, false));
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();

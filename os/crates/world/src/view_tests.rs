@@ -1303,8 +1303,12 @@ fn at_most_four_people_are_held() {
 }
 
 #[test]
-fn the_lamps_health_shows_while_fresh() {
+fn the_lamps_mood_and_health_show_while_fresh() {
     let mut run = Replay::new();
+    let mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
+        "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
+        "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
+    run.feed(Input::Mood, "thought", T0, mood);
     run.feed(
         Input::Health,
         "health",
@@ -1315,13 +1319,16 @@ fn the_lamps_health_shows_while_fresh() {
                 "missing": [] }),
     );
     let me = run.world.view(T0 + S, false).lamp.clone().unwrap();
+    let felt = me.mood.unwrap();
+    assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
+    assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
     assert_eq!(
         me.health.as_deref(),
         Some("warn:body"),
         "no words of the message"
     );
     let later = run.world.view(T0 + 10 * S, false).lamp.clone().unwrap();
-    assert!(later.health.is_some());
+    assert!(later.mood.is_none() && later.health.is_some());
     assert!(
         run.world
             .view(T0 + 20 * S, false)

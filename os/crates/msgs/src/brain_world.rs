@@ -10,7 +10,7 @@
 use crate::brain_v3::{
     Actor, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
-use crate::{AirFeel, FamiliarLevel, Invalid, TouchGesture, WorldState, invalid};
+use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -65,6 +65,18 @@ pub struct LastAct {
     pub why: Option<String>,
 }
 
+/// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
+/// (`FIELDS_STAY_ON_THE_LAMP`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SelfMood {
+    /// Each from 0 to 1.
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<FeltKind>,
+}
+
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
@@ -99,6 +111,8 @@ pub struct WorldSelf {
     /// Its last acts, newest last, at most 8.
     #[serde(default)]
     pub last: Vec<LastAct>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<SelfMood>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -143,6 +157,11 @@ impl WorldSelf {
             if let Some(why) = &last.why {
                 check_code("self.last.why", why)?;
             }
+        }
+        if let Some(mood) = &self.mood {
+            check_unit("self.mood.awake", mood.awake)?;
+            check_unit("self.mood.energy", mood.energy)?;
+            check_unit("self.mood.warmth", mood.warmth)?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
@@ -272,6 +291,8 @@ impl WorldView {
     pub const PEOPLE_MOST: usize = 4;
     /// The most holds.
     pub const HOLDS_MOST: usize = 16;
+    /// The field of `self` that stays on the lamp, as a dotted path.
+    pub const FELT: &str = "self.mood.felt";
 
     /// Today's state, with nothing added.
     pub fn from_state(state: WorldState) -> Self {
@@ -465,7 +486,7 @@ pub enum NoteWhat {
 }
 
 /// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-policy` and `pai-mood`.
+/// read by `pai-choice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearnNote {
     /// The outcome's ask id.

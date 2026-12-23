@@ -1,13 +1,13 @@
 //! The Brain v3 contract's messages that pai-world writes or reads
 //! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
 //! things pai-world adds: how it makes a short code, and what it reads of
-//! `mood/state` before `pai-mood` says its needs. Counts, states and closed
+//! `mood/state`. Counts, states and closed
 //! names only: no word a person said, and no name.
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
-    RobotOutcome, SelfDoing, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir, WorldEvent,
-    WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf,
-    WorldTouch, WorldTurn, WorldView,
+    RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir,
+    WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson,
+    WorldSelf, WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,15 @@ impl FocusSeen {
     pub const TOPIC: &str = "attention/focus";
     /// Said each second: three periods old, it is not known.
     pub const LASTS_US: u64 = 3_000_000;
+}
+
+/// What pai-world reads of `mood/state`: the feeling's numbers. The rest is
+/// passed over, `felt` with it: it never reaches the world view.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MoodSeen {
+    pub awake: f32,
+    pub energy: f32,
+    pub warmth: f32,
 }
 
 /// `body/posture` is said on change and each second: three periods old, it

@@ -45,7 +45,7 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
        "pai-thought", "pai-call"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`; and pai-mood, whose sleep rule and feeling are
-# pai-thought's (`thought/state`, `thought/mood`, 23 Dec 2026).
+# pai-thought's (`mood/state`, 23 Dec 2026).
 STOP = ["pai-policy", "pai-mood"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,

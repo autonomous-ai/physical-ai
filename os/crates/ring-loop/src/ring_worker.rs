@@ -57,6 +57,9 @@ pub struct Senses {
     pub sight: Option<RingSight>,
     /// A hand kept on the head, for its countdown ([`crate::ring_head`]).
     pub head: Option<crate::ring_head::RingHead>,
+    /// The lamp's inner state, for the eye's pace at rest
+    /// ([`crate::ring_mood`]).
+    pub mood: Option<crate::ring_mood::RingMood>,
     pub unplug: Option<crate::ring_unplug::RingUnplug>,
     /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
@@ -273,7 +276,8 @@ pub struct RingOptions<'a> {
 /// face is the eye ([`crate::ring_face`]), and looks where the eyes on the
 /// same bus see a person ([`crate::ring_sight`]). With `head_touch`, a hand
 /// kept on the head dims it, a countdown to sleep ([`crate::ring_head`]).
-/// The face at rest breathes the plain breath, as the head does. With `light_requests`, lights asked for that lapse are shown over the
+/// With a bus, the face at rest breathes the lamp's one breath where Mood
+/// keeps it on that bus ([`crate::ring_mood`]). With `light_requests`, lights asked for that lapse are shown over the
 /// person's (`pai_light::requests`, #940). With `light_keep`, the
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
@@ -328,6 +332,14 @@ pub fn run_continuous(
                 }
             }
         });
+    // Keep the plain breath when the shared mood is stale.
+    let mood = bus_root.and_then(|root| match crate::ring_mood::RingMood::on(root) {
+        Ok(mood) => Some(mood),
+        Err(error) => {
+            eprintln!("pai-voice ring: the lamp's inner state cannot be read: {error}");
+            None
+        }
+    });
     let unplug = bus_root
         .filter(|_| pai_body::unplug::enabled())
         .map(crate::ring_unplug::RingUnplug::on)
@@ -371,6 +383,7 @@ pub fn run_continuous(
         eye_strong,
         sight,
         head,
+        mood,
     };
     let resting = match resting.map(ChannelCeiling::new).transpose() {
         Ok(resting) => resting,
@@ -696,6 +709,7 @@ fn service(
         eye_strong,
         mut sight,
         mut head,
+        mut mood,
         mut unplug,
         mut night,
         mut update,
@@ -976,6 +990,7 @@ fn service(
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
         }
+        let breath = mood.as_mut().and_then(|mood| mood.tick(at));
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.
         let look = update
@@ -998,9 +1013,9 @@ fn service(
                 update.tick(at, can)
             });
         let (update_breath, update_share) = crate::ring_update::shaped(look, face.lit());
-        // With no update, the face keeps the plain breath.
-        if update.is_some() {
-            face.breath(update_breath);
+        // With neither, the face keeps the plain breath, as before.
+        if update.is_some() || mood.is_some() {
+            face.breath(update_breath.or(breath));
         }
         if let Some(ceiling) = resting
             && pending.is_none()

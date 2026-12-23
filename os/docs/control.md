@@ -251,8 +251,7 @@ on a lamp that does not say it; they are what was asked of the ring, which may
 draw them dimmer under its own channel ceiling; `body.state`'s light carries
 it too),
 mood
-(`{asleep}`, from `thought/state`; its energy, warmth and awake went with
-`pai-mood` on 23 Dec 2026), and `lamp_state`.
+(`mood/state`'s energy, warmth, awake, asleep), and `lamp_state`.
 
 **Never through this door:** transcripts, face prints or names. The
 camera's pictures go only with the `camera` grant ("The camera"), and the

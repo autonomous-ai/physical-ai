@@ -190,7 +190,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone.
-pub const NEVER_READ: [&str; 21] = [
+pub const NEVER_READ: [&str; 20] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -211,7 +211,6 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
-    pai_msgs::ThoughtMood::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

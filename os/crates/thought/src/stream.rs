@@ -834,6 +834,9 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
+    if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
+        picture.insert("mood".to_owned(), mood.clone());
+    }
     if let Some(doing) = world.get("self").and_then(|lamp| lamp.get("doing")) {
         picture.insert("doing".to_owned(), doing.clone());
     }

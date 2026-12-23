@@ -145,7 +145,9 @@ pub struct Alive {
     pub states: Vec<Voice>,
     /// How long the idle layer takes to come in and to go out.
     pub blend_us: u64,
-    /// The energy the style of every move here is drawn from, 0 to 1.
+    /// The energy the style of every move here is drawn from, 0 to 1. Where
+    /// Mood runs, its liveliness moves it by up to a half either way (#1670,
+    /// `Life::energy`).
     pub energy: f32,
     pub breath: Breath,
     pub drift: Drift,
@@ -213,16 +215,23 @@ impl Breath {
     }
 
     /// How far in the breath is at `now_us`, from 0 (out) to 1 (in), as the
-    /// ring's: the boot clock's seconds within the hour, over the period.
-    pub fn share_at(&self, now_us: u64) -> f64 {
-        let seconds = (now_us % RING_HOUR_US) as f64 / 1e6;
-        let turns = seconds / (self.period_us as f64 / 1e6);
+    /// ring's: at the lamp's one breath's phase where Mood keeps it (#1670,
+    /// `mood`), else the boot clock's seconds within the hour, over the period.
+    pub fn share_at(&self, now_us: u64, mood: Option<f64>) -> f64 {
+        let turns = mood.unwrap_or_else(|| {
+            let seconds = (now_us % RING_HOUR_US) as f64 / 1e6;
+            seconds / (self.period_us as f64 / 1e6)
+        });
         0.5 - 0.5 * (2.0 * PI * turns).cos()
     }
 
     /// Where the breath is at `now_us`, as [`Self::share_at`] says.
-    fn at(&self, now_us: u64, size: f64) -> BodyOffsets {
-        add(BodyOffsets::ZERO, self.inhale, self.share_at(now_us) * size)
+    fn at(&self, now_us: u64, size: f64, mood: Option<f64>) -> BodyOffsets {
+        add(
+            BodyOffsets::ZERO,
+            self.inhale,
+            self.share_at(now_us, mood) * size,
+        )
     }
 
     /// The fastest the breath moves on any axis, radians a second.
@@ -644,7 +653,7 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    /// What the one sleep rule says (`thought/state`'s `asleep`).
+    /// What the one sleep rule says (`mood/state`'s `asleep`).
     /// `None` while it says nothing: the head stays as it is.
     rule_asleep: Option<bool>,
     /// When a reflex last had it up: see [`UP_FOR_US`].
@@ -702,6 +711,10 @@ pub(crate) struct Life {
     /// The gate holds the lamp's own acts (`gate/hold`'s `own`): no drift
     /// begins. The breath goes on, as a sleeping creature's does.
     own_held: bool,
+    /// The lamp's one breath's phase now, where Mood keeps it (#1670).
+    mood_breath: Option<f64>,
+    /// How lively the moves are from the lamp's inner state (#1670).
+    mood_liveliness: Option<f32>,
     tapped_muted_us: Option<u64>,
     /// The body seen moving (its own shift at rest, #933, a gesture, or
     /// this layer's look up at a tap falling back): the goals it last said
@@ -786,6 +799,8 @@ impl Life {
             voice_muted: false,
             privacy_muted: false,
             own_held: false,
+            mood_breath: None,
+            mood_liveliness: None,
             tapped_muted_us: None,
             body_goals: None,
             body_fast_since: None,
@@ -1216,8 +1231,25 @@ impl Life {
         self.privacy_muted = muted;
     }
 
+    /// The lamp's one breath's phase now, where Mood keeps it (#1670).
     pub(crate) fn set_own_held(&mut self, held: bool) {
         self.own_held = held;
+    }
+
+    pub(crate) fn set_mood_breath(&mut self, phase: Option<f64>) {
+        self.mood_breath = phase;
+    }
+
+    /// How lively the moves are from the lamp's inner state (#1670).
+    pub(crate) fn set_mood_liveliness(&mut self, liveliness: Option<f32>) {
+        self.mood_liveliness = liveliness;
+    }
+
+    /// The energy the style of every move is drawn from: the catalogue's,
+    /// moved by the lamp's inner state where Mood says it, within 0 to 1, so
+    /// no move passes the bounds checked at energy 1.
+    fn energy(&self) -> f32 {
+        (self.alive.energy + self.mood_liveliness.unwrap_or(0.0)).clamp(0.0, 1.0)
     }
 
     /// Muted for privacy: the switch last said closed, or the voice's own
@@ -1314,8 +1346,8 @@ impl Life {
             .map_or(0, |last| now_us.saturating_sub(last))
             .min(200_000);
         self.last_us = Some(now_us);
-        let size = size(self.alive.energy);
-        let pace = pace(self.alive.energy);
+        let size = size(self.energy());
+        let pace = pace(self.energy());
         let mut planned = Planned::default();
         // Thinking or speaking, it has been spoken to: it is awake. With
         // `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night, only speaking,
@@ -1535,7 +1567,7 @@ impl Life {
         // The breath, as the ring's. Its phase jumps once an hour where the
         // ring's does; the body's breath is let catch up at twice its own
         // fastest speed rather than leap.
-        let wanted = self.alive.breath.at(now_us, size);
+        let wanted = self.alive.breath.at(now_us, size, self.mood_breath);
         let most = 2.0 * self.alive.breath.speed(size) * step as f64 / 1e6;
         let breath = match self.breath {
             Some(last) => {
@@ -1593,7 +1625,7 @@ impl Life {
         let settled = ease(now_us.saturating_sub(since) as f64 / sleep.settle_us as f64);
         // The sleeping breath is its own (9 s in the catalogue), never the
         // ring's: it keeps the boot clock.
-        let pose = add(sleep.pose, sleep.breath.at(now_us, 1.0), 1.0);
+        let pose = add(sleep.pose, sleep.breath.at(now_us, 1.0, None), 1.0);
         (add(BodyOffsets::ZERO, pose, settled), settled)
     }
 
@@ -1686,7 +1718,7 @@ mod routine_tests {
         }
     }
 
-    /// Asleep by the one sleep rule (`thought/state`'s `asleep`).
+    /// Asleep by the one sleep rule (`mood/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
         life.set_rule_asleep(Some(true));
         assert!(life.step(START, &resting()).asleep);
@@ -1742,7 +1774,7 @@ mod routine_tests {
     /// The one sleep rule: the head bows when it says the lamp sleeps and
     /// lifts when it says awake, at any hour. No face and no hour decide it.
     #[test]
-    fn the_head_sleeps_and_wakes_by_the_rules_word_alone() {
+    fn the_head_sleeps_and_wakes_by_moods_word_alone() {
         let mut life = life();
         life.faces(START, &faces(false), 0.5);
         for minute in 0..60 {
@@ -1762,7 +1794,7 @@ mod routine_tests {
 
     /// A rule that is down says nothing: the head neither bows nor lifts by that.
     #[test]
-    fn no_word_from_the_rule_leaves_the_head_as_it_is() {
+    fn no_word_from_mood_leaves_the_head_as_it_is() {
         let mut life = life();
         life.set_rule_asleep(None);
         assert!(!life.step(START, &resting()).asleep);
@@ -1774,7 +1806,7 @@ mod routine_tests {
     /// The rule says awake every second: a person's own sleep (a hand held on
     /// the head) and a skill's leased rest are not its to end.
     #[test]
-    fn the_rules_word_wakes_neither_a_persons_sleep_nor_a_skills_rest() {
+    fn moods_word_wakes_neither_a_persons_sleep_nor_a_skills_rest() {
         let mut manual = life();
         manual.head_touch(START, &head(TouchGesture::Hold, START));
         assert!(manual.step(START, &resting()).asleep);
@@ -1817,7 +1849,7 @@ mod routine_tests {
     /// A reminder said to an empty room wakes the head and not the rule: it
     /// stays up [`UP_FOR_US`] past the lamp's last word, then bows again.
     #[test]
-    fn woken_by_what_the_rule_sleeps_through_it_bows_again_after_its_last_word() {
+    fn woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word() {
         let mut life = life();
         let now = night(&mut life);
         let speaking = Context {
@@ -1838,7 +1870,7 @@ mod routine_tests {
     /// A skill's rest let go while the rule says asleep stays down, by its
     /// word: no lift only to bow again.
     #[test]
-    fn a_rest_let_go_while_the_rule_sleeps_stays_down() {
+    fn a_rest_let_go_while_mood_sleeps_stays_down() {
         let mut life = routine();
         life.set_rule_asleep(Some(true));
         assert!(life.release_routine(START + SECOND));

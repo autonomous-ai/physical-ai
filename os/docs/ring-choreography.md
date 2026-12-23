@@ -243,10 +243,26 @@ iMac's camera on 16 Oct.
 
 The ring's resting breath and the head's (Expression's idle layer,
 [alive.md](alive.md)) are one breath: on the boot clock over 5.2 s, as
-always, so they breathe together with nothing said between them. `pai-mood`
-moved its pace until 23 Dec 2026 ([mood.md](mood.md)). Listening, thinking,
-speaking and muted keep their own faces. Test: `one_breath.rs` in
-`pai-voice-eval`, which links both.
+always, and with a fresh `mood/state` ([mood.md](mood.md)) at the phase
+`pai-thought` keeps in its `breath`. The ring worker reads it four times a
+second (`crates/ring-loop/src/ring_mood.rs`), Expression's service as often,
+and both take the phase through the one function
+(`pai_msgs::MoodState::breath_in`): from `pai-thought` only, checked, no older
+than its 2.5 s, moved on from its stamp to now at its pace. So the head and
+the ring breathe together at any pace. Listening, thinking, speaking and
+muted keep their own faces.
+
+| The mood | Pace | One breath | Blinks (with the eye) |
+|---|---:|---:|---:|
+| No feeling, or low | 1 | 5.2 s | every 7 to 16 s |
+| Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
+| Lively (energy 0.50) | 1.13 | 4.6 s | sooner |
+| Asleep | 0.7 | 7.4 s | every 10 to 23 s |
+
+The breath begins where the plain one is and moves on at the pace, so a
+change of pace never makes it jump. With no fresh state, both go back to the
+plain breath. Tests: `rest.rs` in `pai-thought`, `ring_mood.rs`,
+`alive_engine.rs` and `one_breath.rs` in `pai-voice-eval`.
 
 Which way the ring counts was measured on lamp-4ace on 2026-10-14 at 19:54:
 with the voice stopped, `crates/ring/examples/pixel_map.rs` lit pixel 0 red,

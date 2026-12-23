@@ -863,7 +863,15 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`thought/state`'s
+    /// The lamp's one breath's phase now, from 0 to 1, where Mood keeps it
+    /// (#1670), or `None` for the plain breath on the boot clock.
+    pub fn set_mood_breath(&mut self, phase: Option<f64>) {
+        if let Some(life) = &mut self.life {
+            life.set_mood_breath(phase);
+        }
+    }
+
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
@@ -871,9 +879,18 @@ impl Engine {
         }
     }
 
-    /// What the stream says the lamp feels (`thought/mood`): shown in the head while it holds (`feeling.rs`).
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
+    }
+
+    /// How lively the idle layer's moves are from the lamp's inner state, from
+    /// -0.5 to 0.5 ([`pai_msgs::mood_liveliness`]), added to the catalogue's
+    /// energy; `None`, the catalogue's alone (#1670).
+    pub fn set_mood_liveliness(&mut self, liveliness: Option<f32>) {
+        if let Some(life) = &mut self.life {
+            life.set_mood_liveliness(liveliness);
+        }
     }
 
     /// The character's energy level (`character/energy`, read under

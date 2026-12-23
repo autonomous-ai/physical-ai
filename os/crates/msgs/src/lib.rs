@@ -123,17 +123,19 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
-    ThoughtMood::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
 /// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
-/// A field inside another is named by its dotted path, and a path walks into
-/// every item of a list it meets, so a field of each item is named the same
-/// way.
-pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[(MoodState::TOPIC, MoodState::FELT)];
+/// A field inside another is named by its dotted path: Brain v3's world
+/// view holds the feeling as `self.mood.felt`. A path walks into every item
+/// of a list it meets, so a field of each item is named the same way.
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (MoodState::TOPIC, MoodState::FELT),
+    (WorldView::TOPIC, WorldView::FELT),
+];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
 /// [`FIELDS_STAY_ON_THE_LAMP`] names for it taken out, and the payload as it
@@ -3326,8 +3328,7 @@ mod tests {
                 super::FacesSpeaking::TOPIC,
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
-                super::ThoughtStep::TOPIC,
-                super::ThoughtMood::TOPIC
+                super::ThoughtStep::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3343,7 +3344,10 @@ mod tests {
     /// that isn't a JSON object leaves as `{}`.
     #[test]
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
-        assert_eq!(super::FIELDS_STAY_ON_THE_LAMP, [("mood/state", "felt")]);
+        assert_eq!(
+            super::FIELDS_STAY_ON_THE_LAMP,
+            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
+        );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =
             serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();

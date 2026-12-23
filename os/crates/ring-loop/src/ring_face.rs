@@ -353,8 +353,8 @@ pub struct Face {
     /// into its light as after a tap ([`SETTLE_EASE_US`] for
     /// [`SETTLE_US`]), waking rather than snapping on.
     woke_us: Option<u64>,
-    /// The breath given, its phase and pace now ([`Face::breath`]): none, and
-    /// it breathes on the boot clock.
+    /// The lamp's one breath from its inner state, its phase and pace now
+    /// ([`Face::breath`]): none, and it breathes on the boot clock.
     breath: Option<(f64, f32)>,
     /// A light's own pixels, drawn as given at rest ([`Face::pixels`]).
     pixels: Option<[Rgb; PIXEL_COUNT]>,
@@ -446,9 +446,10 @@ impl Face {
         self.accent_at_us = at_us;
     }
 
-    /// The breath to show at rest (an update's, [`crate::ring_update`]): its
-    /// phase now, from 0 to 1, and its pace; or `None` for the plain breath on
-    /// the boot clock, which the head breathes too. With the eye,
+    /// The lamp's one breath, from its inner state (#1670,
+    /// [`crate::ring_mood`]): its phase now, from 0 to 1, and its pace; or
+    /// `None` for the plain breath on the boot clock, as before. The resting
+    /// breath takes its phase, so it breathes with the head; with the eye,
     /// blinks come as much sooner or later as the pace says.
     pub fn breath(&mut self, breath: Option<(f64, f32)>) {
         self.breath = breath;
@@ -829,7 +830,8 @@ impl Face {
 }
 
 /// How far in the resting breath is at `now_us`, from 0 (out) to 1 (in):
-/// at the phase it is given ([`Face::breath`]), else the boot clock's seconds within the hour over
+/// at the lamp's one breath's phase where Mood keeps it (#1670,
+/// [`Face::breath`]), else the boot clock's seconds within the hour over
 /// 5.2 s, as it always was. Expression's head takes the same
 /// (`pai_expression::Breath::share_at`), so the two breathe as one.
 pub fn resting_breath(breath: Option<(f64, f32)>, now_us: u64) -> f32 {

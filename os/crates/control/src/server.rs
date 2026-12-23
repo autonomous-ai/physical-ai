@@ -3039,7 +3039,7 @@ pub const TOPICS: [&str; 24] = [
     "voice/privacy",
     "light/state",
     "light/drawn",
-    "thought/state",
+    "mood/state",
     "controls/touch",
     "controls/pet",
     "air/state",

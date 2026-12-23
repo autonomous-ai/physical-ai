@@ -3,13 +3,14 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, MindDecision, RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
-    HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue,
-    SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
+    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -54,6 +55,8 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
     Decision,
+    /// Brain v3: `mood/state`, the feeling.
+    Mood,
     /// Brain v3: `robot/health`.
     Health,
     /// Brain v3: `skills/impulses`, what the lamp waits on.
@@ -74,7 +77,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 31] = [
+    pub const ALL: [Input; 32] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -99,6 +102,7 @@ impl Input {
         Input::HearingTurn,
         Input::Outcome,
         Input::Decision,
+        Input::Mood,
         Input::Health,
         Input::Impulses,
         Input::GateHold,
@@ -127,6 +131,7 @@ impl Input {
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
@@ -275,6 +280,7 @@ pub fn feed(
         Input::HearingTurn => message
             .parse::<HearingTurn>()
             .map(|v| world.hearing_turn(&v, at)),
+        Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),

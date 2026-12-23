@@ -56,7 +56,7 @@ macro_rules! embedded {
 /// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
 /// its state folder (the decisions it logged) goes with its program.
 /// `pai-mood` is gone too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep
-/// rule and the feeling are `pai-thought`'s. It kept nothing on disk.
+/// rule, the feeling and `mood/state` are `pai-thought`'s. It kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
