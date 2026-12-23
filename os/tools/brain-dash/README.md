@@ -68,7 +68,7 @@ Top to bottom, in the lamp's own order:
    - **The rest share** above the cards: over 10 minutes, the steps, the share that ended in rest (green from 90%),
      and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
    - **The conversation**, beside them: the words heard and said (`voice/heard`, `voice/said`, as the media
-     session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed), the
+     session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed, and with the speech split which model heard it, `heard_by`, and any re-read of the kept sound, `reread`), the
      call's verdict, and each act that answers (everything but the reflexes) with `pai-act`'s turn and the part's
      outcome ("curious: did", "peek: passed busy"). **A text box types to the lamp:** the line goes over the page's
      own lamp session to `pai-voice` on the lamp (`SAY_COMMAND` in `serve.py`: `pai-voice type`, #12673), which puts it on

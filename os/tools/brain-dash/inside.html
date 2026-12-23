@@ -434,7 +434,10 @@ function renderTalk(t){
     if (typedHere.some(x => x[2] === line)) continue;
     const call = b.called && b.called.open ? `<span class="ok">for the lamp</span>${b.called.why ? " (" + esc(b.called.why) + ")" : ""}` : `<span class="q">not for the lamp</span>`;
     const typed = b.typed || (b.called && b.called.why === "typed");    // #12673 marks a typed line by its reason
-    items.push([at, "act", `a line ${typed ? "typed" : "heard"} · ${esc(line)} · ${call}${b.who ? " · " + esc(b.who) : ""}`, ""]);
+    // the speech split (Builder 2b, PM 15:26): which model's words the line carries, and a re-read of the kept sound
+    const by = b.heard_by ? ` · heard by <b>${esc(b.heard_by)}</b>` : "";
+    const rr = b.reread && b.reread.by ? ` · re-read by ${esc(b.reread.by)}${b.reread.took_ms != null ? " in " + esc(b.reread.took_ms) + " ms" : ""}` : "";
+    items.push([at, "act", `a line ${typed ? "typed" : "heard"} · ${esc(line)} · ${call}${by}${rr}${b.who ? " · " + esc(b.who) : ""}`, ""]);
   }
   for (const [at, b] of byTopic.get("call/verdict") || []) if (at > from && at <= t)
     items.push([at, "act", `the call: <b>${esc(b.kind || "start")}</b>`, ""]);
