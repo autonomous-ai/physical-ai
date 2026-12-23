@@ -580,11 +580,15 @@ impl World {
     /// told: it may be its motors, and a step on it could move the lamp
     /// again. The ears say a sound `ago_ms` after it began, so a gesture's
     /// last click comes after its end. One
-    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event.
-    pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
+    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event. Returns
+    /// what became of it, for the journal: `told`, or why it wasn't.
+    pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) -> &'static str {
         let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
-        if !sound.short || self.grown.outcomes.gesturing(began, at_us) {
-            return;
+        if !sound.short {
+            return "not told: it went on";
+        }
+        if self.grown.outcomes.gesturing(began, at_us) {
+            return "not told: the lamp's own move";
         }
         let apart = self
             .grown
@@ -594,6 +598,11 @@ impl World {
             self.grown.event(WorldEventKind::SuddenSound, at_us, None);
         }
         self.grown.sudden_at = Some(at_us);
+        if apart {
+            "told"
+        } else {
+            "not told: just after another"
+        }
     }
 
     /// `air/state`.
