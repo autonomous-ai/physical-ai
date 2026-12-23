@@ -227,6 +227,11 @@ no unit.
     the Curious panel, and only the lamp's own words leave: the `seeing` answer, each `note`'s text and each talk
     answering no line, as one line of at most 480 bytes. Never `listening`, `people`, `habits` or `thought` (what it
     heard, whom it saw and what it thinks of them), a talk answering a person's line, a task, or any other field; and the kept values of the
+     why, start; never `who`; from a recording only since contract 0.42, when it joined what stays on the lamp),
+     `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
+     `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`),
+     `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
+     `<name>/done` receipt; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
     names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a

@@ -210,10 +210,11 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
 }
 
 #[test]
-fn a_line_carries_no_words_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
-               "who": 1, "start_us": 2}),
+               "who": 1, "start_us": 2, "words": "good morning",
+               "sound": {"for_ms": 900, "over_room_db": 21}}),
         &["line", "final", "called", "start_us"],
     );
     assert!(read.r#final);
@@ -251,6 +252,18 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
             ..read.clone()
         },
         HearingLine {
+            r#final: false,
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some(" ".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        HearingLine {
             start_us: 0,
             ..read
         },
@@ -270,6 +283,13 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
+    let mut faced = verdict();
+    faced["called"]["why"] = json!("faced");
+    let faced: CallVerdict = serde_json::from_value(faced).unwrap();
+    assert_eq!(
+        (faced.check(), faced.called.why),
+        (Ok(()), Some(CalledWhy::Faced))
+    );
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),

@@ -2,7 +2,7 @@
 //!
 //! Every act ends with one `robot/outcome`. pai-learn watches what the
 //! person does in the ten seconds after it, from the lines heard
-//! (`hearing/line`, which carries no words) and the world's events
+//! (`hearing/line`, never its words) and the world's events
 //! (`world/events`), and says one note for the act on `learn/notes`:
 //!
 //! - `cut_in`: the act was cut, and a line said to the lamp began while it
