@@ -145,8 +145,8 @@ svg.focus .port:not(.hl){opacity:.1}
 /* ticker */
 #app{grid-template-rows:auto 1fr}
 #body{display:grid;grid-template-columns:minmax(0,1fr) 344px;min-height:0;gap:0}
-#mainpane{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
-#viewbar{display:flex;align-items:center;gap:14px;padding:2px 20px 8px}
+#mainpane{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);min-height:0;min-width:0}   /* one column no wider than the pane: the view bar would widen it under the side cards */
+#viewbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:2px 20px 8px}
 .seg{display:inline-flex;background:var(--card);border-radius:9px;padding:2px}
 .seg button{border:0;background:transparent;color:var(--text2);font:500 12.5px var(--sans);padding:5px 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
 .seg button.on{background:#3a3a3c;color:#fff}
@@ -1700,7 +1700,7 @@ const S_CAUSE = c => c === "clock" ? "the clock" : c === "change" ? "an event" :
 const S_END = {done:"done", cut:"cut", failed:"failed", refused:"refused"};
 function sAct(a){
   const o = a.outcome, ch = a.choice;
-  const what = `<span class="mono">${esc(a.kind || "?")}${a.what ? " " + esc(a.what) : ""}</span>`;
+  const what = `<span class="mono">${esc(a.kind || "an action")}${a.what ? " " + esc(a.what) : ""}</span>`;   // a refusal's journal line names no kind
   let how;
   if (o) how = `<b class="${o.outcome === "did" ? "done" : esc(o.outcome)}">${esc(o.outcome)}</b>${o.why ? ` <span class="q">${esc(String(o.why).replace(/_/g, " "))}</span>` : ""}${o.by ? ` <span class="q">by ${esc(o.by)}</span>` : ""}${o.took_ms != null ? ` <span class="q">${esc(o.took_ms)} ms</span>` : ""}`;
   else if (ch) how = `<b class="${ch.how === "refused" ? "refused" : "q"}">${esc(ch.how.replace(/_/g, " "))}</b> <span class="q">${esc((ch.code || "").replace(/_/g, " "))}</span>`;
