@@ -104,10 +104,13 @@ pub struct Gate {
 /// An ask for one part, with the request's id and cause.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// `level`: how lively, 1 to 5, when the stream says (`body/move`'s own,
+    /// for the body's curious moves); none, as the move is drawn.
     Move {
         id: String,
         cause: Option<String>,
         name: String,
+        level: Option<u8>,
         priority: Priority,
     },
     /// `back`: the light given back to what the ring shows by itself (its
@@ -442,10 +445,17 @@ impl Turns {
         match action.kind {
             ActionKind::Body => {
                 let word = body_word(what)?;
+                let level = action
+                    .args
+                    .get("level")
+                    .and_then(Value::as_u64)
+                    .filter(|level| (1..=5).contains(level))
+                    .map(|level| level as u8);
                 Some(Ask::Move {
                     id,
                     cause,
                     name: self.move_of(&word),
+                    level,
                     priority,
                 })
             }
@@ -750,7 +760,7 @@ mod tests {
         let no = &unjudged;
         let taken = turns.request(&req("s1-0", "s1", "thought", "body", "nod"), &open(), no, 0);
         assert!(
-            matches!(given(&taken), Ask::Move { name, id, cause, priority }
+            matches!(given(&taken), Ask::Move { name, id, cause, priority, .. }
                 if name == "nod" && id == "s1-0" && cause.as_deref() == Some("s1") && *priority == Priority::Skill)
         );
         let taken = turns.request(
@@ -887,6 +897,34 @@ mod tests {
         );
         turns.request(&req("s2-1", "s2", "thought", "body", "nod"), &open(), no, 0);
         assert_eq!(turns.outcome("s2-0", &Went::Did, &leased, 1), None);
+    }
+
+    /// The body's own curious moves go by their names, "perk up" as
+    /// `perk_up`, with `args.level` from 1 to 5 carried, and none otherwise.
+    #[test]
+    fn a_moves_liveliness_is_carried_only_from_one_to_five() {
+        let no = &unjudged;
+        let mut peek: ActRequest = serde_json::from_value(json!({"id": "c1", "at_us": 1,
+            "cause": "c", "from": "thought", "action": {"kind": "body", "what": "nod",
+            "args": {"level": 4}}}))
+        .unwrap();
+        assert!(matches!(
+            given(&Turns::new().request(&peek, &open(), no, 0)),
+            Ask::Move { level: Some(4), .. }
+        ));
+        for (n, level) in [json!(0), json!(6), json!("high")].into_iter().enumerate() {
+            peek.id = format!("c-{n}");
+            peek.action.args.insert("level".into(), level);
+            assert!(matches!(
+                given(&Turns::new().request(&peek, &open(), no, 0)),
+                Ask::Move { level: None, .. }
+            ));
+        }
+        // Spoken with a space, a body name is the body's own.
+        let named = pai_msgs::BodyMoveRequest::NAMED;
+        if named.contains(&"perk_up") {
+            assert_eq!(body_word("perk up").as_deref(), Some("perk_up"));
+        }
     }
 
     /// A person's own app ranks above the lamp's own minds: the lamp's holds
