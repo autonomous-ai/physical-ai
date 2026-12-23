@@ -6,7 +6,7 @@
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
 //! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
-//! to, only when the first call's words didn't already say it ([`acts::all_did`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! to, only when the first call's words didn't already say it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -771,7 +771,7 @@ impl Mind {
         }
         let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to, and is not called
-        // when the first's words already said it ([`acts::all_did`]).
+        // when the first's words already said it ([`acts::said_already`]).
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
@@ -801,9 +801,10 @@ impl Mind {
             if answer.out.is_closed() {
                 return quiet::CUT;
             }
-            // Its words went before its acts, and every act did what was asked: those words were
-            // the answer, and the second call, which would only say it again, goes.
-            if answer.heard && acts::all_did(&results) {
+            // Its words went before its acts, and every act did what was asked or is a motion under
+            // way: those words were the answer, and the second call, which would only say it
+            // again, goes.
+            if answer.heard && acts::said_already(&calls, &results) {
                 break;
             }
             ask.messages.push(serde_json::json!({
@@ -1076,7 +1077,13 @@ impl Mind {
                         && result["ok"] == true
                         && pai_actions::server::has_outcome(&calls[at].name)
                     {
-                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                        // With nothing heard yet, a motion's end is not waited for: silence.
+                        let most = if acts::goes_on(&calls[at].name) && !answer.heard {
+                            outcomes::MOTION_WAIT
+                        } else {
+                            outcomes::OUTCOME_WAIT
+                        };
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
                     answer.acts.extend(act);
                     results.push(result);
@@ -1090,9 +1097,10 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
-        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
-        for (at, ask) in awaited {
+        let asked = std::time::Instant::now();
+        for (at, ask, most) in awaited {
             let actors = self.actors.clone();
+            let until = asked + most;
             let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
                 .await
                 .ok()
