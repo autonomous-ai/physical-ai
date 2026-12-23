@@ -109,6 +109,46 @@ fn a_line_is_speaking_pausing_resumed_and_ended_said_each_100_ms_and_once_as_it_
     assert!(lines[0].check().is_ok());
 }
 
+/// Contract 0.78: the ended turn says whether the line had words, never which. The voice leaves
+/// listening before the words are back, so it is said again, the same but for that.
+#[test]
+fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
+    let speech = |request, text: &str| Speech {
+        text: text.into(),
+        finished: true,
+        locale: None,
+        request: Some(request),
+    };
+    let ended = |h: &mut Hearing| -> Vec<(String, u64, Option<bool>)> {
+        let turns = h.take().0;
+        assert!(turns.iter().all(|t| t.check().is_ok()));
+        let ended = turns.into_iter().filter(|t| t.state == TurnState::Ended);
+        ended.map(|t| (t.line, t.since_us, t.words)).collect()
+    };
+    let thinking = VoiceState {
+        state: Voice::Thinking,
+    };
+    let line = |n| format!("t-line-{n}");
+    let mut h = Hearing::new("t");
+    // Ended at 2 s, its words not back yet; at 2.3 s they are, and there are none.
+    h.activity(&activity(1, true, S), S);
+    h.voice_state(&thinking, 2 * S);
+    assert_eq!(ended(&mut h), [(line(1), 2 * S, None)]);
+    h.heard(&speech(1, " . "), 2_300 * MS);
+    assert_eq!(ended(&mut h), [(line(1), 2 * S, Some(false))]);
+    // Heard whole while still open: said once, with it.
+    h.activity(&activity(2, true, 3 * S), 3 * S);
+    h.heard(&speech(2, "set a timer"), 4 * S);
+    assert_eq!(ended(&mut h), [(line(2), 4 * S, Some(true))]);
+    // A newer line has begun: its turn is the one kept, never said over.
+    h.activity(&activity(3, true, 5 * S), 5 * S);
+    h.voice_state(&thinking, 6 * S);
+    h.activity(&activity(4, true, 6_100 * MS), 6_100 * MS);
+    assert_eq!(ended(&mut h), [(line(3), 6 * S, None)]);
+    h.heard(&speech(3, ""), 6_200 * MS);
+    assert!(ended(&mut h).is_empty());
+}
+
 #[test]
 fn the_name_or_a_touch_just_before_calls_the_line_from_its_start() {
     for (name, touch, why) in [

@@ -346,6 +346,10 @@ pub struct HearingTurn {
     /// carry it: by it the voice knows which line it is answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
+    /// Of an ended line only, once the voice has heard it whole: whether it
+    /// had any words (contract 0.78). Never the words. Room sound has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<bool>,
 }
 
 impl HearingTurn {
@@ -367,6 +371,9 @@ impl HearingTurn {
         check_id("line", &self.line)?;
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self.words.is_some() && self.state != TurnState::Ended {
+            return invalid("only an ended line says whether it had words".into());
         }
         Ok(())
     }

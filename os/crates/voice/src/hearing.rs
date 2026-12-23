@@ -11,7 +11,10 @@
 //!   stops, resumes when it starts again, and ends when the voice leaves
 //!   listening, the person's words are heard whole, or the voice stops
 //!   saying its activity. While a line is open the turn is said every
-//!   100 ms, and once more as it ends.
+//!   100 ms, and once more as it ends. The ended turn says whether the line
+//!   had words (`words`, yes or no, never which) once they are heard whole:
+//!   when that comes after the line's end, the ended turn is said again,
+//!   the same but for that, unless a newer line has begun.
 //! - **The line** is said twice: as it opens (not final, with what is known
 //!   of the call then: the name heard, or a touch) and when it is over
 //!   (final, with the voice's verdict on it, `voice/turn`: answered is a line
@@ -239,9 +242,34 @@ impl Hearing {
             return;
         };
         self.waiting[at].worded = true;
+        self.say_whether_worded(at);
         if let Some((called, _)) = self.waiting[at].judged {
             let waiting = self.waiting.remove(at).expect("found");
             self.say_final(waiting, called);
+        }
+    }
+
+    /// The ended turn of the line `waiting[at]`, saying whether it had words:
+    /// only the newest line's, as the topic keeps one, and only of a line
+    /// that was open.
+    fn say_whether_worded(&mut self, at: usize) {
+        let line = &self.waiting[at];
+        if self.open.is_some() || at + 1 != self.waiting.len() || line.sound.is_none() {
+            return;
+        }
+        let words = Some(line.words.chars().any(char::is_alphanumeric));
+        match self.turns.last_mut() {
+            // It ended just now: said once, with it.
+            Some(turn) if turn.line == line.line && turn.state == TurnState::Ended => {
+                turn.words = words;
+            }
+            _ => self.turns.push(HearingTurn {
+                line: line.line.clone(),
+                state: TurnState::Ended,
+                since_us: line.ended_at,
+                request: Some(line.request),
+                words,
+            }),
         }
     }
 
@@ -426,6 +454,7 @@ impl Hearing {
                 state: open.state,
                 since_us: open.since_us,
                 request: Some(open.request),
+                words: None,
             });
         }
         let mut at = 0;
@@ -486,6 +515,7 @@ impl Hearing {
             state: TurnState::Ended,
             since_us: at_us.max(open.since_us),
             request: Some(open.request),
+            words: None,
         });
         let for_ms = open.spoken_at.saturating_sub(open.start_us) / 1_000;
         self.wait(Waiting {
