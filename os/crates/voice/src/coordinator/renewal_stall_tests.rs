@@ -22,7 +22,6 @@ fn second_only(directory: &SessionDirectory) -> (Rig, Peers, WorkerChannels) {
     let (mut rig, peers) = fixture(directory);
     let (second, second_peer) = Worker::command_fixture(&directory.path, "second", "exec sleep 60");
     rig.provider = second;
-    assert!(rig.second.is_none() && mandatory(&rig.provider, false));
     (rig, peers, second_peer)
 }
 

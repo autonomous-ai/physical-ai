@@ -200,7 +200,7 @@ const MAX_ANSWER_BYTES: u64 = 8_192;
 /// `PAI_MEMORY_REPLACES` the kept thing's id goes with it, and the bare
 /// forget is the forget of that id ([`one_face_kept_why`]). The
 /// second route's calls run in its own worker's process, on the thread that
-/// asks (`provider_worker::answered_scoped`), so the mark and its peek are
+/// asks ([`run_call_routed`]), so the mark and its peek are
 /// the same process's.
 #[allow(clippy::type_complexity)]
 static ONE_FACE_KEPT: std::sync::Mutex<
@@ -2225,6 +2225,7 @@ pub(crate) fn run_spoken_call(
     run_spoken_call_inner(settings, route, call, request, heard, context, None)
 }
 
+#[cfg(test)]
 pub(crate) fn run_spoken_call_scoped(
     settings: &Settings,
     route: &Route,
@@ -9926,8 +9927,7 @@ mod tests {
     /// #10709 (RL's P2-A on #12219): a call on a skills route goes on
     /// `skills/call` from each path that runs it, not only the spoken one:
     /// `run_call_routed` with `skills` (the stop branches pass
-    /// [`is_skills`]) and the Live route's `answered_scoped`, which reads
-    /// [`is_skills`] from its settings and route itself. No
+    /// [`is_skills`]), given it outright and read from the settings. No
     /// `call.sock` is in the folder. The desk noticing's stop itself is
     /// the voice's own seen route, never a skills folder's.
     #[test]
@@ -9957,27 +9957,13 @@ mod tests {
         let (_, (told, answered)) = run_call_routed(&route, &call, 1, true, None, true);
         assert!(answered, "{told}");
         assert_eq!(told, json!({"next": "Say you waved."}));
-        let scope = crate::memory_scope::RequestScope::new(
-            crate::memory_scope::RequestKey {
-                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
-                session: 1,
-                request: 1,
-            },
-            crate::memory_scope::ScopeSnapshot::room(),
-        );
         let settings = Settings {
             skills: Some(dir.clone()),
             ..Default::default()
         };
-        let (_, live, answered, _) = crate::provider_worker::answered_scoped(
-            &settings,
-            &route,
-            &call,
-            1,
-            true,
-            &scope.lease(),
-        );
-        assert!(answered, "{live}");
+        let skills = is_skills(&settings, &route);
+        let (_, (told, answered)) = run_call_routed(&route, &call, 1, true, None, skills);
+        assert!(answered, "{told}");
         let asked = served.join().unwrap();
         assert_eq!(asked.len(), 2);
         assert!(
@@ -9997,7 +9983,7 @@ mod tests {
     /// #10709 (RL's P2-2 on #12219): through `run_spoken_call`, the product's
     /// path, a spoken call of a skill in the skills' own folder and a
     /// `use_skill` call of it each go on `skills/call`, and so does a
-    /// `use_skill` call on the Live route's runner (`run_call_routed`);
+    /// `use_skill` call on the stop branches' runner (`run_call_routed`);
     /// nothing dials a socket: there is none in the folder. Fails if the
     /// spoken skills branch or either `use_skill` branch sends its call as
     /// another executive's.

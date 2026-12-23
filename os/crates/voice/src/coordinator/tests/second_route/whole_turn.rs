@@ -74,7 +74,6 @@ fn exercise(cut: bool) -> Run {
             recording: Some(pcm.clone()),
             speech_frames: (pcm.len() / CAPTURE_SAMPLES) as u64,
             only: true,
-            second: false,
             turn_taking: TurnTaking::VadOnly,
             speak_again: cut.then_some(When::Accepted(8)),
             mute_at_frame: Some(1_100),

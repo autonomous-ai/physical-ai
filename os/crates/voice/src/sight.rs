@@ -531,7 +531,7 @@ mod tests {
             [LOOK_FLAG, crate::look_topic::STILL_FILE, LOOK_FULL_FLAG]
         );
         let directory = scratch("look-flags");
-        let (_, files, _) = crate::provider_worker::parse_flags(&directory, &flags).unwrap();
+        let (files, _) = crate::provider_worker::parse_flags(&directory, &flags).unwrap();
         assert_eq!(
             files.look,
             Some(PathBuf::from(crate::look_topic::STILL_FILE))

@@ -158,7 +158,7 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
-câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
+câu đồng ý đó và lệnh quên của tuyến Live (đã gỡ ngày 23/12) đi qua
 cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
