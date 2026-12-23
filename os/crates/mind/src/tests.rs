@@ -884,7 +884,7 @@ fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_
 fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
     let ask = bus_door::recall_ask("What did Biscuit chew?");
     assert_eq!(ask["query"], "What did Biscuit chew?");
-    for asked in ["recall_v2", "stem", "told_first"] {
+    for asked in ["recall_v2", "stem", "once"] {
         assert_eq!(ask[asked], true, "{asked}");
     }
 }

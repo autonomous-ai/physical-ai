@@ -312,15 +312,47 @@ pub struct Wider<'a> {
     /// caller ([`Days::alias_names`]) that also answers them; None: read
     /// here.
     pub aliases: Option<&'a [String]>,
-    /// `told_first`, the mind's on every line: by words, what was told
-    /// comes before what was asked (a line ending in "?"). A question asked
-    /// again finds its own earlier askings best, and six of them took every
-    /// place, so the lamp forgot what it had been told.
-    pub told_first: bool,
+    /// `once`, the mind's on every line: lines that say nearly the same are
+    /// given one place, the others after every other line ([`each_once`]). A question
+    /// asked again finds its own earlier askings best, and six of them took
+    /// every place, so the lamp forgot what it had been told.
+    pub once: bool,
 }
 
-/// [`Wider::told_first`]'s order, before the index's own.
-const TOLD_FIRST: &str = "ORDER BY (e.kind='exchange' AND rtrim(e.heard) LIKE '%?'),search.rank";
+/// How many of a search's best lines [`Wider::once`] looks through.
+const ONCE_AMONG: usize = 200;
+
+/// `lines` (id, day, the words heard), best first, with those that say nearly the
+/// same (two thirds of their words together are in both) given once: the newest in
+/// the best one's place, the others after every other line. None is left out, only
+/// what is past `most`, so a correction comes before what it corrects.
+fn each_once(lines: Vec<(u64, String, String)>, most: usize) -> Vec<(u64, String)> {
+    let mut first: Vec<(BTreeSet<String>, (u64, String))> = Vec::new();
+    let mut again = Vec::new();
+    for (id, day, heard) in lines {
+        let words: BTreeSet<String> = search::text(&heard)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let alike = first.iter_mut().find(|(other, _)| {
+            let both = words.intersection(other).count();
+            both > 0 && 3 * both >= 2 * (words.len() + other.len() - both)
+        });
+        match alike {
+            Some((_, kept)) if id > kept.0 => again.push(std::mem::replace(kept, (id, day))),
+            Some(_) => again.push((id, day)),
+            None => first.push((words, (id, day))),
+        }
+    }
+    let mut found: Vec<_> = first
+        .into_iter()
+        .map(|(_, line)| line)
+        .chain(again)
+        .collect();
+    found.truncate(most);
+    found
+}
 
 #[cfg(test)]
 thread_local! {
@@ -1920,13 +1952,31 @@ impl Days {
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
             let asked = asked();
-            let mut sql = pick(expression.is_some()).to_owned();
-            if wider.told_first {
-                sql = sql.replace("ORDER BY search.rank", TOLD_FIRST);
+            let sql = pick(expression.is_some());
+            if wider.once && expression.is_some() {
+                let lines = self
+                    .db
+                    .prepare(&sql.replacen("e.id,e.day", "e.id,e.day,e.heard", 1))?
+                    .query_map(
+                        params![
+                            expression,
+                            person.as_str(),
+                            day,
+                            observations,
+                            history,
+                            asked.max(ONCE_AMONG),
+                            last,
+                            wider.second,
+                            not_ids
+                        ],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )?
+                    .collect::<rusqlite::Result<Vec<(u64, String, String)>>>()?;
+                return Ok(each_once(lines, asked));
             }
             Ok(self
                 .db
-                .prepare(&sql)?
+                .prepare(sql)?
                 .query_map(
                     params![
                         expression,
