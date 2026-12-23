@@ -352,7 +352,7 @@ fn words(call: &mut Call, line: &str, words: &str, now_us: u64) {
                 why: None,
             },
             who: None,
-            start_us: 1,
+            start_us: now_us - S,
             words: Some(words.into()),
             sound: None,
         },
@@ -495,4 +495,22 @@ fn in_a_pause_a_line_goes_on_with_it_and_a_stop_ends_it() {
     call.turn("l-2", TurnState::Ended, 118 * S);
     call.stop_heard(CallKind::Stop, 119 * S);
     assert_eq!(said(&mut call, 119 * S), []);
+}
+
+#[test]
+fn a_line_whose_start_was_never_read_is_judged_from_its_words() {
+    let mut call = Call::new();
+    words(&mut call, "l-1", "Hey Lamp, what time is it?", 100 * S);
+    let start = Some(CallKind::Start);
+    assert_eq!(said(&mut call, 100 * S), [("l-1".into(), true, start)]);
+    call.voice(Voice::Speaking, 101 * S);
+    words(&mut call, "l-2", "Stop.", 103 * S);
+    let stop = Some(CallKind::Stop);
+    assert_eq!(said(&mut call, 103 * S), [("l-2".into(), false, stop)]);
+    // One nobody calls is given up like any other.
+    call.voice(Voice::Listening, 104 * S);
+    words(&mut call, "l-3", "Pass me the salt.", 200 * S);
+    let end_us = 200 * S + STREAM_WITHIN_US;
+    assert_eq!(said(&mut call, end_us - 1), []);
+    assert_eq!(said(&mut call, end_us), [("l-3".into(), false, None)]);
 }

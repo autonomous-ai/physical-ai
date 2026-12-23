@@ -229,6 +229,12 @@ impl Call {
         let Some(words) = heard.words.as_deref().filter(|_| heard.r#final) else {
             return;
         };
+        // A line whose start was never read (it was over between two looks, or
+        // this program began after it) begins with its words.
+        if !self.lines.iter().any(|line| line.id == heard.line) {
+            self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+            self.turn(&heard.line, TurnState::Ended, now_us);
+        }
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
             return;
         };

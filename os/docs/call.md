@@ -150,8 +150,9 @@ heard and the false calls over a day.
 
 ## Not yet
 
-- No place in the product build or on the virtual lamp: on a lamp it runs
-  as Brain v3's added part (the arm's NEW), from its crate's unit.
+- No place in the product build: on a lamp it runs as Brain v3's added part
+  (the arm's NEW), from its crate's unit. The virtual lamp runs it
+  (`pai-sim`), on the scene's clock (`--clock-file`, `--boot-id`).
 - The voice doesn't read the verdict. Reading it is the voice's change,
   after that session. Holding a line's sound until it, and sending it to be
   transcribed only then, comes once the detector alone is shown enough.
