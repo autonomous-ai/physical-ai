@@ -99,7 +99,7 @@ pub struct Ask {
 
 impl Ask {
     /// Waited longer than [`WAIT_FREE`].
-    pub fn expired(&self) -> bool {
+    fn expired(&self) -> bool {
         self.asked.elapsed() > WAIT_FREE
     }
 
@@ -110,9 +110,17 @@ impl Ask {
 
 static ASKS: Mutex<VecDeque<Ask>> = Mutex::new(VecDeque::new());
 
-/// The oldest typed line waiting, for the coordinator.
+/// The oldest typed line waiting, for the coordinator. One that waited past [`WAIT_FREE`] is
+/// refused here, free lamp or not: the page is told, or was, that it wasn't taken, so it is
+/// never answered later.
 pub fn next() -> Option<Ask> {
-    ASKS.lock().ok()?.pop_front()
+    loop {
+        let ask = ASKS.lock().ok()?.pop_front()?;
+        if !ask.expired() {
+            return Some(ask);
+        }
+        ask.answer(Outcome::refused("busy"));
+    }
 }
 
 /// `ask`, not taken yet, back at the front.
@@ -336,6 +344,16 @@ mod tests {
             r#"{"accepted":true,"line":"voice-typed-2"}"#
         );
         assert!(next().is_none());
+        // One that waited too long is refused, however free the lamp is now.
+        let (told, outcome) = mpsc::channel();
+        put_back(Ask {
+            text: "hi".into(),
+            line: None,
+            asked: Instant::now() - WAIT_FREE - Duration::from_millis(1),
+            told,
+        });
+        assert!(next().is_none());
+        assert_eq!(outcome.try_recv().unwrap(), Outcome::refused("busy"));
         assert_eq!(
             answer,
             r#"{"accepted":true,"line":"voice-typed-1","request":7}"#

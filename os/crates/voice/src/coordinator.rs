@@ -12111,8 +12111,6 @@ fn conversation_with_gate_inner(
                 )?;
                 let line = ask.line.clone();
                 ask.answer(crate::typed_line::Outcome::taken(line, request));
-            } else if ask.expired() {
-                ask.answer(crate::typed_line::Outcome::refused("busy"));
             } else {
                 crate::typed_line::put_back(ask);
             }
