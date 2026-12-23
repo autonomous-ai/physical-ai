@@ -1962,6 +1962,7 @@ mod tests {
                 let reply = MindWordsReply {
                     marks: Vec::new(),
                     words: piece,
+                    marks: Vec::new(),
                     ended: last.then_some(ended),
                 };
                 words

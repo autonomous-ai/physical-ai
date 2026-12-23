@@ -11,7 +11,7 @@ use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::{
-    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
+    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordsMark,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -787,7 +787,7 @@ impl Open {
         // those after the last word too.
         let begin = chars(&self.pieces[..from]);
         let end = begin.saturating_add(chars(&words));
-        let here = |mark: &&WordMark| {
+        let here = |mark: &&WordsMark| {
             mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
         };
         let marks = self

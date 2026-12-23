@@ -1,7 +1,7 @@
 //! The moves and lights the talker marks inside its words (the PM's 22:46 on #12464, point 2): the
 //! model writes `<nod>` or `<warm>` just before the phrase it goes with, in the same call as the
 //! words. Here the marks come out of the text, so nothing after this has one to speak, keep or
-//! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
+//! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordsMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
 use crate::acts::MOVES;

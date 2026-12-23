@@ -130,10 +130,11 @@ từ đi cùng nó: `<nod> Yeah, I saw that.` Nó được cho các động tác
 bốn ánh sáng (`warm`, `dim`, `lift`, `settle`). `marks.rs` lấy từng dấu ra khi chữ đang chảy về, nên lời
 được nói, được giữ và được hiện không bao giờ có dấu nào; tên lạ thì bị bỏ. Mỗi dấu thành một
 `act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
-cụm từ bắt đầu (`marks`, trên `mind/words` hoặc `voice/say`). Động tác chạy khi giọng nói bắt đầu cụm từ
-đó, và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat, nơi bên gọi
-không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc, lời có thể đi thành hai lần nói; dấu
-của phần thứ hai không có lời cũng chạy ngay. Các hành động nằm trong quyết định. Động tác do người yêu
+cụm từ bắt đầu (`marks` trên `mind/words`, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
+(`voice/phrase`), và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
+nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, nó chạy
+ngay khi giọng nói nhận lời: `voice/say` chưa nhận dấu nào, và lời bị giọng nói từ chối thì không có
+động tác nào chạy. Các hành động nằm trong quyết định. Động tác do người yêu
 cầu vẫn là hàm `move`, và mô hình được nghe kết quả của nó.
 
 **Lời của dòng suy nghĩ** (hợp đồng 0.33, bản dựng 22/12: người nói diễn đạt mọi câu, để đèn chỉ có một giọng). Một yêu cầu `mind/moment` có `talk` (`{id, what, answers}`, từ `pai-choice` khi thực hiện hành động `talk` của một bước) không có xung động nào. `what` là điều cần nói ("chào anh ấy"), không bao giờ là lời. `args` của nó (0.97) là cảm giác của dòng suy nghĩ cùng các động tác và ánh sáng nó nghĩ tới: mô hình được kể chúng dưới dạng dấu mà nó có thể dùng, dời hay bỏ. Với câu của chính đèn, nó cũng có thể chỉ viết `<quiet>`: không nói gì (`quiet: unsaid`), và `talk` được trả lời là đã nhận nên không bị hỏi lại. Bộ óc diễn đạt nó trong một lần gọi không có hàm nào, theo tính cách của đèn, với góc nhìn thế giới, giờ, điều bộ nhớ gợi lại cho `what`, và điều dòng suy nghĩ đang nhận biết. Nó nói qua `voice/say` như lời của một khoảnh khắc, bắt đầu trong hạn hoặc không bao giờ, và trả lời `{taken: [talk.id], said}`. Mỗi `talk.id` chỉ được nói một lần, như một xung động, và một `talk` có `answers` chỉ đến câu mà bộ óc đã nghe qua `mind/hear` thì được trả lời là đã nhận mà không nói gì (`quiet: already_said`): câu đó đã được trả lời ở đó, và một câu chỉ có một câu trả lời. Có `answers` thì nó trả lời câu đó của người: `pai-choice` chỉ hỏi khi `pai-call` nói câu đó là nói với đèn, bộ óc đọc lời của câu từ 16 câu gần nhất nó nghe qua `mind/hear` (theo id; câu nó chưa từng nghe thì chỉ có lời dặn), và quyết định là `cause: line` với id của câu. Không có thì đó là câu của chính đèn: `cause: moment`, mang tên `talk.id`.

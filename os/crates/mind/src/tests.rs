@@ -75,7 +75,6 @@ struct Stage {
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
     said_answers: Mutex<Vec<bool>>,
-    said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
     /// The voice refuses, with this code.
@@ -161,7 +160,6 @@ impl acts::Actors for Stage {
         cause: &str,
         text: &str,
         answers: bool,
-        marks: &[pai_msgs::WordMark],
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -179,7 +177,6 @@ impl acts::Actors for Stage {
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
         self.said_answers.lock().unwrap().push(answers);
-        self.said_marks.lock().unwrap().push(marks.to_vec());
         Ok(format!("goal-{call_id}"))
     }
     fn request(&self, request: &pai_msgs::ActRequest) {
@@ -5405,7 +5402,6 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1",
             "Nice to see you.",
             true,
-            &[word_mark("m1", 5)],
             Duration::from_secs(3),
         )
     });
@@ -5433,7 +5429,8 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
-    assert_eq!(body["marks"], json!([{"id": "m1", "at": 5}]));
+    // The voice refuses a say with a field it doesn't know, and it knows no `marks` yet.
+    assert!(body.get("marks").is_none(), "{body}");
     // An answer has longer to find a pause than the lamp's own words, within its claim.
     let start_before = body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
@@ -6460,8 +6457,8 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     requests.iter().map(told).collect()
 }
 
-fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
-    pai_msgs::WordMark { id: id.into(), at }
+fn word_mark(id: &str, at: u32) -> pai_msgs::WordsMark {
+    pai_msgs::WordsMark { id: id.into(), at }
 }
 
 fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
@@ -6556,7 +6553,7 @@ fn on_the_bus_each_mark_comes_with_its_words() {
 }
 
 /// The package the stream hands over: its feeling, moves and light are what the talker starts
-/// from. It marks what it keeps, each in its own say, and the voice is told where.
+/// from. What it keeps goes as the voice takes its words.
 #[tokio::test]
 async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_words() {
     let model = Scripted::new(vec![Turn::says(&[
@@ -6579,20 +6576,13 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     assert_eq!(
         *stage.said.lock().unwrap(),
         [
-            (s1.clone(), "What's in the box?".to_owned()),
-            (s2.clone(), "Can I see?".to_owned())
+            (s1, "What's in the box?".to_owned()),
+            (s2, "Can I see?".to_owned())
         ]
-    );
-    assert_eq!(
-        *stage.said_marks.lock().unwrap(),
-        [vec![word_mark("m1", 0)], vec![word_mark("m1", 6)]]
     );
     assert_eq!(
         asked_of_act(&stage),
-        [
-            ("curious".to_owned(), at_phrase(&s1, "m1")),
-            ("warm".to_owned(), at_phrase(&s2, "m1")),
-        ]
+        [("curious".to_owned(), None), ("warm".to_owned(), None),]
     );
     assert_eq!(decision.acts.len(), 2);
 }

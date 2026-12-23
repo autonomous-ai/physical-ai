@@ -355,6 +355,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     declared("call/verdict", CallVerdict::declaration());
+    declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
 }
 
 fn reminder() -> Value {
@@ -995,7 +996,12 @@ fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
     };
     assert!(unnamed.check().is_err());
     let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
-    assert_eq!(more.ended, None);
+    assert_eq!((more.ended, more.marks.len()), (None, 0));
+    let marked: MindWordsReply = contract(
+        json!({"words": ["It is ", "sunny."], "marks": [{"id": "m1", "at": 6}]}),
+        &["words"],
+    );
+    assert_eq!(marked.marks[0].check(), Ok(()));
     for (said, end) in [
         ("whole", AnswerEnd::Whole),
         ("cut", AnswerEnd::Cut),

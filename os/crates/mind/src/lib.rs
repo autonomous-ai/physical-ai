@@ -1001,12 +1001,15 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
+            if answer.marked as usize == pai_msgs::WordsMark::MOST {
+                break;
+            }
             answer.marked += 1;
             let name = format!("m{}", answer.marked);
             let out = answer.marks_out.as_ref().filter(|_| answer.said);
             let when = out.map(|out| {
                 if let Ok(mut out) = out.lock() {
-                    out.push(pai_msgs::WordMark {
+                    out.push(pai_msgs::WordsMark {
                         id: name.clone(),
                         at,
                     });
@@ -1614,7 +1617,7 @@ struct Answer {
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.
-pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
+pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordsMark>>>;
 
 /// Why a line that asks for quiet is answered with nothing.
 fn quiet_for(kind: pai_msgs::CallKind) -> &'static str {

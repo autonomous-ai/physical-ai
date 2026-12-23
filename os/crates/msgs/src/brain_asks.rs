@@ -198,26 +198,15 @@ impl MindWordsRequest {
     }
 }
 
-/// Where a phrase the talker gave a move or a light begins in its words (contract 0.94), on
-/// `mind/words`' reply and on `voice/say`. The voice says when it begins (`voice/phrase`), and
-/// doesn't know what goes with it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WordMark {
-    /// The talker's own name for it, one of its kind in the speech.
-    pub id: String,
-    /// How many characters (Unicode, not bytes) of the whole speech's words come before it. As
-    /// many as there are: it goes as the last of them ends.
-    pub at: u32,
-}
-
 /// The next words, in order, each piece as the model wrote it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWordsReply {
     pub words: Vec<String>,
-    /// The marked phrases that begin in these words, `at` counted over the whole answer; with the
-    /// end, those after its last word too.
+    /// The phrases something goes with, apart from the words: never in them,
+    /// so the voice can't say one. The voice tells when each plays
+    /// (`voice/phrase`, under the line's id).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub marks: Vec<WordMark>,
+    pub marks: Vec<crate::WordsMark>,
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,

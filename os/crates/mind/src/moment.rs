@@ -557,7 +557,7 @@ impl Mind {
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
         if words.is_empty() || unsaid {
-            self.ask_marked_say(id, 1, &marked, false, &mut acts);
+            self.ask_marked_say(id, 1, &marked, &mut acts);
             let kept = Taken {
                 taken: ids.iter().cloned().chain(before).collect(),
                 said: false,
@@ -566,9 +566,8 @@ impl Mind {
             decision.acts = acts;
             return self.quiet(reply, kept, decision).await;
         }
-        let places = self.ask_marked_say(id, 1, &marked, true, &mut acts);
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, words, answers, places, within).await;
+        let said = self.say(id, 1, words, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -592,6 +591,7 @@ impl Mind {
             said: true,
         });
         self.spoken.said(id);
+        self.ask_marked_say(id, 1, &marked, &mut acts);
         // The rest, said once the model has written it, unless a person has begun a line.
         loop {
             match pieces.recv().await {
@@ -606,10 +606,9 @@ impl Mind {
         }
         let (words, marked) = marks::split(&rest.join(" "));
         if current() {
-            let places = self.ask_marked_say(id, 2, &marked, !words.is_empty(), &mut acts);
-            if !words.is_empty() {
-                let within = Duration::from_secs(3);
-                let _ = self.say(id, 2, words, answers, places, within).await;
+            let within = Duration::from_secs(3);
+            if words.is_empty() || self.say(id, 2, words, answers, within).await.is_ok() {
+                self.ask_marked_say(id, 2, &marked, &mut acts);
             }
         }
         let mut decision = decide(true, None);
@@ -638,46 +637,33 @@ impl Mind {
         n: u32,
         text: String,
         answers: bool,
-        marks: Vec<pai_msgs::WordMark>,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || {
-            actors.say(&call_id, &cause, &text, answers, &marks, within)
-        })
-        .await
-        .unwrap_or_else(|_| Err("failed".to_owned()))
+        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, answers, within))
+            .await
+            .unwrap_or_else(|_| Err("failed".to_owned()))
     }
 
-    /// The marks of this decision's say `n`, asked of `pai-act`: each with its phrase when the say
-    /// has words (`spoken`), else at once. Gives where each stands, for the voice.
+    /// What this decision's say `n` marked, asked of `pai-act` to go at once, once the voice took
+    /// the words: `voice/say` takes no marks yet, and the voice refuses a say with a field it
+    /// doesn't know. With the phrase once it does (contract 0.94).
     fn ask_marked_say(
         &self,
         id: &str,
         n: u32,
         marked: &[(Marked, usize)],
-        spoken: bool,
         acts: &mut Vec<crate::Act>,
-    ) -> Vec<pai_msgs::WordMark> {
-        let mut places = Vec::new();
-        for (mark, at) in marked {
+    ) {
+        for (at, (mark, _)) in marked.iter().enumerate() {
             let Some(act) = mark.act() else { continue };
-            let name = format!("m{}", places.len() + 1);
-            let when = spoken.then(|| pai_msgs::ActWhen {
-                of: format!("{id}-s{n}"),
-                mark: name.clone(),
-            });
-            if let Some(request) = mark.request(format!("{id}-s{n}-{name}"), id, when) {
+            let call_id = format!("{id}-s{n}-m{}", at + 1);
+            if let Some(request) = mark.request(call_id, id, None) {
                 self.actors.request(&request);
                 acts.push(act);
             }
-            places.push(pai_msgs::WordMark {
-                id: name,
-                at: u32::try_from(*at).unwrap_or(u32::MAX),
-            });
         }
-        places
     }
 
     /// Words the voice took too late: stopped.

@@ -1060,3 +1060,47 @@ fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
         f.no_outcome();
     }
 }
+
+/// The talker's own ask, as `pai-mind` makes it, read by the voice's own reader: a field one side
+/// adds and the other doesn't know refuses the whole line, and the lamp says nothing (Reviewer 4
+/// on #12775).
+#[test]
+fn the_talkers_own_say_is_one_the_voice_reads() {
+    use pai_mind::acts::Actors as _;
+    let dir = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(dir.path()).unwrap();
+    let mut server = pai_bus::action::Server::bind_private_for_test(
+        &bus,
+        "voice/say",
+        "pai_msgs/Say",
+        "voice",
+        &[pai_bus::service::Writer::new("pai-mind.service", "root")],
+        pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = pai_mind::acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        actors.say(
+            "d-1-s1",
+            "d-1",
+            "It smells great.",
+            false,
+            Duration::from_secs(3),
+        )
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let goal = loop {
+        if let Some(goal) = server.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+        assert!(Instant::now() < deadline, "no ask came");
+    };
+    let (body, _, _) = ask::split(&goal.body).unwrap();
+    assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
+    server.accept(goal).unwrap();
+    assert!(asked.join().unwrap().is_ok());
+}

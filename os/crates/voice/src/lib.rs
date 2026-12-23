@@ -193,6 +193,8 @@ pub mod options;
 pub mod devices_tools;
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 pub(crate) mod peer_stop;
+#[cfg(unix)]
+mod phrases;
 #[cfg(target_os = "linux")]
 pub mod physical_privacy;
 #[cfg(unix)]
