@@ -35,6 +35,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 OS = os.path.dirname(os.path.dirname(HERE))
 SCENE_FILES = os.path.join(OS, "crates", "sim", "scenes")
+# Scenes that use a scene word the virtual lamp doesn't have yet (`stop sound` with #12618; `touch`, `type` and
+# `stt … down` with the speech split): kept here so pai-sim's own test of every scene file passes, and moved into
+# crates/sim/scenes with the word.
+WAITING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "waiting")
 CHECK = os.path.join(HERE, "check.py")
 FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # The programs of the virtual lamp the scenes need: the bundle's own build
@@ -363,6 +367,8 @@ def run(arguments):
         if not os.path.isfile(os.path.join(release_dir, program)):
             raise Failed(f"{os.path.join(release_dir, program)} is missing (run without --no-build)")
     scene_file = os.path.join(SCENE_FILES, spec["file"])
+    if not os.path.exists(scene_file) and os.path.exists(os.path.join(WAITING, spec["file"])):
+        scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file):
         raise Failed(f"{scene_file} is missing")
     folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
