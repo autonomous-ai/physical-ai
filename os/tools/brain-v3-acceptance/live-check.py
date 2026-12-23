@@ -317,12 +317,25 @@ def done_bar(messages, steps, rows):
     say("SHOW", "bar-awake", f"asleep in {sum(states)} of {len(states)} state message(s), now {'asleep' if states[-1] else 'awake'}"
         if states else "no `mood/state` or `thought/state`")
 
-    # Restarts: the recorder marks a message whose publisher began again (`restarted`), and a new boot id is a reboot.
+    # Restarts: the recorder marks a message whose publisher began again (`restarted`). A reboot is one source's boot id
+    # changing over the recording, in the recorder's order. Different sources may stand on different boots (a phone, the
+    # iMac, a relay; PM 16:51: counting every boot id seen called that 152 reboots), and a recorder on the lamp itself ends
+    # with a reboot of the lamp, so the lamp's own reboots split recordings rather than show inside one.
     again = Counter(r["header"].get("source") or r["header"].get("topic") for r in rows if r.get("restarted"))
-    boots = {r["header"].get("boot") for r in rows if r["header"].get("boot")}
-    say("PASS" if not again and len(boots) <= 1 else "FAIL", "bar-restarts",
+    last, reboots, kept = {}, Counter(), {}
+    for r in sorted(rows, key=lambda r: r.get("n", 0)):
+        source, boot = r["header"].get("source") or r["header"].get("topic"), r["header"].get("boot")
+        if not boot:
+            continue
+        kept.setdefault(boot, set()).add(source)
+        if source in last and last[source] != boot:
+            reboots[source] += 1
+        last[source] = boot
+    say("PASS" if not again and not reboots else "FAIL", "bar-restarts",
         f"{sum(again.values())} publisher restart(s)" + (f" ({', '.join(f'{k} {v}' for k, v in again.most_common())})" if again else "")
-        + f"; {max(0, len(boots) - 1)} reboot(s)")
+        + f"; {sum(reboots.values())} reboot(s) (a source's boot id changing)"
+        + (f" ({', '.join(f'{k} {v}' for k, v in reboots.most_common(5))})" if reboots else "")
+        + f"; {len(kept)} boot id(s) among the sources")
 
     # pai-act's turns by rank: given, follows, waits, passed (and why), and the given ones that ended cut.
     turns = check.on(messages, "act/turns")
