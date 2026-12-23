@@ -34,7 +34,8 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings", "act-turns",
           "split-hey", "split-tap", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-          "split-typed", "split-deepgram-down", "split-parakeet-down", "split-conversation")
+          "split-typed", "split-deepgram-down", "split-parakeet-down", "split-conversation",
+          "sleep-body", "sleep-folded", "sleep-wake-name")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -2113,6 +2114,81 @@ def scene_split_conversation(messages, report, args, requests):
     report.check(bool(spans) and spans[-1][1] != float("inf"), "deepgram-closed",
                  f"Deepgram open {len(spans)} time(s), closed after" if spans and spans[-1][1] != float("inf") else
                  "Deepgram still open at the end" if spans else "Deepgram never opened")
+
+
+# Falling asleep and waking as body language (Mood's #12665): `pai-expression` asks `fall_asleep` and `stretching` of
+# `pai-act` at the breathing rank.
+SINK_WITHIN_US = 15_000_000
+STRETCH_FROM_US, STRETCH_UNTIL_US = 1_500_000, 5_000_000
+
+
+def expression_asks(messages, what):
+    return [m for m in on(messages, "act/request") if m.payload.get("from") == "expression" and act_what(m) == what]
+
+
+def asleep_spans(messages):
+    """[(fell, woke)] from `moods`."""
+    spans, fell = [], None
+    for at, asleep in moods(messages):
+        if asleep and fell is None:
+            fell = at
+        elif not asleep and fell is not None:
+            spans.append((fell, at)); fell = None
+    if fell is not None:
+        spans.append((fell, float("inf")))
+    return spans
+
+
+def stands(messages, start, end):
+    return [m for m in on(messages, "body/posture") if start <= m.at_us < end]
+
+
+def sleep_body(messages, report, args, folded_first=False, by_name=False):
+    spans = asleep_spans(messages)
+    if not report.check(bool(spans), "asleep", f"asleep {len(spans)} time(s)" if spans else "never asleep (`thought/state` or `mood/state`)"):
+        return
+    fell, woke = spans[0]
+    asked = [m for m in expression_asks(messages, "fall_asleep") if fell <= m.at_us <= fell + 3_000_000 * args.speed]
+    report.check(bool(asked), "fall-asleep-asked", f"`fall_asleep` asked {(asked[0].at_us - fell) / 1000:.0f} ms after it slept"
+                 if asked else "no `fall_asleep` from `expression` on `act/request` within 3 s of sleeping")
+    during = stands(messages, fell, woke)
+    if folded_first:
+        up = [m for m in during if m.payload.get("stand") in ("rising", "standing")]
+        report.check(bool(during) and not up, "stays-down", f"folded all through the sleep ({len(during)} postures)" if during and not up
+                     else f"rose while asleep at n={up[0].n}" if up else "no `body/posture` while asleep")
+    else:
+        down = next((m for m in during if m.payload.get("stand") in ("folding", "folded")), None)
+        report.check(down is not None and down.at_us - fell <= SINK_WITHIN_US * args.speed, "sinks",
+                     f"folding {(down.at_us - fell) / 1e6:.1f} s after it slept" if down else "never folded while asleep")
+        if down is not None:
+            up = [m for m in during if m.at_us > down.at_us and m.payload.get("stand") in ("rising", "standing")]
+            report.check(not up, "stays-down", "down until it woke" if not up else f"rose while asleep at n={up[0].n}")
+    if woke == float("inf"):
+        report.check(False, "woke", "never woke")
+        return
+    stretch = [m for m in expression_asks(messages, "stretching")
+               if woke + (0 if by_name else STRETCH_FROM_US) * args.speed <= m.at_us <= woke + STRETCH_UNTIL_US * args.speed]
+    if by_name:
+        report.check(not stretch, "no-stretch", "no stretch while it listens and answers" if not stretch
+                     else f"a stretch asked {(stretch[0].at_us - woke) / 1000:.0f} ms after waking, while it was answering")
+    else:
+        report.check(bool(stretch), "stretch-after-wake", f"`stretching` asked {(stretch[0].at_us - woke) / 1000:.0f} ms after waking "
+                     "(after its turn to him)" if stretch else "no `stretching` 1.5 to 5 s after waking")
+
+
+def scene_sleep_body(messages, report, args, requests):
+    """Standing, it nods off into its fold 15 minutes after he goes, stays down, and wakes with a stretch on his return."""
+    sleep_body(messages, report, args)
+
+
+def scene_sleep_folded(messages, report, args, requests):
+    """Already folded, it falls asleep and stays down; it wakes with a stretch on his return."""
+    sleep_body(messages, report, args, folded_first=True)
+
+
+def scene_sleep_wake_name(messages, report, args, requests):
+    """Its name wakes it (no one seen), and it asks no stretch while it listens and answers."""
+    sleep_body(messages, report, args, by_name=True)
 
 
 GO_ON_WITHIN_US = 3_000_000

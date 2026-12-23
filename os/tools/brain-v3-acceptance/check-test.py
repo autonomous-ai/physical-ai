@@ -1114,6 +1114,33 @@ def first_minute_test():
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
     expect("split-conversation: Deepgram never closed fails",
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
+    def rouse_rec(scene, folded_first=False, sinks=True, rises=False, stretch_s=2.0):
+        r = Recording().world(4.0)
+        r.add(10.0, "body/posture", {"stand": "folded" if folded_first else "standing", "share": 0 if folded_first else 100})
+        r.add(900.0, "thought/state", {"asleep": True, "since_us": int(900 * S)})
+        r.add(900.2, "act/request", {"id": "expression-a-1", "from": "expression", "cause": None, "action": {"kind": "body", "what": "fall_asleep"}})
+        if folded_first:
+            r.add(905.0, "body/posture", {"stand": "rising" if rises else "folded", "share": 0})
+        elif sinks:
+            r.add(903.0, "body/posture", {"stand": "folding", "share": 60}).add(908.0, "body/posture", {"stand": "folded", "share": 0})
+            if rises:
+                r.add(950.0, "body/posture", {"stand": "rising", "share": 30})
+        else:
+            r.add(905.0, "body/posture", {"stand": "standing", "share": 100})
+        r.add(1050.0, "thought/state", {"asleep": False, "since_us": int(1050 * S)})
+        if stretch_s is not None:
+            r.add(1050.0 + stretch_s, "act/request", {"id": "expression-a-2", "from": "expression", "cause": None,
+                                                       "action": {"kind": "body", "what": "stretching"}})
+        r.world(1100.0)
+        return r.run(scene)
+    expect("sleep-body: falls asleep, folds, stays down, stretches after waking, passes", rouse_rec("sleep-body"), 0, "PASS stretch-after-wake")
+    expect("sleep-body: never folding fails", rouse_rec("sleep-body", sinks=False), 1, "FAIL sinks")
+    expect("sleep-body: rising while asleep fails", rouse_rec("sleep-body", rises=True), 1, "FAIL stays-down")
+    expect("sleep-body: no stretch fails", rouse_rec("sleep-body", stretch_s=None), 1, "FAIL stretch-after-wake")
+    expect("sleep-folded: folded, it stays down, passes", rouse_rec("sleep-folded", folded_first=True), 0, "PASS stays-down")
+    expect("sleep-folded: rising while asleep fails", rouse_rec("sleep-folded", folded_first=True, rises=True), 1, "FAIL stays-down")
+    expect("sleep-wake-name: no stretch while it answers, passes", rouse_rec("sleep-wake-name", stretch_s=None), 0, "PASS no-stretch")
+    expect("sleep-wake-name: a stretch while it answers fails", rouse_rec("sleep-wake-name", stretch_s=1.0), 1, "FAIL no-stretch")
     expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
     expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
