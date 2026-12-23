@@ -2580,16 +2580,31 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        // What waits for the person's own yes at its tool (rule R12: work
-        // handed to an agent, a linked service written or read) is never
-        // started on another part's word.
-        if run.calls.iter().any(|call| {
-            matches!(
-                call,
-                Call::Task(_) | Call::ServiceWrite(_) | Call::ServiceRead(_)
-            )
+        // Whose it is, by the whole run: what is owed stays owed with its say
+        // left out for the mind.
+        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
+        // A linked service written or read waits for the person's own yes at its tool (rule
+        // R12), never started on another part's word. Work handed to an agent goes on a
+        // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
+        // decides, by no words of the person's), and on nobody else's. Its hand-over still
+        // holds the owner's yes for the folder and its grants, and the day's bounds.
+        let persons = by_function && act == ActFor::Person;
+        if run.calls.iter().any(|call| match call {
+            Call::ServiceWrite(_) | Call::ServiceRead(_) => true,
+            Call::Task(_) => !persons,
+            _ => false,
         }) {
             return refuse("needs_owner");
+        }
+        let tasks: Vec<Call> = run
+            .calls
+            .iter()
+            .filter(|call| matches!(call, Call::Task(_)))
+            .cloned()
+            .collect();
+        if let Some(why) = tasks_refused(skill, &tasks, &runner.tasks.borrow()) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse("task_not_run");
         }
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
@@ -2603,9 +2618,6 @@ impl ImpulseSide {
             eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
             return refuse(why);
         }
-        // Whose it is, by the whole run: what is owed stays owed with its say
-        // left out for the mind.
-        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
         let mut note = None;
@@ -2616,7 +2628,9 @@ impl ImpulseSide {
                 // its developer wrote to be said. One made here is untrusted words.
                 .filter(|_| {
                     !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
-                });
+                })
+                // What is started is always said, so a person can stop it.
+                .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
         }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
@@ -2632,6 +2646,16 @@ impl ImpulseSide {
         } else {
             engine.ran_now(skill, now_us);
         }
+        // A person waits for what it finds, as at the voice's own call of its function
+        // (`tool_call`): its answer lifts the quiet, and its failure is told. Never marked as
+        // named aloud: each of its writes keeps its yes.
+        mark_voice_asked(
+            skill,
+            &tasks,
+            true,
+            pai_voice::person::private_room(),
+            unix_ms(),
+        );
         self.running.insert(skill.to_owned(), Asked::of(body, id));
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
@@ -2708,6 +2732,10 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
         });
     }
 }
+
+/// The note given back for work handed to an agent when its skill has none of its own to give.
+const WORK_STARTED: &str =
+    "You've started this. Say in a few words what you're starting; what it finds comes later.";
 
 /// A function's run a person asked of the mind: its `say` is the note for the line of whoever
 /// called it, and the mind says that line itself, so what the run makes goes at once, never held
