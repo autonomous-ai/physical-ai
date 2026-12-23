@@ -2613,6 +2613,9 @@ impl ImpulseSide {
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
+        if by_function && act == ActFor::Person {
+            leave_out_the_note(&mut calls);
+        }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
@@ -2678,6 +2681,22 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
                 Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
             )
         });
+    }
+}
+
+/// A function's run a person asked of the mind: its `say` is the note for the line of whoever
+/// called it, and the mind says that line itself, so what the run makes goes at once, never held
+/// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
+/// begun under the mind's own answer). A run that makes nothing but words keeps them.
+fn leave_out_the_note(calls: &mut Vec<Call>) {
+    let words = |call: &Call| {
+        matches!(
+            call,
+            Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+        )
+    };
+    if calls.iter().any(|call| !words(call) && *call != Call::Look) {
+        calls.retain(|call| !words(call));
     }
 }
 
