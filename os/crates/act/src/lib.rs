@@ -158,6 +158,17 @@ impl Act {
         })
     }
 
+    /// On a scene's clock: what it says of its own (`act/turns`,
+    /// `policy/decisions`) is stamped on that clock, so a reader on it judges
+    /// them by it, as every other part on the scene is. `light/request` keeps
+    /// the host's, as every claim on a scene does. Returns whether the bus
+    /// knows a boot to stamp with.
+    pub fn stamp_on_scene_clock(&mut self) -> bool {
+        let told = self.told.stamp_monotonic_clock();
+        let decisions = self.decisions.stamp_monotonic_clock();
+        told && decisions
+    }
+
     /// One turn of the loop at `now_us`, never blocking: reads what came,
     /// gives each new request its turn or passes it over, and sends a step's
     /// next move when its turn comes.

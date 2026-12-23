@@ -89,7 +89,7 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -168,11 +168,12 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of seven `world/events` kinds came since the last
-(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
-ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
-like a frame, and never makes a step a change.
+A step is a **change** when one of eight `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
+turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+moment, like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
@@ -302,10 +303,18 @@ step running and no change waiting. A failed summary is asked again only once th
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
 
+## `thought/listening`
+
+For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
+for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
+just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
+no line says nothing here.
+
 ## Awake, asleep, and the feeling held
 
-`pai-thought` alone says whether the lamp is awake (`thought/state`) and what it feels
-(`thought/mood`), from a thread of its own (`rest.rs`), so both hold with no model, with no network
+`pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
+([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
 and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
 again. It starts awake.
 
@@ -318,13 +327,13 @@ again. It starts awake.
   (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
   alone doesn't.
 
-`thought/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
+`mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
 one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
 
 **The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
 only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
+nothing. Sleep ends it, and it keeps nothing awake.
 
 ## `thought/step`
 

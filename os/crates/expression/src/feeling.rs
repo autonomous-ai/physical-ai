@@ -1,6 +1,6 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
-//! stream names what the lamp feels, and `thought/mood` holds it. Here that shows in how the head is held: glad lifts it a
+//! stream names what the lamp feels, and `mood/state` holds it. Here that shows in how the head is held: glad lifts it a
 //! little and tilts it a touch, as a pet perks up; low lowers it a little.
 //! Lively already shows in how lively the idle moves are (`alive.rs`), so it
 //! adds no pose of its own.
@@ -70,7 +70,7 @@ pub struct Feeling {
 }
 
 impl Feeling {
-    /// What `thought/mood` says the lamp feels; `None` for none,
+    /// What `mood/state` says the lamp feels; `None` for none,
     /// or no fresh state.
     pub fn set(&mut self, felt: Option<Felt>) {
         self.felt = felt;
