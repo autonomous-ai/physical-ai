@@ -767,16 +767,11 @@ def first_minute_test():
             a, k = a + act_every_s, k + 1
         r.world(135.0)
         return r
-    expect("thought-nonstop: back to back, a nod and a light each 21 s, passes", nonstop_scene().run("thought-nonstop"), 0,
-           "PASS moves-rare")
+    expect("thought-nonstop: back to back, a nod and a light, passes", nonstop_scene().run("thought-nonstop"), 0, "PASS body-reached")
+    expect("thought-nonstop: a nod every 8 s is shown, not failed (no rule paces it)", nonstop_scene(act_every_s=8.0).run("thought-nonstop"),
+           0, "INFO body-acts")
     expect("thought-nonstop: a 6 s gap between steps fails", nonstop_scene(gap_at=60.0).run("thought-nonstop"), 1, "FAIL nonstop")
-    expect("thought-nonstop: a nod every 8 s fails", nonstop_scene(act_every_s=8.0).run("thought-nonstop"), 1, "FAIL moves-rare")
-    expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-rare")
-    r = nonstop_scene()
-    r.outcome(30.0, "idle1", None, who="body", what="move.settle", took_ms=900)
-    expect("thought-nonstop: the body's own idle shift between two nods isn't counted", r.run("thought-nonstop"), 0, "PASS moves-rare")
-    expect("thought-nonstop: nods 19 s apart, start to start, fail", nonstop_scene(act_every_s=19.0).run("thought-nonstop"), 1,
-           "FAIL moves-rare")
+    expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-reached")
 
     def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False):
         """He arrives at 5 s; attention asks the turn, the stream asks a nod, breathing runs from 3 s."""

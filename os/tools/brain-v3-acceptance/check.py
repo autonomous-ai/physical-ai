@@ -1201,8 +1201,6 @@ def scene_thought_cancel(messages, report, args, requests):
 RHYTHM_FASTEST_US = 5_000_000
 RHYTHM_SLOWEST_US = 15_000_000
 NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the last ends; the scripted model takes ~1 s
-ACT_REST_US = 20_000_000       # a stream act rests the head (#12515) and the ring (#12517) 20 s
-ACT_SLACK_US = 500_000         # a tick and the bus between two asks
 
 
 def scene_thought_busy(messages, report, args, requests):
@@ -1229,8 +1227,9 @@ def nonstop(report, times, start, end, what):
 
 
 def scene_thought_nonstop(messages, report, args, requests):
-    """Nonstop, and acts as rare as on the rhythm: every step asks for a nod and a warm light, and the body and the
-    ring each take at most one in 20 s (#12515's head rest, #12517's light rest)."""
+    """Nonstop (#12525): while awake, the next step starts as the last ends. Every step here asks a nod and a light, and no
+    rule paces them (PM 09:54: no rates, no caps; the brain decides): the acts are shown, not counted against a number,
+    with what would look robotic (the same move again at once, or a move at nobody) said for a person to judge."""
     steps_well_made(messages, report)
     came, went = events(messages, "arrived", "face_came"), messages[-1:]
     if not need(report, came, "arrived", "`world/events` arrival"):
@@ -1238,18 +1237,17 @@ def scene_thought_nonstop(messages, report, args, requests):
     start, end = came[0].at_us + 3_000_000, went[0].at_us
     nonstop(report, sorted(m.at_us for m in steps(messages) if start <= m.at_us <= end), start, end, "sitting")
     ids = {m.payload.get("id") for m in steps(messages)}
-    for who, name in (("body", "moves-rare"), ("light", "light-rare")):
-        # From each move's start, as the rest runs from the ask (Builder 4, c7975392037); the stream's own only, not the
-        # body's idle shifts (`cause` null).
-        did = sorted(m.at_us - int(m.payload.get("took_ms") or 0) * 1000 for m in on(messages, "robot/outcome")
-                     if m.payload.get("who") == who
-                     and m.payload.get("outcome") == "did" and start <= m.at_us <= end
-                     and (m.payload.get("cause") in ids or str(m.payload.get("cause", "")).rsplit("-", 1)[0] in ids))
-        close = [b - a for a, b in zip(did, did[1:]) if b - a < ACT_REST_US - ACT_SLACK_US]
-        report.check(bool(did) and not close, name,
-                     f"{len(did)} {who} act(s) `did` in {(end - start) / 1e6:.0f} s, none within 20 s of the last" if did and not close
-                     else f"no {who} act `did`" if not did
-                     else f"{len(close)} {who} act(s) within 20 s of the last (closest {min(close) / 1e6:.1f} s)")
+    for who in ("body", "light"):
+        did = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
+               and start <= m.at_us <= end
+               and (m.payload.get("cause") in ids or str(m.payload.get("cause", "")).rsplit("-", 1)[0] in ids)]
+        report.check(bool(did), f"{who}-reached", f"{len(did)} {who} act(s) of the stream's `did`" if did
+                     else f"no {who} act of the stream's `did`")
+        starts = sorted(m.at_us - int(m.payload.get("took_ms") or 0) * 1000 for m in did)
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        report.say("INFO", f"{who}-acts", f"{len(did)} in {(end - start) / 1e6:.0f} s"
+                   + (f", gaps {min(gaps) / 1e6:.1f} to {max(gaps) / 1e6:.1f} s" if gaps else "")
+                   + " (shown, not judged: no rule paces the lamp)")
 
 
 SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")
