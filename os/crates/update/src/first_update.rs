@@ -437,7 +437,9 @@ mod tests {
         assert!(!kept(true, &unreachable));
         assert!(kept(true, &Outcome::UpToDate(7)));
         assert!(kept(false, &unreachable));
-        let marker = lamp.config.root.join("var/lib/lampos-setup/done");
+        // The fixture's lamp is renamed (`pai.target`), so its setup's marker
+        // has the new name.
+        let marker = lamp.config.root.join("var/lib/pai-setup/done");
         fs::create_dir_all(marker.parent().unwrap()).unwrap();
         fs::write(&marker, "").unwrap();
         assert!(!before_setup(&lamp.config));
