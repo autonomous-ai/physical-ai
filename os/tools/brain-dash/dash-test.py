@@ -151,9 +151,9 @@ class Debugger(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         old = serve.DEBUG
         try:
-            for mode, code in ((debug.Debug(), 200),):
+            for mode, code in ((None, 404), (debug.Debug(), 200)):
                 serve.DEBUG = mode
-                for path in ("/debug/kept.json",):
+                for path in ("/debug/on", "/debug/kept.json"):
                     c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=5)
                     c.request("GET", path, headers={"Host": "127.0.0.1:%d" % serve.PORT})
                     self.assertEqual(c.getresponse().status, code, (path, code))
@@ -170,6 +170,17 @@ class Debugger(unittest.TestCase):
             serve.DEBUG = old
             server.shutdown()
             server.server_close()
+
+    def test_without_debug_no_session_reaches_the_lamp(self):
+        old = serve.DEBUG, serve.REPLAY, serve.SSH
+        serve.DEBUG, serve.REPLAY, serve.SSH = None, None, ["false-ssh-never-run"]
+        try:
+            hub = serve.Hub()
+            hub.run()                              # returns at once: no session, no ssh
+            self.assertEqual(hub.conn["state"], "off")
+            self.assertIsNone(hub.proc)
+        finally:
+            serve.DEBUG, serve.REPLAY, serve.SSH = old
 
 
 class Serving(unittest.TestCase):

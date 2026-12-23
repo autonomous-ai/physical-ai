@@ -4,7 +4,8 @@
     python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX [--port 8770] [--state DIR] [--ssh CMD]
     python3 os/tools/brain-dash/serve.py --replay FILE.jsonl [--port 8779]      # no lamp: recorded lines
 
-Then open http://127.0.0.1:8770/ (loopback only): Inside the lamp (inside.html), the one page, plus:
+Then open http://127.0.0.1:8770/ (loopback only): Inside the lamp (inside.html), the one page. It reads the lamp
+only with --debug (every message whole, the camera and microphone); without it the page says so. With it:
   /debug/events     server-sent events: every message kept (the last 10 minutes), then each newer one
   /debug/kept.json  the same at once (a screenshot, a test)
   /media...         the camera and the microphone (media.py)
@@ -61,7 +62,7 @@ STATE = None            # this lamp's folder of kept files (--state)
 REPLAY = None           # --replay FILE: lines recorded from lamp_loop.py, played again (a test, no lamp)
 LAMP = None
 SSH = None              # the ssh command, as a list, the host last
-DEBUG = None            # Inside the lamp's memory (debug.Debug): every message whole, the last 10 minutes
+DEBUG = None            # --debug: Inside the lamp's memory (debug.Debug), and the listener sends every message whole
 BESIDE_LOCK = False     # --beside-the-lock: watch even while another holds the lamp
 PORT = 8770
 _redact = []            # strings never written to a log or a page (the lamp's host as ssh is given it)
@@ -215,14 +216,15 @@ class Hub:
     # -- lines from the lamp -------------------------------------------------------------------------------
     def line(self, raw):
         if raw.get("k") == "m":
-            if raw.get("w"):
+            if DEBUG and raw.get("w"):
                 DEBUG.wire(raw["w"], now_ms())
 
     def journal_line(self, text):
         if text.startswith("J {") and text != "J {}":
             try:
                 ev = json.loads(text[2:])
-                DEBUG.journal(ev, now_ms())
+                if DEBUG:
+                    DEBUG.journal(ev, now_ms())
             except Exception as e:
                 log("journal line error: %s" % type(e).__name__)
 
@@ -255,7 +257,8 @@ class Hub:
                     ev = dict(raw["e"])
                     if isinstance(ev.get("at"), int):
                         ev["at"] += shift              # a recorded journal event, as if it came now
-                    DEBUG.journal(ev, now_ms())
+                    if DEBUG:
+                        DEBUG.journal(ev, now_ms())
                     continue
                 try:
                     self.line(raw)
@@ -265,6 +268,12 @@ class Hub:
 
     # -- the SSH session ----------------------------------------------------------------------------------
     def run(self):
+        if not DEBUG:
+            # Inside the lamp reads the lamp's messages whole, the topics that stay on the lamp too: only when the
+            # person running it chose that, with --debug (the PM's 11:52 on #12464). Without it, no session.
+            self.set_conn("off")
+            log("no --debug: Inside the lamp reads nothing from the lamp")
+            return
         if REPLAY:
             return self.replay()
         backoff = 2
@@ -417,9 +426,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in ("/", "", "/inside.html"):
             with open(os.path.join(HERE, "inside.html"), "rb") as f:
                 self.send_body(200, "text/html; charset=utf-8", f.read())
-        elif path == "/debug/events":
+        elif path == "/debug/on" and DEBUG:           # the page asks: was this server started with --debug?
+            self.send_body(200, "text/plain", b"on")
+        elif path == "/debug/events" and DEBUG:
             self.debug_stream()
-        elif path == "/debug/kept.json":       # everything kept at once (a screenshot, a test)
+        elif path == "/debug/kept.json" and DEBUG:       # everything kept at once (a screenshot, a test)
             items, _ = DEBUG.since(0)
             self.send_body(200, "application/json; charset=utf-8",
                            ("[" + ",".join("[%d,%s]" % (k, t) for k, t in items) + "]").encode())
@@ -473,12 +484,14 @@ def main(argv=None):
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
-    # Inside the lamp (the owner's one page, PM 14:09 on #12464) reads every message whole, always: the flag stays
-    # only so older command lines and the media panes' check keep working.
-    ap.add_argument("--debug", action="store_true", default=True, help=argparse.SUPPRESS)
+    ap.add_argument("--debug", action="store_true",
+                    help="read the lamp for Inside the lamp: every message whole, the lamp-only topics too, and the "
+                         "camera and microphone, kept 10 minutes in memory only (the owner's visual debugger); "
+                         "without it the page says so and nothing is read")
     args = ap.parse_args(argv)
-    import debug
-    DEBUG = debug.Debug()
+    if args.debug:
+        import debug
+        DEBUG = debug.Debug()
     if args.replay:
         REPLAY = os.path.abspath(args.replay)
         LAMP = args.lamp or "replay"
@@ -498,10 +511,12 @@ def main(argv=None):
     private_folder(STATE)
     HUB = Hub()
     global MEDIA
-    # The camera and the microphone (section 1 of the page): their own session, also only while watched.
-    MEDIA = importlib.import_module("media").Media(
-        ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
-        replay=os.path.abspath(args.media_replay) if args.media_replay else None)
+    # The camera and the microphone (section 1 of the page): only with --debug or a media replay, their own
+    # session, also only while watched. Without either, /media answers 404 and no session reaches the lamp.
+    if args.debug or args.media_replay:
+        MEDIA = importlib.import_module("media").Media(
+            ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
+            replay=os.path.abspath(args.media_replay) if args.media_replay else None)
     server = None
     err = None
     for _ in range(25):             # a restart's new process may come up while the old one still holds the port

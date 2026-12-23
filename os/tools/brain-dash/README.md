@@ -4,8 +4,12 @@ A live dashboard for one lamp, served on your own computer at `http://127.0.0.1:
 from the lamp over one SSH session. Any team can run it against its own lamp from a checkout of this branch:
 
 ```sh
-python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX
+python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug
 ```
+
+**`--debug` is the switch that reads the lamp** (the PM's 11:52 on #12464, the owner's visual debugger): with it,
+every message is read whole, the topics that stay on the lamp too, and the camera and microphone. Without it the
+page says so and no session reaches the lamp. Run it with `--debug` only on a lamp you may watch that closely.
 
 It reaches the lamp as [lamp-lock.sh](../lamp-lock.sh) does: `PAI_SSH` (the ssh command; default ssh with
 BatchMode, a 15 s connect timeout and a keepalive), `PAI_SSH_OPTS` (extra options, such as `-J <host>` for a jump
@@ -29,7 +33,7 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
 ## Inside the lamp: the one page
 
 The owner's ask (the PM's 14:09 on #12464): one page that shows the lamp's inner working, from what it sees and
-hears to what it does, at one address. It replaces the earlier pages (the views, the Stream screen and the visual
+hears to what it does, at one address, when the server runs with `--debug`. It replaces the earlier pages (the views, the Stream screen and the visual
 debugger), which are gone. Open `http://127.0.0.1:<port>/`.
 
 Top to bottom, in the lamp's own order:
@@ -63,7 +67,7 @@ also lists every other topic seen with its count. **Time:** Live, Pause, one ste
 scrub bar over the last 10 minutes. The gate's hold shows in the header while it holds.
 `/?once=1` draws what is kept once, with no stream (a screenshot); `/debug/kept.json` is the same as JSON.
 
-**What it reads and keeps:**
+**What it reads and keeps (only with `--debug`; without it, nothing):**
 - The lamp's listener sends every message of every topic whole (up to 16 KB, the batch's `w`), **the topics that
   stay on the lamp too** (`thought/step`, the feeling fields and the rest of `pai_msgs::STAYS_ON_THE_LAMP`). The
   journal's step events come as always.
@@ -90,7 +94,7 @@ no unit.
   - **the listener**: one subscriber socket named `dash` on each topic some program already listens to (so no
     program sends a message only for this view), made and removed the way the bus library does it. Every 1 s it
     sends each message's send time (the kernel's stamp), size and sender pid (the kernel's credentials).
-    Every message is also sent whole for Inside the lamp (above), the topics that stay on the lamp
+    With `--debug`, every message is also sent whole for Inside the lamp (above), the topics that stay on the lamp
     (`pai_msgs::STAYS_ON_THE_LAMP`) too, to this computer's loopback page alone. It never listens to `mind/thread`, audio streams, a
     private service's asks and replies, or `voice/` and `mic2/` (with it on them, the first answer audio was
     181 ms slower over 30 turns each way; those links are judged by their publisher entries). For a private
@@ -121,7 +125,7 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 
 ## Privacy
 
-- Inside the lamp reads every bus message whole, the topics `pai_msgs` keeps on the lamp too, and holds them
+- Only with `--debug`, Inside the lamp reads every bus message whole, the topics `pai_msgs` keeps on the lamp too, and holds them
   10 minutes in this computer's memory, served on `127.0.0.1` alone, never written down (above). Never read by the
   listener: audio, `mind/thread`, `voice/` and `mic2/`, memory's contents, and a private service's asks or answers.
   Journals only through `journal_filter.py`'s fixed rules.
@@ -136,7 +140,8 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 ## Camera and audio
 
 Section 1 of Inside the lamp, at `/media` (`media.html`; `?pane=camera` or `?pane=audio` shows one alone, as
-the page places them). Their session reaches the lamp only while the page is watched. **Local only:** they are served
+the page places them). **Only with `--debug`** or `--media-replay`: without either, every `/media` path answers
+404 and no session reaches the lamp. Their session reaches the lamp only while the page is watched. **Local only:** they are served
 on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
 a log, and never posted.
 
