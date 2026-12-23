@@ -18,8 +18,9 @@ PLACED = {
     "S": ["pai-name", "pai-call", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"],
     "A": ["pai-attention", "pai-mood", "pai-expression", "pai-gate"],
     "C": ["pai-policy"],
-    # The stream (contract 0.33): the model's one continuing conversation, beside the mind's turns.
-    "M": ["pai-thought"],
+    # The stream (contract 0.33): the model's one continuing conversation, beside the mind's turns,
+    # and the mind's quick web look-ups (search/ask).
+    "M": ["pai-thought", "pai-search"],
 }
 # (program, the topics or asks of it that belong to another box, that box): the first match wins.
 SPLIT = [
