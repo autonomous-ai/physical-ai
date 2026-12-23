@@ -7,10 +7,10 @@
 //! one arrival can never get two. What stays here is [`Presence`]: the eyes
 //! say the near face's size on `eyes/near` after each look that finds one
 //! (#10152: once a file the eyes kept), and from it the voice knows someone is at the lamp, for a reminder
-//! or news that waits for a person, and how familiar Mood says that person
+//! or news that waits for a person, and how familiar the eyes say that person
 //! is (#1670), told with a skill's note ([`crate::person::at_the_lamp`]).
 use pai_bus::{Bus, Message};
-use pai_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
+use pai_msgs::{FamiliarLevel, HumanFamiliar};
 
 /// What the model is given with the picture when the lamp takes a look,
 /// and without one when its eyes are shut.
@@ -143,21 +143,20 @@ pub struct Presence {
     /// when it had been there, and since when it has been gone without a
     /// break.
     gone: Option<(u64, u64)>,
-    /// The bus Mood's state is read from, and how familiar the remembered
-    /// person at the lamp is by it (#1670): none without a fresh level.
-    mood: Option<Bus>,
+    /// The bus the eyes' `humans/familiar` is read from, and how familiar the
+    /// remembered person at the lamp is by it (#1670): none without a fresh level.
+    familiar_from: Option<Bus>,
     familiar: Option<FamiliarLevel>,
 }
 
-/// How familiar Mood says the remembered person at the lamp is (#1670): only
-/// from source `mood`, unexpired, checked, stamped no later than now on the
-/// voice's monotonic clock and within its 2.5 s; else `None`.
-pub fn familiar_in(message: Option<Message>, now_us: u64) -> Option<FamiliarLevel> {
-    let message = message.filter(|message| !message.expired && message.header.source == "mood")?;
-    let state = message.parse::<MoodState>().ok()?;
-    state.check().ok()?;
-    let since = now_us.checked_sub(state.stamp.at_us)?;
-    (since < MOOD_STATE_TTL_US).then_some(state.familiar)?
+/// How familiar the eyes say the remembered person at the lamp is (#1670,
+/// `humans/familiar`): only from source `eyes` and unexpired (5 s); else `None`.
+pub fn familiar_in(message: Option<Message>) -> Option<FamiliarLevel> {
+    message
+        .filter(|message| !message.expired && message.header.source == "eyes")?
+        .parse::<HumanFamiliar>()
+        .ok()?
+        .level
 }
 
 impl Presence {
@@ -165,9 +164,9 @@ impl Presence {
     pub fn from_environment() -> Option<Self> {
         let eyes = Bus::from_environment().ok()?;
         Some(Self {
-            // How familiar the person at the lamp is, where Mood says it
+            // How familiar the person at the lamp is, as the eyes say it
             // (#1670), from the same bus.
-            mood: Bus::from_environment().ok(),
+            familiar_from: Bus::from_environment().ok(),
             ..Self::new(Some(eyes))
         })
     }
@@ -179,12 +178,12 @@ impl Presence {
             near: None,
             there_since: None,
             gone: None,
-            mood: None,
+            familiar_from: None,
             familiar: None,
         }
     }
 
-    /// How familiar the remembered person at the lamp is, as Mood last said
+    /// How familiar the remembered person at the lamp is, as the eyes last said
     /// (#1670), for a skill's note while someone is here.
     pub fn familiar(&self) -> Option<FamiliarLevel> {
         self.familiar
@@ -197,8 +196,8 @@ impl Presence {
             return self.near;
         }
         self.read_us = now_us;
-        if let Some(bus) = self.mood.as_ref() {
-            self.familiar = familiar_in(bus.latest(MoodState::TOPIC).ok().flatten(), now_us);
+        if let Some(bus) = self.familiar_from.as_ref() {
+            self.familiar = familiar_in(bus.latest(HumanFamiliar::TOPIC).ok().flatten());
         }
         self.near = self.eyes.as_ref().and_then(|bus| {
             let said = bus.latest(pai_msgs::EyesNear::TOPIC).ok().flatten();
@@ -363,43 +362,33 @@ mod tests {
         assert!(!presence.present(21 * S), "nobody known there while stale");
     }
 
-    /// #1670: Mood's familiar level is read from source `mood` only, fresh,
-    /// valid and within its 2.5 s.
+    /// #1670: the familiar level is read from source `eyes` only, while it
+    /// holds.
     #[test]
-    fn the_familiar_level_is_read_from_moods_fresh_state_only() {
+    fn the_familiar_level_is_read_from_the_eyes_only() {
         let (bus, root) = bus("familiar");
-        let latest = || bus.latest(MoodState::TOPIC).unwrap();
-        assert_eq!(familiar_in(latest(), 5_000_000), None);
-        let state = |familiar| MoodState {
-            stamp: pai_msgs::ClockStamp {
-                clock_id: "boot".into(),
-                at_us: 5_000_000,
-                sequence: 1,
-            },
-            session_id: "s".into(),
-            awake: 0.7,
-            energy: 0.3,
-            warmth: 0.6,
-            asleep: false,
-            attention: None,
-            familiarity: pai_msgs::Familiarity::Unknown,
-            familiar,
-            felt: None,
-            breath: None,
+        let latest = || bus.latest(HumanFamiliar::TOPIC).unwrap();
+        assert_eq!(familiar_in(latest()), None);
+        let close = HumanFamiliar {
+            level: Some(FamiliarLevel::Close),
         };
-        let mut mood = bus
-            .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        let mut eyes = bus
+            .publisher_declared(HumanFamiliar::TOPIC, &HumanFamiliar::declaration(), "eyes")
             .unwrap();
-        mood.publish_json(1, &state(Some(FamiliarLevel::Close)))
-            .unwrap();
-        assert_eq!(familiar_in(latest(), 5_000_000), Some(FamiliarLevel::Close));
-        assert_eq!(familiar_in(latest(), 4_999_999), None);
-        assert_eq!(familiar_in(latest(), 5_000_000 + MOOD_STATE_TTL_US), None);
-        bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
-            .unwrap()
-            .publish_json(2, &state(Some(FamiliarLevel::Close)))
-            .unwrap();
-        assert_eq!(familiar_in(latest(), 5_000_000), None);
+        eyes.publish_json(1, &close).unwrap();
+        assert_eq!(familiar_in(latest()), Some(FamiliarLevel::Close));
+        let mut old = latest().unwrap();
+        old.expired = true;
+        assert_eq!(familiar_in(Some(old)), None);
+        bus.publisher_declared(
+            HumanFamiliar::TOPIC,
+            &HumanFamiliar::declaration(),
+            "replay",
+        )
+        .unwrap()
+        .publish_json(2, &close)
+        .unwrap();
+        assert_eq!(familiar_in(latest()), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 
