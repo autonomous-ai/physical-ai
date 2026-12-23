@@ -236,6 +236,14 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
+    // Whether it had words is an ended line's alone (0.78), and never which.
+    for (state, fits) in [("ended", true), ("speaking", false), ("pausing", false)] {
+        let turn: HearingTurn = serde_json::from_value(
+            json!({"line": "l", "state": state, "since_us": 1, "words": false}),
+        )
+        .unwrap();
+        assert_eq!(turn.check().is_ok(), fits, "{state}");
+    }
     assert!(
         HearingTurn {
             since_us: 0,
