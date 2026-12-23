@@ -129,6 +129,11 @@ impl Grown {
         self.event(WorldEventKind::Arrived, at_us, None);
     }
 
+    /// Its name heard.
+    pub(crate) fn called(&mut self, at_us: u64) {
+        self.event(WorldEventKind::Called, at_us, None);
+    }
+
     /// An outcome, from the bridge or an actor: one of the last acts. The
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
