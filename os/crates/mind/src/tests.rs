@@ -4624,6 +4624,8 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
 async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     for (words, pose) in [
         ("stand up tall", "normal"),
+        ("please stand up straight", "normal"),
+        ("go back to your normal height", "normal"),
         ("back to normal", "normal"),
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
@@ -5208,8 +5210,11 @@ impl Senses for Hearing {
 
 /// [`acting`], with the voice's newest line in the test's hand.
 fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
-    let stage =
-        Arc::new(Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))));
+    let stage = Arc::new(
+        Stage::default()
+            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+            .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))),
+    );
     let hearing = Arc::new(Hearing::default());
     let mind = Mind::new(
         Scripted::new(turns),
@@ -5220,27 +5225,27 @@ fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
     (mind, hearing, stage)
 }
 
-fn a_nod_then(next: &[&str]) -> Vec<Turn> {
+fn a_story_then(next: &[&str]) -> Vec<Turn> {
     vec![
-        Turn::says(&["Sure, a nod. ", " "])
+        Turn::says(&["Sure, a story. ", " "])
             .every(Duration::from_millis(100))
-            .calling("move", json!({"move": "nod"})),
+            .calling("run_skill", json!({"skill": "story"})),
         Turn::says(next),
     ]
 }
 
-/// Hears "give me a nod" as `id` while a newer line is under way, until its first words are out.
-async fn nod_asked(
+/// Hears "tell me a story" as `id` while a newer line is under way, until its first words are out.
+async fn asked_for(
     mind: &Arc<Mind>,
     id: &str,
 ) -> (tokio::task::JoinHandle<Heard>, mpsc::Receiver<String>) {
     let (tx, mut rx) = mpsc::channel(16);
     let hearing = tokio::spawn({
         let mind = mind.clone();
-        let line = line(id, "give me a nod");
+        let line = line(id, "tell me a story");
         async move { mind.hear(line, tx).await }
     });
-    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a story. ");
     (hearing, rx)
 }
 
@@ -5251,9 +5256,9 @@ async fn nod_asked(
 /// waited for a name before letting it out.
 #[tokio::test]
 async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_them() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["Sure, a nod."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["Sure, a story."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (older, _rx) = nod_asked(&mind, "l-190").await;
+    let (older, _rx) = asked_for(&mind, "l-190").await;
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert!(stage.asked().is_empty(), "its acts wait on the newer line");
     hearing.newer(pai_msgs::TurnState::Ended);
@@ -5264,7 +5269,7 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
         stage.asked().is_empty(),
         "judged answered, it still holds them"
     );
-    hear(&mind, line("world-line-2", "give me a nod")).await;
+    hear(&mind, line("world-line-2", "tell me a story")).await;
     let older = tokio::time::timeout(Duration::from_secs(5), older)
         .await
         .expect("the older answer ends")
@@ -5279,9 +5284,9 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
 /// asked.
 #[tokio::test]
 async fn an_answers_acts_waiting_on_a_newer_line_are_not_asked_once_it_is_let_go() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&[]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&[]));
     hearing.newer(pai_msgs::TurnState::Pausing);
-    let (hearing_it, rx) = nod_asked(&mind, "l-192").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-192").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     drop(rx);
     let heard = tokio::time::timeout(Duration::from_secs(5), hearing_it)
@@ -5310,9 +5315,9 @@ async fn rest_of(
 /// its end.
 #[tokio::test]
 async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (hearing_it, rx) = nod_asked(&mind, "l-193").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-193").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(stage.asked().is_empty());
     hearing.newer(pai_msgs::TurnState::Ended);
@@ -5322,7 +5327,7 @@ async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
     assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(
         heard.decision.acts,
-        [Act::new("body", "move", Some("nod".into()))]
+        [Act::new("skills", "run", Some("story".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
     // The nod under way was spoken of already: nothing more is said.
@@ -5334,9 +5339,9 @@ async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
 /// after a wait.
 #[tokio::test]
 async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (hearing_it, rx) = nod_asked(&mind, "l-194").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-194").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(stage.asked().is_empty());
     hearing.judged(pai_msgs::TurnVerdict::HeldBack);
@@ -5357,10 +5362,10 @@ async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back()
 /// only up to `NEWER_LINE_WAIT_MOST`; then they are asked, never dropped as a cut.
 #[tokio::test]
 async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wait() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
     let asked = std::time::Instant::now();
-    let (hearing_it, rx) = nod_asked(&mind, "l-195").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-195").await;
     let (heard, rest) = rest_of(hearing_it, rx).await;
     assert!(
         asked.elapsed() >= NEWER_LINE_WAIT_MOST,
@@ -5370,7 +5375,7 @@ async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wa
     assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(
         heard.decision.acts,
-        [Act::new("body", "move", Some("nod".into()))]
+        [Act::new("skills", "run", Some("story".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
     // The nod under way was spoken of already: nothing more is said.
@@ -5431,6 +5436,29 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         now
     ));
     assert!(!newer_line_pending(None, answered, "l", heard, now));
+}
+
+/// The main test lamp, 23 Dec 16:12: a look asked for by voice came 14 s late, behind an 11 s line
+/// of room sound. A move is asked at once, whatever line is open: played twice, it harms nothing.
+#[tokio::test]
+async fn a_move_asked_for_never_waits_on_a_newer_line() {
+    let (mind, hearing, stage) = acting_hearing(vec![
+        Turn::says(&["Sure, a nod. "]).calling("move", json!({"move": "nod"})),
+        Turn::says(&["There you go."]),
+    ]);
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let asked = std::time::Instant::now();
+    let heard = hear_how(&mind, line("l-196", "give me a nod")).await.0;
+    assert!(
+        asked.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(
+        heard.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
 }
 
 /// Superseded before any words were heard: nothing was promised, and nothing is asked.
