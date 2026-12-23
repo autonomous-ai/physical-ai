@@ -143,7 +143,8 @@ by a model, with the words as backup, and `pai-call` decides.
   second" pause; "stop the timer" and "wait, is that it" are requests.
   **Where the model heard a stop too,** a line of up to 4 words that ends in
   one is it, whatever the rest was written as ("Hey land, stop"), but not
-  "Hey, don't stop": its words don't take the pause back.
+  "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
+  don't take the pause back.
   Words come after the line, so they don't stop what the lamp began to say
   since.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never

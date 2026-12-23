@@ -68,14 +68,17 @@ const NOT: &[&str] = &["not", "never", "no", "cannot", "dont", "cant"];
 /// A short line that ends in a stop or a pause ("Hey land, stop."), for a line
 /// in which the model heard one: its other words may be the name, written
 /// wrong. Of 24 "Hey Lamp, stop" played to the test lamp on 24 Dec, the words
-/// took back 4 pauses that were right (hear-m2, #12464).
+/// took back 4 pauses that were right (hear-m2, #12464). None if the name is
+/// in it: [`stop_or_pause`] knows "Hey Lamp, stop", and "Hey Lamp, bus stop"
+/// asks.
 pub fn ends_in_one(text: &str) -> Option<CallKind> {
     if text.trim_end().ends_with(['?', '？']) {
         return None;
     }
     let words = plain(text);
     let turned = |word: &String| NOT.contains(&word.as_str()) || word.ends_with("n't");
-    if words.len() > SHORT || words.iter().any(turned) {
+    let named = |word: &String| NAMES.contains(&word.as_str());
+    if words.len() > SHORT || words.iter().any(|word| turned(word) || named(word)) {
         return None;
     }
     let last = words.last()?.as_str();
@@ -154,12 +157,7 @@ mod tests {
 
     #[test]
     fn a_short_line_that_ends_in_a_stop_is_one_once_the_model_heard_it() {
-        for text in [
-            "Hey land, stop.",
-            "Hey Liam, stop",
-            "Blend, stop.",
-            "Hey Lam, stop.",
-        ] {
+        for text in ["Hey land, stop.", "Hey Liam, stop", "Blend, stop."] {
             assert_eq!(ends_in_one(text), Some(CallKind::Stop), "{text}");
         }
         for text in ["Hey land, wait.", "Hey land, hold on."] {
@@ -171,6 +169,9 @@ mod tests {
             "Never stop.",
             "Hey, should I stop?",
             "Hey Lamp, where is the bus stop",
+            "Hey Lamp, something quiet.",
+            "Hey Lamp, bus stop.",
+            "Lamp, bus stop.",
             "Hey Lamp.",
             "",
         ] {

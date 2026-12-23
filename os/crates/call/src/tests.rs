@@ -829,6 +829,23 @@ fn words_that_end_in_the_stop_the_model_heard_never_take_it_back() {
         words(&mut call, "l-1", "Hey land, stop.", 102 * S);
         assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
 
+        // Its own name set the model off: a request that ends so is answered.
+        let mut call = over();
+        call.stop_heard(None, 100 * S + 200 * MS);
+        let mut verdicts = said(&mut call, 100 * S + 200 * MS);
+        call.heard(0.97, 100 * S + 400 * MS);
+        verdicts.extend(said(&mut call, 101 * S));
+        words(&mut call, "l-1", "Hey Lamp, something quiet.", 102 * S);
+        verdicts.extend(said(&mut call, 102 * S));
+        assert!(
+            verdicts.last().is_some_and(|(_, open, _)| *open),
+            "{verdicts:?}"
+        );
+        assert!(
+            verdicts.iter().all(|(.., kind)| *kind != stop),
+            "{verdicts:?}"
+        );
+
         // A request is still answered, and with no sound of a stop nothing stops.
         let mut call = over();
         call.stop_heard(None, 101 * S);
