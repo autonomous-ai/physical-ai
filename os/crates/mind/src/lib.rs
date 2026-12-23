@@ -397,6 +397,8 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
 - They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
+- You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
 - They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
 
@@ -729,7 +731,7 @@ impl Mind {
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
-            timed(self.settings()),
+            timed(async { tokio::join!(self.settings(), self.skills()) }),
             timed(self.aware()),
             timed(self.own_lines())
         );
@@ -737,7 +739,9 @@ impl Mind {
         let (world, time, recalled, offered, aware) =
             (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
+        let (offered, catalog) = offered;
         let settings = rules::settings(&offered);
+        let skills = acts::skill_functions(&catalog, &settings);
         let reminders = settings
             .iter()
             .any(|setting| setting["name"] == "list_reminders");
@@ -758,7 +762,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
-        let mut tools = acts::tools(&settings);
+        let mut tools = acts::tools(&settings, &skills);
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
@@ -791,7 +795,12 @@ impl Mind {
             if calls.is_empty() || round == 1 {
                 break;
             }
-            let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            // As the model asked them, which it is told them back as, and as the acts they are.
+            let asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            let calls: Vec<Call> = asked
+                .iter()
+                .map(|call| acts::as_run(call.clone(), &skills))
+                .collect();
             let results = self.act(turn, id, line, &settings, &calls, answer).await;
             if let Some(asked) = self.asks_after_all(answer).await {
                 return asked;
@@ -817,7 +826,7 @@ impl Mind {
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
                 "content": Value::Null,
-                "tool_calls": calls.iter().map(|call| serde_json::json!({
+                "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
@@ -1023,7 +1032,12 @@ impl Mind {
         // (closed: cut); with none it never does, and they are asked. Before, the voice closed
         // this answer at the newer line's start; now it reads on, so a line of room sound costs
         // the answer nothing, and a person's repeat ("set a timer" twice) still sets one.
-        self.wait_on_newer_lines(turn, line, answer).await;
+        // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
+        // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
+        // late, behind an 11 s line of room sound).
+        if calls.iter().any(|call| !acts::is_motion(&call.name)) {
+            self.wait_on_newer_lines(turn, line, answer).await;
+        }
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
@@ -1287,6 +1301,13 @@ impl Mind {
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
         (Some(Act::new("tasks", verb, Some(setting))), told)
+    }
+
+    async fn skills(&self) -> Value {
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || actors.skills())
+            .await
+            .unwrap_or_default()
     }
 
     async fn settings(&self) -> Vec<Value> {

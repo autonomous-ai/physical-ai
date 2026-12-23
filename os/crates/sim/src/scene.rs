@@ -894,7 +894,11 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
+                    // As the voice: with the privacy slide closed no line is heard, so it's on no `hearing/line`
+                    // and the mind isn't asked.
+                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind)
+                        && !matches!(clock.slide(), Slide::Closed)
+                    {
                         // This scene is the voice, so the line is on `hearing/line` too, under the same id.
                         let id = format!("scene-{}-{}", std::process::id(), played.lines);
                         let named = calls_the_lamp(text);
@@ -903,10 +907,7 @@ pub fn play_with(
                             why: named.then_some(CalledWhy::Name),
                         };
                         let line = crate::brain::heard_line(id, text, called, now_us);
-                        // As the voice: no line is heard while the privacy slide is closed.
-                        if let Some(hearing) = &mut out.hearing
-                            && !matches!(clock.slide(), Slide::Closed)
-                        {
+                        if let Some(hearing) = &mut out.hearing {
                             hearing.publish_json(now_us, &line)?;
                         }
                         let request = MindHearRequest {
@@ -1405,7 +1406,7 @@ mod tests {
         use pai_bus::service::{Caller, Server, Writer};
         let dir = folder("mind");
         let events =
-            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:06 end\n")
+            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:05 slide closed\n0:06 say Hey Lamp, a secret\n0:07 end\n")
                 .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
@@ -1487,13 +1488,15 @@ mod tests {
         while heard.recv(Duration::ZERO).unwrap().is_some() {
             lines += 1;
         }
-        assert_eq!(lines, 2, "voice/heard said all the same");
+        assert_eq!(lines, 3, "voice/heard said all the same");
         for (words, called) in [("Hey Lamp, what time is it?", true), ("thanks", false)] {
             let line = hearing.recv(Duration::ZERO).unwrap().expect("a line");
             let line: pai_msgs::HearingLine = line.parse().unwrap();
             assert_eq!(line.words.as_deref(), Some(words));
             assert_eq!(line.called.open, called);
         }
+        // Said with the slide closed: on no `hearing/line`, and the mind was asked the two alone.
+        assert!(hearing.recv(Duration::ZERO).unwrap().is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -66,6 +66,8 @@ struct Stage {
     replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
     asked: Mutex<Vec<(&'static str, String, Value)>>,
     settings: Vec<Value>,
+    /// `pai-skills`' `tools.json`.
+    skills: Value,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
@@ -144,6 +146,9 @@ impl acts::Actors for Stage {
     }
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
+    }
+    fn skills(&self) -> Value {
+        self.skills.clone()
     }
     fn say(
         &self,
@@ -1551,6 +1556,129 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// blue's ask on #12464: a developer's skill, whose name nobody told the model, is offered by what it
+/// is for, and runs by its own name with the choice made. The lamp's own function for a move and
+/// the stand stay the ones offered, and a function that runs no skill isn't offered.
+#[tokio::test]
+async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
+    let tool = |name: &str, about: &str| json!({"name": name, "description": about});
+    let mut pep = tool("give_pep_talk", "When someone needs cheering on.");
+    pep["parameters"] = json!({"type": "object", "properties":
+        {"mood": {"type": "string", "enum": ["gentle", "loud"]}}});
+    let stage = Stage {
+        settings: vec![volume_down()],
+        skills: json!({
+            "tools": [pep, tool("move_lamp", "a move"), tool("set_pose", "the stand"),
+                      tool("volume_down", "a copy"), tool("wellbeing_nudges", "snooze them")],
+            "skills": {"give_pep_talk": "pep-talk", "move_lamp": "move", "set_pose": "pose",
+                       "volume_down": "quiet-now"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![Turn::says(&["You've got this!"]).calling("give_pep_talk", json!({"mood": "loud"}))],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-70", "cheer me on")).await;
+    assert_eq!(
+        decision.acts,
+        [Act::new("skills", "run", Some("pep-talk".into()))]
+    );
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].2["skill"], "pep-talk");
+    assert_eq!(asked[0].2["args"], json!({"mood": "loud"}));
+    let asked = model.asked();
+    let offered: Vec<&str> = asked[0].tools.iter().map(String::as_str).collect();
+    assert_eq!(
+        offered
+            .iter()
+            .filter(|name| **name == "volume_down")
+            .count(),
+        1
+    );
+    assert_eq!(
+        offered.iter().filter(|name| **name == "set_pose").count(),
+        1
+    );
+    assert!(offered.contains(&"give_pep_talk"), "{offered:?}");
+    for left_out in ["move_lamp", "wellbeing_nudges", "run_skill"] {
+        assert!(!offered.contains(&left_out), "{left_out} in {offered:?}");
+    }
+}
+
+/// With nothing said before the call, the model words what came of it: it is told its own call
+/// back by the name it was offered.
+#[tokio::test]
+async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "give_pep_talk", "description": "When someone needs cheering on."}],
+            "skills": {"give_pep_talk": "pep-talk"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("give_pep_talk", json!({})),
+            Turn::says(&["Here goes."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-71", "cheer me on")).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1]
+        .messages
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap();
+    assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
+}
+
+/// The list is read from the folder given at the start, each time: a skill installed since is
+/// there on the next line. No file there, one too long or a link, and there is no list; and a
+/// path said on the bus is not followed.
+#[test]
+fn the_installed_skills_are_read_from_their_own_folder_alone() {
+    use acts::Actors;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("tools.json");
+    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default())
+        .with_skills(folder.path().to_owned());
+    let list = |name: &str| json!({"tools": [{"name": name}], "skills": {name: name}});
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = elsewhere.path().join("tools.json");
+    std::fs::write(&other, list("not_ours").to_string()).unwrap();
+    bus.publisher_declared(
+        pai_msgs::SkillTools::TOPIC,
+        &pai_msgs::SkillTools::declaration(),
+        "skills",
+    )
+    .unwrap()
+    .publish_json(
+        1,
+        &pai_msgs::SkillTools {
+            file: other.to_string_lossy().into_owned(),
+        },
+    )
+    .unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    for name in ["dance", "give_pep_talk"] {
+        std::fs::write(&file, list(name).to_string()).unwrap();
+        assert_eq!(actors.skills(), list(name));
+    }
+    std::fs::write(&file, vec![b' '; 70_000]).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&other, &file).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+}
+
 /// Words heard before a motion that is still under way at the bound were the answer: the move is
 /// not spoken of twice. One that failed is still worded.
 #[tokio::test]
@@ -1793,7 +1921,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
         assert_eq!(asked[0].2["move"], name);
         assert_eq!(asked[0].2["claim"]["priority"], "person", "{name}");
     }
-    let tools = acts::tools(&[]);
+    let tools = acts::tools(&[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
     assert!(told.contains("head and body"), "{told}");
     assert!(told.contains("someone asks you for a move"), "{told}");
@@ -1839,7 +1967,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         [Act::new("body", "move", Some("look_at_face".into()))]
     );
     assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
-    let tools = acts::tools(&[]);
+    let tools = acts::tools(&[], &[]);
     let tool = &tools[0]["function"];
     assert!(
         tool["description"]
@@ -1993,7 +2121,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .collect()
     };
     assert_eq!(
-        names(acts::tools(&[])),
+        names(acts::tools(&[], &[])),
         ["move", "run_skill", "set_pose", "remember"]
     );
     let settings = [
@@ -2002,11 +2130,11 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         json!({"description": "no name"}),
     ];
     assert_eq!(
-        names(acts::tools(&settings)),
+        names(acts::tools(&settings, &[])),
         ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert_eq!(
-        acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
+        acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::MOVES)
     );
 }
@@ -3427,7 +3555,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&[])
+    let skill = acts::tools(&[], &[])
         .into_iter()
         .find(|t| t["function"]["name"] == "run_skill")
         .unwrap();
@@ -4624,6 +4752,8 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
 async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     for (words, pose) in [
         ("stand up tall", "normal"),
+        ("please stand up straight", "normal"),
+        ("go back to your normal height", "normal"),
         ("back to normal", "normal"),
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
@@ -4716,7 +4846,10 @@ fn set_pose_is_the_pose_skills_function() {
         "{heights}"
     );
     assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
-    let tools = acts::tools(&[json!({"name": acts::SET_POSE, "description": "a copy"})]);
+    let tools = acts::tools(
+        &[json!({"name": acts::SET_POSE, "description": "a copy"})],
+        &[],
+    );
     assert_eq!(
         tools
             .iter()
@@ -5059,6 +5192,9 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
+    // An answer has longer to find a pause than the lamp's own words, within its claim.
+    let start_before = body["start_before_us"].as_u64().unwrap();
+    assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
 }
@@ -5208,8 +5344,11 @@ impl Senses for Hearing {
 
 /// [`acting`], with the voice's newest line in the test's hand.
 fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
-    let stage =
-        Arc::new(Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))));
+    let stage = Arc::new(
+        Stage::default()
+            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+            .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))),
+    );
     let hearing = Arc::new(Hearing::default());
     let mind = Mind::new(
         Scripted::new(turns),
@@ -5220,27 +5359,27 @@ fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
     (mind, hearing, stage)
 }
 
-fn a_nod_then(next: &[&str]) -> Vec<Turn> {
+fn a_story_then(next: &[&str]) -> Vec<Turn> {
     vec![
-        Turn::says(&["Sure, a nod. ", " "])
+        Turn::says(&["Sure, a story. ", " "])
             .every(Duration::from_millis(100))
-            .calling("move", json!({"move": "nod"})),
+            .calling("run_skill", json!({"skill": "story"})),
         Turn::says(next),
     ]
 }
 
-/// Hears "give me a nod" as `id` while a newer line is under way, until its first words are out.
-async fn nod_asked(
+/// Hears "tell me a story" as `id` while a newer line is under way, until its first words are out.
+async fn asked_for(
     mind: &Arc<Mind>,
     id: &str,
 ) -> (tokio::task::JoinHandle<Heard>, mpsc::Receiver<String>) {
     let (tx, mut rx) = mpsc::channel(16);
     let hearing = tokio::spawn({
         let mind = mind.clone();
-        let line = line(id, "give me a nod");
+        let line = line(id, "tell me a story");
         async move { mind.hear(line, tx).await }
     });
-    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a story. ");
     (hearing, rx)
 }
 
@@ -5251,9 +5390,9 @@ async fn nod_asked(
 /// waited for a name before letting it out.
 #[tokio::test]
 async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_them() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["Sure, a nod."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["Sure, a story."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (older, _rx) = nod_asked(&mind, "l-190").await;
+    let (older, _rx) = asked_for(&mind, "l-190").await;
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert!(stage.asked().is_empty(), "its acts wait on the newer line");
     hearing.newer(pai_msgs::TurnState::Ended);
@@ -5264,7 +5403,7 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
         stage.asked().is_empty(),
         "judged answered, it still holds them"
     );
-    hear(&mind, line("world-line-2", "give me a nod")).await;
+    hear(&mind, line("world-line-2", "tell me a story")).await;
     let older = tokio::time::timeout(Duration::from_secs(5), older)
         .await
         .expect("the older answer ends")
@@ -5279,9 +5418,9 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
 /// asked.
 #[tokio::test]
 async fn an_answers_acts_waiting_on_a_newer_line_are_not_asked_once_it_is_let_go() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&[]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&[]));
     hearing.newer(pai_msgs::TurnState::Pausing);
-    let (hearing_it, rx) = nod_asked(&mind, "l-192").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-192").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     drop(rx);
     let heard = tokio::time::timeout(Duration::from_secs(5), hearing_it)
@@ -5310,9 +5449,9 @@ async fn rest_of(
 /// its end.
 #[tokio::test]
 async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (hearing_it, rx) = nod_asked(&mind, "l-193").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-193").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(stage.asked().is_empty());
     hearing.newer(pai_msgs::TurnState::Ended);
@@ -5322,7 +5461,7 @@ async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
     assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(
         heard.decision.acts,
-        [Act::new("body", "move", Some("nod".into()))]
+        [Act::new("skills", "run", Some("story".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
     // The nod under way was spoken of already: nothing more is said.
@@ -5334,9 +5473,9 @@ async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
 /// after a wait.
 #[tokio::test]
 async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
-    let (hearing_it, rx) = nod_asked(&mind, "l-194").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-194").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(stage.asked().is_empty());
     hearing.judged(pai_msgs::TurnVerdict::HeldBack);
@@ -5357,10 +5496,10 @@ async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back()
 /// only up to `NEWER_LINE_WAIT_MOST`; then they are asked, never dropped as a cut.
 #[tokio::test]
 async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wait() {
-    let (mind, hearing, stage) = acting_hearing(a_nod_then(&["There you go."]));
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
     hearing.newer(pai_msgs::TurnState::Speaking);
     let asked = std::time::Instant::now();
-    let (hearing_it, rx) = nod_asked(&mind, "l-195").await;
+    let (hearing_it, rx) = asked_for(&mind, "l-195").await;
     let (heard, rest) = rest_of(hearing_it, rx).await;
     assert!(
         asked.elapsed() >= NEWER_LINE_WAIT_MOST,
@@ -5370,7 +5509,7 @@ async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wa
     assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(
         heard.decision.acts,
-        [Act::new("body", "move", Some("nod".into()))]
+        [Act::new("skills", "run", Some("story".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
     // The nod under way was spoken of already: nothing more is said.
@@ -5431,6 +5570,29 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         now
     ));
     assert!(!newer_line_pending(None, answered, "l", heard, now));
+}
+
+/// The main test lamp, 23 Dec 16:12: a look asked for by voice came 14 s late, behind an 11 s line
+/// of room sound. A move is asked at once, whatever line is open: played twice, it harms nothing.
+#[tokio::test]
+async fn a_move_asked_for_never_waits_on_a_newer_line() {
+    let (mind, hearing, stage) = acting_hearing(vec![
+        Turn::says(&["Sure, a nod. "]).calling("move", json!({"move": "nod"})),
+        Turn::says(&["There you go."]),
+    ]);
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let asked = std::time::Instant::now();
+    let heard = hear_how(&mind, line("l-196", "give me a nod")).await.0;
+    assert!(
+        asked.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(
+        heard.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
 }
 
 /// Superseded before any words were heard: nothing was promised, and nothing is asked.
