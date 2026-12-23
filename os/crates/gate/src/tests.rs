@@ -473,7 +473,10 @@ const FRESH_US: u64 = GateStop::FRESH.as_micros() as u64;
 fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
     let mut gate = read_unmuted();
     let stop = gate
-        .verdict("line-1", Some(STOP), 10 * S, 10 * S + 1_000)
+        .verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + 1_000,
+        )
         .unwrap();
     assert_eq!(
         stop,
@@ -487,7 +490,10 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
     assert!(!stop.fresh(10 * S + 1_000 + FRESH_US));
     // The kept verdict read again is no second stop.
     assert_eq!(
-        gate.verdict("line-1", Some(STOP), 10 * S, 10 * S + 2_000),
+        gate.verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + 2_000
+        ),
         None
     );
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
@@ -497,10 +503,13 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
     // A press between, then the line's verdict read again: still one stop.
     assert!(gate.controls(&pressed(1, true), 11 * S).is_none());
     assert!(gate.controls(&pressed(2, true), 11 * S).is_some());
-    assert_eq!(gate.verdict("line-1", Some(STOP), 11 * S, 11 * S), None);
+    assert_eq!(
+        gate.verdict(&judged("line-1", Some(CallKind::Stop), 11 * S), 11 * S),
+        None
+    );
     // The next line's stop is its own.
     assert_eq!(
-        gate.verdict("line-2", Some(STOP), 20 * S, 20 * S)
+        gate.verdict(&judged("line-2", Some(CallKind::Stop), 20 * S), 20 * S)
             .map(|stop| stop.id),
         Some("line-2".to_owned())
     );
@@ -509,16 +518,19 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
 #[test]
 fn only_a_fresh_verdict_of_kind_stop_stops() {
     let mut gate = read_unmuted();
-    for kind in [None, Some("start"), Some("pause"), Some("Stop")] {
+    for kind in [None, Some(CallKind::Start), Some(CallKind::Pause)] {
         assert_eq!(
-            gate.verdict("line-1", kind, 10 * S, 10 * S),
+            gate.verdict(&judged("line-1", kind, 10 * S), 10 * S),
             None,
             "{kind:?}"
         );
     }
     // A stop kept from before the gate started, or read late, is old.
     assert_eq!(
-        gate.verdict("line-1", Some(STOP), 10 * S, 10 * S + FRESH_US),
+        gate.verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + FRESH_US
+        ),
         None
     );
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
@@ -528,7 +540,10 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
 fn after_a_stop_the_asleep_hold_comes_back() {
     let mut gate = read_unmuted();
     gate.mood(&mood(true), 10 * S);
-    assert!(gate.verdict("line-1", Some(STOP), 10 * S, 10 * S).is_some());
+    assert!(
+        gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
+            .is_some()
+    );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
     gate.mood(&mood(true), 13 * S);
     assert_eq!(

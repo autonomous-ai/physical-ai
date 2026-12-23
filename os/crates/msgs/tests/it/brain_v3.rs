@@ -276,6 +276,20 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
         &["line", "called"],
     );
     assert_eq!(not.check(), Ok(()));
+    assert_eq!(read.kind, None);
+    for (kind, read_as) in [
+        ("start", CallKind::Start),
+        ("stop", CallKind::Stop),
+        ("pause", CallKind::Pause),
+    ] {
+        let mut value = verdict();
+        value["kind"] = json!(kind);
+        let kinded: CallVerdict = contract(value, &["line", "called", "waited_ms", "at_us"]);
+        assert_eq!((kinded.kind, kinded.check()), (Some(read_as), Ok(())));
+    }
+    let mut unknown = verdict();
+    unknown["kind"] = json!("Stop");
+    assert!(serde_json::from_value::<CallVerdict>(unknown).is_err());
     for bad in [
         CallVerdict {
             called: Called {

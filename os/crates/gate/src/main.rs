@@ -10,7 +10,6 @@ use pai_msgs::{
     CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
     VoiceMute,
 };
-use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,17 +36,6 @@ const REST: Duration = Duration::from_millis(20);
 const MOST_AT_ONCE: usize = 64;
 /// Both topics are said again this often, and pai-gate says how it is.
 const EVERY_US: u64 = 1_000_000;
-
-/// What of a `call/verdict` the gate reads: its line, its `kind` (contract
-/// 0.56; absent before it, a call) and when it was said. The rest is checked
-/// as [`CallVerdict`].
-#[derive(Deserialize)]
-struct Kinded {
-    line: String,
-    #[serde(default)]
-    kind: Option<String>,
-    at_us: u64,
-}
 
 /// What was read since it started.
 #[derive(Debug, Default)]
@@ -244,12 +232,10 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             }
         });
         any |= take(&mut verdicts, &mut counts, |message| {
-            match (message.parse::<CallVerdict>(), message.parse::<Kinded>()) {
-                (Ok(verdict), Ok(kinded)) if verdict.check().is_ok() => {
+            match message.parse::<CallVerdict>() {
+                Ok(verdict) if verdict.check().is_ok() => {
                     let now = clock_now();
-                    let stop =
-                        gate.verdict(&kinded.line, kinded.kind.as_deref(), kinded.at_us, now);
-                    say_stop(stop, now);
+                    say_stop(gate.verdict(&verdict, now), now);
                     true
                 }
                 _ => false,

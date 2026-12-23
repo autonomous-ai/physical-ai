@@ -32,7 +32,8 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop, MoodState, StopBy,
+    CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
+    MoodState, StopBy,
 };
 
 pub mod mute;
@@ -46,9 +47,6 @@ pub const CONTROLS_GONE_US: u64 = 1_000_000;
 pub const MOOD_GONE_US: u64 = 3_000_000;
 /// The scope held while the lamp is asleep: what it would start itself.
 pub const OWN: &str = "own";
-/// `call/verdict`'s `kind` for a line that asked the lamp to stop (contract
-/// 0.56).
-pub const STOP: &str = "stop";
 
 /// What the controls last said of the privacy slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,26 +133,19 @@ impl Gate {
         Some(self.stopped(format!("touch-{}", self.touches), StopBy::Touch, now_us))
     }
 
-    /// A `call/verdict` read at `now_us`: its line, its `kind` (none before
-    /// contract 0.56) and when `pai-call` said it. A fresh verdict of kind
-    /// `stop` for a line not stopped for yet is returned, to be said on
-    /// `gate/stop`. The verdict is kept on the bus, so one read at start, or
-    /// read again, is never a second stop.
-    pub fn verdict(
-        &mut self,
-        line: &str,
-        kind: Option<&str>,
-        said_us: u64,
-        now_us: u64,
-    ) -> Option<GateStop> {
-        if kind != Some(STOP)
-            || now_us.saturating_sub(said_us) >= GateStop::FRESH.as_micros() as u64
-            || self.stopped_line.as_deref() == Some(line)
+    /// A `call/verdict` read at `now_us`. A fresh verdict of kind `stop`
+    /// (contract 0.56) for a line not stopped for yet is returned, to be said
+    /// on `gate/stop`. The verdict is kept on the bus, so one read at start,
+    /// or read again, is never a second stop.
+    pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
+        if verdict.kind != Some(CallKind::Stop)
+            || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
+            || self.stopped_line.as_deref() == Some(verdict.line.as_str())
         {
             return None;
         }
-        self.stopped_line = Some(line.to_owned());
-        Some(self.stopped(line.to_owned(), StopBy::Said, now_us))
+        self.stopped_line = Some(verdict.line.clone());
+        Some(self.stopped(verdict.line.clone(), StopBy::Said, now_us))
     }
 
     fn stopped(&mut self, id: String, by: StopBy, now_us: u64) -> GateStop {
