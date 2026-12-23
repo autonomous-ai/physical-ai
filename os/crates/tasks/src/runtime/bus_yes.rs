@@ -14,7 +14,7 @@
 //! at all (`no_yes`). The voice and the mind keep their own checks, as before.
 use super::*;
 use pai_bus::Subscriber;
-use pai_msgs::CallVerdict;
+use pai_msgs::{CallKind, CallVerdict};
 
 /// The bus name the verdicts are read under.
 const NAME: &str = "tasks";
@@ -55,6 +55,14 @@ fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)
 }
 
+/// Whether a verdict can be a yes: a line called for the lamp as a start (or with no kind, as
+/// before `kind`), never a stop or a pause, and never one with no line.
+pub(super) fn is_a_yes(verdict: &CallVerdict) -> bool {
+    verdict.called.open
+        && !verdict.line.is_empty()
+        && matches!(verdict.kind, None | Some(CallKind::Start))
+}
+
 /// Why a confirm from the action layer is refused, or `None` when its yes stands.
 pub(super) fn refusal(
     offer: Option<&Offer>,
@@ -65,7 +73,7 @@ pub(super) fn refusal(
     let Some(offer) = offer else {
         return Some("not_offered");
     };
-    let Some(line) = cause else {
+    let Some(line) = cause.filter(|line| !line.is_empty()) else {
         return Some("no_yes");
     };
     if offer.cause.as_deref() == Some(line) {
@@ -110,7 +118,11 @@ impl Yeses {
             return;
         };
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = message.parse::<CallVerdict>() {
+            // Only a start is a yes: a person's "stop" or "wait" is a call too (contract 0.56),
+            // and one with no line names nothing a confirm could (Reviewer 4's HOLD).
+            if let Ok(verdict) = message.parse::<CallVerdict>()
+                && is_a_yes(&verdict)
+            {
                 let now = Instant::now();
                 let waited = Duration::from_millis(u64::from(verdict.waited_ms));
                 let began = now.checked_sub(waited).unwrap_or(now);
@@ -234,8 +246,19 @@ mod late {
             score: None,
             waited_ms,
             at_us: 1,
+            kind: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
+        // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.
+        for (n, line, kind) in [
+            (3, "line-9", CallKind::Stop),
+            (4, "line-10", CallKind::Pause),
+            (5, "", CallKind::Stop),
+        ] {
+            let mut stop = verdict(line, 0);
+            stop.kind = Some(kind);
+            verdicts.publish_json(n, &stop).unwrap();
+        }
         // The yes, line 8, begun just now and called at once.
         verdicts.publish_json(2, &verdict("line-8", 0)).unwrap();
         let end = Instant::now() + Duration::from_secs(3);
@@ -248,6 +271,13 @@ mod late {
             yeses.confirm(4, Some("line-7"), Instant::now()),
             Err("not_called")
         );
+        for stop in ["line-9", "line-10"] {
+            assert_eq!(
+                yeses.confirm(4, Some(stop), Instant::now()),
+                Err("not_called")
+            );
+        }
+        assert_eq!(yeses.confirm(4, Some(""), Instant::now()), Err("no_yes"));
         assert_eq!(yeses.confirm(4, Some("line-8"), Instant::now()), Ok(()));
     }
 }
