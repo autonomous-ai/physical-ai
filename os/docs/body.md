@@ -2854,7 +2854,9 @@ What the body does with the request:
   and never less than the gesture it replaces, and then three seconds
   more. Not stood up for, and dropped: a lamp paused (`robot/pause`), one
   a hand on the head put to sleep (`dropped: asleep`, "Asleep" below),
-  stopping, held by a hand where a joint gave way, or that let go under
+  stopping, held by a hand where a joint gave way (not a head that only
+  stopped short of its goal, unmoved and under its load bound: it plays the
+  move from where it is, and no hand is said), or that let go under
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,

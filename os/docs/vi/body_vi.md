@@ -258,6 +258,10 @@ hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có t
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 
+Đầu tự dừng trước đích như vậy, không bị dịch chuyển và tải dưới giới hạn,
+không được coi là có tay giữ: đèn không báo có tay, và một động tác được yêu
+cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu.
+
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
 lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử

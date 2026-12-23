@@ -28625,8 +28625,8 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
     }
 }
 /// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
-/// times eased, times stopped as a stall.
-type AtStop = (Duration, u16, u16, u16, u16);
+/// times eased, times stopped as a stall, whether a hand is said on it.
+type AtStop = (Duration, u16, u16, u16, u16, bool);
 
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
@@ -28710,10 +28710,42 @@ fn moves_at_a_stop(
                 glimpse.positions[0],
                 glimpse.eased[0],
                 glimpse.stalls[0],
+                glimpse.hand,
             ))
         },
     );
     (report, seen)
+}
+
+/// The test lamp's evenings of 23 Dec: its head stopped where it can go no
+/// farther while its goal went on, and for two seconds each time every move
+/// asked was dropped as `a hand holds it`, with nobody near (the PM's 00:20
+/// on #12464). It is no hand: none is said, and a move asked then plays. A
+/// load over the head's own bound there is one still, as before.
+#[test]
+fn a_head_that_stopped_short_of_its_goal_is_in_no_hand_and_plays_a_move() {
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = f32::from(free.iter().map(|step| step.1).min().unwrap() + 30);
+    let played = |load| {
+        let (_, seen) = mood_at_a_stop(Mood::Listening, 30, Some(stop), load);
+        let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+        let hand = seen.iter().any(|step| step.5);
+        let asks = vec![(gave + Duration::from_millis(500), "peek")];
+        let (report, _) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            Some(stop),
+            load,
+            None,
+            false,
+            asks,
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        (report.gestures, hand)
+    };
+    assert_eq!(played(170), (1, false));
+    assert_eq!(played(300).0, 0);
 }
 
 /// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about

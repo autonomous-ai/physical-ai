@@ -8017,6 +8017,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Steps left for which a joint that met resistance is not asked to move,
     // and the steps on which any joint last did.
     let mut easing = [0u16; 3];
+    // Of the joints held in `easing`, those that stopped short of a goal
+    // which went on without them: nothing moved them, so no hand is on them
+    // unless they feel one (`felt`).
+    let mut stopped_short = [false; 3];
     let mut eased_at = [0u64; EASES_ALLOWED];
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
@@ -8666,7 +8670,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A hand holds a joint where it gave way: a gesture is not begun.
         // Or the test input says a hand holds the head (`--hold-from`).
-        let in_hand_now = easing.iter().any(|left| *left > 0) || test_held;
+        // Not a head that stopped short of its goal by itself: on the test
+        // lamp (23 Dec) every one of the 10 stops its recording shows was
+        // such a one, at 132 to 180, and a move asked within two seconds of
+        // one was dropped as `a hand holds it`.
+        let in_hand_now = (0..3)
+            .any(|index| easing[index] > 0 && (felt[index] || !stopped_short[index]))
+            || test_held;
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
@@ -9677,6 +9687,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                 ),
                 None => {
+                    // The move is the head's to make too, from where it is.
+                    for index in 0..3 {
+                        if stopped_short[index] && !felt[index] {
+                            easing[index] = 0;
+                        }
+                    }
                     if let Some((held, (_, source), ..)) = repeat.take() {
                         gesture_fates.push_told(
                             (held.name, "dropped: another was asked after it"),
@@ -12420,6 +12436,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.peak_load[index] = report.peak_load[index].max(is.load);
             if !held[index] {
                 held_still[index] = (is.position, 0);
+                stopped_short[index] = false;
             }
             let (strained, astray) = if gesture_cooling > 0 {
                 (
@@ -12676,15 +12693,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
-                    // A joint that gave way because a hand had already moved
-                    // it off its goal was moved from there, not from where it
-                    // gave: a light head lifted 40 counts gives at 30.
-                    gave_at[index] = if pushed { written[index] } else { is.position };
                     // Where it stood: one that has not moved since it last
                     // tracked was left there by its goal wandering off
                     // (lamp-06c1's head, 22 Oct, at 1,765 in every sample),
                     // not moved by a hand, which moved it from its goal.
                     let left_by_goal = is.position.abs_diff(on_track_at[index]) <= STALL_SLACK;
+                    // A joint that gave way because a hand had already moved
+                    // it off its goal was moved from there, not from where it
+                    // gave: a light head lifted 40 counts gives at 30.
+                    gave_at[index] = if pushed && !left_by_goal {
+                        written[index]
+                    } else {
+                        is.position
+                    };
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
                     let under = written[index] < is.position;
@@ -12698,6 +12719,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
                     short_of_goal[index] =
                         short.then_some((is.position, under, report.steps, tried));
+                    stopped_short[index] = short && !touched && is.load <= strained;
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
