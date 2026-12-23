@@ -238,10 +238,10 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of nine `world/events` kinds came since the last
+A step is a **change** when one of ten `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
 `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
-(0.101), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+(0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 

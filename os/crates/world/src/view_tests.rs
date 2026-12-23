@@ -2284,6 +2284,52 @@ fn a_raised_hand_is_told_once_and_shows_in_the_picture_for_a_minute() {
     assert!(!same_view(&last, &gone));
 }
 
+/// A short sudden sound is told once, on `world/events`, and in the line of
+/// what is new, so the stream steps on it. A longer one (a voice beginning, a
+/// chair) isn't told, nor one while the lamp's own gesture plays.
+#[test]
+fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
+    let mut run = Replay::new();
+    let sudden = |short: bool| {
+        json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": if short { 60 } else { 280 },
+               "short": short, "ago_ms": 300})
+    };
+    let told = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::SuddenSound)
+            .collect::<Vec<_>>()
+    };
+    run.feed(Input::Sudden, "ears", T0, sudden(false));
+    assert!(told(&mut run).is_empty(), "not a short one");
+    let at = T0 + S;
+    run.feed(Input::Sudden, "ears", at, sudden(true));
+    let first = told(&mut run);
+    assert_eq!(first.len(), 1);
+    assert_eq!((first[0].at_us, &first[0].r#ref), (at, &None));
+    assert!(first[0].kind.starts_a_step() && !first[0].kind.is_the_lamps_own());
+    assert_eq!(
+        run.world.view(at + 2 * S, false).news.as_deref(),
+        Some("there was a sudden sound 2 s ago")
+    );
+    // Its rattle, soon after, is the same sound.
+    run.feed(Input::Sudden, "ears", at + 2 * S, sudden(true));
+    assert!(told(&mut run).is_empty());
+    // While the lamp's own gesture plays it may be its motors.
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    run.gesture(at + 10 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 11 * S, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own motors");
+    run.gesture(at + 12 * S, nod("over"));
+    run.feed(Input::Sudden, "ears", at + 13 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+    // A gesture whose end was lost doesn't deafen it for good.
+    run.gesture(at + 20 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 41 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.

@@ -45,6 +45,9 @@ pub const REPLIES_KEPT: usize = 16;
 /// here.
 const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
 
+/// A gesture whose end was never said is over this long after it began.
+const GESTURE_US: u64 = 20_000_000;
+
 /// The bridge's state: what began and has not ended.
 #[derive(Debug, Default)]
 pub struct Outcomes {
@@ -168,6 +171,15 @@ impl Outcomes {
         if outcome.check().is_ok() {
             self.out.push(outcome);
         }
+    }
+
+    /// Whether a gesture of the lamp's own is playing at `at_us`, its rest
+    /// moves aside. One that began over [`GESTURE_US`] ago is taken as over:
+    /// its end may have been lost.
+    pub fn gesturing(&self, at_us: u64) -> bool {
+        self.making
+            .as_ref()
+            .is_some_and(|(_, since)| at_us.saturating_sub(*since) <= GESTURE_US)
     }
 
     /// `body/gesture`: what the body plays now, for [`Self::doing`]. How it
