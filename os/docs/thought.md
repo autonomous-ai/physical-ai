@@ -87,9 +87,22 @@ skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
+- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+  zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
+  lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
+  is never told a wrong hour;
+- each routine on the person's page due now: `A routine due now, from their page: - 09:30 mon-fri:
+  coffee`. The routines are the page's `## Routines` lines in the one fixed form, `- HH:MM DAYS:
+  what` (`pai_msgs::routines`, which the night's tidy writes through memory, at most 8), read again
+  whenever memory gives the page again (`day::routines`). A line in any other form is not a
+  routine, and no code reads a routine's words. One is due within 5 minutes either way of its time,
+  on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
+  times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
+  what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
-  mood, doing, the needs, how long since anyone spoke and `pai-world`'s one line of what is new);
-- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
+  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
+  and `pai-world`'s one line of what is new);
+- the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -181,10 +194,10 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of eight `world/events` kinds came since the last
+A step is a **change** when one of nine `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
-turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+`touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
+(0.101), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 

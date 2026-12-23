@@ -3862,6 +3862,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-stop"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "pai-name",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-surround"
 version = "0.1.0"
 dependencies = [
@@ -3925,6 +3937,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-local-time",
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",

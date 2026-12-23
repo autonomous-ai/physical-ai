@@ -11008,6 +11008,17 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 
 The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
 
+## Ended by a person's stop (Brain v3)
+
+A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
+
+- **A light** kept for a while (`for`) or until its trigger ends: given back within 0.2 s.
+- **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.
+- **A show or a search:** no next frame or look, as when someone speaks.
+- **Steps after a line:** not made.
+
+Its Done says `a person's stop`. A warning (`gate::WARNINGS`) goes on. A task already handed to `pai-tasks` goes on too: "stop" ends that by the voice's own ask, named by its skill (`cancel_run`).
+
 ## V1's moves and emotions: what we take
 
 The owner, 08:00: "evaluate carefully to pick the good stuff from V1, not

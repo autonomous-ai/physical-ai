@@ -71,6 +71,7 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
             "pai-voice.service"
             | "pai-cloud.service"
             | "pai-control.service"
+            | "pai-bridge.service"
             | "pai-tasks.service"
             | "pai-setup.service",
         ) => true,
@@ -129,10 +130,11 @@ mod tests {
     /// Every scope the contract has.
     const SCOPES: [&str; 5] = ["own", "speak", "move", "light", "all"];
     /// The units that speak for a person by themselves.
-    const PERSONS: [&str; 5] = [
+    const PERSONS: [&str; 6] = [
         "pai-voice.service",
         "pai-cloud.service",
         "pai-control.service",
+        "pai-bridge.service",
         "pai-tasks.service",
         "pai-setup.service",
     ];

@@ -110,6 +110,10 @@ struct Held {
     abandoned: bool,
     /// Closed before all its sound came: a piece of a line not rendered.
     short: bool,
+    /// All the sound put in, and where in it each piece of an exact line
+    /// done so far ends ([`Feed::laid`]).
+    put: u64,
+    ends: Vec<u64>,
 }
 
 /// A feed is its own: two are equal only if they are the same one.
@@ -146,7 +150,22 @@ impl Feed {
         let mut held = self.held();
         let room = self.most.saturating_sub(held.samples.len());
         held.samples.extend(&block[..block.len().min(room)]);
+        held.put += block.len().min(room) as u64;
         held.dropped += block.len().saturating_sub(room) as u64;
+    }
+
+    /// A piece of an exact line is all in.
+    pub fn piece_over(&self) {
+        let mut held = self.held();
+        let put = held.put;
+        held.ends.push(put);
+    }
+
+    /// Where in its sound, in samples, each piece done so far ends, and how
+    /// much sound has come.
+    pub fn laid(&self) -> (Vec<u64>, u64) {
+        let held = self.held();
+        (held.ends.clone(), held.put)
     }
 
     /// No more sound comes: what is held plays out.

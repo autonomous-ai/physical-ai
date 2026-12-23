@@ -11,7 +11,7 @@ use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::{
-    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordsMark,
+    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -314,6 +314,26 @@ impl BusSenses {
     }
 }
 
+/// `work` done with the client kept in `slot`, taken out for it and put back after (one kept at
+/// most), or with one `make` gives when none is kept or another call has it out: no call waits
+/// behind another for the lock. None when no client can be made.
+pub fn lent<C, R>(
+    slot: &Mutex<Option<C>>,
+    make: impl FnOnce() -> io::Result<C>,
+    work: impl FnOnce(&mut C) -> R,
+) -> Option<R> {
+    let kept = slot.lock().ok().and_then(|mut held| held.take());
+    let mut client = match kept {
+        Some(client) => client,
+        None => make().ok()?,
+    };
+    let done = work(&mut client);
+    if let Ok(mut held) = slot.lock() {
+        held.get_or_insert(client);
+    }
+    Some(done)
+}
+
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
 /// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
 /// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
@@ -541,17 +561,20 @@ impl Senses for BusSenses {
 
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
-        let mut held = self.search.lock().map_err(|_| search::why::FAILED)?;
-        if held.is_none() {
-            *held = self.search_client().ok();
-        }
-        let client = held.as_mut().ok_or(search::why::UNAVAILABLE)?;
+        // The client is taken out for the call and put back after, so a second search (another
+        // line's, or the same answer's after a late one) never waits behind it: it makes its own
+        // (core-loop-m2's and Reviewer 4's P3 on #12185).
         let id = crate::new_id("search");
-        match client.call(&id, &search::ask_of(query), search::WITHIN) {
-            Ok(reply) => Ok(search::told(&reply)),
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
-            Err(_) => Err(search::why::UNAVAILABLE),
-        }
+        lent(
+            &self.search,
+            || self.search_client(),
+            |client| match client.call(&id, &search::ask_of(query), search::WITHIN) {
+                Ok(reply) => Ok(search::told(&reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+                Err(_) => Err(search::why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(search::why::UNAVAILABLE))
     }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
@@ -787,7 +810,7 @@ impl Open {
         // those after the last word too.
         let begin = chars(&self.pieces[..from]);
         let end = begin.saturating_add(chars(&words));
-        let here = |mark: &&WordsMark| {
+        let here = |mark: &&WordMark| {
             mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
         };
         let marks = self
