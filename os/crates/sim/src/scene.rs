@@ -903,6 +903,7 @@ pub fn play_with(
                         let heard = StopHeard {
                             score: 0.95,
                             ago_ms: 0,
+                            word: None,
                         };
                         let mut heard = serde_json::to_value(heard)?;
                         // Which one, when the model can tell: `pai-call` reads it beside the score.
