@@ -1,8 +1,10 @@
 //! Awake or asleep, and the feeling held: `thought/state` and `thought/mood`.
 //!
-//! One rule, with no clock and no model (the product owner's, 23 Dec 2026): someone seen or
-//! heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it sleeps; someone who comes,
-//! its name, a touch or a reminder that comes due wakes it. It has a thread of its own, so it
+//! **Sleep is parked** (the product owner's ruling, the PM's 18:56 on #12464, item 4: "no sleep in
+//! development; the lamp stays awake and thinking"): nothing puts the lamp to sleep, so it says
+//! awake from its start and the stream thinks all day. The rule that put it to sleep after 15
+//! minutes of nobody is taken out, not switched off; what wakes it (someone who comes, its name, a
+//! touch, a reminder come due) stays for when sleep comes back. It has a thread of its own, so it
 //! holds with no model and no network, and while the stream waits on an answer.
 use crate::Failed;
 use pai_bus::{Bus, Message, Subscriber};
@@ -15,8 +17,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Nobody seen or heard for this long, and it sleeps, at any hour.
-pub const SLEEP_AFTER_US: u64 = 15 * 60 * 1_000_000;
 /// A feeling goes this long after a step last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
 /// The least a feeling stays before another takes its place: the head comes into one and goes
@@ -104,13 +104,10 @@ impl Rest {
         }
     }
 
-    /// Time passes. `busy`: the lamp is thinking of an answer or speaking, which puts sleep off
-    /// to the end of its words and is nobody around.
-    pub fn tick(&mut self, now_us: u64, busy: bool) {
-        if !self.asleep && !busy && now_us.saturating_sub(self.around_us) >= SLEEP_AFTER_US {
-            self.asleep = true;
-            self.since_us = now_us;
-        }
+    /// Time passes: a feeling held runs out. Nothing puts the lamp to sleep while sleep is
+    /// parked (the PM's 18:56 on #12464, item 4). `busy`, the lamp thinking of an answer or
+    /// speaking, is kept for when sleep comes back.
+    pub fn tick(&mut self, now_us: u64, _busy: bool) {
         if self
             .held
             .is_some_and(|held| self.asleep || now_us >= held.until_us)
@@ -395,48 +392,17 @@ mod tests {
     const S: u64 = 1_000_000;
 
     #[test]
-    fn fifteen_minutes_with_nobody_and_it_sleeps() {
+    fn alone_for_hours_it_stays_awake() {
         let mut rest = Rest::new(S);
         rest.seen(10 * S);
-        rest.heard(20 * S);
-        rest.tick(20 * S + SLEEP_AFTER_US - 1, false);
-        assert!(!rest.asleep());
-        rest.tick(20 * S + SLEEP_AFTER_US, false);
-        let state = rest.state(20 * S + SLEEP_AFTER_US + S);
-        assert!(state.asleep);
-        assert_eq!(state.since_us, 20 * S + SLEEP_AFTER_US);
-        assert_eq!(state.check(), Ok(()));
-    }
-
-    #[test]
-    fn someone_who_comes_or_calls_wakes_it_and_a_voice_alone_does_not() {
-        for (who, wakes) in [("seen", true), ("called", true), ("heard", false)] {
-            let mut rest = Rest::new(S);
-            rest.tick(S + SLEEP_AFTER_US, false);
-            assert!(rest.asleep());
-            let at = 2 * SLEEP_AFTER_US;
-            match who {
-                "seen" => rest.seen(at),
-                "called" => rest.wake(at),
-                _ => rest.heard(at),
-            }
+        for hours in [1, 4, 12] {
+            let at = 10 * S + hours * 3_600 * S;
             rest.tick(at, false);
-            assert_eq!(rest.asleep(), !wakes, "{who}");
-            if wakes {
-                assert_eq!(rest.state(at).since_us, at);
-                rest.tick(at + SLEEP_AFTER_US - 1, false);
-                assert!(!rest.asleep(), "{who}: a whole 15 minutes again");
-            }
+            let state = rest.state(at);
+            assert!(!state.asleep, "{hours} h alone");
+            assert_eq!(state.since_us, S);
+            assert_eq!(state.check(), Ok(()));
         }
-    }
-
-    #[test]
-    fn its_own_words_put_sleep_off_and_never_count_as_someone() {
-        let mut rest = Rest::new(S);
-        rest.tick(S + SLEEP_AFTER_US + 5 * S, true);
-        assert!(!rest.asleep());
-        rest.tick(S + SLEEP_AFTER_US + 6 * S, false);
-        assert!(rest.asleep());
     }
 
     #[test]
@@ -460,26 +426,6 @@ mod tests {
         rest.tick(40 * S + FELT_HOLD_US, false);
         assert_eq!(felt(&rest), None);
         assert_eq!(rest.mood(S).since_us, 40 * S + FELT_HOLD_US);
-    }
-
-    #[test]
-    fn sleep_ends_a_feeling_and_takes_none() {
-        let mut rest = Rest::new(S);
-        rest.named(FeltKind::Lively, SLEEP_AFTER_US);
-        rest.tick(S + SLEEP_AFTER_US, false);
-        assert!(rest.asleep());
-        assert_eq!(rest.mood(S).felt, None);
-        rest.named(FeltKind::Glad, 2 * SLEEP_AFTER_US);
-        assert_eq!(rest.mood(S).felt, None);
-    }
-
-    /// A feeling is no company: steps that name one each second never keep it awake.
-    #[test]
-    fn a_feeling_does_not_keep_it_awake() {
-        let mut rest = Rest::new(S);
-        rest.named(FeltKind::Glad, SLEEP_AFTER_US);
-        rest.tick(S + SLEEP_AFTER_US, false);
-        assert!(rest.asleep());
     }
 
     #[test]

@@ -302,11 +302,11 @@ the 4 newest exchanges.
 and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
 again. It starts awake.
 
-**The one sleep rule** (the product owner's, #12464 c7974470185), with no clock:
-- **Someone seen or heard: awake.** Seen is `world/state`'s `people_in_view`; heard is a final
-  `hearing/line`.
-- **Nobody for 15 minutes (`SLEEP_AFTER_US`): asleep,** at any hour. The lamp's own thinking of an
-  answer or speaking (`voice/state`) puts sleep off to the end of its words, and is nobody around.
+**Sleep is parked** (the product owner's ruling, the PM's 18:56 on #12464, item 4: "no sleep in
+development; the lamp stays awake and thinking"). Nothing puts the lamp to sleep: `thought/state`
+says awake from the start, and the stream thinks all day, alone or not. The rule that slept after
+15 minutes of nobody (#12464 c7974470185) is taken out, not switched off. What woke it stays in
+`rest.rs` for when sleep comes back:
 - **What wakes it:** a face in view, its name (`name/heard` at 0.9 or more), a touch
   (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
   alone doesn't.
@@ -317,7 +317,7 @@ one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: aw
 **The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
 only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
+nothing. A sleep would end it (none comes while sleep is parked). `thought/mood` is said only when it changes.
 
 ## `thought/step`
 
