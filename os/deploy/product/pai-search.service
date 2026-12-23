@@ -3,10 +3,9 @@ Description=Private search for the mind and the voice (pai-search)
 PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=pai-cloud.service
-StartLimitIntervalSec=600
-# With RestartSec=10s, about 5 minutes of tries: pai-cloud makes the token below as it starts, and at a first boot
-# five quick starts could be spent before it is there, leaving web search off until the next boot.
-StartLimitBurst=30
+# Never given up on: pai-cloud makes the token below as it first starts, which waits for the lamp's key, and every
+# start before that fails (243/CREDENTIALS). With a limit, a key that came late left web search off until the next boot.
+StartLimitIntervalSec=0
 
 [Service]
 User=pai
