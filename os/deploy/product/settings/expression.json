@@ -19,8 +19,8 @@
       "base_yaw": 0.0,
       "shoulder": 0.0,
       "elbow": 0.0,
-      "head_roll": 0.02,
-      "head_pitch": -0.05
+      "head_roll": 0.06,
+      "head_pitch": -0.09
     },
     "thinking": {
       "base_yaw": 0.0,
@@ -443,7 +443,7 @@
       "shoulder": 0.0,
       "elbow": 0.0,
       "head_roll": 0.0,
-      "head_pitch": 0.075
+      "head_pitch": 0.085
     },
     "nod_us": 450000,
     "nod_gap_us": 900000,

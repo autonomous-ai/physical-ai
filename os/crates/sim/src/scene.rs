@@ -26,6 +26,9 @@
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
+//! - `stop sound`: a stop or a wait heard in the sound, before or without any words (`stop/heard`, as the stop model will
+//!   say it), the model not telling which; `stop sound stop` and `stop sound pause`: it tells. Words, if any come, are a
+//!   `say` after it.
 //! - `stand`: they get up; `room/stood_up` with the sitting's length.
 //! - `leave`: the face is gone; `room/presence` turns to nobody once
 //!   `RoomPresence::SOMEONE_WITHIN_S` has passed, as the eyes say it.
@@ -80,10 +83,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy, NameHeard,
-    OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow,
-    Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, VoiceMute,
+    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, JointLimits,
+    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
+    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -270,6 +273,8 @@ pub enum Act {
     Arrive(ComesIn),
     Sit,
     Say(String),
+    /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
+    StopSound(Option<CallKind>),
     /// Talking until this scene time.
     Talk(Duration),
     /// Laughing until this scene time.
@@ -317,6 +322,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
+            ("stop", "sound") => Act::StopSound(None),
+            ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
+            ("stop", "sound pause") => Act::StopSound(Some(CallKind::Pause)),
             ("talk", until) => match time_of(until) {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
@@ -351,7 +359,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -425,11 +433,16 @@ struct Out {
     activity: Publisher,
     stood: Publisher,
     heard: Publisher,
+    /// `hearing/line`, only from a scene that hands its lines to the mind itself: else the stand-in voice says it
+    /// (`brain.rs`, `hand_over`).
+    hearing: Option<Publisher>,
     name: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
     /// The ears' room sound, said while someone talks.
     ears: Publisher,
+    /// `stop/heard`, only for a scene with a `stop sound`.
+    stop: Option<Publisher>,
     /// `voice/mute`, made at the first `mute` or `unmute`.
     mute: Option<Publisher>,
 }
@@ -465,6 +478,8 @@ impl Out {
                 &Speech::declaration(),
                 "voice",
             ))?,
+            hearing: None,
+            stop: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
                 &NameHeard::declaration(),
@@ -817,6 +832,24 @@ pub fn play_with(
         None
     };
     let mut out = Out::on(bus)?;
+    // Before the warm-up, as every event topic: its readers have found it by the first one.
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::StopSound(_)))
+    {
+        out.stop = Some(stamped(bus.publisher_declared(
+            StopHeard::TOPIC,
+            &StopHeard::declaration(),
+            "stop",
+        ))?);
+    }
+    if options.mind.is_some() {
+        out.hearing = Some(stamped(bus.publisher_declared(
+            pai_msgs::HearingLine::TOPIC,
+            &pai_msgs::HearingLine::declaration(),
+            "voice",
+        ))?);
+    }
     if events
         .iter()
         .any(|event| matches!(event.act, Act::LampStands(_)))
@@ -864,7 +897,21 @@ pub fn play_with(
                 }
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
-                Act::Say(_) if muted == Some(true) => {}
+                Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
+                Act::StopSound(kind) => {
+                    if let Some(stop) = &mut out.stop {
+                        let heard = StopHeard {
+                            score: 0.95,
+                            ago_ms: 0,
+                        };
+                        let mut heard = serde_json::to_value(heard)?;
+                        // Which one, when the model can tell: `pai-call` reads it beside the score.
+                        if let Some(kind) = kind {
+                            heard["word"] = serde_json::to_value(kind)?;
+                        }
+                        stop.publish_json(now_us, &heard)?;
+                    }
+                }
                 Act::Say(text) => {
                     if calls_the_lamp(text) {
                         let heard = NameHeard {
@@ -883,17 +930,29 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
-                        let called = calls_the_lamp(text);
+                    // As the voice: with the privacy slide closed no line is heard, so it's on no `hearing/line`
+                    // and the mind isn't asked.
+                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind)
+                        && !matches!(clock.slide(), Slide::Closed)
+                    {
+                        // This scene is the voice, so the line is on `hearing/line` too, under the same id.
+                        let id = format!("scene-{}-{}", std::process::id(), played.lines);
+                        let named = calls_the_lamp(text);
+                        let called = Called {
+                            open: named,
+                            why: named.then_some(CalledWhy::Name),
+                        };
+                        let line = crate::brain::heard_line(id, text, called, now_us);
+                        if let Some(hearing) = &mut out.hearing {
+                            hearing.publish_json(now_us, &line)?;
+                        }
                         let request = MindHearRequest {
-                            line: format!("scene-{}-{}", std::process::id(), played.lines),
+                            line: line.line,
                             words: text.clone(),
                             who: None,
-                            called: Called {
-                                open: called,
-                                why: called.then_some(CalledWhy::Name),
-                            },
-                            start_us: now_us,
+                            called: line.called,
+                            start_us: line.start_us,
+                            cut: None,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {
@@ -1383,7 +1442,7 @@ mod tests {
         use pai_bus::service::{Caller, Server, Writer};
         let dir = folder("mind");
         let events =
-            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:06 end\n")
+            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:05 slide closed\n0:06 say Hey Lamp, a secret\n0:07 end\n")
                 .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
@@ -1407,6 +1466,7 @@ mod tests {
         let mut heard = bus
             .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
             .unwrap();
+        let mut hearing = bus.subscribe("hearing/line", "scene_test").unwrap();
         let played = std::thread::scope(|scope| {
             let server = scope.spawn(move || {
                 let mut asked = Vec::new();
@@ -1464,7 +1524,15 @@ mod tests {
         while heard.recv(Duration::ZERO).unwrap().is_some() {
             lines += 1;
         }
-        assert_eq!(lines, 2, "voice/heard said all the same");
+        assert_eq!(lines, 3, "voice/heard said all the same");
+        for (words, called) in [("Hey Lamp, what time is it?", true), ("thanks", false)] {
+            let line = hearing.recv(Duration::ZERO).unwrap().expect("a line");
+            let line: pai_msgs::HearingLine = line.parse().unwrap();
+            assert_eq!(line.words.as_deref(), Some(words));
+            assert_eq!(line.called.open, called);
+        }
+        // Said with the slide closed: on no `hearing/line`, and the mind was asked the two alone.
+        assert!(hearing.recv(Duration::ZERO).unwrap().is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1959,6 +2027,39 @@ mod tests {
         assert_eq!(vietnam.minute_of_day(reading.wall_ms), 600);
         assert_eq!(reading.wall_ms % 60_000, 0);
         assert!(reading.monotonic_us >= before && reading.monotonic_us <= pai_ipc::monotonic_us());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A stop sound is on `stop/heard` with no word, or with the one the scene names, and says no line; a muted lamp
+    /// hears none.
+    #[test]
+    fn a_stop_sound_is_heard_with_its_word_only_when_it_is_told() {
+        let dir = folder("stop-sound");
+        let events = parse(
+            "0:01 stop sound\n0:02 stop sound pause\n0:03 stop sound stop\n0:04 mute\n0:06 stop sound\n0:07 end",
+        )
+        .unwrap();
+        assert!(parse("0:01 stop").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut sounds = bus
+            .subscribe_typed(StopHeard::TOPIC, "scene_test", StopHeard::TYPE)
+            .unwrap();
+        let mut words: Vec<Option<String>> = Vec::new();
+        let played = play(&events, &clock, &bus, |_| {
+            while let Some(message) = sounds.recv(Duration::ZERO).unwrap() {
+                message.parse::<StopHeard>().unwrap().check().unwrap();
+                let heard = message.parse::<Value>().unwrap();
+                words.push(heard["word"].as_str().map(str::to_owned));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            words,
+            [None, Some("pause".to_owned()), Some("stop".to_owned())]
+        );
+        assert_eq!(played.lines, 0);
         let _ = fs::remove_dir_all(&dir);
     }
 

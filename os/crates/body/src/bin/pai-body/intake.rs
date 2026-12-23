@@ -3,7 +3,7 @@
 
 use super::{
     Asker, Gesture, Heard, heard_command, kept_of,
-    senders::{Judge, Kind},
+    senders::{Judge, Kind, Unit, Who},
 };
 use pai_bus::caller::Caller;
 use pai_ipc::actions_done::{Call, Reporter};
@@ -65,6 +65,9 @@ pub(super) struct MoodIntake {
     pub heard: Heard,
     pub asker: Asker,
     pub selection: Option<Selection>,
+    /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
+    /// names the sender (not as the payload says).
+    pub app: bool,
 }
 
 pub(super) enum GazeIntake {
@@ -186,6 +189,7 @@ impl Door {
                         )),
                         asker: Asker::default(),
                         selection: None,
+                        app: false,
                     });
                 }
             },
@@ -233,6 +237,7 @@ impl Door {
             heard,
             asker,
             selection,
+            app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })
     }
 

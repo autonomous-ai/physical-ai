@@ -3272,7 +3272,7 @@ impl Says {
     /// within [`crate::made_run::ANSWERS_WITHIN`] (#7363: "Fig facts is
     /// running now.", then its failure held for the conversation and lost).
     /// Also the mind's line asked as the answer to a person's line
-    /// ([`MIND_SKILL`]): its words begin within 3 s or never, so a hold for
+    /// ([`MIND_SKILL`]): its words begin within 8 s or never, so a hold for
     /// the 45 s of the conversation it answers dropped every one.
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
@@ -3281,6 +3281,15 @@ impl Says {
                 || (request.answers
                     && (request.skill == MIND_SKILL
                         || crate::made_run::answers_now(&request.skill, Instant::now())))
+        })
+    }
+
+    /// Whether the next exact line is the mind's answer to a person's line,
+    /// which starts in a pause of the room's talk ([`ANSWER_PAUSE_US`]).
+    pub fn mind_answers(&self) -> bool {
+        self.next_exact().is_some_and(|index| {
+            let request = &self.waiting[index].request;
+            request.answers && request.skill == MIND_SKILL
         })
     }
 
@@ -4460,6 +4469,9 @@ pub struct SoundNow {
     /// Someone's input is taken or may be (a candidate), listening is not
     /// ready, or speech was heard within the last second.
     pub listening: bool,
+    /// As `listening`, but a pause of [`ANSWER_PAUSE_US`] in the speech is
+    /// enough: what the mind's answer to a person waits for.
+    pub talked_over: bool,
     /// The lamp said it would look, and its answer is owed.
     pub reply_owed: bool,
     /// A reminder held for its skill is said first.
@@ -4476,6 +4488,12 @@ pub struct SoundNow {
     /// Speech in the room that nobody addresses to the lamp is not this.
     pub conversing: bool,
 }
+
+/// The pause in the room's speech the mind's answer to a person starts in.
+/// Short, as no line may be open either, and a line ends only after its own
+/// longer pause: the second of quiet a say waits for never came while people
+/// talked on, and every answer ran out unsaid (23 Dec, the main test lamp).
+pub const ANSWER_PAUSE_US: u64 = 300_000;
 
 /// Whether a skill's sound plays now, or why not: only at rest as a say
 /// needs it, [`QUIET_US`] after the last turn, and one sound in
@@ -4743,6 +4761,7 @@ mod tests {
         muted: false,
         speaking: false,
         listening: false,
+        talked_over: false,
         reply_owed: false,
         reminder_waiting: false,
         since_turn_us: QUIET_US,
@@ -9017,6 +9036,7 @@ mod tests {
             muted: false,
             speaking: false,
             listening: false,
+            talked_over: false,
             reply_owed: false,
             reminder_waiting: false,
             since_turn_us: u64::MAX,
