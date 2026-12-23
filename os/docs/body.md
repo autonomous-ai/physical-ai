@@ -1972,8 +1972,12 @@ taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding

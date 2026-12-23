@@ -1,5 +1,5 @@
-//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
-//! `gate/senses` and `gate/hold`, on change and once a second, and
+//! pai-gate: reads `controls/state`, `thought/state` and `call/verdict` and
+//! says `gate/senses` and `gate/hold`, on change and once a second, and
 //! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
@@ -7,7 +7,7 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
 use pai_msgs::{
-    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
+    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, ThoughtState,
     VoiceMute,
 };
 use std::path::{Path, PathBuf};
@@ -134,7 +134,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut mood = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
+    let mut rest = bus.subscribe_typed(ThoughtState::TOPIC, NAME, ThoughtState::TYPE)?;
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -222,10 +222,10 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        any |= take(&mut mood, &mut counts, |message| {
-            match message.parse::<MoodState>() {
-                Ok(state) if state.check().is_ok() => {
-                    gate.mood(&state, clock_now());
+        any |= take(&mut rest, &mut counts, |message| {
+            match message.parse::<ThoughtState>() {
+                Ok(state) if state.check().is_ok() && message.header.source == "thought" => {
+                    gate.rest(&state, clock_now());
                     true
                 }
                 _ => false,
