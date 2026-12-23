@@ -4647,6 +4647,7 @@ fn gesture_run_full(
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| {
@@ -4784,6 +4785,7 @@ fn expression_run_with(
             someone: None,
             quiet: false,
             heard: false,
+            stopped: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -4962,6 +4964,7 @@ fn speaking_run_with(
             someone: None,
             quiet: false,
             heard: false,
+            stopped: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -5683,6 +5686,7 @@ fn rest_glances_watched(
             someone: None,
             quiet: false,
             heard: false,
+            stopped: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -5879,6 +5883,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -7214,6 +7219,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             someone: None,
             quiet: false,
             heard: false,
+            stopped: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -7293,6 +7299,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             someone: None,
             quiet: false,
             heard: false,
+            stopped: false,
         },
         |_| {},
     );
@@ -7390,6 +7397,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| {
@@ -8166,6 +8174,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     someone: None,
                     quiet: false,
                     heard: false,
+                    stopped: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8258,6 +8267,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8355,6 +8365,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -10993,6 +11004,7 @@ fn called_run_by(
                 someone: None,
                 quiet: false,
                 heard: heard_by(now),
+                stopped: false,
             }
         },
         |glimpse| {
@@ -11103,6 +11115,7 @@ fn called_standing_run(
                 someone: None,
                 quiet: false,
                 heard: false,
+                stopped: false,
             }
         },
         |glimpse| {
@@ -27962,3 +27975,76 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 }
 
 mod claims;
+
+/// Piece G (`gate/stop`, contract 0.57): a person's stop ends the gesture
+/// under way at once, eased out, whoever asked it, a person's own and the
+/// conversation's too; only safety's plays on. One asked in the very step
+/// the stop comes is dropped.
+#[test]
+fn a_persons_stop_ends_what_plays_whoever_asked_it() {
+    let secs = Duration::from_secs;
+    for by in PRIORITIES {
+        let (mut lamp, mut clock) = folded(secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let (mut stretched, mut stopped, mut nodded) = (false, false, false);
+        let mut fates = Vec::new();
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let stretch = !stretched && now >= secs(8);
+                stretched |= stretch;
+                let stop = !stopped && now >= secs(9);
+                stopped |= stop;
+                // A second stop, and a nod asked in its very step.
+                let nod = !nodded && now >= secs(12);
+                nodded |= nod;
+                let asked = Asked {
+                    gesture: if stretch {
+                        Some(&crate::clips::STRETCHING)
+                    } else if nod {
+                        Some(&crate::clips::NOD)
+                    } else {
+                        None
+                    },
+                    stopped: stop || nod,
+                    ..Asked::default()
+                };
+                (asked, by)
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{by:?}");
+        assert!(
+            fates.contains(&("stretching", "taken: it plays")),
+            "{by:?} {fates:?}"
+        );
+        if by == Priority::Safety {
+            assert!(
+                !fates.iter().any(|(_, why)| why.contains("person's stop")),
+                "{by:?} {fates:?}"
+            );
+        } else {
+            assert!(
+                fates.contains(&("stretching", crate::body::STOPPED)),
+                "{by:?} {fates:?}"
+            );
+            assert!(
+                fates.contains(&("nod", crate::body::STOP_DROPPED)),
+                "{by:?} {fates:?}"
+            );
+        }
+    }
+}

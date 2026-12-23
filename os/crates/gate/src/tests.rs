@@ -441,7 +441,25 @@ fn the_gate_follows_only_the_voices_kept_mute() {
     assert_eq!(heard_from("pai-cloud.service"), None);
 }
 
-use pai_msgs::{ControlGesture, ControlIntent, ControlSource, GateStop, Gesture, StopBy};
+use pai_msgs::{
+    CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
+    StopBy,
+};
+
+/// `pai-call`'s verdict on `line` (empty: none), of `kind`, said at `at_us`.
+fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
+    CallVerdict {
+        line: line.into(),
+        called: Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 300,
+        at_us,
+        kind,
+    }
+}
 
 /// A press the controls read as a stop, numbered `sequence`.
 fn pressed(sequence: u64, enabled: bool) -> ControlsState {
@@ -513,6 +531,19 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
             .map(|stop| stop.id),
         Some("line-2".to_owned())
     );
+}
+
+#[test]
+fn a_stop_heard_before_any_line_is_one_stop_by_its_time() {
+    let mut gate = read_unmuted();
+    let early = judged("", Some(CallKind::Stop), 10 * S);
+    assert!(early.check().is_ok());
+    let stop = gate.verdict(&early, 10 * S).unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("said-10000000", StopBy::Said));
+    assert!(stop.check().is_ok());
+    assert_eq!(gate.verdict(&early, 10 * S + 1_000), None);
+    let next = gate.verdict(&judged("", Some(CallKind::Stop), 12 * S), 12 * S);
+    assert_eq!(next.map(|stop| stop.id), Some("said-12000000".to_owned()));
 }
 
 #[test]
