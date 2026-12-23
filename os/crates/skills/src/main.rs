@@ -1709,19 +1709,6 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
-    // Night sleep's live claim (#940): said at each
-    // reload, every minute and when its rest path goes down or comes back,
-    // so Expression knows the night is a skill's. Its third part is why the
-    // skill cannot rest: no claim then (#2744). Its clock says when, and
-    // what the journal is told ([`pai_skills::routine::ClaimClock`]).
-    let mut claim = Some((
-        bus.publisher_declared(
-            pai_msgs::ExpressionSleepClaim::TOPIC,
-            &pai_msgs::ExpressionSleepClaim::declaration(),
-            pai_msgs::ExpressionSleepClaim::SOURCE,
-        )?,
-        pai_skills::routine::ClaimClock::default(),
-    ));
     eprintln!(
         "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light {}",
         dir.display(),
@@ -1923,10 +1910,6 @@ fn serve(
                 }
                 let names: Vec<&str> = skills.iter().map(|skill| skill.name.as_str()).collect();
                 eprintln!("pai-skills: loaded {names:?}");
-                // A changed folder may change night sleep's claim: said now.
-                if let Some((_, night_clock)) = &mut claim {
-                    night_clock.reload();
-                }
                 if let Some(manager) = &mut routines {
                     manager.reload_skills(&skills, pai_ipc::monotonic_us());
                 }
@@ -2058,30 +2041,6 @@ fn serve(
             );
             // Whether the lamp rested last night, for a `yields_to` (#1672).
             engine.rested(manager.rested_day());
-        }
-        // After the manager's tick, so the claim reads this tick's receipt.
-        if let Some((publisher, night_clock)) = &mut claim {
-            let at = pai_ipc::monotonic_us();
-            let now_down = routines
-                .as_ref()
-                .and_then(|manager| manager.cannot_rest(pai_skills::routine::NIGHT_SLEEP));
-            let tick = night_clock.tick(at, now_down);
-            if let Some(line) = tick.line {
-                eprintln!("pai-skills: {line}");
-            }
-            if tick.say {
-                let stopped = engine.stopped(pai_skills::routine::NIGHT_SLEEP, clock::now_us());
-                if let Some(night) =
-                    pai_skills::routine::sleep_claim(dir, stopped, night_clock.cannot_rest())
-                {
-                    match publisher.publish_json(at, &night) {
-                        Ok(_) => night_clock.said(at),
-                        Err(error) => {
-                            eprintln!("pai-skills: night sleep's claim not said: {error}")
-                        }
-                    }
-                }
-            }
         }
         if let Some(energy) = energy.as_mut() {
             let level = energy.level();

@@ -275,11 +275,12 @@ Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still
 has them has them named in the journal as unread), the first face of the
 morning, and the `night-sleep` skill's hold on the night (#940).
-`pai-skills` still runs that skill and still says `expression/sleep_claim`,
-which Expression no longer reads: its rest is refused by name
+`pai-skills` still runs that skill, but no longer says
+`expression/sleep_claim`, and its rest is refused by name
 (`rest::NIGHT_SLEEP`, "when the lamp sleeps is Mood's, not a skill's"), said
 once in the journal. So turning `night-sleep` off no longer keeps the lamp
-from sleeping. The skill and its claim are to be taken out next.
+from sleeping. The skill itself, and the claim's type in `pai_msgs`, are to
+be taken out next.
 
 Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `no_word_from_mood_leaves_the_head_as_it_is`,

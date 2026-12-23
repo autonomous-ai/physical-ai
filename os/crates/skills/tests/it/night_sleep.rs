@@ -7,9 +7,9 @@
 use pai_expression::{Catalogue, Engine as Expression, Input, Output};
 use pai_msgs::{
     ClockStamp, ControlGesture, ControlIntent, ControlSource, ExpressionRestOp as Op,
-    ExpressionRestPhase as Phase, ExpressionRestRequest as Request, ExpressionSleepClaim, Face,
-    Faces, Gesture, JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue,
-    ScheduleNotice, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    ExpressionRestPhase as Phase, ExpressionRestRequest as Request, Face, Faces, Gesture,
+    JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
+    Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 use pai_skills::{Call, Engine as Skills, daily::Window, load};
 use std::path::Path;
@@ -33,13 +33,6 @@ fn catalogue() -> Catalogue {
         "../../../../deploy/product/settings/expression.json"
     ))
     .unwrap()
-}
-
-fn claim(on: bool) -> ExpressionSleepClaim {
-    ExpressionSleepClaim {
-        skill: "night-sleep".into(),
-        on,
-    }
 }
 
 /// When each route fell asleep, began to settle, began to wake, and
@@ -450,49 +443,13 @@ fn the_skills_clock_asks_and_the_head_stays_up() {
     assert!(night.seen.asleep.is_empty(), "{:?}", night.seen);
 }
 
-/// The shipped night-sleep folder copied into `dir`: its `skill.toml`.
-fn shipped_night_sleep(dir: &Path) -> String {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
-    let folder = dir.join(pai_skills::routine::NIGHT_SLEEP);
-    std::fs::create_dir(&folder).unwrap();
-    std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
-    let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
-    std::fs::write(folder.join("skill.toml"), &text).unwrap();
-    text
-}
-
-/// What pai-skills claims: the shipped folder on, off when a person turned
-/// it off or the folder is disabled, and nothing with no folder. Nothing
-/// either while it cannot rest, unless a person turned it off (#2744).
-#[test]
-fn the_claim_names_night_sleep_on_or_off_and_nothing_without_it() {
-    use pai_skills::routine::{NIGHT_SLEEP, NOT_CONNECTED, sleep_claim};
-    let dir = tempfile::tempdir().unwrap();
-    assert_eq!(sleep_claim(dir.path(), false, None), None);
-    let text = shipped_night_sleep(dir.path());
-    let folder = dir.path().join(NIGHT_SLEEP);
-    assert_eq!(sleep_claim(dir.path(), false, None), Some(claim(true)));
-    assert_eq!(sleep_claim(dir.path(), true, None), Some(claim(false)));
-    assert_eq!(sleep_claim(dir.path(), false, Some(NOT_CONNECTED)), None);
-    assert_eq!(
-        sleep_claim(dir.path(), true, Some(NOT_CONNECTED)),
-        Some(claim(false))
-    );
-    std::fs::write(
-        folder.join("skill.toml"),
-        text.replace("enabled = true", "enabled = false"),
-    )
-    .unwrap();
-    assert_eq!(sleep_claim(dir.path(), false, None), Some(claim(false)));
-}
-
 /// The sleep grant is a core skill's, asks nobody, and allows only rest.
 #[test]
 fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     let dir = tempfile::tempdir().unwrap();
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
     let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
-    let folder = dir.path().join(pai_skills::routine::NIGHT_SLEEP);
+    let folder = dir.path().join("night-sleep");
     std::fs::create_dir(&folder).unwrap();
     std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     for (wrong, why) in [

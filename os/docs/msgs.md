@@ -203,7 +203,7 @@ at the crate root. Their new topics do not change any existing type:
 | `ExpressionState` | `expression/state` | latest | 200 / 500 ms | Planned behaviors, shadow/enabled status, missing facts and warnings |
 | `ExpressionRestRequest` | `expression/rest_request` | event | 1,000 / 500 ms | Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode |
 | `ExpressionRestState` | `expression/rest_state` | latest | 200 / 500 ms | Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) |
-| `ExpressionSleepClaim` | `expression/sleep_claim` | latest | 60,000 / 180,000 ms | pai-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; no program reads it: Mood says when the lamp sleeps |
+| `ExpressionSleepClaim` | `expression/sleep_claim` | latest | 60,000 / 180,000 ms | Said and read by no program since Mood says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)); to be taken out |
 
 `ClockStamp` identifies the host boot and shared `CLOCK_MONOTONIC` time in
 microseconds. It is distinct from the bus header's private `at_us`.

@@ -12,8 +12,6 @@ const MAX_SOURCES: usize = 32;
 
 /// The skill whose own clock and 15 minutes said when the lamp sleeps at
 /// night (#940). Mood says that now, at any hour, so its rest is refused.
-/// By name and not by `expression/sleep_claim`: pai-skills stops saying the
-/// claim while its rests are refused.
 pub const NIGHT_SLEEP: &str = "night-sleep";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
