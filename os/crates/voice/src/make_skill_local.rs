@@ -4906,7 +4906,10 @@ fn said_line(
 static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// One voice make under way, from its call until its line was given to
-/// its turn or, its turn cut, said through the say service: dropped then.
+/// its turn or, its turn cut, the make ended: dropped then, and after a cut
+/// only by lines with no words once its line was said through the say
+/// service (23 Dec, #10680, Lead; a cut by words says nothing). A make that
+/// waited its turn or was made again holds one until its line is said.
 /// While any is held, and at most [`MAKE_WITHIN`] after the make's call
 /// (the second route's `Shared::quiet_for_a_make`), a wordless cut-in is
 /// not asked "did anyone say something?" ([`pending`]).
@@ -4929,6 +4932,101 @@ impl Drop for Pending {
 /// ([`Pending`]).
 pub fn pending() -> bool {
     PENDING.load(std::sync::atomic::Ordering::Acquire) > 0
+}
+
+/// The heard lines since a voice make's turn, by request, for whether its
+/// turn was cut only by sound with no words ([`cut_only_by_wordless_lines`]).
+/// A line with 0 words is room noise, not a person cutting in, so it does
+/// not silence the made skill's line; a line with words does (23 Dec,
+/// #10680, Lead: on Finn, request 1's 108 s make was cut by request 2, heard
+/// 0 words, and the skill was made and put on with nothing said). Keyed on
+/// the heard word count alone, never on what the words are.
+pub struct LinesSince {
+    /// The newest request whose spoken line began.
+    begun: std::sync::atomic::AtomicU64,
+    /// The newest request whose line's words came back, how many or none.
+    heard: std::sync::atomic::AtomicU64,
+    /// The newest request heard with words, or a line taken as worded: a
+    /// written line, the first line after a stop, or one whose speech to
+    /// text failed.
+    worded: std::sync::atomic::AtomicU64,
+}
+
+impl LinesSince {
+    pub const fn new() -> Self {
+        use std::sync::atomic::AtomicU64;
+        Self {
+            begun: AtomicU64::new(0),
+            heard: AtomicU64::new(0),
+            worded: AtomicU64::new(0),
+        }
+    }
+
+    /// `request`'s spoken line began.
+    pub fn begun(&self, request: u64) {
+        self.begun
+            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+    }
+
+    /// `request`'s line was heard with `words` words. Its words are kept
+    /// before its hearing, so a reader that sees it heard sees its words.
+    pub fn heard(&self, request: u64, words: usize) {
+        if words > 0 {
+            self.worded(request);
+        }
+        self.heard
+            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+    }
+
+    /// `request` counts as a line with words.
+    pub fn worded(&self, request: u64) {
+        self.worded
+            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+    }
+
+    /// Whether `request`'s turn was cut only by lines with no words: a line
+    /// began after it, every line begun is heard, and none after it had
+    /// words. The make can finish before the line that cut it ends, so a
+    /// line still being heard is waited for, up to `wait`; still unheard by
+    /// then, it is taken as a person's and nothing is said. The made line is
+    /// never said over a line whose words are not known yet.
+    pub fn only_wordless_after(&self, request: u64, wait: std::time::Duration) -> bool {
+        use std::sync::atomic::Ordering::Acquire;
+        let until = std::time::Instant::now() + wait;
+        loop {
+            // Begun, then heard, then worded: a line seen heard has its
+            // words seen ([`Self::heard`]).
+            let begun = self.begun.load(Acquire);
+            let heard = self.heard.load(Acquire);
+            if self.worded.load(Acquire) > request {
+                return false;
+            }
+            if begun > request && heard >= begun {
+                return true;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+}
+
+/// This process's heard lines ([`LinesSince`]), told by the second route
+/// as each spoken line begins and is heard.
+pub static LINES_SINCE: LinesSince = LinesSince::new();
+
+/// How long a finished make waits for a line still being heard
+/// ([`LinesSince::only_wordless_after`]). The wordless lines that cut
+/// request 1 on Finn were heard 0.2 to 1.9 s after they ended (23 Dec,
+/// #10680).
+const WORDLESS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether the voice make of `request`, its turn cut, says its line through
+/// the say service: only when every line since had no words ([`LinesSince`],
+/// 23 Dec, #10680, Lead). Blocking, up to [`WORDLESS_WAIT`].
+pub fn cut_only_by_wordless_lines(request: u64) -> bool {
+    LINES_SINCE.only_wordless_after(request, WORDLESS_WAIT)
 }
 
 /// The requests whose make's work runs now in this process ([`MakeUnderWay`]),

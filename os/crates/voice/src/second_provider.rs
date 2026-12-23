@@ -8663,6 +8663,14 @@ impl Engine {
                 if let Some(rule) = &self.shared.name_rule {
                     rule.retire_for_a_newer_line(request.saturating_sub(1));
                 }
+                // The lines a make whose turn was cut reads, by their heard
+                // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
+                // Lead): this one begun; the first after a stop is a
+                // person's, words or not.
+                crate::make_skill_local::LINES_SINCE.begun(request);
+                if after_stop {
+                    crate::make_skill_local::LINES_SINCE.worded(request);
+                }
                 if !self.begin(request, session) {
                     return;
                 }
@@ -9417,6 +9425,8 @@ impl Engine {
                 moment,
                 ..
             } => {
+                // A written line is a person's for a cut make (#10680).
+                crate::make_skill_local::LINES_SINCE.worded(request);
                 // A look turn sent on for a cut answer takes what that turn
                 // parked, only as that look's own turn and while it is
                 // fresh, and when its answer was first cut
@@ -11512,16 +11522,21 @@ async fn spoken(
                 let window = said.lock().map_or((0, 0), |said| *said);
                 back(request, window, &text);
             }
+            let words = text.split_whitespace().count();
             eprintln!(
-                "pai-voice second: request {request} heard {} words, the last {} ms after the line ended",
-                text.split_whitespace().count(),
+                "pai-voice second: request {request} heard {words} words, the last {} ms after the line ended",
                 finishing.elapsed().as_millis()
             );
+            // Its count alone tells a make cut by it whether to say its line
+            // (`make_skill_local::LinesSince`, 23 Dec, #10680, Lead).
+            crate::make_skill_local::LINES_SINCE.heard(request, words);
             tell_whose_words(&shared, request, &text);
             text
         }
         Err(error) => {
             eprintln!("pai-voice second: request {request} speech to text failed: {error}");
+            // Its words unknown: taken as a person's (#10680).
+            crate::make_skill_local::LINES_SINCE.worded(request);
             crate::turn_ledger::failed_by(
                 request,
                 pai_msgs::doctor::CallKind::Stt,

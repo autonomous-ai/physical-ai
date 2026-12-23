@@ -5039,8 +5039,10 @@ gone ([switches.md](switches.md)). What happens:
      again, as any `do.task` does. A task not kept (tasks off, the grants
      not those said, the helper or pai-control unreachable) leaves the skill on with its
      code run nowhere, said so (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`).
-     A cut during the make leaves no spoken read-back and clears that
-     make's unheard approval request. A skill made with code that is
+     A cut by a line with words during the make leaves no spoken read-back
+     and clears that make's unheard approval request; a cut only by lines
+     with no words says the read-back through the say service, its yes
+     forced (#10680, item 10 below). A skill made with code that is
      still off has no read-back yet.
    - **On at once, with `PAI_MADE_CODE_ON_AT_ONCE=on`** (the owner's ask
      here in chat: a made skill goes on at once, and whether it worked or
@@ -5534,13 +5536,28 @@ gone ([switches.md](switches.md)). What happens:
    then the voice's wait sound (always on); nothing else
    until the answer. Whether "Stop" ends the wait is measured in the played
    check on lamp-9adf (#4914) and written here with its result.
-10. **A cut while it is made** (#10573). Only the waiting voice turn receives
-    the result of `make_skill`. The bounded worker can finish and release its
-    slot after a cut, but it discards the result line. A success, clash,
-    change or failure cannot start speech again. The worker clears the
-    interrupted make's unheard approval request and keeps any newer wait.
-    A plain skill can therefore become active without a spoken announcement.
-    A clash can still be raised in a later conversation.
+10. **A cut while it is made** (#10573, #10680). The waiting voice turn
+    receives the result of `make_skill`. The bounded worker can finish and
+    release its slot after a cut. Cut by a line with words (the person went
+    on), it discards the result line: a success, clash, change or failure
+    cannot start speech again, and the worker clears the interrupted make's
+    unheard approval request and keeps any newer wait. A plain skill can
+    therefore become active without a spoken announcement, and a clash can
+    still be raised in a later conversation. Cut only by lines with no
+    words, room noise and not a person cutting in, the kept line is said
+    whole through the say service, its say-back's yes forced as a queued
+    make's is (`worker::made_running`,
+    `make_skill_local::cut_only_by_wordless_lines`; the Lead, 23 Dec: on
+    Finn a 108 s agent make was cut by a 0-word line and the skill was made
+    and put on with nothing said). It is keyed on each later line's heard
+    word count alone (`make_skill_local::LinesSince`): a written line, the
+    first line after a stop, or one whose speech to text failed counts as
+    worded. A make that ends while a later line is still being heard waits
+    up to 10 s for its words (`WORDLESS_WAIT`); still unheard, it says
+    nothing, so the line is never said over words not known yet. Tests:
+    `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot` and
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`.
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     While the make is under way, or its line is still to be said
@@ -5689,7 +5706,7 @@ gone ([switches.md](switches.md)). What happens:
     with your change: …", whatever the person said since, as a queued
     make's failure is; one dropped by their later no says nothing
     (`run_remade_with`). A change to work still in the original voice turn
-    is silent if that turn is interrupted. A make done and on is told its change is `change_skill`'s
+    is silent if that turn is interrupted by a line with words (item 10). A make done and on is told its change is `change_skill`'s
     (#8008, `made_change`): that skill by its name, the change in their
     words, changed in place under its name, never a new make of the whole
     ask beside it (`made_change_next`); its record stands until that make
@@ -5950,7 +5967,8 @@ gone ([switches.md](switches.md)). What happens:
     priority ([light.md](light.md)), and pai-skills starts the runs of one
     event in its folders' name order, each on a thread of its own, so
     nothing makes the newer one's claim come last. A queued make can report this with
-    `made_clash::cut_line`. An interrupted voice make stays silent.
+    `made_clash::cut_line`. A voice make interrupted by a line with words
+    stays silent; one cut only by lines with no words says its clash (item 10).
     Only one clash waits. A newer one can displace an older one silently
     when the turn is interrupted. A later turn sees the remaining clash
     through `made_clash::waiting_note`.
@@ -7275,6 +7293,8 @@ Tests:
   `a_yes_naming_its_package_approves_only_that_package` (#6142).
 - `second_provider::worker::made_line` covers
   `a_cut_make_finishes_silently_and_releases_its_slot`,
+  `a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+  `only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
   `a_cut_make_never_leaves_an_unheard_yes_or_drops_a_newer_wait`,
   `a_failed_change_during_a_cut_make_releases_its_slot_silently` and
   `a_make_whose_turn_waits_gets_the_answer`.
@@ -8902,7 +8922,9 @@ the same code for both writers.
   service, now urgent (`app_make::LINE_PRIORITY`), so it may begin a
   second after the lamp's last turn (`app_make::say_waiting_at`, once, not
   begun after 15 s). Never when the hand-over failed at once, nor when the
-  turn was cut already. A cut voice turn also loses its completion line.
+  turn was cut already. A voice turn cut by a line with words also loses
+  its completion line; one cut only by lines with no words says it through
+  the say service (#10680).
 - **On the one run path (#7371).** An agent's make takes
   about a minute warm (lamp-c0a4, 16 Nov: 63 s from the waiting line to the
   result) and about three cold (lamp-c0a4, 18 Nov: 184 s after a gateway
@@ -9362,8 +9384,9 @@ stays only as the backstop:
   (`make_queue::QUEUE_FULL_LINE`, in Vietnamese, Japanese, Chinese and
   Korean in `language::FIXED_LINES`).
 - **In turn.** The active make releases its slot when it finishes. A
-  live turn receives the result. An interrupted turn stays silent and its
-  unheard approval is cleared. The next make waits for any remaining
+  live turn receives the result. A turn interrupted by a line with words
+  stays silent and its unheard approval is cleared; one cut only by lines
+  with no words says it through the say service (#10680). The next make waits for any remaining
   approval to be answered, cleared or past `skill_write_yes::YES_WITHIN`
   (120 s). The front make then runs without a turn
   (`second_provider::worker::run_queued`). It skips the waiting line and
