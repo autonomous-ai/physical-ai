@@ -8022,8 +8022,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // unless they feel one (`felt`).
     let mut stopped_short: [Option<ReachStop>; 3] = [None; 3];
     // Such a joint that a move was asked of meanwhile: it plays, but not past
-    // where it stopped until this step, when its hold would have ended. What
-    // stopped it may be a hand that only blocks it (blue on #12464).
+    // where it stopped until this step, when its hold would have ended, nor
+    // for as long as the move lasts: ended inside it, the goal would jump at
+    // what is in the way. That may be a hand that only blocks it (blue on
+    // #12464).
     let mut own_side: [Option<(ReachStop, u64)>; 3] = [None; 3];
     let mut eased_at = [0u64; EASES_ALLOWED];
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
@@ -11232,7 +11234,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            own_side[index] = own_side[index].filter(|(_, until)| report.steps < *until);
+            own_side[index] =
+                own_side[index].filter(|(_, until)| report.steps < *until || over_of[index] != 0.0);
             if let Some((stop, _)) = own_side[index]
                 && stop.keep(commanded[index]) != commanded[index]
             {
