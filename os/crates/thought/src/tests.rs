@@ -497,8 +497,9 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         asked[1].words
     );
     assert!(asked[2].words.contains("\"lamp?\"") && !asked[2].words.contains("\"mm\""));
-    // Every step whole; the two rests fold into one exchange, the third, which acts, its own.
-    assert_eq!(stream.conversation().exchanges(), 2);
+    // Every step whole, each its own exchange: the second rest heard the five "mm"s, so it is
+    // never folded into the first; the third acts.
+    assert_eq!(stream.conversation().exchanges(), 3);
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -1614,16 +1615,17 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
 #[test]
 fn a_run_of_rests_folds_into_one_exchange() {
     let mut conversation = Conversation::new("opening".into());
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into());
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
     conversation.keep_rest(
         "A moment (clock)".into(),
         "thought: still quiet\nactions: none".into(),
+        true,
     );
     conversation.keep(
         "A moment (change). events: arrived (t-1)".into(),
         RECORD.into(),
     );
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into());
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
     assert_eq!(conversation.exchanges(), 3);
     let ask = conversation.ask("now");
     assert_eq!(
@@ -1635,4 +1637,31 @@ fn a_run_of_rests_folds_into_one_exchange() {
         "thought: still quiet\nactions: none"
     );
     assert_eq!(ask.messages[5]["content"], "A moment (clock)");
+}
+
+/// A rest whose moment held something (a line heard, an event) keeps its own exchange: the
+/// quiet seconds after it start a new run instead of folding it away (tests-9674, #12641
+/// c7983976973).
+#[test]
+fn a_rest_that_heard_something_is_never_folded_away() {
+    let mut conversation = Conversation::new("opening".into());
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
+    conversation.keep_rest(
+        "A moment (change). heard: 'dear Anna, I hope'".into(),
+        "thought: he's reading to himself\nactions: none".into(),
+        false,
+    );
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
+    assert_eq!(conversation.exchanges(), 3);
+    let ask = conversation.ask("now");
+    assert_eq!(ask.messages[1]["content"], "A moment (clock)");
+    assert_eq!(
+        ask.messages[3]["content"],
+        "A moment (change). heard: 'dear Anna, I hope'"
+    );
+    assert_eq!(
+        ask.messages[5]["content"],
+        "(2 quiet moments like this) A moment (clock)"
+    );
 }
