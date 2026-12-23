@@ -143,6 +143,9 @@ by a model, with the words as backup, and `pai-call` decides.
   second" pause; "stop the timer" and "wait, is that it" are requests.
   Words come after the line, so they don't stop what the lamp began to say
   since.
+  A line that cuts into the lamp's words can come with no turn before its
+  words. A stop the model heard up to 3 s before them is that line's, so one
+  odd word ("Top.") is never answered.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
   answered. `pai-gate` says a stop on `gate/stop`; the pause is the talker's.
 - **The newest verdict on a line stands.** A line over the lamp's words is

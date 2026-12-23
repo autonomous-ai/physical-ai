@@ -385,6 +385,47 @@ fn over_its_words() -> Call {
     call
 }
 
+/// The voice opens no turn for a line that cuts into the lamp's words: the
+/// first said of it is its words, about 2 s after the stop. Two of five bare
+/// "stop"s over a story on the test lamp were answered so (24 Dec, 05:57).
+#[test]
+fn a_stop_belongs_to_the_line_first_said_with_its_words() {
+    let come = |after_ms: u64, said_as: &str| {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        call.stop_heard(None, 100 * S);
+        assert_eq!(said(&mut call, 100 * S).len(), 1, "the pause, at once");
+        call.voice(Voice::Listening, 100 * S + 500 * MS);
+        let line = HearingLine {
+            line: "l-1".into(),
+            r#final: true,
+            called: Called {
+                open: false,
+                why: None,
+            },
+            who: None,
+            start_us: 100 * S + after_ms * MS,
+            words: Some(said_as.into()),
+            sound: None,
+        };
+        call.words(&line, 100 * S + after_ms * MS);
+        said(&mut call, 100 * S + after_ms * MS)
+    };
+    let open = |verdicts: &[(String, bool, Option<CallKind>)]| verdicts.iter().any(|v| v.1);
+    // Written wrong, it's still the stop: never answered.
+    assert!(!open(&come(1_950, "Top.")));
+    assert!(!open(&come(1_950, "")));
+    // Written right, it's a stop.
+    let stopped = come(1_950, "Stop.");
+    assert!(
+        stopped.iter().any(|v| v.2 == Some(CallKind::Stop)),
+        "{stopped:?}"
+    );
+    // It asked something, or came too late to be the same: answered.
+    assert!(open(&come(1_950, "What time is it?")));
+    assert!(open(&come(3_500, "Okay.")));
+}
+
 #[test]
 fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
     let mut call = Call::new();

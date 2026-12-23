@@ -103,6 +103,10 @@ pub const STREAM_WITHIN_US: u64 = 14_000_000;
 /// A line begun no more than this before a stop the model heard is the line
 /// that said it.
 const HEARD_BEFORE_LINE_US: u64 = 1_500_000;
+/// A line the voice never said began is timed by its words, which come this
+/// long at most after a stop the model heard in it: 1.8 and 2.0 s in two on
+/// the test lamp, 24 Dec.
+const HEARD_BEFORE_WORDS_US: u64 = 3_000_000;
 /// A line whose end is never said is given up this long after it began.
 const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
@@ -309,7 +313,17 @@ impl Call {
         // A line whose start was never read (it was over between two looks, or
         // this program began after it) begins with its words.
         if !self.lines.iter().any(|line| line.id == heard.line) {
-            self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+            let start_us = self
+                .before_a_line
+                .map(|stop| stop.at_us)
+                .filter(|at_us| {
+                    heard
+                        .start_us
+                        .checked_sub(*at_us)
+                        .is_some_and(|after_us| after_us <= HEARD_BEFORE_WORDS_US)
+                })
+                .unwrap_or(heard.start_us);
+            self.turn(&heard.line, TurnState::Speaking, start_us);
             self.turn(&heard.line, TurnState::Ended, now_us);
         }
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
