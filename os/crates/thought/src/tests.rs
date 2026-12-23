@@ -149,6 +149,23 @@ fn a_body_move_is_one_of_the_moves_and_its_aim_goes_in_at() {
 }
 
 #[test]
+fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
+    let record = record::parse(
+        "thought: x\nactions:\n- body: peek at the mug\n- body: Tilt {\"level\": 2}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}",
+    )
+    .unwrap();
+    let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
+    assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob"]);
+    assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
+    assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
+    assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));
+    assert_eq!(record.dropped, 0);
+    // Run into a word, it is no move.
+    let loose = record::parse("thought: x\nactions:\n- body: peeking\n- talk: hi").unwrap();
+    assert_eq!((loose.actions.len(), loose.dropped), (1, 1));
+}
+
+#[test]
 fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
     // `look` turns to the face in view: an aim but "at …" would turn it the other way (#12524).
     for loose in [
