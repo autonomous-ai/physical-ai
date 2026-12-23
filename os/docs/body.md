@@ -2466,6 +2466,8 @@ lamp lifts its head at a sudden sound and lets it go (the repository's
 rule 8). Without it, a lamp at rest is not stirred, exactly as before.
 A glance does not begin until 2.5 s after the last talk, call or arrival (2026-12-15): begun while the head was still at the listening pose, it took that as where the head rests and kept it there. On our test lamp, after its name was heard, the head stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod.
 
+Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
+
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
   each joint's own reach and bounds; the roll is held to the reach it has

@@ -5693,6 +5693,81 @@ fn rest_glances_watched(
     (report, seen)
 }
 
+/// After a look it was asked for (here `look_right` at 3 s), Expression's
+/// rest glance at 10 s is held (`ASKED_MOVE_REST`): the lamp stays where
+/// it was asked to look. One asked at 19 s, 16 s after the look, plays.
+#[test]
+fn after_an_asked_look_it_holds_there_before_any_rest_glance() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .map(|limits| Limits {
+        rest_glance: true,
+        ..limits
+    })
+    .unwrap();
+    let windows = [
+        (Duration::from_secs(10), Duration::from_secs(11)),
+        (Duration::from_secs(19), Duration::from_secs(20)),
+    ];
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asked = false;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = time.get();
+            let look = !asked && now >= Duration::from_secs(3);
+            asked |= look;
+            Asked {
+                gesture: look.then_some(&crate::clips::LOOKS[1]),
+                expression: windows
+                    .iter()
+                    .any(|(from, until)| (*from..*until).contains(&now))
+                    .then_some([40.0, 0.0, 0.0]),
+                ..Default::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.goals[0])),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let lift = |(from, until): (Duration, Duration)| {
+        // The largest change of the pitch's goal from where it was: this
+        // lamp's glance raises it.
+        let before = i32::from(seen.iter().rfind(|step| step.0 < from).unwrap().1);
+        seen.iter()
+            .filter(|step| step.0 >= from && step.0 < until)
+            .map(|step| (i32::from(step.1) - before).abs())
+            .max()
+            .unwrap()
+    };
+    let (held, played) = (lift(windows[0]), lift(windows[1]));
+    eprintln!("the glance 7 s after the look lifted {held}, 16 s after {played}");
+    assert!(held <= 2, "{held}");
+    assert!(played >= 30, "{played}");
+}
+
 /// A computer holds the body and asks a look `down` counts below home (a degree every 200 ms from 12 s, the last one held) while
 /// Expression asks a rest glance from `GLANCE_FROM` to 18 s: each step's time, and the pitch's goal and position (#8720).
 fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16, u16)> {
