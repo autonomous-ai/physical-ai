@@ -50,6 +50,7 @@ pub mod clips;
 pub mod cog;
 pub mod command;
 pub mod control;
+pub mod curious;
 pub mod energy;
 pub mod first_stand;
 pub mod gaze;
@@ -72,6 +73,7 @@ mod travel;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod v1_moves;
 pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to

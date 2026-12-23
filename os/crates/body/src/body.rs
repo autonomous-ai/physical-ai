@@ -748,6 +748,12 @@ impl Climb {
 /// refuse and leave the joint short of.
 const OWN_RANGE_MARGIN: u16 = 20;
 
+/// A face the head is this close to, yaw and pitch in counts (about 3.5 and 2.6
+/// degrees), is one it already looks at: a `look_at_face` then turns nothing
+/// (piece Q, the PM's 12:25: "a look at what the head already looks at is no
+/// new move"). Two of the face turn's 20-count bins.
+pub(crate) const ALREADY_LOOKING: [f32; 2] = [40.0, 30.0];
+
 /// The window over which a joint off its goal must have turned toward it to
 /// be following: five steps, a tenth of a second.
 const FOLLOW_STEPS: usize = 5;
@@ -8073,13 +8079,36 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        // A look asked elsewhere (a direction, a peek) ends the gaze's
+        // following of the stream's look.
+        if asked_now.gesture.is_some_and(|clip| {
+            clips::LOOKS.iter().any(|look| look.name == clip.name) || clip.name == "peek"
+        }) && let Some(gaze) = gaze.as_mut()
+        {
+            gaze.look_away();
+        }
         if asked_now
             .gesture
             .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
         {
-            asked_now.gesture = looking
-                .and_then(|lens| face_target.turn(now, lens, look))
-                .map(clips::face_look);
+            let turn = looking.and_then(|lens| face_target.turn(now, lens, look));
+            // The stream's look at the face in view (piece Q, the PM's 12:25):
+            // the gaze follows it from now on in its small corrections, and a
+            // look at a face the head is already on is no new move: the clip
+            // plays still (`clips::face_look`'s middle, every frame nothing),
+            // said done as a look is, so the head doesn't turn out and back.
+            if turn.is_some()
+                && let Some(gaze) = gaze.as_mut()
+            {
+                gaze.look_asked();
+            }
+            asked_now.gesture = turn.map(|turn| {
+                if turn[0].abs() <= ALREADY_LOOKING[0] && turn[1].abs() <= ALREADY_LOOKING[1] {
+                    clips::face_look([0.; 2])
+                } else {
+                    clips::face_look(turn)
+                }
+            });
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
                     ("look_at_face", "dropped: no face in view"),
