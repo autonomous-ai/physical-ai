@@ -122,6 +122,60 @@ fn a_note_about_them_goes_out_typed_for_the_owners_page() {
 }
 
 #[test]
+fn a_body_move_is_one_of_the_moves_and_its_aim_goes_in_at() {
+    let record = record::parse(
+        "thought: x\nactions:\n- body: Glance at the door\n- body: turn_away\n- body: look, at him {\"at\": \"face\"}\n- body: look down\n- body: Look_At_Face.",
+    )
+    .unwrap();
+    let [glance, away, look, down, face] = &record.actions[..] else {
+        panic!("five moves: {:?}", record.actions);
+    };
+    assert_eq!(glance.what, "glance");
+    assert_eq!(glance.args.get("at"), Some(&json!("at the door")));
+    assert_eq!(away.what, "turn away");
+    assert!(away.args.is_empty());
+    // An `at` the model gave itself is kept.
+    assert_eq!(look.what, "look");
+    assert_eq!(look.args.get("at"), Some(&json!("face")));
+    // The body's own names are taken as they are.
+    assert_eq!(
+        (down.what.as_str(), face.what.as_str()),
+        ("look_down", "look_at_face")
+    );
+    assert_eq!(record.dropped, 0);
+    // Only light is held to nothing here.
+    let light = record::parse("thought: x\nactions:\n- light: warm and low").unwrap();
+    assert_eq!(light.actions[0].what, "warm and low");
+}
+
+#[test]
+fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
+    // `look` turns to the face in view: an aim but "at …" would turn it the other way (#12524).
+    for loose in [
+        "nodding",
+        "shrug",
+        "a small nod",
+        "look away",
+        "look out of the window",
+        "look attentively",
+    ] {
+        let record = record::parse(&format!(
+            "thought: x\nactions:\n- body: {loose}\n- talk: ask how it went"
+        ))
+        .unwrap();
+        assert_eq!(record.dropped, 1, "{loose}");
+        let [talk] = &record.actions[..] else {
+            panic!("{loose}: only the talk: {:?}", record.actions);
+        };
+        assert_eq!(talk.kind, Kind::Talk);
+    }
+    let inline = record::parse("thought: x\nactions: body: shrug").unwrap();
+    assert_eq!((inline.actions.len(), inline.dropped), (0, 1));
+    // A kind not on the list still refuses the record.
+    assert!(record::parse("thought: x\nactions:\n- dance: a little").is_err());
+}
+
+#[test]
 fn about_them_is_only_a_notes_and_needs_a_fact() {
     let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
     assert_eq!(record.actions[0].what, "about them: ask later");
@@ -939,4 +993,30 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b"Bad\r\n  Request\x01"), "Bad Request");
     assert_eq!(refusal(&[b'x'; 1000]).len(), REFUSAL_MOST);
     assert_eq!(refusal(b""), "");
+}
+
+#[test]
+fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
+    let record = record::parse(
+        "thought: x\nactions:\n- timer: tea {\"seconds\": 600}\n- talk: say it's set",
+    )
+    .unwrap();
+    let [timer, talk] = &record.actions[..] else {
+        panic!("{:?}", record.actions);
+    };
+    assert_eq!((timer.kind, timer.what.as_str()), (Kind::Timer, "tea"));
+    assert_eq!(timer.args.get("seconds"), Some(&json!(600)));
+    assert_eq!(talk.kind, Kind::Talk);
+    // No seconds, or seconds the contract refuses: only the timer goes, and the talk stands.
+    for loose in [
+        "tea for ten minutes",
+        "tea {\"seconds\": 0}",
+        "tea {\"minutes\": 10}",
+    ] {
+        let record = record::parse(&format!(
+            "thought: x\nactions:\n- timer: {loose}\n- talk: say it's set"
+        ))
+        .unwrap();
+        assert_eq!((record.actions.len(), record.dropped), (1, 1), "{loose}");
+    }
 }

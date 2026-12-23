@@ -2004,6 +2004,21 @@ between them:
   same, while the gaze's own turn to the person owes nothing. The turn a
   restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
+- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). A folded lamp rises after six sights of a face,
+  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
+  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
+  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
+  `SHARE` of where the last three sights taken folded and still put the face
+  across the picture (their middle one), if no older than 1.5 s. It holds that
+  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
+  the head's pitch, so a sight's height taken folded says nothing of where
+  the face will be. Once the lamp stands still, the owed moment makes the
+  rest of the turn as before, now a small correction. The same test, with a
+  face 200 counts to one side: one base turn of 130 to 150 counts in the
+  rise's first 0.1 s, pitch untouched, held until it stands, then the
+  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
+  picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -4908,7 +4923,13 @@ An explicit empty sight clears it immediately. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
-calibration the claim ends once as `dropped` with reason `no_face`. Body
+calibration the claim ends once as `dropped` with reason `no_face`. Under `--look-at-name`,
+with nobody in view it then glances once toward the voice, as for a call (`clips::CALLED`, when
+nothing else plays or waits), and lets it go. It keeps the call's rate and counts as one with it
+(`CALLED_EVERY`, 10 s): "Hey Lamp, look at me" glances once, and a look asked again and again
+doesn't turn it at each. A person asked "look at me" in the dark turns toward
+the voice once (the morning check's look on 23 Dec: the line came inside a conversation, so no call
+glanced). Test: `asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip
 like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
