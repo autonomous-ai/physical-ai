@@ -1813,17 +1813,18 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   most the level's, never longer than written; from level 4 its rearm is dropped.
 - **Under pai-control's lease.** A fill, and a lively skill's gesture or move above level 1, say
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
-  (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
-  is today exactly.
-- **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
-  pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
-  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
-  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
-  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
-  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
-  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
-  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
-  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
+  (`dropped: pai-control holds it`), its holder's own too.
+- **A body held by a paired computer.** While pai-control holds the body (`held`), with or without a
+  look or a pose, every gesture and move asked at the conversation's priority or lower that isn't its
+  holder's own (`replace`) is dropped the same way (`dropped: pai-control holds it`, told `held`):
+  what `pai-act` sends through `body/move`, a skill's, and the voice's own nods. No rank below the
+  SDK's takes a held device, and speaking takes only the voice (the PM's rank, 10:05, 10:23 and 12:04
+  on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5 the brain's moves, 6 breathing; the
+  laptop team's c7976934787). A person's own ask and safety's still play; so do the holder's own,
+  through the mood socket, while someone talks with the lamp too (tests
+  `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`,
+  `a_gesture_not_the_holders_is_dropped_under_the_lease`,
+  `a_replace_by_the_holder_plays_while_the_person_talks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -2812,10 +2813,12 @@ What the body does with the request:
   of a move with `hand_over_at_ms`, and a long dance's second dance ("A
   gesture laid over the one before it"); and pai-control's `replace` (a
   paired computer's motion, docs/control.md): it
-  ends a skill's or idle gesture playing, eased out, and plays after it, but
-  never while someone is talking with the lamp (listening, thinking or
-  speaking) or over a gesture paused for that talk, when it is dropped as
-  `dropped: the person is using the lamp`. Paused after a gesture was
+  ends a skill's or idle gesture playing, eased out, and plays after it, but,
+  without the lease, never while someone is talking with the lamp (listening,
+  thinking or speaking) or over a gesture paused for that talk, when it is
+  dropped as `dropped: the person is using the lamp`. Holding the lease, it
+  plays through a talk: the SDK ranks above speaking (the PM's 12:04 on
+  #12464). Paused after a gesture was
   taken, the awake window it opened is given back, so the lamp folds as a
   paused body does: before it began, the gesture is dropped (`dropped:
   paused`); once it plays, the pause ends it there, eased out and said
@@ -3480,7 +3483,8 @@ held, the body takes no shift at rest and nothing from Expression (its
 offsets and the rest glance), and a standing lamp stays up past its
 `--awake-seconds`, as with someone in front of it. A hold never stands a
 folded lamp up by itself: a gesture asked does that, as any gesture does.
-Gestures and moves still come on the mood socket, at the caps above. The
+Its holder's gestures and moves still come on the mood socket, at the caps above; anyone else's at
+the conversation's priority or lower is dropped (`dropped: pai-control holds it`). The
 product unit passes it (`/run/pai-body/lease.sock`, #4568).
 
 **Who holds it, said on the bus (`body/lease`, contract 0.59).** With the bus, the body says

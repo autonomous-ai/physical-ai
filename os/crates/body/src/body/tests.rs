@@ -20269,7 +20269,7 @@ fn stop_wins_over_a_playing_and_a_just_replaced_gesture() {
 /// Lease let-go (`held` going false) does NOT end a gesture playing: the
 /// body's map says the lease ends through `limp_base`, `awake_until` and a
 /// gesture asked being dropped, never a kill of `playing`, and that is what
-/// the code does. Stretching, begun under the lease, plays on to its own
+/// the code does. Stretching, the holder's own begun under the lease, plays on to its own
 /// end (6.46 s after it began) as it does with the lease kept, through a
 /// let-go and through a limp base taken back; a replace asked after the
 /// let-go is taken as before (a paired computer's does not need the lease).
@@ -20284,7 +20284,16 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
             .unwrap()
             .0
     };
-    let stretching = || vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+    // The holder's own (`replace`): under the lease nothing else starts
+    // (the PM's 12:04 on #12464).
+    let stretching = || {
+        vec![(
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        )]
+    };
     let kept = |_| Asked {
         held: true,
         ..Asked::default()
@@ -20311,7 +20320,12 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
     }
     // A replace right after the let-go: the stretching ends, the nod plays.
     let asks = vec![
-        (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
+        (
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        ),
         (
             ms(10_040),
             &crate::clips::NOD,
@@ -20456,6 +20470,39 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
             )];
             let (report, fates, ..) = replace_run_in(arbitration, false, talk, asks, 10);
             assert_eq!(report.gestures, 0, "{arbitration} {mood:?}");
+            assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
+        }
+    }
+}
+
+/// Holding the body, a paired computer's own motion (`replace`) plays while
+/// someone talks with the lamp: the SDK ranks above speaking (the PM's 12:04
+/// on #12464). Without the lease it is refused, as above.
+#[test]
+fn a_replace_by_the_holder_plays_while_the_person_talks() {
+    for held in [true, false] {
+        let mut asked = false;
+        let (report, fates, _) = skill_run(
+            14,
+            standing(100, 5),
+            gesture_limits(),
+            |_| {},
+            || Some((Mood::Speaking, 60)),
+            move |now| {
+                let due = !asked && now >= Duration::from_secs(8);
+                asked |= due;
+                Asked {
+                    held,
+                    replace: due,
+                    gesture: due.then_some(&crate::clips::NOD),
+                    ..Asked::default()
+                }
+            },
+        );
+        if held {
+            assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
+        } else {
+            assert_eq!(report.gestures, 0, "{report:?}");
             assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
         }
     }
@@ -23332,11 +23379,12 @@ fn a_built_in_clip_at_level_five_plays_larger_than_at_level_one() {
     assert!(lively >= today * 3 / 2, "{today} {lively}");
 }
 
-/// A gesture only an energy level above 1 starts of itself (`lively`, the
-/// voice's fill, a lively skill's run, #6893) is dropped while pai-control
-/// holds the body; the same nod not marked plays under the lease, as today.
+/// While pai-control holds the body, a gesture asked at the conversation's
+/// priority or lower is dropped, lively (`lively`, the voice's fill, a lively
+/// skill's run, #6893) or plain: no rank below the SDK's takes a held device,
+/// and speaking takes only the voice (the PM's 12:04 on #12464).
 #[test]
-fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
+fn a_gesture_not_the_holders_is_dropped_under_the_lease() {
     for lively in [true, false] {
         let mut asked = false;
         let (report, fates, _) = skill_run(
@@ -23357,12 +23405,12 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
                 }
             },
         );
-        if lively {
-            assert_eq!(report.gestures, 0, "{report:?}");
-            assert_eq!(fates, [("nod", "dropped: pai-control holds it")]);
-        } else {
-            assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
-        }
+        assert_eq!(report.gestures, 0, "{lively} {report:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{lively}"
+        );
     }
 }
 
@@ -23372,8 +23420,8 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
 /// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
 /// the brain's moves, 6 breathing): what `pai-act` sends through
 /// `body/move` is dropped while the holder holds. A person's own ask still
-/// plays; so does the holder's own, through the mood socket; and with no
-/// look held, a skill's move plays as before.
+/// plays; so does the holder's own, through the mood socket (`replace`);
+/// and with no look held the head is held all the same (the PM's 12:04).
 #[test]
 fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     let ms = Duration::from_millis;
@@ -23424,6 +23472,9 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                 (
                     Asked {
                         gesture: Some(&crate::clips::LOOKS[1]),
+                        // pai-control marks every ask of its own
+                        // (`parts.rs`).
+                        replace: !service,
                         ..held
                     },
                     by,
@@ -23455,8 +23506,11 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     assert_eq!(gestures, 1, "{fates:?}");
     let (gestures, fates) = run(Priority::Skill, look, None, false);
     assert_eq!(gestures, 1, "{fates:?}");
+    // With no look held, the head is still held: the PM's 12:04, no rank
+    // below the SDK's takes a held device.
     let (gestures, fates) = run(Priority::Skill, None, None, true);
-    assert_eq!(gestures, 1, "{fates:?}");
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("look_right", "dropped: pai-control holds it")]);
 }
 
 /// What renews the window around a strain fold in [`strain_rest`].

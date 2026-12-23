@@ -9261,24 +9261,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((QUIET_HELD, None))
             } else if asked_now.lively && asked_now.held {
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.held
-                && (asked_now.aim.is_some() || asked_now.pose.is_some())
-                && asked_by <= Priority::Conversation
-                && asked_source.is_some_and(|source| source.claim.is_some())
-            {
-                // A paired computer holding the head with a look or a pose
-                // keeps it from the move service's asks up to the
-                // conversation's (the laptop team's c7976934787 on #12464;
-                // the PM's rank of 10:05 and 10:23: 2 the SDK, above 3
-                // turning to you, 4 speaking, 5 the brain's moves, 6
-                // breathing): `pai-act`'s moves wait for the holder. A
-                // person's own ask and safety's still play.
+            } else if asked_now.held && !asked_now.replace && asked_by <= Priority::Conversation {
+                // A paired computer holding the body keeps it from every ask
+                // up to the conversation's but its own (the laptop team's
+                // c7976934787 on #12464; the PM's rank of 10:05 and 10:23:
+                // 2 the SDK, above 3 turning to you, 4 speaking, 5 the
+                // brain's moves, 6 breathing; and of 12:04: no rank below 2
+                // takes a held device, and speaking takes only the voice):
+                // `pai-act`'s moves and the voice's own nods wait for the
+                // holder, with or without a look or a pose. A person's own
+                // ask and safety's still play.
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.replace && (talking || paused.is_some()) {
-                // The person always first: a paired computer's motion never
-                // starts while someone is talking with the lamp (listening,
-                // thinking or speaking), nor over a gesture paused for that
-                // talk, whatever is playing (the Reviewer-lead's P2 on #4618).
+            } else if asked_now.replace && !asked_now.held && (talking || paused.is_some()) {
+                // Without the lease, the person always first: a paired
+                // computer's motion never starts while someone is talking
+                // with the lamp (listening, thinking or speaking), nor over a
+                // gesture paused for that talk, whatever is playing (the
+                // Reviewer-lead's P2 on #4618). Holding the body, its own
+                // motion goes on through a talk (the PM's 12:04 on #12464:
+                // the SDK ranks above speaking).
                 Some((crate::moves::PERSON_USING, None))
             } else if standing.is_none() {
                 Some(("dropped: it does not stand this run", None))
