@@ -169,6 +169,8 @@ fn standing(
     thread::spawn(move || {
         // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
         let mut muted_said_us = 0;
+        // When the voice's timing and the room were last said to pai-expression, by the bus's clock.
+        let (mut timing_said_us, mut room_said_us) = (None, None);
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
@@ -178,7 +180,11 @@ fn standing(
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
             }
             if let Some((progress, room)) = expression.as_mut() {
-                if sequence % 10 == 1 {
+                // On the bus's clock, which on a scene is the scene's: pai-expression steps on it, and refused a timing
+                // stamped by the host's as the future's, so it asked nothing of the head and no feeling showed there.
+                let at_us = lease.now_us();
+                if expression_due(timing_said_us, at_us, 100_000) {
+                    timing_said_us = Some(at_us);
                     let now = locked(&told).now;
                     let timing = VoiceTiming {
                         stamp: ClockStamp {
@@ -202,7 +208,8 @@ fn standing(
                     };
                     let _ = progress.publish_json(at_us, &said);
                 }
-                if sequence % 100 == 1 {
+                if expression_due(room_said_us, at_us, 1_000_000) {
+                    room_said_us = Some(at_us);
                     let quiet = RoomState {
                         state: Room::Quiet,
                         another_voice: None,
@@ -327,6 +334,12 @@ impl Lease {
 /// the clock, however long a loop turn takes.
 fn mute_due(said_us: u64, at_us: u64) -> bool {
     at_us.saturating_sub(said_us) >= 1_000_000
+}
+
+/// Whether pai-expression is told again: at first, and `every_us` after the last time by the bus's clock. A scene's
+/// clock that stands, before the scene begins, ages nothing.
+fn expression_due(said_us: Option<u64>, at_us: u64, every_us: u64) -> bool {
+    said_us.is_none_or(|said| at_us.saturating_sub(said) >= every_us)
 }
 
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
@@ -1583,6 +1596,41 @@ mod tests {
             }
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// On a scene the voice's timing is on the scene's clock, as pai-expression reads it there: never later than the
+    /// scene's time now, and said again as the scene goes on.
+    #[test]
+    fn on_a_scene_the_voice_s_timing_is_on_the_scene_s_clock() {
+        let dir = crate::test_root().join(format!("lse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut timings = bus
+            .subscribe_typed(VoiceProgress::TOPIC, "test", VoiceProgress::TYPE)
+            .unwrap();
+        let socket = dir.join("say.sock");
+        {
+            let (socket, bus) = (socket.clone(), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus, true));
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let mut said = Vec::new();
+        while said.len() < 4 {
+            assert!(std::time::Instant::now() < deadline, "{said:?}");
+            // The host's time goes on between two steps, and the scene's stands.
+            let now_us = clock
+                .advance(Duration::from_millis(200))
+                .unwrap()
+                .monotonic_us;
+            while let Ok(Some(message)) = timings.recv(Duration::from_millis(60)) {
+                let timing: VoiceProgress = message.parse().unwrap();
+                assert!(timing.timing.stamp.at_us <= now_us, "{timing:?}");
+                said.push(timing.timing.stamp.at_us);
+            }
+        }
+        assert!(said.windows(2).all(|two| two[0] < two[1]), "{said:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
