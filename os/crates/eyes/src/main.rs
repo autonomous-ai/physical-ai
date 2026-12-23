@@ -727,9 +727,6 @@ fn ask_helper(helper: bool, failed: u32, asked: &mut Option<u64>) {
     });
 }
 
-/// A retained frame keeps the same permission hold observed on both sides of
-/// its dequeue. Processing it later must not assign a newly granted hold.
-#[cfg(any(target_os = "linux", test))]
 /// `camera/glimpse` bound and answered on a thread of its own, with the
 /// shelf the camera loop keeps the newest frame on; none without the bus, or
 /// when it can't be bound (said once). Linux only, as the camera loop is.
@@ -752,6 +749,9 @@ fn start_glimpse(permit: &pai_eyes::permit::Permit) -> Option<pai_eyes::glimpse:
     }
 }
 
+/// A retained frame keeps the same permission hold observed on both sides of
+/// its dequeue. Processing it later must not assign a newly granted hold.
+#[cfg(any(target_os = "linux", test))]
 fn frame_dequeue_hold(before: Option<u64>, after: Option<u64>) -> Option<u64> {
     before.filter(|hold| after == Some(*hold))
 }
