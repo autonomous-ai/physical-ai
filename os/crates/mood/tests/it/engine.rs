@@ -506,6 +506,25 @@ fn someone_seen_or_heard_keeps_it_up() {
     }
 }
 
+/// The eyes go quiet with someone in view (the slide shut, a restart) and it
+/// sleeps. The same face, seen again, is someone coming: it wakes.
+#[test]
+fn the_same_face_after_the_eyes_were_quiet_wakes_it() {
+    let someone = || EventKind::Faces(Some(face(BOOT, "f1")));
+    let mut mood = engine();
+    send(&mut mood, 1, someone());
+    let back = 16 * MINUTE_US;
+    mood.advance(back - 1).unwrap();
+    assert!(state(&mood).asleep);
+    send(&mut mood, back, someone());
+    assert!(!state(&mood).asleep);
+    // In one long step too, with no tick between.
+    let mut mood = engine();
+    send(&mut mood, 1, someone());
+    send(&mut mood, back, someone());
+    assert!(!state(&mood).asleep);
+}
+
 /// The lamp's own voice is nobody: a stream that talks to itself in an empty
 /// room sleeps all the same, only never in the middle of its words.
 #[test]
