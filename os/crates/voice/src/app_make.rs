@@ -621,12 +621,15 @@ pub const VOICE_MAKE_SKILL: &str = "voice-make";
 /// [`say_line`] from a process that holds no [`crate::say::OwnAsks`]: the
 /// second route's worker, whose turn was cut while it made a skill by
 /// voice. Asked as a client of the say socket at `socket`, under
-/// [`VOICE_MAKE_SKILL`], with the same note, the same wait and the same one
-/// more ask after a drop. Blocking, until the outcome; none when the say
-/// service isn't there.
+/// [`VOICE_MAKE_SKILL`], with the same note, the same wait, the same one
+/// more ask after a drop and the same [`LINE_PRIORITY`]: under it the line
+/// was a say nobody asked for and waited out the talk, and on lamp-74ff
+/// (24 Dec 01:56, #10680) the next ask kept the talk on until it was
+/// dropped unsaid. Blocking, until the outcome; none when the say service
+/// isn't there.
 pub fn say_line_at(socket: &Path, line: &str) -> Option<crate::say::Outcome> {
     said("a skill made by voice", line, |words, note, within_ms| {
-        socket_ask(socket, words, note, crate::say::NORMAL_PRIORITY, within_ms)
+        socket_ask(socket, words, note, LINE_PRIORITY, within_ms)
     })
 }
 
@@ -1339,7 +1342,7 @@ mod tests {
         for asked in &asked {
             assert_eq!(asked["skill"], VOICE_MAKE_SKILL);
             assert_eq!(asked["note"], made_skill::in_their_language(line));
-            assert_eq!(asked["priority"], crate::say::NORMAL_PRIORITY);
+            assert_eq!(asked["priority"], LINE_PRIORITY);
             assert!(asked["expires_in_ms"].as_u64().unwrap() <= LINE_WAITS_MS);
         }
         assert_eq!(say_line_at(&dir.join("none.sock"), line), None);

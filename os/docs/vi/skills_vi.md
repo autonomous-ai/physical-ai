@@ -1774,7 +1774,12 @@ sau:
     lời "có" cho câu đọc lại của nó bị buộc như của một lần tạo đã xếp hàng
     (`worker::made_running`, `make_skill_local::cut_only_by_wordless_lines`;
     Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): trên Finn một lần tạo của agent dài 108 giây bị một câu 0
-    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Chỉ dựa vào số chữ
+    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Câu này được hỏi ở
+    mức khẩn (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), như câu
+    của một lần tạo trong app, nên được nói ngay khi đèn rảnh và không chờ
+    hết cuộc nói chuyện (lamp-74ff, thứ Năm 24/12 01:56 (GMT+7): hỏi ở mức
+    thường, câu chờ hết cuộc nói chuyện, lần hỏi tiếp theo kéo dài cuộc nói
+    chuyện, và câu bị bỏ mà chưa được nói). Chỉ dựa vào số chữ
     của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
     câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
     trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
