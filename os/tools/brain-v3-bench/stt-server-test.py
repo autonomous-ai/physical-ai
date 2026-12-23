@@ -1,0 +1,189 @@
+"""Tests for stt_server.py, with a stand-in decoder and no GPU: the stream's messages as the voice reads them,
+and the socket driven by stt_arm_deepgram.py's own client, so the trial's Deepgram arm and the voice can use it
+unchanged. Standard library only.
+
+    python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
+"""
+import asyncio
+import io
+import json
+import random
+import socket
+import sys
+import threading
+import unittest
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stt_arm_deepgram  # noqa: E402
+import stt_server  # noqa: E402
+
+RATE = stt_server.RATE
+
+
+def quiet(seconds):
+    return b"\x00\x00" * round(seconds * RATE)
+
+
+def voice(seconds, seed=1):
+    """Noise at about -20 dBFS: speech by level, as the server judges it."""
+    rng = random.Random(seed)
+    return b"".join(rng.randint(-5000, 5000).to_bytes(2, "little", signed=True)
+                    for _ in range(round(seconds * RATE)))
+
+
+class Decoder:
+    """Words for audio: one word for each started half second, so a longer stretch says more."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, samples):
+        self.calls.append(len(samples) // 2)
+        return " ".join(["lamp"] * (len(samples) // 2 // (RATE // 2) + 1))
+
+
+class StreamTest(unittest.TestCase):
+    def run_stream(self, audio, finalize=False, **options):
+        said, decoder = [], Decoder()
+        stream = stt_server.Stream(decoder, said.append, **options)
+        stream.audio(audio)
+        if finalize:
+            stream.finalize()
+        return said, decoder
+
+    def test_a_stretch_has_interims_then_one_final_at_the_pause(self):
+        said, _ = self.run_stream(quiet(0.5) + voice(1.5) + quiet(0.5))
+        kinds = [(m["type"], m.get("is_final"), m.get("speech_final")) for m in said]
+        self.assertEqual(kinds[0], ("SpeechStarted", None, None))
+        self.assertAlmostEqual(said[0]["timestamp"], 0.5, places=2)
+        interims = [m for m in said if m["type"] == "Results" and not m["is_final"]]
+        finals = [m for m in said if m["type"] == "Results" and m["is_final"]]
+        self.assertEqual(len(interims), 4)  # 0.3 s before, 1.5 s and the 0.3 s pause, every 0.48 s
+        self.assertEqual(len(finals), 1)
+        final = finals[0]
+        self.assertTrue(final["speech_final"])
+        self.assertFalse(final["from_finalize"])
+        # The stretch begins 0.3 s before its first loud frame, so a soft onset is decoded with it.
+        self.assertAlmostEqual(final["start"], 0.2, places=2)
+        # The voice reads these fields (net/stt.rs): words, and where the result ends.
+        alternative = final["channel"]["alternatives"][0]
+        self.assertEqual(alternative["transcript"].split(), [w["punctuated_word"] for w in alternative["words"]])
+        self.assertGreaterEqual(final["start"] + final["duration"], 2.0)
+
+    def test_a_pause_under_the_endpoint_keeps_one_stretch(self):
+        said, _ = self.run_stream(voice(1.0) + quiet(0.2) + voice(1.0, seed=2) + quiet(0.4))
+        finals = [m for m in said if m["type"] == "Results" and m["is_final"]]
+        self.assertEqual(len(finals), 1)
+        self.assertEqual(sum(m["type"] == "SpeechStarted" for m in said), 1)
+
+    def test_two_stretches_are_two_finals_and_two_starts(self):
+        said, _ = self.run_stream(voice(0.6) + quiet(0.5) + voice(0.6, seed=3) + quiet(0.5))
+        finals = [m for m in said if m["type"] == "Results" and m["is_final"]]
+        self.assertEqual(len(finals), 2)
+        self.assertTrue(all(m["speech_final"] for m in finals))
+        self.assertEqual(sum(m["type"] == "SpeechStarted" for m in said), 2)
+        self.assertLessEqual(finals[0]["start"] + finals[0]["duration"], finals[1]["start"])
+
+    def test_finalize_says_what_is_open_at_once(self):
+        said, _ = self.run_stream(voice(0.7), finalize=True)
+        final = said[-1]
+        self.assertTrue(final["is_final"] and final["from_finalize"])
+        self.assertFalse(final["speech_final"])
+        self.assertTrue(final["channel"]["alternatives"][0]["transcript"])
+
+    def test_finalize_with_nothing_open_still_answers(self):
+        said, decoder = self.run_stream(quiet(0.5), finalize=True)
+        self.assertEqual(len(said), 1)
+        self.assertTrue(said[0]["from_finalize"])
+        self.assertEqual(said[0]["channel"]["alternatives"][0]["transcript"], "")
+        self.assertEqual(decoder.calls, [])
+
+    def test_a_stretch_never_grows_past_the_longest(self):
+        said, decoder = self.run_stream(voice(2.5), longest_s=1.0, every_s=10.0)
+        finals = [m for m in said if m["type"] == "Results" and m["is_final"]]
+        self.assertEqual(len(finals), 2)
+        self.assertFalse(any(m["speech_final"] for m in finals))
+        self.assertLessEqual(max(decoder.calls), RATE)
+
+    def test_the_floor_follows_a_noisy_room(self):
+        # A steady hum well above silence is the room, not speech, once the floor has met it.
+        hum = voice(3.0, seed=4)
+        pauses = stt_server.Pauses()
+        pauses.floor = stt_server.level_db(hum[:640])
+        said, _ = self.run_stream(hum, pauses=pauses)
+        self.assertFalse(any(m["type"] == "SpeechStarted" for m in said))
+
+    def test_odd_sized_frames_are_taken_whole(self):
+        audio = quiet(0.3) + voice(0.8) + quiet(0.5)
+        said, decoder = [], Decoder()
+        stream = stt_server.Stream(decoder, said.append)
+        for i in range(0, len(audio), 333):
+            stream.audio(audio[i:i + 333])
+        whole, _ = self.run_stream(audio)
+        self.assertEqual([m["type"] for m in said], [m["type"] for m in whole])
+
+
+class SocketTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.log = io.StringIO()
+        cls.decoder = Decoder()
+        cls.loop = asyncio.new_event_loop()
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        cls.port = sock.getsockname()[1]
+        sock.close()
+        server = stt_server.Server(cls.decoder, log=cls.log)
+        ready = threading.Event()
+
+        def run():
+            asyncio.set_event_loop(cls.loop)
+            cls.listening = cls.loop.run_until_complete(
+                asyncio.start_server(server.handle, "127.0.0.1", cls.port))
+            ready.set()
+            cls.loop.run_forever()
+
+        threading.Thread(target=run, daemon=True).start()
+        ready.wait(5)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.loop.call_soon_threadsafe(cls.loop.stop)
+
+    def url(self, path=stt_server.PATH, query=None):
+        q = "&".join(f"{k}={v}" for k, v in (query or stt_arm_deepgram.QUERY))
+        return f"ws://127.0.0.1:{self.port}{path}?{q}"
+
+    def test_the_deepgram_arm_streams_a_clip_through_it(self):
+        audio = quiet(0.4) + voice(1.2) + quiet(0.5) + voice(0.6, seed=5) + quiet(0.1)
+        text, first, final = stt_arm_deepgram.stream(self.url(), {"Authorization": "Token test"}, audio,
+                                                     sleep=lambda s: None)
+        # Two stretches: the first ended by its pause (1.2 s and the 0.3 s endpoint: 4 words from the stand-in),
+        # the second by `Finalize` (0.7 s: 2 words).
+        self.assertEqual(len(text.split()), 4 + 2)
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(final)
+        self.assertLessEqual(first, final)
+        # The journal line has counts and times, never the words.
+        self.assertIn("decodes in", self.log.getvalue())
+        self.assertNotIn("lamp", self.log.getvalue())
+
+    def test_another_path_or_encoding_is_refused(self):
+        for url, status in ((self.url("/ws/other"), 404),
+                            (self.url(query=[("encoding", "mulaw"), ("sample_rate", "8000")]), 400)):
+            request = urllib.request.Request(url.replace("ws://", "http://"), headers={
+                "Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+                "Sec-WebSocket-Version": "13"})
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(request, timeout=5)
+            self.assertEqual(caught.exception.code, status)
+
+    def test_the_handshake_key_is_the_protocols(self):
+        # RFC 6455's own example.
+        self.assertEqual(stt_server.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+
+
+if __name__ == "__main__":
+    unittest.main()

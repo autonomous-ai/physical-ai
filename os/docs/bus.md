@@ -956,7 +956,8 @@ names the sender's pid on Linux, nobody is taken for being the same user,
 and a process pai-sim didn't start is in no row and is refused, as on a
 lamp. A service's request says the unit the table names (`caller.unit`), so a
 server that judges an ask by its caller's unit, as `body/move` does, judges it
-as on a lamp. Off Linux the pid is the one the caller's reply socket names, and a
+as on a lamp. Off Linux the pid is the one the caller's reply socket names (in these
+builds a public service's caller names its socket as a private one's does), and a
 reply is taken from a listed writer the table names as running, inside the
 off-Linux guess above: there any process of the same user can answer while
 that part runs, the same-user trust a developer's Mac already has, and no
