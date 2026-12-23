@@ -1154,7 +1154,17 @@ pub fn run(
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
-                let shut = microphones.shut_for(message.header.at_us, now);
+                // Only the voice's own topics say when by the clock the
+                // microphones open by. The rest carry no words, and may be
+                // stamped from their program's own start (`pai-name` was):
+                // read as of before the opening, each name at its bar cost
+                // its line the words (hear-m2, #12464, 24 Dec: 12 of 12).
+                let shut = match topics[at].0 {
+                    NameHeard::TOPIC | TouchEvent::TOPIC | Faces::TOPIC | RoomSound::TOPIC => {
+                        microphones.shut(now)
+                    }
+                    _ => microphones.shut_for(message.header.at_us, now),
+                };
                 hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
