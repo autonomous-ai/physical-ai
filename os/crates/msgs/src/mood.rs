@@ -117,16 +117,40 @@ pub enum Familiarity {
 /// two-minute spell (#3691). Glad and lively hold less.
 pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
-/// What the lamp felt (#3691): glad at a smile, a glad line or a kindly
-/// touch, lively at a surely lively voice, curious at something new, low
-/// beside someone low. Never a bang or the air: those move energy only.
+/// What the lamp feels, as the stream names it: the eleven of the PM's
+/// twelve (22:30 on #12464, 23 Dec) that show. Calm is the twelfth, and is
+/// no feeling held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeltKind {
-    Glad,
-    Lively,
     Curious,
-    Low,
+    Excited,
+    Happy,
+    Playful,
+    Bored,
+    Surprised,
+    Caring,
+    Shy,
+    Sad,
+    Tired,
+    Confused,
+}
+
+impl FeltKind {
+    /// Each with its name, as it is said on the bus and as a step answers it.
+    pub const NAMED: [(Self, &'static str); 11] = [
+        (Self::Curious, "curious"),
+        (Self::Excited, "excited"),
+        (Self::Happy, "happy"),
+        (Self::Playful, "playful"),
+        (Self::Bored, "bored"),
+        (Self::Surprised, "surprised"),
+        (Self::Caring, "caring"),
+        (Self::Shy, "shy"),
+        (Self::Sad, "sad"),
+        (Self::Tired, "tired"),
+        (Self::Confused, "confused"),
+    ];
 }
 
 /// A feeling and until when it holds, on the stamp's monotonic clock.
@@ -411,12 +435,7 @@ mod felt_tests {
     /// back the same.
     #[test]
     fn a_felt_feeling_goes_and_comes_back_whole() {
-        for (kind, name) in [
-            (FeltKind::Glad, "glad"),
-            (FeltKind::Lively, "lively"),
-            (FeltKind::Curious, "curious"),
-            (FeltKind::Low, "low"),
-        ] {
+        for (kind, name) in FeltKind::NAMED {
             let sent = state(Some(Felt {
                 kind,
                 until_us: 30_000_000,
@@ -460,7 +479,7 @@ mod felt_tests {
             familiarity: Familiarity,
         }
         let json = serde_json::to_string(&state(Some(Felt {
-            kind: FeltKind::Glad,
+            kind: FeltKind::Happy,
             until_us: 30_000_000,
         })))
         .unwrap();
@@ -482,7 +501,7 @@ mod felt_tests {
             (u64::MAX, false),
         ] {
             let value = state(Some(Felt {
-                kind: FeltKind::Low,
+                kind: FeltKind::Sad,
                 until_us,
             }));
             assert_eq!(value.check().is_ok(), ok, "until {until_us}");
