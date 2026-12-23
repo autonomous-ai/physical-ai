@@ -210,8 +210,8 @@ impl Client {
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let mut requests = bus.publisher_declared(&p.request, &p.question, source)?;
         requests.stamp_monotonic_clock();
-        let endpoint =
-            private.then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
+        let endpoint = (private || SIM_TABLE)
+            .then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
         let owners = servers.as_ref().map(crate::writers::Writers::owners);
         let replies = Subscriber::bind(
             &bus,
@@ -609,11 +609,12 @@ fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
     pids.next().is_none().then_some(pid)
 }
 
-/// Whether this build is the virtual lamp's (`sim-paths`): then off Linux a
-/// private caller is found by its reply socket, as for `Writer::same_user`,
-/// to be named by pai-sim's table (#11774). Never otherwise.
-#[cfg(not(target_os = "linux"))]
-const SIM_TABLE: bool = cfg!(feature = "sim-paths");
+/// Whether this build is the virtual lamp's (`sim-paths`) off Linux: then a
+/// caller is found by its reply socket, as for `Writer::same_user`, to be
+/// named by pai-sim's table (#11774), and a public service's caller names
+/// its reply socket as a private one's does (`body/move` is public and
+/// judges its callers). Never otherwise.
+const SIM_TABLE: bool = cfg!(all(feature = "sim-paths", not(target_os = "linux")));
 
 /// Whether a service's callers include its own user's processes
 /// (`Writer::same_user`).
@@ -813,7 +814,7 @@ impl Server {
         // ([`GUESSES_SAME_USER_CALLERS`]).
         #[cfg(not(target_os = "linux"))]
         let (identity, kernel) = match kernel {
-            None if self.done.is_some() && (takes_same_user(&self.allowed) || SIM_TABLE) => {
+            None if SIM_TABLE || (self.done.is_some() && takes_same_user(&self.allowed)) => {
                 match reply_pid(&self.bus, &self.replies, &header.boot) {
                     Some(pid) => {
                         let uid = rustix::process::geteuid().as_raw();
