@@ -136,6 +136,8 @@ pub enum Ask {
         id: String,
         cause: Option<String>,
         words: String,
+        /// They answer a person's line: the conversation it is in doesn't hold them.
+        answers: bool,
         within_ms: u64,
         priority: Priority,
     },
@@ -464,6 +466,7 @@ impl Turns {
                 id,
                 cause,
                 words: what.to_owned(),
+                answers: action.answers.is_some(),
                 within_ms: action
                     .args
                     .get("within_ms")
@@ -724,6 +727,7 @@ mod tests {
         assert!(matches!(
             given(&taken),
             Ask::Say {
+                answers: true,
                 priority: Priority::Conversation,
                 within_ms: 900,
                 ..

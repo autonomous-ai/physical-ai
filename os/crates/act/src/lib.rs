@@ -567,6 +567,7 @@ fn say(
         id,
         cause,
         words,
+        answers,
         within_ms,
         priority,
     } = ask
@@ -584,7 +585,7 @@ fn say(
     let client = slot.as_mut().expect("made above");
     let start_before_us =
         pai_bus::monotonic_us().saturating_add(turns::SAY_WITHIN_MS.saturating_mul(1_000));
-    let asked = json!({"skill": SAY_SKILL, "text": words, "exact": true,
+    let asked = json!({"skill": SAY_SKILL, "text": words, "exact": true, "answers": answers,
         "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
         "cause": cause, "claim": claim(priority)});
     client.goal(&id, &asked, Duration::from_millis(within_ms))
