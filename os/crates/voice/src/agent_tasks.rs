@@ -5205,7 +5205,12 @@ pub fn pending_note(
             pending.who
         ));
     }
-    Some(if pending.correct {
+    Some(yes_note(&pending))
+}
+
+/// [`pending_note`]'s note for `pending`, waiting for the person's yes.
+fn yes_note(pending: &Pending) -> String {
+    if pending.correct {
         format!(
             "(For you to know, not to answer: you have prepared a task for {} and asked the person whether to start it. If they say yes now, call {CONFIRM}. If they say no and say what they meant instead (\"no, I said …\", \"no, ask Codex …\"), call {START} again with the corrected task, and who if they named one: it replaces the one waiting, which you will not start now. If they only say no, call nothing. Only their yes starts it: if they ask for the same work again, in the same words or others, that is not a yes; call {START} again with it, and read it back, never {CONFIRM}.)",
             pending.who
@@ -5215,7 +5220,19 @@ pub fn pending_note(
             "(For you to know, not to answer: you have prepared a task for {} and asked the person whether to start it. If they say yes now, call {CONFIRM}; do not call {START} again for that work.)",
             pending.who
         )
-    })
+    }
+}
+
+/// [`pending_note`]'s note while a task waits for its yes, read from the
+/// task waiting alone, never from words: for words cut short and answered
+/// in a held line's place (#10738), whose yes or no the model judges and
+/// calls [`CONFIRM`] for itself. None when nothing waits for `request` at
+/// `now`: none prepared, prepared in `request`, or its yes window over
+/// (let go by the next line's [`pending_note`]).
+pub fn yes_waiting_note(request: u64, now: Instant) -> Option<String> {
+    let pending = PENDING.lock().ok()?.clone()?;
+    (request > pending.request && now.saturating_duration_since(pending.at) <= CONFIRM_WITHIN)
+        .then(|| yes_note(&pending))
 }
 
 /// The words of consent a yes may hold beside its plain yes ("Yes, go
