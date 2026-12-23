@@ -2,7 +2,7 @@
 //! Deepgram or through the Autonomous proxy, as V1's
 //! `hal/drivers/voice/stt/{deepgram,autonomous}.py` do with `nova-3-general`.
 use super::{CONNECT, Error, Result, openai_base, tls};
-use crate::second_config::{SecondConfig, Stt};
+use crate::second_config::{SecondConfig, Stt, SttModel};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::{
@@ -90,24 +90,30 @@ fn query<'a>(
     query
 }
 
-/// The websocket URL: the Autonomous proxy at `proxy`, else Deepgram.
+/// The websocket URL: the Autonomous proxy at `proxy`, its `model`'s
+/// socket, else Deepgram.
 pub(crate) fn url(
     proxy: Option<&str>,
+    model: SttModel,
     language: Option<&str>,
     key_terms: &[String],
     fillers: bool,
 ) -> Result<reqwest::Url> {
-    secure(built_url(proxy, language, key_terms, fillers)?)
+    secure(built_url(proxy, model, language, key_terms, fillers)?)
 }
 
-/// The socket's URL with the route's own query, before it is checked.
+/// The socket's URL with the route's own query, before it is checked. The
+/// query is the same for either model: Parakeet's socket takes Deepgram's
+/// parameters and answers in Deepgram's shape (hear-m2 on #12464, with the
+/// bench's Deepgram arm unchanged on it).
 fn built_url(
     proxy: Option<&str>,
+    model: SttModel,
     language: Option<&str>,
     key_terms: &[String],
     fillers: bool,
 ) -> Result<reqwest::Url> {
-    let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
+    let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), |proxy| proxied(proxy, model));
     reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
         .map_err(|_| Error::Url)
 }
@@ -199,13 +205,45 @@ fn search_decimal(value: f64) -> String {
     decimal
 }
 
-/// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
-/// the query's `model` on to Deepgram.
-fn proxied(base_url: &str) -> String {
+/// The Autonomous proxy's speech-to-text socket at `base_url` for `model`:
+/// Nova's passes the query's `model` on to Deepgram; Parakeet's runs on our
+/// own GPUs (the PM's 12:23 on #12464).
+fn proxied(base_url: &str, model: SttModel) -> String {
     let base = openai_base(base_url)
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
-    format!("{base}/ws/audio/transcriptions")
+    match model {
+        SttModel::Nova | SttModel::Split => format!("{base}/ws/audio/transcriptions"),
+        SttModel::Parakeet => format!("{base}/ws/parakeet/audio/transcriptions"),
+    }
+}
+
+/// The model the route runs: the chosen one through the relay; Deepgram's
+/// own address has Nova alone.
+fn model_for(config: &SecondConfig, through_relay: bool) -> SttModel {
+    match config.stt_model {
+        // The split chooses per line (`SecondConfig::stt_model` set to the line's model); a
+        // socket opened for no line in particular is Nova's.
+        SttModel::Split => SttModel::Nova,
+        model if through_relay => model,
+        _ => SttModel::Nova,
+    }
+}
+
+/// Once a process: which model its speech to text runs, and through what.
+fn tell_model(model: SttModel, through_relay: bool) {
+    static TOLD: OnceLock<()> = OnceLock::new();
+    if TOLD.set(()).is_ok() {
+        let through = if through_relay {
+            "the relay"
+        } else {
+            "Deepgram, the person's own key"
+        };
+        eprintln!(
+            "pai-voice second: speech to text: {} through {through}",
+            model.name()
+        );
+    }
 }
 
 /// `url` when it is a secure websocket; a plain one only in tests, or to a
@@ -891,9 +929,18 @@ impl SttStream {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
+        let model = model_for(config, proxy.is_some());
+        tell_model(model, proxy.is_some());
         let key_terms = super::key_terms::with_current_catalog(terms).await;
+        super::key_terms::tell_count(&key_terms);
         Self::open(
-            url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
+            url(
+                proxy,
+                model,
+                config.stt_language.as_deref(),
+                &key_terms,
+                fillers,
+            )?,
             key.expose(),
         )
         .await
@@ -1170,7 +1217,13 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
             .await;
     let (address, (asking, ask)) = (
-        url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
+        url(
+            proxy,
+            model_for(config, proxy.is_some()),
+            config.stt_language.as_deref(),
+            &key_terms,
+            false,
+        )?,
         ("Finalize", r#"{"type":"Finalize"}"#),
     );
     let counts = Replies::for_url(&address);
@@ -1759,9 +1812,44 @@ mod tests {
         }
     }
 
+    /// Parakeet is the relay's own socket with the same query as Nova's;
+    /// Deepgram's own address stays Deepgram's whatever is chosen.
+    #[test]
+    fn parakeet_is_the_relays_parakeet_socket_with_novas_query() {
+        let relay = "https://relay.example.invalid/api/v1/ai/v1";
+        let terms = ["Coffee".to_owned()];
+        let nova = built_url(Some(relay), SttModel::Nova, Some("en"), &terms, false).unwrap();
+        let parakeet =
+            built_url(Some(relay), SttModel::Parakeet, Some("en"), &terms, false).unwrap();
+        assert_eq!(nova.path(), "/api/v1/ai/v1/ws/audio/transcriptions");
+        assert_eq!(
+            parakeet.path(),
+            "/api/v1/ai/v1/ws/parakeet/audio/transcriptions"
+        );
+        assert_eq!(parakeet.scheme(), "wss");
+        assert_eq!(nova.query(), parakeet.query());
+        let pairs: Vec<_> = parakeet
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        for (name, value) in [
+            ("encoding", "linear16"),
+            ("sample_rate", "16000"),
+            ("channels", "1"),
+            ("endpointing", "300"),
+        ] {
+            assert!(
+                pairs.contains(&(name.into(), value.into())),
+                "{name} in {parakeet}"
+            );
+        }
+        let direct = built_url(None, SttModel::Parakeet, None, &[], false).unwrap();
+        assert!(direct.as_str().starts_with(DEEPGRAM), "{direct}");
+    }
+
     #[test]
     fn ordinary_lines_do_not_request_phrase_search() {
-        let none = built_url(None, None, &[], false).unwrap();
+        let none = built_url(None, SttModel::Nova, None, &[], false).unwrap();
         assert!(!none.query_pairs().any(|(name, _)| name == "search"));
     }
 
@@ -1891,7 +1979,7 @@ mod tests {
     /// does not (the first build of this check refused the query).
     #[test]
     fn a_plain_socket_passes_only_to_a_loopback_address_with_the_switch_on() {
-        let built = |proxy: &str| built_url(Some(proxy), None, &[], false).unwrap();
+        let built = |proxy: &str| built_url(Some(proxy), SttModel::Nova, None, &[], false).unwrap();
         for local in ["http://127.0.0.1:7733", "http://[::1]:7733"] {
             let url = built(local);
             assert_eq!(url.scheme(), "ws", "{url}");
@@ -1919,6 +2007,7 @@ mod tests {
     fn the_proxy_url_is_v1s() {
         let url = url(
             Some("https://campaign-api.autonomous.ai/api/v1/ai/"),
+            SttModel::Nova,
             None,
             &[],
             false,
@@ -1938,7 +2027,9 @@ mod tests {
     fn the_units_key_terms_follow_the_name() {
         let terms = ["Hanoi".to_owned(), "Ho Chi Minh City".to_owned()];
         assert_eq!(
-            url(None, None, &terms, false).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &terms, false)
+                .unwrap()
+                .as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{QUERY}&keyterm=Hanoi&keyterm=Ho+Chi+Minh+City"
             )
@@ -1951,14 +2042,16 @@ mod tests {
     #[test]
     fn fillers_are_asked_for_only_with_the_unfinished_wait() {
         assert_eq!(
-            url(None, None, &[], true).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &[], true).unwrap().as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{}",
                 QUERY.replace("&keyterm=Lamp", "&filler_words=true&keyterm=Lamp")
             )
         );
         assert_eq!(
-            url(None, None, &[], false).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &[], false)
+                .unwrap()
+                .as_str(),
             format!("wss://api.deepgram.com/v1/listen?{QUERY}")
         );
     }
@@ -1966,7 +2059,9 @@ mod tests {
     #[test]
     fn deepgram_is_called_directly_in_the_language_asked() {
         assert_eq!(
-            url(None, Some("vi"), &[], false).unwrap().as_str(),
+            url(None, SttModel::Nova, Some("vi"), &[], false)
+                .unwrap()
+                .as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{}",
                 QUERY.replace("language=en", "language=vi")
@@ -2192,6 +2287,7 @@ mod tests {
         };
         url(
             Some(base_url),
+            SttModel::Nova,
             config.stt_language.as_deref(),
             &super::super::key_terms::listening(&config.stt_key_terms),
             false,
@@ -2206,7 +2302,7 @@ mod tests {
     #[test]
     fn a_service_that_is_not_a_websocket_is_refused() {
         assert_eq!(
-            url(Some("ftp://example.com"), None, &[], false).unwrap_err(),
+            url(Some("ftp://example.com"), SttModel::Nova, None, &[], false).unwrap_err(),
             Error::Url
         );
     }
@@ -3852,7 +3948,7 @@ mod tests {
     #[test]
     fn the_owners_language_is_the_streams() {
         let asked = |language: Option<&str>| {
-            let url = url(None, language, &[], false).unwrap();
+            let url = url(None, SttModel::Nova, language, &[], false).unwrap();
             url.query_pairs()
                 .find(|(name, _)| name == "language")
                 .map(|(_, value)| value.into_owned())
@@ -3862,7 +3958,7 @@ mod tests {
             let language = crate::language::Language::parse(code).unwrap().unwrap();
             assert_eq!(asked(Some(language.stt())).as_deref(), Some(code));
             assert!(
-                url(None, Some(code), &[], false)
+                url(None, SttModel::Nova, Some(code), &[], false)
                     .unwrap()
                     .as_str()
                     .contains("model=nova-3-general")

@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level` or `robot/outcome` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict` or `robot/outcome` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -2640,7 +2640,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   a conversation going on, as the unplug's lines (`Says::exact_answers`),
   only while its own record says the owner ran that skill now by voice
   within 45 s (`made_run::answers_now`, `ANSWERS_WITHIN`, the thread's
-  `GOING_ON_FOR`); otherwise it waits as any exact line; `answers` goes
+  `GOING_ON_FOR`), or for the mind's answer to a person's line
+  (`say::MIND_SKILL`, brain-v3-contract.md); otherwise it waits as any exact line; `answers` goes
   only with exact text. That record is kept in the coordinator, where the
   say service reads it: on the second route the run is made in the
   worker's process, which tells the coordinator `MadeRunNow` (skill name
@@ -2895,8 +2896,8 @@ says so.
 | Who was here | installable | "Was anyone here while I was out?" (#1685): the owner's call, 19 Oct: an installable skill. The model is told the lamp's record of the room from `room/presence` (#1721), times only, never a picture or who. The skill comes from the Store. The product already provides `PAI_PRESENCE=on` and `PAI_USE_SKILL=on` (test `the_product_runs_who_was_heres_reads_with_times_only`) |
 | Morning agenda, Tomorrow's plan, Morning mail | installable | V1's Store skills Morning Routine and daily-briefing, ported as reads of a linked service (Fourteen's marks on #5385, 6 Nov, items A2 to A4): once a local day, with someone settled at the desk (`near = 0.14`), the lamp reads aloud today's Google Calendar (07:00 to 11:00, after 2 minutes), tomorrow's (18:00 to 21:30, after 2 minutes) or the five newest mails' senders and subjects (07:00 to 11:00, after 20 minutes, so it doesn't follow straight on from the agenda). Each is one `read` step and nothing else, under the read's own gate and words ([services.md](services.md), "A made skill's read"), with no tool, so none takes a session function. One read at a time on the lamp: a second skill's read waits until a minute after the first one ended, under its own hour (services.md, "One read at a time", #5618), so mail never comes between the agenda's lines. Each needs its owner's service linked and the owner's face known to the lamp, and says nothing without them. Not in the product's install (`NOT_PRODUCT_SKILLS`): they come from the Skills Store |
 | Ask Grok (`ask-grok`, #11312) | installable | Asked by a person, never on its own: "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "ask Grok ...". Its tool `ask_grok`, through `use_skill`, answers with a note that has the model read the `grokbot` service with the voice's own `service_read` (the person's words as `query`) and say two or three sentences naming the sources in words, never a link ([services.md](services.md), "Ask Grok"). Its `when` sends news, X and what is happening now to it, not to an agent's task; long research or writing stays a task. No `[permissions] services` grant: a question to Grok is a free-form read, which a skill's read step never makes. The thinking look while it waits is the voice's own. Not in the product's install (`NOT_PRODUCT_SKILLS`): it comes from the Skills Store, as it needs the person's own xAI key. A daily briefing is not built: a timed skill says fixed words, and a question to Grok needs the model |
-| Night sleep (#940) | core | When the lamp sleeps at night, moved out of Expression with today's numbers: 23:00 to 06:00, nobody seen, the voice resting and the lamp awake for 15 minutes, then Expression's rest (with `PAI_REST_THROUGH_SOUNDS=on`, a sound heard as no words does not begin the voice's 15 minutes again: only words, its name, a push, a touch or the lamp speaking do; a sound with no words, a baby or an alarm too, does not, #1672); no light, sound or words, asked of nobody. Expression's bow, breath and reflex wakes are unchanged, except that with the same switch in `pai-expression` the voice thinking no longer wakes the night's sleep, only the lamp's own answer does, and its name stirs it rather than waking it (#4285) ([alive.md](alive.md#night-sleep-is-a-skill)). On in the product units (`PAI_SKILL_ROUTINES`), with Expression's built-in sleep as the fallback for one release |
-| Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake moved to Night sleep (#940); no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
+| Night sleep (#940) | core | Asked Expression for rest from 23:00 to 06:00 after 15 minutes with nobody. `pai-thought` says when the lamp sleeps now, at any hour, so its rest is refused, on or off ([alive.md](alive.md#one-sleep-rule)); the skill is to be taken out |
+| Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake are gone: `pai-thought` says when the lamp sleeps; no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
 | Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`pai-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
 
 Which of the skills to come are core and which installable is the owner's
@@ -3596,11 +3597,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `light`); `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
   reads and the reserved `stay_plugged_in` tool; `"sleep"` (#940, Night
   sleep), the night's sleep: its runs ask nobody (no `[ask]`, never an
-  impulse), it has only `rest` steps and no tool, pai-skills
-  claims the night for the folder `night-sleep` on `expression/sleep_claim`
-  while its rest can be had (a fresh Expression, no repeating refusal),
-  and Expression holds that skill's rest as its own sleep
-  ([alive.md](alive.md#night-sleep-is-a-skill)). The runtime knows these by
+  impulse), it has only `rest` steps and no tool, and
+  Expression refuses `night-sleep`'s rest now that `pai-thought` says when
+  the lamp sleeps ([alive.md](alive.md#one-sleep-rule)). The runtime knows these by
   the declaration, never by the skill's name: a renamed copy without it is
   refused, one with it gets the same, and a skill of kind `installable` or
   `addon` declaring any is not loaded (nor installed): `[permissions] core =
@@ -3641,7 +3640,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to
   the mind alone (contract 0.5); `voice/level`, how loud the person is, drawn
-  from their microphone for the ring of light alone (contract 0.23); and
+  from their microphone for the ring of light alone (contract 0.23);
+  `hearing/line`, what every person in the room said, to the lamp or not, for
+  the lamp's own thought (contract 0.42); and
   `robot/outcome`, how each act went, which
   every run ends with, so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them
@@ -5040,8 +5041,10 @@ gone ([switches.md](switches.md)). What happens:
      again, as any `do.task` does. A task not kept (tasks off, the grants
      not those said, the helper or pai-control unreachable) leaves the skill on with its
      code run nowhere, said so (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`).
-     A cut during the make leaves no spoken read-back and clears that
-     make's unheard approval request. A skill made with code that is
+     A cut by a line with words during the make leaves no spoken read-back
+     and clears that make's unheard approval request; a cut only by lines
+     with no words says the read-back through the say service, its yes
+     forced (#10680, item 10 below). A skill made with code that is
      still off has no read-back yet.
    - **On at once, with `PAI_MADE_CODE_ON_AT_ONCE=on`** (the owner's ask
      here in chat: a made skill goes on at once, and whether it worked or
@@ -5535,13 +5538,48 @@ gone ([switches.md](switches.md)). What happens:
    then the voice's wait sound (always on); nothing else
    until the answer. Whether "Stop" ends the wait is measured in the played
    check on lamp-9adf (#4914) and written here with its result.
-10. **A cut while it is made** (#10573). Only the waiting voice turn receives
-    the result of `make_skill`. The bounded worker can finish and release its
-    slot after a cut, but it discards the result line. A success, clash,
-    change or failure cannot start speech again. The worker clears the
-    interrupted make's unheard approval request and keeps any newer wait.
-    A plain skill can therefore become active without a spoken announcement.
-    A clash can still be raised in a later conversation.
+10. **A cut while it is made** (#10573, #10680). The waiting voice turn
+    receives the result of `make_skill`. The bounded worker can finish and
+    release its slot after a cut. Cut by a line with words (the person went
+    on), it discards the result line: a success, clash, change or failure
+    cannot start speech again, and the worker clears the interrupted make's
+    unheard approval request and keeps any newer wait. A plain skill can
+    therefore become active without a spoken announcement, and a clash can
+    still be raised in a later conversation. Cut only by lines with no
+    words, room noise and not a person cutting in, the kept line is said
+    whole through the say service, its say-back's yes forced as a queued
+    make's is (`worker::made_running`,
+    `make_skill_local::cut_only_by_wordless_lines`; the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): on
+    Finn a 108 s agent make was cut by a 0-word line and the skill was made
+    and put on with nothing said). It is keyed on each later line's word
+    count alone, as the line's words are settled (`make_skill_local::LinesSince`):
+    a final with no words but a stop or a read-back's yes on the way, a
+    stop's words told while its commit waited, or a called line's words on
+    the way count as its words, and so do words on the way thrown away
+    (the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): never speak over a person). Each line is kept by its own request until
+    its words are known, so a newer line heard never stands in for an older
+    one still unheard. Past 64 open lines (`MOST_OPEN`) the oldest counts
+    as worded. A written line, the first line after a stop, a line
+    whose sound could not be sent or whose speech to text failed, a call
+    said by name and folded into the next line, and words of an earlier
+    line put before the next count as worded; an earlier line's sound sent
+    again into the next line is heard as that line's. A line given up before
+    its words came and not gone on in a newer one stays unknown, so the
+    make says nothing. A make that ends while a later line's words are not
+    known waits up to 10 s for them (`WORDLESS_WAIT`); still unknown, it
+    says nothing, so the line is never said over words not known yet. The
+    record lives in the second worker's process, which each service cycle
+    starts anew with its requests numbered from 1, so nothing is kept
+    across a mute, a head sleep or a privacy switch. Tests:
+    `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words`,
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent` and
+    `cut_make_lines::a_make_cut_by_one_wordless_line_has_one_speaker` (one
+    speaker: the cut turn's round is the lamp's own model's, which keeps no
+    agent's answer for #12608's `kept_round::answer_counted`, so only the
+    make says a line).
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     While the make is under way, or its line is still to be said
@@ -5690,7 +5728,7 @@ gone ([switches.md](switches.md)). What happens:
     with your change: …", whatever the person said since, as a queued
     make's failure is; one dropped by their later no says nothing
     (`run_remade_with`). A change to work still in the original voice turn
-    is silent if that turn is interrupted. A make done and on is told its change is `change_skill`'s
+    is silent if that turn is interrupted by a line with words (item 10). A make done and on is told its change is `change_skill`'s
     (#8008, `made_change`): that skill by its name, the change in their
     words, changed in place under its name, never a new make of the whole
     ask beside it (`made_change_next`); its record stands until that make
@@ -5752,7 +5790,7 @@ gone ([switches.md](switches.md)). What happens:
     in; over another answer a "never mind" is about that answer), by the
     no's path (`make_skill_local::declined_over_speech`, journalled) and the
     lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
-    in the owner's language) in place of "Okay, I'll stop there."; a bare
+    in the owner's language) where a bare stop says nothing; a bare
     stop ends the speech and the make goes on. The asker-or-owner rule
     above holds on both. Tests:
     `a_line_taking_a_make_back_must_call_make_skill`,
@@ -5951,7 +5989,8 @@ gone ([switches.md](switches.md)). What happens:
     priority ([light.md](light.md)), and pai-skills starts the runs of one
     event in its folders' name order, each on a thread of its own, so
     nothing makes the newer one's claim come last. A queued make can report this with
-    `made_clash::cut_line`. An interrupted voice make stays silent.
+    `made_clash::cut_line`. A voice make interrupted by a line with words
+    stays silent; one cut only by lines with no words says its clash (item 10).
     Only one clash waits. A newer one can displace an older one silently
     when the turn is interrupted. A later turn sees the remaining clash
     through `made_clash::waiting_note`.
@@ -7188,7 +7227,7 @@ first."). Then, in code (`made_run::asked`):
   stops nothing. With one under way, the button's Stop, a spoken stop the
   coordinator hears over the lamp (`PAI_STOP_WORDS`), and the second
   route's stop answer (`StopAnswered`, also for a stop said to the lamp
-  while it is quiet: not-speech.md, "A stop always gets one line") take it
+  while it is quiet: not-speech.md, "A stop is met with quiet") take it
   as stopped, once, and ask pai-skills on the skills' private `skills/call`
   (`call.sock` stays for the audio ops, pai-tasks and Hermes), on a thread of
   their own after the reply's cut, which never waits for it:
@@ -7276,6 +7315,8 @@ Tests:
   `a_yes_naming_its_package_approves_only_that_package` (#6142).
 - `second_provider::worker::made_line` covers
   `a_cut_make_finishes_silently_and_releases_its_slot`,
+  `a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+  `only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
   `a_cut_make_never_leaves_an_unheard_yes_or_drops_a_newer_wait`,
   `a_failed_change_during_a_cut_make_releases_its_slot_silently` and
   `a_make_whose_turn_waits_gets_the_answer`.
@@ -8903,7 +8944,9 @@ the same code for both writers.
   service, now urgent (`app_make::LINE_PRIORITY`), so it may begin a
   second after the lamp's last turn (`app_make::say_waiting_at`, once, not
   begun after 15 s). Never when the hand-over failed at once, nor when the
-  turn was cut already. A cut voice turn also loses its completion line.
+  turn was cut already. A voice turn cut by a line with words also loses
+  its completion line; one cut only by lines with no words says it through
+  the say service (#10680).
 - **On the one run path (#7371).** An agent's make takes
   about a minute warm (lamp-c0a4, 16 Nov: 63 s from the waiting line to the
   result) and about three cold (lamp-c0a4, 18 Nov: 184 s after a gateway
@@ -9294,7 +9337,13 @@ forces one), a skill it makes is made whole, with everything a run needs:
   your phone, known faces and who is at the lamp. A skill with nothing
   beyond its voice, light and body says no uses: "Made it, and I tried
   it: <what it said>. Say 'remove it' to undo.", or "Made <name>, and I
-  tried it. Say 'remove it' to undo."; in
+  tried it. Say 'remove it' to undo."; one started by its own words
+  says its kept asks before the undo (`made_skill::starts_said`, 23 Dec,
+  #10680): "… and I tried it: <what it said>. It starts when you say
+  “urgent time”. Say 'remove it' to undo.", or "You can also start it
+  when you say …" beside a trigger, so a one-word phrase kept as the
+  lamp's two-word one is said back on this line too (Leo's ruling, 10
+  Dec, #10046); in
   `make_no_asks::made_line`, the long make's ready-and-on line
   (`long_make`) and `make_skill_local::code_on_line`, and journaled by
   its length alone, never the try's words, which may be mail or what the
@@ -9357,8 +9406,9 @@ stays only as the backstop:
   (`make_queue::QUEUE_FULL_LINE`, in Vietnamese, Japanese, Chinese and
   Korean in `language::FIXED_LINES`).
 - **In turn.** The active make releases its slot when it finishes. A
-  live turn receives the result. An interrupted turn stays silent and its
-  unheard approval is cleared. The next make waits for any remaining
+  live turn receives the result. A turn interrupted by a line with words
+  stays silent and its unheard approval is cleared; one cut only by lines
+  with no words says it through the say service (#10680). The next make waits for any remaining
   approval to be answered, cleared or past `skill_write_yes::YES_WITHIN`
   (120 s). The front make then runs without a turn
   (`second_provider::worker::run_queued`). It skips the waiting line and
@@ -11074,7 +11124,7 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - **Seen eat** (`seen-eat`) is raised as Seen drink is, its fact `seen: eat` (`impulses::seen_of`, one table for the seen reactions). **Seen tired** (`seen-tired`) too, its fact the trigger that fired: `seen: yawn` or `seen: stretch` (`tired` only when neither is known), so the mind names what was seen. And **Seen celebrate** (`seen-celebrate`), its fact `seen: celebrate`.
 - **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as root, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` (a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
 - **Four never raise an impulse and ask their actor directly** (contract 0.7, `impulses::direct`): Laugh glance (a reflex, `look`), Watch you leave (`move`) and Light out (`light`), which act for nobody, and Smoky air, a warning (`say`, priority `safety`, its exact words). Each run its trigger makes is given its own id (`<skill>-<start>-<n>`) and ends with one `robot/outcome` whose `ask` and `cause` are that id. `gate/hold` is read once, where every run of the lamp's begins (`start()`, `pai_skills::gate::holds`, the gate's one rule in pai-skills): it holds the four as it holds any run of the lamp's, a warning never. One it holds is told once, `dropped`, `held`, `by` `pai-gate`, under its own id as ask and cause, and its did isn't told again. Its id waits as pending until its run begins (`start()`), and only then is its ask open: a run the Policy holds back or never starts leaves nothing open, and the skill's next trigger takes its place. One at a time: one of the four that fires while its last run is open isn't run, `dropped`, `under_way`. Both outcomes are built as `pai_msgs::RobotOutcome` and checked before they go. **One outcome per act:** a run the impulse side tells (a `skills/run` let through, or one of the four) has its dids not told again as outcomes of their own (`RUN_TOLD`), and a direct act refused at its start is ended there, `dropped`, so its ask isn't left open. Their claims still go through today's entrances: the light's request claim, the body's `skill:<name>` source, the say socket's priority. `body/move` takes only the body's named moves, not a skill's own clip, the gaze takes no claim, and `voice/say` has no priority yet; those are the body's and the voice's to add.
-- **`skills/run`** (private; from `pai-choice.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). An ask with no impulse (a person asked, through the mind) of a skill that has a function runs as that function would, `args` its arguments, checked as it checks them (contract 0.15, `made_for`): a person's stand is Pose's `{pose: normal | lower | sit}`; with no height only its line is made, which the mind words itself, so no stand moves. One run a skill: a second ask while one is under way is refused `under_way`. **Every ask ends with one outcome:** one refused, for any reason, is told on `robot/outcome` at once, `dropped`, under the ask's own id and cause (with no cause, the impulse it is for), `what` `run`, `why` the refusal's code (`refused` for one that is no code) and `by` `pai-gate` when the gate held it (`ImpulseSide::told_refused`; the contract's "an ask that cannot be taken reports `dropped`"). The ask wakes the main loop at once (5 to 8 ms in the program test).
+- **`skills/run`** (private; from `pai-choice.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). An ask with no impulse (a person asked, through the mind) of a skill that has a function runs as that function would, `args` its arguments, checked as it checks them (contract 0.15, `made_for`): a person's stand is Pose's `{pose: normal | lower | sit}`; with no height only its line is made, which the mind words itself, so no stand moves. Such a run never waits on a spoken line: a function's `say` is the note for whoever called it, and the mind says its own line, so the note and its `after = "say"` are left out and the body, light and stand are made at once (`leave_out_the_note`). A function that makes nothing but words keeps them. One run a skill: a second ask while one is under way is refused `under_way`. **Every ask ends with one outcome:** one refused, for any reason, is told on `robot/outcome` at once, `dropped`, under the ask's own id and cause (with no cause, the impulse it is for), `what` `run`, `why` the refusal's code (`refused` for one that is no code) and `by` `pai-gate` when the gate held it (`ImpulseSide::told_refused`; the contract's "an ask that cannot be taken reports `dropped`"). The ask wakes the main loop at once (5 to 8 ms in the program test).
 - **Any other skill** is shaped by what its run would say (`impulses::speech`), never by a list of names. No words (a move, a light, a sound): **own**, `words: false`, so the choice asks the skill itself. A note the voice words (`do.say` as a string, or a say table's `note`): **own**, `words: true`, no plain way, so the mind words it at an opening; that note is the skill's brief for the mind (`skills/brief`) when the manifest has no `brief` and the note is one line of at most 300 bytes. Words only the skill has (a say table's `text`, words from a source such as Schedule, Tasks or onboarding, a service read, an agent task's news): **owed**, `words: true`, `plain: true`, so the mind never words them and the choice runs the skill plain at any quiet, never over a person talking to the lamp. It lives as long as its say table's `expires`, else three minutes for own (`OWN_FOR_US`) and two hours for owed.
 - The hello goes once an hour to each person, kept here by the memory's id for the face at the lamp (never on a topic). Every face the memory doesn't know shares one person (`SOMEONE`, as the old gate had it), so a stranger's hello goes once an hour too, never at every arrival. Words said for one of these impulses, the voice's or the mind's (`robot/outcome`, and `mind/decision` for the mind's moment), let it go.
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.

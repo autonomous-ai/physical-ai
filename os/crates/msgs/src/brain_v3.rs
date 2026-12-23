@@ -384,6 +384,9 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
+    /// With none of the others: the brain took it as said to the lamp, its
+    /// step's `listening` answer (`call/verdict` only).
+    ForMe,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -404,10 +407,24 @@ impl Called {
     }
 }
 
-/// A heard line (`hearing/line`), without its words: the words go only by
-/// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
-/// `pai-world`, `pai-learn` and `pai-memory`. `who` is null unless the eyes
-/// saw that person saying the line: never just the one face in view.
+/// How a line sounded, as numbers: never the sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardSound {
+    /// From the person's first speech in the line to their last, in
+    /// milliseconds.
+    pub for_ms: u32,
+    /// The loudest 100 ms of it over the room's own quiet, in whole dB
+    /// (`ears/level`); absent when the ears said no level through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_room_db: Option<u8>,
+}
+
+/// A heard line (`hearing/line`): every one heard while the lamp is awake,
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
+/// words), `pai-attention`, `pai-world`, `pai-learn` and `pai-memory` (never
+/// them). `who` is null unless the eyes saw that person saying the line:
+/// never just the one face in view. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -419,9 +436,19 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// When the person began it.
     pub start_us: u64,
+    /// What was said, only once the line is final; absent when no words were
+    /// heard in it, or a mute or the privacy slide came before it was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// How it sounded, with
+    /// the final line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<HeardSound>,
 }
 
 impl HearingLine {
+    /// The most bytes of words, as `mind/hear` takes them.
+    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -433,6 +460,14 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
+            return invalid("a line has its words and sound only once it is final".into());
+        }
+        if let Some(words) = &self.words
+            && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
+        {
+            return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
         }
@@ -455,7 +490,8 @@ pub enum CallKind {
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
-/// head, or the conversation's window. Written by `pai-call`, once for each
+/// head, or the conversation's window; or, with none of these, by the
+/// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
 /// once it is called, and by `pai-attention`. A paired computer's turn is
 /// no heard line, so `why` is never `computer` here.
@@ -479,6 +515,13 @@ pub struct CallVerdict {
     /// What the line asked (contract 0.56): absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
+    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
+    /// "wait" and couldn't say which. `pai-gate` holds the motors until the
+    /// line's words tell; the next verdict on the line without this says
+    /// they have. A line that such a hearing opened has it on its first
+    /// verdict too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
 }
 
 impl CallVerdict {
@@ -620,10 +663,7 @@ impl Impulse {
 }
 
 /// Every impulse a skill holds now (`skills/impulses`), written by
-/// `pai-skills`; and in the same shape the lamp's own needs' impulses
-/// (`mood/impulses`, [`Impulses::MOOD_TOPIC`], contract 0.10), written by
-/// `pai-mood` on its own topic so two writers never replace each other's
-/// kept set. `pai-policy` reads both.
+/// `pai-skills`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impulses {
     pub impulses: Vec<Impulse>,
@@ -633,9 +673,6 @@ impl Impulses {
     pub const TYPE: &str = "pai_msgs/Impulses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/impulses";
-    /// The lamp's own needs' impulses (company's lean, look and line),
-    /// written by `pai-mood`: the same type, kind and lifespan.
-    pub const MOOD_TOPIC: &str = "mood/impulses";
     /// Renewed once a second while any impulse stands, and once, empty,
     /// when the last ends. Not a promise when none stands, so the
     /// declaration names no period.
@@ -1017,7 +1054,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingLine::TOPIC, HearingLine::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
-        (Impulses::MOOD_TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
     topics.extend(crate::brain_world_topics());

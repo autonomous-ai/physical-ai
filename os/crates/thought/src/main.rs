@@ -1,14 +1,16 @@
-//! `pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]...
+//! `pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]...
 //! [--clock-file FILE --boot-id ID]`: the stream (`docs/thought.md`). It reads the world and the
 //! lines heard from the bus, steps with the model the settings file reaches, and
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep,
+    WorldEvent, WorldState,
 };
-use pai_thought::route::{self, DEFAULT_MODEL};
+use pai_thought::rest::Keeper;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
+use pai_thought::{door, route};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,10 +18,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
-  --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
-  --model-base     the model's OpenAI-compatible base, in place of the relay's route for it\n\
+  --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
+  --model          the stream's model, over its door line\n\
+  --model-base     the model's OpenAI-compatible base, over its door line\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
@@ -35,7 +38,8 @@ const ALIVE_EVERY_US: u64 = 1_000_000;
 struct Args {
     bus_root: PathBuf,
     second_config: Option<PathBuf>,
-    model: String,
+    models: PathBuf,
+    model: Option<String>,
     model_base: Option<String>,
     openings: Vec<PathBuf>,
     clock: Option<(PathBuf, String)>,
@@ -44,7 +48,8 @@ struct Args {
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut second_config = None;
-    let mut model = DEFAULT_MODEL.to_owned();
+    let mut models = PathBuf::from(door::OWNER);
+    let mut model = None;
     let mut model_base = None;
     let mut openings = Vec::new();
     let (mut clock_file, mut boot_id) = (None, None);
@@ -53,7 +58,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
-            "--model" => model = value()?,
+            "--models" => models = PathBuf::from(value()?),
+            "--model" => model = Some(value()?),
             "--model-base" => model_base = Some(value()?),
             "--opening" => openings.push(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
@@ -65,7 +71,10 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
-    if model.trim().is_empty() {
+    if model
+        .as_deref()
+        .is_some_and(|model| model.trim().is_empty())
+    {
         return Err("--model needs a name".into());
     }
     let clock = match (clock_file, boot_id) {
@@ -76,6 +85,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(Args {
         bus_root,
         second_config,
+        models,
         model,
         model_base,
         openings,
@@ -267,9 +277,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
-/// The view from the newest world state, the online word and the mood's sleep (sleep is the
-/// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
-fn view(bus: &Bus) -> View {
+/// The view from the newest world state, the online word and the one sleep rule ([`Keeper`]).
+fn view(bus: &Bus, asleep: bool) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -277,8 +286,7 @@ fn view(bus: &Bus) -> View {
         .flatten()
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
-    let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
-    stream::view(world.as_ref(), online, mood_asleep)
+    stream::view(world.as_ref(), online, Some(asleep))
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -331,6 +339,39 @@ async fn first_chat(chat: &ChatModel) -> Result<(), String> {
         .unwrap_or_else(|_| Err("no whole answer in time".to_owned()))
 }
 
+/// The stream's line in the door, with where it came from: `--model` and `--model-base` over its
+/// fields when given (a test's, the virtual lamp's). With no line and no `--model`, there is no
+/// model to ask, and the start says so.
+fn door_line(args: &Args) -> Result<(door::Line, String), String> {
+    let found = door::line(door::PROGRAM, &args.models)?;
+    let (mut line, mut from) = match (found, &args.model) {
+        (Some(found), _) => found,
+        (None, Some(model)) => (
+            door::Line {
+                model: model.clone(),
+                base: None,
+            },
+            "--model".to_owned(),
+        ),
+        (None, None) => {
+            return Err(format!(
+                "no line for {} in the door (the robot's, or {}): no model to ask",
+                door::PROGRAM,
+                args.models.display()
+            ));
+        }
+    };
+    if let Some(model) = &args.model {
+        line.model = model.clone();
+        from = format!("{from}, --model");
+    }
+    if let Some(base) = &args.model_base {
+        line.base = Some(base.clone());
+        from = format!("{from}, --model-base");
+    }
+    Ok((line, from))
+}
+
 fn run(args: Args) -> Result<(), String> {
     let opening = opening(&args.openings)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -340,10 +381,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut chat: Option<ChatModel> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let (made, path) = route::chat(path, &args.model, args.model_base.as_deref())
-                .map_err(|error| error.to_string())?;
+            let (line, from) = door_line(&args)?;
+            let (made, path) = route::chat(path, &line).map_err(|error| error.to_string())?;
             eprintln!(
-                "pai-thought: the stream's model is {} on {path}",
+                "pai-thought: the stream's model is {} on {path} ({from})",
                 made.told()
             );
             chat = Some(made.clone());
@@ -386,6 +427,15 @@ fn run(args: Args) -> Result<(), String> {
             file.display()
         );
     }
+    let stop = Arc::new(AtomicBool::new(false));
+    // The one sleep rule and the feeling held, before anything that may wait: they need no model.
+    let rest = Keeper::start(
+        &bus,
+        SOURCE,
+        args.clock.is_some(),
+        pai_mind::clock::now_us,
+        Arc::clone(&stop),
+    )?;
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut base_opening = with_skills(&opening, skills.as_deref());
@@ -409,22 +459,33 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
+    // the stream doesn't say it again (the PM's 11:53 on #12464).
+    let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
+    // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
+    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
+    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
+    // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
+    let mut listening = bus
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        listening.stamp_monotonic_clock();
     }
-    let stop = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
     }
-    eprintln!(
-        "pai-thought: started, a step on thought/step at once on a change, and every {} to {} s while awake",
-        stream::PACE_ALONE.as_secs(),
-        stream::PACE_EMPTY.as_secs()
-    );
+    eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
@@ -444,18 +505,25 @@ fn run(args: Args) -> Result<(), String> {
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
         let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        // The rule's wakes: a fresh conversation on each.
+        let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
+            if rest.ended() && !stop.load(Ordering::Relaxed) {
+                return Err("the sleep rule stopped".to_owned());
+            }
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // How the lamp's own act went is told, but starts no step: a step's nod
-                    // ends in an outcome, which would otherwise start the next step at once.
-                    if event.kind == WorldEventKind::Outcome {
+                    // Only eight kinds start a step (contract 0.47): the rest is told in the next
+                    // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
+                    // otherwise start the next step at once), and not the `talking`, `paused`
+                    // and `conversation` every line in a busy room brings.
+                    if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -465,13 +533,64 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
+            // A line heard is told in the next step and starts none itself (#12464
+            // c7972389981). One said by someone turned to the lamp has its own event above,
+            // said after the line, so the step it starts has the line.
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
+            for message in take(&mut outcomes) {
+                if let Ok(outcome) = message.parse::<RobotOutcome>()
+                    && matches!(outcome.who, Actor::Body | Actor::Light)
+                {
+                    fresh.did.push(stream::Did {
+                        at_us: now,
+                        ask: outcome.ask.clone(),
+                        what: outcome.what.clone(),
+                        went: serde_json::to_value(outcome.outcome)
+                            .ok()
+                            .and_then(|went| went.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                    });
+                }
+            }
+            for message in take(&mut notes) {
+                if let Ok(note) = message.parse::<LearnNote>()
+                    && note.check().is_ok()
+                {
+                    fresh.learned.push(stream::Learned {
+                        at_us: now,
+                        after: note.after.clone(),
+                        what: serde_json::to_value(note.what)
+                            .ok()
+                            .and_then(|what| what.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        within_ms: note.within_ms,
+                    });
+                }
+            }
+            for message in take(&mut said) {
+                if let Ok(line) = message.parse::<SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    fresh.said.push(stream::Said {
+                        at_us: now,
+                        text: line.text.trim().to_owned(),
+                        cut: line.cut,
+                    });
+                }
+            }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                // What was said before the forget goes: this look's, and what is queued now,
+                // before memory is asked again (up to a second). What comes during that ask
+                // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
+                // Hearing c7980080532, Reviewer 4's P3 on #12525).
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
+                while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
                 day_told = day.told();
@@ -482,10 +601,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some(Out::Cut(id)) = stream.afresh(opening) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
-                // What was said before the forget goes too: this look's, and what is still queued.
-                fresh = Fresh::default();
-                while !take(&mut events).is_empty() {}
-                while !take(&mut lines).is_empty() {}
+                stream.forget_said();
             }
             let at = std::time::Instant::now();
             if asking.is_none() && refresh.due(at) {
@@ -539,8 +655,24 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
             }
-            let mut view = view(&bus);
+            let asleep = rest.asleep();
+            let mut view = view(&bus, asleep);
             view.awake &= stepping;
+            // Each wake starts a fresh conversation with what memory holds (the product owner's
+            // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
+            if waking.saw(Some(asleep)) {
+                eprintln!("pai-thought: awake: the conversation starts afresh");
+                let (opening, day) = opening_with_day(&asks, &base_opening);
+                refresh.forgot(&day, std::time::Instant::now());
+                day_told = day.told();
+                if let Some(old) = asking.take() {
+                    old.abort();
+                }
+                // Nothing runs while asleep, so there is no step to cut.
+                if let Some(Out::Cut(id)) = stream.afresh(opening) {
+                    eprintln!("pai-thought: step {id}: cut by a wake");
+                }
+            }
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {
@@ -551,14 +683,25 @@ fn run(args: Args) -> Result<(), String> {
                             step.actions.len(),
                             took.as_millis()
                         );
+                        // Before the record, so its verdict is there when the talk is weighed.
+                        for heard in stream::listening(&step, now) {
+                            if let Err(error) = listening.publish_json(now, &heard) {
+                                eprintln!(
+                                    "pai-thought: step {}: {} not published: {error}",
+                                    step.id,
+                                    ThoughtListening::TOPIC
+                                );
+                            }
+                        }
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        rest.step(&step);
                         alive_us = Some(now);
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by a new moment"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
                     ),
@@ -569,10 +712,12 @@ fn run(args: Args) -> Result<(), String> {
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
+                let _ = listening.alive();
                 alive_us = Some(now);
             }
         }
-    });
+        Ok(())
+    })?;
     eprintln!("pai-thought: stopped on purpose");
     Ok(())
 }
@@ -588,7 +733,8 @@ mod tests {
     #[test]
     fn the_options_are_the_minds_with_the_streams_own() {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
-        assert_eq!(args.model, DEFAULT_MODEL);
+        assert_eq!(args.model, None);
+        assert_eq!(args.models, PathBuf::from(door::OWNER));
         assert!(args.second_config.is_none() && args.openings.is_empty());
         let args = given(&[
             "--bus-root",
@@ -607,7 +753,7 @@ mod tests {
             "pai-sim-scene",
         ])
         .unwrap();
-        assert_eq!(args.model, "other");
+        assert_eq!(args.model.as_deref(), Some("other"));
         assert_eq!(args.openings, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(
             args.clock,
@@ -629,6 +775,36 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+    }
+
+    /// The stream's line comes from the door, the robot's or the owner's over it, and `--model`
+    /// and `--model-base` go over its fields.
+    #[test]
+    fn the_streams_line_is_the_doors_with_the_command_lines_over_it() {
+        let none = PathBuf::from("/nonexistent/pai-models");
+        let args = given(&["--bus-root", "/b", "--models", none.to_str().unwrap()]).unwrap();
+        let (line, from) = door_line(&args).unwrap();
+        assert_eq!(line.model, "qwen/qwen4-35b-a3b");
+        assert_eq!(
+            line.base.as_deref(),
+            Some("https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1")
+        );
+        assert_eq!(from, "the robot's door");
+        let args = given(&[
+            "--bus-root",
+            "/b",
+            "--models",
+            none.to_str().unwrap(),
+            "--model",
+            "other",
+            "--model-base",
+            "http://127.0.0.1:9/v1",
+        ])
+        .unwrap();
+        let (line, from) = door_line(&args).unwrap();
+        assert_eq!(line.model, "other");
+        assert_eq!(line.base.as_deref(), Some("http://127.0.0.1:9/v1"));
+        assert_eq!(from, "the robot's door, --model, --model-base");
     }
 
     #[test]

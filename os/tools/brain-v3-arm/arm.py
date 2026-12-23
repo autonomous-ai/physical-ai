@@ -33,8 +33,10 @@ BIN = "/opt/pai-brain-trial/bin"
 # pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
 # open and the lamp not muted, in place of the ring's red dot: the product owner's yes, #12464 c7973356651)
 # reaches the lamp; A's pai-control still asks for the dot.
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control"]
+# pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
+# goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
+SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
@@ -42,8 +44,9 @@ SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
        "pai-thought", "pai-call"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
-# only pai-choice says `policy/decisions`.
-STOP = ["pai-policy"]
+# only pai-choice says `policy/decisions`; and pai-mood, whose sleep rule and feeling are
+# pai-thought's (`mood/state`, 23 Dec 2026).
+STOP = ["pai-policy", "pai-mood"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the

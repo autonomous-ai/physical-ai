@@ -2,10 +2,9 @@
 //! samples ([`Pose`]), each taking a frame only when it wants one; with
 //! neither, each copy is dropped (phase 1's [`Discard`]).
 //!
-//! [`Outlet`] sits inside the ring's mark ([`crate::mark::Marked`]), so one
-//! mark covers one frame whoever takes it: the mark is asked once when
-//! either wants a frame, and the frame passed is handed to each, which
-//! takes it only if it is itself ready. Neither gets a frame twice.
+//! [`Outlet`] asks for one frame when either wants one, and hands the frame
+//! to each, which takes it only if it is itself ready. Neither gets a frame
+//! twice.
 use crate::activity::Activity;
 use crate::frames::Frame;
 use crate::frames::{Discard, Sink};

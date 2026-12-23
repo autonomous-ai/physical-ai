@@ -77,14 +77,6 @@ pub struct SelfMood {
     pub felt: Option<FeltKind>,
 }
 
-/// The lamp's needs, each from 0 (met) to 1 (built up all the way).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Needs {
-    pub company: f32,
-    pub rest: f32,
-    pub curiosity: f32,
-}
-
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
@@ -121,8 +113,6 @@ pub struct WorldSelf {
     pub last: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub needs: Option<Needs>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -172,11 +162,6 @@ impl WorldSelf {
             check_unit("self.mood.awake", mood.awake)?;
             check_unit("self.mood.energy", mood.energy)?;
             check_unit("self.mood.warmth", mood.warmth)?;
-        }
-        if let Some(needs) = &self.needs {
-            check_unit("self.needs.company", needs.company)?;
-            check_unit("self.needs.rest", needs.rest)?;
-            check_unit("self.needs.curiosity", needs.curiosity)?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
@@ -235,8 +220,9 @@ pub struct WorldFocus {
     pub why: FocusWhy,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held 20 s so
-/// that a turn away is not a leaving.
+/// Whether someone is at the lamp, as `room/presence` says it, held a minute
+/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
@@ -420,6 +406,13 @@ pub enum WorldEventKind {
     /// A laugh began in the room (`ears/classes`), after none for
     /// a few seconds (the Dec 22 build, piece 16).
     Laughed,
+    /// It heard its name (`name/heard`): one each time, also in the middle
+    /// of a conversation.
+    Called,
+    /// A line said by someone turned to the lamp is over (`hearing/line`,
+    /// final), whoever it was for; `ref` is the line's id. One heard with
+    /// nobody turned to the lamp says nothing here.
+    FacedLine,
 }
 
 impl WorldEventKind {
@@ -430,12 +423,34 @@ impl WorldEventKind {
     pub fn is_the_lamps_own(self) -> bool {
         matches!(self, Self::Outcome | Self::TaskBegan)
     }
+
+    /// Whether the stream starts a step at once on it (the PM's list,
+    /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
+    /// face comes into view, a touch, its name, a laugh. All else waits for
+    /// the next step, a task's end too: the talker says its news at once.
+    /// Any line heard brings several events (`talking`, `paused`,
+    /// `conversation` and their ends), and in a room full of talk a step on
+    /// each would leave no rhythm: only a line said by someone turned to the
+    /// lamp starts one, as their look does (c7973968596).
+    pub fn starts_a_step(self) -> bool {
+        matches!(
+            self,
+            Self::Arrived
+                | Self::Left
+                | Self::FaceCame
+                | Self::Facing
+                | Self::Touch
+                | Self::Called
+                | Self::Laughed
+                | Self::FacedLine
+        )
+    }
 }
 
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
-/// by `pai-world`; `pai-thought` steps at once on one, and `pai-learn` reads
-/// them.
+/// by `pai-world`; `pai-thought` steps at once on some
+/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
@@ -479,7 +494,7 @@ pub enum NoteWhat {
 }
 
 /// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-policy` and `pai-mood`.
+/// read by `pai-choice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearnNote {
     /// The outcome's ask id.
@@ -690,6 +705,10 @@ impl GateHold {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
     pub const SCOPES_MOST: usize = 16;
+    /// `why` while it holds `move` because the lamp may have been told to
+    /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
+    /// line's words haven't told which.
+    pub const MAYBE_STOP: &str = "maybe_stop";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

@@ -9288,7 +9288,7 @@ unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
   `PAI_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
-  is answered "Okay, I'll stop there." without the model (not-speech.md).
+  ends it, with nothing said and the model not asked (not-speech.md).
   A stop that names the agent's work goes to the model instead, so "Stop
   that task." just after "I'm still getting ready; I'll start in a moment."
   calls `stop_agent_task` and never claims a stop that did not happen. That

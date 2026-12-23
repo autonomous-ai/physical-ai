@@ -90,7 +90,7 @@ These you can run on their own:
   before any change. Its stand-in test is `make-skill-test.sh`.
 
 - `stop-lines.sh LABEL [ROUNDS]`, about 8 minutes a round
-  (#4710): on the second route, a stop always gets "Okay, I'll stop there."
+  (#4710): on the second route, a stop ends the answer and nothing is said
   (`PAI_SPOKEN_STOP_ENDS`) and a cut-in that ended the answer with no words
   gets "Um, excuse me, did anyone say something?" (`PAI_CUT_IN_WORDLESS_ASKS`). Each round
   plays "Stop." and "Stop Lamp." over a story, "Stop." about 1 s after a short

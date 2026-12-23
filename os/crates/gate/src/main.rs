@@ -134,7 +134,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut mood = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
+    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -222,10 +222,12 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        any |= take(&mut mood, &mut counts, |message| {
+        any |= take(&mut rest, &mut counts, |message| {
             match message.parse::<MoodState>() {
-                Ok(state) if state.check().is_ok() => {
-                    gate.mood(&state, clock_now());
+                Ok(state)
+                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
+                {
+                    gate.rest(&state, clock_now());
                     true
                 }
                 _ => false,

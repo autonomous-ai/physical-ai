@@ -12,7 +12,7 @@ use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
-    SpeakerVolume, Voice, VoiceEvent, VoiceProgress, VoiceState, VoiceTiming,
+    SpeakerVolume, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use serde_json::{Value, json};
 use std::{
@@ -54,6 +54,10 @@ struct State {
     bus: Bus,
     /// When it was last said, on the bus's time.
     said_us: Option<u64>,
+    /// The line being spoken, by what cancels it.
+    saying: Option<Arc<AtomicBool>>,
+    /// A person stopped the line being spoken ([`State::stop`]).
+    stopped: bool,
 }
 
 impl State {
@@ -68,7 +72,33 @@ impl State {
             now: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
+            saying: None,
+            stopped: false,
         }
+    }
+
+    /// A line begins; `cancelled` is what cuts it.
+    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+        self.saying = Some(Arc::clone(cancelled));
+        self.stopped = false;
+        self.say(Voice::Speaking);
+    }
+
+    /// The line ended; whether a person stopped it.
+    fn end(&mut self) -> bool {
+        self.saying = None;
+        self.say(Voice::Resting);
+        std::mem::take(&mut self.stopped)
+    }
+
+    /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
+    fn stop(&mut self) -> bool {
+        let Some(saying) = &self.saying else {
+            return false;
+        };
+        saying.store(true, Ordering::SeqCst);
+        self.stopped = true;
+        true
     }
 
     fn say(&mut self, now: Voice) {
@@ -118,6 +148,8 @@ fn standing(
         bus,
     )));
     let mut lease = Lease::new(bus, scene)?;
+    // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
+    let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
@@ -131,9 +163,16 @@ fn standing(
     let (session_id, clock_id) = (lease.publisher.boot().to_owned(), crate::boot_id());
     let told = Arc::clone(&state);
     thread::spawn(move || {
+        // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
+        let mut muted_said_us = 0;
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
+            if mute_due(muted_said_us, at_us) {
+                muted_said_us = at_us;
+                // Paced by the host's clock, stamped on the bus's, as the lease is.
+                let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
+            }
             if let Some((progress, room)) = expression.as_mut() {
                 if sequence % 10 == 1 {
                     let now = locked(&told).now;
@@ -278,6 +317,12 @@ impl Lease {
         };
         let _ = self.publisher.publish_json(at_us, &lease);
     }
+}
+
+/// Whether the stand-in says its mute again: a second after the last time, by
+/// the clock, however long a loop turn takes.
+fn mute_due(said_us: u64, at_us: u64) -> bool {
+    at_us.saturating_sub(said_us) >= 1_000_000
 }
 
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
@@ -604,6 +649,15 @@ fn say(
     let Ok(asked) = serde_json::from_str::<Value>(&line) else {
         return Ok(());
     };
+    // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
+    if asked["stop"] == true {
+        let outcome = if locked(state).stop() {
+            "stopped"
+        } else {
+            "nothing"
+        };
+        return writeln!(stream, "{}", json!({"outcome": outcome}));
+    }
     // A computer's own sound for the speaker (`speaker.stream`): not a line to say.
     if asked["stream"].is_object() {
         // A page that speaks for the lamp (`--page`) plays it; the host's player is not started then.
@@ -664,7 +718,7 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).say(Voice::Speaking);
+    locked(state).begin(&cancelled);
     utter(&asked, &cancelled, phonon);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
@@ -674,8 +728,13 @@ fn say(
     {
         eprintln!("pai-sim: the reminder said was not completed: {error}");
     }
-    locked(state).say(Voice::Resting);
-    if cancelled.load(Ordering::SeqCst) {
+    if locked(state).end() {
+        writeln!(
+            stream,
+            "{}",
+            json!({"outcome": "dropped", "why": "user_interrupted"})
+        )?;
+    } else if cancelled.load(Ordering::SeqCst) {
         writeln!(
             stream,
             "{}",
@@ -1058,6 +1117,21 @@ fn action(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_mute_is_said_by_the_clock_so_slow_turns_never_leave_it_stale() {
+        // Turns of 200 ms, as on a slow disk: said often enough for pai-control, which takes 3 s of silence as muted.
+        let (mut said_us, mut at_us, mut longest) = (0, 5_000_000, 0);
+        super::mute_due(said_us, at_us).then(|| said_us = at_us);
+        for _ in 0..100 {
+            at_us += 200_000;
+            if super::mute_due(said_us, at_us) {
+                longest = longest.max(at_us - said_us);
+                said_us = at_us;
+            }
+        }
+        assert!((1_000_000..=1_200_000).contains(&longest), "{longest}");
+    }
+
     use super::*;
     use pai_msgs::{MicrophonePrivacy, Voice, VoiceState};
     use std::process::Command;

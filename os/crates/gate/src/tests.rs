@@ -7,7 +7,7 @@ fn read_unmuted() -> Gate {
     gate.muted(Mute::Open);
     gate
 }
-use pai_msgs::{ClockStamp, ControlFault, Familiarity, HoldTier, PrivacySwitch};
+use pai_msgs::{ClockStamp, ControlFault, HoldTier, PrivacySwitch};
 
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
     ClockStamp {
@@ -56,16 +56,16 @@ fn controls(privacy: Option<PrivacySwitch>, no_privacy_slide: bool) -> ControlsS
     }
 }
 
-fn mood(asleep: bool) -> MoodState {
+fn rest(asleep: bool) -> MoodState {
     MoodState {
         stamp: stamp(1, 10),
         session_id: "mood".into(),
-        awake: if asleep { 0.0 } else { 0.8 },
+        awake: if asleep { 0.0 } else { 1.0 },
         energy: 0.3,
         warmth: 0.6,
         asleep,
         attention: None,
-        familiarity: Familiarity::Unknown,
+        familiarity: pai_msgs::Familiarity::Unknown,
         familiar: None,
         breath: None,
         felt: None,
@@ -146,21 +146,21 @@ fn asleep_holds_only_the_lamps_own_acts() {
     let mut gate = read_unmuted();
     let hold = gate.hold(0);
     assert!(hold.scopes.is_empty() && hold.check().is_ok());
-    gate.mood(&mood(true), S);
+    gate.rest(&rest(true), S);
     let hold = gate.hold(S);
     assert_eq!(hold.scopes, vec![OWN.to_owned()]);
     assert_eq!(hold.why.as_deref(), Some("asleep"));
     assert!(hold.check().is_ok());
-    gate.mood(&mood(false), 2 * S);
+    gate.rest(&rest(false), 2 * S);
     assert!(gate.hold(2 * S).scopes.is_empty());
 }
 
 #[test]
-fn a_silent_mood_holds_nothing() {
+fn a_silent_sleep_rule_holds_nothing() {
     let mut gate = read_unmuted();
-    gate.mood(&mood(true), S);
-    assert_eq!(gate.hold(S + MOOD_GONE_US - 1).scopes.len(), 1);
-    assert!(gate.hold(S + MOOD_GONE_US).scopes.is_empty());
+    gate.rest(&rest(true), S);
+    assert_eq!(gate.hold(S + REST_GONE_US - 1).scopes.len(), 1);
+    assert!(gate.hold(S + REST_GONE_US).scopes.is_empty());
 }
 
 /// Contract 0.19: until the mute is read, the senses stay shut (`unknown`),
@@ -458,6 +458,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         waited_ms: 300,
         at_us,
         kind,
+        unsure: false,
     }
 }
 
@@ -567,19 +568,84 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
 }
 
+/// A hearing that couldn't say "stop" from "wait" (contract 0.67): the body
+/// is held at once, no stop is said, and the line's words end it: "stop" as
+/// a stop, "wait" or anything else at once, no words by itself.
+#[test]
+fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
+    let unsure = |line: &str, kind: Option<CallKind>, at_us: u64| CallVerdict {
+        unsure: true,
+        ..judged(line, kind, at_us)
+    };
+    let pause = Some(CallKind::Pause);
+    let body = (vec!["move".to_owned()], Some("maybe_stop".to_owned()));
+    let heard = |line: &str| {
+        let mut gate = read_unmuted();
+        assert_eq!(gate.verdict(&unsure(line, pause, 10 * S), 10 * S), None);
+        assert_eq!(held(&gate, 10 * S), body);
+        gate
+    };
+    // No words: for as long as a stop holds, and the same hearing read
+    // again holds no longer.
+    let mut gate = heard("line-1");
+    gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 500_000);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
+    // "Wait": lifted at once, and not held by the hearing read again.
+    let mut gate = heard("line-1");
+    assert_eq!(gate.verdict(&judged("line-1", None, 11 * S), 11 * S), None);
+    assert_eq!(held(&gate, 11 * S), (vec![], None));
+    gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 900_000);
+    assert_eq!(held(&gate, 11 * S), (vec![], None));
+    // "Stop": a stop.
+    let mut gate = heard("line-1");
+    let stop = judged("line-1", Some(CallKind::Stop), 11 * S);
+    assert!(gate.verdict(&stop, 11 * S).is_some());
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    assert_eq!(held(&gate, 11 * S), all);
+    assert_eq!(held(&gate, 11 * S + HOLDS_US), (vec![], None));
+    // Heard before its line began: the line's first verdict, unsure too,
+    // lifts nothing; another line's doesn't either; its words do.
+    let mut gate = heard("");
+    gate.verdict(&judged("line-1", None, 10 * S + 50_000), 10 * S + 50_000);
+    assert_eq!(held(&gate, 10 * S + 50_000), body);
+    gate.verdict(&unsure("line-2", None, 10 * S + 100_000), 10 * S + 100_000);
+    gate.verdict(&judged("line-1", None, 10 * S + 200_000), 10 * S + 200_000);
+    assert_eq!(held(&gate, 10 * S + 200_000), body);
+    gate.verdict(&judged("line-2", None, 11 * S), 11 * S);
+    assert_eq!(held(&gate, 11 * S), (vec![], None));
+    // A pause whose word was told holds no body.
+    let mut gate = read_unmuted();
+    gate.verdict(&judged("line-3", pause, 20 * S), 20 * S);
+    assert_eq!(held(&gate, 20 * S), (vec![], None));
+}
+
 #[test]
 fn after_a_stop_the_asleep_hold_comes_back() {
     let mut gate = read_unmuted();
-    gate.mood(&mood(true), 10 * S);
+    gate.rest(&rest(true), 10 * S);
     assert!(
         gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
             .is_some()
     );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
-    gate.mood(&mood(true), 13 * S);
+    gate.rest(&rest(true), 13 * S);
     assert_eq!(
         held(&gate, 13 * S),
         (vec!["own".to_owned()], Some("asleep".to_owned()))
+    );
+    // One that may be a stop holds the body beside it, not in its place.
+    let maybe = CallVerdict {
+        unsure: true,
+        ..judged("line-2", Some(CallKind::Pause), 14 * S)
+    };
+    assert_eq!(gate.verdict(&maybe, 14 * S), None);
+    assert_eq!(
+        held(&gate, 14 * S),
+        (
+            vec!["own".to_owned(), "move".to_owned()],
+            Some("maybe_stop".to_owned())
+        )
     );
 }
 
@@ -609,9 +675,9 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
 fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
     let mut gate = read_unmuted();
     assert_eq!(gate.controls(&pressed(1, true), S), None);
-    gate.mood(&mood(true), S);
+    gate.rest(&rest(true), S);
     assert_eq!(gate.controls(&pressed(2, true), 2 * S), None);
-    gate.mood(&mood(false), 3 * S);
+    gate.rest(&rest(false), 3 * S);
     gate.muted(Mute::Muted);
     assert_eq!(gate.controls(&pressed(3, true), 3 * S), None);
     gate.muted(Mute::Open);

@@ -210,10 +210,11 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
 }
 
 #[test]
-fn a_line_carries_no_words_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
-               "who": 1, "start_us": 2}),
+               "who": 1, "start_us": 2, "words": "good morning",
+               "sound": {"for_ms": 900, "over_room_db": 21}}),
         &["line", "final", "called", "start_us"],
     );
     assert!(read.r#final);
@@ -251,6 +252,18 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
             ..read.clone()
         },
         HearingLine {
+            r#final: false,
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some(" ".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        HearingLine {
             start_us: 0,
             ..read
         },
@@ -270,6 +283,13 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     let read: CallVerdict = contract(verdict(), &["called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
+    let mut for_me = verdict();
+    for_me["called"]["why"] = json!("for_me");
+    let for_me: CallVerdict = serde_json::from_value(for_me).unwrap();
+    assert_eq!(
+        (for_me.check(), for_me.called.why),
+        (Ok(()), Some(CalledWhy::ForMe))
+    );
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
@@ -584,8 +604,6 @@ fn view() -> Value {
         "here": {"someone": true, "since_us": 2},
         "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
-                 "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
-                 "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5}},
@@ -638,8 +656,6 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
-        with(&|v| v.lamp.as_mut().unwrap().mood.as_mut().unwrap().energy = 1.5),
-        with(&|v| v.lamp.as_mut().unwrap().needs.as_mut().unwrap().rest = -0.1),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
         with(&|v| {
             let last = v.lamp.as_ref().unwrap().last[0].clone();
@@ -654,21 +670,6 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     }
     assert_eq!(WorldView::TYPE, WorldState::TYPE);
     declared("world/state", WorldView::declaration());
-}
-
-#[test]
-fn what_the_lamp_felt_stays_on_the_lamp_in_the_world_view_too() {
-    let payload = serde_json::to_vec(&view()).unwrap();
-    let out: Value = serde_json::from_slice(&leaving_the_lamp("world/state", &payload)).unwrap();
-    assert!(out["self"]["mood"].get("felt").is_none(), "{out}");
-    assert_eq!(out["self"]["mood"]["energy"], 0.5);
-    assert_eq!(out["people"], view()["people"]);
-    // Today's state, and a mood/state, leave as before.
-    let today = serde_json::to_vec(&state()).unwrap();
-    assert_eq!(&*leaving_the_lamp("world/state", &today), &today[..]);
-    let mood = br#"{"felt":{"kind":"glad","until_us":5},"awake":0.5}"#;
-    let out: Value = serde_json::from_slice(&leaving_the_lamp("mood/state", mood)).unwrap();
-    assert_eq!(out, json!({"awake": 0.5}));
 }
 
 #[test]
@@ -710,11 +711,28 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "quiet_hours_over",
         "health",
         "laughed",
+        "called",
+        "faced_line",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
             event.kind.is_the_lamps_own(),
             kind == "outcome" || kind == "task_began"
+        );
+        assert_eq!(
+            event.kind.starts_a_step(),
+            [
+                "arrived",
+                "left",
+                "face_came",
+                "facing",
+                "touch",
+                "called",
+                "laughed",
+                "faced_line"
+            ]
+            .contains(&kind),
+            "{kind}"
         );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
@@ -1013,10 +1031,28 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             },
             ..ask.clone()
         },
-        MindHearRequest { start_us: 0, ..ask },
+        MindHearRequest {
+            start_us: 0,
+            ..ask.clone()
+        },
+        MindHearRequest {
+            cut: Some(pai_msgs::CutHeard {
+                line: String::new(),
+                heard: 1,
+            }),
+            ..ask.clone()
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // What was heard of the answer cut last, from contract 0.63; absent from a voice before it.
+    assert_eq!(ask.cut, None);
+    let after: MindHearRequest = contract(
+        json!({"line": "line-5", "words": "go on", "called": {"open": true, "why": "window"},
+               "start_us": 3, "cut": {"line": "line-4", "heard": 41}}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(after.check(), Ok(()));
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
     let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);
@@ -1450,6 +1486,24 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    // A curious move at the asker's level (piece Q): 1 to 5, or none.
+    assert_eq!(named.level, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("level"));
+    let peek: BodyMoveRequest = serde_json::from_value(
+        json!({"id": "move-5", "claim": claim(), "move": "peek", "level": 4}),
+    )
+    .unwrap();
+    assert_eq!((peek.level, peek.check()), (Some(4), Ok(())));
+    for level in [0, 6] {
+        let ask = BodyMoveRequest {
+            level: Some(level),
+            ..peek.clone()
+        };
+        assert!(ask.check().is_err(), "level {level}");
+    }
+    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
+        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    }
 }
 
 /// Contract 0.5: memory says whether it holds a recall for the open line,
@@ -1883,21 +1937,6 @@ fn an_acts_name_is_its_verb_then_what_it_acted_on() {
 }
 
 #[test]
-fn the_lamps_own_needs_are_impulses_on_moods_own_topic() {
-    // Contract 0.10: pai-mood writes the same shape on its own kept topic,
-    // so it never replaces the skills' set.
-    assert_ne!(Impulses::MOOD_TOPIC, Impulses::TOPIC);
-    declared("mood/impulses", Impulses::declaration());
-    declared("skills/impulses", Impulses::declaration());
-    let company: Impulses = contract(
-        json!({"impulses": [{"id": "mood-1", "skill": "company", "kind": "own",
-                             "words": false, "since_us": 10, "until_us": 90}]}),
-        &["impulses"],
-    );
-    assert_eq!(company.check(), Ok(()));
-}
-
-#[test]
 fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
     use ImpulseKind::{Moment, Owed, Own};
     use ImpulseVerdict::{Dropped, Go, Wait};
@@ -2030,6 +2069,24 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         let read: ThoughtStep = serde_json::from_value(value).unwrap();
         assert_eq!(read.check(), Ok(()), "{kind}");
     }
+    // A timer (0.51): a label and whole seconds from now, 1 to a year.
+    let timer = |args: Value| {
+        let mut value = step();
+        value["actions"] = json!([{"kind": "timer", "what": "tea", "args": args}]);
+        serde_json::from_value::<ThoughtStep>(value)
+            .unwrap()
+            .check()
+    };
+    assert_eq!(timer(json!({"seconds": 600})), Ok(()));
+    for bad in [
+        json!({}),
+        json!({"seconds": 0}),
+        json!({"seconds": 1.5}),
+        json!({"seconds": "600"}),
+        json!({"seconds": ThoughtStep::TIMER_SECONDS_MOST + 1}),
+    ] {
+        assert!(timer(bad.clone()).is_err(), "{bad}");
+    }
     // The stream never words a line: there is no `voice` kind.
     for kind in ["dance", "voice"] {
         let mut unknown = step();
@@ -2055,6 +2112,32 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     declared("thought/step", declaration);
     assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
+}
+
+/// The brain's word on one line, with none of its words: from the step's own writer.
+#[test]
+fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
+    let read: ThoughtListening = contract(
+        json!({"step": "s-1", "line": "l-7", "for_me": true, "at_us": 5}),
+        &["step", "line", "for_me", "at_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
+    declared("thought/listening", ThoughtListening::declaration());
+    assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
+    for bad in [
+        ThoughtListening {
+            step: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening {
+            line: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
 }
 
 #[test]
