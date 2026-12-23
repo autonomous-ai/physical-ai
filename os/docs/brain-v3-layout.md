@@ -47,8 +47,31 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.83 | `skills/run`, for a function that is nothing but its note, gives the note back as `next`, for the mind to word | A, I | World (Dec 22) | #12731 | no |
 | 0.84 | `mood/state`'s `felt.kind` may be `curious`; a feeling stays at least 5 s before another (it was 30); sleep is parked, so `asleep` stays false | C | Mood (Dec 22) | #12752 | no |
 | 0.85 | `hearing/line`'s `sound.heard_by`, `nova` or `parakeet`: the model that heard the line under the speech split, absent otherwise | the 23 Dec build | Builder 2b | #12754 | no |
+| 0.86 | `body/move` names v1's other ten recorded moves: `idle`, `thinking_deep` and the eight dances (`music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`) | Q | Builder #2 | | no |
+| 0.87 | the twelve feelings, on `thought/step`'s `mood` and `mood/state`'s `felt.kind` | B, C | Core Loop-140c, Mood (Dec 22) | | no |
+| 0.88 | the feeling's rhythm: `pai-body` plays it under everything until the feeling changes | C, Q | Builder #2, Builder 4 | | no |
+| 0.89 | light as feeling: each feeling's colour, brightness and pulse | C | Mood (Dec 22) | | no |
+| 0.90 | `world/state` says how long since anyone spoke, and in one short line what's new since the last moment | the 23 Dec build | World (Dec 22) | | no |
+| 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | | no |
 
-The next free number is 0.86. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.92. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+
+## The action list
+
+What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The model picks, several together if it likes; no timer or rule does. A row with no PR isn't built yet, and its shape is its owner's to set.
+
+| Kind | Names | Number | State |
+|---|---|---|---|
+| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob` | the four: 0.64 | on the branch |
+| Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
+| Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
+| Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |
+| Move, v1's 29: two more | `goodbye`, `playful` | 0.69 | #12640 |
+| Move, v1's 29: the last ten | `idle`, `thinking_deep`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz` | 0.86 | not built |
+| Rhythm | sway, bounce or droop, slow or fast, under everything until the feeling changes | 0.88 | not built |
+| Light as feeling | a colour, a brightness and a pulse for each feeling | 0.89 | not built; #12752 has the first feelings' light |
+
+**The feelings (0.87):** curious, excited, happy, playful, calm, bored, surprised, caring, shy, sad, tired and confused. Each has its moves, its rhythm and its light.
 
 ## New topics
 
