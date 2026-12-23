@@ -2054,6 +2054,9 @@ struct Shared {
     line_heard: Option<LineHeard>,
     /// Told each line's speech ([`Engine::telling_lines_voiced`]).
     line_voiced: Option<LineVoiced>,
+    /// The newest line's speech by the detector, its request first
+    /// ([`Self::voiced_ms`]).
+    voiced: Mutex<Option<(u64, same_caller::Voiced)>>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
@@ -5403,6 +5406,7 @@ impl Engine {
                 hearing: None,
                 line_heard: None,
                 line_voiced: None,
+                voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
                 asked: None,
@@ -9402,16 +9406,17 @@ impl Engine {
                 upper_tenth,
                 ..
             } => {
+                let line = same_caller::Voiced {
+                    blocks,
+                    span_ms,
+                    median,
+                    upper_tenth,
+                };
+                if let Ok(mut voiced) = self.shared.voiced.lock() {
+                    *voiced = Some((request, line));
+                }
                 if let Some(voiced) = &self.shared.line_voiced {
-                    voiced(
-                        request,
-                        same_caller::Voiced {
-                            blocks,
-                            span_ms,
-                            median,
-                            upper_tenth,
-                        },
-                    );
+                    voiced(request, line);
                 }
             }
             // Setup controls require the exact capture span and both current
@@ -11335,6 +11340,15 @@ impl Shared {
         if let Some(did) = &self.did {
             did(Did::WentQuiet(now_us));
         }
+    }
+
+    /// The speech in `request`'s line, by the detector: 0 when it told none.
+    fn voiced_ms(&self, request: u64) -> u32 {
+        let voiced = self.voiced.lock().ok().and_then(|voiced| *voiced);
+        voiced.map_or(
+            0,
+            |(of, line)| if of == request { line.voiced_ms() } else { 0 },
+        )
     }
 
     /// With `PAI_SIMPLE_CALL`, a stop said aloud ("never mind", "stop",
@@ -13872,6 +13886,15 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
+        // How much of it was speech, for telling a person's lost words from a
+        // room sound or the lamp's own echo (#12464, 24 Dec 05:01: a person's
+        // came back with none, and the lamp said the rest of its answer).
+        if empty && marks.over_the_lamps_voice {
+            eprintln!(
+                "pai-voice second: request {request}: no words came back from a line over the lamp's voice, voiced {} ms",
+                shared.voiced_ms(request)
+            );
+        }
         // A line not answered (no words, or words held back as not said to
         // the lamp) that began before the agent's answer to the line just
         // before it was heard: the answer, read on past this line's start,
