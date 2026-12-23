@@ -182,6 +182,7 @@ const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
 const journal = [];            // [at, ev] in time order
 const units = [];              // [at, {units, since, nr0}]: the lamp's services, from the session's snapshots
 let newest = 0, lastN = 0, cursor = null;   // cursor: null = live, else the time shown
+let skew = 0;                   // this computer's clock less the bus's, from the stream's newest message
 function insertSorted(arr, item){
   let i = arr.length;
   while (i > 0 && arr[i - 1][0] > item[0]) i--;
@@ -194,8 +195,7 @@ function take(items){
     if (kind === "m" && topic === "memory/forgot"){   // a forget: what this page holds goes too
       byTopic.clear();
       journal.length = 0;
-      words.length = 0;
-      typedHere.length = 0;
+      wordsForget(at);
     }
     if (kind === "m"){
       if (!byTopic.has(topic)) byTopic.set(topic, []);
@@ -378,13 +378,23 @@ function renderReflexes(t){
 // the media session, /media/state.json, #12636), each line's call (hearing/line: called, typed), the lines typed here,
 // and the talker's and the stream's acts with their turn and outcome. The words keep in this page for 10 minutes and
 // go on a forget, as everything here does.
+// -- the words: begin (dash-test.py runs this block alone, so it uses nothing from outside but insertSorted, newest,
+// skew and WINDOW_MS, which the test gives it)
 const words = [];               // [at (the bus's clock), "heard"|"said", text, request]
 const typedHere = [];           // [at, text, line id, why]: lines typed on this page
-let skew = 0;                   // this computer's clock less the bus's, from the stream's newest message
+let forgotAt = -Infinity;       // the newest forget's time: no word from before it comes back
+// A forget (memory/forgot): every word kept goes, and so does any older word a later poll still carries, since the
+// media session lets go of its own copy a few seconds after this page hears the forget.
+function wordsForget(at){
+  words.length = 0;
+  typedHere.length = 0;
+  forgotAt = Math.max(forgotAt, at);
+}
 function wordsSeen(evs){
   for (const e of evs || []){
     if (!["voice/heard", "voice/said"].includes(e.topic) || !e.f || !e.f.text) continue;
     const at = e.t - skew, kind = e.topic === "voice/heard" ? "heard" : "said";
+    if (at <= forgotAt) continue;
     const same = words.find(w => w[1] === kind && Math.abs(w[0] - at) < 1500 && (w[3] == null || w[3] === e.f.request));
     if (same){ same[2] = e.f.text; same[3] = e.f.request; } else insertSorted(words, [at, kind, e.f.text, e.f.request]);
   }
@@ -392,6 +402,7 @@ function wordsSeen(evs){
   while (words.length && words[0][0] < floor) words.shift();
   while (typedHere.length && typedHere[0][0] < floor) typedHere.shift();
 }
+// -- the words: end
 async function pollWords(){
   if (cursor != null || document.hidden) return;
   try {

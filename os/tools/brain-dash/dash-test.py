@@ -8,6 +8,8 @@ in memory (debug.py).
 import http.client
 import os
 import re
+import shutil
+import subprocess
 import sys
 import json
 import tempfile
@@ -296,6 +298,34 @@ class TypeToTheLamp(unittest.TestCase):
         code, body = self.post({"text": "hi"})
         self.assertEqual(code, 502)
         self.assertIn(b"lamp-lock", body)
+
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TheWordsAndAForget(unittest.TestCase):
+    """inside.html's words block, run alone in node: a forget, then a poll that still carries a line from before it
+    (the media session clears its copy a few seconds later), leaves no word; a line after the forget is kept."""
+
+    def test_a_forget_holds_against_a_late_poll(self):
+        with open(os.path.join(HERE, "inside.html")) as f:
+            page = f.read()
+        block = page[page.index("// -- the words: begin"):page.index("// -- the words: end")]
+        script = """
+let newest = 100000, skew = 5000;              // this computer's clock is 5 s ahead of the bus's
+const WINDOW_MS = 600000;
+function insertSorted(arr, item){ arr.push(item); arr.sort((a, b) => a[0] - b[0]); }
+""" + block + """
+const line = (t, text) => ({topic: "voice/heard", t: t, f: {text: text, finished: true, request: 1}});
+wordsSeen([line(95000 + 5000, "my name is Sam")]);           // heard at 95 000 on the bus
+if (words.length !== 1) throw new Error("not kept: " + JSON.stringify(words));
+wordsForget(99000);                                         // the forget, at 99 000
+wordsSeen([line(95000 + 5000, "my name is Sam")]);           // a late poll still carries it
+if (words.length !== 0) throw new Error("came back after the forget: " + JSON.stringify(words));
+wordsSeen([line(99500 + 5000, "hello again")]);              // after the forget
+if (words.length !== 1 || words[0][2] !== "hello again") throw new Error("a new line lost: " + JSON.stringify(words));
+"""
+        p = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
 
 if __name__ == "__main__":
