@@ -161,8 +161,9 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
 - **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
   có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
-  (`voice/turn`). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi nó kết thúc (một
-  câu không có lời nào, tiếng ồn trong phòng, không bao giờ có phán quyết); quá 15 s
+  (`voice/turn`), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
+  `hearing/turn`, hợp đồng 0.78). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi
+  nó kết thúc; quá 15 s
   thì vẫn được nhờ. **Một lượt chỉ có động tác và độ cao (`move`, `set_pose`) không bao giờ chờ**:
   nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
@@ -213,9 +214,20 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
+**Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa `/etc/pai/voice/own`;
+[own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
+mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Thư mục được xem lại khi mỗi lần hỏi
+bắt đầu, nên khóa vừa đưa hay vừa gỡ có hiệu lực từ câu kế tiếp, không cần khởi động lại. Mô hình
+của đèn trả lời khi không có khóa, khi tệp không đọc được, và khi mô hình của người đó không cho từ
+đầu tiên nào: bị từ chối, không hoạt động, câu trả lời rỗng, hoặc không bắt đầu trả lời trong 4 s
+(`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Tình trạng của nó là phần
+`mind-model` trong sức khỏe của đèn, cảnh báo khi nó lỗi. Nhật ký chỉ nêu tên dịch vụ
+và lý do, không bao giờ có khóa, địa chỉ hay lời nói. Dòng suy nghĩ (`pai-thought`) vẫn dùng mô hình
+của đèn.
+
 ## Chạy nó
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
 
 Unit của nó, `deploy/product/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
 và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
@@ -229,3 +241,19 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
 - Cài đặt cần `pai-actions` nhận bộ óc.
 - Người của câu trong nhật ký và trong phần gợi lại: cả hai thuộc về căn phòng cho đến khi bộ óc nêu ai đã nói.
+
+## Tra cứu nhanh trên web
+
+Để lấy thông tin mới, chỉ `pai-mind.service` và `pai-voice.service` (đều chạy với quyền root) được phép hỏi `pai-search.service` (pai) qua
+dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
+`pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
+relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi
+câu hỏi hay kết quả vào nhật ký.
+
+Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Tra cứu có tối đa 1,4 giây
+trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
+gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
+
+Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
+bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
+và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho cả hai bên gọi.

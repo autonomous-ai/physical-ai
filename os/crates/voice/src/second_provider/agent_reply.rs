@@ -482,10 +482,19 @@ mod tests {
     }
 
     async fn run(engine: &mut Engine, asked: Asker, line: &str) -> Vec<ProviderOutput> {
+        run_in(engine, asked, line, None).await
+    }
+
+    async fn run_in(
+        engine: &mut Engine,
+        asked: Asker,
+        line: &str,
+        lease: Option<crate::memory_scope::ScopeLease>,
+    ) -> Vec<ProviderOutput> {
         let shared = engine.shared.clone();
         let turn = super::super::answer(
             &shared,
-            (7, None),
+            (7, lease),
             line.into(),
             asked,
             None,
@@ -712,6 +721,38 @@ mod tests {
             let (minds, apps, _) = with_an_app(true, asked, alone, line).await;
             assert_eq!(minds, [line], "{line}");
             assert!(apps.is_empty(), "{line}");
+        }
+    }
+
+    /// A line whose lease was taken back before it was answered starts no app,
+    /// as neither route answers it (Hearing on #12759).
+    #[tokio::test]
+    async fn a_line_no_longer_allowed_to_act_starts_no_app() {
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        for revoked in [false, true] {
+            let (adapter, engine) = fixture(stream::empty().boxed());
+            let apps = Arc::new(Lessons {
+                takes: true,
+                told: Mutex::default(),
+            });
+            let mut engine =
+                engine.starting_apps_by_words(crate::app_triggers::AppStart(apps.clone()));
+            let owner = RequestScope::new(
+                RequestKey {
+                    worker: pai_turn_owner::BootId::new([12; 16]).unwrap(),
+                    session: 3,
+                    request: 7,
+                },
+                ScopeSnapshot::room(),
+            );
+            if revoked {
+                owner.revoke();
+            }
+            let line = "Start my English lesson.";
+            run_in(&mut engine, Asker::Spoken, line, Some(owner.lease())).await;
+            let told = apps.told.lock().unwrap().len();
+            assert_eq!(told, usize::from(!revoked), "revoked: {revoked}");
+            assert!(adapter.inputs.lock().unwrap().is_empty());
         }
     }
 

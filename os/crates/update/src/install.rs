@@ -121,6 +121,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-thought.service"),
     // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
     embedded!("pai-call.service"),
+    // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
+    embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -249,6 +251,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-records.service",
     "pai-region.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
