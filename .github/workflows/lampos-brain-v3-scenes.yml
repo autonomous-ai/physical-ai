@@ -170,6 +170,9 @@ jobs:
       - name: "the action layer: a call, a stream move and breathing collide on the head, and the rank decides"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-rank --root "$HOME/.lampsim" --no-build
+      - name: "pause holds and goes on: \"wait\" while it speaks, quiet, then \"go on\""
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-pause --root "$HOME/.lampsim" --no-build
       - name: keep the check logs and the lamp's log
         if: always()
         uses: actions/upload-artifact@v4

@@ -798,6 +798,30 @@ def first_minute_test():
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
     expect("act-rank: no turn asked doesn't make the case", rank_scene(no_attention=True), 1, "FAIL collide")
 
+    def pause_scene(quiet_ms=400, verdict=True, spoke_in_pause=False, went_on_s=31.0, speaking=True):
+        r = Recording().world(4.0)
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
+        if speaking:
+            r.add(16.0, "voice/state", {"state": "speaking"})
+        r.add(22.0, "voice/heard", {"text": "wait", "finished": True})
+        if verdict:
+            r.add(22.3, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "pause",
+                                         "waited_ms": 0, "at_us": int(22.3 * S)})
+        r.add(22.0 + quiet_ms / 1000, "voice/state", {"state": "listening"})
+        if spoke_in_pause:
+            r.add(26.0, "voice/state", {"state": "speaking"}).add(27.0, "voice/state", {"state": "listening"})
+        r.add(30.0, "voice/heard", {"text": "go on", "finished": True})
+        if went_on_s:
+            r.add(went_on_s, "voice/state", {"state": "speaking"}).add(went_on_s + 4, "voice/state", {"state": "resting"})
+        r.world(50.0)
+        return r.run("first-pause")
+    expect("first-pause: paused in 400 ms, quiet, on again 1 s after go on, passes", pause_scene(), 0, "PASS goes-on")
+    expect("first-pause: no pause verdict fails", pause_scene(verdict=False), 1, "FAIL verdict-pause")
+    expect("first-pause: still speaking 2 s after wait fails", pause_scene(quiet_ms=2000), 1, "FAIL paused-within-1s")
+    expect("first-pause: speaking during the pause fails", pause_scene(spoke_in_pause=True), 1, "FAIL holds")
+    expect("first-pause: silent after go on fails", pause_scene(went_on_s=None), 1, "FAIL goes-on")
+    expect("first-pause: not speaking at the wait doesn't make the case", pause_scene(speaking=False), 1, "FAIL speaking-at-the-wait")
+
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
               step_back_ms=500):
         """Someone from 5 s to 70 s; `mood/state` every 30 s, asleep from `slept_min` after they leave; back at `back_s`."""

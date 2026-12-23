@@ -57,6 +57,7 @@ THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
 THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
 ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
+FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
@@ -109,6 +110,7 @@ SCENES = {
     "sleep-wakes": dict(file="sleep-wakes.scene", at="14:00", speed=10, run=("--brain",)),
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
+    "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))

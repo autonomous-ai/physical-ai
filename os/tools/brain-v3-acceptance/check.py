@@ -29,7 +29,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1695,6 +1695,44 @@ def scene_act_rank(messages, report, args, requests):
         report.check(not nod or all(s[3] == "cut" or s[0] >= first for s in nod), "nod-waits",
                      "the stream's nod didn't start before the turn" if not nod or all(s[3] == "cut" or s[0] >= first for s in nod)
                      else f"the stream's nod started {(first - min(s[0] for s in nod)) / 1e3:.0f} ms before the turn")
+
+
+GO_ON_WITHIN_US = 3_000_000
+
+
+def state_before(states, at_us):
+    before = [m for m in states if m.at_us <= at_us]
+    return before[-1].payload.get("state") if before else None
+
+
+def scene_first_pause(messages, report, args, requests):
+    """Pause holds and goes on: "wait" while the lamp speaks gives `call/verdict` kind `pause`; the voice stops within 1 s,
+    stays quiet while he's silent, and speaks again within 3 s of "go on"."""
+    lines = heard_lines(messages)
+    waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
+    if not need(report, waits, "the-wait", "a heard \"wait\""):
+        return
+    at = waits[0].at_us
+    states = on(messages, "voice/state")
+    report.check(state_before(states, at) == "speaking", "speaking-at-the-wait",
+                 "the voice was speaking at the wait" if state_before(states, at) == "speaking"
+                 else "the voice wasn't speaking at the wait, so the scene shows nothing")
+    pauses = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and abs(m.at_us - at) <= 2_000_000]
+    report.check(bool(pauses), "verdict-pause", f"`call/verdict` kind pause at {ns(pauses)}" if pauses
+                 else "no `call/verdict` kind pause within 2 s of the wait")
+    quiet = next((m for m in states if m.at_us > at and m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "paused-within-1s",
+                 f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the wait" if quiet
+                 else "the voice never stopped after the wait")
+    go = [m for m in lines if m.at_us > at and re.search(r"\bgo on\b", m.payload["text"].lower())]
+    if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
+        return
+    held = [m for m in states if quiet and quiet.at_us < m.at_us < go[0].at_us and m.payload.get("state") == "speaking"]
+    report.check(not held, "holds", "quiet from the wait to the go on" if not held else f"speaking during the pause at {ns(held)}")
+    again = [m for m in states if go[0].at_us < m.at_us <= go[0].at_us + GO_ON_WITHIN_US * args.speed
+             and m.payload.get("state") == "speaking"]
+    report.check(bool(again), "goes-on", f"speaking again {(again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on" if again
+                 else "not speaking within 3 s of the go on")
 
 
 def main(argv):
