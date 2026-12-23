@@ -648,7 +648,12 @@ class TheRepo(unittest.TestCase):
             except arm.Refused:
                 return False
 
-        lamp = {name: sorted(parts) for name, parts in takers.items() if on_the_lamp(name)}
+        # pai-act names pai-mind.service only as the server it asks (`mind/moment`'s answer is
+        # taken from the mind alone), as pai-cloud names units and takes no ask: it is an asker, and
+        # it enters the arm with pai-choice's exit, in one switch (#12548), never before it.
+        askers = {"pai-act"}
+        lamp = {name: sorted(parts) for name, parts in takers.items()
+                if on_the_lamp(name) and name not in askers}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
 
     def test_no_decider_runs_in_b(self):

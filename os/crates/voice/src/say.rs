@@ -201,6 +201,9 @@ use std::{
 
 /// Where the coordinator reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SAY";
+/// The skill name `pai-mind` says its words under (`pai_mind::acts::SAY_SKILL`):
+/// with `answers`, the answer to a person's line ([`Says::exact_answers`]).
+pub const MIND_SKILL: &str = "mind";
 /// The skill name of the lamp's agent's answers
 /// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
@@ -2899,10 +2902,12 @@ pub const CARE_CUT: &str = "held";
 /// Whether `request` is one a person asked for, which the care hold
 /// (#7689) lets through: the shutdown's last words, the
 /// lamp's agent's answer to the owner's ask, a made skill's run the owner
-/// asked for now, or a line marked as answering the owner.
+/// asked for now, or a line marked as answering the owner. Never the mind's
+/// ([`MIND_SKILL`]): its answer is marked so only to pass the conversation it
+/// is in, and the care hold holds it as before.
 pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
     is_last_words(request)
-        || request.answers
+        || (request.answers && request.skill != MIND_SKILL)
         || request.skill == AGENT_SKILL
         || crate::made_run::answers_now(&request.skill, now)
 }
@@ -3243,11 +3248,16 @@ impl Says {
     /// ([`Request::answers`]) while that run now by the owner's voice is
     /// within [`crate::made_run::ANSWERS_WITHIN`] (#7363: "Fig facts is
     /// running now.", then its failure held for the conversation and lost).
+    /// Also the mind's line asked as the answer to a person's line
+    /// ([`MIND_SKILL`]): its words begin within 3 s or never, so a hold for
+    /// the 45 s of the conversation it answers dropped every one.
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
             request.skill == "prepare-unplug"
-                || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
+                || (request.answers
+                    && (request.skill == MIND_SKILL
+                        || crate::made_run::answers_now(&request.skill, Instant::now())))
         })
     }
 
