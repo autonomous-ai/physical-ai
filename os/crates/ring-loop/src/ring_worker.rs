@@ -991,6 +991,7 @@ fn service(
             face.pixels(light.pixels());
         }
         let breath = mood.as_mut().and_then(|mood| mood.tick(at));
+        face.feels(mood.as_ref().and_then(|mood| mood.felt()));
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.
         let look = update

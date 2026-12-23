@@ -1190,6 +1190,9 @@ pub struct Asked {
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// as in a conversation. Never why: the word is only "quiet".
     pub quiet: bool,
+    /// The one gentle motion at rest (`crate::breath`). None: the lamp
+    /// stands as asked and does not breathe, as under an app's hold.
+    pub breath: Option<crate::breath::Asked>,
     /// A person's stop came this step (`gate/stop`, contract 0.57,
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
@@ -1231,6 +1234,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -1268,6 +1272,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -1330,9 +1335,24 @@ pub fn held_while_answering(
 pub const EXPRESSION_REACH: [f32; 3] = [60.0, 45.0, 70.0];
 
 /// The same for a lamp at rest under [`Limits::rest_glance`]: a smaller
-/// glance of the head (about four and two degrees), and the base never
-/// turns.
+/// glance of the head (about four and two degrees). The base turns only on
+/// a lamp that stands ([`rest_reach`]).
 pub const REST_GLANCE_REACH: [f32; 3] = [50.0, 25.0, 0.0];
+
+/// What a lamp at rest, `stand` of the way up, takes of
+/// [`Asked::expression`]. Stood, its base turns as far as in any other mood:
+/// a feeling shows there (joy's wiggle, a sway), since a stood head is
+/// already near the top of its reach, and a lamp rests most of the day.
+/// Folded or on its way, the base stays where it is.
+fn rest_reach(stand: f32) -> [f32; 3] {
+    let [pitch, roll, folded] = REST_GLANCE_REACH;
+    let yaw = if stand >= 1.0 {
+        EXPRESSION_REACH[2]
+    } else {
+        folded
+    };
+    [pitch, roll, yaw]
+}
 /// A head lifted from rest by a glance has its goal this far ahead of where
 /// it is asked to go, inside the same bounds: from below, lamp-52e6's head
 /// did not start for a goal 30 counts ahead, and lifted for one 40 to 80
@@ -6090,6 +6110,7 @@ pub(crate) fn run_looking(
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -8119,8 +8140,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut relaxed = false;
     // Under `--rest-glance`: where the head and the base rested when a
     // glance took the head out of rest. The glance is laid on that, and
-    // the head goes back to it; the base is left as it is.
+    // the head goes back to it; the base is left as it is, but for a turn
+    // Expression asks of a lamp that stands: laid on where the base was as
+    // that turn began, which it goes back to.
     let mut glance_from: Option<[f32; 3]> = None;
+    let mut turn_from: Option<f32> = None;
     // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
     // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
@@ -8165,6 +8189,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // What the lean is toward, counts of the shoulder and the elbow: `LEAN`
     // speaking, the energy level's listening (`mood_lean`).
     let mut lean_by = LEAN;
+    let mut breath = crate::breath::Breath::default();
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -10673,6 +10698,49 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        // At rest it breathes with its arm (`crate::breath`): a little down its own way to the fold and up again, never above the
+        // height asked for. It goes on under the small shifts at rest. In a talk, or under a move of the head alone, it stops swaying
+        // and only the height follows what is felt: good news shows, and no motor starts because someone talks. It goes for a move of
+        // the arm, a sit-down or an app's hold, so each of those plays from the height asked for. It stays where it is with a hand on
+        // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
+        // than a head held far down has room for.
+        if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
+            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            let may = limits.rest_glance
+                && upright
+                && !asked_now.held
+                && (shifts
+                    || playing.is_some_and(|(clip, _)| {
+                        clip.frames.iter().all(|frame| frame[3..] == [0, 0])
+                    }));
+            let head_far =
+                commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
+            let look = asked_now.breath.filter(|_| may && !head_far);
+            // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
+            let kept = blind
+                || in_hand_now
+                || app_plays
+                || stalls[3..].iter().any(|stall| stall.hold.is_some())
+                || look.is_some_and(|asked| asked.still);
+            if !kept || leaving.is_some() {
+                breath.step(
+                    look.map(|asked| asked.look),
+                    shifts && mood == Mood::Resting,
+                    step,
+                );
+            }
+            let under = breath.under();
+            for (index, goal) in arm_goals.iter_mut().enumerate() {
+                let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
+                let now_at = f32::from(*goal);
+                let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
+                *goal = (now_at + (folded - stood) * under)
+                    .round()
+                    .clamp(least, most) as u16;
+            }
+        } else {
+            breath = crate::breath::Breath::default();
+        }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand
         // holds the arm and the lamp still wants to lean, the lean stays
@@ -10906,7 +10974,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // starts and ends where the rest offsets have the head, with no dip
         // to plain rest, and half the breath goes on under it.
         let reach = if glance {
-            REST_GLANCE_REACH
+            rest_reach(if standing.is_some() { stand } else { 0.0 })
         } else {
             EXPRESSION_REACH
         };
@@ -11099,18 +11167,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // Only while the glance goes on. Stopped partway (kept still for
+            // someone, someone arrives, just after an asked move), the base
+            // goes back to where the turn began, whatever is still asked.
+            let turn = if glance { extra[2] } else { 0.0 };
+            if index == 2 {
+                let back = turn == 0.0
+                    && velocity[2].abs() < 3.0
+                    && turn_from.is_none_or(|from| (commanded[2] - from).abs() < 1.0);
+                if glancing.is_none() || back {
+                    turn_from = None;
+                } else {
+                    turn_from.get_or_insert(commanded[2]);
+                }
+            }
             // A glance does not take the wander, nor the unplugged body.
             wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
-                // The base is not turned for a glance.
-                Some(_) if index == 2 => continue,
+                // The base is not turned for a glance, only for a turn asked
+                // of it (`rest_reach`).
+                Some(_) if index == 2 && turn_from.is_none() => continue,
                 // From where it rested, by no more than the joint's own reach
                 // (a head that does not tilt folded does not tilt for it),
                 // and never farther out than its bounds or where it was.
                 Some(from) => {
                     let reach = if index == 1 { roll_reach } else { f32::MAX };
-                    (from[index] + extra[index].clamp(-reach, reach))
-                        .clamp(low[index].min(from[index]), high[index].max(from[index]))
+                    let (from, asked) = match turn_from {
+                        Some(base) if index == 2 => (base, turn),
+                        _ => (from[index], extra[index]),
+                    };
+                    (from + asked.clamp(-reach, reach))
+                        .clamp(low[index].min(from), high[index].max(from))
                 }
                 None => {
                     commanded[index] += carried[index];
