@@ -684,7 +684,10 @@ impl Open {
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
 fn end_of(ended: &str) -> AnswerEnd {
     match ended {
-        crate::ended::WHOLE | crate::quiet::NO_WORDS | crate::quiet::PAUSED => AnswerEnd::Whole,
+        crate::ended::WHOLE
+        | crate::quiet::NO_WORDS
+        | crate::quiet::PAUSED
+        | crate::quiet::STOPPED => AnswerEnd::Whole,
         crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
         _ => AnswerEnd::Failed,
     }

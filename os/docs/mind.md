@@ -63,7 +63,9 @@ no stop: the person may want the rest.
 - `pai-call` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
   No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-call`.
 - The "wait" itself, if it reaches the mind, is answered with nothing (`quiet`: `paused`), the model not
-  asked. A pause that names no line is the first line handed over within 3 s of it.
+  asked. A pause that names no line is the first line handed over within 2 s of it.
+- A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
+  heard as "top" is no question. A later verdict that calls the same line opens it again.
 - The next line is given one note, once, in place of the cut-in's: what the person heard of the last
   answer and what they did not (`mind/hear`'s `cut`; without it, only what was being said). The model
   decides: go on from there, or answer the new thing and let the rest go.
@@ -120,7 +122,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    build). A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
-   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`).
+   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
 
 ## Moments
 

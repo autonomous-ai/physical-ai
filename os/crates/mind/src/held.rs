@@ -4,7 +4,8 @@
 //! - The mind keeps the words of its last answer, while it says them and after ([`Held::telling`]).
 //! - `pai-call` judges the "wait" (`call/verdict`, `kind: "pause"`); the voice cuts the speech, and
 //!   tells how much was heard with the next line it hands over (`mind/hear`'s `cut`).
-//! - The "wait" itself is answered with nothing ([`Held::is_the_pause`]).
+//! - The "wait" itself is answered with nothing, and so is a "stop" `pai-call` heard, however its
+//!   words were written ([`Held::asks_for_quiet`]).
 //! - The next line is given what was heard and what was not, once ([`Held::for_the_next`]), and the
 //!   model decides: go on with it, or turn to the new thing. No word list decides that here.
 //!
@@ -16,8 +17,8 @@ use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
 pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
-/// A pause heard before any line began names none: the first line handed over within this is it.
-pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(3);
+/// One heard before any line began names none: the first line handed over within this is it.
+pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(2);
 
 /// The last pause or stop `pai-call` judged, and when it came here.
 #[derive(Debug, Clone)]
@@ -26,6 +27,8 @@ pub struct Judged {
     /// The line it judged; empty when it was heard before any began.
     pub line: String,
     pub at: Instant,
+    /// The line's words then said it asks something after all: it is answered.
+    pub reopened: bool,
 }
 
 /// The newest pause or stop, kept by the thread that reads `call/verdict`.
@@ -33,16 +36,23 @@ pub struct Judged {
 pub struct Calls(Mutex<Option<Judged>>);
 
 impl Calls {
-    /// `verdict`, come now; one that starts a talk, or says no kind, changes nothing.
+    /// `verdict`, come now. The newest for a line stands: one that calls the line a pause or a
+    /// stop was judged on opens it again.
     pub fn keep(&self, verdict: CallVerdict) {
-        if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind
-            && let Ok(mut last) = self.0.lock()
-        {
+        let Ok(mut last) = self.0.lock() else {
+            return;
+        };
+        if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind {
             *last = Some(Judged {
                 kind,
                 line: verdict.line,
                 at: Instant::now(),
+                reopened: false,
             });
+        } else if verdict.called.open
+            && let Some(last) = last.as_mut()
+        {
+            last.reopened |= last.line.is_empty() || last.line == verdict.line;
         }
     }
 
@@ -63,11 +73,11 @@ struct Telling {
     heard: Option<u32>,
 }
 
-/// The last answer, and the pause that already had its line.
+/// The last answer, and the pause or stop that already had its line.
 #[derive(Default)]
 pub struct Held {
     telling: Mutex<Option<Telling>>,
-    /// When the pause that named no line was matched to one.
+    /// The one that named no line, once it was matched to one.
     spent: Mutex<Option<Instant>>,
 }
 
@@ -106,11 +116,13 @@ impl Held {
         }
     }
 
-    /// Whether `line` is the "wait" itself.
-    pub fn is_the_pause(&self, line: &str, last: Option<&Judged>) -> bool {
-        let Some(last) = last.filter(|last| last.kind == CallKind::Pause) else {
-            return false;
-        };
+    /// Whether `line` is itself the "wait" or the "stop", which kind it is.
+    pub fn asks_for_quiet(&self, line: &str, last: Option<&Judged>) -> Option<CallKind> {
+        let last = last.filter(|last| !last.reopened)?;
+        self.is_its_line(line, last).then_some(last.kind)
+    }
+
+    fn is_its_line(&self, line: &str, last: &Judged) -> bool {
         if !last.line.is_empty() {
             return last.line == line;
         }
@@ -179,6 +191,7 @@ mod tests {
             kind,
             line: line.into(),
             at: Instant::now(),
+            reopened: false,
         }
     }
 
@@ -195,12 +208,41 @@ mod tests {
     fn a_pause_that_names_no_line_is_one_line_only() {
         let held = Held::default();
         let pause = judged(CallKind::Pause, "");
-        assert!(held.is_the_pause("l-2", Some(&pause)));
-        assert!(!held.is_the_pause("l-3", Some(&pause)), "that is the next");
-        let named = judged(CallKind::Pause, "l-4");
-        assert!(held.is_the_pause("l-4", Some(&named)));
-        assert!(!held.is_the_pause("l-5", Some(&named)));
-        assert!(!held.is_the_pause("l-4", Some(&judged(CallKind::Stop, "l-4"))));
+        let quiet = |line: &str, last: &Judged| held.asks_for_quiet(line, Some(last));
+        assert_eq!(quiet("l-2", &pause), Some(CallKind::Pause));
+        assert_eq!(quiet("l-3", &pause), None, "that is the next");
+        for kind in [CallKind::Pause, CallKind::Stop] {
+            let named = judged(kind, "l-4");
+            assert_eq!(quiet("l-4", &named), Some(kind));
+            assert_eq!(quiet("l-5", &named), None);
+        }
+        assert_eq!(held.asks_for_quiet("l-4", None), None);
+    }
+
+    /// The newest verdict for a line stands: "stop, what time is it?" is answered.
+    #[test]
+    fn a_line_called_after_its_stop_is_answered() {
+        let verdict = |line: &str, open: bool, kind: Option<CallKind>| CallVerdict {
+            line: line.into(),
+            called: pai_msgs::Called {
+                open,
+                why: open.then_some(pai_msgs::CalledWhy::Window),
+            },
+            score: None,
+            waited_ms: 0,
+            at_us: 1,
+            kind,
+        };
+        let held = Held::default();
+        for named in ["l-2", ""] {
+            let calls = Calls::default();
+            calls.keep(verdict(named, false, Some(CallKind::Stop)));
+            calls.keep(verdict("l-2", false, None));
+            assert!(!calls.last().unwrap().reopened);
+            calls.keep(verdict("l-2", true, Some(CallKind::Start)));
+            assert!(calls.last().unwrap().reopened);
+            assert_eq!(held.asks_for_quiet("l-2", calls.last().as_ref()), None);
+        }
     }
 
     #[test]

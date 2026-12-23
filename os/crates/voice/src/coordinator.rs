@@ -5577,7 +5577,8 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
-    /// The same for `pai-call`'s pauses (`call/verdict`).
+    /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
+    /// stops (`gate/stop`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -7390,13 +7391,18 @@ fn conversation_with_gate_inner(
         // though nothing said in the yield was admitted (the reviewer on
         // #1555).
         let stop_heard = playback_mask.take_stop_committed() && speaking;
-        let spoken_stop = heard_over || stop_heard;
+        // A pause `pai-call` judged, and a stop said, as the gate says it.
         // Read on every pass, so one said while the lamp is quiet is never
         // taken for its next words.
-        let spoken_pause = pauses
+        let asked = pauses
             .as_mut()
-            .is_some_and(|pauses| pauses.asked(monotonic_us()))
-            && speaking;
+            .map_or_else(Default::default, |pauses| pauses.asked(monotonic_us()));
+        if asked.pause {
+            // Noted even when the person's first sound had already cut it.
+            crate::pause_in::judged_at(monotonic_us());
+        }
+        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7681,7 +7687,6 @@ fn conversation_with_gate_inner(
                 } else if spoken_stop {
                     SPOKEN_STOP
                 } else if spoken_pause {
-                    crate::pause_in::cut_at(monotonic_us());
                     SPOKEN_PAUSE
                 } else if body_pushed {
                     BODY_PUSHED
