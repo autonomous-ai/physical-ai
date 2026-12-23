@@ -17,7 +17,7 @@ import re
 PLACED = {
     "S": ["pai-name", "pai-call", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"],
     "A": ["pai-attention", "pai-mood", "pai-expression", "pai-gate"],
-    "C": ["pai-policy"],
+    "C": ["pai-policy", "pai-act"],
     # The stream (contract 0.33): the model's one continuing conversation, beside the mind's turns.
     "M": ["pai-thought"],
 }
