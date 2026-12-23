@@ -3,7 +3,7 @@
 //! written back as their page's "Routines" section, for the stream's opening to read. A routine
 //! is a fact, never a rule (`pai_msgs::routines`).
 //!
-//! - **When:** `thought/state` says the lamp has fallen asleep, by the one sleep rule, and the
+//! - **When:** `mood/state` says the lamp has fallen asleep, by the one sleep rule, and the
 //!   last tidy was at least [`AGAIN_AFTER_MS`] ago (kept in the store's [`LAST_FILE`], so a
 //!   restart doesn't run it twice).
 //! - **What it reads:** the owner's page and the pages of their last [`routines::MOST_DAYS`]
@@ -28,7 +28,7 @@ use std::{
 pub const WHO: &str = "owner";
 /// The least time between two tidies.
 pub const AGAIN_AFTER_MS: u64 = 20 * 60 * 60 * 1000;
-/// How often `thought/state` is looked at.
+/// How often `mood/state` is looked at.
 pub const LOOK_EVERY: Duration = Duration::from_secs(30);
 /// The store's file with the last tidy's time (unix ms).
 pub const LAST_FILE: &str = "night-routines.last";
@@ -146,7 +146,7 @@ pub fn due(last_ms: Option<u64>, now_ms: u64) -> bool {
     last_ms.is_none_or(|last| now_ms.saturating_sub(last) >= AGAIN_AFTER_MS)
 }
 
-/// Starts the night's tidy on a thread of its own, looking at `thought/state` on `bus`, its last
+/// Starts the night's tidy on a thread of its own, looking at `mood/state` on `bus`, its last
 /// time kept in `store`.
 pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
     let bus = bus.clone();
@@ -157,16 +157,20 @@ pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
         .map(|_| ())
 }
 
+/// Whether the lamp is asleep now, by a fresh `mood/state`: not while none is.
+fn asleep(bus: &Bus) -> bool {
+    bus.latest(pai_msgs::MoodState::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| pai_msgs::MoodState::fresh_in(&message, pai_bus::monotonic_us()))
+        .is_some_and(|mood| mood.asleep)
+}
+
 fn watch(bus: &Bus, last: &PathBuf) {
     // Asleep when last looked: a tidy goes at a fall asleep, and once at start if asleep then.
     let mut was_asleep = false;
     loop {
-        let asleep = bus
-            .latest(pai_msgs::ThoughtState::TOPIC)
-            .ok()
-            .flatten()
-            .and_then(|message| pai_msgs::ThoughtState::fresh_in(&message, pai_bus::monotonic_us()))
-            .is_some_and(|state| state.asleep);
+        let asleep = asleep(bus);
         if asleep && !was_asleep {
             let now = now_ms();
             if due(read_last(last), now) {
@@ -281,6 +285,51 @@ mod tests {
                 .collect(),
             forgets: 7,
         }
+    }
+
+    /// The lamp is asleep only by a fresh `mood/state` that says so.
+    #[test]
+    fn asleep_is_a_fresh_moods() {
+        use pai_msgs::{ClockStamp, Familiarity, MoodState};
+        let root = PathBuf::from(format!("/tmp/pai-tasks-asleep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        assert!(!asleep(&bus), "nothing said yet");
+        let mut moods = bus
+            .publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
+            .unwrap();
+        let mut say = |asleep: bool, at_us: u64| {
+            let mood = MoodState {
+                stamp: ClockStamp {
+                    clock_id: "test".into(),
+                    at_us,
+                    sequence: 1,
+                },
+                session_id: "thought".into(),
+                awake: if asleep { 0.0 } else { 1.0 },
+                energy: 0.4,
+                warmth: 0.6,
+                asleep,
+                attention: None,
+                familiarity: Familiarity::Unknown,
+                familiar: None,
+                breath: None,
+                felt: None,
+            };
+            moods.publish_json(at_us, &mood).unwrap();
+        };
+        let now = pai_bus::monotonic_us();
+        say(false, now);
+        assert!(!asleep(&bus), "awake");
+        say(true, now);
+        assert!(asleep(&bus));
+        say(true, now - 10_000_000);
+        assert!(!asleep(&bus), "one ten seconds old says nothing");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// Only lines in the one form are kept, written as the form writes them, none twice and at
