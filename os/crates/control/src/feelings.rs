@@ -1,9 +1,9 @@
 //! `express`'s feelings: the `feelings` skill's own (#3691), so the lamp has
 //! one set of feelings (docs/control.md, "Routing"). Each is that skill's
 //! `[[do]]`: its move, compiled in from `skills/feelings/moves` (pai-control's
-//! unit reads no skills folder, Nine on #3997), and the light pai-expression
-//! shows that feeling in (`pai_expression::glow`): one step warmer and one
-//! dimmer than the person's own, as long and with the same breath. The skill's triggers, waits, caps and quiet
+//! unit reads no skills folder, Nine on #3997), and its light: one step
+//! warmer and one dimmer than the person's own, for the skill's own time. The
+//! lamp's own joy brightens the ring instead (`pai_expression::glow`). The skill's triggers, waits, caps and quiet
 //! hours are the lamp's unprompted life and not carried: a computer asking
 //! is held to `express`'s own rate.
 
@@ -260,59 +260,7 @@ mod tests {
         }
     }
 
-    /// The light is the one the lamp shows the same feeling in by itself
-    /// (`pai_expression::glow`), for every light a person may have, and as
-    /// long: one set of feelings.
-    #[test]
-    fn the_light_is_the_lamps_own_glow() {
-        use pai_expression::glow;
-        use pai_msgs::FeltKind;
-        for (feeling, kind) in
-            FEELINGS
-                .iter()
-                .zip([FeltKind::Glad, FeltKind::Lively, FeltKind::Low])
-        {
-            assert_eq!(json!(feeling.name), json!(kind));
-            assert_eq!(u64::from(feeling.lasting_ms) * 1_000, glow::lasts_us(kind));
-            for colour in Light::COLOURS {
-                for level in 1..=Light::BRIGHTEST {
-                    for on in [true, false] {
-                        let now = Light {
-                            on,
-                            colour: colour.to_owned(),
-                            level,
-                        };
-                        let ours = feeling.light(&json!(now)).ok();
-                        assert_eq!(ours, glow::over(kind, &now), "{} {now:?}", feeling.name);
-                    }
-                }
-            }
-        }
-    }
-
-    /// How often the ring may show a feeling is the skill's own limits: its
-    /// `cooldown`s, its `[budget]` and its `most_a_day`.
-    #[test]
-    fn the_rings_limits_are_the_skills() {
-        use pai_expression::glow;
-        use pai_msgs::FeltKind;
-        let text = std::fs::read_to_string(skill().join("skill.toml")).unwrap();
-        let file: toml::Value = toml::from_str(&text).unwrap();
-        let triggers = file["trigger"].as_array().unwrap();
-        let kinds = [FeltKind::Glad, FeltKind::Lively, FeltKind::Low];
-        assert_eq!(triggers.len(), kinds.len());
-        for (trigger, kind) in triggers.iter().zip(kinds) {
-            assert_eq!(json!(trigger["equals"].as_str()), json!(kind));
-            let minutes = glow::rests_us(kind) / 60_000_000;
-            let cooldown = trigger["cooldown"].as_str();
-            assert_eq!(cooldown, Some(format!("{minutes}m").as_str()));
-        }
-        let most = |value: &toml::Value| value.as_integer().unwrap() as usize;
-        assert_eq!(most(&file["budget"]["per_hour"]), glow::AN_HOUR);
-        assert_eq!(most(&file["most_a_day"]), glow::A_DAY);
-    }
-
-    /// It is also what pai-skills makes of a skill's `relative` light, for
+    /// The light is what pai-skills makes of a skill's `relative` light, for
     /// every light a person may have on (`pai_skills::glow::relative`).
     #[test]
     fn the_light_is_a_skills_relative_light() {
