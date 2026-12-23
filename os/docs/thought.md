@@ -94,6 +94,13 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
+**What the body and the light did** in the last minute is told too, oldest first, each by name
+with how it went and how long ago: `What your body and light did in the last minute, oldest
+first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+= 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
+stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
+on #12464: 192 looks at one still face in 7 minutes). They start no step.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 

@@ -4,7 +4,9 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, Online, SaidLine, ThoughtStep, WorldEvent, WorldState};
+use pai_msgs::{
+    Actor, HearingLine, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent, WorldState,
+};
 use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -418,6 +420,8 @@ fn run(args: Args) -> Result<(), String> {
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
+    // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
+    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -482,6 +486,20 @@ fn run(args: Args) -> Result<(), String> {
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            for message in take(&mut outcomes) {
+                if let Ok(outcome) = message.parse::<RobotOutcome>()
+                    && matches!(outcome.who, Actor::Body | Actor::Light)
+                {
+                    fresh.did.push(stream::Did {
+                        at_us: now,
+                        what: outcome.what.clone(),
+                        went: serde_json::to_value(outcome.outcome)
+                            .ok()
+                            .and_then(|went| went.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                    });
+                }
             }
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
