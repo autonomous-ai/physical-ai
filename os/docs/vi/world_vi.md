@@ -75,7 +75,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 | Trường | Ý nghĩa | Từ |
 |---|---|---|
-| `here` | `{someone, since_us}`: có người ở đèn hay không, được giữ 20 s để một lần quay đi không bị coi là rời đi, và từ lúc nào. Bị bỏ ra khi presence không được gửi trong 3 s | `room/presence` |
+| `here` | `{someone, since_us}`: có người ở đèn hay không, và từ lúc nào. Được giữ thêm 60 s sau 20 s mà chính presence đã giữ (`STAY_US`): mất khuôn mặt khi người đó cúi xuống hoặc khi đầu đèn quay đi không phải là rời đi, và `since_us` vẫn là lúc họ đến. Một lần chạm, một bàn tay hoặc tiếng gọi tên đèn tính lại 60 s từ đầu. Bị bỏ ra khi presence không được gửi trong 3 s | `room/presence` |
 | `turn` | `{state, since_us}`: câu người đó đang nói đang ở đâu (`speaking`, `pausing`, `resumed`), được gửi trong 0,5 s. Bị bỏ ra khi không có câu nào đang mở | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
@@ -85,7 +85,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `self.needs` | `{company, rest, curiosity}`, mỗi giá trị từ 0 (đã thoả) đến 1, khi `pai-mood` gửi chúng trong `mood/state`; giá trị ngoài 0 đến 1 thì không nhận | `mood/state` |
 | `self.health` | Một mã ngắn: `ok`, hoặc mức và bộ phận tệ nhất (`warn:body`). Không bao giờ lấy chữ của thông báo. Được gửi trong 15 s | `robot/health` |
 | `self.waiting[]` | `{kind, since_us}`: mỗi impulse đang giữ, gồm loại và skill (`owed:reminders`), khi `skills/impulses` còn được làm mới (3 s); và `answer` khi giọng nói đang nghĩ | `skills/impulses`, `voice/state` |
-| `people[]` | Tối đa 4 người, người gần nhất (khuôn mặt cao nhất) trước: `{track, known, familiar, near, facing, speaking, here_s}`. `track` là id tạm của mắt cho khuôn mặt, đổi thành mã, giữ nguyên khi mắt báo một track mới nối tiếp nó. `known` và `familiar` chỉ thuộc về người gần nhất (mắt nhận ra người ngồi ở đèn). Không trường nào cho biết một người đang làm gì (contract 0.5): xem bên dưới. `near` là khuôn mặt cao ít nhất 0,14 chiều cao ảnh, đúng ngưỡng giọng nói dùng cho người đến ngồi. `speaking` là kết quả mắt đọc miệng; khi miệng không được đánh giá, nó đúng khi đang nghe thấy một người và chỉ có một khuôn mặt trong khung hình. `here_s` tính từ khi khuôn mặt xuất hiện. Mất cùng các khuôn mặt sau 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
+| `people[]` | Tối đa 4 người, người gần nhất (khuôn mặt cao nhất) trước: `{track, known, familiar, near, facing, speaking, here_s}`. `track` là id tạm của mắt cho khuôn mặt, đổi thành mã, giữ nguyên khi mắt báo một track mới nối tiếp nó, và khi khuôn mặt duy nhất bị mất rồi lại thấy một mình trong 60 s của cùng một lần ở lại. `known` và `familiar` chỉ thuộc về người gần nhất (mắt nhận ra người ngồi ở đèn). Không trường nào cho biết một người đang làm gì (contract 0.5): xem bên dưới. `near` là khuôn mặt cao ít nhất 0,14 chiều cao ảnh, đúng ngưỡng giọng nói dùng cho người đến ngồi. `speaking` là kết quả mắt đọc miệng; khi miệng không được đánh giá, nó đúng khi đang nghe thấy một người và chỉ có một khuôn mặt trong khung hình. `here_s` tính từ khi khuôn mặt xuất hiện. Mất cùng các khuôn mặt sau 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
 | `hold[]` | `{scope, why}` cho mỗi phạm vi `gate/hold` đang giữ, khi nó còn được làm mới (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
 | `heard` | `{laughed_ms_ago}`: một tiếng cười trong phòng, giữ 60 s sau tiếng cười cuối. Tiếng cười là điểm laughter trên 0.05 (ngưỡng của skill laugh-glance) trong một khung mà đèn không nói vào: không bao giờ là khung `pai-ears` đánh dấu là tiếng của chính đèn, và khung được đánh dấu không rõ chỉ khi trạng thái giọng nói còn mới và không đang nói, và lời của đèn đã dứt ít nhất 0.5 s trước khung đó. Chỉ là một gợi ý bên cạnh lời nói và khung hình, không bao giờ dùng riêng | `ears/classes` |
@@ -101,7 +101,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 | Về | `kind` | `ref` |
 |---|---|---|
-| Có người | `arrived`, `left` (khi presence đã giữ báo không có ai) | không có |
+| Có người | `arrived`, `left` (không có gì cho thấy ai trong 60 s của `here`) | không có |
 | Một khuôn mặt | `face_came`, `face_gone`, `known` (mắt nhận ra họ), `facing`, `facing_away`, `near`, `moved_back` | track của nó |
 | Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (đèn nghe thấy tên mình: mỗi lần một sự kiện, cả khi đang trò chuyện) | không có |
 | Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo) | không có |
@@ -111,6 +111,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | Một hành động kết thúc | `outcome` | id của yêu cầu |
 
 - **pai-world không cân nhắc gì.** Nó báo mọi thay đổi nó biết và không bao giờ nói lúc này có phải lúc thích hợp hay không: dòng suy nghĩ đánh giá điều đó. Đến ngày 23/12/2026 `world/state` có trường `open` (`settled`, `busy`, ...) do một quy tắc viết tay ở đây tính ra. Trường đó đã bỏ; `here` và `turn` là các dữ kiện nó che đi.
+- **Khuôn mặt duy nhất khuất khỏi hình được báo mất muộn.** Khi `here` báo có người, khuôn mặt duy nhất đã báo chỉ có `face_gone` sau 60 s, không phải 2 s, hoặc khi họ rời đi: cúi xuống bàn rồi ngẩng lên không tạo sự kiện nào.
 - **Những gì không phải thay đổi:** một con số trôi dần (tâm trạng, CO2, thời gian), việc chính đèn đang làm (lời của chính nó cũng mở cửa sổ, nhưng `conversation` phải chờ phần của một người: một lời gọi, hoặc một câu của họ), tình trạng lúc pai-world bắt đầu, và một dữ kiện trở nên biết hoặc không biết.
 - **Một thoáng chập chờn không phải thay đổi.** Dữ kiện của một khuôn mặt được báo khi đã giữ 0,5 s (báo ngay khi có người vừa đến, vì nó là một phần của việc đó), khuôn mặt mất sau 2 s, không khí và sức khoẻ sau 5 s (`crates/world/src/changes.rs`). Phần còn lại được báo ngay.
 - **Trạng thái đi trước.** `world/state` được gửi ngay trước sự kiện của nó, nên chương trình được sự kiện đánh thức sẽ thấy thay đổi trong trạng thái đã lưu, và mất một sự kiện cũng không sao.

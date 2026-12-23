@@ -547,6 +547,13 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
+    // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
+    // "show me how you look when you're curious" were answered in words and no move was asked).
+    assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    for name in ["happy_wiggle", "curious"] {
+        assert!(speaking.contains(&format!("You call move with {name}")));
+        assert!(acts::MOVES.contains(&name), "{name}");
+    }
     for ask in [speaking, moment::TALK_ASK, moment::ASK] {
         for rule in ["Never", "never", "Don't", "don't"] {
             assert!(!ask.contains(rule), "{rule} in {ask}");
@@ -1572,6 +1579,13 @@ impl Senses for Aware {
     fn aware(&self) -> Option<String> {
         self.0.map(str::to_owned)
     }
+    fn own_lines(&self) -> Vec<Own> {
+        vec![Own {
+            ago: Duration::from_secs(5),
+            text: "What kind?".to_owned(),
+            cut: false,
+        }]
+    }
 }
 
 #[tokio::test]
@@ -1586,6 +1600,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         hear(&mind, line("l-26", "morning")).await;
         let system = &model.asked()[0].system;
+        assert!(system.contains("\n- 5 s ago: \"What kind?\""), "{system}");
         match aware {
             Some(aware) => {
                 let told =
@@ -1594,6 +1609,49 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             }
             None => assert!(!system.contains("stream of thought"), "{system}"),
         }
+    }
+}
+
+/// The lamp's own last lines, each with how long ago, reach the talker (the product owner heard
+/// one question four times, 23 Dec), and a forget in memory lets them go.
+#[test]
+fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
+    use pai_msgs::{MemoryForgot, SaidLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.own_lines(), []);
+    assert_eq!(own_lines_note(&[]), "");
+    let mut voice = bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+        .unwrap();
+    let mut say = |text: &str, cut: bool, ago_s: u64| {
+        let line = json!({"text": text, "by": "lamp", "source": "reply", "cut": cut});
+        let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
+        voice.publish_json(at_us, &line).unwrap();
+    };
+    say("What \"kind\"?", false, 130);
+    say("Oh, a long one", true, 0);
+    let told = own_lines_note(&senses.own_lines());
+    assert_eq!(
+        told,
+        "\n\nWhat you said in the last 10 minutes, oldest first:\n\
+         - 2 min ago: \"What 'kind'?\"\n- 0 s ago: \"Oh, a long one\" (cut short)"
+    );
+    for n in 0..20 {
+        say(&format!("line {n}"), false, 0);
+    }
+    let kept = senses.own_lines();
+    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "line 19"));
+    // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
+    if cfg!(not(target_os = "linux")) {
+        let mut memory = bus
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        memory
+            .publish_json(crate::clock::now_us(), &json!({}))
+            .unwrap();
+        assert_eq!(senses.own_lines(), []);
     }
 }
 
@@ -2314,8 +2372,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1), ms(3)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms, own lines 3 ms"
     );
 }
 
@@ -2809,7 +2867,11 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
     let reply = loop {
         match client.call("m-1", &ask, Duration::from_secs(3)) {
             Err(error)
-                if error.kind() == std::io::ErrorKind::NotConnected
+                // Not bound yet, or bound and its permissions not set yet.
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
+                )
                     && started.elapsed() < Duration::from_secs(3) =>
             {
                 std::thread::sleep(Duration::from_millis(50));
@@ -4488,6 +4550,33 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         );
         assert!(model.asked()[0].tools.iter().any(|n| n == acts::SET_POSE));
     }
+}
+
+/// How long someone has been here and how the lamp stands are told in plain words, also when the
+/// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
+/// and "does it even know it's sitting?").
+#[test]
+fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
+    let at = |here_min: u64, share: u64| {
+        json!({
+            "at_ms": 100 * 60_000,
+            "here": {"someone": true, "since_us": (100 - here_min) * 60_000_000},
+            "people": "x".repeat(MOST_WORLD_BYTES),
+            "self": {"posture": {"stand": "standing", "share": share}},
+        })
+    };
+    assert!(prompt(Some(&at(40, 30)), None, &[]).ends_with(
+        " (cut)\nSomeone has been here with you for 40 min.\
+         \nYou are standing at 30% of your full height."
+    ));
+    assert_eq!(
+        now_note(&at(75, 98)),
+        "\nSomeone has been here with you for 1 h 15 min.\nYou are standing at your full height."
+    );
+    assert!(now_note(&at(0, 100)).contains("less than a minute"));
+    let nobody = json!({"at_ms": 9, "here": {"someone": false, "since_us": 1}});
+    assert_eq!(now_note(&nobody), "");
+    assert_eq!(now_note(&json!({})), "");
 }
 
 /// A height the Pose skill doesn't have is refused before any ask.
