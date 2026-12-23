@@ -240,7 +240,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | A round's acts' outcomes | waited for together, at most 1.5 s (a motion's 0.3 s while nothing was heard), before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
-| A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
+| A moment's words begin | within 3 s (`start_before_us`), the rest of them within 8 s as the first still play, kept by the voice at most 10 s |
 | The stream's answer to a person's line begins | within 8 s, in a pause of the room's talk ([speaking-first.md](speaking-first.md), "Asking on the bus") |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view shows someone just come, a conversation open or a line being said (from its first word, as the voice does), after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |

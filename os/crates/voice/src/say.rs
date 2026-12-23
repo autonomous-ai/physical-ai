@@ -202,7 +202,8 @@ use std::{
 /// Where the coordinator reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SAY";
 /// The skill name `pai-mind` says its words under (`pai_mind::acts::SAY_SKILL`):
-/// with `answers`, the answer to a person's line ([`Says::exact_answers`]).
+/// its lines are part of the conversation going on ([`Says::exact_answers`]),
+/// and with `answers` one is the answer to a person's line ([`Says::mind_answers`]).
 pub const MIND_SKILL: &str = "mind";
 /// The skill name of the lamp's agent's answers
 /// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
@@ -3332,13 +3333,16 @@ impl Says {
     /// Also the mind's line asked as the answer to a person's line
     /// ([`MIND_SKILL`]): its words begin within 8 s or never, so a hold for
     /// the 45 s of the conversation it answers dropped every one.
+    /// And, since 24 Dec, the mind's own lines: they begin within 3 s or
+    /// never, so for 45 s after any exchange none could be said (the PM's
+    /// 05:42 on #12464: 23 of 39 expired). They still wait for a full second
+    /// with nobody heard.
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
             request.skill == "prepare-unplug"
-                || (request.answers
-                    && (request.skill == MIND_SKILL
-                        || crate::made_run::answers_now(&request.skill, Instant::now())))
+                || request.skill == MIND_SKILL
+                || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
         })
     }
 
