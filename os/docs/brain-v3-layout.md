@@ -22,8 +22,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.58 | `memory/note`, a private service: `pai-memory` provides it, `pai-act` alone calls it, `{id: <step>-<n>, cause: <step>, what, about?}` gives `{taken}` or `{taken: false, why}`, onto today's page or the person's. Memory reads notes from `thought/step` until then, so nothing is lost or written twice | I | Builder 2b | #12563 | no |
 | 0.59 | `body/lease`, kept, on change and each second (good for 3 s), from `pai-body` alone: `{state: "free" \| "held" \| "suspended", why, since_us}`, the lease `lease.rs` already keeps. `pai-act` reads it: while the SDK holds the head, ranks 3 to 6 are `busy` for the head and a stop still goes through. The SDK's hold stays while someone talks to the lamp; only the voice's care hold suspends it (PM 10:46 item 3; #12566 closes into it) | H | Builder 4 | #12570 | no |
 | 0.60 | `search/ask`, served by `pai-search` (user `pai`), the mind's `web_search` (#12287, carried to the tip; its old draft number 0.34 goes back) | the B build | Builder 2b, Core Loop-140c | #12287 | no |
+| 0.61 | `mind/hear`'s `cut`: the answer the voice cut last and how much of it was heard, so the talker can go on after a pause | F | World | #12569 | no |
 
-The next free number is 0.61. A change that only admits a new caller or writer changes no message's shape, so it takes no number of its own. Its row changes with the piece that needs it.
+The next free number is 0.62. A change that only admits a new caller or writer changes no message's shape, so it takes no number of its own. Its row changes with the piece that needs it.
 
 ## New topics
 
