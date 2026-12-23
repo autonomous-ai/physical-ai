@@ -1,0 +1,28 @@
+{
+  "series": [
+    {
+      "slug": "suspense-1943",
+      "title": "Suspense",
+      "episodes": [
+        {
+          "id": "6750a1b2c3d4e5f601234561",
+          "title": "Nothing up My Sleeve",
+          "locked": true,
+          "url": "https://archive.org/download/OTRR_Suspense_Singles_By_Year_1943/Suspense%20430105%20023%20Nothing%20up%20My%20Sleeve%20%28128-44%29%2028439%2029m39s.mp3"
+        },
+        {
+          "id": "6750a1b2c3d4e5f601234562",
+          "title": "The Pit and the Pendulum",
+          "locked": false,
+          "url": "https://archive.org/download/OTRR_Suspense_Singles_By_Year_1943/Suspense%20430112%20024%20The%20Pit%20and%20the%20Pendulum%20%28128-44%29%2027533%2029m01s.mp3"
+        },
+        {
+          "id": "6750a1b2c3d4e5f601234563",
+          "title": "The Devil's Saint",
+          "locked": false,
+          "url": "https://archive.org/download/OTRR_Suspense_Singles_By_Year_1943/Suspense%20430119%20025%20The%20Devil%27s%20Saint%20%28128-44%29%2028654%2030m13s.mp3"
+        }
+      ]
+    }
+  ]
+}

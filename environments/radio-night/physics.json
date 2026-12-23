@@ -1,0 +1,280 @@
+{
+  "lamp": {
+    "position": [
+      -0.42,
+      0,
+      -0.1
+    ],
+    "quaternion": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "solids": [
+    {
+      "id": "floor",
+      "shape": "box",
+      "position": [
+        0,
+        -0.77,
+        0
+      ],
+      "size": [
+        6,
+        0.04,
+        4
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "back",
+      "shape": "box",
+      "position": [
+        0,
+        0.75,
+        -2.03
+      ],
+      "size": [
+        6,
+        3,
+        0.06
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "left",
+      "shape": "box",
+      "position": [
+        -3.03,
+        0.75,
+        0
+      ],
+      "size": [
+        0.06,
+        3,
+        4
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "right",
+      "shape": "box",
+      "position": [
+        3.03,
+        0.75,
+        0
+      ],
+      "size": [
+        0.06,
+        3,
+        4
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "counter",
+      "shape": "box",
+      "position": [
+        0,
+        -0.375,
+        0
+      ],
+      "size": [
+        2.6,
+        0.75,
+        1.2
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "bell",
+      "shape": "cylinder",
+      "position": [
+        0.08,
+        0.0675,
+        0.1
+      ],
+      "size": [
+        0.2,
+        0.135,
+        0.2
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "ledger",
+      "shape": "box",
+      "position": [
+        0.45,
+        0.0125,
+        -0.08
+      ],
+      "size": [
+        0.24,
+        0.025,
+        0.31
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "welcome",
+      "shape": "box",
+      "position": [
+        -0.86,
+        0.0525,
+        0.22
+      ],
+      "size": [
+        0.33,
+        0.105,
+        0.04
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sign",
+      "shape": "box",
+      "position": [
+        -0.9,
+        0.62,
+        -1.96
+      ],
+      "size": [
+        1.15,
+        0.3,
+        0.04
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "window",
+      "shape": "box",
+      "position": [
+        0.99,
+        0.73,
+        -1.94
+      ],
+      "size": [
+        1.65,
+        1.4,
+        0.09
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "pendant",
+      "shape": "cylinder",
+      "position": [
+        -1.17,
+        1.55,
+        -0.65
+      ],
+      "size": [
+        0.32,
+        0.7,
+        0.32
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "plant",
+      "shape": "cylinder",
+      "position": [
+        0.67,
+        -0.15,
+        -1.51
+      ],
+      "size": [
+        0.68,
+        1.2,
+        0.68
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "loose": [
+    {
+      "id": "cup",
+      "shape": "cylinder",
+      "size": [
+        0.082,
+        0.115,
+        0.082
+      ],
+      "mass": 0.15,
+      "position": [
+        -0.56,
+        0.0575,
+        -0.16
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ]
+}

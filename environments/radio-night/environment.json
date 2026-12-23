@@ -1,0 +1,13 @@
+{
+  "name": "radio-night",
+  "title": "Radio Night",
+  "teaser": "Maya rings for tonight's radio drama. Name the series and play the first episode she may hear.",
+  "version": "1.0.0",
+  "author": "Migrate",
+  "robot": "lamp",
+  "robots": [
+    "lamp"
+  ],
+  "scored_by": "goals",
+  "physics": "mujoco"
+}

@@ -4,6 +4,7 @@ import { reachy } from './reachy';
 import { authorKit } from './roomKit';
 import { LocalReplay } from './LocalReplay';
 import { connectClub } from './club';
+import { connectRadio } from './radio';
 import { SoundButton } from './devices/Sound';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -65,7 +66,7 @@ function Viewer({ environment, address }: {
   }, [desktop]);
   return <>
     <div onPointerDown={() => { if (!wide) setOpen(false); }}>
-      <Room practice={!address} room={environment.id} connectRoom={environment.club ? connectClub : undefined} link={address ?? "/"} insets={insets} onLamp={address ? undefined : waitForGuests} onReady={setReady} />
+      <Room practice={!address} room={environment.id} connectRoom={environment.club ? connectClub : connectRadio} link={address ?? "/"} insets={insets} onLamp={address ? undefined : waitForGuests} onReady={setReady} />
       <ActionBubbles ready={ready} caption={false} insets={insets} />
     </div>
     <RoomLive.Provider value={ready}>

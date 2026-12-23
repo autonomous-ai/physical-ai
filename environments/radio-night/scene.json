@@ -1,0 +1,62 @@
+{
+  "scene": 1,
+  "name": "radio-night",
+  "title": "Radio Night",
+  "place": {
+    "spots": {
+      "away": [
+        2.5,
+        -0.9,
+        270
+      ],
+      "entrance": [
+        1.75,
+        -0.96,
+        270
+      ],
+      "visitor": [
+        -0.15,
+        -1.02,
+        6
+      ]
+    },
+    "people": [
+      {
+        "id": "maya",
+        "name": "Maya",
+        "at": "visitor",
+        "pose": "stand",
+        "role": "guest",
+        "appearance": "kim",
+        "colour": "#c07842"
+      }
+    ],
+    "props": [],
+    "desk": "round",
+    "floor": -0.75,
+    "room": {
+      "size": [
+        6,
+        3,
+        4
+      ],
+      "wall": "#37505a",
+      "floor": "#ac6f48",
+      "accent": "#ffce65"
+    },
+    "light": {
+      "luma": 35
+    },
+    "sound": {
+      "floor_db": -45,
+      "classes": {}
+    },
+    "air": {
+      "room_m3": 72,
+      "co2_ppm": 550,
+      "temperature": 22,
+      "humidity": 45
+    }
+  },
+  "moments": []
+}

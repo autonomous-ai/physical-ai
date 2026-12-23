@@ -50,6 +50,11 @@ export const ACTIONS: Record<string, Row> = {
     line: (v) => v.cue && first(v.title) ? `Lamp picked ${first(v.title)} for track ${first(v.cue)}` : `Lamp put on ${first(v.title) || (first(v.mood) ? `${first(v.mood)} music` : 'music')}`,
   },
   'club/mic': { icon: '🎤', short: (v) => (v.open ? 'Mic on' : 'Mic off'), line: (v) => `Lamp turned the mic ${v.open ? 'on' : 'off'}` },
+  'radio/now': {
+    icon: (v) => (first(v.state) === 'stopped' ? '⏹️' : '📻'),
+    short: (v) => (first(v.state) === 'stopped' ? 'Radio off' : first(v.title) ? `📻 ${first(v.title)}` : 'Radio on'),
+    line: (v) => (first(v.state) === 'stopped' ? 'Lamp turned the radio off' : `Lamp put on ${first(v.title) || 'a radio drama'}`),
+  },
   'music/volume': {
     icon: '🔊', short: (v) => `Music ${first(v.level ?? v.volume)}`.trim(),
     line: (v) => { const level = first(v.level ?? v.volume); return level === 'low' ? 'Lamp turned the music down' : level === 'high' ? 'Lamp turned the music up' : `Lamp set the music to ${level || 'a new volume'}`; },
