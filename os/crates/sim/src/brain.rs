@@ -179,12 +179,13 @@ pub struct Part {
 }
 
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
-/// its product unit starts it, when its binary is in `bin`; else nothing and the line that says so.
+/// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
 pub fn parts(
     bin: &Path,
     bus_root: &Path,
     mind: SocketAddr,
     second_config: &Path,
+    dir: &Path,
 ) -> (Vec<Part>, Vec<String>) {
     let program = bin.join(MIND_PROGRAM);
     if !program.is_file() {
@@ -202,6 +203,9 @@ pub fn parts(
         &mind.to_string(),
         "--second-config",
         &second_config.display().to_string(),
+        // Where the kit's `pai-skills` keeps its tools (`kit_skills`).
+        "--skills-dir",
+        &dir.join("skills-tools").display().to_string(),
     ]);
     (
         vec![Part {
@@ -1007,15 +1011,16 @@ mod tests {
         let dir = folder("parts");
         let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
         let config = dir.join("second.json");
-        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config);
+        let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config, &dir);
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
         assert!(missing[0].contains("no pai-mind beside pai-sim"));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
-        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config);
+        let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, &dir);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();
         let config = config.display().to_string();
+        let skills = dir.join("skills-tools").display().to_string();
         assert_eq!(parts.len(), 1);
         assert_eq!(parts[0].name, MIND_PROGRAM);
         assert_eq!(
@@ -1026,7 +1031,9 @@ mod tests {
                 "--listen",
                 "127.0.0.1:18454",
                 "--second-config",
-                config.as_str()
+                config.as_str(),
+                "--skills-dir",
+                skills.as_str()
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();

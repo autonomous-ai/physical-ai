@@ -26,6 +26,7 @@ use pai_msgs::{Claim, Priority, RobotOutcome};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -429,6 +430,8 @@ pub struct BusActors {
     clients: Mutex<HashMap<&'static str, Client>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
+    /// `pai-skills`' folder, read for each line: named at the mind's start alone.
+    skills: PathBuf,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -464,6 +467,15 @@ impl BusActors {
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             outcomes,
+            skills: SKILLS_FOLDER.into(),
+        }
+    }
+
+    /// These actors with `pai-skills`' folder at `folder` ([`SKILLS_FOLDER`] unless given).
+    pub fn with_skills(self, folder: PathBuf) -> Self {
+        Self {
+            skills: folder,
+            ..self
         }
     }
 
@@ -603,25 +615,22 @@ impl Actors for BusActors {
     }
 
     fn skills(&self) -> Value {
-        skills_file(&self.bus).unwrap_or(Value::Null)
+        skills_file(&self.skills).unwrap_or(Value::Null)
     }
 }
 
 /// The most of `pai-skills`' `tools.json` read, as the voice reads it.
 const MOST_SKILLS_BYTES: u64 = 65_536;
 
-/// `pai-skills`' `tools.json`, where it says on `skills/tools` it keeps it: one regular file in
-/// its folder, never through a link. None when it isn't there or isn't that.
-fn skills_file(bus: &Bus) -> Option<Value> {
-    use pai_msgs::SkillTools;
-    let said = bus.latest(SkillTools::TOPIC).ok()??;
-    let file = std::path::PathBuf::from(said.parse::<SkillTools>().ok()?.file);
-    if file.file_name()? != "tools.json" {
-        return None;
-    }
-    let folder = pai_bus::files::dir(file.parent()?).ok()?;
-    let bytes =
-        pai_bus::files::read_regular_at(&folder, file.file_name()?, MOST_SKILLS_BYTES).ok()??;
+/// `pai-skills`' own folder on a lamp (its unit's `RuntimeDirectory`), which holds its `tools.json`.
+pub const SKILLS_FOLDER: &str = "/run/pai-skills";
+
+/// `folder`'s `tools.json`: one regular file, never through a link. None when it isn't there or
+/// isn't that.
+fn skills_file(folder: &Path) -> Option<Value> {
+    let folder = pai_bus::files::dir(folder).ok()?;
+    let bytes = pai_bus::files::read_regular_at(&folder, "tools.json".as_ref(), MOST_SKILLS_BYTES)
+        .ok()??;
     if bytes.len() as u64 > MOST_SKILLS_BYTES {
         return None;
     }

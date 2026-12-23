@@ -1633,17 +1633,22 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
     assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
 }
 
-/// The list is read where `pai-skills` says on the bus it keeps it, each time: a skill installed
-/// since is there on the next line. None said, or no file there, and there is no list.
+/// The list is read from the folder given at the start, each time: a skill installed since is
+/// there on the next line. No file there, one too long or a link, and there is no list; and a
+/// path said on the bus is not followed.
 #[test]
-fn the_installed_skills_are_read_where_the_bus_says_they_are_kept() {
+fn the_installed_skills_are_read_from_their_own_folder_alone() {
     use acts::Actors;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default());
-    assert_eq!(actors.skills(), Value::Null);
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("tools.json");
+    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default())
+        .with_skills(folder.path().to_owned());
+    let list = |name: &str| json!({"tools": [{"name": name}], "skills": {name: name}});
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = elsewhere.path().join("tools.json");
+    std::fs::write(&other, list("not_ours").to_string()).unwrap();
     bus.publisher_declared(
         pai_msgs::SkillTools::TOPIC,
         &pai_msgs::SkillTools::declaration(),
@@ -1653,17 +1658,19 @@ fn the_installed_skills_are_read_where_the_bus_says_they_are_kept() {
     .publish_json(
         1,
         &pai_msgs::SkillTools {
-            file: file.to_string_lossy().into_owned(),
+            file: other.to_string_lossy().into_owned(),
         },
     )
     .unwrap();
     assert_eq!(actors.skills(), Value::Null);
     for name in ["dance", "give_pep_talk"] {
-        let list = json!({"tools": [{"name": name}], "skills": {name: name}});
-        std::fs::write(&file, list.to_string()).unwrap();
-        assert_eq!(actors.skills(), list);
+        std::fs::write(&file, list(name).to_string()).unwrap();
+        assert_eq!(actors.skills(), list(name));
     }
     std::fs::write(&file, vec![b' '; 70_000]).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&other, &file).unwrap();
     assert_eq!(actors.skills(), Value::Null);
 }
 

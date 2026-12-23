@@ -1666,7 +1666,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             scene_clock.as_deref(),
         )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
-        let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
+        let (parts, missing) =
+            pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config, dir);
         _mind_model = Some(model);
         for line in missing {
             eprintln!("pai-sim: {line}");
