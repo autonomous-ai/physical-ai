@@ -19643,6 +19643,63 @@ async fn a_story_cut_in_its_middle_by_wordless_lines_is_said_on() {
     }
 }
 
+/// A story written whole and all handed over is said on after a line of no
+/// words, and still after another that comes before any of that is heard. A
+/// Stop over it lets it go, and the agent is told how much of its own answer
+/// was heard, not of the line it was said in the place of (Reviewers 1 and 4
+/// on #12464, 24 Dec).
+#[tokio::test]
+async fn a_story_said_on_is_kept_unheard_and_told_as_the_agents_own_when_stopped() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            ["Tell me a story.", "", "", ""]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [vec![
+                text("One came. Two came. Three came."),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    assert_eq!(engine.shared.words_whole.load(Ordering::Relaxed), 1);
+    let first = first_piece_sent(&mut engine, 1).await;
+    for (line, samples) in [(2, first + 1), (3, 0)] {
+        engine.submit(start_cutting(line, line - 1, samples));
+        engine.retire_through(line - 1);
+        engine.submit(audio(line, 1));
+        engine.submit(end(line));
+        assert_eq!(
+            said_by(&mut engine, line).await.concat(),
+            "Two came. Three came.",
+            "{line}"
+        );
+    }
+    let first = first_piece_sent(&mut engine, 3).await;
+    super::kept_round::let_go(&engine.shared);
+    let mut start = start_cutting(4, 3, first + 1);
+    if let ProviderInput::Start { after_stop, .. } = &mut start {
+        *after_stop = true;
+    }
+    engine.submit(start);
+    let heard = "Onecame.Twocame.".len() as u32;
+    assert_eq!(*engine.shared.cut_heard.lock().unwrap(), Some((1, heard)));
+    engine.retire_through(3);
+    engine.submit(audio(4, 1));
+    engine.submit(end(4));
+    assert_eq!(said_by(&mut engine, 4).await.concat(), "");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// Reads the engine until a second piece of `request`'s answer has begun: the
 /// samples of its first.
 async fn first_piece_sent(engine: &mut Engine, request: u64) -> u64 {

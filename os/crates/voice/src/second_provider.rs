@@ -2486,6 +2486,12 @@ struct Shared {
     /// The kept answer being said in a later line's place
     /// ([`kept_round::SaidInPlace`]).
     kept_said: Mutex<Option<kept_round::SaidInPlace>>,
+    /// The newest line a kept answer was said, or said on, in the place of,
+    /// the line that answer is to, and how many of its characters, spaces
+    /// left out, were heard before: numbers only, kept past the answer
+    /// itself, so a stop over it is told as that answer's
+    /// ([`kept_round::heard_of`]).
+    kept_in_place: Mutex<Option<(u64, u64, usize)>>,
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
@@ -5534,6 +5540,7 @@ impl Engine {
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
+                kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
                 phrases: crate::phrases::shared(),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
@@ -9101,8 +9108,7 @@ impl Engine {
                     })
                     // The rest of an answer, said in another line's place, is
                     // told as that answer's.
-                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request)
-                        .unwrap_or((cut.request, heard))
+                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request, heard)
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
                     *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
