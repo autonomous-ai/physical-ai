@@ -88,7 +88,14 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 .or_insert_with(|| Value::from("owner"));
             cut(fact)
         }
-        _ => what,
+        _ => match after(TO_KEEP, &what) {
+            // A moment kept for good goes out typed too: its picture goes to memory by the field.
+            Some(moment) if kind == Kind::Note => {
+                args.insert("keep".to_owned(), Value::from(true));
+                cut(moment)
+            }
+            _ => what,
+        },
     };
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
@@ -184,8 +191,17 @@ pub const ABOUT_THEM: &str = "about them:";
 
 /// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
 fn about_them(text: &str) -> Option<&str> {
-    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
-    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
+    after(ABOUT_THEM, text)
+}
+
+/// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
+/// `- note: to keep: <what happened>`.
+pub const TO_KEEP: &str = "to keep:";
+
+/// What follows `head` at the start of `text`, in any case.
+fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
+    let (start, rest) = text.split_at_checked(head.len())?;
+    start.eq_ignore_ascii_case(head).then_some(rest.trim())
 }
 
 fn push(record: &mut Record, action: Action) -> Result<(), Refused> {

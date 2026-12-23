@@ -6,6 +6,7 @@ pub mod day;
 pub mod describe;
 pub mod door;
 pub mod glimpse;
+pub mod moment;
 pub mod record;
 pub mod rest;
 pub mod route;

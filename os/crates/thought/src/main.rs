@@ -4,11 +4,13 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
+use pai_msgs::memory_moment;
 use pai_msgs::{
     Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine, ThoughtListening,
     ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
+use pai_thought::moment::{self, Moments};
 use pai_thought::rest::Keeper;
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -136,6 +138,24 @@ fn told_day(day: &pai_thought::day::Day) {
         },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
+}
+
+/// Hands a kept moment to memory, and says in the journal whether it was taken: never its words.
+fn hand_over(bus: &Bus, ready: &moment::Ready) {
+    let handed = pai_bus::service::Client::new_private_from(
+        bus,
+        memory_moment::SERVICE,
+        memory_moment::TYPE,
+        SOURCE,
+        memory_moment::SERVER,
+    )
+    .map_err(|error| format!("memory can't be asked: {}", error.kind()))
+    .and_then(|mut client| moment::hand(&mut client, ready));
+    let id = &ready.moment.id;
+    match handed {
+        Ok(()) => eprintln!("pai-thought: step {id}: its moment and picture are kept"),
+        Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),
+    }
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -534,6 +554,9 @@ fn run(args: Args) -> Result<(), String> {
         });
         let mut describer = Describer::new(Arc::clone(&model));
         let mut felt = None;
+        // A moment its model keeps for good, with its picture, handed to memory off this loop.
+        let mut moments = Moments::new(Arc::clone(&model));
+        let mut handing: Option<tokio::task::JoinHandle<()>> = None;
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
@@ -640,6 +663,7 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 stream.forget_said();
                 describer.forget();
+                moments.let_go();
                 felt = None;
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
@@ -729,6 +753,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if !eyes_open {
                 describer.stop();
+                moments.let_go();
             }
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
@@ -737,6 +762,9 @@ fn run(args: Args) -> Result<(), String> {
                     let frame = stream::Frame { at_us: now, jpeg };
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
+                    }
+                    if let Some(at_ms) = wall_ms {
+                        moments.saw(frame.clone(), at_ms);
                     }
                     fresh.frames.push(frame);
                 }
@@ -755,6 +783,12 @@ fn run(args: Args) -> Result<(), String> {
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
+            }
+            if handing.as_ref().is_none_or(|task| task.is_finished())
+                && let Some(ready) = moments.ready()
+            {
+                let on = asks.clone();
+                handing = Some(tokio::task::spawn_blocking(move || hand_over(&on, &ready)));
             }
             let saw_now = view.awake;
             for said in stream.poll(now, &view, fresh) {
@@ -782,6 +816,17 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         rest.step(&step);
                         felt = pai_thought::rest::named(&step.answers.mood);
+                        if let Some(note) = step
+                            .actions
+                            .iter()
+                            .find(|action| action.args.contains_key("keep"))
+                            && !moments.keep(&step.id, step.at_us, &note.what, felt)
+                        {
+                            eprintln!(
+                                "pai-thought: step {}: a moment to keep, with no picture of its own",
+                                step.id
+                            );
+                        }
                         alive_us = Some(now);
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),

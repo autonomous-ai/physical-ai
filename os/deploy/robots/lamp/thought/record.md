@@ -19,7 +19,7 @@ Each action is one line, "- kind: what", one of these kinds:
 - skill: one skill's name, from the list of what you can do.
 - talk: what to say, never the words: the talker words it in the lamp's voice. For your own remark or for an answer to a person.
 - task: what to hand to the agent, in a few words.
-- note: one fact to keep. A fact about the person themselves: "about them: " and the fact.
+- note: one fact to keep. A fact about the person themselves: "about them: " and the fact. A moment you want to remember for good, like a birthday or big news: "to keep: " and what happened; the picture you see is kept with it.
 - intention: what you mean to do later, and when.
 - timer: its short label, then the seconds: tea {"seconds": 600}.
 At most one body, one light and one talk action in a step. They go together when they fit: a lean, a warmer light and a question in one step.

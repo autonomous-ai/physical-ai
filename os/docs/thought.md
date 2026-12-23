@@ -386,6 +386,21 @@ the day.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 
+### A moment kept for good
+
+A moment with strong feeling, like a birthday or big news, is kept with its picture (`moment.rs`,
+contract 0.103). Only the model decides that: it writes `- note: to keep: <what happened>`, and the
+parser gives the note `args.keep`.
+
+- **Which picture:** the newest one taken by the time that step began, at most 15 s before it. With none,
+  only the note's words are kept, as any note's are, and the journal says so.
+- **Then:** a call of its own describes that picture fully, beside the thought, and both go to
+  `pai-memory` through the private `memory/moment`. With no description the picture still goes.
+- **At most one a minute,** so a long moment named at every step is one.
+- **Let go:** when the camera closes or something is forgotten, a moment not yet handed over goes.
+- **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
+  its words.
+
 ## `thought/listening`
 
 For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
