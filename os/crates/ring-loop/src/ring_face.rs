@@ -783,7 +783,7 @@ impl Face {
         let deep = match self.felt {
             Some(FeltKind::Lively) => BREATH_DEEP,
             Some(FeltKind::Low) => BREATH_SMALL,
-            Some(FeltKind::Glad) | None => 1.0,
+            Some(FeltKind::Glad | FeltKind::Curious) | None => 1.0,
         };
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
         let depth = self.depth;

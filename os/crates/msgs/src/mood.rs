@@ -118,13 +118,14 @@ pub enum Familiarity {
 pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
 /// What the lamp felt (#3691): glad at a smile, a glad line or a kindly
-/// touch, lively at a surely lively voice, low beside someone low. Never a
-/// bang or the air: those move energy only.
+/// touch, lively at a surely lively voice, curious at something new, low
+/// beside someone low. Never a bang or the air: those move energy only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeltKind {
     Glad,
     Lively,
+    Curious,
     Low,
 }
 
@@ -413,6 +414,7 @@ mod felt_tests {
         for (kind, name) in [
             (FeltKind::Glad, "glad"),
             (FeltKind::Lively, "lively"),
+            (FeltKind::Curious, "curious"),
             (FeltKind::Low, "low"),
         ] {
             let sent = state(Some(Felt {

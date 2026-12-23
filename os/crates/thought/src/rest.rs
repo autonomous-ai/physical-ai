@@ -22,15 +22,16 @@ use std::time::Duration;
 pub const SLEEP_AFTER_US: u64 = 15 * 60 * 1_000_000;
 /// A feeling goes this long after a step last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
-/// The least a feeling stays before another takes its place: the head comes into one and goes
-/// from it over about two seconds each, so names that change each step would leave it bobbing.
-pub const FELT_STAYS_US: u64 = 30_000_000;
+/// The least a feeling stays before another takes its place: time for its own move, whose longest
+/// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
+pub const FELT_STAYS_US: u64 = 5_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: glad's are what a smile moved them
 /// by, and lively's gives the quickest breath, to look excited beside calm. They leave the lamp and `felt` doesn't,
 /// so low has calm's: no number may tell a program that someone here is low.
 const CALM: (f32, f32) = (0.30, 0.60);
 const GLAD: (f32, f32) = (0.40, 0.63);
 const LIVELY: (f32, f32) = (0.70, 0.60);
+const CURIOUS: (f32, f32) = (0.45, 0.55);
 const LOW: (f32, f32) = CALM;
 /// The least sure `pai-name` is for its word to be the lamp's name.
 const NAME_SCORE: f32 = 0.9;
@@ -141,6 +142,7 @@ impl Rest {
         let (energy, warmth) = match self.felt() {
             Some(FeltKind::Glad) => GLAD,
             Some(FeltKind::Lively) => LIVELY,
+            Some(FeltKind::Curious) => CURIOUS,
             Some(FeltKind::Low) => LOW,
             None => CALM,
         };
@@ -193,6 +195,7 @@ pub fn named(answer: &str) -> Option<FeltKind> {
     [
         ("glad", FeltKind::Glad),
         ("lively", FeltKind::Lively),
+        ("curious", FeltKind::Curious),
         ("low", FeltKind::Low),
     ]
     .into_iter()
@@ -522,24 +525,24 @@ mod tests {
     }
 
     #[test]
-    fn a_feeling_stays_thirty_seconds_and_goes_ninety_after_its_last_name() {
+    fn a_feeling_stays_five_seconds_and_goes_ninety_after_its_last_name() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let felt = Rest::felt;
         rest.named(FeltKind::Glad, 10 * S);
-        rest.named(FeltKind::Low, 39 * S);
+        rest.named(FeltKind::Low, 14 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Glad));
-        rest.named(FeltKind::Glad, 39 * S);
-        rest.tick(39 * S + FELT_HOLD_US - 1, false);
+        rest.named(FeltKind::Glad, 14 * S);
+        rest.tick(14 * S + FELT_HOLD_US - 1, false);
         assert_eq!(
             felt(&rest),
             Some(FeltKind::Glad),
             "the same name holds it on"
         );
-        rest.named(FeltKind::Low, 40 * S);
+        rest.named(FeltKind::Low, 15 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Low));
-        rest.tick(40 * S + FELT_HOLD_US - 1, false);
+        rest.tick(15 * S + FELT_HOLD_US - 1, false);
         assert_eq!(felt(&rest), Some(FeltKind::Low));
-        rest.tick(40 * S + FELT_HOLD_US, false);
+        rest.tick(15 * S + FELT_HOLD_US, false);
         assert_eq!(felt(&rest), None);
     }
 
@@ -616,6 +619,7 @@ mod tests {
         for (answer, kind) in [
             ("glad", Some(FeltKind::Glad)),
             (" Lively ", Some(FeltKind::Lively)),
+            ("curious", Some(FeltKind::Curious)),
             ("low", Some(FeltKind::Low)),
             ("glad, they are back", None),
             ("not glad", None),

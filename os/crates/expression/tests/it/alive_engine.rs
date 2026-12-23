@@ -2205,14 +2205,20 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         let until_us = lamp.now + MINUTE;
         lamp.engine
             .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
-        lamp.run(3 * SECOND, |_, _| {});
+        // Past the wiggle joy begins with.
+        lamp.run(5 * SECOND, |_, _| {});
         let mut last = (BodyOffsets::ZERO, false);
         lamp.run(SECOND, |output, _| {
             last = (
                 asked(output),
-                [feeling::GLAD_NAME, feeling::LIVELY_NAME, feeling::LOW_NAME]
-                    .iter()
-                    .any(|name| named(output, name)),
+                [
+                    feeling::GLAD_NAME,
+                    feeling::LIVELY_NAME,
+                    feeling::CURIOUS_NAME,
+                    feeling::LOW_NAME,
+                ]
+                .iter()
+                .any(|name| named(output, name)),
             );
         });
         last
@@ -2222,6 +2228,7 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
     for (kind, shape) in [
         (pai_msgs::FeltKind::Glad, feeling::GLAD),
         (pai_msgs::FeltKind::Lively, feeling::LIVELY),
+        (pai_msgs::FeltKind::Curious, feeling::CURIOUS),
         (pai_msgs::FeltKind::Low, feeling::LOW),
     ] {
         let (felt, named_felt) = held_in(Some(kind));
@@ -2398,6 +2405,7 @@ fn every_feeling_looks_like_itself_in_the_head() {
         ("calm", None, 0.30, false),
         ("glad", Some(FeltKind::Glad), 0.40, false),
         ("excited", Some(FeltKind::Lively), 0.70, false),
+        ("curious", Some(FeltKind::Curious), 0.45, false),
         ("sad", Some(FeltKind::Low), 0.30, false),
         ("asleep", None, 0.30, true),
     ]
