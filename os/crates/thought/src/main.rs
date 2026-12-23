@@ -393,6 +393,9 @@ fn run(args: Args) -> Result<(), String> {
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
     // What the opening holds of the day now, for a skills' list that comes late.
     let mut day_told = first_day.told();
+    // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
+    // which is due now; they follow the page as memory gives it again.
+    let mut routines = pai_thought::day::routines(&first_day.person);
     let mut skills_asking: Option<tokio::task::JoinHandle<Result<Option<String>, String>>> = None;
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
@@ -484,6 +487,7 @@ fn run(args: Args) -> Result<(), String> {
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
                 day_told = day.told();
+                routines = pai_thought::day::routines(&day.person);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some(old) = asking.take() {
                     old.abort();
@@ -522,6 +526,7 @@ fn run(args: Args) -> Result<(), String> {
                             told.as_deref(),
                         ));
                         day_told = told;
+                        routines = pai_thought::day::routines(&day.person);
                         eprintln!("pai-thought: the opening takes memory's newer pages");
                     }
                 }
@@ -552,6 +557,9 @@ fn run(args: Args) -> Result<(), String> {
             view.awake &= stepping;
             if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
                 view.time = pai_thought::stream::time_told(wall, zone);
+                if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
+                    view.due = pai_thought::day::due(&routines, minute, weekday);
+                }
             }
             for said in stream.poll(now, &view, fresh) {
                 match said {

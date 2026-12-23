@@ -96,6 +96,8 @@ pub struct View {
     pub picture: String,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
+    /// The routines on the person's page due now (`day::due`), told after the time.
+    pub due: Vec<String>,
 }
 
 /// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
@@ -116,13 +118,26 @@ const WEEKDAYS: [&str; 7] = [
 /// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
 /// otherwise, and a routine "around 9:30 on weekdays" needs both.
 pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
-    if unix_ms < CLOCK_SET_MS {
+    let Some((minute, weekday)) = clock(unix_ms, zone) else {
         return String::new();
+    };
+    format!(
+        "{:02}:{:02} on {}",
+        minute / 60,
+        minute % 60,
+        WEEKDAYS[weekday]
+    )
+}
+
+/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// was set ([`CLOCK_SET_MS`]).
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+    if unix_ms < CLOCK_SET_MS {
+        return None;
     }
-    let minute = zone.minute_of_day(unix_ms);
     // 1970-01-01 was a Thursday.
-    let weekday = WEEKDAYS[(zone.day(unix_ms) + 3).rem_euclid(7) as usize];
-    format!("{:02}:{:02} on {weekday}", minute / 60, minute % 60)
+    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -157,6 +172,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<boo
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         time: String::new(),
+        due: Vec::new(),
     }
 }
 
@@ -495,6 +511,9 @@ impl Stream {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
         if !view.time.is_empty() {
             text.push_str(&format!("It is {}.\n", view.time));
+        }
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}.\n"));
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {

@@ -242,6 +242,7 @@ fn awake() -> View {
         conversation_open: false,
         picture: "{\"people_in_view\":1}".into(),
         time: "09:32 on Tuesday".into(),
+        due: vec!["coffee around 9:30 on weekdays".into()],
     }
 }
 
@@ -293,7 +294,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("It is 09:32 on Tuesday.\nThe picture: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: coffee around 9:30 on weekdays.\nThe picture: {\"people_in_view\":1}")
     );
     // The history holds the moment as a line, without the picture.
     let next = stream.conversation().ask("now");
@@ -919,4 +920,26 @@ fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
     );
     // A clock never set says nothing rather than a wrong time.
     assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
+}
+
+#[test]
+fn a_routine_on_the_page_is_due_within_five_minutes_on_its_days() {
+    use crate::day::{due, routines};
+    let page = "He likes tea.\n\n## Routines\n- coffee around 9:30 on weekdays\n- a walk at 5:15 pm on Saturdays\n- stretches at 11:00\n- calls his mother on Sundays\n\n## Notes\n- 10:00 is not a routine";
+    let all = routines(page);
+    assert_eq!(all.len(), 4, "{all:?}");
+    assert!(routines("He likes tea.\n- coffee at 9:30").is_empty());
+    let tuesday = 1;
+    let at = |h: u16, m: u16, day: usize| due(&all, h * 60 + m, day);
+    assert_eq!(at(9, 31, tuesday), ["coffee around 9:30 on weekdays"]);
+    assert_eq!(at(9, 25, tuesday), ["coffee around 9:30 on weekdays"]);
+    assert!(at(9, 36, tuesday).is_empty() && at(14, 0, tuesday).is_empty());
+    // Not on a Saturday; the walk is, in the afternoon.
+    assert!(at(9, 31, 5).is_empty());
+    assert_eq!(at(17, 12, 5), ["a walk at 5:15 pm on Saturdays"]);
+    // No days named is every day; no time is never due.
+    assert_eq!(at(10, 58, 6), ["stretches at 11:00"]);
+    // Across midnight.
+    let late = vec!["tea at 23:58".to_owned()];
+    assert_eq!(due(&late, 2, 0), ["tea at 23:58"]);
 }

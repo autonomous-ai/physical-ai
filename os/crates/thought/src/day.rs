@@ -76,6 +76,115 @@ impl Day {
     }
 }
 
+/// The most routine lines read from a page (the night's tidy writes at most 8).
+pub const MOST_ROUTINES: usize = 8;
+
+/// How near now a routine's time must be to be told as due: within this many minutes either way,
+/// as the opening's `habits` line asks.
+pub const DUE_WITHIN_MINUTES: u16 = 5;
+
+/// The lines of a page's `## Routines` section (the night's tidy writes it, one routine a line:
+/// "coffee around 9:30 on weekdays"), bullets taken off, up to the next heading, at most
+/// [`MOST_ROUTINES`]. None for a page without one.
+pub fn routines(page: &str) -> Vec<String> {
+    let mut lines = page.lines();
+    if !lines.any(|line| {
+        line.trim()
+            .trim_start_matches('#')
+            .trim()
+            .eq_ignore_ascii_case("routines")
+            && line.trim_start().starts_with('#')
+    }) {
+        return Vec::new();
+    }
+    lines
+        .take_while(|line| !line.trim_start().starts_with('#'))
+        .map(|line| line.trim().trim_start_matches(['-', '*']).trim())
+        .filter(|line| !line.is_empty())
+        .take(MOST_ROUTINES)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The routines whose time is within [`DUE_WITHIN_MINUTES`] of `minute` (the local minute of the
+/// day) on `weekday` (0 is Monday). A routine's time is the first `H:MM` in its line, with `am` or
+/// `pm` if it follows; its days are "weekdays", "weekends" or the days it names, else every day. A
+/// line with no time is never due. This is the sum the model can't do, so the moment says it; what
+/// to do about it stays the model's.
+pub fn due(routines: &[String], minute: u16, weekday: usize) -> Vec<String> {
+    routines
+        .iter()
+        .filter(|line| {
+            let Some(at) = minute_in(line) else {
+                return false;
+            };
+            let apart = at.abs_diff(minute);
+            on_day(line, weekday) && apart.min(24 * 60 - apart) <= DUE_WITHIN_MINUTES
+        })
+        .cloned()
+        .collect()
+}
+
+/// The first `H:MM` or `HH:MM` in `line`, as a minute of the day, `pm` adding twelve hours.
+fn minute_in(line: &str) -> Option<u16> {
+    let bytes = line.as_bytes();
+    (0..bytes.len()).find_map(|start| {
+        if start > 0 && bytes[start - 1].is_ascii_digit() {
+            return None;
+        }
+        let digits = bytes[start..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if !(1..=2).contains(&digits) || bytes.get(start + digits) != Some(&b':') {
+            return None;
+        }
+        let minutes = bytes.get(start + digits + 1..start + digits + 3)?;
+        if !minutes.iter().all(u8::is_ascii_digit)
+            || bytes
+                .get(start + digits + 3)
+                .is_some_and(u8::is_ascii_digit)
+        {
+            return None;
+        }
+        let mut hour: u16 = line[start..start + digits].parse().ok()?;
+        let minute: u16 = std::str::from_utf8(minutes).ok()?.parse().ok()?;
+        let after = line[start + digits + 3..].trim_start().to_ascii_lowercase();
+        if (after.starts_with("pm") || after.starts_with("p.m")) && hour < 12 {
+            hour += 12;
+        } else if (after.starts_with("am") || after.starts_with("a.m")) && hour == 12 {
+            hour = 0;
+        }
+        (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+    })
+}
+
+const DAYS: [&str; 7] = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+
+/// Whether a routine's line holds on `weekday` (0 is Monday).
+fn on_day(line: &str, weekday: usize) -> bool {
+    let line = line.to_ascii_lowercase();
+    let mut days = [false; 7];
+    if line.contains("weekday") {
+        days[..5].fill(true);
+    }
+    if line.contains("weekend") {
+        days[5..].fill(true);
+    }
+    for (n, day) in DAYS.iter().enumerate() {
+        days[n] |= line.contains(day);
+    }
+    !days.contains(&true) || days[weekday % 7]
+}
+
 /// `opening` with the day's parts just before the record, or at its end when the opening has no
 /// record line. No parts: the opening as it is.
 pub fn with_day(opening: &str, day: Option<&str>) -> String {
