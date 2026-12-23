@@ -133,11 +133,7 @@ impl Act {
     /// clock. Every part's server judges a call by the host's clock, so one
     /// stamped on the scene's reads as another boot's and is dropped with no
     /// answer.
-    pub fn open_on(
-        bus: &Bus,
-        asks: &Bus,
-        note: Box<dyn Fn(String) + Send>,
-    ) -> io::Result<Self> {
+    pub fn open_on(bus: &Bus, asks: &Bus, note: Box<dyn Fn(String) + Send>) -> io::Result<Self> {
         let (answers_in, answers) = mpsc::channel();
         Ok(Self {
             turns: turns::Turns::new(),
