@@ -23366,6 +23366,59 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
     }
 }
 
+/// Each step's glimpse says whether pai-control's lease holds the body and
+/// whether its holder holds the head (a look or a pose), for `body/held`
+/// (the PM's 10:05 on #12464): the hold alone is no head held.
+#[test]
+fn the_glimpse_says_when_the_lease_holds_the_body_and_its_head() {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let now = time.get();
+            let held = now >= ms(4_000) && now < ms(10_000);
+            let asked = Asked {
+                held,
+                aim: (now >= ms(6_000) && now < ms(8_000)).then_some([40.0, 0.0]),
+                pose: (now >= ms(8_000)).then_some([0.0, 5.0, 5.0]),
+                ..Asked::default()
+            };
+            (asked, Priority::Conversation, None)
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.held, glimpse.head_held)),
+    );
+    let at = |from: u64, to: u64| {
+        let mut said: Vec<(bool, bool)> = seen
+            .iter()
+            .filter(|(at, _, _)| *at >= ms(from) && *at < ms(to))
+            .map(|(_, held, head)| (*held, *head))
+            .collect();
+        said.dedup();
+        said
+    };
+    assert_eq!(at(1_000, 3_900), [(false, false)]);
+    assert_eq!(at(4_100, 5_900), [(true, false)]);
+    assert_eq!(at(6_100, 7_900), [(true, true)]);
+    assert_eq!(at(8_100, 9_900), [(true, true)]);
+    assert_eq!(
+        at(10_100, 11_900),
+        [(false, false)],
+        "a pose with no hold is none"
+    );
+}
+
 /// What renews the window around a strain fold in [`strain_rest`].
 #[derive(Clone, Copy)]
 enum RestScene {

@@ -743,6 +743,54 @@ impl WorldDoing {
     }
 }
 
+/// Whether a person's own app or computer holds the lamp's body now
+/// (`body/held`, the PM's 10:05 on #12464), from `pai-body` alone: kept,
+/// said on each change and each second, each good for three. `pai-act`
+/// reads it to rank the lamp's own minds' moves under a person's app (rank
+/// 2) and to send none of `skill` or lower that the body would drop while
+/// the head is held. A reader with no fresh value takes nothing as held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyHeld {
+    /// `pai-control`'s lease holds the body (`pai-body --lease-socket`): a
+    /// paired computer or an SDK app.
+    pub held: bool,
+    /// The holder holds the head where it put it, with a look (`look`,
+    /// `follow`, `joints`) or a pose of the roll and the arm. Only with
+    /// `held`.
+    pub head: bool,
+    /// When the body said it, on the host's monotonic clock.
+    pub at_us: u64,
+}
+
+impl BodyHeld {
+    pub const TYPE: &str = "pai_msgs/BodyHeld";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/held";
+    /// Said again this often while nothing changes.
+    pub const EVERY: Duration = GATE_EVERY;
+    /// A value older than this says nothing.
+    pub const LASTS: Duration = GATE_LASTS;
+    /// Its one writer: `pai-body.service`, run as `pai`
+    /// (`deploy/product/pai-body.service`).
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-body.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.head && !self.held {
+            return invalid("only a held body has its head held".into());
+        }
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// The world's, the learning's and the gate's Brain v3 topics. `world/state`
 /// is not among them: it is declared once, as [`WorldState`]'s.
 pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
@@ -752,6 +800,7 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
+        (BodyHeld::TOPIC, BodyHeld::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
 }

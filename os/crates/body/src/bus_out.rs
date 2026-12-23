@@ -4,7 +4,9 @@
 //! (`diagnostics`, `pai_msgs::Diagnostic`; let go for its pose, once per
 //! change, [`WAITING_RESEND`]), whether a hand pushes it
 //! (`body/hand`), and each gesture that began, ended or was dropped
-//! (`body/gesture`, `pai_msgs::BodyGesture`), as the journal says it.
+//! (`body/gesture`, `pai_msgs::BodyGesture`), as the journal says it; and
+//! whether a person's app or computer holds the body (`body/held`,
+//! `pai_msgs::BodyHeld`), for `pai-act`.
 //!
 //! The body's loop reads and writes the servos every 20 ms and must never
 //! wait for anything else. So nothing is published from it: it offers a
@@ -16,8 +18,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    BodyGesture, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState, KeyValue,
-    Level,
+    BodyGesture, BodyHeld, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState,
+    KeyValue, Level,
 };
 use std::{
     f64::consts::TAU,
@@ -54,6 +56,31 @@ const REPORT_EVERY: u32 = 12;
 /// takes a part as stale after 5 s without a report (`--stale-ms`'s
 /// default, the product's), so 2 s keeps it fresh with room for one lost.
 pub const WAITING_RESEND: Duration = Duration::from_secs(2);
+
+/// When `body/held` is said ([`BodyHeld`], the PM's 10:05 on #12464): on
+/// each change of whether the lease holds the body or its head, and again
+/// each [`BodyHeld::EVERY`] while neither changes.
+#[derive(Debug, Default)]
+pub struct HeldNews {
+    last: Option<(bool, bool)>,
+    said: Option<Instant>,
+}
+
+impl HeldNews {
+    /// What to say at `now`, if anything: whether the body is held, and
+    /// whether its head is (only while held).
+    pub fn step(&mut self, held: bool, head: bool, now: Instant) -> Option<(bool, bool)> {
+        let news = (held, held && head);
+        let due = self.last != Some(news)
+            || self
+                .said
+                .is_none_or(|said| now.saturating_duration_since(said) >= BodyHeld::EVERY);
+        due.then(|| {
+            (self.last, self.said) = (Some(news), Some(now));
+            news
+        })
+    }
+}
 
 /// Whether `glimpse` is passed on: one step in [`EVERY_STEPS`], and every
 /// step of a body let go for its pose, which steps only ten times a second.
@@ -829,6 +856,9 @@ struct Publishing {
     resisted_in_all: u32,
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
+    /// `body/held`, and when it is due.
+    held: Publisher,
+    held_news: HeldNews,
     bounds: Option<(Limits, Option<Standing>)>,
     limits_said: Option<Instant>,
     /// Hands not said because their step was [`LASTS`] old or more when it
@@ -854,8 +884,11 @@ impl Publishing {
             .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), SOURCE)?;
         let limits =
             bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), SOURCE)?;
+        let held = bus.publisher_declared(BodyHeld::TOPIC, &BodyHeld::declaration(), SOURCE)?;
         Ok(Self {
             limits,
+            held,
+            held_news: HeldNews::default(),
             bounds: None,
             limits_said: None,
             joints,
@@ -894,6 +927,13 @@ impl Publishing {
         self.before = Some((glimpse.step, in_order(glimpse).0));
         let at_us = self.at_us();
         let _ = self.joints.publish_json(at_us, &state);
+        // On the host's monotonic clock, as every Brain v3 topic is.
+        if let Some((held, head)) = self.held_news.step(glimpse.held, glimpse.head_held, now) {
+            let at_us = pai_bus::monotonic_us();
+            let _ = self
+                .held
+                .publish_json(at_us, &BodyHeld { held, head, at_us });
+        }
         // The hand is said as of when the body saw it, and lasts a second
         // from then: a step that waited in the queue is not fresh evidence,
         // and one that waited a second or more is not said at all.
@@ -1257,6 +1297,8 @@ mod tests {
             arm_temperatures: [44, 43],
             look: [0.0, 0.0],
             look_aimed: None,
+            held: false,
+            head_held: false,
             posed: None,
             unposed: None,
             reached: None,
@@ -2344,5 +2386,27 @@ mod tests {
         assert!(each < Duration::from_millis(1), "{each:?}");
         drop(out);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// `body/held` for `pai-act` (the PM's 10:05 on #12464): said on each
+    /// change of the lease's hold or of its holding the head, and again each
+    /// second while nothing changes; a head counts only while held.
+    #[test]
+    fn whether_the_body_is_held_is_said_on_each_change_and_each_second() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut news = HeldNews::default();
+        assert_eq!(news.step(false, false, at(0)), Some((false, false)));
+        assert_eq!(news.step(false, false, at(80)), None);
+        assert_eq!(
+            news.step(false, true, at(160)),
+            None,
+            "no head without a hold"
+        );
+        assert_eq!(news.step(true, false, at(240)), Some((true, false)));
+        assert_eq!(news.step(true, true, at(320)), Some((true, true)));
+        assert_eq!(news.step(true, true, at(1_000)), None);
+        assert_eq!(news.step(true, true, at(1_320)), Some((true, true)));
+        assert_eq!(news.step(false, true, at(1_400)), Some((false, false)));
     }
 }

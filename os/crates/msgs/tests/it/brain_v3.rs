@@ -766,9 +766,36 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         .check()
         .is_err()
     );
+    let held: BodyHeld = contract(
+        json!({"held": true, "head": true, "at_us": 7}),
+        &["held", "head", "at_us"],
+    );
+    assert_eq!(held.check(), Ok(()));
+    assert_eq!(
+        BodyHeld {
+            head: false,
+            ..held
+        }
+        .check(),
+        Ok(())
+    );
+    assert!(
+        BodyHeld {
+            held: false,
+            ..held
+        }
+        .check()
+        .is_err()
+    );
+    assert!(BodyHeld { at_us: 0, ..held }.check().is_err());
+    assert_eq!(
+        BodyHeld::WRITERS,
+        [pai_bus::Writer::new("pai-body.service", "pai")]
+    );
     for (topic, declaration) in [
         ("gate/senses", GateSenses::declaration()),
         ("gate/hold", GateHold::declaration()),
+        ("body/held", BodyHeld::declaration()),
     ] {
         assert_eq!(
             (

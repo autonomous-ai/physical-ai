@@ -1898,6 +1898,14 @@ pub struct Glimpse {
     /// pitch, in counts from the pose's own direction. None otherwise. What
     /// the door says the head reached (`lease::Looking`, `there`).
     pub look_aimed: Option<[f32; 2]>,
+    /// `pai-control`'s lease holds the body this step (`Asked::held`), and
+    /// whether its holder holds the head with a look or a pose
+    /// (`Asked::aim`, `Asked::pose`): said on `body/held` for `pai-act`
+    /// (`crate::bus_out`). Not in the journal.
+    #[serde(skip)]
+    pub held: bool,
+    #[serde(skip)]
+    pub head_held: bool,
     /// The roll, shoulder and elbow as the holder's pose counts them
     /// (`Asked::pose`, degrees), or why the body takes no pose now
     /// (`Glimpse::posed`): what the door says the pose reached
@@ -4477,6 +4485,8 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         arm_temperatures: ARM.map(|joint| now[joint.index()].temperature),
         look: [0.0; 2],
         look_aimed: None,
+        held: false,
+        head_held: false,
         posed: None,
         unposed: Some(POSE_NOT_STANDING),
         reached: None,
@@ -11475,6 +11485,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     aimed
                 }
             }),
+            held: asked_now.held,
+            head_held: asked_now.held && (asked_now.aim.is_some() || asked_now.pose.is_some()),
             posed: standing.filter(|_| upright && playing.is_none()).map(|up| {
                 [
                     (f32::from(written[1]) - f32::from(home[1])) / lease::COUNTS_PER_DEGREE,
