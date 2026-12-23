@@ -24,7 +24,7 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
 line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
