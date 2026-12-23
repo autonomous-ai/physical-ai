@@ -54,8 +54,8 @@ fn small_slips_are_taken() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a step with actions, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: a glad step with
+/// actions, a sad one, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -88,7 +88,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 2, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
@@ -98,8 +98,18 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
     assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // Beside someone sad it feels low, and says so in body, light and words.
+    let sad = record::parse(examples[1]).unwrap();
+    let kinds: Vec<Kind> = sad.actions.iter().map(|action| action.kind).collect();
+    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
+    // Each names its mood by a word the body shows, or calm.
+    let moods: Vec<String> = examples
+        .iter()
+        .map(|example| record::parse(example).unwrap().answers.mood)
+        .collect();
+    assert_eq!(moods, ["glad", "low", "calm"]);
     // A step where nothing is new ends in rest.
-    let quiet = record::parse(examples[1]).unwrap();
+    let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "rest");
     assert!(quiet.actions.is_empty());
 }
