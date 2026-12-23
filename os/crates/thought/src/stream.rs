@@ -3,10 +3,12 @@
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
 //! and the skills). Each step appends the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
-//! After a step that did something, the moment is kept in the history as one short line, so the
-//! history grows by a line and a record a step, never by a whole picture. A step that ends in
-//! rest (no action) leaves only a count, which the next kept line carries ("(12 quiet steps
-//! since)"): the history grows with what happens, not with the clock.
+//! After each step the moment is kept in the history as one short line with the model's record,
+//! never a whole picture. A run of steps that end in rest (no action) is folded into one
+//! exchange, the newest rest's line marked "(N quiet moments like this)" and its own record, so
+//! the history shows rest as often as it happened and a long quiet stays one exchange. Kept as
+//! a count alone, every answer in view was an action and the model copied them: 4% rest on the
+//! desk, against 99% with the rests kept (tests-9674, #12464 c7983432178).
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -287,6 +289,8 @@ pub struct Conversation {
     summary: Option<String>,
     /// Each step's moment as one line, and the model's answer.
     history: Vec<(String, String)>,
+    /// How many quiet moments the newest exchange folds (0: it isn't a run of rests).
+    rests: usize,
 }
 
 impl Conversation {
@@ -295,6 +299,7 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
+            rests: 0,
         }
     }
 
@@ -320,6 +325,23 @@ impl Conversation {
     }
 
     pub fn keep(&mut self, line: String, answer: String) {
+        self.history.push((line, answer));
+        self.rests = 0;
+    }
+
+    /// A step that ended in rest: kept like any other, but a run of them folds into one
+    /// exchange, the newest moment's line with how many quiet moments it stands for and the
+    /// newest record, so the history shows rest without growing a line a second.
+    pub fn keep_rest(&mut self, line: String, answer: String) {
+        if self.rests > 0 {
+            self.history.pop();
+        }
+        self.rests += 1;
+        let line = if self.rests == 1 {
+            line
+        } else {
+            format!("({} quiet moments like this) {line}", self.rests)
+        };
         self.history.push((line, answer));
     }
 
@@ -365,6 +387,9 @@ impl Conversation {
     pub fn swap(&mut self, summary: String, older: usize) {
         let older = older.min(self.history.len());
         self.history.drain(..older);
+        if self.history.is_empty() {
+            self.rests = 0;
+        }
         self.summary = Some(summary);
     }
 }
@@ -458,7 +483,6 @@ pub struct Stream {
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
-    quiet: usize,
     /// The lamp's own lines of the last [`SAID_KEEPS`], oldest first.
     said: std::collections::VecDeque<Said>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
@@ -524,7 +548,6 @@ impl Stream {
             due_us: None,
             pending: false,
             failures: 0,
-            quiet: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
             learned: std::collections::VecDeque::new(),
@@ -586,7 +609,6 @@ impl Stream {
         self.frames.clear();
         self.let_go = 0;
         self.cause_id = None;
-        self.quiet = 0;
         self.conversation = Conversation::new(opening);
         cut
     }
@@ -699,11 +721,6 @@ impl Stream {
     /// The moment as it stays in the history: one line, the picture left out.
     fn line(&self, cause: Cause) -> String {
         let mut parts = vec![format!("A moment ({})", cause_name(cause))];
-        // The calm since the last kept exchange, as one count (the PM's 08:01, #12464
-        // c7974271836): the history grows with what happens, not with the clock.
-        if self.quiet > 0 {
-            parts.insert(0, format!("({} quiet steps since)", self.quiet));
-        }
         if !self.events.is_empty() {
             parts.push(format!("events: {}", self.events.join("; ")));
         }
@@ -890,13 +907,12 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            // A rest leaves only its count; a step that did something keeps its
-                            // line and record, the count of the calm before it on its line.
+                            // A rest is kept too, folded with the rests just before it: the model
+                            // copies the answers it sees, so rest must be among them.
                             if rest {
-                                self.quiet += 1;
+                                self.conversation.keep_rest(running.line, text);
                             } else {
                                 self.conversation.keep(running.line, text);
-                                self.quiet = 0;
                             }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.

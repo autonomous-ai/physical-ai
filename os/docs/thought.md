@@ -123,10 +123,14 @@ place for them (`Fresh::frames`).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
-no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
-what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
-summary.
+record. **A step that ends in rest is kept too, a run of them folded into one exchange**
+(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
+own record (`actions: none`). An act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
