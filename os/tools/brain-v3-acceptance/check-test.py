@@ -1014,6 +1014,38 @@ def first_minute_test():
         r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
+    def turns_scene(glance="passed", lean_went="cut", rest_turn="passed"):
+        r = Recording().world(4.0)
+        def ask(at, ident, cause, what):
+            r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
+                                      "action": {"kind": "body", "what": what}})
+        def turn(at, ident, cause, t, why=None):
+            r.add(at, "act/turns", {"id": ident, "cause": cause, "from": "thought", "kind": "body", "turn": t, "why": why,
+                                    "at_us": int(at * S)})
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5.0 * S), "ref": None})
+        ask(5.3, "s1-1", "s1", "glance")
+        turn(5.3, "s1-1", "s1", glance, "busy" if glance == "passed" else None)
+        r.add(20.0, "world/events", {"kind": "laughed", "at_us": int(20.0 * S), "ref": None})
+        ask(20.3, "s2-1", "s2", "lean")
+        turn(20.3, "s2-1", "s2", "given")
+        r.add(21.0, "name/heard", {"score": 0.9})
+        r.outcome(21.2 if lean_went == "cut" else 23.2, "s2-1", "s2", who="body", what="move.lean", took_ms=900, outcome=lean_went)
+        r.outcome(22.0, "attends-1", None, who="body", what="look_at_face", took_ms=600)
+        r.add(40.0, "world/events", {"kind": "facing_away", "at_us": int(40.0 * S), "ref": None})
+        ask(40.3, "s3-1", "s3", "nod")
+        ask(40.3, "s3-2", "s3", "lean")
+        turn(40.3, "s3-1", "s3", "given")
+        turn(40.3, "s3-2", "s3", "follows")
+        r.add(41.0, "gate/stop", {"at_us": int(41.0 * S)})
+        r.outcome(41.1, "s3-1", "s3", who="body", what="move.nod", took_ms=700, outcome="cut")
+        turn(41.1, "s3-2", "s3", rest_turn, "before_ended" if rest_turn == "passed" else None)
+        r.world(55.0)
+        return r.run("act-turns")
+    expect("act-turns: glance passed busy, lean cut by the call, stop cuts the nod and passes the lean, passes", turns_scene(),
+           0, "PASS rest-passed")
+    expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-passed-busy")
+    expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
+    expect("act-turns: the lean after the stopped nod still given fails", turns_scene(rest_turn="given"), 1, "FAIL rest-passed")
     expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
     expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")

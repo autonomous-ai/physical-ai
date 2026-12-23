@@ -22,6 +22,7 @@ import bisect
 import datetime
 import json
 import math
+from collections import Counter
 import os
 import re
 import sys
@@ -31,7 +32,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings", "act-turns")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1823,6 +1824,96 @@ def scene_act_rank(messages, report, args, requests):
         report.check(not nod or all(s[3] == "cut" or s[0] >= first for s in nod), "nod-waits",
                      "the stream's nod didn't start before the turn" if not nod or all(s[3] == "cut" or s[0] >= first for s in nod)
                      else f"the stream's nod started {(first - min(s[0] for s in nod)) / 1e3:.0f} ms before the turn")
+
+
+TURN_LOOK_US = 5_000_000   # a step's ask after what it answers
+CUT_WITHIN_US = 1_000_000
+
+
+def act_what(request):
+    p = request.payload
+    return str((p.get("action") or {}).get("what") or p.get("what") or "").strip().lower()
+
+
+def scene_act_turns(messages, report, args, requests):
+    """The rank decides (the PM's 14:47, Quiet 2's #12651): a turn to someone takes the head from the stream's moves, and
+    each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival is passed `busy`.
+    (2) A call half a second into the stream's lean cuts it, and the turn to him (`attends-…`) gets its outcome. (3) A stop
+    cuts the move under way, and what follows it in the same step is passed `before_ended`. Then the counts by rank."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    turns = {}
+    for m in on(messages, "act/turns"):
+        turns.setdefault(m.payload.get("id"), []).append(m)
+    went = {}
+    for m in on(messages, "robot/outcome"):
+        went.setdefault(m.payload.get("ask"), m)
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+
+    def stream_ask(word, after_us, within_us=TURN_LOOK_US, cause=None):
+        return next((m for m in asks if after_us <= m.at_us <= after_us + within_us * args.speed and act_what(m).startswith(word)
+                     and (cause is None or m.payload.get("cause") == cause)), None)
+
+    def told(m):
+        ts = turns.get(m.payload.get("id")) or []
+        return ", ".join(f"{t.payload.get('turn')}" + (f" ({t.payload.get('why')})" if t.payload.get("why") else "") for t in ts) or "no turn"
+
+    # (1) The glance inside the turn to the arrival.
+    came = events(messages, "arrived", "face_came")
+    if need(report, came, "arrived", "`world/events` arrival"):
+        glance = stream_ask("glance", came[0].at_us - 1_000_000)
+        if need(report, [glance] if glance else [], "glance-asked", "the stream's glance on `act/request` after the arrival"):
+            passed = [t for t in turns.get(glance.payload.get("id")) or [] if t.payload.get("turn") == "passed"
+                      and t.payload.get("why") == "busy"]
+            report.check(bool(passed), "glance-passed-busy", f"the glance inside the turn to the arrival: {told(glance)}")
+
+    # (2) The call cuts the lean.
+    laughs = events(messages, "laughed")
+    if need(report, laughs, "laughed", "`world/events` laughed"):
+        lean = stream_ask("lean", laughs[0].at_us)
+        if need(report, [lean] if lean else [], "lean-asked", "the stream's lean on `act/request` after the laugh"):
+            call = next((m for m in on(messages, "name/heard") if m.at_us >= lean.at_us), None)
+            if need(report, [call] if call else [], "the-call", "a `name/heard` after the lean was asked"):
+                out = went.get(lean.payload.get("id"))
+                cut = out is not None and out.payload.get("outcome") == "cut" and 0 <= out.at_us - call.at_us <= CUT_WITHIN_US * args.speed
+                report.check(cut, "lean-cut-by-call", f"the lean ({told(lean)}) cut {(out.at_us - call.at_us) / 1000:.0f} ms after "
+                             "the call" if cut else f"the lean ({told(lean)}) ended "
+                             + (f"`{out.payload.get('outcome')}` {(out.at_us - call.at_us) / 1000:.0f} ms after the call" if out else "with no outcome"))
+                attends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask", "")).startswith("attends")
+                           and m.at_us >= call.at_us]
+                report.check(bool(attends), "turned-to-him", f"the turn to him ended `{attends[0].payload.get('outcome')}` "
+                             f"{(attends[0].at_us - call.at_us) / 1000:.0f} ms after the call" if attends
+                             else "no outcome for an `attends-…` ask after the call")
+
+    # (3) The stop cuts the move under way and passes what follows.
+    away = events(messages, "facing_away")
+    if need(report, away, "looked-away", "`world/events` facing_away"):
+        nod = stream_ask("nod", away[0].at_us)
+        if need(report, [nod] if nod else [], "nod-asked", "the stream's nod on `act/request` after he looked away"):
+            moves = [nod] + [m for m in asks if m.payload.get("cause") == nod.payload.get("cause") and m.n > nod.n]
+            stop = next((m for m in on(messages, "gate/stop") + on(messages, "stop/heard") if m.at_us >= nod.at_us), None)
+            if need(report, [stop] if stop else [], "the-stop", "a `gate/stop` or `stop/heard` after the nod was asked"):
+                outs = [(m, went.get(m.payload.get("id"))) for m in moves]
+                under = next((k for k, (m, o) in enumerate(outs) if o is not None and o.payload.get("outcome") == "cut"
+                              and 0 <= o.at_us - stop.at_us <= CUT_WITHIN_US * args.speed), None)
+                report.check(under is not None, "stop-cuts", f"the stop cut the {act_what(moves[under])} "
+                             f"{(outs[under][1].at_us - stop.at_us) / 1000:.0f} ms after it" if under is not None
+                             else "no move of the step cut within 1 s of the stop: " + "; ".join(
+                                 f"{act_what(m)} {o.payload.get('outcome') if o else 'no outcome'} ({told(m)})" for m, o in outs))
+                if under is not None:
+                    rest = moves[under + 1:]
+                    ok = all(any(t.payload.get("turn") == "passed" and t.payload.get("why") == "before_ended"
+                                 for t in turns.get(m.payload.get("id")) or []) for m in rest)
+                    report.check(ok, "rest-passed", "nothing followed the cut move" if not rest else
+                                 "; ".join(f"the {act_what(m)} after it: {told(m)}" for m in rest))
+
+    # The counts, by rank.
+    count = Counter()
+    for ts in turns.values():
+        for t in ts:
+            count[(t.payload.get("from"), t.payload.get("turn"), t.payload.get("why"))] += 1
+    report.check(True, "turn-counts", "; ".join(f"{f or '?'} {turn}" + (f" ({why})" if why else "") + f" {n}"
+                                                for (f, turn, why), n in sorted(count.items(), key=lambda kv: (RANK.get(kv[0][0], 9), str(kv[0])))))
 
 
 GO_ON_WITHIN_US = 3_000_000

@@ -187,6 +187,10 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feelings --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the rank decides: a turn to someone passes the stream's glance and cuts its lean, and a stop cuts a move and passes what follows"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-turns --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "v1's recorded moves: each of the fifteen, asked by name, plays on the head inside its limits"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-v1-moves --root "$HOME/.lampsim" --no-build
