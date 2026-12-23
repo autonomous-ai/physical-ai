@@ -64,6 +64,14 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     the same colour and level asked again goes, and starts no rest. A mood
     the stream keeps asking for stays lit, and never pulses between its
     colour and the ring's own.
+  - **A renewal is the same ask.** It goes under the id of the ask it
+    renews, with its own step as the cause, so the ring keeps one ask and it
+    ends once, `did`, when the stream stops asking (Quiet 2's c7976272570;
+    in World's run of nonstop, c7975822251, a new ask at every step replaced
+    the one before, and all 112 ended `cut`). It goes only once the claim
+    has 5 s left at most (`steps::RENEWS_WITHIN_US`, half the claim), and
+    the same light asked sooner is passed over (`kept`). Half the claim keeps
+    the light lit with steps as far as 5 s apart.
   - **After the claim lapsed or a give-back,** the ring shows its own light
     again, so the same light is a change.
   - **`settle` and `off` always go,** since they give the ring back. They
@@ -110,7 +118,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     step's typed `kind` and `answers`: no word list reads the stream's text.
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
-  (`busy`, `resting`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  (`busy`, `resting`, `kept`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
   `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
   clock.

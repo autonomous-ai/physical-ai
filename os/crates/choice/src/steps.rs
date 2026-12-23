@@ -120,7 +120,7 @@ pub enum Taken {
     /// A later move of the step that is moving: it follows the one before
     /// ([`Steps::due`]).
     Follows { kind: String },
-    /// Passed over, with a short code: `busy`, `resting`, `held`, `shut`, `world_holds`,
+    /// Passed over, with a short code: `busy`, `resting`, `kept`, `held`, `shut`, `world_holds`,
     /// `kept_rule`, `not_for_lamp`, `not_ours`, `empty`, `too_long` or
     /// `too_many`.
     Passed { kind: String, why: &'static str },
@@ -162,9 +162,10 @@ pub struct Steps {
     shown: Option<(String, u8)>,
     /// When the stream last changed the ring's light ([`LIGHT_REST_US`]).
     lit_at: Option<u64>,
-    /// The stream's light on the ring now: its colour, its level and its
-    /// claim's end ([`HOLDS_US`]). The same light asked again renews it.
-    lit: Option<(String, u8, u64)>,
+    /// The stream's light on the ring now: its colour, its level, its
+    /// claim's end ([`HOLDS_US`]) and its ask's id. The same light asked
+    /// again renews it under that id.
+    lit: Option<(String, u8, u64, String)>,
     /// The side the last glance went to: the next goes the other way.
     glanced_left: bool,
     /// The moving step's later moves, in its order ([`Steps::due`]).
@@ -377,6 +378,10 @@ impl Steps {
                     name: self.move_of(what),
                 }),
                 "light" => match self.light_of(action) {
+                    Some(light) if self.kept(&light, now_us) => {
+                        taken.push(passed("kept"));
+                        continue;
+                    }
                     Some(light) if self.light_rests(&light, now_us) => {
                         taken.push(passed("resting"));
                         continue;
@@ -436,6 +441,16 @@ pub const LEVEL: u8 = 3;
 /// c7974002730 and Quiet 2's c7974218003 on #12464; CLAUDE.md rule 8). 20 s
 /// is a choice, not a measure.
 pub const LIGHT_REST_US: u64 = 20_000_000;
+/// The same light asked again renews the stream's light, under the id of
+/// the ask it renews (`pai-light`: "a renewal keeps the id of the ask it
+/// renews"), so the ring keeps one ask and it ends once, `did`, when the
+/// stream stops asking (Quiet 2's c7976272570 on #12464; before, each
+/// renewal was a new ask that replaced the one before, and in World's run of
+/// nonstop, c7975822251, all 112 ended `cut`). It renews only once the claim
+/// has this long left at most, half of [`HOLDS_US`], and is passed over
+/// (`kept`) before that: a renewal at every step would say nothing new. Half
+/// the claim keeps the light lit with steps as far as 5 s apart.
+pub const RENEWS_WITHIN_US: u64 = HOLDS_US / 2;
 
 /// A step's light: what the ring is asked to show.
 #[derive(Clone, Debug, PartialEq)]
@@ -498,21 +513,37 @@ impl Steps {
                 .is_some_and(|at| now_us < at.saturating_add(LIGHT_REST_US))
     }
 
+    /// Whether `light` is the stream's light on the ring now with more than
+    /// [`RENEWS_WITHIN_US`] of its claim left: nothing to ask yet.
+    fn kept(&self, light: &StepLight, now_us: u64) -> bool {
+        self.renews(light, now_us)
+            && self
+                .lit
+                .as_ref()
+                .is_some_and(|(_, _, until, _)| until.saturating_sub(now_us) > RENEWS_WITHIN_US)
+    }
+
     /// Whether `light` is the stream's light on the ring now, its claim not
     /// yet lapsed: asked again, it renews that claim and changes nothing.
     fn renews(&self, light: &StepLight, now_us: u64) -> bool {
         !light.gives_back()
-            && self.lit.as_ref().is_some_and(|(colour, level, until)| {
+            && self.lit.as_ref().is_some_and(|(colour, level, until, _)| {
                 *colour == light.colour && *level == light.level && now_us < *until
             })
     }
 
     /// A step's light asked at `now_us`, as `light/request`'s `light`: a
-    /// change starts the ring's rest, a renewal doesn't.
+    /// change starts the ring's rest, a renewal doesn't and goes under the
+    /// id of the ask it renews, with this step as its cause.
     fn light_asked(&mut self, light: StepLight, id: String, cause: String, now_us: u64) -> Ask {
-        if !self.renews(&light, now_us) {
+        let renewed = self
+            .renews(&light, now_us)
+            .then(|| self.lit.as_ref().map(|(_, _, _, id)| id.clone()))
+            .flatten();
+        if renewed.is_none() {
             self.lit_at = Some(now_us);
         }
+        let id = renewed.unwrap_or(id);
         if light.gives_back() {
             self.lit = None;
         } else {
@@ -521,6 +552,7 @@ impl Steps {
                 light.colour.clone(),
                 light.level,
                 now_us.saturating_add(HOLDS_US),
+                id.clone(),
             ));
         }
         let mut asked = Map::new();
@@ -1203,6 +1235,68 @@ mod tests {
         )));
         let again = sent(&mut steps, &light("g3", "warm"), 2_000_000);
         assert_eq!(passed(&again), vec![("light", "resting")]);
+    }
+
+    /// The same light asked at every step, as nonstop asks it: it renews only
+    /// once its claim has `RENEWS_WITHIN_US` left, and is passed over as
+    /// `kept` before that, and every renewal goes under the first ask's id,
+    /// so the ring keeps one ask and never cuts it (World's run on #12464:
+    /// one new ask a step, all `cut` before `did`). The light never lapses
+    /// between them.
+    #[test]
+    fn a_light_asked_at_every_step_renews_once_half_its_claim_is_left() {
+        let light = |id: &str| step(id, json!([{"kind": "light", "what": "warm"}]));
+        for every in [1_300_000, 5_000_000] {
+            let mut steps = Steps::new();
+            let mut asked_at = Vec::new();
+            let mut kept = 0;
+            for n in 0..(60_000_000 / every) {
+                let at = n * every;
+                let taken = sent(&mut steps, &light(&format!("w{n}")), at);
+                match (&asked(&taken)[..], &passed(&taken)[..]) {
+                    ([Ask::Light { id, cause, .. }], []) => {
+                        assert_eq!(id, "w0-0", "every {every} us, at {at}: one ask");
+                        assert_eq!(*cause, format!("w{n}"), "the renewing step");
+                        asked_at.push(at);
+                    }
+                    ([], [("light", "kept")]) => kept += 1,
+                    other => panic!("every {every} us, at {at}: {other:?}"),
+                }
+            }
+            for pair in asked_at.windows(2) {
+                let apart = pair[1] - pair[0];
+                assert!(apart >= RENEWS_WITHIN_US, "every {every} us: {asked_at:?}");
+                assert!(
+                    apart < HOLDS_US,
+                    "lapsed between, every {every} us: {asked_at:?}"
+                );
+            }
+            if every < RENEWS_WITHIN_US {
+                assert!(kept > asked_at.len(), "every {every} us: {kept}");
+            }
+        }
+    }
+
+    /// Quiet 2's case (c7976272570): warm at 0 is asked, at 4 s it is kept,
+    /// at 8 s it renews under the first ask's id, and blue at 12 s rests.
+    #[test]
+    fn a_renewal_goes_under_the_id_it_renews() {
+        let light = |id: &str, word: &str| step(id, json!([{"kind": "light", "what": word}]));
+        let mut steps = Steps::new();
+        let first = sent(&mut steps, &light("a", "warm"), 0);
+        assert!(matches!(asked(&first)[..], [Ask::Light { id, .. }] if id == "a-0"));
+        let early = sent(&mut steps, &light("b", "warm"), 4_000_000);
+        assert_eq!(passed(&early), vec![("light", "kept")]);
+        let renewal = sent(&mut steps, &light("c", "warm"), 8_000_000);
+        assert!(
+            matches!(asked(&renewal)[..], [Ask::Light { id, cause, .. }] if id == "a-0" && cause == "c"),
+            "{renewal:?}"
+        );
+        let blue = sent(&mut steps, &light("d", "blue"), 12_000_000);
+        assert_eq!(passed(&blue), vec![("light", "resting")]);
+        // A change starts a new ask under its own id.
+        let blue = sent(&mut steps, &light("e", "blue"), LIGHT_REST_US);
+        assert!(matches!(asked(&blue)[..], [Ask::Light { id, .. }] if id == "e-0"));
     }
 
     /// The stream's own words: the body's map to moves the body plays by
