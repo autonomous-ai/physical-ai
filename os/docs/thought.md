@@ -215,8 +215,9 @@ action with nothing to do. On any other kind the words stay as written.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
-five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
-`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+moves at its start (`record::MOVES`: nod, glance, lean, look, turn away, and the curious peek, tilt,
+perk up and bob of contract 0.64), in any case, with `turn_away` taken as `turn away` and `perk up`
+given as the body's `perk_up`. A `{"level": N}` after it stays in `args`, for the body's liveliness. What follows the move goes in `args.at` ("glance at the door" gives
 `what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
 face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
 action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
