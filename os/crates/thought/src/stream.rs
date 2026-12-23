@@ -1346,6 +1346,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             cause: Some(step.id.clone()),
             from: pai_msgs::ActFrom::Thought,
             action: action.clone(),
+            when: None,
         })
         .collect()
 }

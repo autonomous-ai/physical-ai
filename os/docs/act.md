@@ -84,6 +84,20 @@ light and a paired computer's moves go as before.
   speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
+- **A move or a light marked in the lamp's words waits for its phrase** (the
+  PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
+  and it goes as the voice begins that phrase (`voice/phrase`, from
+  `pai-voice.service` as root alone; `phrases.rs`):
+  - it waits (`waits`) without holding its device, and its turn and the holds
+    are weighed as the phrase sounds, at the talker's rank (4);
+  - it never follows the phrase before: with that one's move still playing it
+    is `busy`, since after it the words have moved on;
+  - once its speech is over, said or cut, it is `speech_over`. Asked more than
+    0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
+    order, so one asked just after still goes. With nothing said of its speech
+    for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
+- **A talk's `args`** go to the talker as they came, in `mind/moment`'s
+  `talk.args`: the package the stream hands over with what to say.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
@@ -127,6 +141,7 @@ them into the parts' names. That is translation, not meaning:
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `leased`, `held`,
 `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`,
-`not_carried`). Ids and codes only, never words, so it may leave the lamp. A
+`not_carried`,
+`speech_over`, `phrase_passed`, `no_speech`, `too_many`). Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live watch read it.

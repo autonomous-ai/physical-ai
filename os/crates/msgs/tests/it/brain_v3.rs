@@ -2232,3 +2232,29 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     );
     assert!(big_args.check().is_err());
 }
+
+/// A move or a light may name the phrase it goes with; a talk may not, and a
+/// request without one is as it was on the wire.
+#[test]
+fn only_a_move_or_a_light_goes_with_a_phrase() {
+    let ask = |kind: &str, when: serde_json::Value| -> pai_msgs::ActRequest {
+        let mut wire = serde_json::json!({"id": "a1", "at_us": 1, "cause": null, "from": "talk",
+            "action": {"kind": kind, "what": "nod"}});
+        if !when.is_null() {
+            wire["when"] = when;
+        }
+        serde_json::from_value(wire).unwrap()
+    };
+    let phrase = serde_json::json!({"of": "l-7", "mark": "m1"});
+    assert!(ask("body", phrase.clone()).check().is_ok());
+    assert!(ask("light", phrase.clone()).check().is_ok());
+    assert!(ask("talk", phrase.clone()).check().is_err());
+    assert!(
+        ask("body", serde_json::json!({"of": "", "mark": "m1"}))
+            .check()
+            .is_err()
+    );
+    let plain = ask("body", serde_json::Value::Null);
+    assert!(plain.check().is_ok());
+    assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+}

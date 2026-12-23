@@ -1,0 +1,207 @@
+//! Moves and lights that wait for their phrase (the PM's 22:46 on #12464,
+//! point 2): the talker marks a phrase and asks its move with `when`, and it
+//! goes as the voice begins that phrase (`voice/phrase`). Pure: what came and
+//! the time in, what to do out. A request waiting here holds no device, so
+//! the lamp's other moves go on; its turn, and the holds, are weighed only as
+//! its phrase begins.
+
+use pai_msgs::ActRequest;
+use std::collections::VecDeque;
+
+/// A phrase begun longer ago than this has passed: its move would land on
+/// other words.
+pub const LATE_US: u64 = 500_000;
+/// A speech the voice says nothing of for this long never came.
+pub const SPEECH_WITHIN_US: u64 = 60_000_000;
+/// The most requests waiting at once; the phrases and speeches remembered.
+const WAITING_MOST: usize = 64;
+const REMEMBERED: usize = 64;
+
+/// What came of a waiting request.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Out {
+    /// Its phrase begins: its turn is weighed now.
+    Goes(ActRequest),
+    /// It goes no further, with its code for `act/turns`.
+    Passed(ActRequest, &'static str),
+}
+
+#[derive(Debug, Default)]
+pub struct Phrases {
+    waiting: VecDeque<(ActRequest, u64)>,
+    /// The newest phrases begun: the speech, its mark, and when it sounds.
+    begun: VecDeque<(String, String, u64)>,
+    /// The newest speeches that are over.
+    over: VecDeque<String>,
+}
+
+impl Phrases {
+    /// A request with `when`, at `now_us`. None: it waits. The same id again
+    /// while it waits changes nothing.
+    pub fn wait(&mut self, request: &ActRequest, now_us: u64) -> Option<&'static str> {
+        if self.waiting.iter().any(|(kept, _)| kept.id == request.id) {
+            return Some("seen");
+        }
+        if self.waiting.len() >= WAITING_MOST {
+            return Some("too_many");
+        }
+        self.waiting.push_back((request.clone(), now_us));
+        None
+    }
+
+    /// The voice begins the phrase `mark` of `of`; it sounds at `at_us`,
+    /// which may be a moment ahead.
+    pub fn begins(&mut self, of: &str, mark: &str, at_us: u64) {
+        self.begun
+            .retain(|(speech, name, _)| (speech.as_str(), name.as_str()) != (of, mark));
+        remember(&mut self.begun, (of.to_owned(), mark.to_owned(), at_us));
+    }
+
+    /// The speech `of` is over, said to its end or cut: nothing more of it
+    /// goes, a phrase announced and not yet sounded included.
+    pub fn ends(&mut self, of: &str) {
+        self.begun.retain(|(speech, _, _)| speech != of);
+        self.over.retain(|speech| speech != of);
+        remember(&mut self.over, of.to_owned());
+    }
+
+    /// What goes, and what goes no further, at `now_us`, in the order asked.
+    pub fn poll(&mut self, now_us: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        for (request, since_us) in std::mem::take(&mut self.waiting) {
+            let Some(when) = &request.when else {
+                out.push(Out::Goes(request));
+                continue;
+            };
+            let begun = self
+                .begun
+                .iter()
+                .find(|(of, mark, _)| *of == when.of && *mark == when.mark)
+                .map(|(_, _, at_us)| *at_us);
+            if self.over.contains(&when.of) {
+                out.push(Out::Passed(request, "speech_over"));
+            } else if let Some(at_us) = begun {
+                if now_us < at_us {
+                    self.waiting.push_back((request, since_us));
+                } else if now_us - at_us <= LATE_US {
+                    out.push(Out::Goes(request));
+                } else {
+                    out.push(Out::Passed(request, "phrase_passed"));
+                }
+            } else if now_us.saturating_sub(since_us) >= SPEECH_WITHIN_US {
+                out.push(Out::Passed(request, "no_speech"));
+            } else {
+                self.waiting.push_back((request, since_us));
+            }
+        }
+        out
+    }
+
+    /// Everything still waiting, let go at once (a person's stop).
+    pub fn clear(&mut self) -> Vec<ActRequest> {
+        self.waiting.drain(..).map(|(request, _)| request).collect()
+    }
+}
+
+fn remember<T>(kept: &mut VecDeque<T>, new: T) {
+    kept.push_back(new);
+    while kept.len() > REMEMBERED {
+        kept.pop_front();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn marked(id: &str, of: &str, mark: &str) -> ActRequest {
+        serde_json::from_value(json!({"id": id, "at_us": 1, "cause": of, "from": "talk",
+            "action": {"kind": "body", "what": "nod"}, "when": {"of": of, "mark": mark}}))
+        .unwrap()
+    }
+
+    fn told(out: &[Out]) -> Vec<(&str, &str)> {
+        out.iter()
+            .map(|out| match out {
+                Out::Goes(request) => (request.id.as_str(), "goes"),
+                Out::Passed(request, why) => (request.id.as_str(), *why),
+            })
+            .collect()
+    }
+
+    /// Each goes as its own phrase sounds, never as it is announced, and
+    /// once.
+    #[test]
+    fn a_marked_move_goes_as_its_phrase_sounds() {
+        let mut phrases = Phrases::default();
+        assert_eq!(phrases.wait(&marked("a1", "l-7", "m1"), 0), None);
+        assert_eq!(phrases.wait(&marked("a2", "l-7", "m2"), 0), None);
+        assert_eq!(phrases.wait(&marked("a1", "l-7", "m1"), 1), Some("seen"));
+        assert!(phrases.poll(10).is_empty());
+        phrases.begins("l-7", "m1", 250_000);
+        assert!(phrases.poll(249_999).is_empty());
+        assert_eq!(told(&phrases.poll(250_000)), [("a1", "goes")]);
+        assert!(phrases.poll(260_000).is_empty());
+        // Another speech's mark of the same name is not its own.
+        phrases.begins("l-8", "m2", 300_000);
+        assert!(phrases.poll(300_000).is_empty());
+        phrases.begins("l-7", "m2", 900_000);
+        assert_eq!(told(&phrases.poll(910_000)), [("a2", "goes")]);
+    }
+
+    /// The end of the speech drops what still waits, a phrase announced and
+    /// not yet sounded included, and a move asked after the end.
+    #[test]
+    fn a_speech_that_is_over_takes_its_waiting_moves_with_it() {
+        let mut phrases = Phrases::default();
+        phrases.wait(&marked("a1", "l-7", "m1"), 0);
+        phrases.wait(&marked("a2", "l-7", "m2"), 0);
+        phrases.wait(&marked("b1", "l-8", "m1"), 0);
+        phrases.begins("l-7", "m1", 250_000);
+        phrases.ends("l-7");
+        assert_eq!(
+            told(&phrases.poll(250_000)),
+            [("a1", "speech_over"), ("a2", "speech_over")]
+        );
+        assert_eq!(phrases.wait(&marked("a3", "l-7", "m3"), 260_000), None);
+        assert_eq!(told(&phrases.poll(260_000)), [("a3", "speech_over")]);
+        // The other speech's move still waits.
+        assert_eq!(phrases.clear().len(), 1);
+    }
+
+    /// The two topics keep no order between them: a move asked just after its
+    /// phrase began still goes, one asked well after is let go, and so is one
+    /// whose speech never comes.
+    #[test]
+    fn a_late_request_goes_only_while_its_phrase_is_fresh() {
+        let mut phrases = Phrases::default();
+        phrases.begins("l-7", "m1", 1_000_000);
+        phrases.wait(&marked("a1", "l-7", "m1"), 1_000_000 + LATE_US);
+        assert_eq!(told(&phrases.poll(1_000_000 + LATE_US)), [("a1", "goes")]);
+        phrases.wait(&marked("a2", "l-7", "m1"), 1_000_001 + LATE_US);
+        assert_eq!(
+            told(&phrases.poll(1_000_001 + LATE_US)),
+            [("a2", "phrase_passed")]
+        );
+        phrases.wait(&marked("a3", "l-9", "m1"), 5);
+        assert!(phrases.poll(4 + SPEECH_WITHIN_US).is_empty());
+        assert_eq!(
+            told(&phrases.poll(5 + SPEECH_WITHIN_US)),
+            [("a3", "no_speech")]
+        );
+    }
+
+    /// What waits is bounded.
+    #[test]
+    fn no_more_than_the_most_wait() {
+        let mut phrases = Phrases::default();
+        for n in 0..WAITING_MOST {
+            assert_eq!(
+                phrases.wait(&marked(&format!("a{n}"), "l-7", "m1"), 0),
+                None
+            );
+        }
+        assert_eq!(phrases.wait(&marked("x", "l-7", "m1"), 0), Some("too_many"));
+    }
+}

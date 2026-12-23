@@ -56,7 +56,14 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 10] = [
+    pub const WHYS: [&str; 14] = [
+        // A move marked in the lamp's words: its speech ended before its
+        // phrase, its phrase had passed, its speech never came, or too many
+        // waited.
+        "speech_over",
+        "phrase_passed",
+        "no_speech",
+        "too_many",
         "busy",
         "leased",
         "held",
