@@ -594,13 +594,14 @@ stop model; the offline replay example below still does.
 
   Finer steps bring "stopped" in with "stop", and cost as many times more
   of a core.
-- **It rests while the lamp is silent.** The models run from the start of
-  the lamp's sound (`voice/state` speaking, or `voice/playout`) until 5 s
-  after it ends, and its diagnostics say `resting` the rest of the time.
-  `pai-call` takes a hearing with no name only while the lamp speaks or in
-  a line begun over its words, so the others were thrown away, at about
-  19 % of a core (worked out from `pai-name`'s 76 % for eight grids, not
-  measured on a lamp).
+- **It rests while the lamp is still.** The models run while the lamp
+  speaks (`voice/state`, `voice/playout`), while a joint turns
+  (`body/posture`'s `moving`), while a skill runs (`skills/events`, from its
+  yes to its done, 10 minutes at most) and for 5 s after each; its
+  diagnostics say `resting` the rest of the time. While nothing tells of the
+  body it listens. With the lamp still there is nothing to stop, and
+  listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
+  eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches 0.9, once a
   word: the next counts after the score has fallen and 1 s has passed.
   `word` is left out, since the model gives one score for all three.

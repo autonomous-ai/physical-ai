@@ -4,8 +4,8 @@
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Audio, Diagnostic, Level, LineSource, SaidLine, Speech, StopHeard, Voice as VoiceIs,
-    VoicePlayout, VoiceState,
+    Acting, Audio, BodyPosture, Diagnostic, Level, LineSource, SaidLine, SkillEvent, Speech,
+    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -56,6 +56,9 @@ struct Voice {
     lines: Subscriber,
     playout: Subscriber,
     state: Subscriber,
+    posture: Subscriber,
+    skills: Subscriber,
+    acting: Acting,
     own: Own,
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
@@ -69,15 +72,20 @@ impl Voice {
             lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
             playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
             state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
+            skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
+            acting: Acting::new(),
             own: Own::new(),
             listens_until_us: 0,
             speaking: false,
         })
     }
 
-    /// Whether the lamp is speaking, or was a moment ago.
+    /// Whether the lamp speaks, moves or runs a skill, or did a moment ago.
     fn listens(&self) -> bool {
-        monotonic_us() <= self.listens_until_us
+        let now_us = monotonic_us();
+        // A body nobody tells of may be moving.
+        now_us <= self.listens_until_us || self.acting.moves(now_us).is_none()
     }
 
     fn read(&mut self) {
@@ -85,6 +93,17 @@ impl Voice {
         take(&mut self.state, |message| {
             if let Ok(state) = message.parse::<VoiceState>() {
                 *speaking = state.state == VoiceIs::Speaking;
+            }
+        });
+        let acting = &mut self.acting;
+        take(&mut self.posture, |message| {
+            if let Ok(posture) = message.parse::<BodyPosture>() {
+                acting.posture(&posture, monotonic_us());
+            }
+        });
+        take(&mut self.skills, |message| {
+            if let Ok(event) = message.parse::<SkillEvent>() {
+                acting.skill(&event, monotonic_us());
             }
         });
         let own = &mut self.own;
@@ -115,10 +134,13 @@ impl Voice {
                 }
             }
         });
-        let speaks = if self.speaking { monotonic_us() } else { 0 };
-        let sounds = self.own.sounds_until_us().unwrap_or(0);
-        if speaks.max(sounds) > 0 {
-            self.listens_until_us = speaks.max(sounds) + LISTENS_ON_US;
+        let now_us = monotonic_us();
+        let moves = self.acting.moves(now_us) == Some(true);
+        if self.speaking || moves || self.acting.runs(now_us) {
+            self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
+        }
+        if let Some(sounds_us) = self.own.sounds_until_us() {
+            self.listens_until_us = self.listens_until_us.max(sounds_us + LISTENS_ON_US);
         }
     }
 }
