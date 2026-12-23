@@ -178,14 +178,22 @@ What the lamp feels (`mood/state`, [thought.md](thought.md#awake-asleep-and-the-
 shows in both at once, from one planner (Brain v3's amygdala,
 [brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
 
-| Felt | The head | The ring, over the person's own light |
+| Felt | The body | The ring, over a white or warm light |
 |---|---|---|
-| Glad | Up and tilted, after a small wiggle | Brighter: breathing from their level to one above and back every 6 s, for 12 s |
-| Lively | Up and straight, after a larger, quicker wiggle | The same, every 4 s, for 8 s |
-| Curious | Cocked to one side | As it was |
-| Low | Sinks slowly, with a small breath | One level down, steady, for 20 s |
+| Curious | Head cocked to one side | Cyan, their level, a 5 s breath |
+| Excited | Up and straight, after a large quick wiggle | Yellow, two levels up, a deep 4 s breath |
+| Happy | Up and tilted, after a small wiggle | Warm, one level up, a 6 s breath |
+| Playful | Tilted, after a quick wag | Orange, one level up, a deep 4.5 s breath |
+| Bored | Sunk and turned away | Warm, one level down, still |
+| Surprised | Up fast, then still | White, two levels up, still |
+| Caring | Bent toward them, a little to one side | Pink, their level, an 8 s breath |
+| Shy | Down and turned to the other side | Pink, one level down, still |
+| Sad | Sinks slowly | Blue, one level down, a 10 s breath |
+| Tired | Sinks as far as it goes, slower still | Orange, one level down, a 12 s breath |
+| Confused | Cocked and drawn down, after one slow look each way | Purple, their level, a 7 s breath |
 
-The sizes are in [expression.md](expression.md#the-feeling-in-the-head-brain-v3).
+Calm is the lamp with nothing added. The sizes are in
+[expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
 
 - **The ring is never alone.** It is first asked in the tick the head first
   shows the feeling, and only at rest. Nothing is asked while the head may not
@@ -193,15 +201,14 @@ The sizes are in [expression.md](expression.md#the-feeling-in-the-head-brain-v3)
   stale, paused, or the gate holding the lamp's own moves or its own light. If
   that begins midway, the ring is asked no more and what it was asked runs out
   within 2 s, the time the head takes to go back.
-- **Nothing over a light they put out.** White turns one step warmer; a colour
-  they chose stays that colour. At the brightest level joy breathes one level
-  down from it. Low at their dimmest shows nothing.
+- **Nothing over a light they put out.** A colour they chose, any but white and
+  warm, stays: there the brightness and the breath say it.
 - **Theirs comes first.** It asks on `light/request` at `idle`, under every
-  other asker. A person who changes their light ends it.
-- **Once each time it is felt,** however long it goes on being felt, at any
-  hour and as often as the stream feels something: the lamp's own feeling
-  decides, with no quiet hours and no limits of the ring's (the PM's rulings
-  2 and 5 on #12464, 23 Dec). The `feelings` skill keeps its own limits.
+  other asker. A person who changes their light has it back
+  until the lamp feels something anew.
+- **As long as it is felt,** at any hour: the lamp's own feeling decides, with
+  no quiet hours and no limits of the ring's (the PM's rulings 2 and 5 on
+  #12464, 23 Dec). After a nod or a thought it comes back with the head.
 
 The request's source is `expression`, and names no feeling. Its colour and its
 breath can still be read from it on the bus, as with a skill's

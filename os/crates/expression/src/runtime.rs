@@ -1554,7 +1554,7 @@ mod unplug_tests {
                     familiar: None,
                     breath: None,
                     felt: Some(Felt {
-                        kind: FeltKind::Glad,
+                        kind: FeltKind::Happy,
                         until_us: 60_000_000,
                     }),
                 },

@@ -781,9 +781,16 @@ impl Face {
         // inner state keeps it, else the plain one on the boot clock.
         let breath = resting_breath(self.breath, now_us);
         let deep = match self.felt {
-            Some(FeltKind::Lively) => BREATH_DEEP,
-            Some(FeltKind::Low) => BREATH_SMALL,
-            Some(FeltKind::Glad | FeltKind::Curious) | None => 1.0,
+            Some(FeltKind::Excited | FeltKind::Playful) => BREATH_DEEP,
+            Some(
+                FeltKind::Sad
+                | FeltKind::Tired
+                | FeltKind::Bored
+                | FeltKind::Shy
+                | FeltKind::Surprised,
+            ) => BREATH_SMALL,
+            Some(FeltKind::Happy | FeltKind::Curious | FeltKind::Caring | FeltKind::Confused)
+            | None => 1.0,
         };
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
         let depth = self.depth;
@@ -2611,8 +2618,8 @@ mod tests {
         };
         for level in 1..=LEVELS {
             let calm = swing(level, None);
-            let lively = swing(level, Some(FeltKind::Lively));
-            let low = swing(level, Some(FeltKind::Low));
+            let lively = swing(level, Some(FeltKind::Excited));
+            let low = swing(level, Some(FeltKind::Sad));
             println!("{level}: calm {calm:.1?} lively {lively:.1?} low {low:.1?}");
             let deep = |(low, high): (f32, f32)| high - low;
             assert!(lively.1 <= calm.1 + 0.5 && low.1 <= calm.1, "{level}");
@@ -2622,7 +2629,7 @@ mod tests {
             } else {
                 assert!((deep(lively) - deep(calm)).abs() < 1.0);
             }
-            assert_eq!(swing(level, Some(FeltKind::Glad)), calm, "{level}");
+            assert_eq!(swing(level, Some(FeltKind::Happy)), calm, "{level}");
         }
     }
 }

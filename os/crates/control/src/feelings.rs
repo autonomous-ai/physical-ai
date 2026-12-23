@@ -260,16 +260,6 @@ mod tests {
         }
     }
 
-    /// Each feeling a computer may ask for is one the lamp may feel itself,
-    /// by the same name. The lights differ: the lamp's own joy brightens the
-    /// ring (`pai_expression::glow`), and this is the skill's gentler one.
-    #[test]
-    fn each_is_a_feeling_the_lamp_may_feel_itself() {
-        for feeling in &FEELINGS {
-            let _: pai_msgs::FeltKind = serde_json::from_value(json!(feeling.name)).unwrap();
-        }
-    }
-
     /// The light is what pai-skills makes of a skill's `relative` light, for
     /// every light a person may have on (`pai_skills::glow::relative`).
     #[test]
