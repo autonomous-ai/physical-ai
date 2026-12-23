@@ -12,12 +12,17 @@
 #   {"k": "faces", "t": ms, "f": [...]}                       humans/faces/tracked: each face's id, box,
 #                                                            confidence, facing, looking and speaking
 #   {"k": "lvl", "t": ms, "db": dBFS, "floor": dBFS, "own": bool}   ears/level, the room's loudness
-#   {"k": "ev", "topic": T, "t": ms, "f": {...}}             name/heard, name/rising, stop/heard (score, ago_ms)
-#                                                            and hearing/line (line, final, called, who, start_us)
+#   {"k": "ev", "topic": T, "t": ms, "f": {...}}             name/heard, name/rising, stop/heard (score, ago_ms),
+#                                                            hearing/line (line, final, called, who, start_us),
+#                                                            voice/heard and voice/said (text, finished, request:
+#                                                            a piece of a line's words), controls/touch (source,
+#                                                            gesture, pads, position, released, enabled)
+#   {"k": "forgot", "t": ms}                                 memory/forgot: a forget came (never whose)
+#   {"k": "air", "t": ms, "fresh": bool, "f": {...}}          air/state, the air sensor's newest reading
 #   {"k": "st", "t": ms, "cam": bool, "subs": {topic: why}}  every 2 s: what it can read now
-# Never words and never sound: hearing/line is read for those five fields only, and no audio topic is touched.
-# A frame is the lamp's own picture of the room: it goes only to media.py, which keeps the newest in memory
-# and serves it on 127.0.0.1 alone, never to a file.
+# Never sound: no audio topic is touched. The words heard and said (voice/heard, voice/said) are for the page on
+# the computer's loopback alone, as the product owner asked (the PM's 14:09 on #12464): like a frame, they go only
+# to media.py, which keeps the last few in memory and serves them on 127.0.0.1, never to a file or a log.
 import base64
 import json
 import os
@@ -34,7 +39,15 @@ FRAME_MOST = 1 << 20
 FRAME_EVERY_S = 0.25
 FACES = "humans/faces/tracked"
 LEVEL = "ears/level"
-EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line")
+AIR = "air/state"
+SPEECH = ("voice/heard", "voice/said")
+TOUCH = "controls/touch"
+FORGOT = "memory/forgot"
+EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line") + SPEECH + (TOUCH, FORGOT)
+TEXT_MOST = 2000
+SOURCES = {"primary", "reset", "head", "strip"}
+GESTURES = {"touch", "tap", "stroke", "hold", "slide"}
+PAD = re.compile(r"^[A-Za-z0-9_ -]{1,24}$")
 NAME = "dash-media"
 LIFETIME_S = 3 * 3600
 ID = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
@@ -99,6 +112,15 @@ def fresh(head):
     return True
 
 
+def air_fields(body):
+    out = {k: num(body.get(k), lo, hi) for k, lo, hi in (("pm1_0", 0, 1000), ("pm2_5", 0, 1000), ("pm4_0", 0, 1000),
+                                                         ("pm10", 0, 1000), ("humidity", 0, 100),
+                                                         ("temperature", -40, 125), ("co2_ppm", 0, 65535))}
+    feel = body.get("feel")
+    out["feel"] = feel if feel in ("fresh", "fine", "stuffy", "very_stuffy", "unknown") else None
+    return out
+
+
 def face_fields(face):
     if not isinstance(face, dict) or not isinstance(face.get("id"), str) or not ID.match(face["id"]):
         return None
@@ -125,6 +147,17 @@ def event_fields(topic, body):
                 "why": called.get("why") if called.get("why") in WHY else None,
                 "who": who if isinstance(who, int) and not isinstance(who, bool) and 0 <= who < 256 else None,
                 "start_us": body.get("start_us") if isinstance(body.get("start_us"), int) else None}
+    if topic in SPEECH:
+        text, req = body.get("text"), body.get("request")
+        return {"text": text[:TEXT_MOST] if isinstance(text, str) else None, "finished": flag(body.get("finished")),
+                "request": req if isinstance(req, int) and not isinstance(req, bool) and req >= 0 else None}
+    if topic == TOUCH:
+        pads = body.get("active_names") if isinstance(body.get("active_names"), list) else []
+        return {"source": body.get("source") if body.get("source") in SOURCES else None,
+                "gesture": body.get("gesture") if body.get("gesture") in GESTURES else None,
+                "pads": [x for x in pads[:8] if isinstance(x, str) and PAD.match(x)],
+                "position": num(body.get("position"), 0, 1),
+                "released": body.get("released_us") is not None, "enabled": flag(body.get("enabled"))}
     ago = body.get("ago_ms")
     return {"score": num(body.get("score"), 0, 1),
             "ago_ms": ago if isinstance(ago, int) and not isinstance(ago, bool) and 0 <= ago < 600000 else None}
@@ -208,7 +241,9 @@ class Subs:
                 if n > 65536:
                     continue
                 _, body = split(bytes(self.buf[:n]))
-                if body is not None:
+                if topic == FORGOT:
+                    emit({"k": "forgot", "t": ms})
+                elif body is not None:
                     emit({"k": "ev", "topic": topic, "t": ms, "f": event_fields(topic, body)})
 
     def cleanup(self):
@@ -237,6 +272,7 @@ def main():
     last_frame = None
     last_faces = None
     last_level = None
+    last_air = None
     next_frame = next_status = 0.0
     signal_stop = []
     import signal
@@ -271,6 +307,11 @@ def main():
                     emit({"k": "faces", "t": head.get("at_unix_ms") if isinstance(head.get("at_unix_ms"), int)
                           else now_ms(), "fresh": fresh(head),
                           "f": [x for x in (face_fields(f) for f in faces[:16]) if x]})
+                head, body = read_kept(AIR, 4096)
+                if head is not None and head.get("seq") != last_air:
+                    last_air = head.get("seq")
+                    emit({"k": "air", "t": head.get("at_unix_ms") if isinstance(head.get("at_unix_ms"), int)
+                          else now_ms(), "fresh": fresh(head), "f": air_fields(body)})
             head, body = read_kept(LEVEL, 4096)
             if head is not None and head.get("seq") != last_level:
                 last_level = head.get("seq")
