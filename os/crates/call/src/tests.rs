@@ -401,11 +401,11 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
 fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     for kind in [CallKind::Stop, CallKind::Pause] {
         let mut call = over_its_words();
-        call.stop_heard(kind, 100 * S + 400 * MS);
+        call.stop_heard(Some(kind), 100 * S + 400 * MS);
         let at_us = 100 * S + 400 * MS;
         assert_eq!(said(&mut call, at_us), [("l-1".into(), false, Some(kind))]);
         // The same word again, then in the line's words: once.
-        call.stop_heard(kind, 101 * S);
+        call.stop_heard(Some(kind), 101 * S);
         let text = if kind == CallKind::Stop {
             "Stop."
         } else {
@@ -425,7 +425,7 @@ fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
     for kind in [CallKind::Stop, CallKind::Pause] {
         let mut call = over_its_words();
         call.voice(Voice::Listening, 100 * S + 100 * MS);
-        call.stop_heard(kind, 100 * S + 600 * MS);
+        call.stop_heard(Some(kind), 100 * S + 600 * MS);
         let at_us = 100 * S + 600 * MS;
         assert_eq!(said(&mut call, at_us), [("l-1".into(), false, Some(kind))]);
         // Its words, written right, say it no second time.
@@ -441,7 +441,7 @@ fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     call.voice(Voice::Listening, 100 * S + 100 * MS);
-    call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+    call.stop_heard(Some(CallKind::Stop), 100 * S + 600 * MS);
     assert_eq!(said(&mut call, 101 * S), []);
 }
 
@@ -452,7 +452,7 @@ fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
 fn a_stop_written_as_one_other_word_is_still_a_stop() {
     for text in ["Top.", ""] {
         let mut call = over_its_words();
-        call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+        call.stop_heard(Some(CallKind::Stop), 100 * S + 600 * MS);
         assert_eq!(
             said(&mut call, 100 * S + 600 * MS),
             [("l-1".into(), false, Some(CallKind::Stop))]
@@ -512,7 +512,7 @@ fn a_stop_in_words_that_come_late_does_not_cut_what_the_lamp_says_next() {
 #[test]
 fn a_line_that_asks_more_than_the_stop_heard_in_it_is_answered() {
     let mut call = over_its_words();
-    call.stop_heard(CallKind::Stop, 100 * S + 400 * MS);
+    call.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS);
     assert_eq!(said(&mut call, 101 * S).len(), 1);
     words(&mut call, "l-1", "Stop, what time is it?", 103 * S);
     assert_eq!(said(&mut call, 103 * S), [("l-1".into(), true, None)]);
@@ -522,7 +522,7 @@ fn a_line_that_asks_more_than_the_stop_heard_in_it_is_answered() {
 fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     let mut call = Call::new();
     call.voice(Voice::Speaking, 90 * S);
-    call.stop_heard(CallKind::Stop, 100 * S);
+    call.stop_heard(Some(CallKind::Stop), 100 * S);
     let first = said(&mut call, 100 * S);
     assert_eq!(first, [(String::new(), false, Some(CallKind::Stop))]);
     // The line it opened is not answered, and stops nothing again.
@@ -542,8 +542,8 @@ fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
 fn a_stop_or_a_pause_while_the_lamp_is_silent_is_an_ordinary_word() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
-    call.stop_heard(CallKind::Stop, 100 * S + 400 * MS);
-    call.stop_heard(CallKind::Pause, 100 * S + 500 * MS);
+    call.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS);
+    call.stop_heard(Some(CallKind::Pause), 100 * S + 500 * MS);
     words(&mut call, "l-1", "Stop.", 101 * S);
     assert_eq!(said(&mut call, 101 * S), []);
 }
@@ -551,22 +551,50 @@ fn a_stop_or_a_pause_while_the_lamp_is_silent_is_an_ordinary_word() {
 #[test]
 fn in_a_pause_a_line_goes_on_with_it_and_a_stop_ends_it() {
     let mut call = over_its_words();
-    call.stop_heard(CallKind::Pause, 101 * S);
+    call.stop_heard(Some(CallKind::Pause), 101 * S);
     assert_eq!(said(&mut call, 101 * S).len(), 1);
     call.turn("l-1", TurnState::Ended, 102 * S);
     call.voice(Voice::Listening, 102 * S);
     begun(&mut call, "l-2", 115 * S);
     assert_eq!(said(&mut call, 115 * S), [("l-2".into(), true, None)]);
     // "Wait" again pauses nothing; "stop" does.
-    call.stop_heard(CallKind::Pause, 116 * S);
+    call.stop_heard(Some(CallKind::Pause), 116 * S);
     assert_eq!(said(&mut call, 116 * S), []);
-    call.stop_heard(CallKind::Stop, 117 * S);
+    call.stop_heard(Some(CallKind::Stop), 117 * S);
     let stop = Some(CallKind::Stop);
     assert_eq!(said(&mut call, 117 * S), [("l-2".into(), false, stop)]);
     // It is over: a second stop is an ordinary word.
     call.turn("l-2", TurnState::Ended, 118 * S);
-    call.stop_heard(CallKind::Stop, 119 * S);
+    call.stop_heard(Some(CallKind::Stop), 119 * S);
     assert_eq!(said(&mut call, 119 * S), []);
+}
+
+/// tests-9674's `first-hold-wait`, 23 Dec: the lamp was still for a stop with
+/// no word named, and a "wait" said a second later was answered "Okay."
+#[test]
+fn a_wait_said_in_a_pause_keeps_it_and_is_not_answered() {
+    for word in [None, Some(CallKind::Pause)] {
+        let pause = Some(CallKind::Pause);
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        call.stop_heard(word, 100 * S);
+        assert_eq!(said(&mut call, 100 * S), [(String::new(), false, pause)]);
+        call.voice(Voice::Listening, 100 * S + 100 * MS);
+        begun(&mut call, "l-1", 101 * S);
+        assert_eq!(said(&mut call, 101 * S), [("l-1".into(), true, None)]);
+        call.turn("l-1", TurnState::Ended, 101 * S + 500 * MS);
+        words(&mut call, "l-1", "Wait.", 102 * S);
+        let verdicts = call.take(102 * S);
+        assert_eq!(verdicts.len(), 1, "{word:?}");
+        assert_eq!(verdicts[0].line, "l-1");
+        assert!(!verdicts[0].called.open && !verdicts[0].unsure);
+        assert_eq!(verdicts[0].kind, pause);
+        // What it asks next is still answered.
+        begun(&mut call, "l-2", 110 * S);
+        assert_eq!(said(&mut call, 110 * S), [("l-2".into(), true, None)]);
+        words(&mut call, "l-2", "Go on.", 111 * S);
+        assert_eq!(said(&mut call, 111 * S), []);
+    }
 }
 
 #[test]
@@ -585,4 +613,43 @@ fn a_line_whose_start_was_never_read_is_judged_from_its_words() {
     let end_us = 200 * S + STREAM_WITHIN_US;
     assert_eq!(said(&mut call, end_us - 1), []);
     assert_eq!(said(&mut call, end_us), [("l-3".into(), false, None)]);
+}
+
+/// The one-score stop model can't say "stop" from "wait" (contract 0.67):
+/// still at once, and the words say what it was, once.
+#[test]
+fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
+    let unsure = |call: &mut Call, now_us: u64| -> Vec<_> {
+        call.take(now_us)
+            .into_iter()
+            .map(|verdict| (verdict.called.open, verdict.kind, verdict.unsure))
+            .collect()
+    };
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
+    for (text, then) in [
+        ("Wait.", vec![(false, None, false)]),
+        ("Stop.", vec![(false, stop, false)]),
+        ("Wait, what time is it?", vec![(true, None, false)]),
+        // No words, or one written wrong: the pause stands.
+        ("", vec![]),
+        ("Top.", vec![]),
+    ] {
+        let mut call = over_its_words();
+        call.stop_heard(None, 100 * S + 400 * MS);
+        assert_eq!(
+            unsure(&mut call, 100 * S + 400 * MS),
+            [(false, pause, true)]
+        );
+        words(&mut call, "l-1", text, 102 * S);
+        assert_eq!(unsure(&mut call, 102 * S), then, "{text:?}");
+    }
+    // Heard before its line began: the line's first verdict is unsure too.
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    call.stop_heard(None, 100 * S);
+    assert_eq!(unsure(&mut call, 100 * S), [(false, pause, true)]);
+    begun(&mut call, "l-1", 99 * S + 700 * MS);
+    assert_eq!(unsure(&mut call, 100 * S + 100 * MS), [(false, None, true)]);
+    words(&mut call, "l-1", "Wait.", 101 * S);
+    assert_eq!(unsure(&mut call, 101 * S), [(false, None, false)]);
 }

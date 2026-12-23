@@ -6,7 +6,7 @@
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
 //! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
-//! to, only when the first call's words didn't already say it ([`acts::all_did`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! to, only when the first call's words didn't already say it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -179,6 +179,47 @@ pub mod quiet {
     pub const STOPPED: &str = "stopped";
 }
 
+/// One line the lamp said, as the talker is told it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Own {
+    pub ago: Duration,
+    pub text: String,
+    /// Cut short: `text` is what was written, not all of what was said.
+    pub cut: bool,
+}
+
+/// How long the lamp's own lines are told to the talker, how many, and how many characters of
+/// each: as the stream tells them to itself (`pai-thought`'s `SAID_KEEPS`, `SAID_MOST`,
+/// `SAID_CHARS`), so both know the same of what was said.
+pub const OWN_KEEPS: Duration = Duration::from_secs(600);
+pub const OWN_MOST: usize = 12;
+pub const OWN_CHARS: usize = 300;
+
+/// The lamp's own last lines as the talker is told them, each with how long ago, so it goes on
+/// from what it said and asked (the product owner heard "what kind" four times, 23 Dec). Nothing
+/// when it said nothing.
+pub fn own_lines_note(lines: &[Own]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from("\n\nWhat you said in the last 10 minutes, oldest first:");
+    for line in lines {
+        let ago = line.ago.as_secs();
+        let ago = if ago < 60 {
+            format!("{ago} s ago")
+        } else {
+            format!("{} min ago", ago / 60)
+        };
+        let words: String = line.text.chars().take(OWN_CHARS).collect();
+        text.push_str(&format!(
+            "\n- {ago}: \"{}\"{}",
+            words.replace('"', "'").replace(['\n', '\r'], " "),
+            if line.cut { " (cut short)" } else { "" }
+        ));
+    }
+    text
+}
+
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
     /// The kept world view, if one is there and in date.
@@ -186,7 +227,7 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
-    /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
+    /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
     }
@@ -214,6 +255,11 @@ pub trait Senses: Send + Sync + 'static {
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
         None
+    }
+    /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
+    /// default, or where they can't be read.
+    fn own_lines(&self) -> Vec<Own> {
+        Vec::new()
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
@@ -338,16 +384,55 @@ pub const PERSONA: &str = concat!(
     "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
 them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
 time. What you ask about is what is in front of you or what you remember, and once you have \
-asked, you listen. When something live is asked, like the weather or a price, and the moment \
-below doesn't have it, you say you would have to look it up. You use the moment below to answer \
-about yourself and the room truthfully.\n",
+asked, you listen. What goes on out in the world, like the weather or a price, you look up, and \
+when that brings nothing you wonder about it with them. You use the moment below to answer about \
+yourself and the room truthfully. When someone asks you to do something one of your \
+functions does, you call it, and a few words go with it.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
 - They come back in from outside. You: \"Was it cold out there?\"\n\
 - They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
 - They answer the question you asked. You: \"Oh, nice.\"\n\
-- They ask what time it is. You: \"Ten past twelve.\""
+- They ask what time it is. You: \"Ten past twelve.\"\n\
+- They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
+my desk. Is it raining?\"\n\
+- They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
+
+/// What the world view says of the moment that a model can't read from its numbers, in plain words:
+/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
+/// for what the view doesn't know.
+pub fn now_note(world: &Value) -> String {
+    let mut text = String::new();
+    let here = &world["here"];
+    if here["someone"] == true
+        && let Some((since_us, at_ms)) = here["since_us"].as_u64().zip(world["at_ms"].as_u64())
+    {
+        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
+        text.push_str(&match minutes {
+            0 => "\nSomeone has been here with you for less than a minute.".to_owned(),
+            1..60 => format!("\nSomeone has been here with you for {minutes} min."),
+            _ => format!(
+                "\nSomeone has been here with you for {} h {} min.",
+                minutes / 60,
+                minutes % 60
+            ),
+        });
+    }
+    if let Some(share) = world["self"]["posture"]["share"].as_u64() {
+        text.push_str(&if share >= FULL_SHARE {
+            "\nYou are standing at your full height.".to_owned()
+        } else {
+            format!("\nYou are standing at {share}% of your full height.")
+        });
+    }
+    text
+}
+
+/// A stand this near the whole is the full height: the body's own reading of it wavers a little.
+const FULL_SHARE: u64 = 95;
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
@@ -369,6 +454,7 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
                  states only):\n",
             );
             text.push_str(&json);
+            text.push_str(&now_note(world));
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
     }
@@ -376,7 +462,13 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
         text.push_str(time);
     }
     if !recalled.is_empty() {
-        text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
+        // Memory names no speaker: without that said, a name from anyone's chat was taken for the
+        // one here ("Good night, Lynn": the main test lamp, 23 Dec).
+        text.push_str(
+            "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
+             everyone who has talked with you, and don't say who was talking, so a name in them \
+             may be somebody else's:",
+        );
         for line in recalled {
             text.push_str("\n- ");
             text.push_str(line);
@@ -385,10 +477,19 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
-/// A step's awareness answer, if it says anything.
+/// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
+/// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
+/// answered "Let me look", and nothing came: the main test lamp, 23 Dec).
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
-    (!aware.is_empty()).then(|| aware.to_owned())
+    let seeing = step.answers.seeing.trim();
+    let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
+    let parts: Vec<String> = (!aware.is_empty())
+        .then(|| aware.to_owned())
+        .into_iter()
+        .chain(sees)
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -624,14 +725,15 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered, aware) = tokio::join!(
+        let (world, time, recalled, offered, aware, own) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
             timed(self.settings()),
-            timed(self.aware())
+            timed(self.aware()),
+            timed(self.own_lines())
         );
-        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1]);
+        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
             (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -641,6 +743,7 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&own_lines_note(&own.0));
         if let Some(aware) = aware {
             system.push_str(&aware_note(&aware));
         }
@@ -675,7 +778,7 @@ impl Mind {
         }
         let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to, and is not called
-        // when the first's words already said it ([`acts::all_did`]).
+        // when the first's words already said it ([`acts::said_already`]).
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
@@ -705,9 +808,10 @@ impl Mind {
             if answer.out.is_closed() {
                 return quiet::CUT;
             }
-            // Its words went before its acts, and every act did what was asked: those words were
-            // the answer, and the second call, which would only say it again, goes.
-            if answer.heard && acts::all_did(&results) {
+            // Its words went before its acts, and every act did what was asked or is a motion under
+            // way: those words were the answer, and the second call, which would only say it
+            // again, goes.
+            if answer.heard && acts::said_already(&calls, &results) {
                 break;
             }
             ask.messages.push(serde_json::json!({
@@ -975,7 +1079,13 @@ impl Mind {
                         && result["ok"] == true
                         && pai_actions::server::has_outcome(&calls[at].name)
                     {
-                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                        // With nothing heard yet, a motion's end is not waited for: silence.
+                        let most = if acts::goes_on(&calls[at].name) && !answer.heard {
+                            outcomes::MOTION_WAIT
+                        } else {
+                            outcomes::OUTCOME_WAIT
+                        };
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
                     answer.acts.extend(act);
                     results.push(result);
@@ -989,9 +1099,10 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
-        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
-        for (at, ask) in awaited {
+        let asked = std::time::Instant::now();
+        for (at, ask, most) in awaited {
             let actors = self.actors.clone();
+            let until = asked + most;
             let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
                 .await
                 .ok()
@@ -1209,6 +1320,12 @@ impl Mind {
             .find(|(id, _)| id == line)
             .map(|(_, words)| words.clone())
     }
+    async fn own_lines(&self) -> Vec<Own> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.own_lines())
+            .await
+            .unwrap_or_default()
+    }
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.aware())
@@ -1325,7 +1442,7 @@ struct Round {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 5] = ["world", "time", "memory", "settings", "stream"];
+const READS: [&str; 6] = ["world", "time", "memory", "settings", "stream", "own lines"];
 
 /// What `read` gave, and how long it took.
 async fn timed<T>(read: impl Future<Output = T>) -> (T, std::time::Duration) {

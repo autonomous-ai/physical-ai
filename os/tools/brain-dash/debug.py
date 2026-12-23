@@ -46,6 +46,14 @@ class Debug:
             self._trim(now)
             self.cond.notify_all()
 
+    def units(self, body, at, now):
+        """The lamp's services as the session saw them: {"units": {name: [active, sub, restarts, pid]}, "since":
+        when this server first saw them, "nr0": each one's restart count then}. Restarts are counted against it."""
+        with self.cond:
+            self._add("u", None, at, body, None)
+            self._trim(now)
+            self.cond.notify_all()
+
     def journal(self, ev, now):
         """One journal event, as the filter cut it (a step's time, how it ended, an action's fate)."""
         if not isinstance(ev, dict) or not isinstance(ev.get("at"), int):

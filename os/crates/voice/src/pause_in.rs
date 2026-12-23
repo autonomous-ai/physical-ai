@@ -191,6 +191,7 @@ mod tests {
                 waited_ms: 0,
                 at_us,
                 kind,
+                unsure: false,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };

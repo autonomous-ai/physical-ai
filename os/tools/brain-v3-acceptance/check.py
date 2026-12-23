@@ -1885,29 +1885,26 @@ def answer_of(step, label):
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537): a step naming `glad` puts it on `thought/mood` within 1 s; it holds while named and
-    drops by itself about 90 s after it was last named; `thought/mood` is said only on a change."""
+    """The feeling held (#12537): a step naming `glad` puts it on `mood/state` within 1 s; it holds while named and
+    drops by itself about 90 s after it was last named. `mood/state` says it each second."""
     named = [m for m in steps(messages) if answer_of(m, "mood") in ("glad", "lively", "low")]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
-    moods = on(messages, "thought/mood")
+    held = lambda m: (m.payload.get("felt") or {}).get("kind")
+    moods = on(messages, "mood/state")
     first = named[0]
-    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and m.payload.get("felt") == answer_of(first, "mood")), None)
+    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == answer_of(first, "mood")), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
-                 f"`thought/mood` {felt.payload.get('felt')} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
-                 else f"no `thought/mood` {answer_of(first, 'mood')} after the step at n={first.n}")
+                 f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
+                 else f"no `mood/state` {answer_of(first, 'mood')} after the step at n={first.n}")
     if felt is None:
         return
     last = max(m.at_us for m in named if answer_of(m, "mood") == answer_of(first, "mood"))
-    gone = next((m for m in moods if m.at_us > felt.at_us and m.payload.get("felt") is None), None)
+    gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
     want = last + FELT_HOLD_US * args.speed
     report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "drops-after-90s",
                  f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
                  else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
-    said = [m.payload.get("felt") for m in moods if felt.at_us <= m.at_us <= (gone.at_us if gone else messages[-1].at_us)]
-    repeats = sum(1 for a, b in zip(said, said[1:]) if a == b)
-    report.check(not repeats, "said-on-change", f"{len(said)} `thought/mood` message(s), each a change" if not repeats
-                 else f"{repeats} `thought/mood` message(s) said the same feeling again")
 
 
 def scene_first_stop_word(messages, report, args, requests):

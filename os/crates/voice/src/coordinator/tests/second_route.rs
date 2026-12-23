@@ -3076,6 +3076,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     waited_ms: 0,
                     at_us,
                     kind: Some(pai_msgs::CallKind::Pause),
+                    unsure: false,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })

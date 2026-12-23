@@ -1,10 +1,11 @@
 """media.py: the camera and audio panes' side of serve.py (the visual debugger, the PM's 11:52 on #12464).
 
-serve.py hands it every path under /media (after its own loopback Host check):
-  /media             media.html, the two panes, a page of its own the debugger holds in a frame
+serve.py hands it every path starting /media (after its own loopback Host check):
+  /media.js          the drawing, for the page's own elements: Media.mount({camera, audio}), Media.unmount()
+  /media             media.html, the two panes alone on a page of their own, drawn by media.js
   /media/frame.jpg   the eyes' newest frame, as the camera made it (204 while there is none, or it is over 3 s old)
-  /media/state.json  the faces on that frame, the room's level for the last 15 s, the last name, stop and line
-                     events, and the session's state
+  /media/state.json  the faces on that frame, the room's level for the last 15 s, the last name, stop, line and
+                     touch events, the air's newest reading, and the session's state
 
 The lamp is read by media_loop.py, in an SSH session of its own beside serve.py's, which runs only while a pane
 asks: it starts at the first ask and ends 20 s after the last. While another holds the lamp under lamp-lock.sh it
@@ -22,10 +23,15 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOP_PY = os.path.join(HERE, "media_loop.py")
 PAGE = os.path.join(HERE, "media.html")
+SCRIPT = os.path.join(HERE, "media.js")
 IDLE_S = 20             # the session outlives the last ask by this long
 FRAME_OLD_S = 3.0       # a frame older than this is not shown: the camera is shut or the session down
 LEVEL_KEEP_S = 15
 EVENTS_KEEP = 80
+SPEECH = ("voice/heard", "voice/said")
+TEXT_MOST = 2000        # a line's words, joined from its pieces, are cut here
+WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (debug.py)
+FORGOT = "memory/forgot"
 STALL_S = 15            # no line for this long: the session is taken for dead (the loop says its state every 2 s)
 REMOTE = "exec sudo -n /usr/bin/python3 -u -"
 
@@ -54,6 +60,8 @@ class Media:
         self.level = collections.deque()
         self.events = collections.deque(maxlen=EVENTS_KEEP)
         self.status = {}
+        self.open_line = {}         # voice/heard or voice/said -> the entry whose line is still coming
+        self.air = None             # air/state's newest reading: {"t", "fresh", the sensor's values}
         self.skew = None            # this computer's clock minus the lamp's, from the loop's status lines
 
     # -- asks from the page ----------------------------------------------------------------------------------
@@ -73,12 +81,19 @@ class Media:
             cutoff = now - LEVEL_KEEP_S * 1000
             while self.level and self.level[0][0] < cutoff:
                 self.level.popleft()
+            old = now - WORDS_KEEP_S * 1000
+            if any(e["topic"] in SPEECH and e["t"] < old for e in self.events):
+                kept = [e for e in self.events if not (e["topic"] in SPEECH and e["t"] < old)]
+                self.events = collections.deque(kept, maxlen=EVENTS_KEEP)
+                self.open_line = {t: e for t, e in self.open_line.items() if any(x is e for x in kept)}
+            words = "shown" if self.replay or self.status.get("subs", {}).get(FORGOT) == "ok" else "not shown"
             fr = self.frame
             return {"now": now, "conn": dict(self.conn), "cam": self.status.get("cam"),
                     "subs": self.status.get("subs") or {},
                     "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4],
                                                       "old": now - fr[1] > FRAME_OLD_S * 1000},
-                    "faces": self.faces, "level": list(self.level), "events": list(self.events)}
+                    "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
+                    "air": self.air, "words": words}
 
     def frame_bytes(self):
         with self.lock:
@@ -116,12 +131,45 @@ class Media:
             elif k == "lvl":
                 self.level.append([self.here(raw.get("t")), raw.get("db"), raw.get("floor"),
                                    raw.get("own")])
+            elif k == "forgot":
+                # A forget (memory/forgot, never whose): everything heard, said or seen before it goes at once.
+                self.events.clear()
+                self.open_line.clear()
+            elif k == "air" and isinstance(raw.get("f"), dict):
+                self.air = dict(raw["f"], t=self.here(raw.get("t")), fresh=raw.get("fresh") is not False)
+            elif k == "ev" and isinstance(raw.get("f"), dict) and raw.get("topic") in SPEECH:
+                self.speech(raw["topic"], self.here(raw.get("t")), raw["f"])
             elif k == "ev" and isinstance(raw.get("f"), dict):
                 self.events.append({"topic": raw.get("topic"), "t": self.here(raw.get("t")),
                                     "f": raw["f"]})
             elif k == "st":
                 self.status = {"cam": raw.get("cam"), "subs": raw.get("subs") if isinstance(raw.get("subs"), dict)
                                else {}}
+
+    def speech(self, topic, t, f):
+        """A piece of a line's words (voice/heard, voice/said): the pieces of one line are joined into one entry,
+        timed by its first piece, until a piece says it finished (that one may be empty). Kept only while the
+        lamp's loop hears forgets (memory/forgot), or in a replay: words a forget could not reach are not kept."""
+        if not self.replay and self.status.get("subs", {}).get(FORGOT) != "ok":
+            return
+        text = f.get("text") if isinstance(f.get("text"), str) else ""
+        cur = self.open_line.get(topic)
+        if cur is not None and (not any(e is cur for e in self.events) or (f.get("request") is not None
+                                                           and cur["f"].get("request") not in (None, f["request"]))):
+            cur = None
+        if cur is None:
+            if not text and f.get("finished"):
+                return
+            cur = {"topic": topic, "t": t, "f": {"text": "", "finished": False, "request": f.get("request")}}
+            self.events.append(cur)
+        cur["f"]["text"] = (cur["f"]["text"] + text)[:TEXT_MOST]
+        if cur["f"].get("request") is None:
+            cur["f"]["request"] = f.get("request")
+        if f.get("finished"):
+            cur["f"]["finished"] = True
+            self.open_line.pop(topic, None)
+        else:
+            self.open_line[topic] = cur
 
     def set_conn(self, state, error=None):
         with self.lock:
@@ -237,6 +285,13 @@ class Media:
     # -- HTTP ------------------------------------------------------------------------------------------------
     def handle(self, handler, path):
         """Serve a /media path for serve.py's handler; False for any other path."""
+        if path == "/media.js":
+            try:
+                with open(SCRIPT, "rb") as f:
+                    handler.send_body(200, "text/javascript; charset=utf-8", f.read())
+            except OSError:
+                handler.send_body(404, "text/plain", b"no media.js")
+            return True
         if path in ("/media", "/media/"):
             try:
                 with open(PAGE, "rb") as f:

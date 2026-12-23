@@ -515,6 +515,13 @@ pub struct CallVerdict {
     /// What the line asked (contract 0.56): absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
+    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
+    /// "wait" and couldn't say which. `pai-gate` holds the motors until the
+    /// line's words tell; the next verdict on the line without this says
+    /// they have. A line that such a hearing opened has it on its first
+    /// verdict too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
 }
 
 impl CallVerdict {
@@ -656,10 +663,7 @@ impl Impulse {
 }
 
 /// Every impulse a skill holds now (`skills/impulses`), written by
-/// `pai-skills`; and in the same shape the lamp's own needs' impulses
-/// (`mood/impulses`, [`Impulses::MOOD_TOPIC`], contract 0.10), written by
-/// `pai-mood` on its own topic so two writers never replace each other's
-/// kept set. `pai-policy` reads both.
+/// `pai-skills`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impulses {
     pub impulses: Vec<Impulse>,
@@ -669,9 +673,6 @@ impl Impulses {
     pub const TYPE: &str = "pai_msgs/Impulses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/impulses";
-    /// The lamp's own needs' impulses (company's lean, look and line),
-    /// written by `pai-mood`: the same type, kind and lifespan.
-    pub const MOOD_TOPIC: &str = "mood/impulses";
     /// Renewed once a second while any impulse stands, and once, empty,
     /// when the last ends. Not a promise when none stands, so the
     /// declaration names no period.
@@ -1053,7 +1054,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingLine::TOPIC, HearingLine::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
-        (Impulses::MOOD_TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
     topics.extend(crate::brain_world_topics());
