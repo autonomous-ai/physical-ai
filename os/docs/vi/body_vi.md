@@ -76,7 +76,14 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
-- **Không có ở đây:** `idle`, động tác lúc nghỉ của chính Body, tự chạy giữa các việc; `goodbye`, `playful` và `thinking_deep`, mà bộ sinh clip chưa lấy; và các điệu nhảy, thuộc `skills/music-sway`.
+- **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
+- **`nod` và `headshake`** cũng nhận `level` theo các tên này; không có `level` thì chạy như trong hội thoại xưa nay (mức 1).
+- **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `robot/outcome` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
+- **Tám điệu nhảy của v1** (hợp đồng 0.107) chạy theo tên bản ghi của nó: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` và `music_waltz`.
+  - Năm điệu là clip của socket (`music_chill` là `dance_chill`, v.v.). `classical`, `hiphop` và `rock` được cắt riêng cho các tên này (`clips::V1_ONLY`).
+  - `classical` được cắt ở 0,36 và `hiphop` ở 0,50 kích thước bản ghi. Nếu lấy hết tầm với, `hiphop` làm đèn lệch 18,9 mm khỏi trục đế, quá mức 18,7 mm của một clip, còn `classical` vung khuỷu 503 số đếm.
+  - Từ tư thế đứng, không khung nào của cả tám điệu, ở mọi mức, rơi vào tư thế mà bản quét CAD không coi là an toàn, và cả tám đều chạy trọn như bản ghi.
+- **Không có ở đây:** `thinking_deep`, bản ghi giữ mọi khớp đứng yên suốt 15 giây.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
@@ -89,6 +96,16 @@ của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Bo
 đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
+
+**Hướng nhìn bằng cả cánh tay, khi chạy** (hợp đồng 0.71, piece Q; `aim` của Builder 4, phần của vòng chạy ở `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` và `aim_right` hướng camera như các tư thế ngắm của v1.
+- **Cách tạo:** cửa nhận một dấu đứng yên cho mỗi hướng, và vòng motor đổi nó, như với `look_at_face`, thành động tác mà `aim::frames` tạo từ tư thế hiện tại của đèn. Tầm với được giữ trong:
+  - đế trong dải riêng của thân quanh vị trí gốc (`own_yaw_reach`, tới 42°);
+  - đầu trong giới hạn của nó, cánh tay trong cửa sổ của nó;
+  - không khớp nào đi xa hơn mức một cử chỉ được phép.
+- **Cách chạy:** vào êm, giữ 3 s, rồi về êm; một động tác mới hơn có thể thay đường về (`blend::register`). Mỗi tư thế và dải chỉ tạo một lần rồi giữ lại.
+- **Lưới của phép ngắm** được tạo ngoài vòng motor khi cửa khởi động (`aim_run::warm`). Trên M2, lần ngắm đầu mất 15 ms, mỗi lần sau dưới 1 ms.
+- **Mọi tư thế trên đường đi phải không chạm đèn hay mặt bàn, nếu không thì hướng nhìn bị từ chối.** Phép ngắm kết thúc ở tư thế mà bản quét CAD coi là an toàn khi có một tư thế như vậy trong tầm, nhưng từ tư thế khác tư thế đứng, hoặc khi tầm với hẹp, có thể không có, và đường đi có thể qua một tư thế không an toàn. Vì vậy mỗi khung được xét khi tạo động tác (`crate::collide`), kể cả tư thế bắt đầu. Có một khung không an toàn thì không gì chạy: `dropped: it would meet the lamp or the desk`, `why` là `collides` (HOLD của Reviewer 4 trên #12656; phán quyết 2 của PM). Từ mọi độ cao giữa tư thế gập và tư thế đứng, cả năm đều tạo được.
+- **Luật chống lật của V1 vẫn giữ mỗi hướng khi chạy,** và có thể từ chối cả động tác. Từ tư thế đứng trong các bài kiểm thử, cả năm đều chạy. `aim_desk` từng bị từ chối ở đó, cho tới khi phép ngắm chỉ chọn tư thế an toàn (#12729).
 
 **Đèn chạm vào chính nó hay vào mặt bàn** (piece Q, dòng 3 của backlog; theo các điều kiện của Peter-actor trên #12464; `crate::collide`): bản quét CAD của Brain Loop (#12648) thấy 4.142 trong 22.400 tư thế của một lưới phủ khoảng giới hạn của v1 mà ở đó đầu chạm mặt bàn, arm-1, khớp xoay hay vỏ đế. Lưới nằm ở `crates/body/data/grid_overlaps.json`.
 - **Xét cả tư thế, theo cái đang chạy:** mỗi khung của một cử chỉ được kiểm tra trên tư thế mà quy tắc 22 mm xét, đổi sang đơn vị của bản quét (độ URDF tính từ giữa mỗi khoảng, các điểm không lấy từ `lean-first-software.json`, như `units.py` của nghiên cứu).

@@ -59,15 +59,34 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
     kind
 }
 
-/// The line opens with "Hey Lamp", "Hi Lamp" or "Hello Lamp".
-pub fn names_the_lamp(text: &str) -> bool {
+/// The words are the lamp's name and nothing else ("Lamp.").
+pub fn only_the_name(text: &str) -> bool {
+    let words = plain(text);
+    matches!(words.as_slice(), [word] if NAMES.contains(&word.as_str()))
+}
+
+/// How a line's words open, for its call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Opening {
+    /// With "hey", "hi" or "hello", and then nothing, or a word begun as the
+    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max".
+    pub nearly: bool,
+    /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
+    pub names: bool,
+}
+
+pub fn opening(text: &str) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
         .map(String::as_str)
         .skip_while(|word| SOUNDS.contains(word));
-    words.next().is_some_and(|word| GREETINGS.contains(&word))
-        && words.next().is_some_and(|word| NAMES.contains(&word))
+    let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
+    let next = words.next();
+    Opening {
+        nearly: greets && next.is_none_or(|word| word.starts_with("la")),
+        names: greets && next.is_some_and(|word| NAMES.contains(&word)),
+    }
 }
 
 #[cfg(test)]
@@ -106,10 +125,23 @@ mod tests {
     #[test]
     fn the_name_counts_only_after_a_greeting_at_the_lines_start() {
         for text in ["Hey Lamp, what time is it?", "Hi, lamb.", "Um, hello Lamp"] {
-            assert!(names_the_lamp(text), "{text}");
+            let both = Opening {
+                nearly: true,
+                names: true,
+            };
+            assert_eq!(opening(text), both, "{text}");
         }
-        for text in ["The lamp is on.", "Hey, turn on the lamp.", "Lamp.", "Hey"] {
-            assert!(!names_the_lamp(text), "{text}");
+        for (text, nearly) in [
+            ("The lamp is on.", false),
+            ("Lamp.", false),
+            ("Hey, turn on the lamp.", false),
+            ("Hey man, what time is it?", false),
+            ("Hello Max.", false),
+            ("Um, hey, Lap.", true),
+            ("Hey", true),
+        ] {
+            let names = false;
+            assert_eq!(opening(text), Opening { nearly, names }, "{text}");
         }
     }
 }

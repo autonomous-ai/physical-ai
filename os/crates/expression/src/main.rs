@@ -37,7 +37,7 @@ The head sleeps and wakes by mood/state's asleep; skills' leased rest and wake r
 taken too. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --clock-file FILE --boot-id ID: a virtual lamp's scene clock (pai-sim scene-clock); what it reads\n\
-and says follows it, and the light's asks stay on the host's clock.\n\
+and says follows it, and the light's and the body's asks stay on the host's clock.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
@@ -343,8 +343,9 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     // and says is on the scene's clock and boot, as the contract's "On a
     // scene's clock" puts a part's topics: the arrival, the faces and the
     // presence its light answers come stamped so, and a reader on the host's
-    // clock alone drops them as another boot's. Only the light's asks stay on
-    // the host's (`Service::with_light_on_host`).
+    // clock alone drops them as another boot's. The light's asks and the
+    // body's stay on the host's, with the joints the body says
+    // (`Service::with_light_on_host`, `with_body_on_host`).
     let scene = match (&args.clock_file, &args.boot_id) {
         (Some(file), Some(boot)) => Some(pai_body::claims::SceneClock::new(file, boot)?),
         _ => None,
@@ -376,9 +377,11 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     service = service.with_mood_breath(&bus);
     service = service.with_feeling_light(&bus);
     if scene.is_some() {
-        service = service.with_light_on_host(&host, pai_ipc::monotonic_us);
+        service = service
+            .with_light_on_host(&host, pai_ipc::monotonic_us)
+            .with_body_on_host(&host, pai_ipc::monotonic_us)?;
         eprintln!(
-            "pai-expression: on the scene's clock ({}); the light's asks on the host's",
+            "pai-expression: on the scene's clock ({}); the light's and the body's asks on the host's",
             args.boot_id.as_deref().unwrap_or_default()
         );
     }

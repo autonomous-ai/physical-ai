@@ -74,6 +74,9 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
+    /// once.
+    page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     calls: AtomicU64,
@@ -258,6 +261,7 @@ impl BusSenses {
             bus,
             asks,
             recall: Mutex::new(None),
+            page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
@@ -299,17 +303,15 @@ impl BusSenses {
     }
 
     fn client(&self) -> io::Result<Client> {
+        self.memory("memory/recall", "pai_msgs/Recall")
+    }
+
+    fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
-        let client = Client::new_private_from(
-            &self.asks,
-            "memory/recall",
-            "pai_msgs/Recall",
-            SOURCE,
-            &[MEMORY],
-        );
+        let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.asks, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
 }
@@ -367,6 +369,18 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
             }
             _ => None,
         })
+        .collect()
+}
+
+/// The `learned` page's sentences, one a line.
+pub fn learned_lines(reply: &Value) -> Vec<String> {
+    reply["text"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
         .collect()
 }
 
@@ -460,6 +474,25 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    /// Asked anew at every line, so a forget is gone from the very next one.
+    fn learned(&self) -> Vec<String> {
+        use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        let Ok(mut held) = self.page.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.memory(SERVICE, TYPE).ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let id = crate::new_id("learned");
+        client
+            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
+            .map(|reply| learned_lines(&reply))
+            .unwrap_or_default()
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {
@@ -757,7 +790,8 @@ const KEPT: Duration = Duration::from_secs(10);
 /// What an answer's task tells the door.
 enum News {
     Piece(String),
-    Ended(AnswerEnd),
+    /// And, on the model's usage limit, when that ends if it said.
+    Ended(AnswerEnd, Option<Option<i64>>),
 }
 
 /// `mind/words` held until there are words, or until `until`.
@@ -777,6 +811,8 @@ struct Open {
     /// Where its marked phrases begin, each put here before the words it stands before.
     marks: crate::WordMarks,
     ended: Option<(AnswerEnd, Instant)>,
+    /// It failed on the model's usage limit, which ends then, if that is known.
+    limit: Option<Option<i64>>,
     held: Option<Held>,
     /// When the caller last had a reply about this line: its taking, then each `mind/words`.
     replied: Instant,
@@ -818,10 +854,13 @@ impl Open {
             .lock()
             .map(|marks| marks.iter().filter(here).cloned().collect())
             .unwrap_or_default();
+        let limit = self.limit.filter(|_| ended.is_some());
         Some(MindWordsReply {
             words,
             marks,
             ended,
+            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
+            back_at: limit.flatten(),
         })
     }
 
@@ -910,7 +949,10 @@ pub fn serve_on(
             if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
                 match news {
                     News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end) => open.ended = Some((end, Instant::now())),
+                    News::Ended(end, limit) => {
+                        open.ended = Some((end, Instant::now()));
+                        open.limit = limit;
+                    }
                 }
             }
         }
@@ -922,6 +964,8 @@ pub fn serve_on(
                     words: Vec::new(),
                     marks: Vec::new(),
                     ended: None,
+                    why: None,
+                    back_at: None,
                 })
             });
             if let Some(told) = told
@@ -968,6 +1012,7 @@ pub fn serve_on(
                 pieces: Vec::new(),
                 marks: marks.clone(),
                 ended: None,
+                limit: None,
                 held: None,
                 replied: Instant::now(),
                 _stop: stop_tx,
@@ -1016,11 +1061,14 @@ async fn answer(
         let Some(piece) = piece else { break };
         let _ = news.send((serial, News::Piece(piece)));
     }
-    let end = match handler.await {
-        Ok(heard) => end_of(heard.ended),
-        Err(_) => AnswerEnd::Failed,
+    let (end, limit) = match handler.await {
+        Ok(heard) => (
+            end_of(heard.ended),
+            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
+        ),
+        Err(_) => (AnswerEnd::Failed, None),
     };
-    let _ = news.send((serial, News::Ended(end)));
+    let _ = news.send((serial, News::Ended(end, limit)));
 }
 
 /// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
@@ -1040,6 +1088,8 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
             words: Vec::new(),
             marks: Vec::new(),
             ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+            why: None,
+            back_at: None,
         };
         return reply(server, name, request, said(&told));
     }

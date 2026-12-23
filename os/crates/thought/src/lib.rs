@@ -4,6 +4,7 @@
 //! (`docs/thought.md`).
 pub mod day;
 pub mod door;
+pub mod glimpse;
 pub mod record;
 pub mod rest;
 pub mod route;

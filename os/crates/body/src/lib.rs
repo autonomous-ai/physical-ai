@@ -47,6 +47,7 @@ pub mod stop_in;
 pub mod stop_signal;
 
 pub mod aim;
+pub mod aim_run;
 pub mod blend;
 pub mod calibration;
 pub mod clips;

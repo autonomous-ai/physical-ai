@@ -10,7 +10,7 @@
 //! space: a sentence cannot pass for one. No topic here carries text at all:
 //! an owed impulse says only whether its skill can say it plain (contract
 //! 0.3), and the skill keeps the words.
-use crate::{Decision, Invalid, invalid};
+use crate::{Decision, Invalid, StandAsked, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Duration};
@@ -164,7 +164,7 @@ pub enum LeaseState {
 /// Whether a paired computer holds the body (`body/lease`, contract 0.59),
 /// written by `pai-body` alone from the lease `pai-control` takes by its
 /// socket (`docs/body.md`, the lease): on change, and once a second. Read by
-/// the action layer (not yet), which gives the brain's moves no turn on the
+/// the action layer (`pai-act`), which gives the brain's moves no turn on the
 /// body while it is held. A person's and safety's asks are the door's to
 /// weigh, as before. Only `pai-control` takes this lease: an SDK app through
 /// `pai-bridge` moves the body by `body/mood` and `body/gaze` and takes none,
@@ -214,6 +214,16 @@ impl BodyLease {
     }
 }
 
+/// The stand a person asked of the body (`body/stand_asked`, kept by the
+/// bus) as `body/posture` tells it: the share, 1 to 100 of the stand as
+/// made, and when the ask was said, in Unix milliseconds. An ask outlives a
+/// restart of the body, so its time is the wall clock's, not a boot's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedStand {
+    pub share: u8,
+    pub at_unix_ms: u64,
+}
+
 /// Where the lamp's own body is (`body/posture`), from the joints' raw
 /// angles and the body's folded and standing poses. Written by
 /// `pai-posture`, read by `pai-world`.
@@ -226,6 +236,22 @@ pub struct BodyPosture {
     /// A joint is turning now.
     pub moving: bool,
     pub at_us: u64,
+    /// When `stand` became what it is, on the same clock as `at_us`
+    /// (contract 0.82): standing since then, folded since then. 0 from a
+    /// writer before 0.82.
+    #[serde(default)]
+    pub since_us: u64,
+    /// The stand a person asked, which the body holds in place of its own
+    /// (contract 0.82), or null when none is kept or it is 100, the stand as
+    /// made: why a lamp stands at 30%.
+    #[serde(default)]
+    pub asked: Option<AskedStand>,
+    /// A hand left it where it is (contract 0.82): the last move of the
+    /// stand or the aim came while the body felt a hand (`body/hand`
+    /// pushed). False once the body moves by itself. An arm let go at rest
+    /// and moved isn't felt by the body as a hand, so it isn't said here.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 impl BodyPosture {
@@ -256,6 +282,17 @@ impl BodyPosture {
         }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        if self.since_us > self.at_us {
+            return invalid(format!(
+                "since_us {} is after at_us {}",
+                self.since_us, self.at_us
+            ));
+        }
+        if let Some(asked) = self.asked
+            && !(StandAsked::LEAST..=StandAsked::MOST).contains(&asked.share)
+        {
+            return invalid(format!("asked share is {}: 1 to 100", asked.share));
         }
         Ok(())
     }
@@ -414,6 +451,10 @@ pub struct HearingTurn {
     /// carry it: by it the voice knows which line it is answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
+    /// Of an ended line only, once the voice has heard it whole: whether it
+    /// had any words (contract 0.78). Never the words. Room sound has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<bool>,
 }
 
 impl HearingTurn {
@@ -436,6 +477,9 @@ impl HearingTurn {
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
         }
+        if self.words.is_some() && self.state != TurnState::Ended {
+            return invalid("only an ended line says whether it had words".into());
+        }
         Ok(())
     }
 }
@@ -455,6 +499,9 @@ pub enum CalledWhy {
     /// With none of the others: the brain took it as said to the lamp, its
     /// step's `listening` answer (`call/verdict` only).
     ForMe,
+    /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
+    /// words' hearing, and is called at once.
+    Typed,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -501,6 +548,63 @@ pub enum HeardBy {
     Nova,
     /// Parakeet, on our own GPUs.
     Parakeet,
+}
+
+/// What a speech-to-text model was opened for ([`SttUse`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SttWhy {
+    /// A line, heard as it is said.
+    Line,
+    /// A called line's kept sound, read again whole before it is answered.
+    Reread,
+}
+
+/// A speech-to-text model opened or closed under the speech split
+/// (`voice/stt`), for one line. Written by `pai-voice`, once at each; no
+/// words. `request` ties it to its line, by `hearing/turn`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SttUse {
+    pub model: HeardBy,
+    /// Opened; false as it closes.
+    pub open: bool,
+    pub why: SttWhy,
+    /// The voice's own number for the line.
+    pub request: u64,
+    /// A re-read's: when the sound it reads began, the line's lead included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_us: Option<u64>,
+    /// How long it was open, in milliseconds, exactly as it closes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u32>,
+    /// A re-read's, as it closes: its words are the ones answered. False when
+    /// it heard nothing, failed or was late, and the line's own words are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<bool>,
+}
+
+impl SttUse {
+    pub const TYPE: &str = "pai_msgs/SttUse";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/stt";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.open == self.took_ms.is_some() {
+            return invalid("took_ms is given exactly as it closes".into());
+        }
+        let reread = self.why == SttWhy::Reread;
+        if self.used.is_some() != (reread && !self.open) {
+            return invalid("used is given exactly as a re-read closes".into());
+        }
+        if self.from_us.is_some() && !reread {
+            return invalid("from_us is a re-read's".into());
+        }
+        Ok(())
+    }
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
@@ -554,6 +658,15 @@ impl HearingLine {
         }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
+        // once, so it is said once, final, and nobody was seen saying it.
+        if self.called.why == Some(CalledWhy::Typed)
+            && (!self.r#final || self.words.is_none() || self.who.is_some() || self.sound.is_some())
+        {
+            return invalid(
+                "a typed line is its words, final at once, with no who or sound".into(),
+            );
         }
         Ok(())
     }
@@ -1137,6 +1250,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
+        (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

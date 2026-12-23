@@ -360,14 +360,15 @@ pub struct Face {
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
     felt: Option<FeltKind>,
     depth: f32,
+    /// The speaking face's colour and least glow now, eased toward the
+    /// feeling's ([`speaking`]).
+    speaking: ([f32; 3], f32),
     /// A light's own pixels, drawn as given at rest ([`Face::pixels`]).
     pixels: Option<[Rgb; PIXEL_COUNT]>,
     /// The ring's light last drawn at rest, whatever drew it, and when each
     /// of the last swings of it (a flash's half) began ([`Face::flash_safe`]).
     rest_shown: Option<Shown>,
     swings: std::collections::VecDeque<u64>,
-    /// Whether the last frame was a light's own pixels.
-    drew_own: bool,
 }
 
 impl Default for Face {
@@ -405,10 +406,10 @@ impl Face {
             breath: None,
             felt: None,
             depth: 1.0,
+            speaking: (SPEAKING_TINT, SPEAKING_LEAST),
             pixels: None,
             rest_shown: None,
             swings: std::collections::VecDeque::new(),
-            drew_own: false,
         }
     }
 
@@ -480,14 +481,6 @@ impl Face {
             let given: &[[u8; 3]; PIXEL_COUNT] = given.try_into().ok()?;
             Some(given.map(|[red, green, blue]| Rgb::new(red, green, blue)))
         });
-    }
-
-    /// Whether the last frame drawn was a light's own pixels: a computer's,
-    /// which a mark is kept apart from ([`crate::ring_mark::marked_apart`]).
-    /// Not while a tap's listening face is drawn over them (Thirteen's P3 on
-    /// #4943).
-    pub fn draws_own_pixels(&self) -> bool {
-        self.drew_own
     }
 
     /// The given frame if drawing it now keeps the ring within the
@@ -648,7 +641,6 @@ impl Face {
         now_us: u64,
         ceiling: u8,
     ) -> [Rgb; PIXEL_COUNT] {
-        self.drew_own = false;
         let frame = self.render_face(mood, level, now_us, ceiling);
         if mood != Mood::Resting {
             return frame;
@@ -699,16 +691,9 @@ impl Face {
             && since_tap_window.is_none()
             && let Some(pixels) = self.pixels
         {
-            self.drew_own = true;
             let scale = |channel: u8| ((u16::from(channel) * u16::from(ceiling) + 127) / 255) as u8;
-            let mut drawn = pixels
+            return pixels
                 .map(|pixel| Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue)));
-            // The camera mark's pixel is never a computer's red, so no
-            // computer can draw a mark when the camera is off (Thirteen's P2
-            // on #4943): its red goes no higher than its green or blue.
-            let top = &mut drawn[crate::ring_mark::MARK_PIXEL];
-            top.red = top.red.min(top.green.max(top.blue));
-            return drawn;
         }
         let since_let_go = self
             .let_go_us
@@ -793,6 +778,12 @@ impl Face {
             | None => 1.0,
         };
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
+        let (tint, least) = speaking(self.felt);
+        let comes = follow(step_us, FEELS_EASE_US);
+        for (shown, wanted) in self.speaking.0.iter_mut().zip(tint) {
+            *shown += (wanted - *shown) * comes;
+        }
+        self.speaking.1 += (least - self.speaking.1) * comes;
         let depth = self.depth;
         // At rest on its own light: slowly into a light asked to fade in
         // (#1677), and back with a tap's settle once it is let go.
@@ -830,7 +821,16 @@ impl Face {
             let wanted = match motion.filter(moves) {
                 Some(motion) => moving(self.lit, motion, pixel),
                 None => look(
-                    mood, self.level, seconds, breath, depth, angle, self.lit, ceiling, look_to,
+                    mood,
+                    self.level,
+                    seconds,
+                    breath,
+                    depth,
+                    angle,
+                    self.lit,
+                    self.speaking,
+                    ceiling,
+                    look_to,
                 ),
             };
             let scale = accent_t.map_or([1.0; 3], |t| accent_scale(self.accent, t, angle));
@@ -1024,6 +1024,28 @@ const PULSE_RISE: f32 = 1.35;
 /// The Speaking face's own warm, and its least glow, with the voice quiet.
 const SPEAKING_TINT: [f32; 3] = [1.0, 0.72, 0.30];
 const SPEAKING_LEAST: f32 = 0.26;
+
+/// The Speaking face with what the lamp feels: its colour and its least
+/// glow. Joy keeps more light between the words and sorrow less; the loudest
+/// word reaches the colour's full glow with any feeling. The colours are the feelings' own
+/// (`pai_expression::glow`), with happy's a gold, as the plain face is warm
+/// already, and curious a green, as the listening face is a pale cyan.
+fn speaking(felt: Option<FeltKind>) -> ([f32; 3], f32) {
+    match felt {
+        None => (SPEAKING_TINT, SPEAKING_LEAST),
+        Some(FeltKind::Happy) => ([1.0, 0.62, 0.02], 0.42),
+        Some(FeltKind::Excited) => ([1.0, 0.86, 0.0], 0.50),
+        Some(FeltKind::Amused) => ([1.0, 0.76, 0.0], 0.42),
+        Some(FeltKind::Playful) => ([1.0, 0.40, 0.0], 0.42),
+        Some(FeltKind::Curious) => ([0.10, 1.0, 0.55], 0.30),
+        Some(FeltKind::Surprised) => ([0.80, 0.80, 0.75], 0.42),
+        Some(FeltKind::Scared) => ([0.60, 0.70, 0.85], 0.14),
+        Some(FeltKind::Shy) => ([1.0, 0.35, 0.50], 0.16),
+        Some(FeltKind::Sad) => ([0.15, 0.35, 1.0], 0.14),
+        Some(FeltKind::Sleepy) => ([1.0, 0.34, 0.04], 0.12),
+        Some(FeltKind::Confused) => ([0.62, 0.25, 1.0], 0.24),
+    }
+}
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
 /// `look_to`: the eye's look, as the angle around the ring toward the
 /// person and how much the far side dims, from 0 to 1. `breath`: where the
@@ -1038,6 +1060,7 @@ fn look(
     depth: f32,
     angle: f32,
     lit: Lit,
+    spoken: ([f32; 3], f32),
     ceiling: u8,
     look_to: Option<(f32, f32)>,
 ) -> [f32; 3] {
@@ -1094,12 +1117,13 @@ fn look(
             ([1.0, 0.52, 0.04], 0.14 + 0.80 * (-behind / 0.75).exp())
         }
         Mood::Speaking => {
-            // Warm, and as bright as the lamp's own voice is loud, with a
+            // Warm, or the colour of what the lamp feels, and as bright as
+            // its own voice is loud, with a
             // slow two-lobed turn so that it is never a flat disc.
             let turn = wave(seconds, 3.1, 2.0, angle);
             (
-                SPEAKING_TINT,
-                (SPEAKING_LEAST + 0.74 * level.powf(0.8)) * (0.90 + 0.10 * turn),
+                spoken.0,
+                (spoken.1 + (1.0 - spoken.1) * level.powf(0.8)) * (0.90 + 0.10 * turn),
             )
         }
     };
@@ -2425,8 +2449,9 @@ mod tests {
         given[31] = [255, 255, 255];
         face.pixels(Some(&given));
         let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
-        // Pixel 0, the camera mark's, never shows a computer's red.
-        assert_eq!(drawn[0], Rgb::BLACK);
+        // Every pixel as the light gave it, pixel 0 too: no camera mark
+        // keeps it apart any more.
+        assert_eq!(drawn[0], Rgb::new(120, 0, 0));
         assert_eq!(drawn[5], Rgb::new(0, 120, 60));
         assert_eq!(drawn[31], Rgb::new(120, 120, 120));
         assert_eq!(drawn[1], Rgb::BLACK);
@@ -2631,5 +2656,57 @@ mod tests {
             }
             assert_eq!(swing(level, Some(FeltKind::Happy)), calm, "{level}");
         }
+    }
+
+    /// While the lamp speaks (the PM's 23:49 on #12464, 23 Dec: joy couldn't
+    /// be seen in its light): each feeling has a colour of its own beside the
+    /// plain warm, none asks for more light than the listening face's colour
+    /// does, it still follows the voice, and a feeling that comes in the
+    /// middle of an answer eases in over it.
+    #[test]
+    fn the_speaking_light_takes_the_colour_of_what_the_lamp_feels() {
+        let kinds: Vec<Option<FeltKind>> = std::iter::once(None)
+            .chain(FeltKind::NAMED.map(|(kind, _)| Some(kind)))
+            .collect();
+        let sum = |tint: [f32; 3]| tint.iter().sum::<f32>();
+        for (index, one) in kinds.iter().enumerate() {
+            let (tint, least) = speaking(*one);
+            assert!(sum(tint) <= 0.50 + 0.85 + 1.0 + 0.001, "{one:?}");
+            assert!((0.1..=0.5).contains(&least), "{one:?}");
+            for other in &kinds[index + 1..] {
+                let apart = tint
+                    .iter()
+                    .zip(speaking(*other).0)
+                    .map(|(a, b)| (a - b).abs())
+                    .sum::<f32>();
+                assert!(apart > 0.09, "{one:?} speaks as {other:?}");
+            }
+            let mut face = Face::new();
+            face.feels(*one);
+            play(&mut face, Mood::Speaking, 0, 1_000, 200);
+            let quiet = brightness(&face.render(Mood::Speaking, 0, 4_080_000, 48));
+            play(&mut face, Mood::Speaking, 255, 4_100_000, 60);
+            let loud = brightness(&face.render(Mood::Speaking, 255, 5_320_000, 48));
+            assert!(loud > quiet * 3 / 2, "{one:?}: {quiet} to {loud}");
+        }
+        let mut face = Face::new();
+        play(&mut face, Mood::Speaking, 200, 1_000, 200);
+        face.feels(Some(FeltKind::Sad));
+        let blue = |face: &mut Face, at_us: u64| {
+            let shown = face.render(Mood::Speaking, 200, at_us, 120);
+            shown.iter().map(|pixel| u32::from(pixel.blue)).sum::<u32>()
+        };
+        let mut last = blue(&mut face, 4_021_000);
+        let first = last;
+        for step in 1..=150_u64 {
+            let now = blue(&mut face, 4_021_000 + step * 20_000);
+            // No jump: under a 25th of the strip's whole range a step.
+            assert!(
+                now.abs_diff(last) <= 120 * PIXEL_COUNT as u32 / 25,
+                "{step}"
+            );
+            last = now;
+        }
+        assert!(last > first * 2, "{first} to {last}");
     }
 }

@@ -1,0 +1,7 @@
+# The speech split (the PM's 15:26 on #12464, the owner's condition: "Deepgram handles all of the speech correctly when
+# it's needed, and the rest is Parakeet"). Row 6: a long line (over 10 s) to it with no name: the re-read covers all of it, from before its start.
+# Needs, from Builder 2b's split: `hearing/line` `heard_by` and `reread`, `voice/stt`, and the scene words named below.
+0:05 arrive
+0:08 sit
+0:20 say so I was thinking about the trip next week and whether we should leave early on friday morning or wait until the afternoon when the traffic is lighter, what would you do?
+0:50 end
