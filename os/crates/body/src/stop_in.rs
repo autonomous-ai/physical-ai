@@ -80,6 +80,7 @@ impl StopIn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_bus::{Writer, caller::Caller};
     use pai_msgs::StopBy;
 
     fn stop(id: &str) -> GateStop {
@@ -105,5 +106,50 @@ mod tests {
         assert!(stops.holding(10_000_000));
         // One that doesn't check is none.
         assert!(!stops.take(&stop("a line"), 11_000_000));
+    }
+
+    /// On a scene `pai-gate` says its stop on the scene's clock: read on that
+    /// clock it is taken, once; the host's takes it for another boot's.
+    #[test]
+    fn a_stop_said_on_a_scene_s_clock_is_taken_by_a_body_on_that_clock() {
+        const GATE_AS_ROOT: &[Writer] = &[Writer::new("pai-gate.service", "root")];
+        let root = std::path::PathBuf::from(format!("/tmp/lbst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let host = Bus::new(&root)
+            .unwrap()
+            .boot_id(Some("host"))
+            .clocks(|| 1_000, || 9_000_000);
+        let scene = Bus::new(&root)
+            .unwrap()
+            .boot_id(Some("pai-sim-scene"))
+            .clocks(|| 1_000, || 2_000_000);
+        let on = |bus: &Bus, name: &str| StopIn {
+            stops: bus
+                .subscribe_from_naming(
+                    GateStop::TOPIC,
+                    name,
+                    GateStop::TYPE,
+                    GATE_AS_ROOT,
+                    Box::new(|_| {
+                        Some(Caller {
+                            unit: Some("pai-gate.service".into()),
+                            uid: 0,
+                            pid: std::process::id(),
+                        })
+                    }),
+                )
+                .unwrap(),
+            kept: Stops::default(),
+        };
+        let (mut by_host, mut by_scene) = (on(&host, "by_host"), on(&scene, "by_scene"));
+        let mut gate = scene
+            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .unwrap();
+        assert!(gate.stamp_monotonic_clock());
+        gate.publish_json(2_000_000, &stop("line-1")).unwrap();
+        assert!(!by_host.stopped(9_000_000));
+        assert!(by_scene.stopped(9_000_000));
+        assert!(!by_scene.stopped(9_020_000));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
