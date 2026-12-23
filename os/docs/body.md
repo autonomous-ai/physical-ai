@@ -3092,7 +3092,7 @@ report counts. It is held to what the generator promises the clips:
   reach map read and holding,
   else one journal line at start and today's reach for every joint, and only for the
   joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
-  the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
+  the head's roll and the base's yaw keep today's reach until the map covers them; the body's own moves, never a sent one, turn the base up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range: `own_yaw_reach`, `YAW_WITHOUT_MAP`, piece Q) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
   and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
@@ -3573,6 +3573,62 @@ taken at all; it is not clamped to the seam, which is how an elbow goal of
 37,639 was written as 4,095 on lamp-4ace (above, "Every arm goal inside its
 window").
 
+## The whole-arm aim (`src/aim.rs`)
+
+`pai_body::aim::aim` says which five joint counts point the camera a given
+way: `across_deg` round from the lamp's front (its left positive, the way
+`look_left` turns) and `up_deg` above level. It moves every joint, not only
+the base's turn and the head's pitch, which is all a look moves today (the
+PM's 12:55 on #12464). It's a pure function: nothing in the body calls it
+yet, and a later change joins it where the body takes a look.
+
+- **The kinematics** are the anti-tip rule's own model
+  (`deploy/lamp-4ace/lean-first-software.json`, above): a count is an angle
+  about the servo's midpoint.
+- **The camera's axis** is the head's +x (Brain Loop's kinematics,
+  c7981887047). At this body's stand pose it then looks 15° up, so a
+  sitting person's face is in the 62.5°-tall picture, as the gaze finds
+  faces there. The roll alone pans the view with its height held to 3°, as
+  a device test saw ([vision-tracking.md](../../robots/lamp/docs/vision-tracking.md),
+  "Vertical centring"). V1's `desk` preset points it 41° down.
+- **The stops** are V1's, as counts by servo ID 1..5 (`aim::STOPS`): base
+  yaw its calibrated span, 847 to 3,275, and the rest V1's `SAFETY.md`
+  limits on its calibration: shoulder 2,007 to 3,419, elbow 1,823 to 3,624,
+  roll 1,148 to 2,727, head pitch 1,553 to 2,725. V1's numbers are shares of
+  each joint's calibrated span, not degrees (Mood's table, c7981443745, and
+  #12611's stops, which these match).
+- **The tipping:** a look is the lamp's own, so it leans back no farther
+  than 16 mm and sits no farther than 22 mm off the base's axis, with
+  0.25 mm to spare so the rounded counts stay inside.
+- **The shape:** of the postures within 2° of the best, the one nearest
+  V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
+  `left` and `right` are left out, which V1 calls wrong) or the stand pose,
+  with the base turned toward the look and the head square to it. A look
+  ahead keeps the base and the roll at their middles. `close: true` takes
+  the lowest camera instead, to read a page, with the base kept near
+  square (a millimetre lower is worth 10 counts of its turn).
+- **The search:** a grid of the four arm joints with the base at its middle
+  (5,904 postures inside the stops and the tipping limits, made once), the
+  base turned toward the look, then damped least-squares steps that reach
+  it while the joints the look leaves free move toward the shape. A look
+  is about 6,000 turns of a vector and at most 3 × 60 steps of about 15
+  passes over the body model each; not yet timed on a lamp.
+
+What it reaches, by its tests:
+
+| Look | Reached | How |
+| --- | --- | --- |
+| Straight down at the desk (88° down) | within 0.1° | the camera 23 cm up |
+| The same, `close` | within 0.2° | the camera 16 cm over the desk: a picture about 25 × 19 cm, enough for handwriting |
+| Level ahead, 90° left or right | within 0.1° | the base turned, the head square |
+| 150° left, 143° right, level | within 0.1° | the base at its stop and the head's roll |
+| 30°, 60° and straight up (88°) | within 0.2° | standing; the ceiling straight above in the middle of the picture |
+| Behind, 28° up | within 2° | the base at its stop, 5° short of the ±105% V1's `SAFETY.md` allowed, and the head's roll and pitch |
+
+The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
+study (Brain Loop, 16:00) replaces them, and its corrected ranges are the
+cases to test against then.
+
 ## Running it
 
 ```text
@@ -3588,8 +3644,8 @@ four rows, "Without it" is what `off` leaves.
 
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
-| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
+| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts; the head's pitch is also held to `--pitch-window` folded and to its servo's own range stood up; what people's apps meet (`body/limits`, a paired computer's look) keeps the pitch at 150 up and 15 down (`Limits::for_apps`, `APP_PITCH`: rc12's SDK) | 45,15,30,40 | 220,80,100,250 (piece Q; the pitch's 180,25 before) |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is; a head held by a paired computer, and `body/limits`, keep 300 at level 1 (`Limits::for_apps`, rc12's SDK) | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
