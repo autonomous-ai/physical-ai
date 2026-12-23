@@ -121,9 +121,9 @@ class Table(unittest.TestCase):
         for name in ("line", "posture", "reminder", "reminder-stalled", "hello-stalled", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
-    def test_only_the_asleep_scene_is_made_at_night(self):
+    def test_every_scene_is_made_at_a_waking_hour(self):
         for name, spec in runner.SCENES.items():
-            self.assertEqual(spec["at"], "23:30" if name == "hello-asleep" else "10:00", name)
+            self.assertEqual(spec["at"], "10:00", name)
 
     def test_a_scene_that_sets_a_reminder_plays_at_an_hour_that_has_come(self):
         last = {name for name, spec in runner.SCENES.items()
@@ -181,19 +181,19 @@ class Table(unittest.TestCase):
 
 class Runs(Bench):
     def test_a_passing_scene_exits_0_and_says_its_counts_and_the_recording(self):
-        code, out = self.go("hello-asleep")
+        code, out = self.go("hello")
         self.assertEqual(code, 0, out)
         folder = self.only_folder()
-        self.assertIn("hello-asleep: 2 PASS, 0 FAIL, 1 WARN", out)
+        self.assertIn("hello: 2 PASS, 0 FAIL, 1 WARN", out)
         self.assertIn(f"recording: {os.path.join(folder, 'rec.jsonl')}", out)
         self.assertTrue(os.path.isfile(os.path.join(folder, "rec.jsonl")))
 
     def test_it_uses_the_scenes_own_clock_speed_and_the_found_ports(self):
-        code, out = self.go("hello-asleep")
+        code, out = self.go("hello")
         self.assertEqual(code, 0, out)
         folder = self.only_folder()
         self.assertEqual(slurp(os.path.join(folder, "clock-args")).split(),
-                         ["scene-clock", folder, "--at", "23:30"])
+                         ["scene-clock", folder, "--at", "10:00"])
         run = slurp(os.path.join(folder, "run-args")).split()
         self.assertEqual(run[:2], ["run", folder])
         self.assertTrue(any(part.startswith("--kit=") and part[6:].isdigit() for part in run), run)

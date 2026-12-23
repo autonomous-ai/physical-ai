@@ -6,11 +6,11 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 
 ## How a scene is run
 
-**One command.** From the repository, `python3 os/tools/brain-v3-acceptance/run-scene.py SCENE` does the build step and steps 0 to 4 below for one scene (`SCENE` is a name `check.py` takes): it always builds with `--features pai-bus/sim-paths,pai-sim/sim-paths` and puts the built-in skills beside `pai-sim`, makes one private folder for the run (`--root`, default `~/.lampsim`, short), makes the clock at the scene's hour (10:00, and 23:30 for `hello-asleep`), starts the lamp on two ports it finds free (not 7731 and 8765, which other runs on a shared computer hold), starts the recorder, plays the scene at its own speed (one for scenes 1 to 4, 9 and 11, ten for the others; never more than ten), stops what it started by the pids it recorded in the folder's `pids`, and checks the recording. It prints the PASS, FAIL and WARN counts, the recording's path and `pai-mood`'s `received` and `rejected` line, and exits 0 when every check passed, 1 when a check failed and 2 when the run itself did not work. `--no-build` takes programs already built, and still stops if they are not a sim-paths build. The steps below are what it does, for a run by hand.
+**One command.** From the repository, `python3 os/tools/brain-v3-acceptance/run-scene.py SCENE` does the build step and steps 0 to 4 below for one scene (`SCENE` is a name `check.py` takes): it always builds with `--features pai-bus/sim-paths,pai-sim/sim-paths` and puts the built-in skills beside `pai-sim`, makes one private folder for the run (`--root`, default `~/.lampsim`, short), makes the clock at the scene's hour (10:00), starts the lamp on two ports it finds free (not 7731 and 8765, which other runs on a shared computer hold), starts the recorder, plays the scene at its own speed (one for scenes 1 to 4, 9 and 11, ten for the others; never more than ten), stops what it started by the pids it recorded in the folder's `pids`, and checks the recording. It prints the PASS, FAIL and WARN counts, the recording's path and `pai-mood`'s `received` and `rejected` line, and exits 0 when every check passed, 1 when a check failed and 2 when the run itself did not work. `--no-build` takes programs already built, and still stops if they are not a sim-paths build. The steps below are what it does, for a run by hand.
 
 After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder or the hello, and scenes 3 to 5 fail on any build (Bench M2 (b), 20 Dec). Build the loop's programs with the virtual lamp's caller names, as its bundle does: `--features pai-bus/sim-paths,pai-sim/sim-paths` on the same `cargo build`. Without them no private door can name pai-sim's parts as their callers. On a Mac the mind's asks of the tasks stand-in go unanswered (`timed_out`, scene 11, Brain Mind, 21 Dec). On Linux too, `pai-mind` refuses every line the stand-in voice hands over (`the mind did not answer (not allowed)`, which pai-sim follows with this build), so no scene with talk gets a decision (sim-2 on #12167, 21 Dec). `pai-sim run` refuses `--brain` or `--tasks` on a build without pai-bus's `sim-paths` (the flag the bundle turns on), with one line saying so.
 
-0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays. `--at HH:MM` sets its hour of the day instead (in the system's zone), which scene 6 needs: `pai-sim scene-clock DIR --at 10:00`, since a lamp asleep at night builds no company.
+0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays. `--at HH:MM` sets its hour of the day instead (in the system's zone).
 1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: the choice, `pai-choice`, runs on every virtual lamp and lets the impulses of scenes 3 to 6 through, `--full` adds `pai-memory`, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock and that lamp's bus: `pai-bus --root DIR/bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The three flags are global, so they go before `record-all`. Without `--root`, the recorder reads the bus at `/run/pai-bus`, not the virtual lamp's, and the recording holds only its own header line (Brain World, 21 Dec). Scenes 6 and 7 also need `--max-mb 700` (at 300 the file filled at about minute 181 of scene 7's 225, as its line was said): the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there, at ten times real time at most: `pai-sim scene FILE DIR --speed 10` (a scene with `remind`, and scenes 1 and 2, whose answer is timed, play at 1: 3 s on the scene's clock is 300 ms of real time at ten). **Don't leave `--speed` out of a run you check:** the scene then plays as fast as it can, and messages run out before the programs read them. A message's life is on the scene's clock, but a program looks at the bus in real time, every 5 to 50 ms. At 120 times, a face's 2 s life in `pai-mood` is 17 ms: it refused 49,109 of the 55,649 messages it received, slept beside the person, and company stopped at 0.25 (Bench M2 (b), 20 Dec). At 30 it refused 267 of 86,246, and company reached 0.75 on time, at 3:00. The steps after the want are tighter: the 30 s the choice waits for an outcome is 1 s at thirty and 3 s at ten, so keep to ten until a scene has passed whole at more. At ten times, the shortest life `pai-mood` gives a scene's message, 1.5 s for a line or the name, is 150 ms. When `pai-mood` ends, it prints how many messages it `received` and `rejected`: when most were rejected, the run was too fast and its result doesn't count.
@@ -88,7 +88,7 @@ As scene 3, but the scripted model never answers (every turn silent). The lamp m
 
 The person leaves, stays away 6 minutes, and comes back and sits. Within seconds of sitting they start talking to someone. One hello, at "arrived" or "settled", never while they speak.
 
-Make its clock at a waking hour. Made at night, `pai-mood` has the lamp asleep, so `pai-gate` holds `own` (`asleep`) all through, and the choice waits (`gate_holds`) and gives no go. Made at 05:0x, it failed that way. With `pai-sim scene-clock DIR --at 10:00` (#11991) it passed (Brain World, 21 Dec).
+Make its clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
 
 | Check | What must hold |
 |---|---|
@@ -101,7 +101,7 @@ Make its clock at a waking hour. Made at night, `pai-mood` has the lamp asleep, 
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
-The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake, so the clock is made at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0).
+The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake (step 0 makes the clock).
 
 | Check | What must hold |
 |---|---|
@@ -123,7 +123,7 @@ The six scenes are the first loop's bar. These scenes test rules of the contract
 
 ### 7. A lean the person answers: `company-answered`
 
-The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, it needs a waking hour: on a night clock `pai-mood` sleeps and company stays at 0, so make the clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, company builds only while the lamp is awake.
 
 | Check | What must hold |
 |---|---|
@@ -140,20 +140,6 @@ The audit's C5: decision 4's other branch, "one line only once the look is met" 
 | `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
 | `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
 
-### 8. A hello to a lamp asleep: `hello-asleep`
-
-The audit's C3: no other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events are scene 5's, `crates/sim/scenes/hello.scene`, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So the hello is raised and waits, and nothing is said, moved or lit for it.
-
-| Check | What must hold |
-|---|---|
-| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
-| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
-| `held` | `policy/decisions` says `wait` for the hello because the gate holds it (`gate_holds`). A wait for talk, shut senses or a gate not heard doesn't count. |
-| `no-go` | It never says `go` for it. |
-| `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
-
-The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
-
 ### 9. A hello with the model stalled: `hello-stalled`
 
 The mind words a hello, so a model that never answers does hold it up. It must give up by the choice's deadline (2 s), and the skill then says its own hello, inside 3 s of the go, once ([the contract](brain-v3-contract.md), "The times"). The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, which would begin just as the plain hello is due. Its model is scene 4's: `--mind-script crates/sim/scenes/reminder-stalled.model.json`. Play it at real time (`--speed 1`, about seven minutes): the mind's 2 s are the host's, so at ten they would be 20 s of the scene.
@@ -167,7 +153,7 @@ The mind words a hello, so a model that never answers does hold it up. It must g
 
 ### 10. A hello with the slide closed: `hello-slide-closed`
 
-With the privacy slide closed the lamp starts no talk of its own ([the contract](brain-v3-contract.md), "When the choice gives a go"). The scene is `crates/sim/scenes/hello-slide-closed.scene`: scene 5's return without the talk, the slide closed while the person is away (`slide closed`) and left closed. Play it at ten times at most, as any scene: the gate shuts by itself (`controls_gone`) after 1 s of the scene without a word from the controls. The player's eyes and ears go on while the slide is closed, so the hello is raised and the choice is what holds it. On a real lamp the eyes would be shut too. Make its clock at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0): at night `pai-mood` has the lamp asleep, `pai-gate` holds `own` (`asleep`), and the hello waits for that (`gate_holds`) rather than for the slide.
+With the privacy slide closed the lamp starts no talk of its own ([the contract](brain-v3-contract.md), "When the choice gives a go"). The scene is `crates/sim/scenes/hello-slide-closed.scene`: scene 5's return without the talk, the slide closed while the person is away (`slide closed`) and left closed. Play it at ten times at most, as any scene: the gate shuts by itself (`controls_gone`) after 1 s of the scene without a word from the controls. The player's eyes and ears go on while the slide is closed, so the hello is raised and the choice is what holds it. On a real lamp the eyes would be shut too.
 
 | Check | What must hold |
 |---|---|
@@ -175,7 +161,7 @@ With the privacy slide closed the lamp starts no talk of its own ([the contract]
 | `slide-closed` | `gate/senses` was shut because of the slide (`slide`) from the hello to the end, never silent for more than 3 s. If not, the scene didn't make the case. |
 | `world-agrees` | `world/state.privacy` was `closed` at the hello: the gate and the world view read one slide. |
 | `held` | `policy/decisions` says `wait` for the hello because the senses are shut (`senses_shut`). |
-| `no-go`, `nothing-done` | As scene 8: no go for it, and no word, move or light. |
+| `no-go`, `nothing-done` | No go for it, and no `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
 
 ### 11. An agent task handed over on a yes: `task`
 

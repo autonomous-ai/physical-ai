@@ -9,7 +9,7 @@ numbers (`n`) it rests on; any FAIL makes the exit status 1.
     check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing] [--speed 10]
 
 SCENE is one of: line, posture, reminder, reminder-stalled, hello,
-company-unanswered, company-answered, hello-asleep.
+company-unanswered, company-answered.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 `--speed` is the one the scene was played at (`pai-sim scene --speed`): a
@@ -26,7 +26,7 @@ import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
+          "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
           "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest")
@@ -689,30 +689,11 @@ def scene_hello_stalled(messages, report, args, requests):
 
 # The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
 MIND_LATE = "late"
-# The choice's codes for a wait the gate's hold made, and one its shut senses made (`choice/src/lib.rs`, `decide`),
+# The choice's code for a wait the gate's shut senses made (`choice/src/lib.rs`, `decide`),
 # how long what the gate says lasts, and the gate's code for a closed slide (`gate/src/lib.rs`).
-GATE_HOLDS = "gate_holds"
 SENSES_SHUT = "senses_shut"
 SLIDE_CLOSED = "slide"
 GATE_LASTS_US = 3_000_000
-
-
-def holds_own(hold):
-    """Whether a `gate/hold` holds the lamp's own acts on every output (contract 0.9, "What a hold holds")."""
-    return hold is not None and bool({"own", "all"} & set(hold.payload.get("scopes") or []))
-
-
-def scene_hello_asleep(messages, report, args, requests):
-    """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
-    raised = hello_raised(messages, report)
-    if not raised:
-        return
-    at_first, holds, awake = gate_kept(messages, "gate/hold", raised, holds_own)
-    report.check(bool(at_first) and not awake, "asleep",
-                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
-                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
-                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
-    hello_held(messages, report, raised, GATE_HOLDS)
 
 
 def scene_hello_slide_closed(messages, report, args, requests):

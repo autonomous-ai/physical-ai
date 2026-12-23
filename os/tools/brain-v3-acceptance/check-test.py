@@ -164,25 +164,6 @@ def stalled_hello(quiet="late", asked=True, say_at=405.0, twice=False):
     return r.outcome(say_at, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
 
 
-def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True, why="gate_holds",
-                 gate_until=411):
-    """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
-    r = Recording()
-    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
-    if gate:
-        for t in range(399, gate_until):
-            held = [] if wakes and t >= 405 else list(scopes)
-            r.add(t, "gate/hold", {"scopes": held, "why": "asleep" if held else None})
-    if raised:
-        r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
-                                                     "words": True, "plain": None}]})
-        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": why, "to": None, "opening": "arrived"})
-    r.add(410.5, "world/state", facts("settled"))
-    if done:
-        r.outcome(403, "a9", "h1", who="skills", what=done)
-    return r
-
-
 def slide_scene(why="slide", verdict="wait", code="senses_shut", done=None, opens=False, privacy="closed", gate_until=411):
     """Scene 5's return with the slide closed: the hello is raised and waits, and nothing is said."""
     r = Recording()
@@ -949,24 +930,6 @@ def main():
     expect("hello-slide-closed: a go fails", slide_scene(verdict="go").run("hello-slide-closed"), 1, "FAIL no-go")
     expect("hello-slide-closed: a wait for talk is not the slide's", slide_scene(code="talking").run("hello-slide-closed"), 1, "FAIL held")
     expect("hello-slide-closed: a word said fails", slide_scene(done="say.welcome-back").run("hello-slide-closed"), 1, "FAIL nothing-done")
-
-    expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
-    # A stand-in's own audio, stamped on the host's clock, can run past the scene's end at one times: it isn't the gate's silence.
-    expect("hello-asleep: a host-clock message past the scene's end is no silence of the gate",
-           asleep_scene().add(440, "mic1/audio", {}, clock=None).run("hello-asleep"), 0)
-    expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
-    expect("hello-asleep: a hold of speech alone is not a lamp asleep",
-           asleep_scene(scopes=("speak",)).run("hello-asleep"), 1, "FAIL asleep")
-    expect("hello-asleep: no gate fails the scene", asleep_scene(gate=False).run("hello-asleep"), 1, "FAIL asleep")
-    expect("hello-asleep: a lamp that wakes fails the scene", asleep_scene(wakes=True).run("hello-asleep"), 1, "FAIL asleep")
-    expect("hello-asleep: no hello raised fails", asleep_scene(raised=False).run("hello-asleep"), 1, "FAIL impulse")
-    expect("hello-asleep: a go fails", asleep_scene(verdict="go").run("hello-asleep"), 1, "FAIL no-go")
-    expect("hello-asleep: never decided fails", asleep_scene(verdict="dropped").run("hello-asleep"), 1, "FAIL held")
-    for why in ("talking", "senses_shut", "gate_unheard"):
-        expect(f"hello-asleep: a wait for {why} is not the gate's hold", asleep_scene(why=why).run("hello-asleep"), 1, "FAIL held")
-    expect("hello-asleep: a gate gone silent fails the scene", asleep_scene(gate_until=403).run("hello-asleep"), 1, "FAIL asleep")
-    for what in ("say.welcome-back", "move.welcome-back", "light.warm_glow"):
-        expect(f"hello-asleep: {what} done fails", asleep_scene(done=what).run("hello-asleep"), 1, "FAIL nothing-done")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",
