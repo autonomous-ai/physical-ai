@@ -1861,7 +1861,7 @@ mod feeling_light {
     }
 
     /// Held once it has begun, the ring is asked no more, and what it was
-    /// asked is over by the time the head is back.
+    /// asked is over by the time the head is back. Let go, both come back.
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
@@ -1875,6 +1875,9 @@ mod feeling_light {
         assert!(last <= held_us + glow::HOLDS_US);
         assert!(after.last().unwrap().head.is_none());
         lamp.holds.clear();
-        assert!(asked(&lamp.run(4)).is_empty(), "it doesn't come back");
+        assert!(
+            !asked(&lamp.run(4)).is_empty(),
+            "it comes back with the head"
+        );
     }
 }
