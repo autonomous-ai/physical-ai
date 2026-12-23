@@ -67,7 +67,7 @@ no stop: the person may want the rest.
 - `pai-call` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
   No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-call`.
 - The "wait" itself, if it reaches the mind, is answered with nothing (`quiet`: `paused`), the model not
-  asked. A pause that names no line is the first line handed over within 2 s of it.
+  asked. A pause that names no line is the first line handed over within 3 s of it.
 - A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
   heard as "top" is no question. A later verdict that calls the same line opens it again.
 - The verdict and the line come from the same words, and nothing orders them. So the verdict is looked at again
