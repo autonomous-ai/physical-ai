@@ -124,7 +124,7 @@ pub(crate) fn request(
 }
 
 /// The ElevenLabs voice id for `voice`: one of V1's names, or an id as
-/// given; the first of V1's when unset.
+/// given; the table's first when unset.
 fn elevenlabs_voice(voice: Option<&str>) -> Result<&str> {
     let voice = voice.unwrap_or(ELEVENLABS_VOICES[0].0);
     let id = ELEVENLABS_VOICES
@@ -1659,7 +1659,7 @@ mod tests {
 
     #[test]
     fn a_voice_is_named_as_set_or_as_the_providers_default() {
-        assert_eq!(voice_name(TtsProvider::ElevenLabs, None), "Rachel");
+        assert_eq!(voice_name(TtsProvider::ElevenLabs, None), "Piper");
         assert_eq!(voice_name(TtsProvider::OpenAi, None), "nova");
         assert_eq!(voice_name(TtsProvider::ElevenLabs, Some("Ngan")), "Ngan");
         assert_eq!(voice_told(TtsProvider::ElevenLabs, Some("Ngan")), "Ngan");
@@ -1678,7 +1678,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert!(asked.url.contains("/text-to-speech/21m00Tcm4TlvDq8ikWAM/"));
+        assert!(asked.url.contains("/text-to-speech/rzgrf9VyEb0LLa824k8Q/"));
     }
 
     /// A local keep-alive HTTP/1.1 server: `GET`s are answered with a short
@@ -2348,7 +2348,7 @@ mod tests {
             *asked.lock().unwrap(),
             [
                 "get /v1/elevenlabs/models http/1.1",
-                "post /v1/elevenlabs/text-to-speech/21m00tcm4tlvdq8ikwam/stream?output_format=pcm_24000 http/1.1",
+                "post /v1/elevenlabs/text-to-speech/rzgrf9vyeb0lla824k8q/stream?output_format=pcm_24000 http/1.1",
             ]
         );
         let told = tts.told(7).unwrap();
@@ -2628,7 +2628,7 @@ mod tests {
         assert_eq!(
             proxied.url,
             format!(
-                "{}/v1/ws/elevenlabs/text-to-speech/21m00Tcm4TlvDq8ikWAM/stream-input?model_id=eleven_turbo_v2_5&output_format=pcm_24000&inactivity_timeout=60",
+                "{}/v1/ws/elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream-input?model_id=eleven_turbo_v2_5&output_format=pcm_24000&inactivity_timeout=60",
                 PROXY.replacen("https://", "wss://", 1)
             )
         );
@@ -2791,7 +2791,7 @@ mod tests {
         assert_eq!(
             proxied.url,
             format!(
-                "{PROXY}/v1/elevenlabs/text-to-speech/21m00Tcm4TlvDq8ikWAM/stream?output_format=pcm_24000"
+                "{PROXY}/v1/elevenlabs/text-to-speech/rzgrf9VyEb0LLa824k8Q/stream?output_format=pcm_24000"
             )
         );
         assert_eq!(
