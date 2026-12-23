@@ -25952,9 +25952,10 @@ fn a_stand_with_the_head_under_the_floor_and_past_its_servo_is_refused() {
     }
 }
 
-/// A stand over the floor reads no limit of the head pitch servo's, so every lamp standing as today starts as before.
+/// A stand over the floor reads only the head pitch servo's own limit, once, for the stood floor (Reviewer 4 on #12747), and
+/// a lamp standing as today starts as before.
 #[test]
-fn a_stand_over_the_floor_reads_no_pitch_limit() {
+fn a_stand_over_the_floor_reads_only_the_pitch_limit() {
     let (report, lamp, _, _) = v2_run(
         standing(100, 60),
         [(2_000, 2_001); 5],
@@ -25964,7 +25965,12 @@ fn a_stand_over_the_floor_reads_no_pitch_limit() {
         |_| {},
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert!(lamp.limit_reads.is_empty(), "{:?}", lamp.limit_reads);
+    assert_eq!(
+        lamp.limit_reads,
+        [Joint::WristPitch.id()],
+        "{:?}",
+        lamp.limit_reads
+    );
 }
 
 /// Found standing in it (started again while it stood), the body takes the lamp as it is, as it does at the usual stand.
@@ -28810,6 +28816,186 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
                 fates.contains(&("nod", crate::body::STOP_DROPPED)),
                 "{by:?} {fates:?}"
             );
+        }
+    }
+}
+
+/// The stood floor from the head pitch servo's own limit: less 20, never under what the CAD check cleared (1,200) whatever
+/// the servo stores, never above the floor the lamp started with, and that floor kept when nothing usable was read (Reviewer
+/// 4's HOLD on #12751).
+#[test]
+fn the_stood_floor_is_the_servos_own_limit_inside_what_the_cad_check_cleared() {
+    use crate::body::stood_floor_of;
+    assert_eq!(stood_floor_of(Ok((1_451, 3_000)), 1_670), 1_471);
+    assert_eq!(stood_floor_of(Ok((0, 3_500)), 1_670), 1_200);
+    assert_eq!(stood_floor_of(Ok((300, 4_000)), 1_670), 1_200);
+    assert_eq!(stood_floor_of(Ok((1_700, 3_000)), 1_670), 1_670);
+    // A low stand's floor (`stand_floor`) already under 1,200 is kept.
+    assert_eq!(stood_floor_of(Ok((900, 3_000)), 1_100), 1_100);
+    assert_eq!(stood_floor_of(Ok((0, 4_095)), 1_670), 1_670);
+    assert_eq!(stood_floor_of(Ok((2_000, 2_000)), 1_670), 1_670);
+    assert_eq!(stood_floor_of(Err("no reply".into()), 1_670), 1_670);
+}
+
+/// On a head whose own servo limit is far under lamp-4ace's 1,670 (lamp-52e6's 1,451), the stood floor is that limit less 20,
+/// so the mood's whole lift and a move up both fit: listening lifts the head its 88 counts again and `perk_up` plays its 90
+/// over that (Reviewer 4 on #12747: at the 1,670 floor the listening lift was 12 counts, under what the head holds a goal to).
+#[test]
+fn a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up() {
+    let product = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.servos[PITCH].range = (1_451, 3_000);
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut once = Some(perk_up);
+    let mut seen: Vec<(Duration, u16, bool, bool)> = Vec::new();
+    let stand = Standing::new(
+        [2_050, 2_047],
+        [1_772, 2_057, 2_034, 2_657, 2_602],
+        100,
+        4,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        product,
+        Some([1_772, 2_057, 2_034]),
+        Some(stand),
+        None,
+        || Some((Mood::Listening, 60)),
+        move || Asked {
+            gesture: (time.get() >= Duration::from_secs(14))
+                .then(|| once.take())
+                .flatten(),
+            ..Asked::default()
+        },
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.goals[0],
+                glimpse.gesture == Some("perk_up"),
+                glimpse.gesture_short,
+            ))
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let posture = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(14))
+        .unwrap()
+        .1;
+    let highest = seen
+        .iter()
+        .filter(|step| step.2)
+        .map(|step| step.1)
+        .min()
+        .unwrap();
+    // 0.4 of the 220 up from 1,772: 1,684.
+    assert!(posture.abs_diff(1_684) <= 2, "listening at {posture}");
+    assert!(!seen.iter().any(|step| step.3), "perk_up short");
+    assert!(
+        posture - highest >= 88,
+        "posture {posture}, highest {highest}"
+    );
+    assert!(highest >= 1_471, "past its own limit less 20: {highest}");
+}
+
+/// Stood at the product's reach (`--reach 220,80,1,250`) on lamp-06c1's
+/// stand (head pitch 1,772, its floor 1,670 just 102 counts up), the mood's
+/// own lift took the room: listening at 1,684 and thinking at the floor, so
+/// every `perk_up` and `look_up` was cut to nothing (Builder 4 on #12464,
+/// c7995803831; the PM's 21:18). The head's posture now leaves
+/// `MOVE_HEADROOM` free, and each move plays all its way in every mood.
+#[test]
+fn a_stood_head_keeps_room_for_a_move_up_whatever_its_mood() {
+    let product = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let look_up = crate::clips::LOOKS
+        .iter()
+        .find(|clip| clip.name == "look_up")
+        .unwrap();
+    for mood in [
+        Mood::Resting,
+        Mood::Speaking,
+        Mood::Listening,
+        Mood::Thinking,
+    ] {
+        for (clip, most) in [(perk_up, 90), (look_up, 40)] {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let time = clock.time.clone();
+            let seen_at = clock.time.clone();
+            let mut once = Some(clip);
+            let mut seen: Vec<(Duration, u16, bool, bool)> = Vec::new();
+            let stand = Standing::new(
+                [2_050, 2_047],
+                [1_772, 2_057, 2_034, 2_657, 2_602],
+                100,
+                4,
+                60,
+                [950, 950],
+            )
+            .unwrap();
+            run_alive(
+                &mut lamp,
+                &mut clock,
+                product,
+                Some([1_772, 2_057, 2_034]),
+                Some(stand),
+                None,
+                move || Some((mood, 60)),
+                move || Asked {
+                    gesture: (time.get() >= Duration::from_secs(14))
+                        .then(|| once.take())
+                        .flatten(),
+                    ..Asked::default()
+                },
+                |glimpse| {
+                    seen.push((
+                        seen_at.get(),
+                        glimpse.goals[0],
+                        glimpse.gesture == Some(clip.name),
+                        glimpse.gesture_short,
+                    ))
+                },
+            );
+            let posture = seen
+                .iter()
+                .rfind(|step| step.0 < Duration::from_secs(14))
+                .unwrap()
+                .1;
+            let highest = seen
+                .iter()
+                .filter(|step| step.2)
+                .map(|step| step.1)
+                .min()
+                .unwrap();
+            let what = format!(
+                "{mood:?} {}: posture {posture}, highest {highest}",
+                clip.name
+            );
+            assert!(!seen.iter().any(|step| step.3), "short: {what}");
+            assert!(posture - highest >= most - 2, "{what}");
+            assert!(highest >= 1_670, "under the floor: {what}");
         }
     }
 }
