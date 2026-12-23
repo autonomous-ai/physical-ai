@@ -13,7 +13,7 @@
 #                                (the arm stand), every input in one window
 #                                (input-check.py: head pads, button, reset,
 #                                privacy), step 3 (the key), 4d (--gaze),
-#                                4g the fan, HAT v2 (hatv2/fan-check.py: 100/50/0 % on
+#                                the fan, HAT v2 (hatv2/fan-check.py: 100/50/0 % on
 #                                its tacho; pwm5 not live: overlays written, POWER CYCLE NEEDED),
 #                                4h the arm stress test (servo-stress.py,
 #                                SERVO_STRESS_MIN minutes, default 25;
@@ -367,7 +367,7 @@ HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 export HAT
 rec "$(grep -m1 '^HAT=' <<<"$out")"
 
-# HAT v2: the fan test (4g) and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
+# HAT v2: the fan test and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
 # read only at boot (kyle-aus, 23 Dec: "need test fan, fan speed, cpu stress test, pass, before
 # ship"; this round's lamps ran their stress with the fan off). A lamp without it live gets the
 # overlays written now and the run stops here, before any input, for one power cycle: the kit never
@@ -733,24 +733,24 @@ grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.e
   jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 
-# 4g the fan (HAT v2; kyle-aus, 23 Dec): it turns at 100 %, follows 50 % and stops at 0 %, read on
+# The fan (HAT v2; kyle-aus, 23 Dec; lampOS's own 4g is the v1 units check): it turns at 100 %, follows 50 % and stops at 0 %, read on
 # its tacho (hatv2/fan-check.py; lamp-01c0's fan stood still at full PWM). It then cools the CPU
 # stress below: lamp-fan's own curve when lamp-fan runs (a rerun), else 100 % held by hand until
 # hatv2-setup.sh starts lamp-fan at the end.
 if [[ $HAT == v2 ]]; then
-  status "RUNNING 4g fan"
-  [[ -f $HOME_DIR/hatv2/fan-check.py ]] || fail "no $HOME_DIR/hatv2/fan-check.py: copy the kit again (4g)"
+  status "RUNNING fan test (HAT v2)"
+  [[ -f $HOME_DIR/hatv2/fan-check.py ]] || fail "no $HOME_DIR/hatv2/fan-check.py: copy the kit again (fan test)"
   out=$(python3 "$HOME_DIR/hatv2/fan-check.py" 2>&1); rc=$?; echo "$out"
   r=$(sed -n 's/^FAN|//p' <<<"$out" | tail -1)
   IFS='|' read -r _ f100 f50 f0 < <(grep '^RPM|' <<<"$out" | tail -1)
   rec "FAN_TEST=${r/|/: }" "FAN_RPM_100=${f100:-none}" "FAN_RPM_50=${f50:-none}" "FAN_RPM_0=${f0:-none}"
-  [[ $rc == 0 ]] || fail "fan (4g): ${r#*|}"
+  [[ $rc == 0 ]] || fail "fan test: ${r#*|}"
   if systemctl is-active -q lamp-fan; then rec "FAN_DURING_STRESS=lamp-fan's curve"
   else
-    out=$(python3 "$HOME_DIR/hatv2/fan-check.py" --full 2>&1) || fail "fan (4g): not held at 100 %: $out"
+    out=$(python3 "$HOME_DIR/hatv2/fan-check.py" --full 2>&1) || fail "fan test: not held at 100 %: $out"
     rec "FAN_DURING_STRESS=100 % by hand (lamp-fan not set up yet)"
   fi
-  rec "FACTORY_4G=PASS"
+  rec "FACTORY_FAN=PASS"
 fi
 
 # 4h the arm stress test (kyle-aus 30 Nov): the arm stands, swings its base and
