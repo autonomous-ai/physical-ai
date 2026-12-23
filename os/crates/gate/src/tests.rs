@@ -516,6 +516,19 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
 }
 
 #[test]
+fn a_stop_heard_before_any_line_is_one_stop_by_its_time() {
+    let mut gate = read_unmuted();
+    let early = judged("", Some(CallKind::Stop), 10 * S);
+    assert!(early.check().is_ok());
+    let stop = gate.verdict(&early, 10 * S).unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("said-10000000", StopBy::Said));
+    assert!(stop.check().is_ok());
+    assert_eq!(gate.verdict(&early, 10 * S + 1_000), None);
+    let next = gate.verdict(&judged("", Some(CallKind::Stop), 12 * S), 12 * S);
+    assert_eq!(next.map(|stop| stop.id), Some("said-12000000".to_owned()));
+}
+
+#[test]
 fn only_a_fresh_verdict_of_kind_stop_stops() {
     let mut gate = read_unmuted();
     for kind in [None, Some(CallKind::Start), Some(CallKind::Pause)] {

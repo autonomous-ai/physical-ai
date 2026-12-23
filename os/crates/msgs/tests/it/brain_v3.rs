@@ -267,13 +267,13 @@ fn verdict() -> Value {
 
 #[test]
 fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
-    let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
+    let read: CallVerdict = contract(verdict(), &["called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
-        &["line", "called"],
+        &["called"],
     );
     assert_eq!(not.check(), Ok(()));
     assert_eq!(read.kind, None);
@@ -284,9 +284,22 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     ] {
         let mut value = verdict();
         value["kind"] = json!(kind);
-        let kinded: CallVerdict = contract(value, &["line", "called", "waited_ms", "at_us"]);
+        let kinded: CallVerdict = contract(value.clone(), &["called", "waited_ms", "at_us"]);
         assert_eq!((kinded.kind, kinded.check()), (Some(read_as), Ok(())));
+        // A stop or a pause may come before any line has begun; a call never.
+        value.as_object_mut().unwrap().remove("line");
+        let lineless: CallVerdict = contract(value, &["called", "waited_ms", "at_us"]);
+        assert_eq!(lineless.line, "");
+        assert_eq!(
+            lineless.check().is_ok(),
+            read_as != CallKind::Start,
+            "{lineless:?}"
+        );
     }
+    let mut no_line = verdict();
+    no_line.as_object_mut().unwrap().remove("line");
+    let no_line: CallVerdict = serde_json::from_value(no_line).unwrap();
+    assert!(no_line.check().is_err());
     let mut unknown = verdict();
     unknown["kind"] = json!("Stop");
     assert!(serde_json::from_value::<CallVerdict>(unknown).is_err());
@@ -824,7 +837,7 @@ fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
         .check()
         .is_err()
     );
-    assert!(stop.fresh(9 + 1_999_999) && !stop.fresh(9 + 2_000_000));
+    assert!(stop.fresh(9 + 999_999) && !stop.fresh(9 + 1_000_000));
     assert_eq!(GateStop::WRITERS, GateSenses::WRITERS);
     let declaration = GateStop::declaration();
     assert_eq!(

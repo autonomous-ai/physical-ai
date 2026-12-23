@@ -565,7 +565,9 @@ pub enum StopBy {
 /// `at_us`, so a reader that starts late never stops for an old one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateStop {
-    /// The stop's id: the line's, for a stop said; `touch-<n>` for a press.
+    /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
+    /// (the verdict's) for one said before any line began, `touch-<n>` for a
+    /// press.
     pub id: String,
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
@@ -576,8 +578,9 @@ impl GateStop {
     pub const TYPE: &str = "pai_msgs/GateStop";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/stop";
-    /// A stop older than this when read is not acted on.
-    pub const FRESH: Duration = Duration::from_secs(2);
+    /// A stop, or the verdict that says it, older than this when read is not
+    /// acted on.
+    pub const FRESH: Duration = Duration::from_secs(1);
     /// How long `gate/hold` holds `all` after a stop.
     pub const HOLDS: Duration = Duration::from_secs(3);
     /// `gate/hold`'s why while it holds after a stop.

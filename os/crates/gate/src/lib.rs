@@ -95,8 +95,8 @@ pub struct Gate {
     touch_seen: Option<Option<(String, u64)>>,
     /// Presses taken as stops since the gate started, for their ids.
     touches: u64,
-    /// The newest line stopped for: its kept verdict read again is no
-    /// second stop, whatever came between.
+    /// The newest stop said's id ([`said_id`]): its verdict read again is
+    /// no second stop, whatever came between.
     stopped_line: Option<String>,
 }
 
@@ -140,12 +140,12 @@ impl Gate {
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
         if verdict.kind != Some(CallKind::Stop)
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
-            || self.stopped_line.as_deref() == Some(verdict.line.as_str())
+            || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
         {
             return None;
         }
-        self.stopped_line = Some(verdict.line.clone());
-        Some(self.stopped(verdict.line.clone(), StopBy::Said, now_us))
+        self.stopped_line = Some(said_id(verdict));
+        Some(self.stopped(said_id(verdict), StopBy::Said, now_us))
     }
 
     fn stopped(&mut self, id: String, by: StopBy, now_us: u64) -> GateStop {
@@ -237,6 +237,16 @@ impl Gate {
                 why: None,
             },
         }
+    }
+}
+
+/// A stop said's id: its line's, or, before any line began, the verdict's
+/// own time (`said-<at_us>`), which is one for each verdict.
+fn said_id(verdict: &CallVerdict) -> String {
+    if verdict.line.is_empty() {
+        format!("said-{}", verdict.at_us)
+    } else {
+        verdict.line.clone()
     }
 }
 
