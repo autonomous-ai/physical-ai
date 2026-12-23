@@ -49,7 +49,7 @@ status the service gives is journaled with the service's reason, its error's `ty
 `param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
 start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
 voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
-The unit is `crates/thought/pai-thought.service`. It runs as root, because the settings and the key
+The unit is `deploy/product/pai-thought.service`. It runs as root, because the settings and the key
 in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step

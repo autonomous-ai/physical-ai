@@ -111,6 +111,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-learn.service"),
     // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
     embedded!("pai-choice.service"),
+    // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
+    // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
+    embedded!("pai-mind.service"),
+    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
+    embedded!("pai-thought.service"),
+    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
+    embedded!("pai-call.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
