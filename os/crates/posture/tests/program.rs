@@ -36,6 +36,7 @@ fn every_name_pai_posture_takes_on_the_bus_is_one_the_bus_takes() {
         for (topic, type_name) in [
             (JointState::TOPIC, JointState::TYPE),
             (BodyLimits::TOPIC, BodyLimits::TYPE),
+            (pai_msgs::Hand::TOPIC, pai_msgs::Hand::TYPE),
         ] {
             if let Err(error) = bus.subscribe_typed(topic, name, type_name) {
                 panic!("the bus refuses subscriber {name:?} on {topic}: {error}");

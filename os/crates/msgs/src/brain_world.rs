@@ -92,13 +92,16 @@ pub struct SelfPosture {
     /// From folded (0) to standing (100), in percent.
     pub share: u8,
     /// When `stand` became what it is, on the host's monotonic clock, as
-    /// `body/posture` said it (contract 0.72); 0 when it didn't.
+    /// `body/posture` said it (contract 0.82); 0 when it didn't.
     #[serde(default)]
     pub since_us: u64,
     /// The stand a person asked, which the body holds in place of its own,
-    /// or null (contract 0.72).
+    /// or null (contract 0.82).
     #[serde(default)]
     pub asked: Option<AskedStand>,
+    /// A hand left it where it is, as `body/posture` said it (contract 0.82).
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from

@@ -169,14 +169,20 @@ pub struct BodyPosture {
     pub moving: bool,
     pub at_us: u64,
     /// When `stand` became what it is, on the same clock as `at_us`
-    /// (contract 0.72): standing since then, folded since then. 0 from a
-    /// writer before 0.72.
+    /// (contract 0.82): standing since then, folded since then. 0 from a
+    /// writer before 0.82.
     #[serde(default)]
     pub since_us: u64,
     /// The stand a person asked, which the body holds in place of its own
-    /// (contract 0.72), or null when none is kept: why a lamp stands at 30%.
+    /// (contract 0.82), or null when none is kept: why a lamp stands at 30%.
     #[serde(default)]
     pub asked: Option<AskedStand>,
+    /// A hand left it where it is (contract 0.82): the last move of the
+    /// stand or the aim came while the body felt a hand (`body/hand`
+    /// pushed). False once the body moves by itself. An arm let go at rest
+    /// and moved isn't felt by the body as a hand, so it isn't said here.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 impl BodyPosture {

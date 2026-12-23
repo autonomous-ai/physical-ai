@@ -173,13 +173,15 @@ fn the_posture_is_written_as_the_contract_has_it() {
             share: 30,
             at_unix_ms: 1_797_763_919_208,
         }),
+        by_hand: true,
     };
     let json = serde_json::to_value(posture).unwrap();
     assert_eq!(
         json,
         serde_json::json!({"stand": "rising", "share": 42,
             "aim": {"yaw_rad": 0.25, "pitch_rad": -0.5}, "moving": true, "at_us": 7,
-            "since_us": 3, "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64}})
+            "since_us": 3, "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64},
+            "by_hand": true})
     );
     assert_eq!(posture.check(), Ok(()));
     assert!(
@@ -277,5 +279,54 @@ fn the_posture_says_the_stand_a_person_asked_and_when() {
         posture.joints(&joints(0.3, 0.0, 0.0), at);
         assert_eq!(posture.take(at).unwrap().asked, None, "{kept:?}");
         at += HEARTBEAT_US;
+    }
+}
+
+/// The joints with the head's pitch at `pitch` counts from home, turning at
+/// `speed` radians a second, the arm settled at 30%.
+fn head_at(pitch: f64, speed: f64) -> JointState {
+    let mut state = joints(0.3, 0.0, 0.0);
+    state.position[4] = (1_817.0 + pitch - MIDDLE) * TAU / 4096.0;
+    state.velocity[4] = speed;
+    state
+}
+
+/// A hand pushes the head down and lets go: the posture says a hand left it
+/// there, until the body turns it again by itself. A turn with no hand, or
+/// with a push heard over a second ago, is the body's own.
+#[test]
+fn the_posture_says_a_hand_left_it_where_it_is_until_the_body_moves() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    hold(&mut posture, 0.3, 1_000_000, 2_000_000);
+    assert!(!posture.take(2_000_000).unwrap().by_hand);
+    // Pushed: the head turns under the hand.
+    posture.hand(true, 2_040_000);
+    posture.joints(&head_at(-40.0, -0.5), 2_040_000);
+    posture.joints(&head_at(-80.0, -0.5), 2_080_000);
+    assert!(posture.take(2_000_000 + LEAST_GAP_US).unwrap().by_hand);
+    // Let go, it stays where the hand left it: still a hand's.
+    posture.hand(false, 2_120_000);
+    hold_head(&mut posture, -80.0, 2_120_000, 3_000_000);
+    assert!(posture.take(3_000_000).unwrap().by_hand);
+    // The body turns the head back by itself: no longer where a hand left it.
+    posture.joints(&head_at(-40.0, 0.5), 3_040_000);
+    assert!(!posture.take(3_000_000 + LEAST_GAP_US).unwrap().by_hand);
+    // A push heard more than a second before a turn is no hand on that turn.
+    posture.hand(true, 3_080_000);
+    posture.joints(&head_at(-60.0, -0.5), 3_080_000 + HAND_FRESH_US + 40_000);
+    assert!(
+        !posture
+            .take(3_080_000 + HAND_FRESH_US + 40_000)
+            .unwrap()
+            .by_hand
+    );
+}
+
+fn hold_head(posture: &mut Posture, pitch: f64, from_us: u64, to_us: u64) {
+    let mut at = from_us;
+    while at <= to_us {
+        posture.joints(&head_at(pitch, 0.0), at);
+        at += 40_000;
     }
 }

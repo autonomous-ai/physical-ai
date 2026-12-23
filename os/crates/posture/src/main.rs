@@ -1,10 +1,10 @@
-//! pai-posture: reads `body/joint_states`, `body/limits` and the kept
-//! `body/stand_asked`, and says where the lamp's own body is on
+//! pai-posture: reads `body/joint_states`, `body/limits`, `body/hand` and
+//! the kept `body/stand_asked`, and says where the lamp's own body is on
 //! `body/posture`, on change and once a second
 //! (`docs/brain-v3.md`, `docs/brain-v3-contract.md`). It runs until SIGTERM
 //! or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{BodyLimits, Diagnostic, JointState, Level, StandAsked};
+use pai_msgs::{BodyLimits, Diagnostic, Hand, JointState, Level, StandAsked};
 use pai_posture::{BodyPosture, PUBLISHER, Posture, SUBSCRIBER, Silent};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,6 +29,9 @@ const REST: Duration = Duration::from_millis(20);
 const MOST_AT_ONCE: usize = 64;
 /// How often pai-posture says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
+/// The body's name on the bus: the only sender of `body/hand` taken, as
+/// `pai-world` takes it.
+const BODY: &str = "body";
 /// How often it reads the stand a person asked, which the bus keeps: as
 /// often as the posture is said when nothing changes.
 const ASKED_US: u64 = 1_000_000;
@@ -169,6 +172,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut joints = bus.subscribe_typed(JointState::TOPIC, SUBSCRIBER, JointState::TYPE)?;
     let mut limits = bus.subscribe_typed(BodyLimits::TOPIC, SUBSCRIBER, BodyLimits::TYPE)?;
+    let mut hands = bus.subscribe_typed(Hand::TOPIC, SUBSCRIBER, Hand::TYPE)?;
     let mut out =
         bus.publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -216,6 +220,19 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     true
                 }
                 _ => false,
+            }
+        });
+        // A hand, before the joints it may have turned.
+        any |= take(&mut hands, &mut counts, only, |message| {
+            match message.parse::<Hand>() {
+                // Another sender's is read and passed over.
+                Ok(hand) => {
+                    if message.header.source == BODY {
+                        posture.hand(hand.pushed, now());
+                    }
+                    true
+                }
+                Err(_) => false,
             }
         });
         if let Some(state) = newest {
