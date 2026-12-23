@@ -2,7 +2,8 @@
 # Read-only lamp check (as root).
 echo "build: $(jq -r .installed.sequence /var/lib/lampos-update/state.json)  updater: $(readlink /opt/lampOS/update/current | cut -c1-12)  up: $(cut -d. -f1 /proc/uptime)s"
 echo "usb: $(lsusb | grep -iv hub | cut -c24- | cut -d' ' -f1 | tr '\n' ' ')"
-U="01da:5875 0d8c:0014 1a86:55d3 4c4a:4155"; grep -q '^HAT=v2' /var/lib/lamp-test/factory.env 2>/dev/null && U="01da:5875 1a86:55d3 2886:0019"  # v2: ReSpeaker Lite
+U="01da:5875 0d8c:0014 1a86:55d3 4c4a:4155"; grep -q '^HAT=v2' /var/lib/lamp-test/factory.env 2>/dev/null &&   # v2: the sound parts its run found
+  U="01da:5875 1a86:55d3 $(grep -E '^(HAT_V2_AUDIO|HATV2_MICS)=' /var/lib/lamp-test/factory.env | grep -o -E '\b[0-9a-f]{4}:[0-9a-f]{4}\b' | sort -u | tr '\n' ' ')"
 for id in $U; do lsusb | grep -q $id || echo "MISSING $id"; done
 SD=/etc/systemd/system/lamp-cmedia-speaker.service.d
 echo "speaker: $(amixer -c device_cmedia sget Speaker 2>&1 | grep -o '\[[0-9]*%\]' | head -1) service $(systemctl show lamp-cmedia-speaker -p Result --value); drop-ins: $(ls $SD 2>/dev/null | tr '\n' ' ')"
