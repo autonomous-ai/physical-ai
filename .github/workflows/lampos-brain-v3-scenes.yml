@@ -191,6 +191,18 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-turns --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "falling asleep standing: it nods off into its fold, stays down, and wakes with a stretch"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-body --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "falling asleep folded: it stays down, and wakes with a stretch"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-folded --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "woken by its name: it answers and asks no stretch while it does"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-wake-name --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "v1's recorded moves: each of the fifteen, asked by name, plays on the head inside its limits"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-v1-moves --root "$HOME/.lampsim" --no-build
