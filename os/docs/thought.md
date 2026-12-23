@@ -62,6 +62,15 @@ asks the pages again, which now finds none of what was forgotten, and starts the
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far and what waited for the next moment all go.
 
+**The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
+`all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
+it does and, for one with several steps, their names. A forget keeps it. At a switch every
+program starts at once, so a list not given in those 5 s is asked again in the background every
+30 s, never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+place at the opening's end, the day's parts and the conversation kept. The journal says "the
+skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
+skills", never a skill's words.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
