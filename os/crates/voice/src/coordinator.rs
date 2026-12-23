@@ -6426,12 +6426,6 @@ fn conversation_with_gate_inner(
     let news_by_skill = crate::task_news::by_skill();
     let mut reminder_held: Option<(String, u64)> = None;
     let mut news_held: Option<(String, u64)> = None;
-    let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
-    // The character's energy level, read as the body reads it (#6893): above
-    // 1 an answer with no gesture of its own may get a small fill.
-    let mut energy = pai_bus::Bus::from_environment()
-        .ok()
-        .map(pai_body::energy_in::EnergyIn::on);
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
@@ -8982,37 +8976,8 @@ fn conversation_with_gate_inner(
                         &mut look_wanted,
                         trace,
                     )?;
-                    // The lamp's own words, as its answer begins: a nod
-                    // with a yes, a shake with a no, when it has a body.
-                    // Held words are not its own yet.
-                    gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                    // During the care hold, only a nod (#7689).
-                    if !held
-                        && let (Some(turn), Some(body)) = (request, body_link.as_mut())
-                        && let Some(reply) =
-                            gesture_cue.decide(turn, &text, finished, monotonic_us(), care_holds)
-                    {
-                        eprintln!("{}", reply.line(turn));
-                        if let Some((gesture, lively)) = reply.gesture {
-                            if lively {
-                                body.lively_gesture(gesture);
-                            } else {
-                                body.gesture(gesture);
-                            }
-                            // The face's accent with the move (#940).
-                            if let Some(choreography) = choreography.as_mut() {
-                                choreography.set_accent(
-                                    crate::ring_face::accent_code(gesture),
-                                    monotonic_us(),
-                                );
-                            }
-                            let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                            if lively {
-                                asked["lively"] = json!(true);
-                            }
-                            record(trace, asked)?;
-                        }
-                    }
+                    // The lamp's moves while it speaks are the brain's to choose
+                    // (`pai-act`, ruling 1 of 23 Dec): the voice asks none of its own.
                     // Words heard or said during the care hold are kept
                     // nowhere, the session's trace too (the first builder's
                     // P2 on #7752).
@@ -10801,38 +10766,6 @@ fn conversation_with_gate_inner(
                         for (text, finished) in sent.take_words() {
                             if let Some(bus) = bus_out.as_mut() {
                                 bus.said_from(turn, &text, finished, monotonic_us(), from_agent);
-                            }
-                            gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                            // During the care hold, only a nod (#7689).
-                            if let Some(body) = body_link.as_mut()
-                                && let Some(reply) = gesture_cue.decide(
-                                    turn,
-                                    &text,
-                                    finished,
-                                    monotonic_us(),
-                                    care_holds,
-                                )
-                            {
-                                eprintln!("{}", reply.line(turn));
-                                if let Some((gesture, lively)) = reply.gesture {
-                                    if lively {
-                                        body.lively_gesture(gesture);
-                                    } else {
-                                        body.gesture(gesture);
-                                    }
-                                    // The face's accent with the move (#940).
-                                    if let Some(choreography) = choreography.as_mut() {
-                                        choreography.set_accent(
-                                            crate::ring_face::accent_code(gesture),
-                                            monotonic_us(),
-                                        );
-                                    }
-                                    let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                                    if lively {
-                                        asked["lively"] = json!(true);
-                                    }
-                                    record(trace, asked)?;
-                                }
                             }
                         }
                         // An answer that opened with nothing said ends
@@ -12809,6 +12742,13 @@ fn conversation_with_gate_inner(
                         last_speech_us,
                         last_capture,
                     ),
+                    heard_pause: heard_nothing_for(
+                        crate::say::ANSWER_PAUSE_US,
+                        at_us,
+                        reminder_cycle_started_us,
+                        last_speech_us,
+                        last_capture,
+                    ),
                     reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     reminder_waiting,
                     since_turn_us: clock.saturating_sub(last_turn_us),
@@ -14479,6 +14419,8 @@ struct SoundGates<'a> {
     submission_draining: bool,
     /// [`reminder_quiet`]: a fresh capture, and nothing heard for 1 s.
     heard_quiet: bool,
+    /// The same for [`crate::say::ANSWER_PAUSE_US`].
+    heard_pause: bool,
     /// The head cue's: the lamp said it would look, and owes the answer.
     reply_owed: bool,
     reminder_waiting: bool,
@@ -14489,6 +14431,10 @@ struct SoundGates<'a> {
 /// reply or a candidate open, or anything still to play, is not rest.
 fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say::SoundNow {
     let at = MonoTime::from_micros(gates.at_us);
+    let line_open = gates.admission.owns_stream()
+        || !gates.admission.idle_for_reminder()
+        || gates.submission_draining
+        || !gates.snapshot.listening_ready(at);
     crate::say::SoundNow {
         paused: gates.paused,
         muted: gates.snapshot.microphone_permission() != Permission::Allowed,
@@ -14496,11 +14442,8 @@ fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say
             || !gates.provider_queue.is_empty()
             || gates.speaker_pending.is_some()
             || !gates.playback_mask.available(gates.at_us),
-        listening: gates.admission.owns_stream()
-            || !gates.admission.idle_for_reminder()
-            || gates.submission_draining
-            || !gates.snapshot.listening_ready(at)
-            || !gates.heard_quiet,
+        listening: line_open || !gates.heard_quiet,
+        talked_over: line_open || !gates.heard_pause,
         reply_owed: gates.reply_owed,
         reminder_waiting: gates.reminder_waiting,
         since_turn_us: gates.since_turn_us,
@@ -14865,6 +14808,11 @@ fn play_exact_line(
     let answers = says.exact_answers();
     let gate = crate::say::SoundNow {
         conversing: now_is.conversing && !answers,
+        listening: if says.mind_answers() {
+            now_is.talked_over
+        } else {
+            now_is.listening
+        },
         ..*now_is
     };
     let quiet = says.exact_quiet_us().or(answers.then_some(0));
@@ -15104,13 +15052,30 @@ fn reminder_quiet(
     last_speech_us: u64,
     last_capture_us: Option<u64>,
 ) -> bool {
+    heard_nothing_for(
+        1_000_000,
+        now_us,
+        cycle_started_us,
+        last_speech_us,
+        last_capture_us,
+    )
+}
+
+/// Whether the capture is fresh and nothing was heard for `quiet_us`.
+fn heard_nothing_for(
+    quiet_us: u64,
+    now_us: u64,
+    cycle_started_us: u64,
+    last_speech_us: u64,
+    last_capture_us: Option<u64>,
+) -> bool {
     last_capture_us.is_some_and(|captured| {
         now_us
             .checked_sub(captured)
             .is_some_and(|age| age <= INPUT_LEASE_US)
     }) && now_us
         .checked_sub(last_speech_us.max(cycle_started_us))
-        .is_some_and(|age| age >= 1_000_000)
+        .is_some_and(|age| age >= quiet_us)
 }
 
 /// What a due reminder or news waits for (#939, (c)). A skill's `from` ask
