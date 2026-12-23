@@ -19,7 +19,8 @@ to the docs it does not understand is seen, not dropped.
 A kept topic's value may be read when it's needed, so the bus shows no reader. For each link of a kept
 topic, `named` says whether the reader's own code names the topic: its name in quotes, or a pai-msgs
 type whose `TOPIC` it is, on a line that is neither a comment nor a test (os/crates/*, the crate whose
-Cargo.toml names the program). It is None when the checkout has no crate for the reader.
+Cargo.toml names the program, and each library that only this crate links). It is None when the checkout
+has no crate for the reader.
 
   python3 -I os/tools/brain-v3-design/brain_design.py            # this checkout's design, as a list
   python3 -I os/tools/brain-v3-design/brain_design.py --json     # as JSON
@@ -552,6 +553,7 @@ def git(repo, *args):
 ALLOW_LISTS = [
     ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
     ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
+    ("gate/senses", "pai-voice", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
 ]
 
 
@@ -620,6 +622,9 @@ def design(repo=REPO):
 IMPL = re.compile(r"^\s*impl(?:<[^>]*>)?\s+([A-Z][A-Za-z0-9_]*)\b")
 TOPIC_CONST = re.compile(r'const\s+TOPIC\s*:\s*&(?:\'static\s+)?str\s*=\s*(?:"([^"]+)"|([A-Z][A-Za-z0-9_]*)::TOPIC)')
 CRATE_NAME = re.compile(r'^name\s*=\s*"(pai-[a-z0-9-]+)"\s*$', re.M)
+# A crate's dependencies in its program (never its tests' or its build's), and each of this repository's among them.
+DEPENDENCIES = re.compile(r"^\[(?:target\.[^\n]*\.)?dependencies\]\n(.*?)(?=^\[|\Z)", re.M | re.S)
+CRATE_DEP = re.compile(r"^([\w-]+)\s*=\s*\{[^\n]*\bpath\s*=", re.M)
 
 
 def rust_files(folder):
@@ -674,17 +679,28 @@ def topic_types(repo):
 
 
 def crates(repo):
-    """{program: its crate's src folder}, from each crate's Cargo.toml (its package or one of its binaries)."""
-    found = {}
+    """{program: the src folders of its code}, from each crate's Cargo.toml: its own (its package or one of
+    its binaries), and each library that no other crate links, as the ring's loop is the voice's code."""
+    found, linked, libraries = {}, {}, {}
     root = os.path.join(repo, CRATES)
     for c in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        folder = os.path.join(root, c)
         try:
-            with open(os.path.join(root, c, "Cargo.toml"), encoding="utf-8") as fh:
-                names = CRATE_NAME.findall(fh.read())
+            with open(os.path.join(folder, "Cargo.toml"), encoding="utf-8") as fh:
+                text = fh.read()
         except OSError:
             continue
+        names, src = CRATE_NAME.findall(text), os.path.join(folder, "src")
         for name in names:
-            found.setdefault(name, os.path.join(root, c, "src"))
+            found.setdefault(name, [src])
+        if names and "[[bin]]" not in text and not any(os.path.exists(os.path.join(src, b)) for b in ("main.rs", "bin")):
+            libraries[names[0]] = src
+        for table in DEPENDENCIES.findall(text):
+            for name in CRATE_DEP.findall(table):
+                linked.setdefault(name, set()).update(names[:1])
+    for name, src in libraries.items():
+        if len(users := linked.get(name, set())) == 1:
+            found[min(users)].append(src)
     return found
 
 
@@ -701,7 +717,7 @@ def mark_named(repo, topics):
                 e["named"] = None
                 continue
             if e["r"] not in read:
-                read[e["r"]] = code_lines(where[e["r"]])
+                read[e["r"]] = [line for folder in where[e["r"]] for line in code_lines(folder)]
             e["named"] = any(w.search(line) for line in read[e["r"]] for w in words)
 
 

@@ -3,7 +3,7 @@
 
 use super::{
     Asker, Gesture, Heard, heard_command, kept_of,
-    senders::{Judge, Kind},
+    senders::{Judge, Kind, Unit, Who},
 };
 use pai_bus::caller::Caller;
 use pai_ipc::actions_done::{Call, Reporter};
@@ -24,10 +24,11 @@ pub(super) const TOPIC_EACH_STEP: usize = 16;
 pub(super) struct Requests(pai_bus::Subscriber);
 
 impl Requests {
-    pub const TOPIC: &'static str = "body/request";
+    pub const TOPIC: &'static str = pai_msgs::body_command::REQUESTS_TOPIC;
 
     pub fn on(bus: &pai_bus::Bus) -> io::Result<Self> {
-        bus.subscribe_passing_callers(Self::TOPIC, "pai_body")
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TYPE};
+        bus.subscribe_typed_passing_callers(Self::TOPIC, REQUESTS_READER, REQUESTS_TYPE)
             .map(Self)
     }
 
@@ -64,6 +65,9 @@ pub(super) struct MoodIntake {
     pub heard: Heard,
     pub asker: Asker,
     pub selection: Option<Selection>,
+    /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
+    /// names the sender (not as the payload says).
+    pub app: bool,
 }
 
 pub(super) enum GazeIntake {
@@ -185,6 +189,7 @@ impl Door {
                         )),
                         asker: Asker::default(),
                         selection: None,
+                        app: false,
                     });
                 }
             },
@@ -232,6 +237,7 @@ impl Door {
             heard,
             asker,
             selection,
+            app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })
     }
 

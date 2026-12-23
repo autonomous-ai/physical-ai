@@ -461,6 +461,19 @@ class NeverKept(unittest.TestCase):
                              [("unpublished", "body/request")])
             self.assertEqual(report["unresolved"], [])
 
+    def test_a_typed_read_that_sees_its_senders_is_a_read(self):
+        body = """
+            impl Asks {
+                const TOPIC: &'static str = "body/request";
+                fn new(bus: &Bus) { let reader = bus.subscribe_typed_passing_callers(Self::TOPIC, "body", "t/T"); }
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), body)
+            self.assertEqual([(f["orphan"], f["name"]) for f in report["orphans"] if f["name"] == "body/request"],
+                             [("unpublished", "body/request")])
+            self.assertEqual(report["unresolved"], [])
+
     def test_a_built_in_skill_and_a_person_are_readers(self):
         with tempfile.TemporaryDirectory() as name:
             above = Path(name)

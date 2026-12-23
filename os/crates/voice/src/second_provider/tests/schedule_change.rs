@@ -19,11 +19,6 @@
 //! answers at once and claim checks, on a schedule the test's tools keep.
 use super::*;
 
-/// What the lamp says when a cancel of the request took its one away and
-/// the new one was held (`CANCELLED_NOT_SET_LINE`, the first builder's
-/// words on #9003).
-const CANCELLED_NOT_SET: &str = "I cancelled the old one, but didn't set the new one.";
-
 /// What pai-actions answers a cancel that took its timer or reminder away
 /// (`crates/actions/src/schedule.rs`).
 fn cancelled(id: u64) -> Value {
@@ -273,22 +268,15 @@ fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     Arc::new(Mutex::new(rule))
 }
 
-/// Each call put to the Policy's gate, by name.
-type Put = Arc<Mutex<Vec<String>>>;
-
 /// One turn of `heard` with the chat's `rounds` on `schedule`, its calls
 /// held by `rule` as the worker wires it, the product's answers at once and
-/// claim checks on; with `policy_holds`, the Policy's gate on
-/// (`PAI_POLICY_HOLDS_ACTIONS`), holding the calls it names and running
-/// the rest. What was said, as `said:` labels, and each call put to the
-/// gate.
+/// claim checks on. What was said, as `said:` labels.
 fn turn_on_with(
     rule: &Arc<Mutex<super::worker::Heeding>>,
     schedule: &Schedule,
     heard: &str,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
-    policy_holds: Option<&'static [&'static str]>,
-) -> (Vec<String>, Vec<String>) {
+) -> Vec<String> {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
         chats: Mutex::new(rounds.into()),
@@ -308,19 +296,6 @@ fn turn_on_with(
     .holding_calls(Arc::new(move |request, name| {
         hold.lock().is_ok_and(|rule| rule.holds_call(request, name))
     }));
-    let put: Put = Arc::default();
-    if let Some(held) = policy_holds {
-        let seen = put.clone();
-        engine = engine.holding_for_the_policy(Arc::new(move |_, name| {
-            seen.lock().unwrap().push(name.clone());
-            let verdict = if held.contains(&name.as_str()) {
-                Policed::Held
-            } else {
-                Policed::Run
-            };
-            Box::pin(async move { verdict })
-        }));
-    }
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -331,12 +306,10 @@ fn turn_on_with(
             engine.submit(end(1));
             turn(&mut engine).await
         });
-    let said = labels
+    labels
         .into_iter()
         .filter(|label| label.starts_with("said:"))
-        .collect();
-    let put = put.lock().unwrap().clone();
-    (said, put)
+        .collect()
 }
 
 /// [`turn_on_with`] with no Policy gate: what was said.
@@ -346,7 +319,7 @@ fn turn_on(
     heard: &str,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> Vec<String> {
-    turn_on_with(rule, schedule, heard, rounds, None).0
+    turn_on_with(rule, schedule, heard, rounds)
 }
 
 fn calling(calls: Vec<ToolCall>) -> Vec<net::Result<ChatEvent>> {
@@ -436,6 +409,36 @@ fn a_set_held_before_its_cancel_changes_nothing_and_claims_nothing() {
     }
 }
 
+/// The cancel first and the set after it in the same round, under the rule
+/// alone: each call of a round is run and its answer taken before the next
+/// is judged, so the cancel has taken the timer away by the time the set is
+/// judged, and the set runs (the change runs whole, as across rounds). With
+/// the old Policy's hold gone (#12252) no set is held after its request's
+/// cancel took its one away, so the lamp never has "I cancelled the old one,
+/// but didn't set the new one." to say: one ten-minute timer, and the
+/// model's line about it.
+#[test]
+fn a_cancel_and_its_set_in_one_round_run_whole() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make it ten.";
+    let schedule = Schedule::holding(&[five_minutes()]);
+    let said_lines = turn_on(
+        &rule(heard, false),
+        &schedule,
+        heard,
+        vec![
+            calling(vec![
+                call("c1", "cancel_reminder", json!({"id": 7})),
+                call("c2", "set_timer", ten_minutes()),
+            ]),
+            saying(SWAPPED),
+        ],
+    );
+    assert_eq!(schedule.ran(), ["cancel_reminder", "set_timer"]);
+    assert_eq!(schedule.kept(), [ten_minutes()], "one ten-minute timer");
+    assert_eq!(said_lines, said(&[SWAPPED]));
+}
+
 /// #1712's own line, "Yes, give me five minutes.", let out only as the
 /// conversation going on: no cancel or move in its request, so its set is
 /// held and nothing is set, as before. The request ends there in silence,
@@ -502,51 +505,6 @@ fn a_swap_said_beside_its_cancel_and_set_waits_for_them() {
         assert_eq!(schedule.kept(), [kept], "cancels {cancels}");
         assert_eq!(got, said_lines, "cancels {cancels}");
     }
-}
-
-/// Reviewer-three's HOLD on #9003, with `PAI_POLICY_HOLDS_ACTIONS`: a set
-/// the change frees after its request's cancel took the timer away is put
-/// to the Policy's gate like any call. Here the Policy holds it (a late
-/// `stay_quiet`), so no set runs, and the lamp says the old one was
-/// cancelled and the new one not set, never nothing. A light the Policy
-/// holds after the same cancel is no replacement: that request ends in
-/// silence, as any the Policy holds.
-#[test]
-fn a_freed_set_still_goes_to_the_policy() {
-    let _one = crate::provider_worker::tests::one_thread();
-    let heard = "Actually, make it ten.";
-    let schedule = Schedule::holding(&[five_minutes()]);
-    let (said_lines, put) = turn_on_with(
-        &rule(heard, false),
-        &schedule,
-        heard,
-        vec![
-            calling(vec![call("c1", "cancel_reminder", json!({"id": 7}))]),
-            calling(vec![call("c2", "set_timer", ten_minutes())]),
-            saying(SWAPPED),
-        ],
-        Some(&["set_timer"]),
-    );
-    assert_eq!(put, ["cancel_reminder", "set_timer"], "the gate was asked");
-    assert_eq!(schedule.ran(), ["cancel_reminder"], "no set ran");
-    assert!(schedule.kept().is_empty());
-    assert_eq!(said_lines, said(&[CANCELLED_NOT_SET]));
-
-    let schedule = Schedule::holding(&[five_minutes()]);
-    let (said_lines, put) = turn_on_with(
-        &rule(heard, false),
-        &schedule,
-        heard,
-        vec![
-            calling(vec![call("c1", "cancel_reminder", json!({"id": 7}))]),
-            calling(vec![call("c2", "light_on", json!({}))]),
-            saying("Done."),
-        ],
-        Some(&["light_on"]),
-    );
-    assert_eq!(put, ["cancel_reminder", "light_on"]);
-    assert_eq!(schedule.ran(), ["cancel_reminder"]);
-    assert!(said_lines.is_empty(), "{said_lines:?}");
 }
 
 /// Reviewer-three's P1 on #9003 (at `af654ce993`, its probe's shape): words
@@ -657,170 +615,6 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
     }
 }
 
-/// Reviewer-three's P2 on #9003 (its probe's shape): a move that moved its
-/// reminder set it again at its new time, so a set the Policy holds after
-/// it leaves nothing missing. The request ends as any the Policy holds, in
-/// silence, never with "I cancelled the old one, but didn't set the new
-/// one."; that line is only for a cancel with no replacement run.
-#[test]
-fn a_set_held_after_a_move_leaves_nothing_missing() {
-    let _one = crate::provider_worker::tests::one_thread();
-    let heard = "Actually, make it ten.";
-    let schedule = Schedule::holding(&[(
-        7,
-        json!({"text": "stretch", "time": "16:00", "repeat": "daily"}),
-    )]);
-    let (said_lines, put) = turn_on_with(
-        &rule(heard, false),
-        &schedule,
-        heard,
-        vec![
-            calling(vec![call(
-                "move",
-                pai_actions::schedule::MOVE,
-                json!({"id": 7, "time": "16:30"}),
-            )]),
-            calling(vec![call("held", "set_timer", ten_minutes())]),
-            saying("Done."),
-        ],
-        Some(&["set_timer"]),
-    );
-    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE]);
-    assert_eq!(
-        schedule.kept(),
-        [json!({"text": "stretch", "time": "16:30", "repeat": "daily"})]
-    );
-    assert_eq!(put, [pai_actions::schedule::MOVE, "set_timer"]);
-    assert!(
-        !said_lines.contains(&format!("said:{CANCELLED_NOT_SET}")),
-        "a completed move already set its replacement: {said_lines:?}"
-    );
-    assert!(said_lines.is_empty(), "{said_lines:?}");
-}
-
-/// Reviewer-three's P2 on #9003 at `8805147ee3` (its probes' shape): "Actually,
-/// make both ten." changes two timers, or a reminder and a timer, in one
-/// request. The first change completes (a cancel and its set, or a move),
-/// then the second timer's cancel runs and the Policy holds its new one. The
-/// second timer is gone with nothing in its place, so the lamp says so: an
-/// earlier completed change never hides it.
-fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
-    let _one = crate::provider_worker::tests::one_thread();
-    let heard = "Actually, make both ten.";
-    let (first, first_after) = if first_moves {
-        (
-            json!({"text": "stretch", "time": "16:00", "repeat": "daily"}),
-            json!({"text": "stretch", "time": "16:30", "repeat": "daily"}),
-        )
-    } else {
-        (
-            json!({"text": "first timer", "seconds": 300}),
-            json!({"text": "first timer", "seconds": 600}),
-        )
-    };
-    let schedule = Schedule::holding(&[
-        (7, first),
-        (9, json!({"text": "second timer", "seconds": 300})),
-    ]);
-    let mut rounds = if first_moves {
-        vec![calling(vec![call(
-            "move_first",
-            pai_actions::schedule::MOVE,
-            json!({"id": 7, "time": "16:30"}),
-        )])]
-    } else {
-        vec![
-            calling(vec![call(
-                "cancel_first",
-                "cancel_reminder",
-                json!({"id": 7}),
-            )]),
-            calling(vec![call("set_first", "set_timer", first_after.clone())]),
-        ]
-    };
-    rounds.extend([
-        calling(vec![call(
-            "cancel_second",
-            "cancel_reminder",
-            json!({"id": 9}),
-        )]),
-        calling(vec![call(
-            "set_second",
-            "set_timer",
-            json!({"text": "second timer", "seconds": 600}),
-        )]),
-        saying("Done."),
-    ]);
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok(heard.to_owned())].into()),
-        chats: Mutex::new(rounds.into()),
-        ..Script::default()
-    });
-    let held = rule(heard, false);
-    assert!(held.lock().unwrap().holds_call(1, "set_timer"));
-    // The Policy lets the first timer's set run and holds the second's.
-    let put = Arc::new(Mutex::new(Vec::new()));
-    let gate_put = put.clone();
-    let sets_seen = Arc::new(AtomicUsize::new(0));
-    let mut engine = Engine::with_clock(
-        script.clone(),
-        Arc::new(|| "SYSTEM".to_owned().into()),
-        schedule.runner(),
-        Arc::new(Instant::now),
-    )
-    .announcing(false)
-    .saying_at_once(true)
-    .checking_action_claims(true)
-    .checking_worded_claims(true)
-    .holding_calls(Arc::new(move |request, name| {
-        held.lock().is_ok_and(|rule| rule.holds_call(request, name))
-    }))
-    .holding_for_the_policy(Arc::new(move |_, name| {
-        gate_put.lock().unwrap().push(name.clone());
-        let holds = name == "set_timer"
-            && sets_seen.fetch_add(1, Ordering::Relaxed) >= usize::from(!first_moves);
-        Box::pin(async move { if holds { Policed::Held } else { Policed::Run } })
-    }));
-    let labels = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async {
-            engine.submit(start(1));
-            engine.submit(audio(1, 1));
-            engine.submit(end(1));
-            turn(&mut engine).await
-        });
-    let ran = if first_moves {
-        vec![pai_actions::schedule::MOVE, "cancel_reminder"]
-    } else {
-        vec!["cancel_reminder", "set_timer", "cancel_reminder"]
-    };
-    assert_eq!(schedule.ran(), ran);
-    assert_eq!(schedule.kept(), [first_after], "the second timer is gone");
-    assert_eq!(put.lock().unwrap().len(), ran.len() + 1);
-    assert_eq!(script.asked.lock().unwrap().len(), ran.len() + 1);
-    let said_lines: Vec<String> = labels
-        .into_iter()
-        .filter(|label| label.starts_with("said:"))
-        .collect();
-    assert_eq!(
-        said_lines,
-        said(&[CANCELLED_NOT_SET]),
-        "the second cancel has no replacement; an earlier completed change must not hide it"
-    );
-}
-
-#[test]
-fn an_earlier_set_never_hides_a_later_cancels_missing_set() {
-    a_later_cancel_with_its_set_held_says_so(false);
-}
-
-#[test]
-fn an_earlier_move_never_hides_a_later_cancels_missing_set() {
-    a_later_cancel_with_its_set_held_says_so(true);
-}
-
 /// #8840's two wins stay: "Actually, cancel that.", said right after the
 /// lamp set a reminder, cancels it, and a move said back to the lamp moves
 /// the reminder whole, its words and repeat kept.
@@ -890,7 +684,7 @@ fn with_simple_call_no_call_of_the_change_is_held() {
     let _one = crate::provider_worker::tests::one_thread();
     let heard = "Actually, make it ten.";
     let rule = rule(heard, true);
-    for name in crate::policy_holds::SCHEDULE_HELD {
+    for name in crate::schedule_holds::SCHEDULE_HELD {
         assert!(!rule.lock().unwrap().holds_call(1, name), "{name}");
     }
     let schedule = Schedule::holding(&[five_minutes()]);

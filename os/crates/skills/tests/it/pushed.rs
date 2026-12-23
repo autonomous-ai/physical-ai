@@ -358,11 +358,164 @@ mod install {
             &lamp.folders.skills,
             &lamp.folders.pushed,
             &lamp.push,
+            None,
             &lamp.work.path().join("store-key.pub"),
             sha,
             Duration::from_secs(2),
             NOW,
         )
+    }
+
+    /// As [`install`], with `said` the push said on `skills/push_kept`.
+    fn install_said(
+        lamp: &Lamp,
+        said: &pai_msgs::SkillPush,
+        sha: &str,
+    ) -> Result<pai_skills::package::PushedDone, String> {
+        install_pushed_at(
+            &lamp.folders.skills,
+            &lamp.folders.pushed,
+            &lamp.push,
+            Some(said),
+            &lamp.work.path().join("store-key.pub"),
+            sha,
+            Duration::from_secs(2),
+            NOW,
+        )
+    }
+
+    fn said(folder: &Path, sha256: &str) -> pai_msgs::SkillPush {
+        pai_msgs::SkillPush {
+            folder: folder.display().to_string(),
+            sha256: sha256.to_owned(),
+        }
+    }
+
+    /// #10709: the push said on `skills/push_kept` for the helper's own push
+    /// folder is the one installed: another SHA-256 said there is refused,
+    /// whatever the files say; a value said for another folder is passed
+    /// over; the push said is installed.
+    #[test]
+    fn the_push_said_on_the_bus_for_its_folder_is_the_one_installed() {
+        let lamp = lamp();
+        let sha = kept(
+            &lamp,
+            "desk-wave",
+            &says("desk_wave"),
+            "c_1",
+            &["speak"],
+            NOW - 1_000,
+        );
+        let other = "b".repeat(64);
+        let refused = install_said(&lamp, &said(&lamp.push, &other), &sha).unwrap_err();
+        assert!(refused.contains("skills/push_kept"), "{refused}");
+        assert!(!lamp.folders.pushed.join("desk-wave").exists());
+        let elsewhere = lamp.work.path().join("another-push");
+        assert_eq!(
+            install_said(&lamp, &said(&elsewhere, &other), &sha)
+                .unwrap()
+                .name,
+            "desk-wave"
+        );
+        let fresh = self::lamp();
+        let sha = kept(
+            &fresh,
+            "desk-wave",
+            &says("desk_wave"),
+            "c_1",
+            &["speak"],
+            NOW - 1_000,
+        );
+        assert_eq!(
+            install_said(&fresh, &said(&fresh.push, &sha), &sha)
+                .unwrap()
+                .name,
+            "desk-wave"
+        );
+    }
+
+    /// #10709: the manage helper reads `skills/push_kept` from the bus
+    /// (`PAI_BUS_ROOT`) for each `install_pushed`: a push said there of
+    /// another SHA-256 is refused, and installed once the bus says it; a
+    /// value that can't be read is said in the journal.
+    #[test]
+    fn the_manage_helper_reads_the_push_said_on_the_bus() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let lamp = lamp();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let sha = kept(
+            &lamp,
+            "desk-wave",
+            &says("desk_wave"),
+            "c_1",
+            &["speak"],
+            now,
+        );
+        let bus_root = lamp.work.path().join("bus");
+        let bus = pai_bus::Bus::new(&bus_root).unwrap();
+        let mut out = bus
+            .publisher_declared(
+                pai_msgs::SkillPush::TOPIC,
+                &pai_msgs::SkillPush::declaration(),
+                "test",
+            )
+            .unwrap();
+        let state = lamp.work.path().join("state");
+        fs::create_dir_all(&state).unwrap();
+        let ask = || -> (serde_json::Value, String) {
+            let mut helper = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+                .env(pai_skills::package::ANY_ASKER, "on")
+                .env("PAI_BUS_ROOT", &bus_root)
+                .arg("asked")
+                .arg("--dir")
+                .arg(&lamp.folders.skills)
+                .arg("--state-dir")
+                .arg(&state)
+                .arg("--key-file")
+                .arg(lamp.work.path().join("store-key.pub"))
+                .arg("--push-dir")
+                .arg(&lamp.push)
+                .arg("--dev-dir")
+                .arg(&lamp.folders.pushed)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            helper
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(format!("{{\"install_pushed\": \"{sha}\"}}\n").as_bytes())
+                .unwrap();
+            let out = helper.wait_with_output().unwrap();
+            (
+                serde_json::from_slice(&out.stdout).unwrap(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        };
+        out.publish_json(1, &said(&lamp.push, &"b".repeat(64)))
+            .unwrap();
+        let (refused, _) = ask();
+        assert!(
+            refused.to_string().contains("skills/push_kept"),
+            "{refused}"
+        );
+        out.publish_json(2, &said(&lamp.push, &sha)).unwrap();
+        let (done, _) = ask();
+        assert_eq!(done["done"]["name"], "desk-wave", "{done}");
+        // A value that isn't a push: the journal says so, the files decide.
+        out.publish_json(3, &serde_json::json!({"not": "a push"}))
+            .unwrap();
+        let (_, journal) = ask();
+        assert!(
+            journal.contains("skills/push_kept not read, the kept files used"),
+            "{journal}"
+        );
     }
 
     #[test]

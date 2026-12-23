@@ -21,9 +21,10 @@ BIN="$PWD/target/release"
 if [ "${BUILD:-yes}" != no ]; then
   echo "building pai-sim, the lamp's parts and the real voice (the first build takes a while)..."
   # The voice with sim-paths: with --camera, take a look's picture is in the lamp's own /run (DIR/run), as a desktop has no /run of the lamp's.
-  cargo build --release -q -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls --features pai-voice/sim-paths,pai-bus/sim-paths
+  cargo build --release -q -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-gate --features pai-voice/sim-paths,pai-bus/sim-paths
 fi
-for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls; do
+# pai-gate: the real voice opens its microphones only on its gate/senses.
+for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-gate; do
   [ -x "$BIN/$part" ] || { echo "virtual-lamp-voice: $BIN/$part is missing (run without BUILD=no)" >&2; exit 2; }
 done
 # Which keys are set (never a value). The relay key is the one this run needs.

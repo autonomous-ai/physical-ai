@@ -302,7 +302,7 @@ leases. So some loop was held past that. Log lines are not it (above), and
 the session trace is written by its own thread.
 
 The coordinator's loop and the ring, speaker, capture, camera and provider
-workers' loops each time their passes (`crates/voice/src/stalls.rs`), and so
+workers' loops each time their passes (`crates/ipc/src/stalls.rs`), and so
 does the muted wait: its looks as `wait`, and each of its gate's checks as
 `wait-<check>` (#4332), where a `gap` line is the rest of the wait. One
 line is written, never on stderr, to `stalls-<role>.log` in

@@ -2,12 +2,12 @@
 
 Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
 the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. `pai-choice` and `pai-mood` read the notes. This is Brain v3's
+`learn/notes`. `pai-choice` reads the notes. This is Brain v3's
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
-It reads `robot/outcome`, `hearing/line` and `world/events`. `hearing/line`
-carries no words, and `pai-learn` reads none.
+It reads `robot/outcome`, `hearing/line` and `world/events`. `pai-learn` reads
+only the lines said to the lamp, and never the words `hearing/line` carries.
 
 ## The notes
 

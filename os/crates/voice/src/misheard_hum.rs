@@ -12,9 +12,11 @@
 //! listening face as soon as the turn is over, as a person or a pet does
 //! when they didn't catch you, and the model is told so beside the next
 //! request ([`NOTE`]), not asked to answer it. Off unless set.
+//!
+//! Removed in Brain v3 with `PAI_OTHER_LANGUAGE=sorry`: both were off
+//! under `PAI_SIMPLE_CALL`. [`NOTE`] stays for `probe-tools`, which
+//! puts it beside a request as the route once did.
 
-/// The provider worker's flag for it.
-pub const FLAG: &str = "--misheard-hum";
 /// Beside the first request begun after the misheard cut-in was held, in
 /// the form of the lamp's other notes. #1651's cut-in note says its words
 /// stopped where the person cut in; this one says too that it didn't catch
@@ -22,44 +24,3 @@ pub const FLAG: &str = "--misheard-hum";
 /// talking takes the turn first, and then no hum plays (the reviewer on
 /// #1659).
 pub const NOTE: &str = "(For you to know, not to answer: they spoke while you were speaking, and you stopped there, but you did not catch what they said. This is what they say now. Answer it; go back to what you were saying only if they ask you to.)";
-/// A request begun later than this after the misheard cut-in was held is
-/// no answer to it, and is told nothing.
-pub const NOTE_WITHIN_US: u64 = 10_000_000;
-
-/// Whether a request begun at `now_us` answers a cut-in held as misheard at
-/// `held_us`, and is told so.
-pub fn answers_the_hum(held_us: u64, now_us: u64) -> bool {
-    now_us.saturating_sub(held_us) <= NOTE_WITHIN_US
-}
-
-/// Take a leading [`FLAG`] off a worker's flags.
-pub fn take(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_worker_takes_the_leading_flag() {
-        let flags: Vec<String> = [FLAG, "--next"].map(str::to_owned).into();
-        let (on, rest) = take(&flags);
-        assert!(on);
-        assert_eq!(rest, ["--next"]);
-        let (on, rest) = take(&flags[1..]);
-        assert!(!on);
-        assert_eq!(rest, ["--next"]);
-    }
-
-    #[test]
-    fn only_a_request_begun_within_ten_seconds_answers_the_hum() {
-        assert!(answers_the_hum(1_000_000, 1_000_000));
-        assert!(answers_the_hum(1_000_000, 11_000_000));
-        assert!(!answers_the_hum(1_000_000, 11_000_001));
-        assert!(!answers_the_hum(1_000_000, 60_000_000));
-    }
-}

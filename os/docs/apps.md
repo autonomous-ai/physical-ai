@@ -271,7 +271,11 @@ manifest and its bytes, the app's files, each companion skill's files, the key
 fingerprint and the package's SHA-256 (the Store's catalogue names it so).
 The installer checks, beyond it, `min_build` against the lamp and the
 companion skills against the existing skill checks, and takes the owner's yes
-before it writes anything.
+before it writes anything. This build places no companion skill (a package
+with one is refused); the build that does must say the skills folder on the
+bus's `skills/folder` once they land or go (#10709,
+`pai_update::product_skills::say_folder`), or the running `pai-skills` loads
+them only at lamp-update's next round or a restart.
 
 ## On the lamp
 

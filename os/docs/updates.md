@@ -152,6 +152,41 @@ file. A newer pai-cloud with an older pai-skills, which serves no
 report counts no runs and no skill on or off for that reading. Returning to
 21233 restores the unit without the line.
 
+pai-cloud asks pai-skills on the bus's private `skills/catalog` for every
+skill folder as pai-skills loads it (#10709, E3), and loads none itself for
+the skills page or the report, so the product's `pai-cloud.service`
+rewords the first two lines of the comment over its four copied loading
+switches: they stay, for Share's packer, which still loads the skill it
+packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
+an older pai-cloud on the newer unit loads the folder as it did. A newer
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, is
+told at once that nothing serves it (no server bound): the page, a remove,
+a file read and Share say "the lamp's skills can't be read now", and the
+report counts no skill on or off for that reading. A newer pai-skills'
+entries are read leniently by this pai-cloud: a grant it doesn't know is
+left out of a row's `may_use`, a field it doesn't know is passed over, and
+a group it doesn't know is listed as `unknown`, not removable from the app,
+so one skill never makes the whole page unreadable. Returning to 21233
+restores the comment's old words.
+
+pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+calls, made runs and stops (#10709 F4 F5), where it dialled
+`/run/pai-skills/call.sock` before; no unit line changes. The two ship in
+one build, but a put-back that fails half way, or `deploy.sh` with the voice
+alone, can pair them across the move:
+
+- **A newer pai-voice with an older pai-skills**, which serves no
+  `skills/call`: every skill call, made run and stop fails at once (no
+  server) and the person hears that the skills are unavailable, as with
+  pai-skills down. Nothing waits; the next start of a newer pai-skills
+  answers them. The voice's `audio_authorize` and `audio_finish` still go
+  on the socket, which an older pai-skills serves.
+- **An older pai-voice with a newer pai-skills**: the older voice dials
+  `call.sock` as it did, and the newer pai-skills still answers the voice
+  there with the same handler (`answer_call`), so nothing changes for it.
+
+Returning both to one build ends the pairing; no data moves.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
@@ -199,6 +234,18 @@ account, with a comment saying why, and gets an empty `account` credential
 `ExecStartPre` stops os-server only when setup's account is there. The test
 applies just those three edits (`CHANGED`). Returning to 21233 restores its
 unit, which again needs the account.
+
+`pai-skills-manage@.service` says the skills folder on the bus's
+`skills/folder` after each request (#10709, docs/skills.md, "The skills
+folder on the bus"). Its header's writable paths name the bus, its
+`ReadWritePaths` gains `-/run/pai-bus` with a comment, and it gets
+`SupplementaryGroups=pai` with a comment, so a topic folder it makes keeps
+the bus's set-group-ID bit and its kept value stays readable to
+`pai-skills`. The test applies just those three edits (`CHANGED`).
+Returning to 21233 restores its unit and that build's helper, which says
+nothing on the bus, and that build's `pai-skills` looks at its folder
+every 2 s, as it always did; a kept `skills/folder` left from the newer
+build is read by nothing.
 
 Codex's and Claude Code's namespace scripts and OpenClaw's wrapper read
 their engine's own forwarder token, `engine-token-<engine>`, before
@@ -1671,8 +1718,19 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   switch is well. A switch cut short puts them back at the next start from
   the journal. A build that changes no part here but its product skills
   writes them without a quiet moment or a restart (pai-skills reloads its
-  folder by itself), putting back what it wrote if a file fails, and is the
-  lamp's build.
+  folder once the round says it on `skills/folder`, below), putting back
+  what it wrote if a file fails, and is the lamp's build.
+- **Said on the bus** (#10709): after each round that acts (`serve`,
+  `once`), the folder as it is goes on the bus's kept `skills/folder`
+  (`product_skills::say_folder`, the path and a fingerprint, never the
+  files) when the bus does not keep it so already: what the round placed
+  or put back, and after a start, as the bus keeps nothing across a
+  reboot, the folder as it is. pai-skills reads the folder again when it
+  changes, and the voice takes the folder from it ([skills.md](skills.md),
+  "The skills folder on the bus"). A round's write in the middle of a
+  switch is said when the round ends; a restarted pai-skills reads the
+  whole folder as it starts. `lamp-update install` says nothing: it writes
+  onto a root with the services stopped, often an image's.
 - **The sandbox:** `lamp-update.service` has `-/var/lib/lampOS/skills` in
   `ReadWritePaths`. A round with files to write first makes and removes
   `.lamp-update-probe` there; one that can't (a unit from before) fails,

@@ -136,8 +136,8 @@ pub const UNITS: &[&str] = &[
     "pai-health.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -152,6 +152,7 @@ pub const UNITS: &[&str] = &[
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -3717,7 +3718,7 @@ pub(crate) mod tests {
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
         fs::write(
             skill_places
-                .folder
+                .manage
                 .with_file_name(pai_skills::usage::RUNS_FILE),
             runs_file(9, 7).to_string(),
         )
@@ -3826,7 +3827,6 @@ pub(crate) mod tests {
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
-            folder: page.folder,
             state: page.state,
             voice,
             manage: page.manage,
@@ -3873,7 +3873,7 @@ pub(crate) mod tests {
         reports.kept.skills.add(NOW - 86_400, &first);
         fs::write(
             skill_places
-                .folder
+                .manage
                 .with_file_name(pai_skills::usage::RUNS_FILE),
             runs_file(9, 7).to_string(),
         )

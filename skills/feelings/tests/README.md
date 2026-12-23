@@ -12,12 +12,8 @@ message (`clock`). The lamp check (Mood and Tone on, the skill on by hand,
 the video face) comes before the skill leaves `PRODUCT_SKILLS_OFF`;
 re-recording a case there, with its owner's yes, replaces the written one.
 
-A relative light's case names its `for` and, with a breath, its
-`breathe_ms`, and Glad's and Lively's their `warm_at_dimmest` (#3691); the
-level and colour it becomes are made against the light shown as the run
-begins, which a replay has none of. The warmth alone at level 1 is `glow`'s
-unit tests in `crates/skills`. That the ring keeps it
-under the night's caps is `ring_caps`' host test in `crates/voice`.
+The light of a feeling is `pai-expression`'s (`crates/expression/src/glow.rs`,
+with its own tests), so no case here has one.
 
 A case names a move only (`body.move`); its frames are held to the body's
 caps and speed limits (`pai_body::moves::check`) when the skill loads, so
@@ -33,9 +29,9 @@ pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result |
 |---|---|---|
-| `glad-lifts-and-breathes-warm` | A face, the voice resting, glad from 40 s to 60 s | Pass: `glad-lift` and a warm 6 s breath for 12 s, once, at 40 s |
-| `lively-perks-and-breathes-quicker` | Lively from 40 s to 60 s | Pass: `perk` and a 4 s breath for 8 s, once, at 40 s |
-| `low-droops-and-dims` | Low from 40 s for two minutes | Pass: `low-droop` and a steady light a level dimmer for 20 s, once for the spell |
+| `glad-lifts` | A face, the voice resting, glad from 40 s to 60 s | Pass: `glad-lift`, once, at 40 s |
+| `lively-perks` | Lively from 40 s to 60 s | Pass: `perk`, once, at 40 s |
+| `low-droops` | Low from 40 s for two minutes | Pass: `low-droop`, once for the spell |
 | `waits-for-the-person-to-finish` | Glad at 42 s while the voice listens, 40 s to 50 s | Pass: once, at 55 s, after 5 s resting |
 | `a-glad-line-the-lamp-answers` | A glad line at 40 s, the lamp answering 42 s to 50 s, glad held 90 s as Mood holds it | Pass: once, at 80 s, 30 s after it spoke |
 | `waits-for-the-lamp-to-finish-speaking` | Low at 42 s while the lamp speaks, 40 s to 50 s | Pass: once, at 80 s, 30 s after it spoke |

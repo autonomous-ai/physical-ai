@@ -12,7 +12,7 @@
 # writes SPI. Each colour is asked for on `light/test` through `lamp-bus pub`,
 # the way lamp-selftest asks for its ten colours (os/crates/selftest/src/
 # ring.rs). The owner shows a test colour for 2 s at most (TEST_HOLDS_US,
-# os/crates/voice/src/ring_light.rs), so the colour is asked again every
+# os/crates/ring-loop/src/ring_light.rs), so the colour is asked again every
 # second to hold it for --hold seconds. What the ring actually drew is read on
 # `light/drawn`, which the owner says only from its own write receipts. The
 # person's light (`light/command`) is never written: the test lapses by

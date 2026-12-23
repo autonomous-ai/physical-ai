@@ -596,7 +596,6 @@ fn telling_news(test: &mut Test) {
         key: NEWS[0].into(),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: vec![NEWS[1].into()],
         short: None,
@@ -955,7 +954,6 @@ fn news_first_in_line_waits_from_when_it_came_in() {
         key: format!("s1:{task}:1"),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: Vec::new(),
         short: None,
@@ -1010,6 +1008,7 @@ fn sound_now(
             admission,
             submission_draining: false,
             heard_quiet: true,
+            heard_pause: true,
             reply_owed: false,
             reminder_waiting: false,
             since_turn_us: crate::say::QUIET_US,
@@ -1652,6 +1651,62 @@ fn the_unplug_skills_exact_line_answers_the_conversation_it_is_in() {
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
 }
 
+/// The product owner's session, 23 Dec: the mind's answer to a person's line
+/// must begin within 8 s, and the conversation it answers held it for up to
+/// 45 s, so it was never said. Asked as an answer it plays in that
+/// conversation, once the person and the lamp are quiet; the mind's own
+/// line still waits for the conversation to end.
+#[test]
+fn the_minds_answer_plays_in_the_conversation_it_answers() {
+    let mut owner = resting_owner();
+    let (mut reply, mut trace) = (None, SessionState::default());
+    let admission = InputAdmission::default();
+    let (mut own, own_answered) =
+        crate::say::Says::exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let talking = crate::say::SoundNow {
+        conversing: true,
+        ..sound_now(&mut owner, &reply, &admission, &own)
+    };
+    assert!(
+        !take_exact(&mut own, &talking, &mut owner, &mut reply, &mut trace),
+        "its own line waits"
+    );
+    assert!(own_answered.try_recv().is_err(), "still waiting");
+    let (mut says, answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let (mut cared, _cared_answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    assert_eq!(
+        cared.refuse_unasked_sounds(std::time::Instant::now()),
+        1,
+        "the care hold still holds it"
+    );
+    for busy in [
+        crate::say::SoundNow {
+            playing: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            speaking: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            listening: true,
+            talked_over: true,
+            ..talking
+        },
+    ] {
+        assert!(
+            !take_exact(&mut says, &busy, &mut owner, &mut reply, &mut trace),
+            "it waits while someone or the lamp is speaking"
+        );
+    }
+    assert!(take_exact(
+        &mut says, &talking, &mut owner, &mut reply, &mut trace
+    ));
+    assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+}
+
 /// #7363 (El's P1): on the product's second route a made skill is run now
 /// in the worker's process, and the say service reads the run in the
 /// coordinator's. The worker tells it as `MadeRunNow`, over the wire, and
@@ -1750,6 +1805,68 @@ fn the_unplug_skills_exact_line_waits_for_a_turn_still_on_its_way() {
         &mut says, &done, &mut owner, &mut reply, &mut trace
     ));
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+}
+
+/// The main test lamp, 23 Dec: people talked on in the room, so the second
+/// of quiet a say waits for never came and each of the mind's answers ran
+/// out unsaid. An answer of the mind's starts in a short pause; its other
+/// words, and any other part's line, still wait for the second.
+#[test]
+fn the_minds_answer_starts_in_a_pause_of_the_rooms_talk() {
+    let mut owner = resting_owner();
+    let admission = InputAdmission::default();
+    for (skill, answers, plays) in [
+        (crate::say::MIND_SKILL, true, true),
+        (crate::say::MIND_SKILL, false, false),
+        ("prepare-unplug", true, false),
+    ] {
+        let (mut says, answered) = if answers {
+            crate::say::Says::answers_exact_for_test(skill, vec![400; 480])
+        } else {
+            crate::say::Says::exact_for_test(skill, vec![400; 480])
+        };
+        let (mut reply, mut trace) = (None, SessionState::default());
+        let rest = sound_now(&mut owner, &reply, &admission, &says);
+        // Someone is heard, or a line is open: nothing is said over them.
+        let over = crate::say::SoundNow {
+            listening: true,
+            talked_over: true,
+            ..rest
+        };
+        if answers {
+            assert!(!take_exact(
+                &mut says, &over, &mut owner, &mut reply, &mut trace
+            ));
+        }
+        let pause = crate::say::SoundNow {
+            talked_over: false,
+            ..over
+        };
+        if answers {
+            let played = take_exact(&mut says, &pause, &mut owner, &mut reply, &mut trace);
+            assert_eq!(played, plays, "{skill}");
+            assert_eq!(answered.try_recv().is_ok(), plays, "{skill}");
+        } else {
+            assert!(!says.mind_answers());
+        }
+        cancel_reply(&mut owner, &mut reply, &mut trace, "test_over").unwrap();
+    }
+}
+
+#[test]
+fn a_pause_is_shorter_than_the_quiet_a_say_waits_for() {
+    let heard = |ago_ms: u64, quiet_us| {
+        super::heard_nothing_for(
+            quiet_us,
+            9_000_000,
+            0,
+            9_000_000 - ago_ms * 1_000,
+            Some(9_000_000),
+        )
+    };
+    assert!(!heard(200, crate::say::ANSWER_PAUSE_US));
+    assert!(heard(400, crate::say::ANSWER_PAUSE_US));
+    assert!(!heard(400, 1_000_000));
 }
 
 /// An exact line asked while the lamp is muted is refused at once, with
@@ -2194,7 +2311,7 @@ fn a_held_line_opens_no_talk_until_its_call() {
 fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(
         quoted_refused(true, "provider"),
-        Some("add-on says need the second route")
+        Some("quoted says need the second route")
     );
     assert_eq!(quoted_refused(true, "second"), None);
     assert_eq!(quoted_refused(false, "provider"), None);

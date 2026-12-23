@@ -276,8 +276,10 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     // the row cannot disagree: a pushed skill (a real folder with its
     // `.pushed.json`, never a link) that loads, is on, and, when it asks the
     // picture, has the owner's yes.
+    // pai-skills not saying which skills there are now is said so, never
+    // taken for no such skill.
     let off = crate::skills::kept(places).off;
-    let Some(row) = crate::skills::pushed_rows(places, off.as_ref())
+    let Some(row) = crate::skills::pushed_rows(places, off.as_ref())?
         .into_iter()
         .find(|row| row.name == name)
     else {
@@ -286,6 +288,11 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     if let Some(why) = row.why.as_ref().filter(|_| !row.loads) {
         return Err(format!("the skill did not load: {why}"));
     }
+    // Held for the owner's yes to the picture: pai-skills keeps it off
+    // until then, so this comes before whether it is on.
+    if row.camera_allowed == Some(false) {
+        return Err(PUSHED_HELD.to_owned());
+    }
     // Not known to be on (the off file unreadable, or pai-skills not
     // answering `skills/state`), or off: not shared.
     if off.is_none() {
@@ -293,9 +300,6 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     }
     if row.off != Some(false) {
         return Err(NOT_ON.to_owned());
-    }
-    if row.camera_allowed == Some(false) {
-        return Err(PUSHED_HELD.to_owned());
     }
     Ok(crate::skills::pushed_dir(places).join(name))
 }

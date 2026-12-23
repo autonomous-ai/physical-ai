@@ -95,6 +95,8 @@ mod brain_asks;
 pub use brain_asks::*;
 mod brain_vision;
 pub use brain_vision::*;
+mod brain_thought;
+pub use brain_thought::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -105,7 +107,11 @@ pub use brain_vision::*;
 /// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts), and how
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
-/// person's microphone, for the ring alone).
+/// person's microphone, for the ring alone), and the stream's steps
+/// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
+/// words), and every line heard (`hearing/line`, contract 0.42: what each
+/// person in the room said, who and when), and whether each was said to the
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -118,6 +124,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesSpeaking::TOPIC,
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
+    ThoughtStep::TOPIC,
+    HearingLine::TOPIC,
+    ThoughtListening::TOPIC,
+    CallVerdict::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -240,6 +250,8 @@ mod heat;
 pub use heat::*;
 mod account;
 pub use account::*;
+mod setup_language;
+pub use setup_language::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -280,6 +292,11 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/page`: the lamp's plain pages, memory's private service for the
+/// stream's opening (the Dec 22 build's piece 13).
+pub mod memory_page;
+/// `memory/person`: a person's name, memory's private service (#10709's A42).
+pub mod memory_person;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -2958,8 +2975,17 @@ pub mod body_command {
     pub const MAX_AGE_MS: u64 = 250;
     pub const GAZE_TOPIC: &str = "body/gaze_command";
     pub const MOOD_TOPIC: &str = "body/mood_command";
+    /// The mood socket's requests (a mood, a gesture, a move sent whole) as
+    /// events on the bus, each judged by the sender the kernel names
+    /// (`docs/body.md`, "Who may ask"): [`REQUESTS_TYPE`], the socket's JSON.
+    pub const REQUESTS_TOPIC: &str = "body/request";
+    /// pai-body's subscriber name on [`REQUESTS_TOPIC`]: a sender counts
+    /// only this one as the body (a tap, a recording or the bridge is none).
+    pub const REQUESTS_READER: &str = "pai_body";
     pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
     pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
+    /// [`REQUESTS_TOPIC`]'s type: the mood socket's JSON, byte for byte.
+    pub const REQUESTS_TYPE: &str = "pai_msgs/BodyRequest";
 
     pub fn gaze() -> Declaration {
         Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
@@ -2967,6 +2993,11 @@ pub mod body_command {
 
     pub fn mood() -> Declaration {
         Declaration::new(MOOD_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+
+    /// Each request an event, never kept: a kept one would name no sender.
+    pub fn request() -> Declaration {
+        Declaration::new(REQUESTS_TYPE, 1, Kind::Event)
     }
 }
 
@@ -2977,6 +3008,7 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
         (BodyGesture::TOPIC, BodyGesture::declaration()),
         (body_command::GAZE_TOPIC, body_command::gaze()),
         (body_command::MOOD_TOPIC, body_command::mood()),
+        (body_command::REQUESTS_TOPIC, body_command::request()),
         (StandAsked::TOPIC, StandAsked::declaration()),
         (BodyLimits::TOPIC, BodyLimits::declaration()),
     ]
@@ -3300,13 +3332,21 @@ mod tests {
                 super::FacesMarks::TOPIC,
                 super::FacesSpeaking::TOPIC,
                 super::FacesGaze::TOPIC,
-                super::VoiceLevel::TOPIC
+                super::VoiceLevel::TOPIC,
+                super::ThoughtStep::TOPIC,
+                super::HearingLine::TOPIC,
+                super::ThoughtListening::TOPIC,
+                super::CallVerdict::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
+        assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
+        assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

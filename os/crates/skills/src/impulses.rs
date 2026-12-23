@@ -1,27 +1,31 @@
 //! Impulses (Brain v3, piece 4, `docs/brain-v3.md`): a skill that would
 //! start something by itself does not act the moment its trigger holds. It
-//! raises an impulse on `skills/impulses`, and the choice in pai-policy lets
+//! raises an impulse on `skills/impulses`, and the choice (pai-choice) lets
 //! it through at an opening (`skills/run`), holds it or drops it.
 //!
-//! Seven skills raise impulses: Reminders, whose due reminder is **owed**
-//! (kept until it is said, with plain words for when the mind is late),
-//! Welcome back, whose hello is a **moment** (it lives as long as its say
-//! would, a minute), and Music sway, whose sway is the lamp's **own** idea
-//! (no words, so the choice lets it through to the skill itself, never the
-//! mind; it lives as long as the skill kept a sway for a turn, a minute),
-//! and the four seen reactions (Seen drink, eat, tired and celebrate), whose remarks are also the lamp's **own**
-//! idea, with words:
-//! the mind words it (the skill only turns to the face), with what was seen
-//! as its one fact, for as long as the skill kept a rise, three minutes.
-//! Their runs no longer start on their own timers. Every other skill runs
-//! as before.
+//! Every run a trigger starts with its question raises one, but the four
+//! that ask their actor directly ([`direct`]: a reflex, a look or a change
+//! made for nobody, a warning) and what nobody weighs (an add-on, the
+//! lamp's own sleep). Four have an impulse of their own shape: Reminders,
+//! whose due reminder is **owed** (kept until it is said, with plain words
+//! for when the mind is late); Welcome back, whose hello is a **moment** (it
+//! lives as long as its say would, a minute); Music sway, whose sway is the
+//! lamp's **own** idea with no words; and the four seen reactions (Seen
+//! drink, eat, tired and celebrate), whose remarks are **own** with words,
+//! what was seen as their one fact. Any other skill (a nudge such as Sit
+//! back or Posture, Task news, Onboarding, a reaction) takes its shape from
+//! what its run would say ([`speech`]): no words is **own** without words;
+//! a note the voice words is **own** with words, the mind wording it from
+//! the note as its brief; words only the skill has (its exact lines, words
+//! kept by a source, a service read, an agent's news) are **owed** with a
+//! plain way, so the mind never words them. None runs on its own timer.
 //!
 //! This module holds the impulses and says what each is; the program
 //! publishes them, answers `skills/run` and says the plain words. Ids,
 //! names, numbers and states only go on the topic: a reminder's own words
 //! are read from Schedule only when they are said, into the framing
 //! [`PLAIN_REMINDER`] carries.
-use crate::Run;
+use crate::{Call, Run};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -62,6 +66,54 @@ pub const SWAY_FOR_US: u64 = 60 * 1_000_000;
 /// A remark on what was seen lives as long as the skill kept a rise for a
 /// turn to end (`wait = "3m"`): dropped three minutes after it was seen.
 pub const SEEN_FOR_US: u64 = 3 * 60 * 1_000_000;
+/// Any other impulse of the lamp's own (a nudge) lives three minutes, as a
+/// seen remark does: not let through by then, it is let go, and its
+/// trigger may raise it again.
+pub const OWN_FOR_US: u64 = 3 * 60 * 1_000_000;
+
+/// What a run would say, as its impulse tells the choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Speech {
+    /// No words: a move, a light, a sound.
+    None,
+    /// A note the voice words (`do.say` as a string): the mind can word it.
+    Note,
+    /// Words only the skill has: its exact lines, words kept by a source
+    /// (Schedule, Tasks, setup), a service read, an agent task's news.
+    Own,
+}
+
+/// What `calls` would say: the skill's own words over a note, a note over
+/// none. A say table's `text` is its own words; its `note`, a note.
+pub fn speech(calls: &[Call]) -> Speech {
+    let own = calls.iter().any(|call| match call {
+        Call::Words(words) => words.exact,
+        Call::SayFrom(..) | Call::ServiceRead(_) | Call::Task(_) => true,
+        _ => false,
+    });
+    if own {
+        Speech::Own
+    } else if calls
+        .iter()
+        .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
+    {
+        Speech::Note
+    } else {
+        Speech::None
+    }
+}
+
+/// The soonest a say table in `calls` is spent (`expires`), in
+/// microseconds: an impulse for it lives no longer than its words would.
+pub fn words_expire_us(calls: &[Call]) -> Option<u64> {
+    calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::Words(words) => Some(words.expires_ms.saturating_mul(1_000)),
+            _ => None,
+        })
+        .min()
+}
 
 /// A skill that never raises an impulse and asks its actor directly
 /// (contract 0.7, "What the choice decides, and what it does not"): a
@@ -127,7 +179,19 @@ pub fn dropped_outcome(
     }
 }
 
-/// Whether `skill` raises an impulse in place of running on its trigger.
+/// Whether a run `skill`'s trigger made still starts by itself once the stream picks when
+/// a skill runs (the Dec 22 design): a warning (Smoky air), which nobody's moment may hold
+/// back, and a reminder the person set, said when it's due. Every other trigger starts
+/// nothing: the stream asks by `skills/run`.
+pub fn keeps_own_clock(skill: &str) -> bool {
+    skill == REMINDERS || direct(skill).is_some_and(|direct| direct.warning)
+}
+
+/// Whether `skill`'s impulse has a shape of its own (Reminders, Welcome
+/// back, Music sway, the seen reactions). Once the stream picks when a skill
+/// runs, none is raised in the program, and `skills/run` runs each by name
+/// but Reminders ([`keeps_own_clock`]). Every other skill that starts something by
+/// itself raises one too, shaped by [`speech`].
 pub fn raises(skill: &str) -> bool {
     skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
 }
@@ -179,6 +243,23 @@ impl Due {
             delivery: oldest["delivery"].as_u64()?,
         })
     }
+}
+
+/// Whether the due reminder `due` was already started, kept in `said`: a reminder the person
+/// set is said once for each delivery Schedule offers, however often its trigger fires again
+/// (the voice back at rest while it is still pending). One Schedule has moved past is
+/// forgotten, and at most 64 are kept. The voice owns a reminder's delivery and re-rings one
+/// late by a new delivery, so a start counts as said.
+pub fn said_again(said: &mut Vec<Due>, due: &Due) -> bool {
+    said.retain(|kept| kept.store_id == due.store_id && kept.id >= due.id);
+    if said.contains(due) {
+        return true;
+    }
+    said.push(due.clone());
+    if said.len() > 64 {
+        said.remove(0);
+    }
+    false
 }
 
 /// One impulse held: what is said of it, the run it lets through, and for
@@ -335,6 +416,37 @@ impl Impulses {
                 facts,
                 None,
             )
+        } else if run
+            .ask
+            .as_ref()
+            .is_none_or(|question| question["act"] != crate::HELLO)
+        {
+            // Any other skill that starts something by itself (a nudge, its
+            // news, its first words, a reaction): the lamp's own idea unless
+            // its words are the skill's own. What its run would say decides.
+            let (kind, words_now, plain) = match speech(&run.calls) {
+                // No words: the choice asks the skill itself (`skills/run`),
+                // to someone settled, never into talk.
+                Speech::None => (Kind::Own, false, false),
+                // A note the voice would word: the mind words it at an
+                // opening, from the note as its brief. No plain way: nothing
+                // is owed, and the mind late is silence.
+                Speech::Note => (Kind::Own, true, false),
+                // Words only the skill has (its exact lines, what it keeps
+                // from a source, a service read, an agent's news): the mind
+                // never words them, so the choice runs the skill plain, at
+                // any quiet, never over a person talking to the lamp.
+                Speech::Own => (Kind::Owed, true, true),
+            };
+            words = words_now;
+            // As long as its words would wait, or by its kind.
+            let lives_us = words_expire_us(&run.calls).unwrap_or(if kind == Kind::Owed {
+                OWED_FOR_US
+            } else {
+                OWN_FOR_US
+            });
+            let until_us = now_us + lives_us;
+            (kind, plain, until_us, None, Map::new(), None)
         } else {
             let question = run.ask.as_ref();
             let mut facts = Map::new();
@@ -359,8 +471,9 @@ impl Impulses {
         };
         self.count += 1;
         let id = format!("{skill}-{}-{}", self.tag, self.count);
+        let key = held_key(&run);
         self.held.insert(
-            skill.clone(),
+            key,
             Raised {
                 impulse: Impulse {
                     id: id.clone(),
@@ -396,11 +509,12 @@ impl Impulses {
         let run = raised.run.take();
         // A moment let through is over; an owed one waits to be said.
         if raised.impulse.kind != Kind::Owed {
-            let skill = raised.impulse.skill.clone();
             if let Some(person) = raised.greets.take() {
                 self.greeting.insert(id.to_owned(), person);
             }
-            self.held.remove(&skill);
+            if let Some(key) = self.key_of(id) {
+                self.held.remove(&key);
+            }
             self.changed = true;
         }
         run
@@ -412,8 +526,8 @@ impl Impulses {
         if let Some(person) = self.greeting.remove(id) {
             self.greeted.insert(person, now_us);
         }
-        if let Some(skill) = self.skill_of(id) {
-            if let Some(raised) = self.held.remove(&skill) {
+        if let Some(key) = self.key_of(id) {
+            if let Some(raised) = self.held.remove(&key) {
                 if let Some(person) = raised.greets {
                     self.greeted.insert(person, now_us);
                 }
@@ -437,9 +551,17 @@ impl Impulses {
         self.greeting.remove(id);
     }
 
-    /// Let go of `skill`'s impulse, if it has one.
-    pub fn withdraw(&mut self, skill: &str) {
-        if self.held.remove(skill).is_some() {
+    /// Let go of the impulse `id`, if it is raised.
+    pub fn withdraw_id(&mut self, id: &str) {
+        if let Some(key) = self.key_of(id) {
+            self.withdraw(&key);
+        }
+    }
+
+    /// Let go of the impulse held under `key` (its skill, or its skill and
+    /// item), if there is one.
+    pub fn withdraw(&mut self, key: &str) {
+        if self.held.remove(key).is_some() {
             self.changed = true;
         }
     }
@@ -462,19 +584,20 @@ impl Impulses {
         }
     }
 
-    /// The skills whose impulse is a moment, with its id: the program lets
-    /// one go when its trigger no longer holds.
+    /// The impulses that are a moment, each by the key it is held under
+    /// (its skill), with its id: the program lets one go when its trigger
+    /// no longer holds.
     pub fn moments(&self) -> Vec<(String, String)> {
         self.held
-            .values()
-            .filter(|raised| raised.impulse.kind == Kind::Moment)
-            .map(|raised| (raised.impulse.skill.clone(), raised.impulse.id.clone()))
+            .iter()
+            .filter(|(_, raised)| raised.impulse.kind == Kind::Moment)
+            .map(|(key, raised)| (key.clone(), raised.impulse.id.clone()))
             .collect()
     }
 
-    /// The run held for a moment, to ask the engine whether it still holds.
-    pub fn run_of(&self, skill: &str) -> Option<&Run> {
-        self.held.get(skill).and_then(|raised| raised.run.as_ref())
+    /// The run held under `key`, to ask the engine whether it still holds.
+    pub fn run_of(&self, key: &str) -> Option<&Run> {
+        self.held.get(key).and_then(|raised| raised.run.as_ref())
     }
 
     /// The message to publish now, if it is time: at a change, and each
@@ -499,8 +622,22 @@ impl Impulses {
         json!({ "impulses": impulses })
     }
 
-    fn skill_of(&self, id: &str) -> Option<String> {
-        self.get(id).map(|raised| raised.impulse.skill.clone())
+    /// The key the impulse `id` is held under.
+    fn key_of(&self, id: &str) -> Option<String> {
+        self.held
+            .iter()
+            .find(|(_, raised)| raised.impulse.id == id)
+            .map(|(key, _)| key.clone())
+    }
+}
+
+/// The key an impulse is held under: its skill, so a skill's newer impulse
+/// takes the place of its last; and for an item's run (`trigger.each`, one
+/// task's news) its skill and item, so one item's never takes another's place.
+fn held_key(run: &Run) -> String {
+    match &run.from {
+        Some((_, Some(item))) => format!("{}#{item}", run.skill),
+        _ => run.skill.clone(),
     }
 }
 
@@ -593,6 +730,19 @@ mod tests {
         json!({"store_id": "0123456789abcdef0123456789abcdef", "revision": 3, "enabled": true,
                "ready": true, "pending": 1, "waiting_for_clock": 0,
                "oldest": {"id": id, "delivery": delivery, "due_unix_ms": 0, "late": false}})
+    }
+
+    /// A due reminder is started once per delivery; a new delivery, or the next reminder, is
+    /// started; one Schedule moved past is forgotten.
+    #[test]
+    fn a_due_reminder_is_started_once_per_delivery() {
+        let mut said = Vec::new();
+        let first = Due::oldest(&due(7, 1)).unwrap();
+        assert!(!said_again(&mut said, &first));
+        assert!(said_again(&mut said, &first));
+        assert!(!said_again(&mut said, &Due::oldest(&due(7, 2)).unwrap()));
+        assert!(!said_again(&mut said, &Due::oldest(&due(8, 1)).unwrap()));
+        assert!(said.iter().all(|kept| kept.id >= 8), "{said:?}");
     }
 
     fn reminder_run() -> Run {
@@ -987,6 +1137,127 @@ mod tests {
         let late = impulses.raise(sway(), 100 * S, None).unwrap();
         impulses.expire(100 * S + SWAY_FOR_US, None);
         assert!(impulses.get(&late).is_none());
+    }
+
+    fn words(exact: bool, expires_ms: u64) -> Call {
+        Call::Words(crate::Words {
+            words: "Mm, that's nice.".into(),
+            exact,
+            priority: 8,
+            expires_ms,
+            question: false,
+            may_end_unsaid: false,
+            count: None,
+        })
+    }
+
+    /// A skill's own run, as its trigger makes it: its question for the
+    /// choice, `act` as `question()` names a nudge.
+    fn nudge(skill: &str, calls: Vec<Call>) -> Run {
+        let mut run = Run::made(skill, vec![], calls);
+        run.ask = Some(json!({"skill": skill, "act": "unprompted"}));
+        run.from = Some((0, None));
+        run
+    }
+
+    #[test]
+    fn what_a_run_would_say_is_none_a_note_or_the_skills_own_words() {
+        assert_eq!(speech(&[]), Speech::None);
+        assert_eq!(speech(&[Call::Look]), Speech::None);
+        assert_eq!(speech(&[Call::Say("sit back".into())]), Speech::Note);
+        assert_eq!(speech(&[words(false, 60_000)]), Speech::Note);
+        assert_eq!(speech(&[words(true, 3_000)]), Speech::Own);
+        assert_eq!(
+            speech(&[Call::SayFrom(crate::Source::Tasks, None)]),
+            Speech::Own
+        );
+        // The skill's own words over a note.
+        assert_eq!(
+            speech(&[Call::Say("a note".into()), words(true, 3_000)]),
+            Speech::Own
+        );
+        assert_eq!(words_expire_us(&[words(true, 3_000)]), Some(3_000_000));
+        assert_eq!(words_expire_us(&[Call::Say("x".into())]), None);
+    }
+
+    /// Sit back and the other nudges (the PM's 11:49 on #11876): raised, never
+    /// run on their own. A note is the lamp's own idea with words, for the
+    /// mind to word; no plain way, three minutes.
+    #[test]
+    fn a_nudge_with_a_note_is_the_lamps_own_idea_with_words_for_three_minutes() {
+        let mut impulses = Impulses::tagged("t1");
+        let run = nudge("sit-back", vec![Call::Look, Call::Say("sit back".into())]);
+        let id = impulses.raise(run, 10 * S, None).unwrap();
+        assert!(id.starts_with("sit-back-t1-"), "{id}");
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], true);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+        assert_eq!(impulse["until_us"], 10 * S + OWN_FOR_US);
+        assert_eq!(impulse["facts"], json!({}));
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        assert!(impulses.moments().is_empty());
+        // Let through once, it is over; never let through, it lapses.
+        assert!(impulses.take_run(&id).is_some());
+        let late = impulses
+            .raise(
+                nudge("sit-back", vec![Call::Say("sit back".into())]),
+                100 * S,
+                None,
+            )
+            .unwrap();
+        impulses.expire(100 * S + OWN_FOR_US, None);
+        assert!(impulses.get(&late).is_none());
+    }
+
+    #[test]
+    fn a_nudge_with_no_words_is_the_lamps_own_idea_without_words() {
+        let mut impulses = Impulses::tagged("t1");
+        impulses
+            .raise(nudge("feelings", vec![Call::Look]), 10 * S, None)
+            .unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["kind"], "own");
+        assert_eq!(impulse["words"], false);
+        assert!(impulse.get("plain").is_none(), "{impulse}");
+    }
+
+    /// Words only the skill has (Head pat's exact lines, Task news from
+    /// Tasks): owed, with a plain way, so the mind never words them and the
+    /// choice runs the skill plain. It lives as long as its words would.
+    #[test]
+    fn the_skills_own_words_are_owed_with_a_plain_way_for_as_long_as_they_wait() {
+        let mut impulses = Impulses::tagged("t1");
+        let pat = impulses
+            .raise(nudge("head-pat", vec![words(true, 3_000)]), 10 * S, None)
+            .unwrap();
+        let message = impulses.due_message(10 * S).unwrap();
+        let impulse = &message["impulses"][0];
+        assert_eq!(impulse["kind"], "owed");
+        assert_eq!(impulse["words"], true);
+        assert_eq!(impulse["plain"], true);
+        assert_eq!(impulse["until_us"], 10 * S + 3 * S);
+        let read: pai_msgs::Impulses = serde_json::from_value(message).unwrap();
+        read.check().unwrap();
+        // Owed: it stays raised until said, and its plain way is taken.
+        assert!(plain_refused(Kind::Owed, true, true).is_none());
+        impulses.said(&pat, 11 * S);
+        assert!(impulses.get(&pat).is_none());
+        // Words kept by a source, no `expires`: as long as Schedule's.
+        let news = impulses
+            .raise(
+                nudge("task-news", vec![Call::SayFrom(crate::Source::Tasks, None)]),
+                20 * S,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            impulses.get(&news).unwrap().impulse.until_us,
+            20 * S + OWED_FOR_US
+        );
     }
 
     #[test]

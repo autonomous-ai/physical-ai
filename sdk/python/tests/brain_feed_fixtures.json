@@ -197,7 +197,10 @@
  },
  "world/state": {
   "0": {
-   "open": "away",
+   "here": {
+    "someone": false,
+    "since_us": 0
+   },
    "self": {
     "doing": [],
     "last": [],
@@ -220,7 +223,10 @@
    }
   },
   "6": {
-   "open": "arrived",
+   "here": {
+    "someone": true,
+    "since_us": 4000000
+   },
    "self": {
     "doing": [],
     "last": [],
@@ -243,7 +249,10 @@
    }
   },
   "12": {
-   "open": "busy",
+   "here": {
+    "someone": true,
+    "since_us": 4000000
+   },
    "self": {
     "doing": [],
     "last": [],
@@ -271,7 +280,10 @@
    }
   },
   "19": {
-   "open": "settled",
+   "here": {
+    "someone": true,
+    "since_us": 4000000
+   },
    "self": {
     "doing": [
      {
@@ -318,7 +330,10 @@
    }
   },
   "33": {
-   "open": "to_me",
+   "here": {
+    "someone": true,
+    "since_us": 4000000
+   },
    "self": {
     "doing": [
      {
@@ -369,7 +384,10 @@
    }
   },
   "45": {
-   "open": "settled",
+   "here": {
+    "someone": true,
+    "since_us": 4000000
+   },
    "self": {
     "doing": [],
     "last": [
@@ -428,7 +446,10 @@
    }
   },
   "56": {
-   "open": "away",
+   "here": {
+    "someone": false,
+    "since_us": 54000000
+   },
    "self": {
     "doing": [],
     "last": [

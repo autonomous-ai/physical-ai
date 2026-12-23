@@ -202,7 +202,7 @@ lamp says so.
 | `cmd` / `kind` | Answer |
 |---|---|
 | `info` | the identity fields above |
-| `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `pai-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh` or `ko` from `/etc/pai/setup/language`, always said, `en` with no file or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `pai-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
+| `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `pai-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es` from setup's kept `setup/language` on the bus (#10709's A41; the unit starts after `pai-setup-language`, which publishes it at boot, so the first answer as the lamp starts never says `en` for want of it), always said, `en` with none kept or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `pai-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
 | `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `PAI_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (check `control.clients` → `listening` for network access), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while a `pai-setup recover` that opens the hotspot on a loss runs (#3020; none does now; its file `/run/pai-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
@@ -241,7 +241,7 @@ lamp says so.
 | `skills.off`, `skills.on` (`{"name"}`) | (#2815, "Turning a skill off and on" below): a skill turned off or on on the person's tap, asked of root's manage helper as a remove is, and kept in `pai-skills`' `off` (a core skill shipped off turned on in its file and kept in `on`, #2585), so a round and a restart keep it; the reply is `skills.list`'s, read after it. A skill that is part of the lamp itself (a core grant), one that doesn't load, a name that is not a skill's and one not on the lamp are refused with why. Without the switch, V1's "not on this lamp" |
 | `skills.camera` (`{"name", "allow": bool}`) | (#3504's piece C, "The owner's yes to a skill's camera" below): the owner's yes to the skill seeing the camera's picture, given (`allow` true) or taken back, past the app's warning, asked of root's manage helper as off and on are and kept in `pai-skills`' `camera`; the reply is `skills.list`'s, read after it, with `camera: {name, allowed}`, what was kept for that name, on the lamp or not (#4099). A name that is not a skill's is refused, and `allow` that isn't a JSON bool is `allow must be true or false`. Without the switch, V1's "not on this lamp" |
 | `skills.seen_more` (`{"name", "allow": bool}`) | with `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543, "The owner's yes to a skill's seen_more" below): the owner's yes to the skill hearing `humans/doing_more` (when they last looked tired, worked at the desk and at what, or celebrated), given (`allow` true) or taken back, asked of root's manage helper as the camera's is and kept in `pai-skills`' `seen_more`; the reply is `skills.list`'s, read after it, with `seen_more: {name, allowed}`. A name that is not a skill's is refused, and `allow` that isn't a JSON bool is `allow must be true or false`. Without either switch, V1's "not on this lamp", and `can` doesn't name it |
-| `guard.on`, `guard.off` | with `PAI_GUARD_FROM_APP=on` (#2562, [guard-mode.md](guard-mode.md)): guard mode turned on or off from the owner's app, handed to `pai-skills`' call socket (`/run/pai-skills/call.sock`) as `{"op":"guard","turn":"on"\|"off","deadline_us":...}`, which takes it only with the same switch in its own unit and only from `pai-cloud`'s unit (by `SO_PEERCRED` and cgroup); `pai-cloud` turns nothing itself. `deadline_us` is the moment `pai-cloud` sent the op plus the 2 s it waits (`watch::FROM_APP_WAIT`, shared), on the host's shared monotonic clock (`pai_ipc::monotonic_us`): that socket answers one connection at a time, so an op read at or past it, behind a voice call, is let go ("guard.on let go: it waited N ms behind another call, past the app's 2 s") and nothing is turned, as the app was told; one with no `deadline_us`, from an older `pai-cloud`, is let go too. `{"guard": "on"}` or `{"guard": "off"}`, or `pai-skills`' reason (the privacy switch closed, its mark not showable, paused under the person's light, not installed), or "guard mode can't be reached on the lamp now". The faint mark still shows, and nothing is counted until the ring confirms it. Without the switch, V1's "not on this lamp" |
+| `guard.on`, `guard.off` | with `PAI_GUARD_FROM_APP=on` (#2562, [guard-mode.md](guard-mode.md)): guard mode turned on or off from the owner's app, handed to `pai-skills`' call socket (`/run/pai-skills/call.sock`) as `{"op":"guard","turn":"on"\|"off","deadline_us":...}`, which takes it only with the same switch in its own unit and only from `pai-cloud`'s unit (by `SO_PEERCRED` and cgroup); `pai-cloud` turns nothing itself. `deadline_us` is the moment `pai-cloud` sent the op plus the 2 s it waits (`watch::FROM_APP_WAIT`, shared), on the host's shared monotonic clock (`pai_ipc::monotonic_us`): that socket answers one connection at a time, so an op read at or past it, behind another program's call (pai-tasks', Hermes'; the voice's go on the skills' private `skills/call`), is let go ("guard.on let go: it waited N ms behind another call, past the app's 2 s") and nothing is turned, as the app was told; one with no `deadline_us`, from an older `pai-cloud`, is let go too. `{"guard": "on"}` or `{"guard": "off"}`, or `pai-skills`' reason (the privacy switch closed, its mark not showable, paused under the person's light, not installed), or "guard mode can't be reached on the lamp now". The faint mark still shows, and nothing is counted until the ring confirms it. Without the switch, V1's "not on this lamp" |
 | `skills.make`, `skills.made` | the voice's side always on (#2813, "A skill typed in the app" below; on in the product, fourteen-P15), and named in `can` only while pai-voice's maker answers `ready` (asked every 60 s; the lamp's own model makes it, so the voice says yes at once, and the button can show up to 60 s after pai-voice starts): `skills.make` (`{"words", "request_id"}`, the words at most 7,500 characters, the lamp's one safety bound (#8630), said in `system.info` as `make_skill_most_chars` (and, in bytes at most, `make_skill_most_bytes`), which the app follows with no cap of its own) hands the words to `pai-voice`'s app-make socket (`/run/pai-app-make/make.sock`), which makes the skill as the voice's own; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` (`{"request_id"}`, or `{}` for the newest) tells what became of the app's own ask: `state` (`making`, `on`, `not_kept` with `why`; `left_off` only for an ask from before #5977, when a kept skill waited for a spoken yes), and once kept its `name`, `description`, `version`, `sha256` and `may_use` (the skills page's rows). Nothing from the app puts a skill on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
 | `skills.upload.<upload_id>` (`upload_id` the first 16 lowercase hex of the file's SHA-256; no file inline) | with `PAI_SKILL_UPLOAD=on` and the skills page, and the same switch in `pai-voice`'s unit ("A skill added from a file" below); `can` names it `skills.upload`: answered `starting` at once, which keeps the file on the backend; the file is taken from the backend's `get-message` for that kind, checked and handed to `pai-voice`, and a second reply of the same kind follows once it settles: `success` with `{"state": "on", "upload_id", "added": "file", "uploaded": true, "name", "description", "version", "sha256", "may_use"}` once it is on (at once, with no spoken yes, since #5977), with `"asks_left_out": [{"phrase", "why"}]` too when `pai-voice` left any of its trigger phrases out of its asks (`PAI_MADE_SKILL_ASKS`; absent with none), or `failure` with why (a check, or not put on at the lamp). Either deletes the file on the backend; with no reply it is gone after a day. Nothing from the app puts it on |
 | `attach.<id>` (`id` the first 16 lowercase hex of the attachment's SHA-256; nothing inline) | with `PAI_ATTACHMENTS=on` (#7659, off unless set), in `pai-cloud`'s and `pai-voice`'s units; `can` names it `attach` ("A photo or a text from the app" below): answered `starting` at once; the attachment is taken from the backend's `get-message` for that kind, checked, written to `/run/pai-attachments/<id>` and told on `attachments/arrived`; a second reply of the same kind follows, `success` with `{"id", "kind", "bytes"}` or `failure` with why, so the backend deletes its copy. Off, refused as any kind this lamp doesn't take |
@@ -1255,24 +1255,32 @@ helper checks both in its own process and refuses with the same words
 [addons.md](addons.md)) is listed with `loads: false` and `why: "add-ons
 are off on this lamp"`, as `pai-skills` does not run it then.
 
-**Where it reads.** `pai-skills`' own folder, `/var/lib/pai/skills`
-(the product unit's `--dir`), with `pai-skills`' own loader
-(`pai_skills::load_each`), so the page says what `pai-skills list` says,
-a tool's name taken among them; no socket, topic or copy of the schema of
-its own. The loader reads some of its switches from the process it runs in,
-so `pai-cloud.service` carries the ones in `pai-skills.service` that change
-whether or how a skill loads, `on` alike in both: `PAI_AGENT_SERVICES` (a
-`do.task`'s connector grants, `gmail-read`), `PAI_MADE_SCRIPTS` (a made
-skill's own code), `PAI_SKILL_WRITES` (a write step), `PAI_MADE_SKILL_LOOSE`
-(a made skill's lamp-written limits left out), `PAI_UPLOAD_TO_AGENT` and
-`PAI_NUDGES_PRESENT`. Without them a connector skill `pai-skills` runs was
-listed `Doesn't load: grants: "gmail-read" is not a grant` (16 Nov).
-`pai-cloud` runs no task, write or make by them; install's test holds the two
-units alike ([switches.md](switches.md)). The folder is 0755 and its files 0644, so `pai-cloud` reads it as
-`pai` under its unit's `ProtectSystem=strict` with nothing widened. On
-this Mac the 13 skills of `skills/` are read in 32 ms (a debug
-build; not yet timed on a lamp). A folder that can't be read is answered
-"the lamp's skills can't be read now".
+**Where it reads.** Which skills there are is asked of `pai-skills` on
+its private `skills/catalog` (#10709, E3, [skills.md](skills.md), "Every
+skill folder, read for pai-cloud"), once a list, a remove, a file read and
+a Share: its own folder, `/var/lib/pai/skills` (the product unit's
+`--dir`), and the pushed one beside it, each loaded by `pai-skills`' own
+loader under `pai-skills.service`'s own switches, so the page says what the
+running `pai-skills` loads; the entries come in the reply's attachment, so
+no count of skills is past one bus message. `pai-cloud` loads no skill
+folder for the page or the report. Only Share's packer still loads a skill
+in `pai-cloud` (`pai_skills::package::pack`), so `pai-cloud.service` still
+carries the switches in `pai-skills.service` that change whether or how a
+skill loads, `on` alike in both: `PAI_AGENT_SERVICES` (a `do.task`'s
+connector grants, `gmail-read`), `PAI_MADE_SCRIPTS` (a made skill's own
+code), `PAI_SKILL_WRITES` (a write step), `PAI_MADE_SKILL_LOOSE` (a made
+skill's lamp-written limits left out), `PAI_UPLOAD_TO_AGENT` and
+`PAI_NUDGES_PRESENT`. Without them on the page a connector skill
+`pai-skills` runs was listed `Doesn't load: grants: "gmail-read" is not a
+grant` (16 Nov). `pai-cloud` runs no task, write or make by them; install's
+test holds the two units alike ([switches.md](switches.md)). A skill's own
+files are read in its folder (the lamp's or the pushed one, as the
+entry's group says; no path is sent), for
+`skills.files` and Share's package: the folder is 0755 and its files 0644,
+so `pai-cloud` reads them as `pai` under its unit's `ProtectSystem=strict`
+with nothing widened. `pai-skills` not answering within 3 s, or its folder
+unreadable, is answered "the lamp's skills can't be read now", never an
+empty lamp.
 
 **A skill's files (#8629, `skills.files`).** The owner asked that every
 skill's files be readable from its page, built-ins included (on lamp-9adf
@@ -1286,8 +1294,8 @@ walked (`SKILL.md`, `skill.toml`, `agent.toml`, `scripts/`, `moves/`,
 skill came from: `built-in` (a core skill, from the build), `store` (an
 installed one), `made` (`made: here`) or `pushed` (a paired computer's, in
 `skills-dev`). The name becomes a folder as the page's rows do (the lamp's
-own folder first, then the pushed one), so the page and the read cannot
-disagree. The first builder's three conditions (19:23, 25 Nov): **a link is
+own folder first, then the pushed one, both from `skills/catalog`), so the
+page and the read cannot disagree; only the files themselves are read here. The first builder's three conditions (19:23, 25 Nov): **a link is
 never followed** while listing, shown as `{"path", "link": true}` with no
 size and never read through, and a path under one is refused as `..` is;
 **at most 500 entries, and at most 500 folders walked**, then the walk
@@ -1358,9 +1366,10 @@ between the look and the open fails the same way). The app shows FILES for every
   most 64 bytes, and its id as `control.clients` lists it), so the app can say
   where it came from and list it under that computer; every other row leaves
   `pushed_by` out. It is what `skills.share` also takes, when it is on, loads, and is not
-  held. `skills.list` and each `skills.share` read the whole `skills-dev` folder
-  with `load_each` (the list is capped by `MOST_SKILLS`): fine at today's sizes,
-  to look at again if that folder grows. A core skill that says `made: here` is still
+  held. `skills.list` and each `skills.share` ask for every skill folder, the
+  whole `skills-dev` folder too, on `skills/catalog` (the list is capped by
+  `MOST_SKILLS`, the answer by the bus's 4 MiB attachment): fine at today's
+  sizes, to look at again if that folder grows. A core skill that says `made: here` is still
   core. Nothing writes `made: here` yet: the lamp skill creator will, when
   it makes one.
 - **`sha256`** (#2801): for a skill put on from a package (from the Skills
@@ -1546,8 +1555,9 @@ should ever remove one is a separate decision, not taken.
   again under the same name starts off, as it was left. A remove
   killed between the two steps leaves `.removed-NAME-PID`, which the running
   program passes over and the next install deletes.
-- **What the running lamp does.** Nothing is restarted. `pai-skills`
-  looks at its folder every 2 s, loads the rest again, gives back what the
+- **What the running lamp does.** Nothing is restarted. The helper says
+  the folder on the bus's `skills/folder` (#10709); `pai-skills`, which
+  looks at that every 2 s, loads the rest again, gives back what the
   removed skill held, stops its triggers and writes its tools for the voice
   again (`/run/pai-skills/tools.json`) without its function. The voice
   sees the catalog change within its next 2 s look and opens a new session
@@ -2331,7 +2341,7 @@ words or files, nor a made skill's SHA-256.
 
 | Field | What | Read from |
 |---|---|---|
-| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder with `pai-skills`' own loader and its off file (asked on `skills/state`, #10709), as the skills page reads them; a made skill's maker from its own card. A reading at which the off file is not known (pai-skills not answering, or the file unreadable) counts none on or off: the day keeps its own earlier reading's, or with none that day the last reading before it that knew, and with no such reading ever both fields are left out, never sent as zeros |
+| `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder as `pai-skills` loads it, each skill's source said there (asked on `skills/catalog`, #10709), and its off file (asked on `skills/state`), as the skills page reads them; a made skill's maker from its own card. A reading at which the skills or the off file are not known (pai-skills not answering, or its folder or the file unreadable) counts none on or off: the day keeps its own earlier reading's, or with none that day the last reading before it that knew, and with no such reading ever both fields are left out, never sent as zeros |
 | `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), asked on its `skills/state` (#10709), never read from the folder; made skills' by the maker on each card |
 | `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same totals |
 | `day.made_by_voice`, `day.made_by_app` | asks to make a skill that day, by voice and from the owner's app: `kept` (a made skill kept), `on` (put on, at once since #5977), `refused` (made nothing), `left_off` (kept and couldn't be put on, or asked about before #5977 and not put on) | the voice's running totals per maker (`counts.json` beside the made skills), asked on its app-make socket with `{"counts": {}}`, within 1 s; a voice from before it counted the app's says only `made_by_voice` |
@@ -2928,8 +2938,9 @@ the Wi-Fi needs `PAI_SETTINGS_WIFI=on` too (below).
   - **The lamp's name in the app never changes what the lamp answers to.**
     The wake word stays "Lamp"; only `host.device_name` reads it.
   - **A new language restarts the voice, after `success`.** The helper
-    writes `/etc/pai/setup/language` and answers, so `host.language`
-    reads the new value at once; then it waits for the voice to rest
+    writes `/etc/pai/setup/language`, publishes it as the kept
+    `setup/language` and only then answers, so `host.language` reads the
+    new value at once; then it waits for the voice to rest
     between turns (5 s, at most 45 s, as the app's restart waits) and runs
     `systemctl try-restart pai-voice.service`, which reads the file at
     start. The same language again restarts nothing. `system.info`,

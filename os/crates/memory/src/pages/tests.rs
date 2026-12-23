@@ -1,0 +1,512 @@
+use super::*;
+use serde_json::{Value, json};
+
+/// A step of the stream with these actions, as `pai-thought` writes one.
+fn step(actions: Value) -> ThoughtStep {
+    serde_json::from_value(json!({
+        "id": "s-1",
+        "at_us": 1,
+        "cause": "clock",
+        "answers": {
+            "seeing": "", "listening": "Mai: the interview is Friday", "people": "",
+            "mood": "", "awareness": "", "thought": "she seems tired", "habits": "",
+            "selection": "", "learning": ""
+        },
+        "actions": actions,
+    }))
+    .unwrap()
+}
+use std::os::unix::fs::PermissionsExt;
+
+/// A directory of this test's own, removed when the test ends.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("lmp-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn pages(&self) -> Pages {
+        // Seven hours east of UTC, as the main test lamp stands.
+        Pages::open(&self.0, LocalTime::Offset(7 * 60), 30).unwrap()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// 2026-12-22 09:05 at UTC+7.
+const MORNING: u64 = 1_797_905_100_000;
+const DAY_MS: u64 = 86_400_000;
+
+#[test]
+fn the_pages_directory_is_never_a_person() {
+    assert!(crate::Person::new(DIR).is_none());
+}
+
+#[test]
+fn a_note_lands_on_todays_page_as_a_timed_line_under_its_day() {
+    let scratch = Scratch::new("note");
+    let pages = scratch.pages();
+    assert!(
+        pages
+            .note(MORNING, "Mai said the interview is on Friday")
+            .unwrap()
+    );
+    assert!(
+        pages
+            .note(MORNING + 60_000, "  she\nlooked tired  ")
+            .unwrap()
+    );
+    assert!(!pages.note(MORNING, " \n\t").unwrap());
+    let file = scratch.0.join("Pages/days/2026-12-22.md");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "# 2026-12-22\n\n- 09:05 Mai said the interview is on Friday\n- 09:06 she looked tired\n"
+    );
+    for (path, mode) in [
+        (scratch.0.join("Pages"), 0o700),
+        (scratch.0.join("Pages/days"), 0o700),
+        (scratch.0.join("Pages/people"), 0o700),
+        (file, 0o600),
+    ] {
+        let found = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(found, mode, "{}", path.display());
+    }
+}
+
+#[test]
+fn the_opening_reads_yesterdays_page_and_today_is_kept_apart() {
+    let scratch = Scratch::new("yesterday");
+    let pages = scratch.pages();
+    // Nothing yet: an empty answer, not an error.
+    let none = pages.answer(&Page::Yesterday, MORNING).unwrap();
+    assert_eq!((none.day, none.text.as_str()), (None, ""));
+    pages
+        .note(MORNING - DAY_MS, "the window was open all afternoon")
+        .unwrap();
+    pages.note(MORNING, "a note of today").unwrap();
+    let yesterday = pages.answer(&Page::Yesterday, MORNING).unwrap();
+    assert_eq!(yesterday.page, "yesterday");
+    assert_eq!(yesterday.day.as_deref(), Some("2026-12-21"));
+    assert_eq!(
+        yesterday.text,
+        "# 2026-12-21\n\n- 09:05 the window was open all afternoon\n"
+    );
+    let today = pages.answer(&Page::Today, MORNING).unwrap();
+    assert_eq!(today.day.as_deref(), Some("2026-12-22"));
+    assert!(today.text.ends_with("- 09:05 a note of today\n"));
+    // After a day with no page, "yesterday" is the newest earlier day.
+    let later = pages
+        .answer(&Page::Yesterday, MORNING + 3 * DAY_MS)
+        .unwrap();
+    assert_eq!(later.day.as_deref(), Some("2026-12-22"));
+}
+
+#[test]
+fn the_day_turns_at_local_midnight() {
+    let scratch = Scratch::new("midnight");
+    let pages = scratch.pages();
+    // 2026-12-22 23:59 and 2026-12-23 00:01 at UTC+7.
+    let before = MORNING + (14 * 60 + 54) * 60_000;
+    pages.note(before, "late").unwrap();
+    pages.note(before + 2 * 60_000, "early").unwrap();
+    let days = scratch.0.join("Pages/days");
+    assert!(
+        fs::read_to_string(days.join("2026-12-22.md"))
+            .unwrap()
+            .ends_with("- 23:59 late\n")
+    );
+    assert!(
+        fs::read_to_string(days.join("2026-12-23.md"))
+            .unwrap()
+            .ends_with("- 00:01 early\n")
+    );
+}
+
+#[test]
+fn the_place_self_and_person_pages_are_read_as_written_and_a_bad_name_is_refused() {
+    let scratch = Scratch::new("others");
+    let pages = scratch.pages();
+    for page in [Page::Place, Page::Myself, Page::Person("owner".into())] {
+        let answer = pages.answer(&page, MORNING).unwrap();
+        assert_eq!((answer.day, answer.text.as_str()), (None, ""));
+    }
+    fs::write(scratch.0.join("Pages/place.md"), "A desk by the window.\n").unwrap();
+    fs::write(
+        scratch.0.join("Pages/people/owner.md"),
+        "Mai. Tea, not coffee.\n",
+    )
+    .unwrap();
+    assert_eq!(
+        pages.answer(&Page::Place, MORNING).unwrap().text,
+        "A desk by the window.\n"
+    );
+    let owner = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap();
+    assert_eq!(
+        (owner.page.as_str(), owner.text.as_str()),
+        ("person", "Mai. Tea, not coffee.\n")
+    );
+    assert!(
+        pages
+            .answer(&Page::Person("../place".into()), MORNING)
+            .is_err()
+    );
+}
+
+#[test]
+fn a_page_is_never_read_or_written_through_a_link() {
+    let scratch = Scratch::new("links");
+    let pages = scratch.pages();
+    let elsewhere = scratch.0.join("elsewhere.md");
+    fs::write(&elsewhere, "not a page\n").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, scratch.0.join("Pages/days/2026-12-22.md")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, scratch.0.join("Pages/self.md")).unwrap();
+    assert!(pages.note(MORNING, "through a link").is_err());
+    assert!(pages.answer(&Page::Today, MORNING).is_err());
+    assert!(pages.answer(&Page::Myself, MORNING).is_err());
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "not a page\n");
+}
+
+#[test]
+fn a_full_day_takes_no_more_notes() {
+    let scratch = Scratch::new("full");
+    let pages = scratch.pages();
+    let file = scratch.0.join("Pages/days/2026-12-22.md");
+    fs::write(&file, "x".repeat(MOST_DAY_BYTES as usize)).unwrap();
+    assert!(!pages.note(MORNING, "one more").unwrap());
+    assert_eq!(fs::metadata(&file).unwrap().len(), MOST_DAY_BYTES);
+}
+
+#[test]
+fn a_forget_of_one_person_takes_their_page_and_every_days_page() {
+    let scratch = Scratch::new("forget-one");
+    let pages = scratch.pages();
+    pages
+        .note(MORNING - DAY_MS, "Lan called about the trip")
+        .unwrap();
+    pages.note(MORNING, "Lan will come on Friday").unwrap();
+    fs::write(
+        scratch.0.join("Pages/people/p-0123456789abcdef.md"),
+        "Lan.\n",
+    )
+    .unwrap();
+    fs::write(scratch.0.join("Pages/people/owner.md"), "Mai.\n").unwrap();
+    fs::write(scratch.0.join("Pages/place.md"), "A desk.\n").unwrap();
+    pages.forget_person("p-0123456789abcdef").unwrap();
+    for page in [
+        Page::Today,
+        Page::Yesterday,
+        Page::Person("p-0123456789abcdef".into()),
+    ] {
+        assert_eq!(pages.answer(&page, MORNING).unwrap().text, "", "{page:?}");
+    }
+    // Another person's page and the place's stay.
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        "Mai.\n"
+    );
+    assert_eq!(
+        pages.answer(&Page::Place, MORNING).unwrap().text,
+        "A desk.\n"
+    );
+}
+
+#[test]
+fn a_forget_of_everything_takes_every_page() {
+    let scratch = Scratch::new("forget");
+    let pages = scratch.pages();
+    pages.note(MORNING, "a note").unwrap();
+    fs::write(scratch.0.join("Pages/place.md"), "x\n").unwrap();
+    fs::write(scratch.0.join("Pages/people/owner.md"), "x\n").unwrap();
+    pages.forget_all().unwrap();
+    for page in [Page::Today, Page::Place, Page::Person("owner".into())] {
+        assert_eq!(pages.answer(&page, MORNING).unwrap().text, "");
+    }
+}
+
+#[test]
+fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
+    let one = step(json!([
+        {"kind": "body", "what": "lean", "args": {}},
+        {"kind": "note", "what": "Mai's interview is on Friday"},
+        {"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}},
+        {"kind": "note", "what": "", "args": {"text": "the window was open"}},
+        {"kind": "note", "what": "  "},
+        {"kind": "talk", "what": "greet her"},
+        {"kind": "note", "what": "x".repeat(MOST_NOTE_CHARS + 50)},
+    ]));
+    let notes = notes(&one);
+    assert_eq!(
+        notes[..3],
+        [
+            "Mai's interview is on Friday".to_owned(),
+            "tea: she drinks it without sugar".to_owned(),
+            "the window was open".to_owned(),
+        ]
+    );
+    assert_eq!(notes.len(), 4);
+    assert_eq!(notes[3].chars().count(), MOST_NOTE_CHARS);
+    // The contract holds a step to 8 actions; the cap holds without it.
+    let many = step(json!(
+        (0..20)
+            .map(|i| json!({"kind": "note", "what": format!("n{i}")}))
+            .collect::<Vec<_>>()
+    ));
+    assert_eq!(super::notes(&many).len(), MOST_NOTES_A_STEP);
+    assert!(super::notes(&step(json!([]))).is_empty());
+}
+
+#[test]
+fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
+    let scratch = Scratch::new("about");
+    let pages = scratch.pages();
+    let one = step(json!([
+        {"kind": "note", "what": "she drinks tea, not coffee", "args": {"about": "owner"}},
+        {"kind": "note", "what": "the window was open"},
+        {"kind": "note", "what": "a bad name", "args": {"about": "../place"}},
+    ]));
+    assert_eq!(
+        notes_about(&one),
+        [
+            (
+                Some("owner".to_owned()),
+                "she drinks tea, not coffee".to_owned()
+            ),
+            (None, "the window was open".to_owned()),
+            (None, "a bad name".to_owned()),
+        ]
+    );
+    assert_eq!(notes(&one), ["the window was open", "a bad name"]);
+    assert!(
+        pages
+            .note_about("owner", MORNING, "she drinks tea, not coffee")
+            .unwrap()
+    );
+    assert!(
+        pages
+            .note_about("owner", MORNING + DAY_MS, "she starts at nine")
+            .unwrap()
+    );
+    assert!(!pages.note_about("../place", MORNING, "x").unwrap());
+    assert!(
+        !pages
+            .note_about("owner", 5_000, "before the clock")
+            .unwrap()
+    );
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        "# owner\n\n- 2026-12-22 she drinks tea, not coffee\n- 2026-12-23 she starts at nine\n"
+    );
+    // A forget of the owner takes their page.
+    pages.forget_person("owner").unwrap();
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        ""
+    );
+}
+
+#[test]
+fn the_owners_name_is_never_written_on_a_page() {
+    assert_eq!(
+        without("Mai likes tea; Mai's mug is blue", "Mai"),
+        "the person likes tea; the person's mug is blue"
+    );
+    // Only as a whole word, as typed or with a capital first letter, and in
+    // capitals only past two letters: "AN" may be the article.
+    assert_eq!(
+        without("an apple, An said, Anna came, AN", "An"),
+        "an apple, the person said, Anna came, AN"
+    );
+    assert_eq!(
+        without("MAI waved at Mai", "Mai"),
+        "the person waved at the person"
+    );
+    // A name's parts too, of two letters or more; the whole name is one.
+    assert_eq!(
+        without("Thảo Nguyen called", "Thảo Nguyen"),
+        "the person called"
+    );
+    assert_eq!(
+        without(
+            "Thảo likes tea; NGUYEN on the door; Le came",
+            "Thảo Nguyen Le"
+        ),
+        "the person likes tea; the person on the door; the person came"
+    );
+    assert_eq!(without("a cat", "Thảo A"), "a cat");
+    let scratch = Scratch::new("name");
+    let file = scratch.0.join("owner");
+    fs::write(&file, "Mai\n").unwrap();
+    let pages = scratch.pages().owner_file(Some(file.clone()));
+    pages
+        .note(MORNING, "Mai said the interview is Friday")
+        .unwrap();
+    pages
+        .note_about("owner", MORNING, "Mai drinks tea")
+        .unwrap();
+    let day = pages.answer(&Page::Today, MORNING).unwrap().text;
+    let owner = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap()
+        .text;
+    assert!(
+        day.ends_with("- 09:05 the person said the interview is Friday\n"),
+        "{day}"
+    );
+    assert!(
+        owner.ends_with("- 2026-12-22 the person drinks tea\n"),
+        "{owner}"
+    );
+    assert!(!day.contains("Mai") && !owner.contains("Mai"));
+    // The name is read at each note: a name set later is kept off too, and none takes nothing out.
+    fs::write(&file, "Lan").unwrap();
+    pages.note(MORNING, "Lan and Mai met").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 the person and Mai met\n")
+    );
+    fs::remove_file(&file).unwrap();
+    pages.note(MORNING, "Lan left").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 Lan left\n")
+    );
+}
+
+#[test]
+fn a_line_loses_its_breaks_controls_and_direction_marks() {
+    assert_eq!(
+        one_line("a\u{202e}b\r\nc\u{7}d\u{2028}e").as_deref(),
+        Some("ab c d e")
+    );
+    assert_eq!(one_line("\u{200f}\n"), None);
+}
+
+/// The watcher reads a step from the stream's one writer alone: a step
+/// another unit writes leaves today's page as it was, and the stream's own
+/// note lands on it.
+#[test]
+fn only_the_streams_own_step_reaches_todays_page() {
+    let scratch = Scratch::new("watch");
+    // A short root: a Unix socket's path holds 103 bytes.
+    let bus = Scratch(PathBuf::from(format!("/tmp/lmpb-{}", std::process::id())));
+    let _ = fs::remove_dir_all(&bus.0);
+    fs::create_dir(&bus.0).unwrap();
+    let pages = Arc::new(scratch.pages());
+    let stop = Arc::new(AtomicBool::new(false));
+    let as_thought = Arc::new(AtomicBool::new(false));
+    let naming = Arc::clone(&as_thought);
+    let on = Bus::new(&bus.0)
+        .unwrap()
+        .rescan_every(Duration::from_millis(5));
+    let steps = on
+        .subscribe_from_naming(
+            ThoughtStep::TOPIC,
+            "memory",
+            ThoughtStep::TYPE,
+            ThoughtStep::WRITERS,
+            Box::new(move |_| {
+                let unit = if naming.load(Ordering::Acquire) {
+                    "pai-thought.service"
+                } else {
+                    "pai-skills.service"
+                };
+                Some(pai_bus::caller::Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.to_owned()),
+                })
+            }),
+        )
+        .unwrap();
+    let handle = watch_on(steps, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
+    let mut out = on
+        .publisher_declared(STEP, &ThoughtStep::declaration(), "thought")
+        .unwrap();
+    let today = scratch
+        .0
+        .join("Pages/days")
+        .join(format!("{}.md", pages.day_name(now_unix_ms())));
+    let forged = step(json!([{"kind": "note", "what": "a forged note"}]));
+    for _ in 0..20 {
+        let _ = out.publish_json(1, &forged);
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert!(!today.exists(), "a step from pai-skills reached the page");
+    as_thought.store(true, Ordering::Release);
+    let own = step(json!([{"kind": "note", "what": "a step's note"}]));
+    let mut found = String::new();
+    for _ in 0..200 {
+        let _ = out.publish_json(1, &own);
+        thread::sleep(Duration::from_millis(25));
+        found = fs::read_to_string(&today).unwrap_or_default();
+        if found.contains("a step's note") {
+            break;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    assert!(found.contains(" a step's note\n"), "{found:?}");
+    assert!(!found.contains("forged"), "{found:?}");
+}
+
+#[test]
+fn a_days_page_is_kept_as_long_as_memorys_days_and_no_longer() {
+    let scratch = Scratch::new("keep");
+    let pages = scratch.pages();
+    let days = scratch.0.join("Pages/days");
+    pages.note(MORNING - 40 * DAY_MS, "long ago").unwrap();
+    pages
+        .note(MORNING - 29 * DAY_MS, "within the month")
+        .unwrap();
+    // The first note of a later day prunes once: keep 30 days, today among them.
+    let fresh = Pages::open(&scratch.0, LocalTime::Offset(7 * 60), 30).unwrap();
+    fresh.note(MORNING, "today").unwrap();
+    let mut names: Vec<String> = fs::read_dir(&days)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["2026-11-23.md", "2026-12-22.md"]);
+    // A page put back the same day stays until the next day's prune.
+    fs::write(days.join("2026-11-01.md"), "x\n").unwrap();
+    assert!(!fresh.prune(MORNING).unwrap());
+    assert!(days.join("2026-11-01.md").exists());
+    assert!(fresh.prune(MORNING + DAY_MS).unwrap());
+    assert!(!days.join("2026-11-01.md").exists());
+}
+
+#[test]
+fn no_note_is_written_before_the_clock_is_set() {
+    let scratch = Scratch::new("clock");
+    let pages = scratch.pages();
+    assert!(!pages.note(5_000, "a note at boot").unwrap());
+    assert_eq!(
+        fs::read_dir(scratch.0.join("Pages/days")).unwrap().count(),
+        0
+    );
+}

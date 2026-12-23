@@ -44,7 +44,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: pai-sim scene-clock DIR [--at HH:MM (the scene's hour of the day, in the system's zone)] | scene FILE DIR [--speed N] [--mind] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] [--brain [--mind-listen 127.0.0.1:PORT] [--mind-script FILE] (Brain v3: pai-mind beside the lamp, and the voice's hand-over to it; docs/brain-v3-try.md)] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim units started BUS PID PROGRAM (a part another launcher started, pai-schedule say, written in the parts' table in that bus root with its product unit's unit and user: the container's entry script) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
+const USAGE: &str = "usage: pai-sim scene-clock DIR [--at HH:MM (the scene's hour of the day, in the system's zone) | --at-last HH:MM (the last time that hour came: for a scene with remind)] | scene FILE DIR [--speed N] [--mind] | people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] [--brain [--mind-listen 127.0.0.1:PORT] [--mind-script FILE] [--thought-script FILE (the scripted model of pai-thought, the stream, started beside the mind)] (Brain v3: pai-mind beside the lamp, and the voice's hand-over to it; docs/brain-v3-try.md)] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim units started BUS PID PROGRAM (a part another launcher started, pai-schedule say, written in the parts' table in that bus root with its product unit's unit and user: the container's entry script) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim model DIR --script FILE [--listen 127.0.0.1:PORT] [--scene-clock DIR/scene-clock (waits on a desk played fast)] (Brain v3's scripted model: an OpenAI-compatible /chat/completions answering from the script, for the mind's tests; its token in DIR/model.token, every request in DIR/model.asked.jsonl) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -61,14 +61,20 @@ fn main() {
     }
     // `scene-clock DIR`: the scene clock made ahead, so the loop and the recorder attach before a scene plays (scene.rs).
     if args.get(1).map(String::as_str) == Some("scene-clock")
-        && (args.len() == 3 || (args.len() == 5 && args[3] == "--at"))
+        && (args.len() == 3
+            || (args.len() == 5 && matches!(args[3].as_str(), "--at" | "--at-last")))
     {
-        // `--at HH:MM`: the scene's hour of the day, in the system's zone, as the parts read it (`--zone system`).
+        // `--at HH:MM`: the scene's hour of the day, in the system's zone, as the parts read it (`--zone system`): today's.
+        // `--at-last HH:MM`: the last time that hour came, today's or yesterday's (a scene that sets a reminder).
+        let last = args.get(3).is_some_and(|option| option == "--at-last");
         let at = match args.get(4) {
             None => None,
             Some(text) => {
                 let Some(minute) = pai_sim::scene::minute_of_day(text) else {
-                    eprintln!("pai-sim: scene-clock: --at takes HH:MM, 00:00 to 23:59, not {text}");
+                    eprintln!(
+                        "pai-sim: scene-clock: {} takes HH:MM, 00:00 to 23:59, not {text}",
+                        args[3]
+                    );
                     std::process::exit(2);
                 };
                 match pai_local_time::LocalTime::zone("system") {
@@ -80,10 +86,15 @@ fn main() {
                 }
             }
         };
-        match pai_sim::scene::make_clock_at(
-            Path::new(&args[2]),
-            at.as_ref().map(|(minute, zone)| (*minute, zone)),
-        ) {
+        let dir = Path::new(&args[2]);
+        let made = match &at {
+            Some((minute, zone)) if last => pai_sim::scene::make_clock_at_last(dir, *minute, zone),
+            at => pai_sim::scene::make_clock_at(
+                dir,
+                at.as_ref().map(|(minute, zone)| (*minute, zone)),
+            ),
+        };
+        match made {
             Ok(_) => println!(
                 "pai-sim: the scene clock is at {} (boot id {}{}); attach with --clock-file and --boot-id, then play with `pai-sim scene FILE DIR`",
                 pai_sim::scene::clock_path(Path::new(&args[2])).display(),
@@ -229,6 +240,8 @@ fn main() {
         (Some("model"), Some(dir)) => model(&dir, &args),
         (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
         (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
+        // A reminder the stand-in voice said, completed in the schedule (voice.rs).
+        (Some(voice::REMINDER_SAID), Some(bus_root)) => voice::run_reminder_said(&bus_root),
         // The stand-in voice's hand-over to pai-mind, started by `run --brain` itself (brain.rs).
         (Some(pai_sim::brain::HAND_OVER), Some(bus_root)) if args.len() >= 4 => {
             pai_sim::brain::run_hand_over(
@@ -698,6 +711,20 @@ impl VoicePlan {
     }
 }
 
+/// Why a run that starts the mind (`--brain`) or the tasks stand-in (`--tasks`) cannot work when the build is not the virtual
+/// lamp's (no `sim-paths`): the parts' table names no caller, so each private door refuses the mind's asks with no line of its
+/// own (`timed_out`, `unavailable`, `not allowed`; Bench M2, sim-2 and scene 11, 21 Dec). `None` when the run can work.
+fn without_sim_paths(args: &[String], built_with: bool) -> Option<String> {
+    if built_with || !(pai_sim::brain::wanted(args) || pai_sim::tasks::wanted(args)) {
+        return None;
+    }
+    Some(
+        "--brain and --tasks need a build with the virtual lamp's caller names, or the mind's asks go unanswered: \
+         rebuild every program with `--features pai-bus/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
+            .to_owned(),
+    )
+}
+
 fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     private_dir(dir)?;
     if let Some(log) = option(args, "--log") {
@@ -711,6 +738,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             std::io::ErrorKind::InvalidInput,
             problem,
         ));
+    }
+    // Before anything starts: without `sim-paths` no private door names its caller, so the mind's asks go unanswered.
+    if let Some(line) = without_sim_paths(args, pai_bus::sim_units::SIM_PATHS) {
+        return Err(std::io::Error::other(line));
     }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
@@ -1123,7 +1154,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // On a scene's clock the scene is the eyes (`scene.rs`): it says the faces, `room/presence`, `eyes/near`,
     // `room/activity` and `room/stood_up` as the person arrives, sits, leaves and comes back. The stand-in's one face
     // from `DIR/people` would be said beside it, as fresh at `--speed 1`, and every reader would see someone there
-    // throughout (scene 5, `hello`).
+    // throughout.
     let scene_says_people = scene_clock.is_some();
     if scene_says_people {
         senses = senses.scene_says_people();
@@ -1352,7 +1383,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let marked = ring.camera_marked_us != 0
                 && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
             // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
-            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
+            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
             let (head_open, host_open) = pai_sim::eyes::camera_open(
                 camera_always,
                 camera_on_mark,
@@ -1417,6 +1448,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if brain_controls && let Err(line) = pai_sim::controls::present(&bin) {
         eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
         brain_controls = false;
+    }
+    // The real voice opens its microphones only on the real pai-gate's open: refused in words without it.
+    if real_voice.is_some() {
+        pai_sim::kit_parts::gate_for_real_voice(&bin).map_err(std::io::Error::other)?;
     }
     let mut controls: Option<Child> =
         if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
@@ -1554,8 +1589,28 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
-    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`).
-    match pai_sim::kit_parts::gate(&bin, &bus_root) {
+    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`). A person's mute is kept in the
+    // lamp's own folder, as `/var/lib/pai-gate` (0700) is on a lamp.
+    let gate_state = dir.join("gate");
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&gate_state)?;
+    }
+    match pai_sim::kit_parts::gate(&bin, &bus_root, &gate_state) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
+    // The real pai-light, as every lamp runs it: it settles the person's light and the lights asked for on `light/show`, which
+    // the stand-in ring draws (kit_parts.rs `light`). In a scene only its `robot/outcome` is on the scene's clock.
+    match pai_sim::kit_parts::light(&bin, &bus_root) {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
@@ -1586,6 +1641,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-call: whether each heard line was for the lamp, and to start, stop or pause (kit_parts.rs `call`).
+    match pai_sim::kit_parts::call(&bin, &bus_root) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
@@ -1598,6 +1663,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--brain`: pai-mind beside the world view, listening for the voice's hand-over (brain.rs).
     // Its model: the real voice's own settings, else the scripted model, kept running for the lamp's life (`_mind_model`).
     let mut _mind_model = None;
+    let mut _thought_model = None;
     if let Some(mind) = mind {
         let voice_config = real_voice
             .as_ref()
@@ -1610,7 +1676,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             scene_clock.as_deref(),
         )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
-        let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
+        let (parts, missing) =
+            pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config, dir);
         _mind_model = Some(model);
         for line in missing {
             eprintln!("pai-sim: {line}");
@@ -1620,6 +1687,27 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
             let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
+        }
+        // The stream (Dec 22 design): pai-thought, its model always the scripted one here, kept running for the lamp's life
+        // (`_thought_model`). A lamp without the binary runs on without the stream, and says so.
+        let thought_program = bin.join(pai_sim::brain::THOUGHT_PROGRAM);
+        if thought_program.is_file() {
+            let script = pai_sim::brain::thought_script(args);
+            let model =
+                pai_sim::brain::thought_model(dir, script.as_deref(), scene_clock.as_deref())?;
+            eprintln!("pai-sim: Brain v3: pai-thought's model is {}", model.told);
+            match pai_sim::brain::thought(&bin, &bus_root, &model) {
+                Ok(part) => {
+                    let mut args = part.args;
+                    pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                    let child = watched_group(part.program).args(args).spawn_part()?;
+                    extras.push((part.name, child));
+                }
+                Err(line) => eprintln!("pai-sim: {line}"),
+            }
+            _thought_model = Some(model);
+        } else if let Some(line) = pai_sim::brain::thought_missing(&bin) {
+            eprintln!("pai-sim: {line}");
         }
         // With no real voice the stand-in hands each heard line over and says the answer, in a process the mind takes as pai-voice.
         if real_voice.is_none() {
@@ -1635,21 +1723,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             pai_sim::brain::MIND_ON_THE_BUS,
             bus_root.display()
         );
-        // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
-        match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
-            Ok(part) => {
-                let mut args = part.args;
-                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-                let child = watched_group(part.program).args(args).spawn_part()?;
-                extras.push((part.name, child));
-            }
-            Err(line) => eprintln!("pai-sim: {line}"),
-        }
         // The listening signs and the feeling in the head are pai-expression's: with no kit, `--brain` starts it as the kit does
         // (kit.rs `expression`); the container runs its own.
         if kit_port.is_none() && !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)
@@ -1717,7 +1801,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)
@@ -1740,11 +1830,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     children.push(
                         watched_group(program)
                             .args(given)
-                            .envs(
-                                pai_sim::kit_skills::SWITCHES
-                                    .iter()
-                                    .filter_map(|s| s.split_once('=')),
-                            )
+                            // The container's switches, and the virtual lamp's marker (kit_skills.rs `VIRTUAL_LAMP`).
+                            .envs(pai_sim::kit_skills::environment())
                             .stdout(log.try_clone()?)
                             .stderr(log)
                             .spawn_part()?,
@@ -2301,6 +2388,35 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// `--brain` or `--tasks` on a build without `sim-paths` is refused with one line; with it, or with neither flag, it is not.
+    #[test]
+    fn brain_or_tasks_without_sim_paths_is_refused_in_one_line() {
+        let args = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        for flag in ["--brain", "--tasks"] {
+            let line = super::without_sim_paths(&args(&["run", "d", flag]), false).unwrap();
+            assert!(line.contains("sim-paths") && !line.contains('\n'), "{line}");
+            assert_eq!(
+                super::without_sim_paths(&args(&["run", "d", flag]), true),
+                None
+            );
+        }
+        assert_eq!(
+            super::without_sim_paths(&args(&["run", "d", "--kit"]), false),
+            None
+        );
+    }
+
+    /// The refusal reads pai-bus's own flag, which is what the bundle turns on (`--features pai-bus/sim-paths`, never `pai-sim/sim-paths`):
+    /// a build with that flag is not refused, one without it is. Run it both ways (`cargo test -p pai-sim`, and with `--features pai-bus/sim-paths`).
+    #[test]
+    fn the_refusal_follows_the_buss_flag_as_the_bundle_builds_it() {
+        let args = ["run", "d", "--brain"].map(String::from);
+        assert_eq!(
+            super::without_sim_paths(&args, pai_bus::sim_units::SIM_PATHS).is_none(),
+            pai_bus::sim_units::SIM_PATHS
+        );
+    }
+
     /// A part that takes a moment to close down is gone when `end_parts` returns, not a moment after.
     #[test]
     fn the_end_of_a_run_waits_for_a_part_still_closing_down() {

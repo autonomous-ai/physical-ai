@@ -19,6 +19,17 @@ observation, so the software mute alone closes the microphones; `serve`
 refuses to start without `--controls-mute`, and the wait never starts the
 muted indicator ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)).
 
+On either Controls route the voice also reads `gate/senses`, from
+`pai-gate.service` alone (`crate::gate_senses`, contract 0.29): the wait
+opens a cycle only when its own yes (the slide and the software mute, as
+above) **and** a fresh `open` from the gate both hold, and a cycle that
+finds the gate shut, unheard for 3 s or not the gate's ends with a
+`GateShut` token by the mute's own revocation (`voice/privacy` says no at
+once, the eyes told no), records `service_cycle_muted` with `reason`
+`gate_shut`, and waits again after verified cleanup. A gate shut never
+touches the mute record or `voice/mute`. With the route unset nothing is
+asked of the gate.
+
 During that mode's quiescent wait, a separate optional ring process starts only
 after a validated muted observation and may show a dark-red physical-mute
 breath. It reads the shared validated privacy lease,

@@ -2042,6 +2042,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut latest_us = 0u64;
     let mut looked_at = Instant::now();
     let mut face_at: Option<Instant> = None;
+    // The quick looks after a first sight (`pace::FirstSight`, #11876 piece 11).
+    let mut first_sight = pai_eyes::pace::FirstSight::default();
     // With --record on, each look's frame and what the eyes made of it, for
     // measuring vision offline (`pai_eyes::record`, docs/vision-eval.md).
     let mut recorder = if arguments.record {
@@ -3159,13 +3161,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // Four looks a second with a face, or while a computer wants a hand
         // followed (pai-control lets a hand go after a second unheard).
-        let every = if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR)
-            || hands_look.as_ref().is_some_and(|hands| hands.wants_hand())
-        {
-            LOOK_EVERY
-        } else {
-            GLANCE_EVERY
-        };
+        // A first sight's two looks come quicker still, so an arrival turns
+        // the head within a second (`pace::FirstSight`).
+        let every = first_sight.every(
+            if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR)
+                || hands_look.as_ref().is_some_and(|hands| hands.wants_hand())
+            {
+                LOOK_EVERY
+            } else {
+                GLANCE_EVERY
+            },
+        );
         // PAI_EYES_ASD_LOOK_WAITS: while pai-npu reads for Light-ASD, a due
         // look waits (frames keep being read), up to `npu::ASD_LOOK_WAIT` past due.
         let look_waits_now = pai_eyes::npu::asd_look_waits(asd_look_waits, next_look.as_ref());
@@ -4181,6 +4187,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 Ok(face) => {
                     looks += 1;
                     with_face += u32::from(face.is_some());
+                    first_sight.looked(
+                        face.is_some(),
+                        face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR),
+                    );
                     if let Some(face) = face.as_ref() {
                         face_at = Some(Instant::now());
                         if let Some(presence) = presence.as_mut() {

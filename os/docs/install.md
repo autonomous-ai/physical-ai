@@ -102,10 +102,10 @@ differs. Folders are what the unit makes or names.
 | air | `pai-air` | orangepi, `/dev/i2c-0` | none | none | the bus |
 | air's bus clock | `pai-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `pai-tasks serve` | orangepi | `/var/lib/pai-tasks/` (0700); `/run/pai-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
-| mood | `pai-mood serve --zone system` (see `mood.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
 | world | `pai-world --zone system --bus-root /run/pai-bus` (`world.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | posture | `pai-posture --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`body/posture`) |
 | gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
+| light | `pai-light --bus-root /run/pai-bus` (`light.md`) | pai | none | none | the bus (`light/show`, `light/outranked`) |
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`learn/notes`) |
 | choice | `pai-choice --zone system --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`policy/decisions`) |
@@ -169,7 +169,7 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`PAI_SCHEDULE_SOCKET`, `PAI_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, attention, learn, choice** | Ears, air, mood, world, posture, gate, attention, learn and choice only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, light, attention, learn, choice** | Ears, air, mood, world, posture, gate, light, attention, learn and choice only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:
@@ -206,8 +206,8 @@ build hash taken out. Same board (Orange Pi 4 Pro), two lamps.
   `--mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100`,
   `--keep-days 30 --memory-days`, …), and `CPUAffinity=6 7` (the board's
   two fast cores; keeper.md).
-- The body's speeds and limits: `--reach 150,15,1,250 --speed 300
-  --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120
+- The body's speeds and limits: `--reach 220,80,1,250 --speed 800
+  --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120
   --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on
   --force-limit 600 --wake on --rest-glance on --look-at-name on`.
 - The controls' wiring, `controls-pins.json`: a property of the board.
@@ -253,9 +253,8 @@ with its own enabled default. The 21 included skills are listed in
 The product no longer supplies `humans/posture` or `humans/doing_more`,
 so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
-Night sleep (#940) is on: when the lamp sleeps at night, moved out of
-Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
-built-in sleep as the fallback for one release.
+Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
+says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
 Startle (#2822) is the startle's move, Expression's glance at a sudden
 sound: Expression reads its `[startle]` when it starts and plays it as its
 reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
@@ -973,6 +972,7 @@ product does it with systemd alone (#811):
 | `pai-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `pai.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
 | `pai-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `pai-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). It looks at `pai-body`, then at `lamp-body`: a lamp still on the old product runs this updater from its own `lamp-body-port.service`, with the old name. A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in pai-cloud's exit note (`/run/pai-exits`) |
 | `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
+| `pai-setup-language.service` | in the target, after setup | a one-shot at each start of the lamp: `pai-setup language` publishes the owner's language from the language file as the kept `setup/language`, since the bus starts empty at boot; the change helper publishes each new language itself. Writes only under `/run/pai-bus` (#10709's A41) |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.
@@ -3821,7 +3821,8 @@ itself, never reads half a file, and a changed file keeps its owner.
 here, on the lamp's own shell. Its ssh is key only (`BatchMode`);
 `PAI_SSH="sshpass -e ssh"` with `SSHPASS` reaches a lamp by password. It
 runs on a Mac's bash 3.2 too. It never carries an AppleDouble `._*` or a `.DS_Store`: a Mac's tar packs with `COPYFILE_DISABLE=1`, and `--apply` refuses to write either name, and says so; one already on the lamp is listed as safe to remove (23 Oct, seven written into lamp-06c1 from a Mac before this). Then restart the parts that read the folders at start
-(pai-voice, pai-expression; pai-skills reloads by itself) and check
+(pai-voice, pai-expression; pai-skills reloads once `--apply` says the
+folder on `skills/folder` with `pai-skills say-folder`, #10709) and check
 their journals for `skill.toml: No such file`. On lamp-75c9 (installed by
 `lamp-update install` of `ef1eb0cf2`), its dry run at that build found
 all 47 files the same, and at `ae4ab0022` eight to change.
@@ -4303,8 +4304,9 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
   own removed, #2825), its reminders and task news waiting for their
-  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`), and
-  `PAI_SKILLS_ASK=skip` until the Policy's gate (#939). Only in tests: no
+  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`); on Brain v3
+  it sets no ask switch, since every run a skill starts by itself is
+  raised as an impulse for `pai-choice`. Only in tests: no
   lamp has run the product unit with them yet, and Reminders and Task news
   have not run as skills on any lamp.
 - Bedtime and Morning (#1672): an installed skill, enabled since #5753.

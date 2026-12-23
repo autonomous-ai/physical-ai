@@ -714,7 +714,15 @@ The turn's told lines keep the memory's search rank: a noticed preference,
 promise or thread is told in its own ranked place, never put first (#10529;
 before, `PAI_MEMORY_NOTICED_IN_RANK` put them first once the first 6 ranked
 were taken, and without it a noticed thing ranked below the 6 took a place
-first).
+first). In their own search an active episode of theirs (an observation the
+nightly pass made, `nightly.kind` "episode") is told the same way, by a
+shared word, "noticed about them": a private one marked as theirs alone, a
+secret one never; the room's search tells none (#10672: a hand-off task older
+than the kept days lives only in its night episode, and the model learnt it
+only when it called `recall`; tested in
+`remember::tests::their_own_episode_is_told_and_the_rooms_is_not`). It was
+already in the search's answer, inside the same 20 entries and 8,192 bytes,
+so it takes no place another line had.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
@@ -2617,7 +2625,14 @@ memory.md): never keep health, medicine, money or another person's private
 matters unless the person asked the lamp to remember them. An item that
 names them is dropped unless every source it cites is a kept thing (the
 person asked) or an item resting on one; one kept thing among exchanges is
-not enough. The check is a word list of health and money terms in
+not enough. One exception (#10672, the owner's ruling of 20 Dec): an
+episode's topic and gist may name them when every record it spans is a
+kept thing or the person's own agent task (`nightly::own_task`: a task's
+news, `agent_task` with its `agent_asks`, or the exchange it was handed over
+in, in a known person's own scope, no `speakers` row naming anyone else; a
+news the person answered with health or money words is not one).
+The episode's feeling and every other kind stay kept-only; room talk,
+overheard speech and other people's lines are never an agent task. The check is a word list of health and money terms in
 English and Vietnamese (`nightly::private`, with currency signs); the prompt
 carries the rule, the list is the backstop and misses a paraphrase. A
 `relationship` profile line is a name and a relation, at most 8 words; a
@@ -2740,7 +2755,8 @@ week. A chapter never reads an exchange; it cites the items it rests on
   (fewer than a third of its content words in the cited items' words: the
   model sums up, it adds nothing), `private_kind` (the nightly pass's
   health and money word check, unless every cited item rests on a kept
-  thing), `full` (the person's 512 live items or 2,048 observations),
+  thing or is an episode resting only on kept things and the person's own
+  agent tasks), `full` (the person's 512 live items or 2,048 observations),
   `done` (the week has its chapter). Answer
   `{"ok":true,"accepted":0|1,"reasons":{…},"id"}`; a repeated apply gives
   the same answer.

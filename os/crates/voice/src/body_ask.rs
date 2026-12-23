@@ -26,7 +26,19 @@
 use crate::say::{Answer, OwnAsks};
 use pai_bus::Bus;
 use pai_msgs::{Diagnostic, NameHeard};
-use std::{thread, time::Duration};
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::Duration,
+};
+
+/// The reader's generation: each start takes the next, and a reader whose
+/// generation is not the newest ends within [`READ_WITHIN`], its two
+/// subscriptions with it. The coordinator starts one per conversation, and a
+/// head sleep and wake begins a new one: on the main test lamp each left a
+/// reader behind, and 68 wakes left the voice out of open files (the PM's
+/// 19:28 on #11876).
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// The ask's skill name, for the say service's journal.
 const SKILL: &str = "body";
@@ -122,21 +134,32 @@ pub fn start_from_environment(asks: OwnAsks) {
         eprintln!("pai-voice: the body's ask is not said: the bus is off");
         return;
     }
-    let started = Bus::from_environment().and_then(|bus| {
-        let reports = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
-        let names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
-        thread::Builder::new()
-            .name("pai-voice-body-ask".into())
-            .spawn(move || run(reports, names, &asks))
-    });
-    if let Err(error) = started {
+    if let Err(error) = Bus::from_environment().and_then(|bus| start_on(&bus, asks)) {
         eprintln!("pai-voice: the body's ask is not said: {error}");
     }
 }
 
-fn run(mut reports: pai_bus::Subscriber, mut names: pai_bus::Subscriber, asks: &OwnAsks) {
+/// Start this conversation's reader on `bus`, saying through `asks`; the
+/// reader of an earlier one ends, so there is one at a time.
+pub fn start_on(bus: &Bus, asks: OwnAsks) -> std::io::Result<()> {
+    let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    let reports = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
+    let names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    thread::Builder::new()
+        .name("pai-voice-body-ask".into())
+        .spawn(move || run(reports, names, &asks, generation))?;
+    Ok(())
+}
+
+fn run(
+    mut reports: pai_bus::Subscriber,
+    mut names: pai_bus::Subscriber,
+    asks: &OwnAsks,
+    generation: u64,
+) {
     let mut ask = BodyAsk::default();
-    loop {
+    // Until a newer conversation's reader takes over.
+    while GENERATION.load(Ordering::Acquire) == generation {
         let read = reports.recv(READ_WITHIN);
         let now_us = pai_ipc::monotonic_us();
         let mut line = match read {
@@ -188,6 +211,37 @@ fn say(asks: &OwnAsks, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The PM's 19:28 on #11876: each head sleep and wake begins a new
+    /// conversation, which starts this reader again. A hundred starts on one
+    /// bus leave one reader on each topic, the earlier ones ended with their
+    /// subscriptions, so the voice's open files stay flat.
+    #[test]
+    fn a_hundred_conversations_leave_one_reader() {
+        let root = std::path::PathBuf::from(format!("/tmp/vba-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let readers = |topic: &str| {
+            bus.subscribers(topic)
+                .unwrap()
+                .into_iter()
+                .filter(|l| l.listening && l.socket.starts_with(SUBSCRIBER))
+                .count()
+        };
+        for _ in 0..100 {
+            start_on(&bus, OwnAsks::detached()).unwrap();
+        }
+        // Each earlier reader sees a newer generation within READ_WITHIN.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while (readers(Diagnostic::TOPIC) > 1 || readers(NameHeard::TOPIC) > 1)
+            && std::time::Instant::now() < until
+        {
+            thread::sleep(READ_WITHIN);
+        }
+        assert_eq!(readers(Diagnostic::TOPIC), 1);
+        assert_eq!(readers(NameHeard::TOPIC), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
     use pai_body::ask::STOPPED_ASKING;
     use pai_msgs::{KeyValue, Level};
 
