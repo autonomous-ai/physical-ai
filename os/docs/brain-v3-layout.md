@@ -61,8 +61,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.97 | what `pai-thought` hands over with a `talk`: its feeling, moves and light, through `pai-act` to `mind/moment` | the 23 Dec build, point 2 | Core Loop-140c, World (Dec 22), Quiet 2 | | no |
 | 0.98 | `pai-talk` may change the lamp's one feeling, through its one writer | the 23 Dec build, point 2 | World (Dec 22), Core Loop-140c | | no |
 | 0.99 | `voice/stt`, a new event `pai-voice` alone writes: a speech-to-text model opened or closed under the speech split, and why, with no words | the 23 Dec build | Builder 2b | | no |
+| 0.100 | `pai-learn`'s new job: it reads the new talk and notes with the list it keeps, and writes the list back, short and corrected | I, M | Brain Loop | | no |
 
-The next free number is 0.100: the parts are whole numbers, so it comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.101: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
@@ -124,7 +125,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
 | `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
 | `skills/impulses` | its one reader was `pai-choice`. **Open, Quiet 2 and Builder 3:** gone, or read by `pai-act` | A, I |
-| `pai-learn`, and `learn/notes` | the stream writes its own lessons into memory with its note action (PM 08:46). The crate is still on the branch. **Open, the PM:** who takes it out, with M or on its own | M |
+| `pai-learn`'s old job, and `learn/notes` | the program itself stays, with a new job (below, 0.100). **Open, the PM:** whether it also goes on saying `learn/notes`, what people did after the lamp's acts. `pai-thought` reads it since #12623, so it can't just go | M |
 
 ## New programs
 
@@ -132,6 +133,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 |---|---|---|
 | `pai-act` | **its own program, `os/crates/act`, unit `pai-act.service` as user `pai`** (PM 10:05 item 1; Quiet 2, 10:39). Quiet 2's `Carrier` (#12556) is its core, run by `pai-act`'s own `main`. Every caller list names `pai-act.service` as `pai` | A, M |
 | `pai-stop` | **open, Hear** | E, M |
+| `pai-learn`, a new job (the PM's 23:28; 0.100) | **`pai-memory` remembers and `pai-learn` learns,** two programs, so either can be swapped. Whenever nobody is talking and there's something new, it gives a model the new talk and notes with the list so far, and gets back a short list in plain sentences: who the person is, their things, their days, and what they like and don't like from the lamp. Each entry it reads carries the lamp's feeling then. It never holds up a reply. `pai-talk` and `pai-thought` always have the list in front of them. Brain Loop builds it. **Its unit today has no key and no model:** the new job needs both | I, M |
 
 ## Callers named before 09:39
 
