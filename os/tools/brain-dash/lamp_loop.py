@@ -503,7 +503,8 @@ ACTORS = ("voice", "body", "light", "actions", "skills", "tasks")
 WORLD_EVENTS = ("arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off", "face_came", "face_gone",
                 "known", "facing", "facing_away", "near", "moved_back", "talking", "talking_over", "conversation",
                 "conversation_over", "room_quiet", "room_busy", "air", "task_began", "task_ended", "muted", "unmuted",
-                "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health")
+                "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health",
+                "laughed", "called", "faced_line")
 OPENINGS = ("away", "busy", "settled", "arrived", "paused", "to_me")
 
 
