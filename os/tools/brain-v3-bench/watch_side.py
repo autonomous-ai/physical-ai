@@ -32,7 +32,6 @@ KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
 
 # What would look robotic to someone at the desk (the PM's 03:05), as numbers to flag.
 UNASKED_TALKS_PER_HOUR = 3  # the lamp's own remarks: rest is the default
-TALKS_PER_HOUR = 20
 METRONOME_CV = 0.05  # gaps between steps this even look like a clock, not a living thing
 METRONOME_MIN = 6
 SAME_ACT_RUN = 2  # the same body or light word in this many steps in a row
@@ -139,8 +138,8 @@ def flags(steps, out, hours):
     found = []
     if hours and out["talks_per_hour"].get("own", 0) > UNASKED_TALKS_PER_HOUR:
         found.append("chatter: %.1f own remarks an hour (more than %d)" % (out["talks_per_hour"]["own"], UNASKED_TALKS_PER_HOUR))
-    if hours and sum(out["talks_per_hour"].values()) > TALKS_PER_HOUR:
-        found.append("chatter: %.1f talks an hour (more than %d)" % (sum(out["talks_per_hour"].values()), TALKS_PER_HOUR))
+    # Answers are never chatter: a window of tests or a long talk with someone answers many lines
+    # (Pipeline's 06:43 table, #12464 c7973019620). Only the lamp's own remarks count.
     # The same body or light word in steps in a row.
     run, last, worst = 0, None, (0, None)
     for _, s in steps:

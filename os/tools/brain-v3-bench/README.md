@@ -383,7 +383,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
   - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
   - acts ended on `robot/outcome`, by actor and outcome.
 - **Would look robotic:**
-  - more than 3 of the lamp's own remarks an hour, or more than 20 talks an hour;
+  - more than 3 of the lamp's own remarks an hour (answers never count: a window of tests answers many lines);
   - the same body or light word in 2 steps in a row;
   - own remarks in two steps in a row;
   - clock steps or body moves as even as a metronome (6 gaps or more, spread under 5%).
