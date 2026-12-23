@@ -311,7 +311,7 @@ impl BusSenses {
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
 /// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing.
+/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -319,13 +319,16 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
     entries
         .iter()
         .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"].as_str().map(|text| format!("kept: {text}")),
+            Some("kept") => entry["text"]
+                .as_str()
+                .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier{}, heard: {}; said: {}",
+                        "earlier{}{}, heard: {}; said: {}",
+                        whose(entry),
                         now.zip(entry["at_unix_ms"].as_u64())
                             .map(|((zone, now_ms), at)| format!(
                                 ", on {}",
@@ -340,6 +343,15 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
             _ => None,
         })
         .collect()
+}
+
+/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+fn whose(entry: &Value) -> &'static str {
+    match entry["speaker"].as_str() {
+        Some("this") => ", from the person here now",
+        Some("other") => ", from somebody else",
+        _ => "",
+    }
 }
 
 /// Whether what memory recalled ahead of the line goes into the model's call. Off until memory
