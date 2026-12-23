@@ -5113,7 +5113,8 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
 - **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
 - **`nod` and `headshake`** take a `level` by these names too; without one they play as the conversation's always have (level 1).
-- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `thinking_deep`, whose recording holds every joint still for its 15 s; and the dances, which are `skills/music-sway`'s.
+- **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
+- **Not here:** `thinking_deep`, whose recording holds every joint still for its 15 s; and the dances, which are `skills/music-sway`'s.
 
 A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches

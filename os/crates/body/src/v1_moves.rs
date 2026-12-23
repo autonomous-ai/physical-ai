@@ -14,8 +14,11 @@
 //! `headshake`, the conversation's own, take a level by these names too and
 //! without one play as they always have.
 //!
-//! Not here: `idle`, which is the body's own shift at rest (`crate::idle`),
-//! played by itself between things, never asked; `thinking_deep`, whose
+//! `idle` is asked by name too (contract 0.86, the calm feeling's move). The
+//! body also shifts by it by itself at rest (`crate::idle`): the asked one is
+//! told apart by which clip it is ([`is_asked_idle`]), never by its name.
+//!
+//! Not here: `thinking_deep`, whose
 //! recording holds every joint still for 15 s; and the eight music dances,
 //! which are `skills/music-sway`'s.
 
@@ -23,7 +26,7 @@ use crate::clips::Clip;
 use std::sync::OnceLock;
 
 /// Each v1 name, and the body's clip cut from that recording.
-pub const NAMES: [(&str, &str); 19] = [
+pub const NAMES: [(&str, &str); 20] = [
     ("acknowledge", "acknowledge"),
     ("confused", "confused"),
     ("curious", "curious"),
@@ -46,6 +49,9 @@ pub const NAMES: [(&str, &str); 19] = [
     // the conversation's nod and headshake always have (`AS_THEY_WERE`).
     ("nod", "nod"),
     ("headshake", "headshake"),
+    // The calm feeling's move (contract 0.86). The body's own shift at rest is cut from the same
+    // recording under the same name; asked for, it is a move like the others ([`is_asked_idle`]).
+    ("idle", "idle"),
 ];
 
 /// The moves that, with no `level`, play as they did before v1's names came: the conversation's small
@@ -55,12 +61,25 @@ const AS_THEY_WERE: [&str; 2] = ["nod", "headshake"];
 /// The level a v1 move plays at when its asker names none: as recorded.
 pub const AS_RECORDED: u8 = 5;
 
+/// Each move at each level, made once and kept.
+static MADE: [[OnceLock<Clip>; 5]; NAMES.len()] =
+    [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
+
+/// Whether `clip` is v1's `idle` as somebody asked for it ([`played`]), and not the body's own shift at
+/// rest of the same name, which is told to nobody and gives way to anything.
+pub fn is_asked_idle(clip: &Clip) -> bool {
+    clip.name == "idle"
+        && MADE
+            .iter()
+            .flatten()
+            .filter_map(OnceLock::get)
+            .any(|made| std::ptr::eq(made, clip))
+}
+
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
 /// its `robot/outcome` names the move as it was asked (`move.fear`, not the
 /// clip's `move.scared`). None for any other name. Each made once and kept.
 pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
-    static MADE: [[OnceLock<Clip>; 5]; NAMES.len()] =
-        [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
     let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
     let (v1, own) = NAMES[index];
     let clip = crate::clips::named(own).or_else(|| crate::clips::v1_only(own))?;
