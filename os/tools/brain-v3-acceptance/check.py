@@ -30,7 +30,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1887,6 +1887,28 @@ def scene_thought_said(messages, report, args, requests):
                  if told else f"none of {len(asks)} ask(s) after the answer carries the lamp's own line under the block")
     ago = [r for r in told if re.search(r"(\d+ (s|sec|second|min|minute)s? ago|just now)", request_text(r))]
     report.check(bool(ago) or not told, "said-when", "with how long ago" if ago else "without how long ago")
+
+
+CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
+
+
+def scene_thought_curious(messages, report, args, requests):
+    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt, perk up and bob, and each plays as a
+    `robot/outcome` `did` for the stream's step, the head running one at a time."""
+    steps_well_made(messages, report)
+    ids = {m.payload.get("id") for m in steps(messages)}
+    ours = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
+            and (m.payload.get("cause") in ids or str(m.payload.get("ask", "")).rsplit("-", 1)[0] in ids)]
+    for name in CURIOUS_MOVES:
+        went = [m for m in ours if m.payload.get("what") == f"move.{name}"]
+        did = [m for m in went if m.payload.get("outcome") == "did"]
+        report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
+                     else f"`move.{name}` {', '.join(sorted({m.payload.get('outcome', '?') for m in went}))}" if went
+                     else f"no outcome for `move.{name}`")
+    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us) for m in ours if m.payload.get("outcome") == "did")
+    overlap = sum(1 for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US)
+    report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
+                 else f"{overlap} move(s) began before the last ended")
 
 
 def main(argv):

@@ -733,6 +733,23 @@ def first_minute_test():
             moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
+    def curious_scene(dropped=None, overlap=False):
+        r = Recording().world(4.0)
+        r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
+                                     "answers": {**ANSWERS, "selection": "perk up and have a look"}})
+        t = 6.0
+        for k, name in enumerate(("perk_up", "peek", "tilt", "bob")):
+            took = 900
+            start = t - (0.5 if overlap and k == 2 else 0)
+            r.outcome(start + took / 1000, f"s1-{k + 1}", "s1", who="body", what=f"move.{name}",
+                      outcome="dropped" if name == dropped else "did", took_ms=took)
+            t = start + took / 1000 + 0.1
+        r.world(40.0)
+        return r.run("thought-curious")
+    expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
+    expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
+    expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
+
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
     expect("thought-said: no age given fails", said_scene(ago=False), 1, "FAIL said-when")

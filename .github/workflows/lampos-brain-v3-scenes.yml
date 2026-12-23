@@ -170,6 +170,10 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-said --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the curious moves: a step's peek, tilt, perk up and bob each play on the head"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-curious --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: a line with no name, from someone looking away, is heard, not answered"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build
