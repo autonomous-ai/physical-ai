@@ -1125,6 +1125,10 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
             "d-1-s1",
             "d-1",
             "It smells great.",
+            &[pai_msgs::WordMark {
+                id: "m1".into(),
+                at: 3,
+            }],
             false,
             Duration::from_secs(3),
         )
@@ -1136,7 +1140,8 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
         }
         assert!(Instant::now() < deadline, "no ask came");
     };
-    let (body, _, _) = ask::split(&goal.body).unwrap();
+    let (mut body, _, _) = ask::split(&goal.body).unwrap();
+    assert_eq!(marks(&mut body).unwrap().len(), 1);
     assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
     server.accept(goal).unwrap();
     assert!(asked.join().unwrap().is_ok());

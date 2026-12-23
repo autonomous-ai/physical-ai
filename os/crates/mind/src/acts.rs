@@ -146,6 +146,7 @@ pub trait Actors: Send + Sync + 'static {
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _marks: &[pai_msgs::WordMark],
         _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
@@ -156,6 +157,11 @@ pub trait Actors: Send + Sync + 'static {
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
+    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
+        Ok(())
+    }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
@@ -596,6 +602,10 @@ impl Actors for BusActors {
             .map_err(|error| code(&error))
     }
 
+    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+        self.ask(MEMORY_REMEMBER, call_id, body).map(drop)
+    }
+
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
@@ -604,6 +614,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        marks: &[pai_msgs::WordMark],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
@@ -638,9 +649,12 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        if !marks.is_empty() {
+            asked["marks"] = json!(marks);
+        }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
