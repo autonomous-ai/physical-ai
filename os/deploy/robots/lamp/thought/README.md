@@ -16,7 +16,7 @@ Join the parts with one blank line, but `character.md` and `steps.md` with none:
 
 ## The record
 
-Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-thought`'s `rest.rs` matches whole. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
+Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-thought`'s `rest.rs` matches whole. `listening` starts with `for me:` only when a person said something whole to the lamp, never for a fragment, reading aloud or talking to themselves: `pai-call` matches that start whole, with who the eyes saw saying it, to call a line that has no name. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 
