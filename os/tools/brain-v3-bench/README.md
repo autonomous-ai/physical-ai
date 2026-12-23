@@ -321,7 +321,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a fact;
   - a follow-up with no name, played at once after that answer, inside the 20 s window;
   - a line with no name, played 5 s after that window closes: heard, not answered;
-  - a look;
+  - a look: it passes on the look itself, or, with nobody in view, on the call's glance toward the voice (`move.called` `did`) with `look_at_face` dropped `no_face` (Builder 4, #12464), the living answer when there's no face to look at;
   - a light change that can happen: the check reads `light/state` first, and when the light is already orange (the warmest) it asks "a little cooler" instead of "warmer" (Mood (Dec 22), #12464). After every scene it asks the light back as it was, outside any scene's window and not judged;
   - the posture;
   - a sum;
