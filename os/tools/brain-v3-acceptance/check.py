@@ -27,7 +27,7 @@ import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
-          "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
+          "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted")
 # The contract's own topics: none may carry a person's words.
@@ -1200,11 +1200,13 @@ def scene_thought_cancel(messages, report, args, requests):
 # A busy office (the PM, 06:50): a line every 1 to 3 s. The rhythm awake is 5 to 15 s (`stream.rs`, `PACE_*`).
 RHYTHM_FASTEST_US = 5_000_000
 RHYTHM_SLOWEST_US = 15_000_000
+NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the last ends; the scripted model takes ~1 s
+ACT_REST_US = 20_000_000       # a stream act rests the head (#12515) and the ring (#12517) 20 s
 
 
 def scene_thought_busy(messages, report, args, requests):
-    """In a busy office, steps still end and keep to the rhythm: a line not for the lamp every 2 s steps nobody at once,
-    each step's answer comes, and none is cut."""
+    """In a busy office, steps still end and run nonstop (#12525): a line not for the lamp every 2 s neither starts nor
+    cuts a step, each step's answer comes, and the next starts as the last ends."""
     steps_well_made(messages, report)
     heard = on(messages, "hearing/line")
     if not report.check(len(heard) >= 10, "lines-heard", f"`hearing/line` {len(heard)} time(s) (at least 10, so the room is busy)"):
@@ -1214,16 +1216,36 @@ def scene_thought_busy(messages, report, args, requests):
     stepped = [m for m in steps(messages) if m.at_us >= (request_us(sent[0]) if sent else 0)]
     report.check(bool(sent) and len(stepped) >= len(sent) - 1, "steps-end",
                  f"{len(stepped)} step(s) for {len(sent)} ask(s) from the arrival on (each ends, but the last may be under way)")
-    during = sorted(m.at_us for m in stepped if start <= m.at_us <= end)
-    most = int((end - start) / RHYTHM_FASTEST_US) + 2
-    least = max(1, int((end - start) / RHYTHM_SLOWEST_US))
-    report.check(least <= len(during) <= most, "on-the-rhythm",
-                 f"{len(during)} step(s) in the {(end - start) / 1e6:.0f} s of talk, for {len(heard)} lines (want {least} to {most}, "
-                 "not one a line)")
-    gaps = [b - a for a, b in zip(during, during[1:])]
-    if gaps:
-        report.check(min(gaps) >= RHYTHM_FASTEST_US * 0.8, "no-step-on-a-line",
-                     f"the closest two steps in the talk are {min(gaps) / 1e6:.1f} s apart (at least {RHYTHM_FASTEST_US * 0.8 / 1e6:.0f})")
+    nonstop(report, sorted(m.at_us for m in stepped if start <= m.at_us <= end), start, end, "talk")
+
+
+def nonstop(report, times, start, end, what):
+    """Nonstop (#12525): steps back to back while awake, a line or none. The scripted model answers in about 1 s."""
+    gaps = [b - a for a, b in zip([start] + times, times + [end])]
+    report.check(bool(times) and max(gaps) <= NONSTOP_GAP_US, "nonstop",
+                 f"{len(times)} step(s) in the {(end - start) / 1e6:.0f} s of {what}, the longest gap {max(gaps) / 1e6:.1f} s "
+                 f"(at most {NONSTOP_GAP_US / 1e6:.0f})")
+
+
+def scene_thought_nonstop(messages, report, args, requests):
+    """Nonstop, and acts as rare as on the rhythm: every step asks for a nod and a warm light, and the body and the
+    ring each take at most one in 20 s (#12515's head rest, #12517's light rest)."""
+    steps_well_made(messages, report)
+    came, went = events(messages, "arrived", "face_came"), messages[-1:]
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    start, end = came[0].at_us + 3_000_000, went[0].at_us
+    nonstop(report, sorted(m.at_us for m in steps(messages) if start <= m.at_us <= end), start, end, "sitting")
+    ids = {m.payload.get("id") for m in steps(messages)}
+    for who, name in (("body", "moves-rare"), ("light", "light-rare")):
+        did = sorted(m.at_us for m in on(messages, "robot/outcome") if m.payload.get("who") == who
+                     and m.payload.get("outcome") == "did" and start <= m.at_us <= end
+                     and (m.payload.get("cause") in ids or str(m.payload.get("cause", "")).rsplit("-", 1)[0] in ids))
+        close = [b - a for a, b in zip(did, did[1:]) if b - a < ACT_REST_US * 0.9]
+        report.check(bool(did) and not close, name,
+                     f"{len(did)} {who} act(s) `did` in {(end - start) / 1e6:.0f} s, none within 20 s of the last" if did and not close
+                     else f"no {who} act `did`" if not did
+                     else f"{len(close)} {who} act(s) within 20 s of the last (closest {min(close) / 1e6:.1f} s)")
 
 
 SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")

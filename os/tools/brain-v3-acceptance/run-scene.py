@@ -55,6 +55,7 @@ TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
+THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
@@ -87,6 +88,8 @@ SCENES = {
                            run=("--brain", "--thought-script", THOUGHT_CANCEL)),
     "thought-busy": dict(file="thought-busy.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_BUSY)),
+    "thought-nonstop": dict(file="thought-nonstop.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", THOUGHT_NONSTOP)),
     # Speed 5, not 10: at 10 a loaded 4-core runner misses `aim-each-look` (runs 3 and 5), not the stream.
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,

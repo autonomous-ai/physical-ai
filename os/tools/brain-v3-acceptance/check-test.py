@@ -543,7 +543,7 @@ def thought_test():
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")
 
-    def busy(every_s=6.0, lines=20, answered=True):
+    def busy(every_s=1.2, lines=20, answered=True):
         """Someone arrives at 5 s; a line every 2 s from 10 s; a step on arrival and then every `every_s`."""
         r = Recording().world(1.0)
         for k in range(lines):
@@ -554,8 +554,8 @@ def thought_test():
             step(r, t, f"s{i}", cause="clock")
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run("thought-busy", "--thought-asked", "{dir}/thought.jsonl")
-    expect("thought-busy: steps every 6 s through the talk, each ended, passes", busy(), 0, "PASS on-the-rhythm")
-    expect("thought-busy: a step on every line fails", busy(every_s=2.0), 1, "FAIL on-the-rhythm")
+    expect("thought-busy: steps back to back through the talk, each ended, passes", busy(), 0, "PASS nonstop")
+    expect("thought-busy: steps on the old 6 s rhythm aren't nonstop, and fail", busy(every_s=6.0), 1, "FAIL nonstop")
     expect("thought-busy: asks that never end in a step fail", busy(answered=False), 1, "FAIL steps-end")
     expect("thought-busy: a quiet room doesn't make the case", busy(lines=3), 1, "FAIL lines-heard")
 
@@ -744,6 +744,30 @@ def first_minute_test():
     expect("first-rest: still for two minutes passes", rest().run("first-rest"), 0, "PASS rests")
     expect("first-rest: a lean in the last 30 s fails", rest(act_s=120.0).run("first-rest"), 1, "FAIL rests")
     expect("first-rest: a line fails", rest(said_s=60.0).run("first-rest"), 1, "FAIL nothing-said")
+
+    def nonstop_scene(every_s=1.2, act_every_s=21.0, light=True, gap_at=None):
+        """Someone from 5 s to 135 s; a step every `every_s` asking a nod and a light; the body and the ring do one each
+        `act_every_s`."""
+        r = Recording().world(4.0)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        t, i = 5.5, 0
+        while t < 135.0:
+            if not (gap_at and gap_at <= t < gap_at + 6):
+                step(r, t, f"n{i}", cause="clock", actions=[("body", "nod"), ("light", "warm")])
+            t, i = t + every_s, i + 1
+        a, k = 9.0, 0
+        while a < 135.0:
+            r.outcome(a, f"b{k}", f"n{int((a - 5.5) / every_s)}-1", who="body", what="move.nod", took_ms=300)
+            if light:
+                r.outcome(a + 0.2, f"g{k}", f"n{int((a - 5.5) / every_s)}-2", who="light", what="light.warm", took_ms=100)
+            a, k = a + act_every_s, k + 1
+        r.world(135.0)
+        return r
+    expect("thought-nonstop: back to back, a nod and a light each 21 s, passes", nonstop_scene().run("thought-nonstop"), 0,
+           "PASS moves-rare")
+    expect("thought-nonstop: a 6 s gap between steps fails", nonstop_scene(gap_at=60.0).run("thought-nonstop"), 1, "FAIL nonstop")
+    expect("thought-nonstop: a nod every 8 s fails", nonstop_scene(act_every_s=8.0).run("thought-nonstop"), 1, "FAIL moves-rare")
+    expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-rare")
 
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
               step_back_ms=500):
