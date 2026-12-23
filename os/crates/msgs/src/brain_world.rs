@@ -77,14 +77,6 @@ pub struct SelfMood {
     pub felt: Option<FeltKind>,
 }
 
-/// The lamp's needs, each from 0 (met) to 1 (built up all the way).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Needs {
-    pub company: f32,
-    pub rest: f32,
-    pub curiosity: f32,
-}
-
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
@@ -121,8 +113,6 @@ pub struct WorldSelf {
     pub last: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub needs: Option<Needs>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -172,11 +162,6 @@ impl WorldSelf {
             check_unit("self.mood.awake", mood.awake)?;
             check_unit("self.mood.energy", mood.energy)?;
             check_unit("self.mood.warmth", mood.warmth)?;
-        }
-        if let Some(needs) = &self.needs {
-            check_unit("self.needs.company", needs.company)?;
-            check_unit("self.needs.rest", needs.rest)?;
-            check_unit("self.needs.curiosity", needs.curiosity)?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
@@ -235,8 +220,9 @@ pub struct WorldFocus {
     pub why: FocusWhy,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held 20 s so
-/// that a turn away is not a leaving.
+/// Whether someone is at the lamp, as `room/presence` says it, held a minute
+/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
@@ -508,7 +494,7 @@ pub enum NoteWhat {
 }
 
 /// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-policy` and `pai-mood`.
+/// read by `pai-choice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearnNote {
     /// The outcome's ask id.

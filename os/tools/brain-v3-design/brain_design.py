@@ -37,6 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CONTRACT = "os/docs/brain-v3-contract.md"
+NOTES = "os/docs/contract"    # the contract's changes, one 0.NN.md each
 CRATES = "os/crates"
 MSGS = "os/crates/msgs/src"
 DESIGN = "os/docs/brain-v3.md"
@@ -248,9 +249,6 @@ class Design:
     # -- the contract ----------------------------------------------------------------------------------
     def read_contract(self, text):
         lines = text.splitlines()
-        m = re.search(r"\*\*Version ([0-9.]+), ([^*(]+)\*\*", text)
-        if m:
-            self.contract_version, self.contract_date = m.group(1), m.group(2).strip()
         rows = table_after(lines, "| Name | Kind |")
         for r in rows:                                   # "every actor: `pai-voice`, ...": the group, named once
             for c in r[2:4]:                             # up to the first ";": a writer after it is no actor
@@ -591,6 +589,16 @@ def allow_list_drift(repo=REPO, lists=None):
     return out
 
 
+def newest_note(repo):
+    """The contract's version: its highest numbered note, 0.100 after 0.99; None without one."""
+    try:
+        names = os.listdir(os.path.join(repo, NOTES))
+    except FileNotFoundError:
+        return None
+    numbers = [m.group(1) for m in (re.fullmatch(r"([0-9]+\.[0-9]+)\.md", n) for n in names) if m]
+    return max(numbers, key=lambda n: [int(x) for x in n.split(".")], default=None)
+
+
 def design(repo=REPO):
     """The design of the checkout at `repo`."""
     del warnings[:]
@@ -601,6 +609,8 @@ def design(repo=REPO):
     d = Design()
     d.read_programs(texts[DESIGN])      # programs and roles first: "the choice" is a role
     d.read_contract(texts[CONTRACT])    # the contract names "every actor"
+    d.contract_version = newest_note(repo)
+    d.contract_date = git(repo, "log", "-1", "--format=%cs", "--", CONTRACT, NOTES) or None
     d.read_design()
     d.finish()
     for t in d.topics.values():
