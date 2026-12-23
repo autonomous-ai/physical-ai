@@ -216,10 +216,10 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 ## The feeling in the head (Brain v3)
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
-[brain-v3.md](brain-v3.md), the amygdala's row). Mood names the feeling in `mood/state`'s optional
-`felt` (#3691, [mood.md](mood.md)): glad at a smile, a glad line or a kindly touch for 90 seconds, low
-beside someone low for a two-minute spell. Expression reads it from every fresh mood state it already
-reads for the breath (`runtime::felt_in`), whatever the catalogue.
+[brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
+`thought/mood` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
+`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only beside a
+fresh `thought/state` that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
@@ -227,7 +227,7 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
 | `low` | a little lower, less than the nod and the sleeping bow | `head_pitch` +0.045 (about 29 counts) |
 | `lively` | nothing of its own: the idle layer's liveliness already shows it | none |
 
-- It comes in over 1.5 s, eased, and goes over 2 s when Mood's hold ends. A new feeling starts only
+- It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
@@ -542,7 +542,8 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest, and its `asleep`, by which the head sleeps and wakes ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
+| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
+| `thought/state` / `ThoughtState`, `thought/mood` / `ThoughtMood` | `pai-thought`, read as often: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), and the feeling the head shows |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
 | `expression/rest_request` | A skill's rest asked for |
@@ -1228,7 +1229,7 @@ checks, not physical latency or microphone-readiness measurements.
 ## Leased skill rest requests
 
 The live service takes generic skill-owned rest requests. When the lamp
-sleeps is Mood's (`mood/state`'s `asleep`,
+sleeps is the sleep rule's (`thought/state`'s `asleep`,
 [alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
 refused; every other skill's rest keeps the gate below. The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and

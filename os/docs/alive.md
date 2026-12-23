@@ -74,10 +74,10 @@ changed):
 | Drift | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
 | Coming in and going out | When the breath may begin or must stop | Over 0.35 s (the catalogue's `blend_us`); over the 4 s of settling when it falls asleep |
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
-| Falling asleep | Mood says the lamp sleeps (`mood/state`'s `asleep`, at any hour: [One sleep rule](#one-sleep-rule)), the voice resting, the body free, no hand on the head | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
+| Falling asleep | The one sleep rule says so (`thought/state`'s `asleep`, at any hour: [One sleep rule](#one-sleep-rule)), the voice resting, the body free, no hand on the head | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
-| Stirring | With `PAI_REST_THROUGH_SOUNDS=on`, asleep by Mood's word: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
-| Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep by Mood's word, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression`, asleep by Mood's word, speaking only, #1672: see below); Mood saying awake (an arrival, its name, a touch: [One sleep rule](#one-sleep-rule)) | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
+| Stirring | With `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
+| Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression`, asleep by the sleep rule, speaking only, #1672: see below); Mood saying awake (an arrival, its name, a touch: [One sleep rule](#one-sleep-rule)) | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
 | Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`pai_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
 Since #3748, the ring shows the same asleep
@@ -85,7 +85,7 @@ face as a hand's sleep while Expression says `asleep` in `expression/state`,
 fading in 1.5 s into the sleep and out on waking; the person's light, on,
 wins ([ring-choreography.md](ring-choreography.md), "The night's sleep").
 
-Woken by a reflex while Mood still says asleep (a reminder said to an empty
+Woken by a reflex while the sleep rule still says asleep (a reminder said to an empty
 room), the head stays up 30 s past the lamp's last word (`UP_FOR_US`), then
 bows again.
 
@@ -97,13 +97,13 @@ on 28 to 29 Oct that woke the night's sleep three times (00:43:38 and
 though talk in the room should not wake it. With
 `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression` (off unless set, the
 same switch as `pai-skills'`, [switches.md](switches.md)), asleep by
-Mood's word, the voice thinking does not wake it: the voice speaking, its own answer, does,
+the sleep rule, the voice thinking does not wake it: the voice speaking, its own answer, does,
 as it begins. A touch, a tap on the head and a reminder wake it as
 before; manual sleep, another skill's rest and an awake lamp are
 unchanged. Off, thinking wakes it, as before.
 
 **Stir at the name, wake on the answer (#4285, the first builder's call,
-30 Oct 03:5x).** With the same switch, asleep by Mood's word, its counted
+30 Oct 03:5x).** With the same switch, asleep by the sleep rule, its counted
 name (heard with the person's speech where `name_requires_speech` asks
 it; an `ignored sleeping name` does nothing) no longer wakes it: it
 stirs. The head rises 0.04 rad from its bow over 0.4 s, eased, from the
@@ -147,7 +147,7 @@ the first two fail, and with a counted name waking it, the fourth. In
 `with_the_switch_an_ignored_sleeping_name_does_not_stir`, each red when
 its part is taken out. A long hold of the base or the button is Sleep (#9036);
 it does not wake the lamp. A face seen does not wake
-it by itself: Mood wakes at an arrival, and the head with it.
+it by itself: the sleep rule wakes at an arrival, and the head with it.
 
 With `alive.sleep.name_requires_speech: true` (#749), a sleeping name needs
 accepted `voice/activity` person speech within two seconds before or after
@@ -174,7 +174,7 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
 ## The feeling in the head and the ring
 
-What Mood says the lamp feels (`mood/state`'s `felt`, [mood.md](mood.md))
+What the lamp feels (`thought/mood`, [thought.md](thought.md#awake-asleep-and-the-feeling-held))
 shows in both at once, from one planner (Brain v3's amygdala,
 [brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
 
@@ -195,7 +195,7 @@ shows in both at once, from one planner (Brain v3's amygdala,
   lively warm a white light, steady, and low shows nothing.
 - **Theirs comes first.** It asks on `light/request` at `idle`, under every
   other asker. A person who changes their light ends it.
-- **Once for each feeling,** however long Mood goes on feeling it, and never
+- **Once for each feeling,** however long it goes on being felt, and never
   from 21:00 to 08:00. Without the lamp's time zone (`--local`) the time of day
   isn't known, and the ring shows none; the head still does.
 - **Seldom.** The head's small pose shows every feeling. The ring keeps the
@@ -258,17 +258,17 @@ Tests: `crates/expression/src/notice.rs`.
 ## One sleep rule
 
 The head has no sleep rule of its own (Brain v3, the PM on #12464, 23 Dec).
-Mood says when the lamp sleeps ([mood.md](mood.md)), and the head follows
-`mood/state`'s `asleep`, read every 250 ms, so the head and the stream sleep
+`pai-thought` holds the rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), and the head follows
+`thought/state`'s `asleep`, read every 250 ms, so the head and the stream sleep
 and wake together:
 
 - **`asleep` true:** the head bows, once the voice rests, the body is free
   and no hand is on it.
-- **`asleep` false:** the sleep Mood put it in ends with the waking stretch.
+- **`asleep` false:** the sleep the rule put it in ends with the waking stretch.
   A person's own sleep (a hand held on the head, the voice's mute to sleep)
-  and a skill's leased rest (Bedtime) are not Mood's to end. A skill's rest
-  let go while Mood says asleep stays down, by Mood's word.
-- **No fresh state** (Mood down for 2.5 s): the head stays as it is. The
+  and a skill's leased rest (Bedtime) are not the rule's to end. A skill's rest
+  let go while the rule says asleep stays down, by the sleep rule.
+- **No fresh state** (`pai-thought` down for 2.5 s): the head stays as it is. The
   reflexes in the table above still wake it.
 
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
@@ -277,7 +277,7 @@ has them has them named in the journal as unread), the first face of the
 morning, and the `night-sleep` skill's hold on the night (#940).
 `pai-skills` still runs that skill, but no longer says
 `expression/sleep_claim`, and its rest is refused by name
-(`rest::NIGHT_SLEEP`, "when the lamp sleeps is Mood's, not a skill's"), said
+(`rest::NIGHT_SLEEP`, "when the lamp sleeps is the sleep rule's, not a skill's"), said
 once in the journal. So turning `night-sleep` off no longer keeps the lamp
 from sleeping. The skill itself, and the claim's type in `pai_msgs`, are to
 be taken out next.
@@ -288,7 +288,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `it_does_not_bow_in_a_hand_or_a_turn`,
 `woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word`,
 `a_rest_let_go_while_mood_sleeps_stays_down`; over the bus,
-`tests/runtime.rs` `the_head_follows_moods_sleep_on_the_bus`; with
+`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`; with
 pai-skills, `night_sleep.rs` `the_skills_clock_asks_and_the_head_stays_up`.
 
 ## The catalogue

@@ -533,8 +533,8 @@ impl Engine {
         self
     }
 
-    /// Also take skills' leased rests. When the lamp sleeps is Mood's alone
-    /// ([`Self::set_mood_asleep`]) either way.
+    /// Also take skills' leased rests. When the lamp sleeps is the sleep rule's alone
+    /// ([`Self::set_rule_asleep`]) either way.
     pub fn with_rest_requests(mut self) -> Self {
         if self.routine.is_some() {
             return self;
@@ -871,17 +871,16 @@ impl Engine {
         }
     }
 
-    /// Whether Mood's last fresh state says the lamp sleeps (`mood/state`'s
+    /// Whether the one sleep rule says the lamp sleeps (`thought/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
-    pub fn set_mood_asleep(&mut self, asleep: Option<bool>) {
+    pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
-            life.set_mood_asleep(asleep);
+            life.set_rule_asleep(asleep);
         }
     }
 
-    /// What Mood's last fresh state says the lamp feels (`mood/state`'s
-    /// `felt`, #3691): shown in the head while it holds (`feeling.rs`).
-    pub fn set_mood_felt(&mut self, felt: Option<pai_msgs::Felt>) {
+    /// What the stream says the lamp feels (`thought/mood`): shown in the head while it holds (`feeling.rs`).
+    pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
 

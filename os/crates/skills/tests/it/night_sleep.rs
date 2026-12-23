@@ -439,7 +439,7 @@ fn the_skills_clock_asks_and_the_head_stays_up() {
     assert!(night.rests.len() > 1, "{:?}", night.rests);
     let state = night.expression.rest_state(night.now).unwrap();
     assert_eq!(state.phase, Phase::Refused);
-    assert!(state.reason.unwrap().contains("Mood's"));
+    assert!(state.reason.unwrap().contains("the sleep rule's"));
     assert!(night.seen.asleep.is_empty(), "{:?}", night.seen);
 }
 
@@ -776,14 +776,14 @@ fn with_the_switch_a_push_let_go_and_pushed_again_begins_it_again() {
     );
 }
 
-/// Asleep by Mood's word, at 23:10 (#1672's wakes, night row of
+/// Asleep by the one sleep rule, at 23:10 (#1672's wakes, night row of
 /// 28 to 29 Oct on lamp-06c1).
 fn asleep_at_ten_past(through: bool) -> Night {
     let mut night = Night::new();
     if through {
         night = night.through_sounds();
     }
-    night.expression.set_mood_asleep(Some(true));
+    night.expression.set_rule_asleep(Some(true));
     night.until(23, 10);
     assert_eq!(night.seen.asleep.len(), 1, "{:?}", night.seen);
     night

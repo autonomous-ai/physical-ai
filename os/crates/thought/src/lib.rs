@@ -4,8 +4,12 @@
 //! (`docs/thought.md`).
 pub mod day;
 pub mod record;
+pub mod rest;
 pub mod route;
 pub mod stream;
+
+/// Why the program can't go on, in words for its journal.
+pub type Failed = String;
 
 #[cfg(test)]
 mod tests;

@@ -11,7 +11,7 @@ use pai_msgs::{
 const MAX_SOURCES: usize = 32;
 
 /// The skill whose own clock and 15 minutes said when the lamp sleeps at
-/// night (#940). Mood says that now, at any hour, so its rest is refused.
+/// night (#940). The one sleep rule says that now, at any hour, so its rest is refused.
 pub const NIGHT_SLEEP: &str = "night-sleep";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,7 +273,10 @@ impl Rest {
             return Ok(());
         }
         if request.skill == NIGHT_SLEEP {
-            return self.refuse(request, "when the lamp sleeps is Mood's, not a skill's");
+            return self.refuse(
+                request,
+                "when the lamp sleeps is the sleep rule's, not a skill's",
+            );
         }
         if !gate.eligible || gate.owner.is_none() || (self.active.is_some() && current.is_none()) {
             if current.is_some() {

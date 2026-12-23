@@ -110,7 +110,7 @@ impl Lamp {
 
     /// Mood says it sleeps (`mood/state`'s `asleep`).
     fn at_night(mut self) -> Self {
-        self.engine.set_mood_asleep(Some(true));
+        self.engine.set_rule_asleep(Some(true));
         self
     }
 
@@ -2190,7 +2190,7 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         lamp.engine.set_mood_breath(Some(0.5));
         let until_us = lamp.now + MINUTE;
         lamp.engine
-            .set_mood_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
+            .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
         lamp.run(3 * SECOND, |_, _| {});
         let mut last = (BodyOffsets::ZERO, false);
         lamp.run(SECOND, |output, _| {
@@ -2236,7 +2236,7 @@ fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
         lamp.run(SECOND, |_, _| {});
         let until_us = lamp.now + MINUTE;
         if glad {
-            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
                 kind: pai_msgs::FeltKind::Glad,
                 until_us,
             }));
@@ -2267,7 +2267,7 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
         lamp.engine.set_mood_breath(Some(0.5));
         if glad {
             let until_us = lamp.now + MINUTE;
-            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
                 kind: pai_msgs::FeltKind::Glad,
                 until_us,
             }));
@@ -2307,7 +2307,7 @@ fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
         lamp.engine.set_own_held_by(moves, light);
         if glad {
             let until_us = lamp.now + MINUTE;
-            lamp.engine.set_mood_felt(Some(pai_msgs::Felt {
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
                 kind: pai_msgs::FeltKind::Glad,
                 until_us,
             }));

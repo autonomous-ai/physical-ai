@@ -36,7 +36,7 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| (Expression, always) | Expression accepts leased rest intents. When the lamp sleeps is Mood's ([alive.md](alive.md#one-sleep-rule)). Its existing `--enable` remains necessary for actuator requests. |
+| (Expression, always) | Expression accepts leased rest intents. When the lamp sleeps is the one sleep rule's ([alive.md](alive.md#one-sleep-rule)). Its existing `--enable` remains necessary for actuator requests. |
 | `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during

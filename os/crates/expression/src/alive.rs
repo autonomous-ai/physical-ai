@@ -24,7 +24,7 @@ use std::f64::consts::PI;
 /// reading the same clock, breathes with it and not against it.
 pub const RING_BREATH_US: u64 = 5_200_000;
 const RING_HOUR_US: u64 = 3_600_000_000;
-/// Woken by a reflex Mood does not wake for (a reminder said to an empty
+/// Woken by a reflex the sleep rule does not wake for (a reminder said to an empty
 /// room), the head stays up this long after the voice last did anything
 /// before it bows again: up for the moment, not a nod between two words.
 pub const UP_FOR_US: u64 = 30_000_000;
@@ -524,8 +524,8 @@ enum Phase {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RestOwner {
-    /// The one sleep rule: Mood says it sleeps.
-    Mood,
+    /// The one sleep rule says it sleeps.
+    Rule,
     Routine,
     Manual,
 }
@@ -653,9 +653,9 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    /// What Mood says of its sleep (`mood/state`'s `asleep`): the one sleep
-    /// rule. `None` while Mood says nothing: the head stays as it is.
-    mood_asleep: Option<bool>,
+    /// What the one sleep rule says (`thought/state`'s `asleep`).
+    /// `None` while it says nothing: the head stays as it is.
+    rule_asleep: Option<bool>,
     /// When a reflex last had it up: see [`UP_FOR_US`].
     up_since: Option<u64>,
     phase: Phase,
@@ -774,7 +774,7 @@ impl Life {
             drifts: 0,
             anchor: None,
             worked: None,
-            mood_asleep: None,
+            rule_asleep: None,
             up_since: None,
             phase: Phase::Awake,
             rest_owner: None,
@@ -908,7 +908,7 @@ impl Life {
     /// rest of the skill that claims the night. Not manual sleep, nor another
     /// skill's rest, nor waking.
     fn sleeps_through_thinking(&self) -> bool {
-        self.sleep_through_thinking && self.asleep() && self.rest_owner == Some(RestOwner::Mood)
+        self.sleep_through_thinking && self.asleep() && self.rest_owner == Some(RestOwner::Rule)
     }
 
     /// A counted name (corroborated where the catalogue asks for speech):
@@ -953,10 +953,10 @@ impl Life {
     }
 
     fn release_rest(&mut self, now_us: u64) -> bool {
-        // Mood says it sleeps too: the head stays down, now by Mood's word,
+        // The rule says it sleeps too: the head stays down, now by its word,
         // rather than lifting only to bow again.
-        if self.asleep() && self.mood_asleep == Some(true) {
-            self.rest_owner = Some(RestOwner::Mood);
+        if self.asleep() && self.rule_asleep == Some(true) {
+            self.rest_owner = Some(RestOwner::Rule);
             return true;
         }
         let (from, kept) = match self.phase {
@@ -982,14 +982,14 @@ impl Life {
         true
     }
 
-    /// What Mood says of its sleep now: the one sleep rule (Brain v3, "one
+    /// What the one sleep rule says now (Brain v3, "one
     /// sleep rule"), so the head and the stream sleep and wake together. Said
     /// awake, the sleep it put the head in ends; a person's own (a hand held
     /// on the head, the voice's mute to sleep) and a skill's leased rest do
-    /// not. Said nothing (Mood down), the head stays as it is until a reflex.
-    pub(crate) fn set_mood_asleep(&mut self, asleep: Option<bool>) {
-        self.mood_asleep = asleep;
-        if asleep == Some(false) && self.rest_owner == Some(RestOwner::Mood) {
+    /// not. Said nothing (`pai-thought` down), the head stays as it is until a reflex.
+    pub(crate) fn set_rule_asleep(&mut self, asleep: Option<bool>) {
+        self.rule_asleep = asleep;
+        if asleep == Some(false) && self.rest_owner == Some(RestOwner::Rule) {
             self.called |= self.asleep();
         }
     }
@@ -1396,7 +1396,7 @@ impl Life {
         }
         if self.phase == Phase::Awake
             && self.alive.sleep.is_some()
-            && self.mood_asleep == Some(true)
+            && self.rule_asleep == Some(true)
             && context.free
             && context.voice == Some(Voice::Resting)
             // A hand on it, or the look up a tap gets, is finished first.
@@ -1408,7 +1408,7 @@ impl Life {
         {
             self.up_since = None;
             self.phase = Phase::Asleep { since: now_us };
-            self.rest_owner = Some(RestOwner::Mood);
+            self.rest_owner = Some(RestOwner::Rule);
             self.name_wake.clear(false);
         }
         // A stir at a counted name (`PAI_REST_THROUGH_SOUNDS=on`): in,
@@ -1718,9 +1718,9 @@ mod routine_tests {
         }
     }
 
-    /// Asleep by Mood's word (`mood/state`'s `asleep`).
+    /// Asleep by the one sleep rule (`thought/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
-        life.set_mood_asleep(Some(true));
+        life.set_rule_asleep(Some(true));
         assert!(life.step(START, &resting()).asleep);
         START
     }
@@ -1771,7 +1771,7 @@ mod routine_tests {
         event
     }
 
-    /// The one sleep rule: the head bows when Mood says the lamp sleeps and
+    /// The one sleep rule: the head bows when it says the lamp sleeps and
     /// lifts when it says awake, at any hour. No face and no hour decide it.
     #[test]
     fn the_head_sleeps_and_wakes_by_moods_word_alone() {
@@ -1782,28 +1782,28 @@ mod routine_tests {
             assert!(!life.step(at, &resting()).asleep, "nobody for {minute} min");
         }
         let now = START + 3_600 * SECOND;
-        life.set_mood_asleep(Some(true));
+        life.set_rule_asleep(Some(true));
         assert!(life.step(now, &resting()).asleep);
-        // Mood wakes at an arrival; the face by itself does nothing here.
+        // The rule wakes at an arrival; the face by itself does nothing here.
         life.faces(now + SECOND, &faces(true), 0.5);
         assert!(life.step(now + SECOND, &resting()).asleep);
-        life.set_mood_asleep(Some(false));
+        life.set_rule_asleep(Some(false));
         let woken = life.step(now + SECOND + 20_000, &resting());
         assert!(!woken.asleep && woken.names.contains(&"waking"));
     }
 
-    /// Mood down says nothing: the head neither bows nor lifts by that.
+    /// A rule that is down says nothing: the head neither bows nor lifts by that.
     #[test]
     fn no_word_from_mood_leaves_the_head_as_it_is() {
         let mut life = life();
-        life.set_mood_asleep(None);
+        life.set_rule_asleep(None);
         assert!(!life.step(START, &resting()).asleep);
         let now = night(&mut life);
-        life.set_mood_asleep(None);
+        life.set_rule_asleep(None);
         assert!(life.step(now + 60 * SECOND, &resting()).asleep);
     }
 
-    /// Mood says awake every second: a person's own sleep (a hand held on
+    /// The rule says awake every second: a person's own sleep (a hand held on
     /// the head) and a skill's leased rest are not its to end.
     #[test]
     fn moods_word_wakes_neither_a_persons_sleep_nor_a_skills_rest() {
@@ -1812,12 +1812,12 @@ mod routine_tests {
         assert!(manual.step(START, &resting()).asleep);
         let mut rest = routine();
         for life in [&mut manual, &mut rest] {
-            life.set_mood_asleep(Some(false));
+            life.set_rule_asleep(Some(false));
             assert!(life.step(START + SECOND, &resting()).asleep);
         }
     }
 
-    /// Mood asleep, it bows only with the body free and the voice resting,
+    /// The rule asleep, it bows only with the body free and the voice resting,
     /// and once a hand is off it.
     #[test]
     fn it_does_not_bow_in_a_hand_or_a_turn() {
@@ -1836,17 +1836,17 @@ mod routine_tests {
             },
         ] {
             let mut life = life();
-            life.set_mood_asleep(Some(true));
+            life.set_rule_asleep(Some(true));
             assert!(!life.step(START, &context).asleep);
             assert!(life.step(START + 20_000, &resting()).asleep);
         }
         let mut held = life();
         held.head_touch(START, &head(TouchGesture::Stroke, START));
-        held.set_mood_asleep(Some(true));
+        held.set_rule_asleep(Some(true));
         assert!(!held.step(START, &resting()).asleep);
     }
 
-    /// A reminder said to an empty room wakes the head and not Mood: it
+    /// A reminder said to an empty room wakes the head and not the rule: it
     /// stays up [`UP_FOR_US`] past the lamp's last word, then bows again.
     #[test]
     fn woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word() {
@@ -1867,16 +1867,16 @@ mod routine_tests {
         assert_eq!(bowed, Some(spoke + UP_FOR_US));
     }
 
-    /// A skill's rest let go while Mood says asleep stays down, by Mood's
+    /// A skill's rest let go while the rule says asleep stays down, by its
     /// word: no lift only to bow again.
     #[test]
     fn a_rest_let_go_while_mood_sleeps_stays_down() {
         let mut life = routine();
-        life.set_mood_asleep(Some(true));
+        life.set_rule_asleep(Some(true));
         assert!(life.release_routine(START + SECOND));
         assert!(!life.routine_owned());
         assert!(life.step(START + SECOND, &resting()).asleep);
-        life.set_mood_asleep(Some(false));
+        life.set_rule_asleep(Some(false));
         assert!(!life.step(START + 2 * SECOND, &resting()).asleep);
     }
 
@@ -2249,7 +2249,7 @@ mod routine_tests {
         }
         assert!(seen.iter().all(|(_, _, names)| !names.contains(&"waking")));
         assert!(life.asleep());
-        assert_eq!(life.rest_owner, Some(RestOwner::Mood));
+        assert_eq!(life.rest_owner, Some(RestOwner::Rule));
 
         let (mut life, now) = stir_night(false, false);
         life.name(now, now, 0);
@@ -2298,7 +2298,7 @@ mod routine_tests {
         }
         assert!(seen.iter().all(|(_, _, names)| !names.contains(&"waking")));
         assert!(life.asleep());
-        assert_eq!(life.rest_owner, Some(RestOwner::Mood));
+        assert_eq!(life.rest_owner, Some(RestOwner::Rule));
     }
 
     /// Its answer within the 5 s wakes it fully as it begins, the stretch
