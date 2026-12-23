@@ -89,9 +89,57 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
+/// What kind of opening `text` has, for the journal: never a word of it.
+pub fn opens_with(text: &str) -> &'static str {
+    let words = plain(text);
+    let mut words = words
+        .iter()
+        .map(String::as_str)
+        .skip_while(|word| SOUNDS.contains(word));
+    match (words.next(), words.next()) {
+        (None, _) => "no word",
+        (Some(first), None) if GREETINGS.contains(&first) => "a greeting alone",
+        (Some(first), Some(next)) if GREETINGS.contains(&first) => {
+            if NAMES.contains(&next) {
+                "a greeting and the name"
+            } else if next.starts_with("la") {
+                "a greeting and nearly the name"
+            } else {
+                "a greeting and another word"
+            }
+        }
+        (Some(first), _) if NAMES.contains(&first) => "the name with no greeting",
+        _ => "another word",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kind_of_opening_agrees_with_what_calls() {
+        for (text, kind) in [
+            ("", "no word"),
+            ("Um.", "no word"),
+            ("Hey.", "a greeting alone"),
+            ("Hey Lamp, what time is it?", "a greeting and the name"),
+            ("Um, hey, Lap.", "a greeting and nearly the name"),
+            ("Hey man, what time is it?", "a greeting and another word"),
+            ("Lamp, what time is it?", "the name with no greeting"),
+            ("What time is it?", "another word"),
+        ] {
+            assert_eq!(opens_with(text), kind, "{text}");
+            let calls = opening(text);
+            assert_eq!(calls.names, kind == "a greeting and the name", "{text}");
+            let nearly = ["a greeting alone", "a greeting and nearly the name"];
+            assert_eq!(
+                calls.nearly,
+                calls.names || nearly.contains(&kind),
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn a_line_that_only_stops_or_only_pauses_is_told_apart_from_a_request() {

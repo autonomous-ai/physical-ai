@@ -404,6 +404,17 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
     assert_eq!(said(&mut call, 302 * S), []);
 }
 
+#[test]
+fn only_a_hearing_under_the_bar_is_nearly_the_name() {
+    for (score, nearly) in [(0.899, Some(0.899)), (0.9, None)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        assert_eq!(call.nearly_named("l-1"), None);
+        call.heard(score, 100 * S);
+        assert_eq!(call.nearly_named("l-1"), nearly);
+    }
+}
+
 /// A name nearly heard, and nearly written after a greeting, is a call; neither
 /// is one alone, nor a greeting to someone else.
 #[test]
