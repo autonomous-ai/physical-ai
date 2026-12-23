@@ -42,6 +42,10 @@ pub const MOVE_HOLDS_US: u64 = 20_000_000;
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
+/// Why attention turns to someone: a person who called, arrived, or newly
+/// spoke (the PM's 14:50 on #12464). `facing`, someone simply sitting there,
+/// is no turn, so a nod while a person talks still goes.
+pub const ATTENTION_TURNS: [&str; 3] = ["called", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
 pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
 /// Request ids remembered, so one said again after its turn is taken once.
@@ -194,6 +198,9 @@ pub struct Turns {
     shown: Option<(String, u8)>,
     /// The side the last glance went to: the next goes the other way.
     glanced_left: bool,
+    /// The step's later moves passed over since last asked, each with its
+    /// code: they waited behind a turn that ended or was taken.
+    passed_over: Vec<(ActRequest, &'static str)>,
 }
 
 impl Turns {
@@ -250,6 +257,17 @@ impl Turns {
                 None => Taken::Passed("empty"),
             };
         };
+        // Attention asks the head only to turn to someone, and says why.
+        if request.from == ActFrom::Attention
+            && action.kind == ActionKind::Body
+            && !action
+                .args
+                .get("why")
+                .and_then(Value::as_str)
+                .is_some_and(|why| ATTENTION_TURNS.contains(&why))
+        {
+            return Taken::Passed("not_a_turn");
+        }
         if action.kind == ActionKind::Body && body_word(&action.what).is_none() {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
@@ -275,7 +293,7 @@ impl Turns {
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
-                self.following.clear();
+                self.pass_following("busy");
             }
         }
         let Some(ask) = self.ask(request) else {
@@ -327,10 +345,23 @@ impl Turns {
             return None;
         }
         if !matches!(went, Went::Did) {
-            self.following.clear();
+            self.pass_following("before_ended");
             return None;
         }
         self.next_move(gate, now_us)
+    }
+
+    /// The step's later moves passed over since last asked, each with its
+    /// code (`busy`, `before_ended`, or the hold's), to be told on
+    /// `act/turns`.
+    pub fn passed_over(&mut self) -> Vec<(ActRequest, &'static str)> {
+        std::mem::take(&mut self.passed_over)
+    }
+
+    fn pass_following(&mut self, why: &'static str) {
+        let following = std::mem::take(&mut self.following);
+        self.passed_over
+            .extend(following.into_iter().map(|request| (request, why)));
     }
 
     /// At `now_us`: turns past their claim let go; each talk whose verdict
@@ -387,8 +418,11 @@ impl Turns {
     /// the lease now holds it.
     fn next_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
         while let Some(request) = self.following.pop_front() {
-            if held(&request, gate).is_some() || (gate.head_leased && rank(request.from) > 2) {
-                self.following.clear();
+            let why = held(&request, gate)
+                .or((gate.head_leased && rank(request.from) > 2).then_some("leased"));
+            if let Some(why) = why {
+                self.passed_over.push((request, why));
+                self.pass_following(why);
                 return None;
             }
             if let Some(ask) = self.ask(&request) {
@@ -654,6 +688,106 @@ mod tests {
         .unwrap()
     }
 
+    /// A request with attention's reason to turn to someone, `called`: a
+    /// move of anyone else's never reads it.
+    fn called(mut request: ActRequest) -> ActRequest {
+        request.action.args.insert("why".into(), json!("called"));
+        request
+    }
+
+    /// Attention's ask to turn to someone, and why.
+    fn turn_to(id: &str, why: Option<&str>) -> ActRequest {
+        let mut request = req(id, "t1", "attention", "body", "look");
+        if let Some(why) = why {
+            request.action.args.insert("why".into(), json!(why));
+        }
+        request.action.args.insert("lasts_ms".into(), json!(2_000));
+        request
+    }
+
+    /// The rank decides on the head: attention's turn to someone (3) cuts
+    /// the stream's move (5) under way, with a look at attention's claim, and
+    /// what waited behind it is passed over as `busy`. Through the turn the
+    /// stream's moves are busy; a person's app goes over it.
+    #[test]
+    fn a_turn_to_someone_takes_the_head_from_the_lamps_own_moves() {
+        let mut turns = Turns::new();
+        let (gate, no) = (open(), &unjudged);
+        let nod = req("s1-0", "s1", "thought", "body", "nod");
+        assert!(matches!(turns.request(&nod, &gate, no, 0), Taken::Given(_)));
+        let lean = req("s1-1", "s1", "thought", "body", "lean");
+        assert_eq!(turns.request(&lean, &gate, no, 1), Taken::Follows);
+        let taken = turns.request(&turn_to("a1", Some("called")), &gate, no, 100);
+        assert!(
+            matches!(given(&taken), Ask::Move { id, name, priority: Priority::Conversation, .. }
+                if id == "a1" && name == "look_at_face")
+        );
+        let passed = turns.passed_over();
+        assert_eq!(
+            passed
+                .iter()
+                .map(|(r, why)| (r.id.as_str(), *why))
+                .collect::<Vec<_>>(),
+            [("s1-1", "busy")]
+        );
+        let glance = req("s2-0", "s2", "thought", "body", "glance");
+        assert_eq!(
+            turns.request(&glance, &gate, no, 200),
+            Taken::Passed("busy")
+        );
+        let breath = req("e1", "e", "expression", "body", "nod");
+        assert_eq!(
+            turns.request(&breath, &gate, no, 250),
+            Taken::Passed("busy")
+        );
+        // The cut nod's outcome changes nothing of attention's turn.
+        assert_eq!(turns.outcome("s1-0", &Went::Cut, &gate, 300), None);
+        let again = req("s3-0", "s3", "thought", "body", "nod");
+        assert_eq!(turns.request(&again, &gate, no, 400), Taken::Passed("busy"));
+        let app = req("p1", "p", "app", "body", "nod");
+        assert!(matches!(
+            turns.request(&app, &gate, no, 500),
+            Taken::Given(_)
+        ));
+        // Its turn holds what it asked, 2 s: after, the stream goes again.
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a2", Some("arrived")), &gate, no, 0);
+        assert!(matches!(
+            turns.request(&glance, &gate, no, 2_000_000),
+            Taken::Given(_)
+        ));
+    }
+
+    /// Attention asks the head only to turn to someone who called, arrived
+    /// or newly spoke: `facing`, or no reason, is no turn. A computer's lease
+    /// keeps the head from it too.
+    #[test]
+    fn attention_asks_the_head_only_to_turn_to_someone() {
+        let (gate, no) = (open(), &unjudged);
+        let mut turns = Turns::new();
+        for (id, why) in [("a1", Some("facing")), ("a2", None)] {
+            assert_eq!(
+                turns.request(&turn_to(id, why), &gate, no, 0),
+                Taken::Passed("not_a_turn")
+            );
+        }
+        for (id, why) in [("a3", "called"), ("a4", "arrived"), ("a5", "speaking")] {
+            let mut turns = Turns::new();
+            assert!(matches!(
+                turns.request(&turn_to(id, Some(why)), &gate, no, 0),
+                Taken::Given(Ask::Move { .. })
+            ));
+        }
+        let leased = Gate {
+            head_leased: true,
+            ..open()
+        };
+        assert_eq!(
+            turns.request(&turn_to("a6", Some("called")), &leased, no, 0),
+            Taken::Passed("leased")
+        );
+    }
+
     fn given(taken: &Taken) -> &Ask {
         match taken {
             Taken::Given(ask) => ask,
@@ -712,7 +846,7 @@ mod tests {
             }
         ));
         let taken = turns.request(
-            &req("a1", "f1", "attention", "body", "look"),
+            &called(req("a1", "f1", "attention", "body", "look")),
             &open(),
             no,
             0,
@@ -742,7 +876,7 @@ mod tests {
             turns.request(&brain, &open(), no, 0),
             Taken::Given(_)
         ));
-        let turn_to = req("a1", "f1", "attention", "body", "look");
+        let turn_to = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&turn_to, &open(), no, 10),
             Taken::Given(_)
@@ -786,7 +920,7 @@ mod tests {
             ("e1", "expression", "nod"),
         ] {
             assert_eq!(
-                Turns::new().request(&req(id, id, from, "body", what), &leased, no, 0),
+                Turns::new().request(&called(req(id, id, from, "body", what)), &leased, no, 0),
                 Taken::Passed("leased"),
                 "{from}"
             );
@@ -888,16 +1022,24 @@ mod tests {
             turns.request(&look, &open(), no, 0);
             assert_eq!(turns.outcome("s1-0", &went, &open(), 1), None, "{went:?}");
             assert_eq!(turns.waiting(), 0);
+            // Each one passed over is told, so every request has its line.
+            let passed = turns.passed_over();
+            assert_eq!(passed.len(), 1);
+            assert_eq!(
+                (passed[0].0.id.as_str(), passed[0].1),
+                ("s1-1", "before_ended")
+            );
         }
         let mut turns = Turns::new();
         turns.request(&lean, &open(), no, 0);
         turns.request(&look, &open(), no, 0);
-        let turn_to = req("a1", "f1", "attention", "body", "look");
+        let turn_to = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&turn_to, &open(), no, 1),
             Taken::Given(_)
         ));
         assert_eq!(turns.waiting(), 0, "a higher rank passes the plan over");
+        assert_eq!(turns.passed_over()[0].1, "busy");
         // A lost outcome: the next move goes once the turn lapses.
         let mut turns = Turns::new();
         turns.request(&lean, &open(), no, 0);
@@ -956,7 +1098,7 @@ mod tests {
             turns.request(&glow, &open(), no, 500_000),
             Taken::Renewed(Some(Ask::Light { ref id, .. })) if id == "e1"
         ));
-        let look = req("a1", "f1", "attention", "body", "look");
+        let look = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&look, &open(), no, 0),
             Taken::Given(_)
