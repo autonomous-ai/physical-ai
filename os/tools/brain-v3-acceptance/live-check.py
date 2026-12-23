@@ -260,6 +260,10 @@ def step_numbers(steps):
     return runs
 
 
+# Programs that run on a timer and end: a new start of one is its schedule, not a restart.
+PLANNED_RUNS = ("selftest",)
+
+
 def done_bar(messages, steps, rows):
     """The done bar as one table (the PM's 14:47 on #12464), from the recording and on the recorder's clock (`recv_us`),
     each line the same as Builder 3's strip on Inside the lamp (#12644): "Hey Lamp" to the first answer, stop to the hold,
@@ -321,6 +325,11 @@ def done_bar(messages, steps, rows):
     # one per source and topic (Pipeline, on the kept move-build recording: every (source, boot id) pair has exactly one
     # topic, and several sources say the same topic, like `robot/outcome`), so a change is one (source, topic)'s boot id changing over the recording, in the recorder's order; it is counted under its source.
     # Keyed on the source alone, one source's interleaved topics looked like 440017 reboots (PM 16:51 had 152 boot ids).
+    # The self-test is a timer's run that starts, says its result and ends: each run is a new publisher by design, so its
+    # starts are shown apart and fail nothing (Pipeline on the soak: its 2 restarts and 1 boot id change were its runs).
+    planned = lambda r: (r["header"].get("source") or "") in PLANNED_RUNS
+    runs = sum(1 for r in rows if r.get("restarted") and planned(r))
+    rows = [r for r in rows if not planned(r)]
     again = Counter(r["header"].get("source") or r["header"].get("topic") for r in rows if r.get("restarted"))
     last, reboots, kept = {}, Counter(), {}
     for r in sorted(rows, key=lambda r: r.get("n", 0)):
@@ -335,7 +344,8 @@ def done_bar(messages, steps, rows):
         f"{sum(again.values())} publisher restart(s)" + (f" ({', '.join(f'{k} {v}' for k, v in again.most_common())})" if again else "")
         + f"; {sum(reboots.values())} boot id change(s) on a topic"
         + (f" ({', '.join(f'{k} {v}' for k, v in reboots.most_common(5))})" if reboots else "")
-        + f"; {len(kept)} boot id(s) among the sources")
+        + f"; {len(kept)} boot id(s) among the sources"
+        + (f"; the self-test's timer runs apart ({runs} start(s))" if runs else ""))
 
     # pai-act's turns by rank: given, follows, waits, passed (and why), and the given ones that ended cut.
     turns = check.on(messages, "act/turns")
