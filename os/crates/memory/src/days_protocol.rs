@@ -610,6 +610,9 @@ enum Extra {
         person: Who,
         about: Vec<Vec<String>>,
     },
+    /// The room's own exchanges and kept things about a subject forgotten
+    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`.
+    ForgetAbout { about: Vec<Vec<String>> },
     /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address
     /// kept for that name (`Days::service_contact_put`).
@@ -1892,6 +1895,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::ExchangesForget { person, about } => {
             json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
         }
+        Extra::ForgetAbout { about } => {
+            json!({"ok":true,"removed":store.room_forget_about(&about)?})
+        }
         Extra::ServiceRecordsForget { person, about, all } => {
             let person = one(person)?;
             let removed = if all {
@@ -2055,6 +2061,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "service_contacts",
             "service_contacts_forget",
             "exchanges_forget",
+            "forget_about",
             pai_msgs::app_fact::REMEMBER_OP,
             pai_msgs::app_fact::FORGET_OP,
             pai_msgs::MEMORY_FORGOT_EXCHANGES_OP,
@@ -2268,6 +2275,29 @@ mod tests {
     }
 
     const NOW_MS: u64 = NOW;
+
+    /// A word in most of what the room has takes nothing; one in a few takes those (0.105).
+    #[test]
+    fn a_rooms_forget_by_a_word_in_most_of_it_takes_nothing() {
+        let (_scratch, mut store) = Scratch::new("forget-about-much");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        for n in 0..40_u64 {
+            let heard = if n < 3 {
+                "the lamp and tea"
+            } else {
+                "the lamp"
+            };
+            let line = json!({"op":"append","at_unix_ms":NOW - 1_000 + n,"heard":format!("{heard} {n}"),"said":"Ok."});
+            assert_eq!(send(&mut store, line)["ok"], true);
+        }
+        let ask = |word: &str| json!({"op":"forget_about","about":[[word]]});
+        let much = send(&mut store, ask("lamp"));
+        assert_eq!(much["error"], "too_much", "{much}");
+        assert_eq!(send(&mut store, ask("tea"))["removed"], 3);
+        assert_eq!(send(&mut store, ask("tea"))["removed"], 0);
+    }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
