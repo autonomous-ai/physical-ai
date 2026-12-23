@@ -2006,6 +2006,22 @@ pai-body: step N a face is not looked at: folded or folding
 pai-body: step N a face is looked at
 ```
 
+**Turning to someone over the brain's moves** (the PM's 14:50 on #12464): `pai-attention`
+asks its turn on `act/request` when someone calls, arrives or begins to speak, and `pai-act`
+grants it at its rank 3. The gaze stream stays as it is: the body takes attention's aim as
+above, whether or not a turn holds. What the turn changes is the moves. `pai-act` answers the
+stream's and the reflexes' moves `busy` while it holds, and cuts one under way by asking
+`look_at_face` at `conversation` over the `skill` it sends the stream's moves at. The body's
+own rule does the cut (a stronger claim wins): the move under way ends `cut`, `by` its asker,
+and the head turns to the face. Two limits, both the body's rule as it stands:
+- **A tie keeps the holder.** Another move at `conversation`, such as one of `pai-act`'s own,
+  isn't cut: the turn is the ask dropped, `by` the holder. A move a person asked for by voice
+  is above the turn, not tied with it: the mind asks those at `person`, and it plays on.
+- **No face, no cut.** A `look_at_face` with no face in the body's sight is dropped `no_face`
+  as it comes, so it cuts nothing, and the move under way plays out.
+
+Test: `pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
+
 The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
 between them:
