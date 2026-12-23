@@ -51,6 +51,7 @@ ACT_AFTER_STEP_US = 3_000_000
 LIGHT_HOLDS_US = 10_000_000
 # The first minute (the product owner's bar, 23 Dec): the body answers first.
 BODY_FIRST_US = 1_000_000  # arrival: the light, then the head, each begun within 1 s; a look: the light within 1 s
+STOP_LINE = "Okay, I'll stop there."  # what the voice itself says to a stop over its words (`spoken_stop::LINE`)
 STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
 UNANSWERED_FOR_US = 10_000_000  # a line with no name: nothing said for 10 s after it
 QUIET_FOR_US = 120_000_000  # two minutes of silence
@@ -1420,25 +1421,32 @@ def scene_first_hey(messages, report, args, requests):
 
 
 def scene_first_stop(messages, report, args, requests):
-    """Stop stops: "Hey Lamp, stop." while the lamp is speaking, and the voice stops within 1 s and says nothing more."""
+    """Stop stops: "Hey Lamp, stop." while the lamp is speaking, and the voice stops within 1 s and says nothing more but
+    its one fixed line (`spoken_stop::LINE`, rule R4), if that."""
     stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
     if not need(report, stops, "the-stop", "a heard \"stop\""):
         return
     at = stops[0].at_us
     states = on(messages, "voice/state")
-    speaking_then = [m for m in states if m.at_us <= at]
+    # The scene's clock moves in steps, so a voice that stops at once says so at the stop's own time.
+    speaking_then = [m for m in states if m.at_us < at]
     was = bool(speaking_then) and speaking_then[-1].payload.get("state") == "speaking"
     report.check(was, "speaking-at-the-stop", "the voice was speaking when stop was heard" if was
                  else "the voice wasn't speaking at the stop, so the scene shows nothing")
-    after = [m for m in states if m.at_us > at]
+    after = [m for m in states if m.at_us >= at]
     quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
     report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
                  f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
                  else "the voice never stopped after the stop")
-    again = [m for m in after if quiet and m.at_us > quiet.at_us and m.payload.get("state") == "speaking"
+    # Each time it begins to speak again: `voice/state` is said again every second, so only a change to speaking counts.
+    again = [m for before, m in zip(after, after[1:]) if quiet and before.at_us >= quiet.at_us
+             and before.payload.get("state") != "speaking" and m.payload.get("state") == "speaking"
              and m.at_us - at <= UNANSWERED_FOR_US]
-    report.check(not again, "stays-stopped", "nothing spoken in the 10 s after" if not again
-                 else f"speaking again at n={again[0].n}")
+    fixed = [m for m in on(messages, "voice/said") if at <= m.at_us <= at + UNANSWERED_FOR_US
+             and m.payload.get("text") == STOP_LINE]
+    more = again[1:] if fixed else again
+    report.check(not more, "stays-stopped", f"speaking again at n={more[0].n}" if more else
+                 "only the voice's fixed line in the 10 s after" if again else "nothing spoken in the 10 s after")
 
 
 def scene_first_unnamed(messages, report, args, requests):
