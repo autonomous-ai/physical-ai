@@ -109,8 +109,9 @@ impl SeenDay {
         self.let_go(now_ms);
         // A clock set back must not hold the file's turn off.
         if self.stale && now_ms.abs_diff(self.tidied_ms) >= TIDY_EVERY_MS {
-            self.write_all()?;
+            // Before the write: a full disk is tried again in ten minutes, not at each look.
             self.tidied_ms = now_ms;
+            self.write_all()?;
         }
         Ok(())
     }
@@ -172,7 +173,8 @@ impl SeenDay {
     pub fn forget(&mut self) -> io::Result<()> {
         self.day.clear();
         self.bytes = 0;
-        self.write_all()
+        // A disk too full to write the empty file afresh still lets the old one go.
+        self.write_all().or_else(|_| fs::remove_file(&self.path))
     }
 
     fn let_go(&mut self, now_ms: u64) {

@@ -3,6 +3,7 @@
 //! and on the clock while awake; each step's record published on `thought/step`
 //! (`docs/thought.md`).
 pub mod day;
+pub mod describe;
 pub mod door;
 pub mod glimpse;
 pub mod record;

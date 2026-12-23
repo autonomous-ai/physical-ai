@@ -8,7 +8,7 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID]
 ```
 
 - `--second-config`: the voice's `second.json`. The stream reads its `llm_credential_file`, and
@@ -38,6 +38,8 @@ door.
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
   into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
   `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
+- `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
+  the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
@@ -364,6 +366,25 @@ newest 4 exchanges, starting from the previous summary. It's swapped in at a qui
 step running and no change waiting. A failed summary is asked again only once the history has
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
+
+## What it saw today
+
+A picture is shown to the stream as it comes and then dropped. What it showed is written down
+fully (`describe.rs`; the PM's 23:49 on #12464, point 5), so the stream can remember it later in
+the day.
+
+- **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
+  at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
+- **What is asked:** `deploy/robots/lamp/thought/describe.md`, with the last description and the
+  picture. For the same scene the model answers `same`, and nothing is written.
+- **What is kept** (`seen.rs`): `{at_ms, felt, text}` in `seen.jsonl`, for one day: the picture's time,
+  the feeling the last step named, and the description, up to 4,096 bytes. The day is at most 4 MB of
+  words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
+- **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
+  day at once, and the description under way, since any of them may hold what was forgotten. When the
+  camera closes, the one under way goes. A factory reset wipes the folder.
+- **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
+  up the rest of the day (`SeenDay::look_up`).
 
 ## `thought/listening`
 

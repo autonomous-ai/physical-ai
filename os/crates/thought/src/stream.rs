@@ -594,7 +594,7 @@ pub struct Conversation {
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
 /// (OpenAI's shape, which the relay passes on).
-fn with_pictures(words: &str, urls: &[&str]) -> Value {
+pub(crate) fn with_pictures(words: &str, urls: &[&str]) -> Value {
     let mut parts = vec![json!({"type": "text", "text": words})];
     parts.extend(
         urls.iter()
@@ -725,13 +725,13 @@ impl Conversation {
 }
 
 /// A call in flight: its answer comes on `answer`; aborting `task` drops the request.
-struct Call {
+pub(crate) struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
 }
 
 impl Call {
-    fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
+    pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
@@ -745,7 +745,7 @@ impl Call {
     }
 
     /// The answer once it has come.
-    fn taken(&mut self) -> Option<Result<String, String>> {
+    pub(crate) fn taken(&mut self) -> Option<Result<String, String>> {
         match self.answer.try_recv() {
             Ok(said) => Some(said),
             Err(oneshot::error::TryRecvError::Empty) => None,
