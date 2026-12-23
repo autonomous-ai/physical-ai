@@ -475,6 +475,19 @@ impl HearingLine {
     }
 }
 
+/// What a line asked of the lamp, as `pai-call` judged it (`call/verdict`'s
+/// `kind`, contract 0.56); absent, a call as before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallKind {
+    /// Start: the lamp is called.
+    Start,
+    /// Stop what it does: `pai-gate` says it on `gate/stop` at once.
+    Stop,
+    /// Pause what it does, to go on after.
+    Pause,
+}
+
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
@@ -495,6 +508,9 @@ pub struct CallVerdict {
     /// voice held the line's sound for.
     pub waited_ms: u32,
     pub at_us: u64,
+    /// What the line asked (contract 0.56): absent from a writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<CallKind>,
 }
 
 impl CallVerdict {
