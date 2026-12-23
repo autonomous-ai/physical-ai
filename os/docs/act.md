@@ -129,7 +129,7 @@ light and a paired computer's moves go as before.
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say. Its step's
-  work for the agent (`args.task`) goes as `talk.task` (0.108): the talker asks
+  work for the agent (`args.task`) goes as `talk.task` (0.109): the talker asks
   first, and nothing starts without a person's yes.
   When the talk is passed over, the talker never sees them, so `pai-act` asks
   its `moves` and its `light` (at `level`) itself, as the step's own acts:

@@ -2776,7 +2776,7 @@ fn a_talk_carries_the_steps_move_light_and_feeling() {
 }
 
 /// A step's task goes with its talk, or as one: the talker asks first, and hears the yes
-/// (contract 0.108).
+/// (contract 0.109).
 #[test]
 fn a_task_is_asked_with_the_steps_talk_or_as_one() {
     let both = "actions:\n- task: find a pancake recipe\n- body: nod\n- talk: tell him you can\n";

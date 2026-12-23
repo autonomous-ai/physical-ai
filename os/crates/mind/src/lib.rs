@@ -401,6 +401,9 @@ pub struct Mind {
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
+    line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    line_ended: tokio::sync::Notify,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -644,6 +647,8 @@ impl Mind {
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
+            line_ends: std::sync::Mutex::default(),
+            line_ended: tokio::sync::Notify::new(),
         })
     }
 
@@ -697,6 +702,7 @@ impl Mind {
                 lines.pop_front();
             }
         }
+        self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
@@ -772,6 +778,20 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
+        // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
+        let silent = answer.acts.is_empty()
+            && matches!(
+                quiet,
+                Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
+            );
+        self.line_is(
+            &line.line,
+            if silent {
+                moment::LineEnd::Silent
+            } else {
+                moment::LineEnd::Answered
+            },
+        );
         self.journal(&line, &answer.text);
         let decision = Decision {
             id,
@@ -1132,6 +1152,7 @@ impl Mind {
         }
         if begins {
             self.spoken.said(&answer.id);
+            self.line_is(&answer.cause_id, moment::LineEnd::Answered);
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
             self.publish_soon(Decision {
@@ -1411,15 +1432,17 @@ impl Mind {
         }
     }
 
-    /// The work a `talk` of the stream's offers (contract 0.108), prepared by pai-tasks under the
+    /// The work a `talk` of the stream's offers (contract 0.109), prepared by pai-tasks under the
     /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
     /// None without work. Not prepared while other work waits for its yes: what a person asked
-    /// for is never let go for the lamp's own idea.
+    /// for is never let go for the lamp's own idea. One not prepared by `until` isn't offered, so
+    /// the talk is still said in time; it lapses in pai-tasks.
     async fn offer_of(
         &self,
         id: &str,
         cause: &str,
         task: Option<&str>,
+        until: Option<std::time::Instant>,
     ) -> Option<(Act, Option<Offer>)> {
         let task = task?.trim().to_owned();
         let act = |why: &str| Act::new("tasks", "prepare", Some(why.to_owned()));
@@ -1446,9 +1469,14 @@ impl Mind {
                 until_us: now.saturating_add(acts::CLAIM_US),
             },
         };
-        let prepared = match blocking(move || tasks.prepare(&ask, &task)).await {
-            Ok(prepared) => prepared,
-            Err(code) => return Some((act(&tasks::short_code(&code)), None)),
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(std::time::Instant::now())
+        });
+        let prepare = blocking(move || tasks.prepare(&ask, &task));
+        let prepared = match tokio::time::timeout(left, prepare).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(code)) => return Some((act(&tasks::short_code(&code)), None)),
+            Err(_) => return Some((act("late"), None)),
         };
         let offer = Offer {
             line: cause.to_owned(),

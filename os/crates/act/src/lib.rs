@@ -925,7 +925,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
 }
 
 /// A talk as `mind/moment` takes it. The work its step had for the agent (`args.task`) goes as the
-/// talk's own `task` (contract 0.108): the talker offers it, and starts nothing without a yes.
+/// talk's own `task` (contract 0.109): the talker offers it, and starts nothing without a yes.
 fn talk_of(
     id: &str,
     what: &str,

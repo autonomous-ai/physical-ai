@@ -263,7 +263,7 @@ pub struct MindTalk {
     /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, serde_json::Value>,
-    /// Work for the lamp's agent the talk offers (contract 0.108), a step's `task`: the mind has
+    /// Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
@@ -283,7 +283,8 @@ impl MindTalk {
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
-    /// `what` of a talk that is the offer alone: its step had work and nothing else to say.
+    /// The `what` of a talk that is nothing but the offer of its `task` (contract 0.109): with no
+    /// work to offer it isn't said, unless it answers a person's line.
     pub const OFFER_TASK: &str = "offer to hand this to your agent";
 
     pub fn check(&self) -> Result<(), Invalid> {

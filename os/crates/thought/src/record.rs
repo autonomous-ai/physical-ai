@@ -250,7 +250,7 @@ pub fn empty(text: &str) -> bool {
 /// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
 /// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
 ///
-/// Its task goes there too (`task`, contract 0.108): the talker asks before any work starts, and
+/// Its task goes there too (`task`, contract 0.109): the talker asks before any work starts, and
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
     let place = |kind| record.actions.iter().position(|act| act.kind == kind);
