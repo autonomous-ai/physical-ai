@@ -3623,13 +3623,29 @@ yet, and a later change joins it where the body takes a look.
   frame of a whole-arm look then stays clear of the 22 mm at which the body
   refuses a move as it plays, from the real stood-up pose too: held to a
   gesture's reach, the desk look once ended at 21.7 mm and was refused.
+- **The lamp meeting itself or the desk:** every posture the search takes is
+  one the CAD sweep's grid calls clear (`crate::collide`, below), judged at
+  the base's own turn (24 of the grid's 605 colliding arm shapes collide at
+  some turns only) and in whole counts (the head's roll stops sit 0.04° past
+  the swept ±69°, so the nearest clear whole count is taken). Brain Loop's
+  CAD check of the old aim (#12717) found 32 of 396 looks with the head in
+  the base or the desk: every close look, and those 150° to 180° round from
+  80° down to 20° up. The grid's rule flags all 32. A look whose clear
+  postures all point farther off is reached as near as they come. `Aim`'s
+  `clear` says the sweep calls the pose clear. It's false only if the search
+  found no clear posture at all, and then whatever plays the aim logs it in
+  the journal or refuses it. Every look the tests try is clear, from 80°
+  down to 70° up.
 - **The shape:** of the postures within 2° of the best, the one nearest
   V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
   `left` and `right` are left out, which V1 calls wrong) or the stand pose,
   with the base turned toward the look and the head square to it. A look
   ahead keeps the base and the roll at their middles. `close: true` takes
   the lowest camera instead, to read a page, with the base kept near
-  square (a millimetre lower is worth 10 counts of its turn).
+  square: heights are counted in 5 mm steps, and of cameras as low, the
+  base nearest square. When a step toward V1's shapes is refused (a shape
+  can lie where the lamp meets itself), the base's turn toward square is
+  still tried alone.
 - **The search:** a grid of the four arm joints with the base at its middle
   (5,904 postures inside the stops and the tipping limits, made once), the
   base turned toward the look, then damped least-squares steps that reach
@@ -3642,11 +3658,18 @@ What it reaches, by its tests:
 | Look | Reached | How |
 | --- | --- | --- |
 | Straight down at the desk (88° down) | within 0.1° | the camera 23 cm up |
-| The same, `close` | within 0.2° | the camera 16 cm over the desk: a picture about 25 × 19 cm, enough for handwriting |
+| The same, `close` | within 0.1° | the camera 23 cm over the desk, the base square: the 12 to 16 cm the aim took before has the head in the lamp or the desk |
 | Level ahead, 90° left or right | within 0.1° | the base turned, the head square |
 | 150° left, 143° right, level | within 0.1° | the base at its stop and the head's roll |
 | 30°, 60° and straight up (88°) | within 0.2° | standing; the ceiling straight above in the middle of the picture |
-| Behind, 28° up | within 2° | the base at its stop, 5° short of the ±105% V1's `SAFETY.md` allowed, and the head's roll and pitch |
+| Behind, 28° up | within 9° | the base at its stop, 5° short of the ±105% V1's `SAFETY.md` allowed, and the head's roll and pitch as far as the sweep calls clear |
+
+Keeping clear costs the looks behind: of 420 looks (every 10° round, 80°
+down to 20° up, and a close look every 30°), 58 land more than 0.5° farther
+off than before, and 49 more than 2° off (2 before), all from 150° to 180°
+round: level and straight behind, 27° off. The grid's margin flags some
+clear postures too (Brain Loop: 20 of 364 clear looks), and a check of the
+pose itself (#12717's spheres) would give some of those back.
 
 The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
 study (Brain Loop, 16:00) replaces them, and its corrected ranges are the
@@ -3658,8 +3681,9 @@ reach either side of home while the lamp's reach map doesn't cover the turn
 (480 counts, 42°, #12607). A look inside the span is the same as with the
 whole stops. Past it, the base stops at the span's end and the arm and the
 head's roll do the rest: with ±480 from 2,048, 60° and 90° to the left are
-reached within 0.1° and 0.5°, a look down to the side within 0.1°, and 150°
-to the left within 0.1°, leaning back over the base. A span past the stops is
+reached within 0.1° and 0.5°, and a look down to the side within 0.1°. 150°
+to the left, which once leaned back over the base, now looks 33° high: the
+postures nearer it have the head in the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
 
 **Every joint held, and the five looks as moves** (`aim::aim_inside(look,
@@ -3673,9 +3697,10 @@ side, level). `frames` makes one a move the body plays from `pose`: offsets
 from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
 at half each joint's fastest on average), held 3 s for the eyes to take a
 settled frame, then eased back. The way back may be taken over from its start.
-From the stand with every joint's stops, `aim_desk` takes 6.2 s, `aim_user`
+From the stand with every joint's stops, `aim_desk` takes 7.3 s, `aim_user`
 and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
-move's bounds. Held to today's move reach (yaw 480, shoulder and elbow 350,
+move's bounds, and every frame of each is a pose the sweep calls clear (the
+old `aim_desk` had 43 of its 63 in colliding cells). Held to today's move reach (yaw 480, shoulder and elbow 350,
 roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
 60° to the side about 5° short: the reach the run gives decides the desk. The
 names reach `body/move` with the run's side (the live span and the hold).
@@ -5064,7 +5089,8 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 - **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).
 - **The margin:** the grid steps about 15° to 18°, so a pose counts as colliding if any corner of its grid cell collides.
 - **Outside the sweep:** a pose past the swept range on a joint other than the base's turn is "outside", never called clear. The base spins freely.
-- **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each. Refusing comes once the margins are read on a lamp.
+- **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each.
+- **The whole-arm aim keeps to the clear set** (above, "The whole-arm aim"): on Brain Loop's CAD check of the old aim (#12717), the rule flags all 32 colliding looks, `aim_desk` among them, and 20 of the 364 clear ones.
 - **Tests:** every one of the sweep's 4,142 poses is judged colliding from its own counts, a pose between a colliding point and a clear one collides, v2's stand is clear, and past the sweep is outside.
 
 **A move the person asked for, asked again** (piece Q, the PM's 14:59 on #12464): the talker asks a move at the person's rank, only under the line it answers. A newer such ask from the same asker takes over the person's own older one still playing, which ends as cut, and the newer one plays at once (`claims::wins`, `by_the_person_again`). Before, it was dropped "busy, person": "do a curious move" said again while the 10 s one played was dropped 3 times in 5. Another asker's, and the brain's own moves at the conversation's rank, still give way as before. Test: `the_persons_newer_ask_takes_over_their_own_and_nothing_else`.
