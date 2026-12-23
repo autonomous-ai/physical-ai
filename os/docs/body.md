@@ -4492,6 +4492,23 @@ end in ten minutes left the lamp without a body. Under `--give-way` the
 fourth give in a minute does not end the run either: a person may move
 it as often as they like.
 
+**A head or base joint that stops short of its own goal twice within a
+minute at the same place keeps that stop** (`ReachStop`): its goal stays on
+this side of it until the joint is seen past it, the arm moves or five
+minutes pass, so a pose out of its reach is not pushed at every two seconds
+through an answer (#11876). It may be no stop at all. On 23 Dec the test
+lamp's head kept one at 1,736 for five minutes, and ten `perk_up`s in a row
+went 0 of their 90 counts, though the same head reached 1,694 that evening.
+So **the first move that would go past a kept stop tries it once**, the
+lamp's own or an app's. The head gets past, and the stop is forgotten; or it
+meets it again, the stop is kept at once for its five minutes, and no other
+move tries it. A real stop costs one push more, not one a move, and moves
+away from it (a nod) still play. Poses (the
+moods, a look, a pose an app holds) never try it. The journal says `gesture
+perk_up tries wrist_pitch once past the stop kept at 1736`
+(`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
+`a_kept_stop_that_is_real_is_tried_by_one_move_only`).
+
 **`return`: a joint that gave way comes back,** as without the option
 ("When it stops"), once the hand has let go.
 

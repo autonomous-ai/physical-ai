@@ -64,6 +64,8 @@ struct Lamp {
     /// goal is under it, 20 once the goal is where it rests. Servo,
     /// position, load.
     floor: Option<(usize, f32, u16)>,
+    /// From this time `floor` is gone, as a hand taken away.
+    floor_until: Option<Duration>,
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
@@ -216,6 +218,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             register_times: Vec::new(),
             wall: None,
             floor: None,
+            floor_until: None,
             short: None,
             heavy: None,
             climb: None,
@@ -419,6 +422,7 @@ impl Lamp {
             if let Some((rests, at, load)) = self.floor
                 && rests == index
                 && servo.position <= at
+                && self.floor_until.is_none_or(|until| now < until)
             {
                 servo.position = at;
                 servo.load = if f32::from(servo.goal) < at - 4.0 {
@@ -29033,17 +29037,36 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+/// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
+/// times eased, times stopped as a stall.
+type AtStop = (Duration, u16, u16, u16, u16);
+
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
-/// `load` while its goal is under it. Each step's (time, pitch goal, pitch
-/// position, times eased).
+/// `load` while its goal is under it. Each step is an
+/// [`AtStop`].
 fn mood_at_a_stop(
     mood: Mood,
     seconds: u64,
     stop: Option<f32>,
     load: u16,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16)>) {
+) -> (BodyReport, Vec<AtStop>) {
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
+}
+
+/// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
+/// asked at each of `asks`, and, `held`, an app holding the body (its lease) throughout.
+fn moves_at_a_stop(
+    mood: Mood,
+    seconds: u64,
+    stop: Option<f32>,
+    load: u16,
+    until: Option<Duration>,
+    held: bool,
+    asks: Vec<(Duration, &'static str)>,
+) -> (BodyReport, Vec<AtStop>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.floor_until = until;
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     for (servo, at) in lamp
@@ -29068,6 +29091,8 @@ fn mood_at_a_stop(
         ..limits
     })
     .unwrap();
+    let asked_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
     let seen_at = clock.time.clone();
     let mut seen = Vec::new();
     let report = run_alive(
@@ -29078,13 +29103,23 @@ fn mood_at_a_stop(
         Some(standing(100, 600)),
         None,
         move || Some((mood, 0)),
-        Asked::default,
+        move || {
+            let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
+            let due = if due { asks.pop_front() } else { None }
+                .map(|(_, name)| crate::curious::played(name, 1).unwrap());
+            Asked {
+                held,
+                gesture: due,
+                ..Asked::default()
+            }
+        },
         |glimpse| {
             seen.push((
                 seen_at.get(),
                 glimpse.goals[0],
                 glimpse.positions[0],
                 glimpse.eased[0],
+                glimpse.stalls[0],
             ))
         },
     );
@@ -29139,6 +29174,111 @@ fn a_kept_stop_is_tried_again_every_five_minutes() {
     );
 }
 
+/// The test lamp's evening of 23 Dec: a stop kept at 1,736 that was no stop
+/// (the head was over it before and after) held the head under it for five
+/// minutes, and ten `perk_up`s went nowhere. Here what the head met is gone
+/// a second before the first move: that move gets past it, the lamp's own or
+/// an app's, and the stop is forgotten, so the pose is reached again too.
+#[test]
+fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
+    let secs = Duration::from_secs;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let pose = free.iter().map(|step| step.1).min().unwrap();
+    let stop = pose + 30;
+    for held in [false, true] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            60,
+            Some(f32::from(stop)),
+            170,
+            Some(secs(29)),
+            held,
+            vec![(secs(30), "perk_up")],
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
+        assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
+        let highest = |from: u64, to: u64| {
+            seen.iter()
+                .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
+                .map(|step| step.2)
+                .min()
+                .unwrap()
+        };
+        assert!(
+            highest(29, 30) + STALL_SLACK >= stop,
+            "held {held}: past {stop} before any move: {}",
+            highest(29, 30)
+        );
+        assert!(
+            highest(30, 33) < pose,
+            "held {held}: the move got to {}, the pose alone is {pose}",
+            highest(30, 33)
+        );
+        assert!(
+            highest(45, 60) < stop - STALL_SLACK,
+            "held {held}: held at the old stop {stop} again: {}",
+            highest(45, 60)
+        );
+    }
+}
+
+/// A stop that is really there costs one push more, not one a move (#11876:
+/// each push can cut an answer): the first move tries it and meets it, and
+/// the four after it stay on this side of it. A move away from it plays.
+#[test]
+fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
+    let secs = Duration::from_secs;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    for held in [false, true] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            120,
+            Some(f32::from(stop)),
+            170,
+            None,
+            held,
+            [
+                (secs(30), "perk_up"),
+                (secs(45), "perk_up"),
+                (secs(60), "perk_up"),
+                (secs(75), "perk_up"),
+                (secs(90), "perk_up"),
+                (secs(105), "bob"),
+            ]
+            .to_vec(),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
+        assert_eq!(report.gestures, 6, "held {held}: {report:?}");
+        // Twice to learn it, once for the try: as a push given way to, or as
+        // one held until the stall rule stops it.
+        assert_eq!(
+            report.eased[0] + report.stalls[0],
+            3,
+            "held {held}: {report:?}"
+        );
+        let met = seen.iter().position(|step| step.3 + step.4 == 3).unwrap() + 1;
+        for step in &seen[met..] {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "held {held}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+        let lowest = seen
+            .iter()
+            .filter(|step| step.0 >= secs(105) && step.0 < secs(107))
+            .map(|step| step.1)
+            .max()
+            .unwrap();
+        assert!(
+            lowest >= stop + 15,
+            "held {held}: the head did not bob down from {stop}: {lowest}"
+        );
+    }
+}
+
 /// What a kept stop keeps, and when it is forgotten.
 #[test]
 fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out() {
@@ -29147,7 +29287,18 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
         under: true,
         since: 100,
         stand: 1.0,
+        tried: false,
     };
+    assert!(under.tries(1_900.0, [0, -90].into_iter()));
+    assert!(
+        !under.tries(1_900.0, [35, -6].into_iter()),
+        "a move that stays on its side tries nothing"
+    );
+    let tried = ReachStop {
+        tried: true,
+        ..under
+    };
+    assert!(!tried.tries(1_900.0, [-90].into_iter()), "tried once");
     assert_eq!(under.keep(1_870.0), 1_900.0);
     assert_eq!(under.keep(1_950.0), 1_950.0);
     assert!(under.holds(200, 1_900, 1.0));
