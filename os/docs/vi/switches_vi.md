@@ -1894,9 +1894,9 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-Khi chạy, `pai-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
-Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
-tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+`pai-thought` luôn gửi `mood/state` cho vòng sáng và phần đầu, nên cả hai
+thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
+thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 
 ## Mức năng lượng (#10529)
 

@@ -29,6 +29,13 @@ uv venv --python 3.12 && uv pip install cadquery-ocp numpy scipy
 ```
 Each script's first lines give its arguments. The sweep (`cloud.py` builds the point cloud, then `stops2.py`,
 `grid2.py`, `gridsum.py` and `posecheck.py`) reads that cloud and `lamp_mass_properties.json`.
+So do the quick check and the aim's check:
+
+| script | what it does |
+|---|---|
+| `spheres.py CLOUD PROPS GRID OUT [K]` | Covers each link's cloud with K spheres (128 in `results/spheres.json`) and checks them against the grid. |
+| `between.py CLOUD PROPS GRID SPHERES OUT [N]` | N random poses between the grid's points: the cloud's verdict against the spheres' and the grid cell's. |
+| `aimcheck/` then `aimcheck.py CLOUD PROPS LOOKS OUT` | `cargo run --release --manifest-path aimcheck/Cargo.toml -- ../../deploy/robots/lamp/lean-cad.json ../../deploy/robots/lamp/lean-cad-plate.json > LOOKS` prints `pai-body`'s aim for 396 looks with every frame of its move, then `aimcheck.py` checks each frame on the cloud. |
 
 `lamp_mass_properties.json` here is that output, with cadquery-ocp 8.0.1.1 and numpy 2.5.5. It
 holds every part's volume, centroid and inertia, each link's mass, centre of mass and inertia in

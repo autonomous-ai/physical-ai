@@ -238,6 +238,26 @@ pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-call's program name: was the lamp called, and to start, stop or pause (`docs/call.md`).
+pub const CALL_PROGRAM: &str = "pai-call";
+
+/// The real pai-call on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin`; otherwise the
+/// line that says the lamp runs without it. It says `call/verdict`, which the gate stops on and the choice answers a line by.
+pub fn call(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(CALL_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {CALL_PROGRAM} beside pai-sim: no call/verdict, so no stop or pause by voice reaches the gate"
+        ));
+    }
+    Ok(Part {
+        name: CALL_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// The real pai-learn's program name: what happened next (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
@@ -639,6 +659,22 @@ mod tests {
             switches(unit).is_empty(),
             "pai-gate's unit has a switch now: give it to the part"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// pai-call starts as its unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_call_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("call");
+        let missing = call(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-call beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(CALL_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = call(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-call"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let unit = include_str!("../../call/pai-call.service");
+        assert!(unit.contains("/pai-call --bus-root /run/pai-bus\n"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

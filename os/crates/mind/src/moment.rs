@@ -304,13 +304,15 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, briefed, recalled) = tokio::join!(
+        let (world, time, own, briefed, recalled) = tokio::join!(
             self.world(),
             self.time(),
+            self.own_lines(),
             self.briefed(&taken),
             self.recall(&id, &words)
         );
-        let system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::own_lines_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
             id: &id,
@@ -389,13 +391,15 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, aware, recalled) = tokio::join!(
+        let (world, time, own, aware, recalled) = tokio::join!(
             self.world(),
             self.time(),
+            self.own_lines(),
             self.aware(),
             self.recall(&id, &talk.what)
         );
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::own_lines_note(&own));
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
