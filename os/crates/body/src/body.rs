@@ -8242,6 +8242,32 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
+        // the pose the lamp is in, held to the reach it has now: the base inside the body's own
+        // span around home, the head inside its bounds, the arm inside its window, none farther
+        // than a gesture may take it.
+        if let Some((name, look)) = asked_now.gesture.and_then(crate::aim_run::marked) {
+            let (pose, spans) = crate::aim_run::spans(crate::aim_run::Reach {
+                head: commanded,
+                arm: arm_written.map(f32::from),
+                home: home_now,
+                own_yaw: (own_yaw_low, own_yaw_high),
+                gesture: (gesture_low, gesture_high),
+                bounds: (low, high),
+                arm_windows: bus.arm_windows,
+            });
+            asked_now.gesture = crate::aim_run::played(name, look, pose, spans);
+            // No way there the CAD sweep calls clear: refused, never played part of the way.
+            if asked_now.gesture.is_none() {
+                gesture_fates.push_told(
+                    (name, crate::aim_run::NOT_CLEAR),
+                    Told {
+                        source: asked_source.take(),
+                        by: None,
+                    },
+                );
+            }
+        }
         // A look asked elsewhere (a direction, a peek) ends the gaze's
         // following of the stream's look.
         if asked_now.gesture.is_some_and(|clip| {

@@ -6819,6 +6819,150 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
     );
 }
 
+/// Piece Q, Peter-actor's hold on #12656: each whole-arm look played through the motor loop from
+/// the stand, on a lamp whose servos' ranges are read (75c9). The swap keeps it inside the reach it
+/// builds: the base within `own_yaw_reach` (480) of home, the head's pitch within a gesture's reach
+/// (`GESTURE_REACH`, or the app's wider) of the stand, the roll as the unit gives it (1 count).
+/// `aim_user` looks ahead, so the base and the roll don't move; `aim_left` turns the base the way
+/// `look_left` does, `aim_right` the other way.
+#[test]
+fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
+    let home_yaw = 2_015_i32;
+    let mut turned = std::collections::HashMap::new();
+    for (name, _) in crate::aim::MOVES {
+        let marker = crate::aim_run::marker(name).unwrap();
+        let (report, _, steps) = gesture_run_app(
+            marker,
+            Duration::from_secs(8),
+            24,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        let rested = steps
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(8))
+            .unwrap();
+        // The steps the look itself plays (the speaking mood sways the base before and after).
+        let after: Vec<&Step> = steps.iter().filter(|step| step.1 == Some(name)).collect();
+        let span = |joint: usize| {
+            let at = after.iter().map(|step| i32::from(step.2[joint]));
+            (at.clone().min().unwrap(), at.max().unwrap())
+        };
+        let (yaw_least, yaw_most) = span(2);
+        let (roll_least, roll_most) = span(1);
+        let (pitch_least, pitch_most) = span(0);
+        eprintln!(
+            "{name}: played {}, yaw {yaw_least}..{yaw_most}, roll {roll_least}..{roll_most}, pitch {pitch_least}..{pitch_most} (rested at {:?})",
+            report.gestures - report.gestures_dropped,
+            rested.2
+        );
+        // The base never past the body's own span around home.
+        assert!(
+            (yaw_least - home_yaw).abs() <= 480 + 2 && (yaw_most - home_yaw).abs() <= 480 + 2,
+            "{name}: the base went {yaw_least}..{yaw_most}"
+        );
+        // The roll as the unit gives it, and the pitch within a gesture's reach of the stand.
+        let rest = rested.2.map(i32::from);
+        assert!(
+            roll_most - roll_least <= 4,
+            "{name}: the roll went {roll_least}..{roll_most}"
+        );
+        let reach = GESTURE_REACH[0].max(1_016.0) as i32;
+        assert!(
+            (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
+            "{name}: the pitch went {pitch_least}..{pitch_most}"
+        );
+        turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
+    }
+    // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
+    // (35 counts here). Left the way `look_left` turns it, right the other way, ten times that.
+    let (least, most) = turned["aim_user"];
+    assert!(
+        least >= -50 && most <= 50,
+        "aim_user turned the base {least}..{most}"
+    );
+    let left_sign = crate::clips::LOOKS[0]
+        .frames
+        .iter()
+        .map(|f| f[2])
+        .sum::<i16>()
+        .signum();
+    let (left_least, left_most) = turned["aim_left"];
+    let (right_least, right_most) = turned["aim_right"];
+    if left_sign < 0 {
+        assert!(
+            left_least < -300 && left_most <= 50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_most > 300 && right_least >= -50,
+            "aim_right {right_least}..{right_most}"
+        );
+    } else {
+        assert!(
+            left_most > 300 && left_least >= -50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_least < -300 && right_most <= 50,
+            "aim_right {right_least}..{right_most}"
+        );
+    }
+}
+
+/// Reviewer 4's HOLD on #12656: a lamp whose own stand leans with the head low, where the sweep says
+/// the head may meet the lamp, asked for each whole-arm look: refused with its own reason, and
+/// nothing plays.
+#[test]
+fn a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays() {
+    for (name, _) in crate::aim::MOVES {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut once = crate::aim_run::marker(name);
+        let (mut fates, mut played) = (Vec::new(), false);
+        let stand = Standing::new(
+            [2_050, 2_047],
+            [2_300, 2_044, 2_015, 2_900, 2_300],
+            100,
+            4,
+            60,
+            [950, 950],
+        )
+        .unwrap();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(stand),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || Asked {
+                gesture: (time.get() >= Duration::from_secs(12))
+                    .then(|| once.take())
+                    .flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                played |= glimpse.gesture == Some(name);
+                fates.extend(
+                    glimpse
+                        .gesture_fates
+                        .iter_told()
+                        .map(|((n, why), _)| (n, why)),
+                );
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(!played, "{name} played");
+        assert_eq!(fates, [(name, crate::aim_run::NOT_CLEAR)]);
+    }
+}
+
 /// Mood's sums (#12611) are counted for each gesture that plays, on the pose the anti-tip rule
 /// judges it on, and refuse nothing: a greeting from the stand plays as before, and the report
 /// carries its least margin to tipping by speed and each joint's most load.
