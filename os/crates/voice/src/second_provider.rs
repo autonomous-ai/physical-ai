@@ -3700,7 +3700,11 @@ struct Carried {
     /// The line that said them (`said_by`'s, the newest piece's) began
     /// clear of the lamp's voice and its words' tail: their plain yes to a
     /// task read back may be taken in code where a held line answers them
-    /// ([`task_notes`], #7027). `false` for a line cut before it was asked.
+    /// ([`task_notes`], #7027). `false` for words no such mark was read
+    /// for: a line cut before it was asked (or a piece it added to a chain),
+    /// the name's words kept waiting when the line after it was refused
+    /// ([`Carried::own`] both), and words joined with a held line's own
+    /// words (held, or maybe the lamp's echo).
     began_clear: bool,
 }
 
@@ -13697,25 +13701,20 @@ async fn spoken(
             // their pause's grace (`PAI_ENDPOINT_PAUSE_JOIN`): told first,
             // and the line's keep is the room's (Seventh on #4916).
             let earlier = told_earlier(&shared, request, lease.as_ref(), &carried.earlier);
+            let notes: Vec<String> = earlier
+                .into_iter()
+                .chain(refused.then(|| worker::NAME_THEN_HELD.to_owned()))
+                .chain(sent_note.map(str::to_owned))
+                .collect();
             // Their plain yes or no to a task read back is taken in code, and
             // what waits is told, as for a line's own words (#7027): a yes cut
             // by a line of no words still starts its task (#10738). Their
-            // words in flight, so a task started is marked on them.
-            let (waiting, _) =
-                task_notes(&shared, request, &words, lease.as_ref(), words_clear).await;
-            let notes = if refused {
-                vec![worker::NAME_THEN_HELD.to_owned()]
-            } else {
-                Vec::new()
-            };
-            let notes = earlier
-                .into_iter()
-                .chain(notes)
-                .chain(sent_note.map(str::to_owned))
-                .chain(waiting)
-                .collect();
-            tokio::join!(
-                though_held,
+            // words in flight, so a task started is marked on them. Beside
+            // what is done though held, which never waits for it.
+            let answered = async {
+                let (waiting, _) =
+                    task_notes(&shared, request, &words, lease.as_ref(), words_clear).await;
+                let notes = notes.into_iter().chain(waiting).collect();
                 answer(
                     &shared,
                     (request, lease),
@@ -13728,7 +13727,9 @@ async fn spoken(
                     in_place,
                     Some(owner),
                 )
-            );
+                .await;
+            };
+            tokio::join!(though_held, answered);
             return;
         }
         though_held.await;
@@ -14679,21 +14680,14 @@ async fn answered_if_declined(
         SentWith::Nothing => None,
         SentWith::Told(note) => note,
     };
-    let earlier = told_earlier(shared, request, lease.as_ref(), &carried.earlier);
-    // Their plain yes or no to a task read back is taken in code, and what
-    // waits is told, as a held line's carried words are (#7027, #10738).
-    let words = carried.text();
-    let (waiting, _) =
-        task_notes(shared, request, &words, lease.as_ref(), carried.began_clear).await;
-    let notes = earlier
+    let notes = told_earlier(shared, request, lease.as_ref(), &carried.earlier)
         .into_iter()
         .chain(sent_note.map(str::to_owned))
-        .chain(waiting)
         .collect();
     answer(
         shared,
         (request, lease),
-        words,
+        carried.text(),
         Asker::Spoken,
         None,
         None,
