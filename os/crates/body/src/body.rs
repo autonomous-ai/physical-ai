@@ -10641,7 +10641,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // height asked for. It goes on under the small shifts at rest. In a talk, or under a move of the head alone, it stops swaying
         // and only the height follows what is felt: good news shows, and no motor starts because someone talks. It goes for a move of
         // the arm, a sit-down or an app's hold, so each of those plays from the height asked for. It stays where it is with a hand on
-        // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, or stillness asked. Never lower
+        // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
         // than a head held far down has room for.
         if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
             let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
@@ -10655,8 +10655,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let head_far =
                 commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
+            // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
             let kept = blind
                 || in_hand_now
+                || app_plays
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
             if !kept || leaving.is_some() {

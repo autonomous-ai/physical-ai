@@ -5099,6 +5099,84 @@ fn a_breath_goes_for_an_app_and_comes_back() {
     }
 }
 
+/// An app's own move, sent through `pai-bridge` with no hold, plays the same
+/// on a lamp that breathes as on one that does not, and a feeling that
+/// changes meanwhile leaves the height as it is (the SDK's c8000135267 on
+/// #12464). The breath goes on after it.
+#[test]
+fn an_apps_own_move_plays_the_same_on_a_lamp_that_breathes() {
+    use pai_msgs::FeltKind;
+    static REACHES: Clip = Clip {
+        name: "an_apps_own",
+        step_ms: 250,
+        frames: &[
+            [0; 5],
+            [0, 0, 0, -20, -15],
+            [0, 0, 0, -40, -30],
+            [0, 0, 0, -40, -30],
+            [0, 0, 0, -20, -15],
+            [0; 5],
+        ],
+    };
+    let run = |breathing: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut own = Some(&REACHES);
+        let mut seen: Vec<(u16, bool)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                rest_glance: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 60)),
+            move || {
+                let at = time.get();
+                let plays = at >= Duration::from_secs(14);
+                Asked {
+                    gesture: plays.then(|| own.take()).flatten(),
+                    app: true,
+                    breath: breathes(plays.then_some(FeltKind::Sad)).filter(|_| breathing),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push((glimpse.arm_goals[0], glimpse.gesture == Some("an_apps_own"))),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let began = seen.iter().position(|step| step.1).expect("it played");
+        let from = i32::from(seen[began - 1].0);
+        let played: Vec<i32> = seen[began..]
+            .iter()
+            .take_while(|step| step.1)
+            .map(|step| i32::from(step.0) - from)
+            .collect();
+        let rest = &seen[began + played.len() + 150..];
+        let (low, high) = (rest.iter().min().unwrap().0, rest.iter().max().unwrap().0);
+        (from, played, high - low)
+    };
+    let (still_from, still, _) = run(false);
+    let (from, played, after) = run(true);
+    assert!(
+        from < still_from,
+        "it did not breathe: {from}, {still_from}"
+    );
+    assert!(still.iter().min().unwrap() <= &-30, "{still:?}");
+    assert_eq!(played.len(), still.len());
+    for (step, (one, other)) in played.iter().zip(&still).enumerate() {
+        assert!(
+            (one - other).abs() <= 1,
+            "step {step}: {one}, still {other}"
+        );
+    }
+    assert!(after >= 55, "it breathes again after: {after}");
+}
+
 /// Good news in a talk shows in the body (the PM's 23:49 on #12464: "the joy
 /// can't be seen"): the lamp stands taller while it speaks, and lower for
 /// sad news. It sways no more until the talk is over.
