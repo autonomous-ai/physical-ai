@@ -379,14 +379,19 @@ const HIT_CHARS: usize = 160;
 
 /// TEST ONLY: a search's entries as the voice tells a turn's told lines, with
 /// `PAI_MEMORY_HITS_TOLD=on` as the product unit sets (`remember.rs` `journal_told_traced`),
-/// in the search's rank: "{text} ({who} earlier on {day})", the day the line was said
+/// in the search's rank: "{text} ({who} earlier on {day}; the day before was {day before})", the day the line was said
 /// (`at_unix_ms`) in the lamp's `zone` ([`said_on`]). An exchange gives each side as its own line
 /// (the voice tells the one sharing more words: the mind tells both, as [`recalled_lines`]), the
 /// person's "they said" in their own search (`theirs`), "someone here said" in the room's, the
 /// lamp's "you said"; an active noticed promise, thread or preference as "noticed about them" or
 /// "noticed here", any other observation left out, as the voice leaves it. A kept thing as
-/// [`recalled_lines`] tells it. Not copied: the voice's shared-word, private and secret checks,
-/// its marks, its next and changed lines, and `PAI_TOLD_DATES`'s dates put in the text.
+/// [`recalled_lines`] tells it. An exchange's `next` (`follow_ms`, the same person's next exchange)
+/// and `changed_by` (`changes`, its newest later change) are told right after it, alike, unless
+/// the search gives that exchange as its own entry or it was told already (by id). Each day
+/// also says the day before it, by date arithmetic, so a time said in the line ("yesterday")
+/// reads from the day it was said. Not copied: the voice's shared-word, private and secret
+/// checks, its marks, its order of a change before its line, and `PAI_TOLD_DATES`'s dates put
+/// in the text.
 pub fn told_lines(
     reply: &Value,
     theirs: bool,
@@ -401,13 +406,36 @@ pub fn told_lines(
     let today = local_day(now_ms);
     let told = |text: &str, who: &str, at: u64| {
         let text: String = text.trim().chars().take(HIT_CHARS).collect();
+        let day = local_day(at).min(today);
         (!text.is_empty()).then(|| {
             format!(
-                "{text} ({who} earlier on {})",
-                said_on(today, local_day(at))
+                "{text} ({who} earlier on {}; the day before was {})",
+                said_on(today, day),
+                said_on(today, day - 1)
             )
         })
     };
+    let exchange = |entry: &Value, lines: &mut Vec<String>| {
+        let Some(at) = entry["at_unix_ms"].as_u64() else {
+            return;
+        };
+        let who = if theirs {
+            "they said"
+        } else {
+            "someone here said"
+        };
+        lines.extend(entry["heard"].as_str().and_then(|text| told(text, who, at)));
+        lines.extend(
+            entry["said"]
+                .as_str()
+                .and_then(|text| told(text, "you said", at)),
+        );
+    };
+    let ids: std::collections::HashSet<u64> = entries
+        .iter()
+        .filter_map(|entry| entry["id"].as_u64())
+        .collect();
+    let mut linked = std::collections::HashSet::new();
     let mut lines = Vec::new();
     for entry in entries {
         let at = entry["at_unix_ms"].as_u64();
@@ -415,18 +443,17 @@ pub fn told_lines(
             (Some("kept"), _) => {
                 lines.extend(entry["text"].as_str().map(|text| format!("kept: {text}")))
             }
-            (Some("exchange"), Some(at)) => {
-                let who = if theirs {
-                    "they said"
-                } else {
-                    "someone here said"
-                };
-                lines.extend(entry["heard"].as_str().and_then(|text| told(text, who, at)));
-                lines.extend(
-                    entry["said"]
-                        .as_str()
-                        .and_then(|text| told(text, "you said", at)),
-                );
+            (Some("exchange"), Some(_)) => {
+                exchange(entry, &mut lines);
+                for link in [&entry["next"], &entry["changed_by"]] {
+                    if link["kind"] == "exchange"
+                        && link["id"]
+                            .as_u64()
+                            .is_some_and(|id| !ids.contains(&id) && linked.insert(id))
+                    {
+                        exchange(link, &mut lines);
+                    }
+                }
             }
             (Some("observation"), Some(at))
                 if entry["active"] == true

@@ -5146,15 +5146,47 @@ fn a_test_speaker_recall_is_told_as_the_voice_told_lines_with_their_day() {
     assert_eq!(
         bus_door::told_lines(&reply, true, NOW, Some(&zone)),
         [
-            "Hey Lamp, my dentist visit is tomorrow (they said earlier on Monday 21 December)",
-            "Noted. (you said earlier on Monday 21 December)",
-            "Prefers tea. (noticed about them earlier on Monday 22 December 2025)",
+            "Hey Lamp, my dentist visit is tomorrow (they said earlier on Monday 21 December; the day before was Sunday 20 December)",
+            "Noted. (you said earlier on Monday 21 December; the day before was Sunday 20 December)",
+            "Prefers tea. (noticed about them earlier on Monday 22 December 2025; the day before was Sunday 21 December 2025)",
             "kept: dentist on Wednesday",
         ]
     );
     assert_eq!(
         bus_door::told_lines(&reply, false, NOW, Some(&zone))[0],
-        "Hey Lamp, my dentist visit is tomorrow (someone here said earlier on Monday 21 December)"
+        "Hey Lamp, my dentist visit is tomorrow (someone here said earlier on Monday 21 December; the day before was Sunday 20 December)"
+    );
+}
+
+/// TEST ONLY: an exchange's `next` and `changed_by` are told right after it, each with its said
+/// day, unless the search gives it as its own entry; each day says the day before it, across a
+/// month's and a year's end.
+#[test]
+fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before() {
+    // 2026-12-22, a Tuesday, at noon UTC.
+    const NOW: u64 = 1_797_940_800_000;
+    const DAY: u64 = 86_400_000;
+    // Tuesday 1 December 2026, and Thursday 1 January 2026.
+    let first_december = NOW - 21 * DAY;
+    let new_year = NOW - 355 * DAY;
+    let line = |id: u64, at: u64, heard: &str| json!({"kind":"exchange","id":id,"at_unix_ms":at,"heard":heard,"said":""});
+    let mut plan = line(10, first_december, "We go to the lake tomorrow");
+    plan["next"] = line(11, first_december + 60_000, "And we take the kayak");
+    plan["changed_by"] = line(12, NOW - DAY, "Scratch the lake, the river instead");
+    let mut old = line(20, new_year, "My sister came over yesterday");
+    // Its next line is the search's own entry below: told there, not twice.
+    old["next"] = line(30, NOW, "She left this morning");
+    let reply = json!({"entries": [plan, old, line(30, NOW, "She left this morning")]});
+    let zone = pai_local_time::LocalTime::Offset(0);
+    assert_eq!(
+        bus_door::told_lines(&reply, true, NOW, Some(&zone)),
+        [
+            "We go to the lake tomorrow (they said earlier on Tuesday 1 December; the day before was Monday 30 November)",
+            "And we take the kayak (they said earlier on Tuesday 1 December; the day before was Monday 30 November)",
+            "Scratch the lake, the river instead (they said earlier on Monday 21 December; the day before was Sunday 20 December)",
+            "My sister came over yesterday (they said earlier on Thursday 1 January; the day before was Wednesday 31 December 2025)",
+            "She left this morning (they said earlier on Tuesday 22 December; the day before was Monday 21 December)",
+        ]
     );
 }
 
