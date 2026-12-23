@@ -64,12 +64,6 @@ pub const BODY_LEASE_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-body.service", "pai")];
 pub const BODY_LEASE_TOPIC: &str = "body/lease";
 pub const BODY_LEASE_TYPE: &str = "pai_msgs/BodyLease";
-/// `attention/focus`, from `pai-attention` alone, and its type: who the lamp
-/// turns to. A turn to someone is attention's turn on the head (rank 3).
-pub const ATTENTION_FOCUS_WRITERS: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-attention.service", "pai")];
-pub const ATTENTION_FOCUS_TOPIC: &str = "attention/focus";
-pub const ATTENTION_FOCUS_TYPE: &str = "pai_msgs/AttentionFocus";
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -89,7 +83,6 @@ pub struct Act {
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
-    focus: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
     parts: Sender<turns::Ask>,
@@ -99,8 +92,6 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
-    /// `attention/focus`, as last said.
-    focused: Option<turns::Focused>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
 }
@@ -140,14 +131,6 @@ impl Act {
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BODY_LEASE_TOPIC, BODY_LEASE_TYPE, BODY_LEASE_WRITERS)?,
-            // Who the lamp turns to (`pai-attention` alone): a turn to
-            // someone takes the head from the lamp's own moves.
-            focus: one_writer(
-                bus,
-                ATTENTION_FOCUS_TOPIC,
-                ATTENTION_FOCUS_TYPE,
-                ATTENTION_FOCUS_WRITERS,
-            )?,
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
@@ -160,7 +143,6 @@ impl Act {
             hold_at: None,
             world_at: None,
             lease_at: None,
-            focused: None,
             lines: VecDeque::new(),
         })
     }
@@ -389,34 +371,6 @@ impl Act {
         }
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));
-            self.send(ask, now_us);
-        }
-        while let Ok(Some(message)) = self.focus.recv(Duration::ZERO) {
-            let Ok(focus) = serde_json::from_slice::<Value>(&message.payload) else {
-                (self.note)("attention/focus not read".into());
-                continue;
-            };
-            self.focus(&focus, &gate, now_us);
-        }
-    }
-
-    /// One `attention/focus`: when it turns to someone, the head is
-    /// attention's. A move of the lamp's own under way is cut by the look
-    /// asked at attention's claim, and what waited behind it is passed over.
-    fn focus(&mut self, focus: &Value, gate: &turns::Gate, now_us: u64) {
-        let focused = turns::Focused {
-            track: focus["track"].as_str().map(str::to_owned),
-            why: focus["why"].as_str().map(str::to_owned),
-            since_us: focus["since_us"].as_u64().unwrap_or_default(),
-        };
-        let turns = turns::turns_to_someone(self.focused.as_ref(), &focused);
-        self.focused = Some(focused);
-        if !turns {
-            return;
-        }
-        let id = format!("attends-{}", focus["at_us"].as_u64().unwrap_or(now_us));
-        if let Some(ask) = self.turns.attend(&id, gate, now_us) {
-            (self.note)(format!("{id}: a turn to someone cuts the lamp's own move"));
             self.send(ask, now_us);
         }
     }
@@ -688,10 +642,6 @@ mod tests {
             &[pai_bus::Writer::new("pai-body.service", "pai")]
         );
         assert_eq!(GATE_HOLD_WRITERS, pai_msgs::GateSenses::WRITERS);
-        assert_eq!(
-            ATTENTION_FOCUS_WRITERS,
-            &[pai_bus::Writer::new("pai-attention.service", "pai")]
-        );
         let root = std::path::PathBuf::from(format!("/tmp/pact-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
