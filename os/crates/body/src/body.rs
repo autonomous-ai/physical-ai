@@ -98,6 +98,13 @@ const REACH_STOP_STEPS: u64 = 15_000;
 /// listening and speaking poses ask about 1,870, met resistance every 2.5 s
 /// of each answer (33 times in 18 minutes, 21 Dec), and the voice took the
 /// strain for a person speaking and cut the answer (#11876).
+///
+/// It may be no stop at all: on 23 Dec one kept at 1,736 held the same head
+/// there for five minutes, ten `perk_up`s in a row going nowhere, though the
+/// head was over it (1,694) for much of that evening. So the first move that
+/// would go past a kept stop tries it once ([`ReachStop::tries`]), the
+/// lamp's own or an app's. Met there again, it is kept at once and no other
+/// move tries it: a stop that is real costs one push more.
 #[derive(Clone, Copy, Debug)]
 struct ReachStop {
     /// Where it stopped.
@@ -107,9 +114,21 @@ struct ReachStop {
     /// The step it stopped on, and how far the arm was up then.
     since: u64,
     stand: f32,
+    /// A move has tried past it and met it again.
+    tried: bool,
 }
 
 impl ReachStop {
+    /// Whether a move that asks `offsets` of this joint, laid on `way`, is
+    /// the one to try past it: none has, and it would go past.
+    fn tries(&self, way: f32, mut offsets: impl Iterator<Item = i16>) -> bool {
+        !self.tried
+            && offsets.any(|offset| {
+                let asked = way + f32::from(offset);
+                (self.keep(asked) - asked).abs() > f32::from(STALL_SLACK)
+            })
+    }
+
     /// `value` kept on its reachable side.
     fn keep(&self, value: f32) -> f32 {
         let at = f32::from(self.at);
@@ -1310,9 +1329,24 @@ pub fn held_while_answering(
 pub const EXPRESSION_REACH: [f32; 3] = [60.0, 45.0, 70.0];
 
 /// The same for a lamp at rest under [`Limits::rest_glance`]: a smaller
-/// glance of the head (about four and two degrees), and the base never
-/// turns.
+/// glance of the head (about four and two degrees). The base turns only on
+/// a lamp that stands ([`rest_reach`]).
 pub const REST_GLANCE_REACH: [f32; 3] = [50.0, 25.0, 0.0];
+
+/// What a lamp at rest, `stand` of the way up, takes of
+/// [`Asked::expression`]. Stood, its base turns as far as in any other mood:
+/// a feeling shows there (joy's wiggle, a sway), since a stood head is
+/// already near the top of its reach, and a lamp rests most of the day.
+/// Folded or on its way, the base stays where it is.
+fn rest_reach(stand: f32) -> [f32; 3] {
+    let [pitch, roll, folded] = REST_GLANCE_REACH;
+    let yaw = if stand >= 1.0 {
+        EXPRESSION_REACH[2]
+    } else {
+        folded
+    };
+    [pitch, roll, yaw]
+}
 /// A head lifted from rest by a glance has its goal this far ahead of where
 /// it is asked to go, inside the same bounds: from below, lamp-52e6's head
 /// did not start for a goal 30 counts ahead, and lifted for one 40 to 80
@@ -7997,8 +8031,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
     // Where each met resistance short of its own goal last, the side, and
-    // when: met again there within a minute, it is kept as a stop.
-    let mut short_of_goal: [Option<(u16, bool, u64)>; 3] = [None; 3];
+    // when: met again there within a minute, it is kept as a stop. Last,
+    // whether a move was trying past a kept one.
+    let mut short_of_goal: [Option<(u16, bool, u64, bool)>; 3] = [None; 3];
     // Under `--give-way`: where each joint last gave way, steps in a row a
     // hand has pushed it since, where it last stood on its track and where
     // its hold began (or a hand last left it), the offset from home a hand
@@ -8090,8 +8125,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut relaxed = false;
     // Under `--rest-glance`: where the head and the base rested when a
     // glance took the head out of rest. The glance is laid on that, and
-    // the head goes back to it; the base is left as it is.
+    // the head goes back to it; the base is left as it is, but for a turn
+    // Expression asks of a lamp that stands: laid on where the base was as
+    // that turn began, which it goes back to.
     let mut glance_from: Option<[f32; 3]> = None;
+    let mut turn_from: Option<f32> = None;
     // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
     // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
@@ -10055,6 +10093,26 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The old way: it waits until the ease out is over.
             } else if ready && !yielding {
                 playing = Some((clip, now));
+                // The first move past a kept stop tries it once, whoever
+                // sent it: it may have been a hand, or friction ([`ReachStop`]).
+                for index in 0..3 {
+                    if let Some(stop) = reach_stops[index].filter(|stop| {
+                        stop.tries(
+                            commanded[index],
+                            clip.frames.iter().map(|frame| frame[index]),
+                        )
+                    }) {
+                        eprintln!(
+                            "pai-body: step {} gesture {} tries {} once past the stop kept at {}",
+                            report.steps,
+                            clip.name,
+                            COMMANDED[index].name(),
+                            stop.at
+                        );
+                        short_of_goal[index] = Some((stop.at, stop.under, report.steps, true));
+                        reach_stops[index] = None;
+                    }
+                }
                 // A blend carries the old gesture's pose itself (the carry
                 // fades it), so only an unblended take eases leftovers out.
                 taken_over =
@@ -10834,7 +10892,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // starts and ends where the rest offsets have the head, with no dip
         // to plain rest, and half the breath goes on under it.
         let reach = if glance {
-            REST_GLANCE_REACH
+            rest_reach(if standing.is_some() { stand } else { 0.0 })
         } else {
             EXPRESSION_REACH
         };
@@ -11027,18 +11085,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // Only while the glance goes on. Stopped partway (kept still for
+            // someone, someone arrives, just after an asked move), the base
+            // goes back to where the turn began, whatever is still asked.
+            let turn = if glance { extra[2] } else { 0.0 };
+            if index == 2 {
+                let back = turn == 0.0
+                    && velocity[2].abs() < 3.0
+                    && turn_from.is_none_or(|from| (commanded[2] - from).abs() < 1.0);
+                if glancing.is_none() || back {
+                    turn_from = None;
+                } else {
+                    turn_from.get_or_insert(commanded[2]);
+                }
+            }
             // A glance does not take the wander, nor the unplugged body.
             wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
-                // The base is not turned for a glance.
-                Some(_) if index == 2 => continue,
+                // The base is not turned for a glance, only for a turn asked
+                // of it (`rest_reach`).
+                Some(_) if index == 2 && turn_from.is_none() => continue,
                 // From where it rested, by no more than the joint's own reach
                 // (a head that does not tilt folded does not tilt for it),
                 // and never farther out than its bounds or where it was.
                 Some(from) => {
                     let reach = if index == 1 { roll_reach } else { f32::MAX };
-                    (from[index] + extra[index].clamp(-reach, reach))
-                        .clamp(low[index].min(from[index]), high[index].max(from[index]))
+                    let (from, asked) = match turn_from {
+                        Some(base) if index == 2 => (base, turn),
+                        _ => (from[index], extra[index]),
+                    };
+                    (from + asked.clamp(-reach, reach))
+                        .clamp(low[index].min(from), high[index].max(from))
                 }
                 None => {
                     commanded[index] += carried[index];
@@ -11129,7 +11206,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Out of time alone, it is tried again once: met there
                     // again, it is kept again at once.
                     if stop.holds(stop.since, at, stand) {
-                        short_of_goal[index] = Some((stop.at, stop.under, report.steps));
+                        short_of_goal[index] = Some((stop.at, stop.under, report.steps, false));
                     }
                     reach_stops[index] = None;
                 } else if stop.keep(commanded[index]) != commanded[index] {
@@ -12004,6 +12081,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         report.stalls[index] = report.stalls[index].saturating_add(1);
                     }
                     stopped_pushing[COMMANDED[index].index()] = true;
+                    // A move tried past a kept stop and pushed at it until
+                    // this rule stopped it: the stop is real, and kept again
+                    // at once. It keeps the joint from it in place of the
+                    // stall's hold, which would keep it from moves the other
+                    // way too (a nod) for as long as the pose stays.
+                    let under = written[index] < is.position;
+                    let met = short_of_goal[index].is_some_and(|(at, side, when, tried)| {
+                        tried
+                            && side == under
+                            && at.abs_diff(is.position) <= STALL_SLACK
+                            && report.steps - when < EASE_MEMORY_STEPS
+                    });
+                    if met && !stalls[index].carried {
+                        reach_stops[index] = Some(ReachStop {
+                            at: is.position,
+                            under,
+                            since: report.steps,
+                            stand,
+                            tried: true,
+                        });
+                        stalls[index].hold = None;
+                    }
                 }
             }
             if standing.is_some() {
@@ -12596,13 +12695,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
                     let under = written[index] < is.position;
-                    let again = short_of_goal[index].is_some_and(|(at, side, when)| {
+                    let before = short_of_goal[index].filter(|(at, side, when, _)| {
                         at.abs_diff(is.position) <= STALL_SLACK
-                            && side == under
+                            && *side == under
                             && report.steps - when < EASE_MEMORY_STEPS
                     });
+                    let again = before.is_some();
+                    let tried = before.is_some_and(|(_, _, _, tried)| tried);
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
-                    short_of_goal[index] = short.then_some((is.position, under, report.steps));
+                    short_of_goal[index] =
+                        short.then_some((is.position, under, report.steps, tried));
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
@@ -12618,6 +12720,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             under,
                             since: report.steps,
                             stand,
+                            tried,
                         });
                     }
                     held_from[index] = if pushed && !left_by_goal {

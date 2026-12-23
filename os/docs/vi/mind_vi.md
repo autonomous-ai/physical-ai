@@ -199,7 +199,7 @@ chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
     pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
 
-Unit của nó, `crates/mind/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
+Unit của nó, `deploy/product/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
 và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 

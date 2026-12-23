@@ -2119,8 +2119,8 @@ impl Pause {
     }
 }
 
-/// The stand a person asked for by voice (`body/stand_asked`, #4135): a
-/// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
+/// The stand last asked for (`body/stand_asked`, #4135), by voice or an app:
+/// a share of the lamp's own factory stand in percent, 1 to 100 (the stand as
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its
