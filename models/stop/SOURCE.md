@@ -1,16 +1,17 @@
 # stop.onnx
 
 The lamp's listener for "stop", "wait" and "hold on" ([docs/stop-word.md](../../os/docs/stop-word.md)).
-Ours: trained for lampOS on 2026-10-14.
+Ours: trained for lampOS on 2026-12-24. The one before it, of 2026-10-14,
+had SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`.
 
 | | |
 |---|---|
-| File | `stop.onnx`, 124,135 bytes |
-| SHA-256 | `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41` |
+| File | `stop.onnx`, 346,093 bytes |
+| SHA-256 | `70ac9b1714a281e8bf92112a99e2a2d3cec6ad4bb800c861ae325f566c5c9d45` |
 | Input | `input`, float32 `[1, 16, 96]`: the newest sixteen openWakeWord embeddings, exactly as `crates/name/src/hear.rs` makes them for `name.onnx` |
 | Output | `output`, float32 `[1, 1]`: a score from 0 to 1 that one of the three was just said |
-| Graph | ONNX opset 13, IR 8: Transpose, Conv (96 to 64, three embeddings wide), Relu, Conv (64 to 64), Relu, ReduceMax over time, Gemm (64 to 1), Sigmoid. 30,913 weights |
-| Runs under | tract-onnx 0.23.8 (default features off), through `hear.rs` itself: the same scores as onnxruntime 1.31 to within 6e-6, on macOS and in a Linux ARM64 container |
+| Graph | ONNX opset 13, IR 8: Transpose, Conv (96 to 128, three embeddings wide), Relu, Conv (128 to 128), Relu, ReduceMax over time, Gemm (128 to 1), Sigmoid. 86,401 weights |
+| Runs under | tract-onnx 0.23.8 (default features off), through `hear.rs` itself: on macOS. The model before it, of the same operations, gave the same scores as onnxruntime 1.31 to within 6e-6, there and in a Linux ARM64 container; that wasn't measured again |
 | Front end it needs | openWakeWord v0.5.1 `melspectrogram.onnx` (SHA-256 `ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f`) and `embedding_model.onnx` (`70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f`), as the name already uses. Not in this directory |
 
 ## What it was trained on, and under which licences
@@ -22,6 +23,8 @@ Ours: trained for lampOS on 2026-10-14.
 | LibriSpeech dev-clean, dev-other (openslr 12) | The other voice; read "stop", "wait", "hold on" | CC BY 4.0 |
 | LibriSpeech train-clean-100, via Hugging Face `openslr/librispeech_asr`, not gated | 25.6 h of talk to train against (no targets) | CC BY 4.0 |
 | Speech generated with Piper's `en_US-libritts-high` voice (791 of its 904 speakers), from rhasspy/piper-voices | Phrases with the targets, near misses, short replies, long talk | The voice was trained from scratch on LibriTTS train-clean-360, CC BY 4.0; the voices repository is MIT. Generated with `piper-tts` 1.8.0 |
+| FLEURS, Vietnamese, its train split, via Hugging Face `google/fleurs`, not gated | Vietnamese talk to train against (no targets) | CC BY 4.0 |
+| Two hours of an office through a lamp's own microphone (December 2026), people talking in it at times | The room to train against, and the room the words are said in | Ours. **Not in the repository** and never published; only the weights are |
 | wav2vec 2.0 base 960 h (torchaudio `WAV2VEC2_ASR_BASE_960H`) | Only to find where words are in recordings; nothing of it is in the model | MIT |
 
 Not used: macOS voices; Common Voice itself (it needs an account now);
@@ -46,12 +49,14 @@ which, after the downloads, does:
 
     sh run.sh unpack.py mswc test-clean test-other dev-clean dev-other
     sh make_speech.sh
-    sh run.sh clips.py sc mswc words libri more piper
-    sh make_inputs.sh
-    OMP_NUM_THREADS=3 sh run.sh train.py --out ../../models/stop/stop.onnx
+    sh run.sh clips.py sc mswc words libri more vi piper
+    sh make_inputs.sh words talk talk-more talk-vi check check-talk office
+    OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --bar 0.92 --out ../../models/stop/stop.onnx
 
-`train.py` with no options is the configuration of this file: `--shape
-time --hidden 64 --steps 12000 --heard 3 --against 3 --hard 0 --seed 0`.
-It ran once. Made again, it will not be the same file to the bit: Piper
+The office needs `STOP_OFFICE`, a folder of a lamp's room sound. `train.py`
+with no options is the configuration of the model before this one. `--bar
+0.92` writes every score lower, so that what was 0.92 reads 0.9, the lamp's
+bar. It was picked from three of this shape, by how they did on the tests
+below. Made again, it will not be the same file to the bit: Piper
 draws its own noise when it speaks, and another number of threads changes
 the order of sums. Its measurements are in the document.

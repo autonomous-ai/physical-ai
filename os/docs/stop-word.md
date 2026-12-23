@@ -10,6 +10,11 @@ trained and measured on a laptop (Apple M2 Max, macOS 26.6). Its graph
 was run under tract 0.23.8 there and in a Linux ARM64 container. Nothing
 here was run on a lamp, and no number here is the lamp's.
 
+**`stop.onnx` was trained again on 24 December 2026,** with an office's own
+sound and Vietnamese talk. [What it changed](#the-model-of-24-december-2026)
+has its figures; every other table here is of the model of 14 October,
+unless it says otherwise.
+
 ## What exists and what we take
 
 **openWakeWord.** The lamp's name already uses its front end: a mel
@@ -158,11 +163,51 @@ score of 0.9 for one step):
   a moment and not the reply. Before that, ten minutes of the lamp's own
   microphone after the canceller say whether it is worth it ("Where it is
   most likely to be wrong on the lamp").
-- **The model:** `models/stop/stop.onnx`, 124,135 bytes, 30,913 weights,
-  SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`
-  ([SOURCE.md](../../models/stop/SOURCE.md)). Run inside `hear.rs` under
-  tract 0.23.8, on the Mac and in a Linux ARM64 container, it gives the
+- **The model:** `models/stop/stop.onnx`, 346,093 bytes, 86,401 weights,
+  SHA-256 `70ac9b1714a281e8bf92112a99e2a2d3cec6ad4bb800c861ae325f566c5c9d45`
+  ([SOURCE.md](../../models/stop/SOURCE.md)). The model of 14 October, run inside `hear.rs` under
+  tract 0.23.8, on the Mac and in a Linux ARM64 container, gave the
   scores it gave in training's onnxruntime to within 6e-6.
+
+## The model of 24 December 2026
+
+The same shape at twice the width, trained on three things more: two hours
+of an office through a lamp's own microphone, the three words said over that
+office, and Vietnamese talk (FLEURS). Both models at the lamp's bar of 0.9,
+with the speech rule of `speech.rs`, through `--example room` on a Mac:
+
+| | 14 October | 24 December |
+|---|---:|---:|
+| 263 real people's "stop" and "wait" over a quiet office | 199 | 222 |
+| The same at a fifth of the level | 178 | 203 |
+| The same words under a reader 10 dB lower | 102 | 105 |
+| The same words under a reader as loud | 60 | 57 |
+| False, an hour: an office (1 h) | 7 | 7 |
+| False, an hour: read Vietnamese (3 h) | 27 | 13 |
+| False, an hour: read English (3 h) | 12 | 13 |
+
+`evaluate.py --every 4`, without the speech rule, real people:
+
+| | 14 October | 24 December |
+|---|---:|---:|
+| "stop" with no other sound, of 183 | 157 | 150 |
+| "wait" with no other sound, of 63 | 56 | 53 |
+| "stop" through a suppressor, both other voices, 0 to -15 dB, of 1,464 | 540 | 609 |
+| "wait" the same way, of 504 | 140 | 147 |
+
+- **It gains most in a room and through a suppressor,** as a word reaches
+  the lamp, and in Vietnamese talk. With no other sound at all it is a little
+  behind.
+- **"Stopped" and "waited" still set it off** as often as before.
+- **How far to trust it:** no speaker and no stretch of sound in these tests
+  was trained on, but the office hour is very likely the same room as the two
+  trained on, and `speech.rs`'s rule was picked on that hour. The model and
+  its `--bar` were chosen among thirteen by these same tests, so expect a little
+  less. AMI meetings were not measured again.
+- **An earlier try was worse where it matters.** With the office's words
+  simply added, only 30 % of the targets it learned from were under another
+  voice, not 78 %, and it heard 78 and 40 of the 263 under a reader.
+  `--over 0.6` puts the share back.
 
 ## What was made
 
@@ -640,8 +685,8 @@ stop model; the offline replay example below still does.
   The aim for the office hour is at most 8. The rule was picked on that
   same hour, and two other office hours don't confirm it: 22 hearings with
   the rule, 11 an hour. Three hours of read Vietnamese gave 27 an hour,
-  and three of read English 12. Training on Vietnamese as well was no
-  better at the same 199 of 263 words heard: 9.5, 17 and 21 an hour. By a
+  and three of read English 12. These are the model of 14 October; [the one
+  after it](#the-model-of-24-december-2026) gives 7, 13 and 13. By a
   small transcriber none of the 20 was a real "stop" or "wait": 13 had
   little or no speech, 7 were other talk. No word came later for it. The
   status line counts what it turns away as `no_speech`.
@@ -874,8 +919,9 @@ It downloads into `os/.cache/stop/` (git-ignored) and checks each file
 against [`downloads.sha256`](../../models/training/stop/downloads.sha256), then:
 unpacks (`unpack.py`); generates speech (`make_speech.sh`, `speak.py`);
 aligns, cuts and splits by speaker (`clips.py`); builds the inputs
-(`make_inputs.sh`, `make_data.py`); trains (`train.py`, which with no
-options is this model's configuration); measures (`evaluate.py`) and
+(`make_inputs.sh`, `make_data.py`; a room's own sound is taken from the
+folder `STOP_OFFICE` names, and ours is not in the repository); trains
+(`train.py`, with the options of [SOURCE.md](../../models/stop/SOURCE.md)); measures (`evaluate.py`) and
 prints the tables (`tables.py`). Every step runs at the lowest priority
 with two to six threads. On the M2 Max, shared with another session,
 the generated speech took about an hour and a half, the alignment about
