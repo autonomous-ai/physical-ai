@@ -857,7 +857,7 @@ pub enum Op {
     /// default, or 24000; mono S16LE), played through the voice's own speaker
     /// path until `on: false`, `stop`, the client goes, or the lamp ends it
     /// (`speaker.ended`, with why): private, muted, the lamp or the person
-    /// speaking, the ring's mark not shown, 2 s with no frame, 10 minutes.
+    /// speaking, 2 s with no frame, 10 minutes.
     #[serde(rename = "speaker.stream")]
     SpeakerStream {
         on: bool,

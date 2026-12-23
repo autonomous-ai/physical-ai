@@ -13,9 +13,9 @@
 //! lamp, bound to the CONNECTION that opened it: a frame from another
 //! connection of the same computer is `stray`, and a second `on` replaces the
 //! first (`speaker.ended`, "replaced"). Never while the lamp is private or
-//! muted (the speaker's volume, or the lamp). The ring's mark is asked before
-//! the first block leaves and renewed while it runs; no block waits for the
-//! ring to draw it. The stream also ends when the voice says so (the lamp or the
+//! muted (the speaker's volume, or the lamp). No ring's mark is asked (the
+//! red dot removed, #12464): its use is said nowhere, and no block waits on
+//! it. The stream also ends when the voice says so (the lamp or the
 //! person speaks, a hand on the head, "stop"), after 2 s with no frame, and
 //! after 10 minutes.
 //!
@@ -169,7 +169,7 @@ impl Up {
 #[derive(Default)]
 struct Counts {
     /// Blocks lost: gaps in what was sent, the ones the queue had no room for
-    /// and the ones held back for the ring's mark.
+    /// and the ones held back.
     lost: AtomicU64,
     /// Binary messages from the computer's other connections, or too big, or
     /// not whole samples, while this stream runs.
@@ -249,7 +249,7 @@ impl Speaker {
         self
     }
 
-    /// The ring's mark, asked while it plays; no block waits for the ring.
+    /// Its use, said while it plays ([`crate::camera::Mark`]); no block waits on it.
     /// None, no speaker at all.
     pub fn marking(mut self, mark: Mark) -> Self {
         self.mark = Some(mark);
@@ -600,7 +600,7 @@ impl Run {
         }
     }
 
-    /// The stream ended by itself: its slot goes, the mark is let lapse and the
+    /// The stream ended by itself: its slot goes and the
     /// computer is told why.
     fn finish(&self, why: &str) {
         let ours = {
@@ -619,7 +619,7 @@ impl Run {
         }
     }
 
-    /// The mark is not asked again: it lapses within its 2 s hold.
+    /// Its use is not said again.
     fn unmark(&self) {}
 }
 
