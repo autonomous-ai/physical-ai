@@ -29,11 +29,11 @@ def facts():
 
 
 def first_open(episodes, after=None):
-    """The first episode not locked, or the first after the episode `after` (wrapping round), skipping locked ones."""
+    """The first episode not locked, or the first one not locked after the episode `after` (never round to the
+    start: the last episode is the last)."""
     ids = [e.get("id") for e in episodes]
     start = ids.index(after) + 1 if after in ids else 0
-    ordered = episodes[start:] + episodes[:start]
-    return next((e for e in ordered if not e.get("locked") and e.get("id") != after), None)
+    return next((e for e in episodes[start:] if not e.get("locked")), None)
 
 
 def tonight(next_one=False):
@@ -47,7 +47,7 @@ def tonight(next_one=False):
         show = series[0]
         episode = first_open(show.get("episodes") or [], playing["id"] if next_one else None)
         if not episode:
-            pai.say("There is no other episode I can play." if next_one else f"Tonight's {show['title']} is locked.")
+            pai.say("That was the last episode." if next_one else f"Tonight's {show['title']} is locked.")
             return
         pai.say(f"Next: {episode['title']}." if next_one else f"Tonight: {show['title']}. {episode['title']}.")
         pai.publish("radio/now", {"state": "playing", "series": show["slug"], "episode": episode["id"],
