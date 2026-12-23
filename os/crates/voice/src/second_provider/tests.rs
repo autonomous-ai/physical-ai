@@ -273,13 +273,19 @@ impl Services for Script {
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
         let delay = self.first_event_after;
+        let each = self.piece_gap;
         stream::once(async move {
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
         })
         .filter_map(|()| async { None })
-        .chain(stream::iter(events))
+        .chain(stream::iter(events).then(move |event| async move {
+            if let Some(each) = each {
+                tokio::time::sleep(each).await;
+            }
+            event
+        }))
         .boxed()
     }
 
@@ -19258,6 +19264,103 @@ async fn a_kept_answer_cut_again_before_a_sound_is_said_by_the_next_wordless_lin
     engine.submit(end(3));
     assert_eq!(said_by(&mut engine, 3).await.concat(), "Your timer is set.");
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// The main test lamp, 23 Dec 11:32: a story from the agent, its first piece
+/// sent and the rest still being written, was cut three times in 10 s by
+/// lines of no words with "0 of its answer's 4 words" played, and nothing
+/// was said. What counts as heard is what was played, not what was sent:
+/// the next line with no words says it from its start, whichever of that
+/// line's Start and the older turn's end comes first, and again when that
+/// saying is cut unheard too. Once a word of it was played it is let go, as
+/// before.
+#[tokio::test]
+async fn an_agents_answer_sent_but_not_heard_is_said_by_the_next_wordless_line() {
+    for (ended_first, played, again) in [
+        (false, 0, false),
+        (true, 0, false),
+        (true, 0, true),
+        (false, u64::MAX, false),
+        (true, u64::MAX, false),
+    ] {
+        let case = format!("ended first {ended_first}, played {played}, again {again}");
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new(
+                [
+                    Ok("Tell me a story.".to_owned()),
+                    Ok(String::new()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            // Still being written at the cut: 300 ms for each part of it.
+            chats: Mutex::new(
+                [vec![
+                    text("Once upon a time. The "),
+                    text("keeper lit the lamp."),
+                    text(" Then a ship came."),
+                    Ok(ChatEvent::Done),
+                ]]
+                .into(),
+            ),
+            piece_gap: Some(Duration::from_millis(300)),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        sound_sent(&mut engine, 1).await;
+        let cut_by = |engine: &mut Engine, line: u64, samples: u64| {
+            if ended_first {
+                engine.retire_through(line - 1);
+            }
+            engine.submit(start_cutting(line, line - 1, samples));
+            engine.retire_through(line - 1);
+            engine.submit(audio(line, 1));
+            engine.submit(end(line));
+        };
+        cut_by(&mut engine, 2, played);
+        let mut by = 2;
+        if again {
+            sound_sent(&mut engine, 2).await;
+            cut_by(&mut engine, 3, 0);
+            by = 3;
+        }
+        let said = said_by(&mut engine, by).await.concat();
+        assert_eq!(
+            said.starts_with("Once upon a time."),
+            played == 0,
+            "{case}: {said:?}"
+        );
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            1,
+            "{case}: never asked again"
+        );
+    }
+}
+
+/// Reads the engine until some of `request`'s answer has been sent as sound.
+async fn sound_sent(engine: &mut Engine, request: u64) {
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    while !engine
+        .shared
+        .said
+        .lock()
+        .unwrap()
+        .1
+        .iter()
+        .any(|piece| piece.samples > 0)
+        || engine.shared.said.lock().unwrap().0 != request
+    {
+        assert!(
+            std::time::Instant::now() < until,
+            "request {request} is said"
+        );
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+    }
 }
 
 /// A newer line with words of its own lets the kept answer go: its own
