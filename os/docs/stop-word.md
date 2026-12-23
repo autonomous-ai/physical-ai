@@ -198,6 +198,9 @@ with the speech rule of `speech.rs`, through `--example room` on a Mac:
 - **It gains most in a room and through a suppressor,** as a word reaches
   the lamp, and in Vietnamese talk. With no other sound at all it is a little
   behind.
+- **Played to the real program** (`crates/stop/tests/program.rs`, `--ignored`),
+  it heard 5 of 7 recorded words with no room behind them. The model of 14
+  October heard all 7.
 - **"Stopped" and "waited" still set it off** as often as before.
 - **How far to trust it:** no speaker and no stretch of sound in these tests
   was trained on, but the office hour is very likely the same room as the two
