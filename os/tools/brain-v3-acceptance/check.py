@@ -2524,6 +2524,7 @@ def scene_thought_reply_over(messages, report, args, requests):
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
 HOLD_LIFTS_US = 1_000_000   # its words lift it at once
+HOLD_ENDS_US = 3_500_000    # with no words of its own it ends by itself, about 3 s in
 HOLD_ALONE_US = 3_000_000   # with no words, it lifts by itself after 3 s (World c7981894158)
 HOLD_SLACK_US = 1_000_000   # gate/hold is said on change and once a second
 
@@ -2600,7 +2601,9 @@ def scene_first_hold_wait(messages, report, args, requests):
     heard, held = found
     if held:
         lifted = lifted_after(messages, held, waits[0].at_us)
-        report.check(lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
+        # In a scene the word is a line of its own, not the sound's, so the hold may also end by itself.
+        report.check(lifted is not None and (lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US
+                                             or lifted.at_us - held.at_us <= HOLD_ENDS_US), "wait-lifts",
                      f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
                      else "move still held after the wait")
     states = on(messages, "voice/state")

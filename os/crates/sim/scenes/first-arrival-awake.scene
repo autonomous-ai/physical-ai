@@ -2,10 +2,11 @@
 # (six sights, then up to 6 s), leaves, and comes back at the right 103 s later: past the 80 s for which someone gone still
 # counts as here (20 s, then a minute; World c8005280756), and well inside the 210 s before a lamp alone folds (`body.md`,
 # "Someone who leaves"). The light lifts, then the head turns, each begun within 1 s of the return.
+# He stays at the right: a plain `arrive right` is in the middle a second later, with nothing left to turn to.
 # Run it with `pai-sim run DIR --brain`.
 0:05 arrive
 0:08 sit
 0:25 stand
 0:27 leave
-2:10 arrive right
+2:10 arrive right stays
 2:23 end
