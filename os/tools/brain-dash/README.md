@@ -278,8 +278,8 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 - **But for the camera and audio panes (with `--debug`):** the camera pane shows the lamp's own camera frames and the
   faces' boxes on them, and the audio pane the words heard (`voice/heard`) and the lamp's own words said
   (`voice/said`), as the product owner asked ("what it sees and hears exactly", the PM's 14:09 on #12464). They stay
-  in the server's memory on this computer, served on `127.0.0.1` alone, never written to a file or a log; a
-  screenshot is posted only with no person and no words in it. Never sound (see [Camera and audio](#camera-and-audio)).
+  in the server's memory on this computer, served on `127.0.0.1` alone, never written to a file or a log, the words
+  for at most 10 minutes and gone at once on a forget; a screenshot is posted only with no person and no words in it. Never sound (see [Camera and audio](#camera-and-audio)).
 - Nothing under `/etc`, and no key, token or credential file, is read.
 - The lamp's host, as ssh is given it, is never written to a page or a log.
 - The page makes no request except to the server it came from, and uses no CDN or external file.
@@ -293,7 +293,10 @@ place in a frame of its own. **Only with `--debug`** (the
 debugger's switch) or `--media-replay`: without either, every `/media` path answers 404 and no session reaches the
 lamp, so the plain dashboard never shows the camera. **Local only:** they are served
 on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
-a log, and never posted. That holds for the words heard and said too.
+a log, and never posted. That holds for the words heard and said too, by one rule: **running `serve.py` is the
+choice. While a page is open, people's words show on this computer alone, for at most 10 minutes, and go at once on
+a forget** (`memory/forgot`, whoever it was for). While the lamp's loop can't hear forgets, no words are kept and
+the pane says so.
 
 - **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
   at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the

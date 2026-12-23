@@ -30,6 +30,8 @@ LEVEL_KEEP_S = 15
 EVENTS_KEEP = 80
 SPEECH = ("voice/heard", "voice/said")
 TEXT_MOST = 2000        # a line's words, joined from its pieces, are cut here
+WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (debug.py)
+FORGOT = "memory/forgot"
 STALL_S = 15            # no line for this long: the session is taken for dead (the loop says its state every 2 s)
 REMOTE = "exec sudo -n /usr/bin/python3 -u -"
 
@@ -79,13 +81,19 @@ class Media:
             cutoff = now - LEVEL_KEEP_S * 1000
             while self.level and self.level[0][0] < cutoff:
                 self.level.popleft()
+            old = now - WORDS_KEEP_S * 1000
+            if any(e["topic"] in SPEECH and e["t"] < old for e in self.events):
+                kept = [e for e in self.events if not (e["topic"] in SPEECH and e["t"] < old)]
+                self.events = collections.deque(kept, maxlen=EVENTS_KEEP)
+                self.open_line = {t: e for t, e in self.open_line.items() if any(x is e for x in kept)}
+            words = "shown" if self.replay or self.status.get("subs", {}).get(FORGOT) == "ok" else "not shown"
             fr = self.frame
             return {"now": now, "conn": dict(self.conn), "cam": self.status.get("cam"),
                     "subs": self.status.get("subs") or {},
                     "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4],
                                                       "old": now - fr[1] > FRAME_OLD_S * 1000},
                     "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
-                    "air": self.air}
+                    "air": self.air, "words": words}
 
     def frame_bytes(self):
         with self.lock:
@@ -123,6 +131,10 @@ class Media:
             elif k == "lvl":
                 self.level.append([self.here(raw.get("t")), raw.get("db"), raw.get("floor"),
                                    raw.get("own")])
+            elif k == "forgot":
+                # A forget (memory/forgot, never whose): everything heard, said or seen before it goes at once.
+                self.events.clear()
+                self.open_line.clear()
             elif k == "air" and isinstance(raw.get("f"), dict):
                 self.air = dict(raw["f"], t=self.here(raw.get("t")), fresh=raw.get("fresh") is not False)
             elif k == "ev" and isinstance(raw.get("f"), dict) and raw.get("topic") in SPEECH:
@@ -136,7 +148,10 @@ class Media:
 
     def speech(self, topic, t, f):
         """A piece of a line's words (voice/heard, voice/said): the pieces of one line are joined into one entry,
-        timed by its first piece, until a piece says it finished (that one may be empty)."""
+        timed by its first piece, until a piece says it finished (that one may be empty). Kept only while the
+        lamp's loop hears forgets (memory/forgot), or in a replay: words a forget could not reach are not kept."""
+        if not self.replay and self.status.get("subs", {}).get(FORGOT) != "ok":
+            return
         text = f.get("text") if isinstance(f.get("text"), str) else ""
         cur = self.open_line.get(topic)
         if cur is not None and (not any(e is cur for e in self.events) or (f.get("request") is not None

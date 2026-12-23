@@ -53,7 +53,7 @@
 <div class="mx-key"><span>${dot(COL.text)}room level (last 15 s)</span><span>${dot(COL.own)}the lamp's own voice</span>
   <span>${dot(COL.name)}name heard</span><span>${dot(COL.rise)}name rising</span><span>${dot(COL.stop)}stop heard</span>
   <span>${dot(COL.touch)}touch</span><span>│ a line heard</span></div>
-<div class="mx-key">the words heard and said are shown here on this computer only: never saved, logged or sent on</div>
+<div class="mx-key" data-x="words">the words heard and said show on this computer alone, for at most 10 minutes, and go at once on a forget</div>
 <div class="mx-facts" data-x="air"></div>
 <div class="mx-events"><table><thead><tr><th>when</th><th>what</th><th>score</th><th class="mx-wide">details</th></tr></thead>
   <tbody data-x="events"></tbody></table></div>`;
@@ -248,6 +248,9 @@
     const n = lastOf("name/heard"), s = lastOf("stop/heard");
     aud.name.textContent = n && n.f.score != null ? n.f.score.toFixed(2) : "–";
     aud.stop.textContent = s && s.f.score != null ? s.f.score.toFixed(2) : "–";
+    aud.words.textContent = st.words === "not shown"
+      ? "the words heard and said are not shown: the lamp's forgets (memory/forgot) can't be heard now"
+      : "the words heard and said show on this computer alone, for at most 10 minutes, and go at once on a forget";
     aud.air.replaceChildren(...airText(st.air).map(t => { const sp = document.createElement("span"); sp.textContent = t; return sp; }));
     const rows = [];
     for (let i = st.events.length - 1; i >= 0 && rows.length < 40; i--) {

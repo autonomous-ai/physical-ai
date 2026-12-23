@@ -17,6 +17,7 @@
 #                                                            voice/heard and voice/said (text, finished, request:
 #                                                            a piece of a line's words), controls/touch (source,
 #                                                            gesture, pads, position, released, enabled)
+#   {"k": "forgot", "t": ms}                                 memory/forgot: a forget came (never whose)
 #   {"k": "air", "t": ms, "fresh": bool, "f": {...}}          air/state, the air sensor's newest reading
 #   {"k": "st", "t": ms, "cam": bool, "subs": {topic: why}}  every 2 s: what it can read now
 # Never sound: no audio topic is touched. The words heard and said (voice/heard, voice/said) are for the page on
@@ -41,7 +42,8 @@ LEVEL = "ears/level"
 AIR = "air/state"
 SPEECH = ("voice/heard", "voice/said")
 TOUCH = "controls/touch"
-EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line") + SPEECH + (TOUCH,)
+FORGOT = "memory/forgot"
+EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line") + SPEECH + (TOUCH, FORGOT)
 TEXT_MOST = 2000
 SOURCES = {"primary", "reset", "head", "strip"}
 GESTURES = {"touch", "tap", "stroke", "hold", "slide"}
@@ -239,7 +241,9 @@ class Subs:
                 if n > 65536:
                     continue
                 _, body = split(bytes(self.buf[:n]))
-                if body is not None:
+                if topic == FORGOT:
+                    emit({"k": "forgot", "t": ms})
+                elif body is not None:
                     emit({"k": "ev", "topic": topic, "t": ms, "f": event_fields(topic, body)})
 
     def cleanup(self):

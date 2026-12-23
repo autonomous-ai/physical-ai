@@ -79,7 +79,9 @@ check("without a lamp or a replay the session says so", (m.run() or m.state()["c
 piece = loop.event_fields("voice/heard", {"text": "hello ", "finished": False, "request": 4, "locale": "en_GB"})
 check("a piece of words keeps text, finished and request", piece == {"text": "hello ", "finished": False, "request": 4})
 check("a piece's words are cut at 2000", len(loop.event_fields("voice/said", {"text": "x" * 5000})["text"]) == 2000)
+HEARS_FORGETS = {"k": "st", "t": now, "cam": True, "subs": {"memory/forgot": "ok"}}
 m3 = media.Media()
+m3.line(HEARS_FORGETS)
 m3.line({"k": "ev", "topic": "voice/heard", "t": now - 500, "f": piece})
 m3.line({"k": "ev", "topic": "voice/said", "t": now - 400, "f": {"text": "Hi", "finished": True, "request": 4}})
 m3.line({"k": "ev", "topic": "voice/heard", "t": now - 300, "f": {"text": "lamp", "finished": False, "request": 4}})
@@ -91,6 +93,25 @@ check("a heard line's pieces are one entry, a closing empty piece ends it, and t
       [(e["topic"], e["f"]["text"], e["f"]["finished"]) for e in ev] ==
       [("voice/heard", "hello lamp", True), ("voice/said", "Hi", True), ("voice/heard", "next", False)])
 check("a joined line is timed by its first piece", ev[0]["t"] == m3.here(now - 500))
+
+# a forget reaches the words: a forget clears every event and the line still coming; words go after 10 minutes;
+# and no words are kept while the loop can't hear forgets
+m3.line({"k": "forgot", "t": now})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now, "f": {"text": " more", "finished": True, "request": 5}})
+check("a forget clears the words kept, and the line still coming", [e["f"]["text"] for e in m3.state()["events"]]
+      == [" more"])
+m4 = media.Media()
+m4.line(HEARS_FORGETS)
+m4.line({"k": "ev", "topic": "voice/heard", "t": now - 11 * 60000, "f": {"text": "old", "finished": True}})
+m4.line({"k": "ev", "topic": "name/heard", "t": now - 11 * 60000, "f": {"score": 0.9, "ago_ms": 1}})
+m4.line({"k": "ev", "topic": "voice/said", "t": now - 60000, "f": {"text": "new", "finished": True}})
+check("words over 10 minutes old go, and other events stay",
+      [(e["topic"], e["f"].get("text")) for e in m4.state()["events"]] == [("name/heard", None), ("voice/said", "new")])
+m5 = media.Media()
+m5.line({"k": "st", "t": now, "cam": True, "subs": {"memory/forgot": "nobody_listens"}})
+m5.line({"k": "ev", "topic": "voice/heard", "t": now, "f": {"text": "unheard", "finished": True}})
+check("no words are kept while forgets can't be heard, and the state says so",
+      m5.state()["events"] == [] and m5.state()["words"] == "not shown")
 
 # touch and air
 touch = loop.event_fields("controls/touch", {"source": "head", "gesture": "stroke", "active_names": ["left", "<b>"],
