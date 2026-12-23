@@ -29,6 +29,9 @@ use tract_onnx::tract_core::ops::nn::LeakyRelu;
 /// its frames are whole, so a few steps' worth is plenty.
 const OUTPUTS_KEPT: usize = 256;
 
+/// Bins of a convolution's row worked out together ([`Layer::row`]).
+const BLOCK: usize = 4;
+
 /// Frames kept to check a grid's window against ([`Shared::embedding`]):
 /// a window, and as many steps more as a grid may keep embeddings for.
 const FRAMES_KEPT: usize = 256;
@@ -91,20 +94,59 @@ impl Layer {
                 let (cin, cout, bins) = (self.channels_in, self.channels_out, self.bins_out);
                 let pad = (kf - 1) / 2;
                 out.resize(bins * cout, 0.0);
-                for (fo, o) in out.chunks_exact_mut(cout).enumerate() {
+                for o in out.chunks_exact_mut(cout) {
                     o.copy_from_slice(bias);
+                }
+                // [`BLOCK`] bins at a time, so each row of weights is read
+                // once for them all; a bin off the edge is a zero.
+                for first in (0..bins).step_by(BLOCK) {
+                    let count = BLOCK.min(bins - first);
+                    let mut block: [&mut [f32]; BLOCK] = Default::default();
+                    for (slot, o) in block
+                        .iter_mut()
+                        .zip(out[first * cout..(first + count) * cout].chunks_exact_mut(cout))
+                    {
+                        *slot = o;
+                    }
                     for dt in 0..*kt {
                         let row = &history[newest - (kt - 1 - dt) * self.lag];
                         for df in 0..*kf {
-                            let Some(fi) = (fo + df).checked_sub(pad).filter(|fi| *fi < bins)
-                            else {
-                                continue;
-                            };
-                            let x = &row[fi * cin..(fi + 1) * cin];
                             let w = &weights[(dt * kf + df) * cin * cout..][..cin * cout];
-                            for (xv, wr) in x.iter().zip(w.chunks_exact(cout)) {
-                                for (ov, wv) in o.iter_mut().zip(wr) {
-                                    *ov += xv * wv;
+                            let bin = |j: usize| {
+                                (first + j + df).checked_sub(pad).filter(|fi| *fi < bins)
+                            };
+                            let at: [Option<usize>; BLOCK] = std::array::from_fn(|j| {
+                                (j < count).then(|| bin(j)).flatten().map(|fi| fi * cin)
+                            });
+                            if at.iter().all(Option::is_none) {
+                                continue;
+                            }
+                            for (ci, wr) in w.chunks_exact(cout).enumerate() {
+                                let x: [f32; BLOCK] = std::array::from_fn(|j| {
+                                    at[j].map_or(0.0, |base| row[base + ci])
+                                });
+                                match &mut block {
+                                    [a, b, c, d] if count == BLOCK => {
+                                        for ((((wv, av), bv), cv), dv) in wr
+                                            .iter()
+                                            .zip(a.iter_mut())
+                                            .zip(b.iter_mut())
+                                            .zip(c.iter_mut())
+                                            .zip(d.iter_mut())
+                                        {
+                                            *av += x[0] * wv;
+                                            *bv += x[1] * wv;
+                                            *cv += x[2] * wv;
+                                            *dv += x[3] * wv;
+                                        }
+                                    }
+                                    _ => {
+                                        for (j, o) in block.iter_mut().take(count).enumerate() {
+                                            for (ov, wv) in o.iter_mut().zip(wr) {
+                                                *ov += x[j] * wv;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
