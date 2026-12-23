@@ -158,10 +158,14 @@ A `note` written `- note: about them: <one fact>` (any case) goes out typed: `wh
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
 action with nothing to do. On any other kind the words stay as written.
 
-A `body` action is one of the opening's five moves (`record::MOVES`: nod, glance, lean, look, turn
-away), in any case, with `turn_away` taken as `turn away`. What follows the move goes in `args.at`
-("look at the door" gives `what: look`, `at: "at the door"`), unless the model gave its own `at`.
-A body action that starts with no move, or runs one into a word ("nodding"), refuses the record, so
+A `body` action names a move of the body's: one of its own names exactly
+(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
+five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
+`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+`what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
+face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
+action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
+and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
 `thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
 
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once

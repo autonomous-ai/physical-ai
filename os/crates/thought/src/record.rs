@@ -18,6 +18,8 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
+    /// Body actions left out for naming no move of the body's: the rest of the record stands.
+    pub dropped: usize,
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -95,7 +97,7 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
     let what = match kind {
         Kind::Body => {
-            let (step, at) = body_move(&what).ok_or(Refused("a body move not one of the five"))?;
+            let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
             if !at.is_empty() {
                 args.entry("at".to_owned())
                     .or_insert_with(|| Value::from(at));
@@ -119,10 +121,28 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
 /// The body's moves, as the opening names them (`record.md`).
 pub const MOVES: [&str; 5] = ["nod", "glance", "lean", "look", "turn away"];
 
-/// The move `text` starts with, in any case, and the rest after it: `look at the door` gives
-/// `("look", "at the door")`. `None` when it starts with no move, or runs a move into a word
-/// (`nodding`). `turn_away` and `turn-away` are taken as `turn away`.
+/// Why a body action is left out: it names no move of the body's. Only that action goes; the
+/// record stands, so a step's talk or light isn't lost for one loose move.
+const NOT_A_MOVE: &str = "a body move not one of the five";
+
+/// The move `text` names, and where it aims. One of the body's own names exactly
+/// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
+/// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
+/// door` gives `("glance", "at the door")`. `look` turns the head to the face in view, so it takes
+/// no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
+/// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
+/// are taken as `turn away`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
+    let trimmed = text
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_punctuation());
+    let named = trimmed.to_ascii_lowercase().replace(' ', "_");
+    if let Some(name) = pai_msgs::BodyMoveRequest::NAMED
+        .iter()
+        .find(|name| **name == named)
+    {
+        return Some((*name, ""));
+    }
     let lower = text.to_ascii_lowercase();
     let lower = lower
         .replacen("turn_away", "turn away", 1)
@@ -137,8 +157,20 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
         // `turn away` spellings keep every byte where it was).
         let at = text
             .get(step.len()..)?
-            .trim_start_matches([' ', ',', '.', ':', ';']);
-        Some((step, at.trim()))
+            .trim_start_matches([' ', ',', '.', ':', ';'])
+            .trim();
+        let aimed_at = at
+            .get(..2)
+            .is_some_and(|head| head.eq_ignore_ascii_case("at"))
+            && at.get(2..).is_some_and(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric())
+            });
+        if step == "look" && !at.is_empty() && !aimed_at {
+            return None;
+        }
+        Some((step, at))
     })
 }
 
@@ -175,10 +207,12 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             continue;
         }
         if in_actions {
-            match action(line)? {
-                Some(action) => push(&mut record, action)?,
-                None if empty(line) => {}
-                None => return Err(Refused("a line under actions that is no action")),
+            match action(line) {
+                Err(Refused(NOT_A_MOVE)) => record.dropped += 1,
+                Err(why) => return Err(why),
+                Ok(Some(action)) => push(&mut record, action)?,
+                Ok(None) if empty(line) => {}
+                Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
             continue;
         }
@@ -200,9 +234,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 any = true;
                 // `actions: none` (or `nothing`), or one action, on the same line.
                 if !empty(rest) {
-                    match action(rest)? {
-                        Some(action) => push(&mut record, action)?,
-                        None => return Err(Refused("a line under actions that is no action")),
+                    match action(rest) {
+                        Err(Refused(NOT_A_MOVE)) => record.dropped += 1,
+                        Err(why) => return Err(why),
+                        Ok(Some(action)) => push(&mut record, action)?,
+                        Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }
                 continue;
