@@ -20475,37 +20475,68 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
     }
 }
 
-/// Holding the body, a paired computer's own motion (`replace`) plays while
-/// someone talks with the lamp: the SDK ranks above speaking (the PM's 12:04
-/// on #12464). Without the lease it is refused, as above.
+/// Holding the body, a paired computer's own motion (`replace` from
+/// `control:<client>`) plays while someone talks with the lamp: the SDK ranks
+/// above speaking (the PM's 12:04 on #12464). A skill's `replace` is no
+/// holder's: dropped under the lease, talk or no talk (Reviewer 4's HOLD on
+/// #12570). Without the lease, the holder's is refused through a talk, as
+/// above.
 #[test]
 fn a_replace_by_the_holder_plays_while_the_person_talks() {
-    for held in [true, false] {
+    let ms = Duration::from_millis;
+    let run = |held: bool, source: &'static str, mood: Mood| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
         let mut asked = false;
-        let (report, fates, _) = skill_run(
-            14,
-            standing(100, 5),
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
             gesture_limits(),
-            |_| {},
-            || Some((Mood::Speaking, 60)),
-            move |now| {
-                let due = !asked && now >= Duration::from_secs(8);
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || Some((mood, 60)),
+            move || {
+                let due = !asked && time.get() >= ms(8_000);
                 asked |= due;
-                Asked {
+                let base = Asked {
                     held,
-                    replace: due,
-                    gesture: due.then_some(&crate::clips::NOD),
                     ..Asked::default()
+                };
+                if !due {
+                    return (base, Priority::Conversation, None);
                 }
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::NOD),
+                        replace: true,
+                        ..base
+                    },
+                    Priority::Skill,
+                    Source::new(source),
+                )
             },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
         );
-        if held {
-            assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
-        } else {
-            assert_eq!(report.gestures, 0, "{report:?}");
-            assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
-        }
+        (report.gestures, fates)
+    };
+    for mood in [Mood::Speaking, Mood::Reading] {
+        let (gestures, fates) = run(true, "control:c_1", mood);
+        assert_eq!(gestures, 1, "{mood:?} {fates:?}");
+        let (gestures, fates) = run(true, "skill:dance", mood);
+        assert_eq!(gestures, 0, "{mood:?} {fates:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{mood:?}"
+        );
     }
+    let (gestures, fates) = run(false, "control:c_1", Mood::Speaking);
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
 }
 
 /// With the gesture pause on (#2602), a skill's gesture paused because the
@@ -23467,7 +23498,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                         source
                     })
                 } else {
-                    Source::new("pai-control")
+                    Source::new("control:c_1")
                 };
                 (
                     Asked {

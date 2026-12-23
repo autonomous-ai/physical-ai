@@ -200,6 +200,18 @@ impl Door {
                 asker.priority = Some(priority);
             }
             asker.replace = replace;
+            // Only pai-control names its asks `control:<client>`. Another
+            // sender's such name is taken off, so its `replace` is never a
+            // paired computer's, nor the lease holder's (Reviewer 4's HOLD on
+            // #12570: a skill's could move a body held by someone else).
+            if !Judge::names_control(who)
+                && asker
+                    .source
+                    .as_deref()
+                    .is_some_and(pai_body::moves::from_control)
+            {
+                asker.source = None;
+            }
         }
         call.operation(operation);
         let (selection, reason) = match &heard {

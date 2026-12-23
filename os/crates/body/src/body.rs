@@ -9230,6 +9230,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
+            // The lease's holder's own ask: a `replace` is pai-control's
+            // alone by now (above, `moves::from_control`), and its
+            // `control:` name only pai-control may give (the intake).
+            let from_holder = asked_now.replace;
             let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
@@ -9261,7 +9265,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((QUIET_HELD, None))
             } else if asked_now.lively && asked_now.held {
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.held && !asked_now.replace && asked_by <= Priority::Conversation {
+            } else if asked_now.held && !from_holder && asked_by <= Priority::Conversation {
                 // A paired computer holding the body keeps it from every ask
                 // up to the conversation's but its own (the laptop team's
                 // c7976934787 on #12464; the PM's rank of 10:05 and 10:23:
@@ -9272,7 +9276,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // holder, with or without a look or a pose. A person's own
                 // ask and safety's still play.
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.replace && !asked_now.held && (talking || paused.is_some()) {
+            } else if asked_now.replace
+                && !(asked_now.held && from_holder)
+                && (talking || paused.is_some())
+            {
                 // Without the lease, the person always first: a paired
                 // computer's motion never starts while someone is talking
                 // with the lamp (listening, thinking or speaking), nor over a

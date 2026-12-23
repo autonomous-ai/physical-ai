@@ -1821,7 +1821,11 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   SDK's takes a held device, and speaking takes only the voice (the PM's rank, 10:05, 10:23 and 12:04
   on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5 the brain's moves, 6 breathing; the
   laptop team's c7976934787). A person's own ask and safety's still play; so do the holder's own,
-  through the mood socket, while someone talks with the lamp too (tests
+  through the mood socket, while someone talks with the lamp too. The holder's own is a `replace`
+  named `control:<client>`, and only `pai-control` (or the developer's own program on the virtual
+  lamp) may give that name: the intake takes it off any other sender's ask, a skill's or the
+  bridge's, so their `replace` never moves a held body (tests
+  `only_pai_control_may_name_its_asks_pai_controls`,
   `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`,
   `a_gesture_not_the_holders_is_dropped_under_the_lease`,
   `a_replace_by_the_holder_plays_while_the_person_talks`).
