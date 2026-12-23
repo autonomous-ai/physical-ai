@@ -9261,6 +9261,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((QUIET_HELD, None))
             } else if asked_now.lively && asked_now.held {
                 Some(("dropped: pai-control holds it", None))
+            } else if asked_now.held
+                && (asked_now.aim.is_some() || asked_now.pose.is_some())
+                && asked_by <= Priority::Conversation
+                && asked_source.is_some_and(|source| source.claim.is_some())
+            {
+                // A paired computer holding the head with a look or a pose
+                // keeps it from the move service's asks up to the
+                // conversation's (the laptop team's c7976934787 on #12464;
+                // the PM's rank of 10:05 and 10:23: 2 the SDK, above 3
+                // turning to you, 4 speaking, 5 the brain's moves, 6
+                // breathing): `pai-act`'s moves wait for the holder. A
+                // person's own ask and safety's still play.
+                Some(("dropped: pai-control holds it", None))
             } else if asked_now.replace && (talking || paused.is_some()) {
                 // The person always first: a paired computer's motion never
                 // starts while someone is talking with the lamp (listening,
@@ -10365,6 +10378,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some("asleep")
         } else if !awake_now {
             Some("folded or folding")
+        } else if asked_now.held {
+            Some("held by pai-control")
         } else if !matches!(mood, Mood::Listening | Mood::Speaking)
             && !gaze
                 .as_ref()
@@ -10398,13 +10413,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             face = seen
                 .and_then(|seen| seen.face)
                 .map(|sight| [sight.x, sight.y, sight.size]);
-            look = gaze.step(
-                seen,
-                mood,
-                awake_now,
-                u64::from(still_steps) * TICK.as_micros() as u64,
-                now.as_micros().try_into().unwrap_or(u64::MAX),
-            );
+            // Held by pai-control's lease, the gaze's own turns stand back
+            // as the rest of the lamp's life does, a look asked or not: the
+            // head stays where it was until its holder says where it looks.
+            // The SDK ranks above turning to someone, and only a stop goes
+            // through (the PM's 10:46 and 11:04 on #12464, eighth's read of
+            // #12557). The gaze isn't stepped meanwhile: a head that doesn't
+            // follow its corrections would see the face where it was and
+            // add one after another, and turn past the face once let go.
+            if !asked_now.held {
+                look = gaze.step(
+                    seen,
+                    mood,
+                    awake_now,
+                    u64::from(still_steps) * TICK.as_micros() as u64,
+                    now.as_micros().try_into().unwrap_or(u64::MAX),
+                );
+            }
             // A turn of the gaze, or its going back, is the head's to make,
             // as a held look is (below): nothing of it rests, relaxed or
             // asleep. At rest that is a turn to someone arriving

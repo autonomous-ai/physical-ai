@@ -91,6 +91,8 @@ SCENES = {
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
+    "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),

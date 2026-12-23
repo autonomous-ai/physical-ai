@@ -1815,6 +1815,15 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
   (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
   is today exactly.
+- **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
+  pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
+  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
+  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
+  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
+  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
+  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
+  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
+  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -1943,8 +1952,12 @@ taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding
