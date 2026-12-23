@@ -536,11 +536,16 @@ pub struct GeminiCall<'a> {
 }
 
 impl Net {
-    pub(crate) fn with_agent(config: SecondConfig) -> net::Result<Self> {
+    pub(crate) fn with_agent(mut config: SecondConfig) -> net::Result<Self> {
+        // The mind answers every line (ruling 1 of 23 Dec 2026), so a person's own model key
+        // has nothing to answer with here: it is left unused, said once, never refused. A
+        // product lamp has `PAI_OWN_KEYS=on`, and a refusal would stop its voice at each start.
         if config.hosted.own_chat.is_some() || config.hosted.own_deepseek.is_some() {
-            return Err(net::Error::Protocol(
-                "agent conflicts with own chat credentials",
-            ));
+            eprintln!(
+                "pai-voice: the mind answers every line: the person's own model key is left unused"
+            );
+            config.hosted.own_chat = None;
+            config.hosted.own_deepseek = None;
         }
         let url = config
             .agent_url
@@ -3931,7 +3936,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn agent_requires_its_url_and_refuses_own_chat_credentials() {
+    fn agent_requires_its_url_and_leaves_own_chat_credentials_unused() {
         let route = config_at("agent-credentials", "private", "https://relay.invalid", "");
         assert!(matches!(
             Net::with_agent(route.clone()),
@@ -3943,14 +3948,17 @@ pub(crate) mod tests {
                     .then(|| crate::second_config::MIND_ON_THE_BUS.into())
             })
             .unwrap();
+        // A person's own model key never stops the voice: the mind answers, and the key is
+        // left unused (a product lamp has PAI_OWN_KEYS=on).
         own.hosted.own_deepseek = Some(own.llm_key.clone());
-        assert!(matches!(
-            Net::with_agent(own.clone()),
-            Err(net::Error::Protocol(_))
-        ));
+        let net = Net::with_agent(own.clone()).unwrap();
+        assert!(net.agent.is_some());
+        assert!(net.config.hosted.own_deepseek.is_none());
         own.hosted.own_deepseek = None;
         own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
-        assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
+        let net = Net::with_agent(own).unwrap();
+        assert!(net.agent.is_some());
+        assert!(net.config.hosted.own_chat.is_none());
     }
 
     const EVERY: Routable = Routable {
