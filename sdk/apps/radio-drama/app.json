@@ -1,11 +1,18 @@
 {
   "name": "radio-drama",
   "title": "Radio drama",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "min_build": 15672,
-  "runtime": { "name": "python3", "entry": "radio_drama.app" },
-  "grants": ["speak", "account"],
-  "net": false,
+  "runtime": {
+    "name": "python3",
+    "entry": "radio_drama.app"
+  },
+  "grants": [
+    "speak",
+    "account",
+    "speaker"
+  ],
+  "net": true,
   "logs": true,
   "triggers": []
 }
