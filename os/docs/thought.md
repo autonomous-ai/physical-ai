@@ -49,7 +49,7 @@ status the service gives is journaled with the service's reason, its error's `ty
 `param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
 start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
 voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
-The unit is `crates/thought/pai-thought.service`. It runs as root, because the settings and the key
+The unit is `deploy/product/pai-thought.service`. It runs as root, because the settings and the key
 in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
@@ -88,7 +88,7 @@ skills", never a skill's words.
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
-  mood, doing and the needs);
+  mood, doing, the needs, how long since anyone spoke and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
@@ -219,6 +219,13 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
+published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+`id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
+the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
+stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
 - `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
@@ -339,10 +346,13 @@ again.
 `mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
 one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change, once sleep is back.
 
-**The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
-answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
-only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake.
+**The feeling** is the one a step's `mood` answer names, the whole answer: `curious`, `excited`,
+`happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`
+(`pai_msgs::FeltKind::NAMED`). It is held for 90 s after a step last named it (`FELT_HOLD_US`), and
+another takes its place only once it has stayed 5 s (`FELT_STAYS_US`). `calm`, the twelfth, is no
+feeling held: it ends the one there is once that has stayed 20 s (`CALM_WAITS_US`), since most steps
+say `calm` and a feeling must be seen first. An empty answer and anything else change nothing. Sleep
+ends it, and it keeps nothing awake.
 
 ## `thought/step`
 

@@ -41,6 +41,61 @@ fn posture() -> Value {
 }
 
 #[test]
+fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
+    let held: BodyLease = contract(
+        json!({"state": "held", "since_us": 5}),
+        &["state", "since_us"],
+    );
+    assert_eq!((held.state, held.check()), (LeaseState::Held, Ok(())));
+    let lost: BodyLease = contract(
+        json!({"state": "free", "why": "lapsed", "since_us": 9}),
+        &["state", "since_us"],
+    );
+    assert_eq!(lost.check(), Ok(()));
+    let suspended: BodyLease = contract(
+        json!({"state": "suspended", "since_us": 7}),
+        &["state", "since_us"],
+    );
+    assert_eq!(suspended.state, LeaseState::Suspended);
+    // Only a free body says why; a why is a code; a time is never 0.
+    assert!(
+        BodyLease {
+            why: Some("hand".into()),
+            ..held.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            why: Some("a hand".into()),
+            ..lost.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            since_us: 0,
+            ..held
+        }
+        .check()
+        .is_err()
+    );
+    assert_eq!(BodyLease::WRITERS[0].unit, "pai-body.service");
+    let declaration = BodyLease::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, Some(1_000), Some(3_000))
+    );
+    declared("body/lease", declaration);
+}
+
+#[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
@@ -1269,6 +1324,7 @@ fn ids_and_lists_are_bounded() {
             id: "s1-0".into(),
             what: "greet him".into(),
             answers: None,
+            args: Default::default(),
         }),
         ..moment.clone()
     };
@@ -2111,6 +2167,48 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
     assert_eq!(read.check(), Ok(()));
 }
 
+/// `pai-act`'s own: `act/turns` is its alone, and the rank is one fixed
+/// order, the reflexes before the talker, the talker before the stream, and
+/// breathing last.
+#[test]
+fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
+    declared("act/turns", ActTurn::declaration());
+    assert_eq!(
+        ActTurn::WRITERS,
+        &[pai_bus::Writer::new("pai-act.service", "pai")]
+    );
+    let order = [
+        ActFrom::App,
+        ActFrom::Attention,
+        ActFrom::Talk,
+        ActFrom::Thought,
+        ActFrom::Expression,
+    ];
+    for pair in order.windows(2) {
+        assert!(rank(pair[0]) < rank(pair[1]), "{pair:?}");
+    }
+    let turn = |turn: &str, why: Option<&str>| ActTurn {
+        id: "s1-0".into(),
+        cause: Some("s1".into()),
+        from: ActFrom::Thought,
+        kind: ActionKind::Body,
+        turn: turn.into(),
+        why: why.map(str::to_owned),
+        at_us: 1,
+    };
+    assert_eq!(turn("given", None).check(), Ok(()));
+    assert_eq!(turn("passed", Some("busy")).check(), Ok(()));
+    for bad in [
+        turn("passed", None),
+        turn("passed", Some("he said no")),
+        turn("passed", Some("not_for_lamp")),
+        turn("given", Some("busy")),
+        turn("maybe", None),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
 #[test]
 fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     let declaration = ThoughtStep::declaration();
@@ -2195,4 +2293,30 @@ fn a_thought_steps_text_and_actions_are_bounded() {
         json!("x".repeat(ThoughtStep::ARGS_BYTES_MOST)),
     );
     assert!(big_args.check().is_err());
+}
+
+/// A move or a light may name the phrase it goes with; a talk may not, and a
+/// request without one is as it was on the wire.
+#[test]
+fn only_a_move_or_a_light_goes_with_a_phrase() {
+    let ask = |kind: &str, when: serde_json::Value| -> pai_msgs::ActRequest {
+        let mut wire = serde_json::json!({"id": "a1", "at_us": 1, "cause": null, "from": "talk",
+            "action": {"kind": kind, "what": "nod"}});
+        if !when.is_null() {
+            wire["when"] = when;
+        }
+        serde_json::from_value(wire).unwrap()
+    };
+    let phrase = serde_json::json!({"of": "l-7", "mark": "m1"});
+    assert!(ask("body", phrase.clone()).check().is_ok());
+    assert!(ask("light", phrase.clone()).check().is_ok());
+    assert!(ask("talk", phrase.clone()).check().is_err());
+    assert!(
+        ask("body", serde_json::json!({"of": "", "mark": "m1"}))
+            .check()
+            .is_err()
+    );
+    let plain = ask("body", serde_json::Value::Null);
+    assert!(plain.check().is_ok());
+    assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }

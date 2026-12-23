@@ -117,15 +117,40 @@ pub enum Familiarity {
 /// two-minute spell (#3691). Glad and lively hold less.
 pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
-/// What the lamp felt (#3691): glad at a smile, a glad line or a kindly
-/// touch, lively at a surely lively voice, low beside someone low. Never a
-/// bang or the air: those move energy only.
+/// What the lamp feels, as its own mind names it. Feeling calm is no feeling
+/// held, so it isn't here.
+// The PM's twelve (22:57 on #12464, 23 Dec): each has a move of v1's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeltKind {
-    Glad,
-    Lively,
-    Low,
+    Curious,
+    Excited,
+    Happy,
+    Amused,
+    Playful,
+    Surprised,
+    Scared,
+    Shy,
+    Sad,
+    Sleepy,
+    Confused,
+}
+
+impl FeltKind {
+    /// Each with its name, as it is said on the bus and as a step answers it.
+    pub const NAMED: [(Self, &'static str); 11] = [
+        (Self::Curious, "curious"),
+        (Self::Excited, "excited"),
+        (Self::Happy, "happy"),
+        (Self::Amused, "amused"),
+        (Self::Playful, "playful"),
+        (Self::Surprised, "surprised"),
+        (Self::Scared, "scared"),
+        (Self::Shy, "shy"),
+        (Self::Sad, "sad"),
+        (Self::Sleepy, "sleepy"),
+        (Self::Confused, "confused"),
+    ];
 }
 
 /// A feeling and until when it holds, on the stamp's monotonic clock.
@@ -410,11 +435,7 @@ mod felt_tests {
     /// back the same.
     #[test]
     fn a_felt_feeling_goes_and_comes_back_whole() {
-        for (kind, name) in [
-            (FeltKind::Glad, "glad"),
-            (FeltKind::Lively, "lively"),
-            (FeltKind::Low, "low"),
-        ] {
+        for (kind, name) in FeltKind::NAMED {
             let sent = state(Some(Felt {
                 kind,
                 until_us: 30_000_000,
@@ -458,7 +479,7 @@ mod felt_tests {
             familiarity: Familiarity,
         }
         let json = serde_json::to_string(&state(Some(Felt {
-            kind: FeltKind::Glad,
+            kind: FeltKind::Happy,
             until_us: 30_000_000,
         })))
         .unwrap();
@@ -480,7 +501,7 @@ mod felt_tests {
             (u64::MAX, false),
         ] {
             let value = state(Some(Felt {
-                kind: FeltKind::Low,
+                kind: FeltKind::Sad,
                 until_us,
             }));
             assert_eq!(value.check().is_ok(), ok, "until {until_us}");

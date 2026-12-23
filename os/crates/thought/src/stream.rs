@@ -1331,6 +1331,26 @@ impl Stream {
     }
 }
 
+/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
+/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
+/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
+/// nothing itself, which is `pai-act`'s (the design's row 19).
+pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
+    step.actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .map(|(n, action)| pai_msgs::ActRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            cause: Some(step.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action: action.clone(),
+            when: None,
+        })
+        .collect()
+}
+
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
 /// failure on the way: a timeout (408) or too many requests (429) is the way, not the request.
 pub fn refused(why: &str) -> bool {
@@ -1420,7 +1440,10 @@ pub fn picture(world: &Value) -> String {
         "air",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90).
         "heard",
+        // What changed lately, in one line of `pai-world`'s.
+        "news",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

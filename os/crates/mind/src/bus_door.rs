@@ -10,7 +10,9 @@ use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
-use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
+use pai_msgs::{
+    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -749,11 +751,18 @@ struct Open {
     serial: u64,
     line: String,
     pieces: Vec<String>,
+    /// Where its marked phrases begin, each put here before the words it stands before.
+    marks: crate::WordMarks,
     ended: Option<(AnswerEnd, Instant)>,
     held: Option<Held>,
     /// When the caller last had a reply about this line: its taking, then each `mind/words`.
     replied: Instant,
     _stop: oneshot::Sender<()>,
+}
+
+fn chars(pieces: &[String]) -> u32 {
+    let all: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
+    u32::try_from(all).unwrap_or(u32::MAX)
 }
 
 impl Open {
@@ -771,9 +780,24 @@ impl Open {
             .collect();
         let last = from + words.len() == self.pieces.len();
         let ended = self.ended.filter(|_| last).map(|(end, _)| end);
-        (!words.is_empty() || ended.is_some()).then_some(MindWordsReply {
+        if words.is_empty() && ended.is_none() {
+            return None;
+        }
+        // Those that begin in these words, so an ask made again gives the same ones; with the end,
+        // those after the last word too.
+        let begin = chars(&self.pieces[..from]);
+        let end = begin.saturating_add(chars(&words));
+        let here = |mark: &&WordMark| {
+            mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
+        };
+        let marks = self
+            .marks
+            .lock()
+            .map(|marks| marks.iter().filter(here).cloned().collect())
+            .unwrap_or_default();
+        Some(MindWordsReply {
             words,
-            marks: Vec::new(),
+            marks,
             ended,
         })
     }
@@ -914,16 +938,19 @@ pub fn serve_on(
             answers.retain(|open| open.line != line.line);
             serial += 1;
             let (stop_tx, stop_rx) = oneshot::channel();
+            let marks = crate::WordMarks::default();
             answers.push(Open {
                 serial,
                 line: line.line.clone(),
                 pieces: Vec::new(),
+                marks: marks.clone(),
                 ended: None,
                 held: None,
                 replied: Instant::now(),
                 _stop: stop_tx,
             });
-            runtime.spawn(answer(mind.clone(), line, serial, news_tx.clone(), stop_rx));
+            let news = news_tx.clone();
+            runtime.spawn(answer(mind.clone(), line, marks, serial, news, stop_rx));
         }
         if let Some(request) = asked {
             take_words(&mut words, request, &mut answers);
@@ -951,12 +978,13 @@ fn take_line(server: &mut Server, request: Request) -> Option<Line> {
 async fn answer(
     mind: Arc<Mind>,
     line: Line,
+    marks: crate::WordMarks,
     serial: u64,
     news: std::sync::mpsc::Sender<(u64, News)>,
     mut stop: oneshot::Receiver<()>,
 ) {
     let (tx, mut rx) = mpsc::channel::<String>(16);
-    let handler = tokio::spawn(async move { mind.hear(line, tx).await });
+    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, Some(marks)).await });
     loop {
         let piece = tokio::select! {
             piece = rx.recv() => piece,
