@@ -37,6 +37,7 @@
 
 use crate::{JOINT_COUNT, cog};
 use pai_lean::Geometry;
+use pai_msgs::DrawnMove;
 use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
@@ -219,35 +220,24 @@ fn unit(look: Look) -> Vec3 {
     [up.cos() * across.cos(), up.cos() * across.sin(), up.sin()]
 }
 
-/// The base's span a look may turn it in: low and high counts.
-type Span = [f64; 2];
+/// Each joint's span a look may take it in, by servo ID: low and high
+/// counts.
+type Spans = [[f64; 2]; JOINT_COUNT];
 
-/// The whole of the base's stops.
-fn full_span() -> Span {
-    STOPS[0].map(f64::from)
+/// The whole of every joint's stops.
+fn full_span() -> Spans {
+    STOPS.map(|stop| stop.map(f64::from))
 }
 
-/// Joint `i`'s stops, the base's held to `base`.
-fn stops(i: usize, base: Span) -> Span {
-    if i == 0 {
-        base
-    } else {
-        STOPS[i].map(f64::from)
-    }
+fn within_stops(counts: [f32; JOINT_COUNT], spans: Spans) -> bool {
+    counts
+        .iter()
+        .zip(spans)
+        .all(|(count, [low, high])| (low..=high).contains(&f64::from(*count)))
 }
 
-fn within_stops(counts: [f32; JOINT_COUNT], base: Span) -> bool {
-    counts.iter().enumerate().all(|(i, count)| {
-        let [low, high] = stops(i, base);
-        (low..=high).contains(&f64::from(*count))
-    })
-}
-
-fn to_stops(counts: [f64; JOINT_COUNT], base: Span) -> [f64; JOINT_COUNT] {
-    std::array::from_fn(|i| {
-        let [low, high] = stops(i, base);
-        counts[i].clamp(low, high)
-    })
+fn to_stops(counts: [f64; JOINT_COUNT], spans: Spans) -> [f64; JOINT_COUNT] {
+    std::array::from_fn(|i| counts[i].clamp(spans[i][0], spans[i][1]))
 }
 
 fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
@@ -255,9 +245,9 @@ fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
 }
 
 /// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare.
-fn allowed(counts: [f64; JOINT_COUNT], base: Span) -> bool {
+fn allowed(counts: [f64; JOINT_COUNT], spans: Spans) -> bool {
     let counts = f32s(counts);
-    within_stops(counts, base)
+    within_stops(counts, spans)
         && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
         && cog::off_axis_mm(counts) <= cog::CLIP_MM - TIP_SPARE_MM
 }
@@ -300,7 +290,7 @@ static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
 /// then points. The base's turn is the chain's first joint, about the
 /// vertical through its own origin: it turns the whole pointing about the
 /// vertical, fewer counts to the left.
-fn turned(direction: Vec3, target: Vec3, base: Span) -> (f64, Vec3) {
+fn turned(direction: Vec3, target: Vec3, base: [f64; 2]) -> (f64, Vec3) {
     let mut turn = target[1].atan2(target[0]) - direction[1].atan2(direction[0]);
     turn = (turn + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
     let [low, high] = base;
@@ -317,7 +307,7 @@ fn turned(direction: Vec3, target: Vec3, base: Span) -> (f64, Vec3) {
 
 /// The base's count square to the look: turned to its heading, or at its
 /// middle for one straight up or down.
-fn square_yaw(target: Vec3, base: Span) -> f64 {
+fn square_yaw(target: Vec3, base: [f64; 2]) -> f64 {
     let [low, high] = base;
     if target[2].abs() > STRAIGHT {
         return MIDDLE.clamp(low, high);
@@ -342,7 +332,7 @@ fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
 /// preset, and the base from square to the look. A close look ranks by the
 /// camera's height instead, in tenths of a millimetre, with the base's turn
 /// from square: a millimetre lower is worth 10 counts of turn.
-fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: Span) -> f64 {
+fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: [f64; 2]) -> f64 {
     if close {
         return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target, base)).abs();
     }
@@ -387,7 +377,7 @@ fn refine(
     target: Vec3,
     steps: usize,
     pull: f64,
-    base: Span,
+    spans: Spans,
 ) -> [f64; JOINT_COUNT] {
     const DAMPING: f64 = 1e-7;
     const NUDGE: f64 = 2.0;
@@ -422,7 +412,7 @@ fn refine(
         let shape = nearest_shape(counts);
         let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
             let goal = if joint == 0 {
-                square_yaw(target, base)
+                square_yaw(target, spans[0])
             } else {
                 shape[joint]
             };
@@ -441,8 +431,8 @@ fn refine(
         let mut share = 1.0;
         let mut moved = false;
         for _ in 0..8 {
-            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), base);
-            if allowed(next, base) && apart(pointing(next), target) <= before + slack {
+            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), spans);
+            if allowed(next, spans) && apart(pointing(next), target) <= before + slack {
                 counts = next;
                 moved = true;
                 break;
@@ -470,11 +460,37 @@ pub fn aim(look: Look) -> Aim {
 /// outside the stops is cut to them; one wholly outside keeps the base at
 /// the nearer stop.
 pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
-    let [stop_low, stop_high] = STOPS[0];
-    let low = base[0].clamp(stop_low, stop_high);
-    let base = [f64::from(low), f64::from(base[1].clamp(low, stop_high))];
+    let mut spans = STOPS;
+    spans[0] = base;
+    aim_inside(look, spans)
+}
+
+/// As [`aim`], with every joint held to a span (low and high counts, by
+/// servo ID, each cut to its stops): the reach the body gives a move from
+/// its pose now. The grid's postures outside the arm's spans are left out;
+/// with none inside, V1's shapes held to the spans start the search.
+pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
+    let spans: Spans = std::array::from_fn(|i| {
+        let [stop_low, stop_high] = STOPS[i];
+        let low = spans[i][0].clamp(stop_low, stop_high);
+        [f64::from(low), f64::from(spans[i][1].clamp(low, stop_high))]
+    });
+    let base = spans[0];
     let target = unit(look);
-    let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = GRID
+    let inside = |counts: &[f64; JOINT_COUNT]| {
+        (1..JOINT_COUNT).all(|i| (spans[i][0]..=spans[i][1]).contains(&counts[i]))
+    };
+    let mut starts: Vec<([f64; JOINT_COUNT], Vec3)> = GRID
+        .iter()
+        .filter(|(counts, _)| inside(counts))
+        .copied()
+        .collect();
+    if starts.is_empty() {
+        let mut middle = to_stops(SHAPES[0].1.map(f64::from), spans);
+        middle[0] = MIDDLE;
+        starts.push((middle, pointing(middle)));
+    }
+    let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = starts
         .iter()
         .map(|(counts, direction)| {
             let (yaw, pointed) = turned(*direction, target, base);
@@ -498,8 +514,8 @@ pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
         .take(3)
         .map(|(_, start)| {
             let pull = if look.close { 0.0 } else { 0.2 };
-            let shaped = refine(*start, target, 30, pull, base);
-            let counts = refine(shaped, target, 30, 0.0, base).map(f64::round);
+            let shaped = refine(*start, target, 30, pull, spans);
+            let counts = refine(shaped, target, 30, 0.0, spans).map(f64::round);
             (
                 apart(pointing(counts), target),
                 unlikeness(counts, target, look.close, base),
@@ -527,6 +543,114 @@ pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
         across_deg,
         up_deg,
         camera_mm: at.map(|metres| metres * 1000.0),
+    }
+}
+
+/// The whole-arm looks every body plays by name on `body/move` (contract
+/// 0.69), shaped like V1's aim presets: down at a page on the desk from
+/// close, at the person's face, up at the wall ahead, and to either side.
+pub const MOVES: [(&str, Look); 5] = [
+    (
+        "aim_desk",
+        Look {
+            across_deg: 0.0,
+            up_deg: -88.0,
+            close: true,
+        },
+    ),
+    (
+        "aim_user",
+        Look {
+            across_deg: 0.0,
+            up_deg: 15.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_wall",
+        Look {
+            across_deg: 0.0,
+            up_deg: 25.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_left",
+        Look {
+            across_deg: 45.0,
+            up_deg: 0.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_right",
+        Look {
+            across_deg: -45.0,
+            up_deg: 0.0,
+            close: false,
+        },
+    ),
+];
+
+/// The look a whole-arm move's name asks, if it is one of [`MOVES`].
+pub fn named(name: &str) -> Option<Look> {
+    MOVES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, look)| *look)
+}
+
+/// Between two frames of a whole-arm move.
+pub const STEP_MS: u16 = 100;
+/// How long a whole-arm look holds once it is there: long enough for the
+/// eyes to take a settled frame, as a person looks and takes it in.
+pub const HOLD_MS: u32 = 3_000;
+/// The quickest a whole-arm look eases in: about a second, as a person
+/// turns to look, never a snap.
+const EASE_LEAST_MS: u32 = 1_000;
+/// The share of each joint's fastest ([`crate::moves::FASTEST`]) an ease
+/// averages, so its middle, half as fast again, stays under it.
+const EASE_SHARE: f32 = 0.5;
+
+/// A whole-arm look as a move the body plays from `pose` (counts by servo
+/// ID): its frames as offsets from the pose (pitch, roll, yaw, shoulder,
+/// elbow, as a drawn move has them), from nothing, eased in, held
+/// [`HOLD_MS`], eased back to nothing, every joint held to `spans` (by
+/// servo ID, the reach the body gives the move now, [`aim_inside`]). The
+/// way back may be taken over from its start (`hand_over_at_ms`). Within
+/// the bounds a drawn move keeps ([`crate::moves::check_reach`]): at most
+/// 10 s, and no joint faster than its fastest.
+pub fn frames(look: Look, pose: [u16; JOINT_COUNT], spans: [[u16; 2]; JOINT_COUNT]) -> DrawnMove {
+    let aim = aim_inside(look, spans);
+    // A drawn move's order: pitch, roll, yaw, shoulder, elbow.
+    const ORDER: [usize; JOINT_COUNT] = [4, 3, 0, 1, 2];
+    let offset: [f32; JOINT_COUNT] =
+        ORDER.map(|joint| f32::from(aim.counts[joint]) - f32::from(pose[joint]));
+    let slowest_ms = offset
+        .iter()
+        .zip(crate::moves::FASTEST)
+        .map(|(counts, fastest)| counts.abs() / (fastest * EASE_SHARE) * 1_000.0)
+        .fold(0.0, f32::max);
+    let step = u32::from(STEP_MS);
+    let ease_ms = (slowest_ms.ceil() as u32).max(EASE_LEAST_MS).div_ceil(step) * step;
+    let hold_ms = HOLD_MS.min(10_000_u32.saturating_sub(2 * ease_ms) / step * step);
+    let ease_steps = ease_ms / step;
+    // Smooth in and out (3t² − 2t³): no jolt at either end.
+    let eased = |k: u32| -> [i16; JOINT_COUNT] {
+        let t = k as f32 / ease_steps as f32;
+        let share = t * t * (3.0 - 2.0 * t);
+        offset.map(|counts| (counts * share).round() as i16)
+    };
+    let mut all: Vec<[i16; JOINT_COUNT]> = (0..=ease_steps).map(eased).collect();
+    all.extend(std::iter::repeat_n(
+        eased(ease_steps),
+        (hold_ms / step) as usize,
+    ));
+    all.extend((0..ease_steps).rev().map(eased));
+    DrawnMove {
+        step_ms: STEP_MS,
+        frames: all,
+        hand_over_at_ms: Some(ease_ms + hold_ms),
     }
 }
 

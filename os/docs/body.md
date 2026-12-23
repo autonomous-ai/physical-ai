@@ -3639,6 +3639,24 @@ reached within 0.1° and 0.5°, a look down to the side within 0.1°, and 150°
 to the left within 0.1°, leaning back over the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
 
+**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
+span of counts, the reach the body gives a move from its pose now, and starts
+from the grid's postures inside it. `aim_within` is `aim_inside` with only the
+base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
+presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
+side, level). `frames` makes one a move the body plays from `pose`: offsets
+from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
+at half each joint's fastest on average), held 3 s for the eyes to take a
+settled frame, then eased back. The way back may be taken over from its start.
+From the stand with every joint's stops, `aim_desk` takes 6.2 s, `aim_user`
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+move's bounds. Held to today's move reach (yaw 480, shoulder and elbow 350,
+roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
+60° to the side about 5° short: the reach the run gives decides the desk. The
+names reach `body/move` with the run's side (the live span and the hold).
+
 ## Running it
 
 ```text
