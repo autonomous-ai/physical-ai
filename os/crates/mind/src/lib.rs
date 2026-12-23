@@ -398,6 +398,40 @@ functions does, you call it, and a few words go with it.\n",
 - They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
 
+/// What the world view says of the moment that a model can't read from its numbers, in plain words:
+/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
+/// for what the view doesn't know.
+pub fn now_note(world: &Value) -> String {
+    let mut text = String::new();
+    let here = &world["here"];
+    if here["someone"] == true
+        && let Some((since_us, at_ms)) = here["since_us"].as_u64().zip(world["at_ms"].as_u64())
+    {
+        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
+        text.push_str(&match minutes {
+            0 => "\nSomeone has been here with you for less than a minute.".to_owned(),
+            1..60 => format!("\nSomeone has been here with you for {minutes} min."),
+            _ => format!(
+                "\nSomeone has been here with you for {} h {} min.",
+                minutes / 60,
+                minutes % 60
+            ),
+        });
+    }
+    if let Some(share) = world["self"]["posture"]["share"].as_u64() {
+        text.push_str(&if share >= FULL_SHARE {
+            "\nYou are standing at your full height.".to_owned()
+        } else {
+            format!("\nYou are standing at {share}% of your full height.")
+        });
+    }
+    text
+}
+
+/// A stand this near the whole is the full height: the body's own reading of it wavers a little.
+const FULL_SHARE: u64 = 95;
+
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
 pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
@@ -418,6 +452,7 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
                  states only):\n",
             );
             text.push_str(&json);
+            text.push_str(&now_note(world));
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
     }

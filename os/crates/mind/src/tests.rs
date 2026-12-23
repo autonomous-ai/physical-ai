@@ -4596,6 +4596,33 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     }
 }
 
+/// How long someone has been here and how the lamp stands are told in plain words, also when the
+/// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
+/// and "does it even know it's sitting?").
+#[test]
+fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
+    let at = |here_min: u64, share: u64| {
+        json!({
+            "at_ms": 100 * 60_000,
+            "here": {"someone": true, "since_us": (100 - here_min) * 60_000_000},
+            "people": "x".repeat(MOST_WORLD_BYTES),
+            "self": {"posture": {"stand": "standing", "share": share}},
+        })
+    };
+    assert!(prompt(Some(&at(40, 30)), None, &[]).ends_with(
+        " (cut)\nSomeone has been here with you for 40 min.\
+         \nYou are standing at 30% of your full height."
+    ));
+    assert_eq!(
+        now_note(&at(75, 98)),
+        "\nSomeone has been here with you for 1 h 15 min.\nYou are standing at your full height."
+    );
+    assert!(now_note(&at(0, 100)).contains("less than a minute"));
+    let nobody = json!({"at_ms": 9, "here": {"someone": false, "since_us": 1}});
+    assert_eq!(now_note(&nobody), "");
+    assert_eq!(now_note(&json!({})), "");
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
