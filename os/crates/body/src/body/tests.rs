@@ -28458,16 +28458,20 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+/// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
+/// times eased, times stopped as a stall.
+type AtStop = (Duration, u16, u16, u16, u16);
+
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
-/// `load` while its goal is under it. Each step's (time, pitch goal, pitch
-/// position, times eased, times stopped as a stall).
+/// `load` while its goal is under it. Each step is an
+/// [`AtStop`].
 fn mood_at_a_stop(
     mood: Mood,
     seconds: u64,
     stop: Option<f32>,
     load: u16,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
+) -> (BodyReport, Vec<AtStop>) {
     moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
 }
 
@@ -28481,7 +28485,7 @@ fn moves_at_a_stop(
     until: Option<Duration>,
     held: bool,
     asks: Vec<(Duration, &'static str)>,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
+) -> (BodyReport, Vec<AtStop>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
     lamp.arm_moves = true;
