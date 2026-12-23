@@ -66,6 +66,8 @@ struct Stage {
     replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
     asked: Mutex<Vec<(&'static str, String, Value)>>,
     settings: Vec<Value>,
+    /// `pai-skills`' `tools.json`.
+    skills: Value,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
@@ -144,6 +146,9 @@ impl acts::Actors for Stage {
     }
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
+    }
+    fn skills(&self) -> Value {
+        self.skills.clone()
     }
     fn say(
         &self,
@@ -1546,6 +1551,122 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// blue's ask on #12464: a developer's skill, whose name nobody told the model, is offered by what it
+/// is for, and runs by its own name with the choice made. The lamp's own function for a move and
+/// the stand stay the ones offered, and a function that runs no skill isn't offered.
+#[tokio::test]
+async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
+    let tool = |name: &str, about: &str| json!({"name": name, "description": about});
+    let mut pep = tool("give_pep_talk", "When someone needs cheering on.");
+    pep["parameters"] = json!({"type": "object", "properties":
+        {"mood": {"type": "string", "enum": ["gentle", "loud"]}}});
+    let stage = Stage {
+        settings: vec![volume_down()],
+        skills: json!({
+            "tools": [pep, tool("move_lamp", "a move"), tool("set_pose", "the stand"),
+                      tool("volume_down", "a copy"), tool("wellbeing_nudges", "snooze them")],
+            "skills": {"give_pep_talk": "pep-talk", "move_lamp": "move", "set_pose": "pose",
+                       "volume_down": "quiet-now"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![Turn::says(&["You've got this!"]).calling("give_pep_talk", json!({"mood": "loud"}))],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-70", "cheer me on")).await;
+    assert_eq!(
+        decision.acts,
+        [Act::new("skills", "run", Some("pep-talk".into()))]
+    );
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].2["skill"], "pep-talk");
+    assert_eq!(asked[0].2["args"], json!({"mood": "loud"}));
+    let asked = model.asked();
+    let offered: Vec<&str> = asked[0].tools.iter().map(String::as_str).collect();
+    assert_eq!(
+        offered
+            .iter()
+            .filter(|name| **name == "volume_down")
+            .count(),
+        1
+    );
+    assert_eq!(
+        offered.iter().filter(|name| **name == "set_pose").count(),
+        1
+    );
+    assert!(offered.contains(&"give_pep_talk"), "{offered:?}");
+    for left_out in ["move_lamp", "wellbeing_nudges", "run_skill"] {
+        assert!(!offered.contains(&left_out), "{left_out} in {offered:?}");
+    }
+}
+
+/// With nothing said before the call, the model words what came of it: it is told its own call
+/// back by the name it was offered.
+#[tokio::test]
+async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "give_pep_talk", "description": "When someone needs cheering on."}],
+            "skills": {"give_pep_talk": "pep-talk"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("give_pep_talk", json!({})),
+            Turn::says(&["Here goes."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-71", "cheer me on")).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1]
+        .messages
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap();
+    assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
+}
+
+/// The list is read where `pai-skills` says on the bus it keeps it, each time: a skill installed
+/// since is there on the next line. None said, or no file there, and there is no list.
+#[test]
+fn the_installed_skills_are_read_where_the_bus_says_they_are_kept() {
+    use acts::Actors;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default());
+    assert_eq!(actors.skills(), Value::Null);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("tools.json");
+    bus.publisher_declared(
+        pai_msgs::SkillTools::TOPIC,
+        &pai_msgs::SkillTools::declaration(),
+        "skills",
+    )
+    .unwrap()
+    .publish_json(
+        1,
+        &pai_msgs::SkillTools {
+            file: file.to_string_lossy().into_owned(),
+        },
+    )
+    .unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    for name in ["dance", "give_pep_talk"] {
+        let list = json!({"tools": [{"name": name}], "skills": {name: name}});
+        std::fs::write(&file, list.to_string()).unwrap();
+        assert_eq!(actors.skills(), list);
+    }
+    std::fs::write(&file, vec![b' '; 70_000]).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+}
+
 /// Words heard before a motion that is still under way at the bound were the answer: the move is
 /// not spoken of twice. One that failed is still worded.
 #[tokio::test]
@@ -1781,7 +1902,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         [Act::new("body", "move", Some("look_at_face".into()))]
     );
     assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
-    let tools = acts::tools(&[]);
+    let tools = acts::tools(&[], &[]);
     let tool = &tools[0]["function"];
     assert!(
         tool["description"]
@@ -1935,7 +2056,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .collect()
     };
     assert_eq!(
-        names(acts::tools(&[])),
+        names(acts::tools(&[], &[])),
         ["move", "run_skill", "set_pose", "remember"]
     );
     let settings = [
@@ -1944,11 +2065,11 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         json!({"description": "no name"}),
     ];
     assert_eq!(
-        names(acts::tools(&settings)),
+        names(acts::tools(&settings, &[])),
         ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert_eq!(
-        acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
+        acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::MOVES)
     );
 }
@@ -3367,7 +3488,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&[])
+    let skill = acts::tools(&[], &[])
         .into_iter()
         .find(|t| t["function"]["name"] == "run_skill")
         .unwrap();
@@ -4656,7 +4777,10 @@ fn set_pose_is_the_pose_skills_function() {
         "{heights}"
     );
     assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
-    let tools = acts::tools(&[json!({"name": acts::SET_POSE, "description": "a copy"})]);
+    let tools = acts::tools(
+        &[json!({"name": acts::SET_POSE, "description": "a copy"})],
+        &[],
+    );
     assert_eq!(
         tools
             .iter()
