@@ -149,6 +149,15 @@ over as `busy` and B left with no claim against the stream's moves:
 - **Not again** while the same person is held for the same reason. With
   nobody in view the last ask is forgotten, so someone who comes back is
   turned to again.
+- **Someone near with no face seen** (close at the desk, their face out of
+  the picture, as "Aiming the head" has it): once, for `arrived`, while the
+  eyes' body model sees them near; a frame of the model that misses them is
+  no new arrival. Their face, once in view, is the same turn, not a second
+  one; their call or speech asks as any other's.
+- **Nobody is "in view"** only when no face is held and the body model has
+  seen no one near for a second, as long as a face is kept (`GONE_US`): so
+  someone who looks away while they stay near is not turned to again when
+  they look back.
 - **Its id** is `attention-<boot>-<n>`: the first 8 letters and digits of the
   kernel's boot id (the scene's with `--clock-file`), and a count since it
   started, so it is unique across restarts.

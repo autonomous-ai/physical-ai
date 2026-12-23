@@ -94,6 +94,10 @@ pub const TURN_MS: u64 = 2_000;
 /// A person's body read longer ago than this is not aimed at: a look's
 /// body comes with it, a few tens of ms apart.
 pub const PERSON_FRESH_US: u64 = 500_000;
+/// The track a turn to a person with no face seen is asked under
+/// ([`Attention::ask`]): empty, which no face's track is ([`Attention::faces`]
+/// passes over a face with no id).
+const BODY_TRACK: &str = "";
 /// A body point the model is less sure of than this is not used.
 pub const POINT_SURE: f32 = 0.3;
 /// The camera's picture is 4:3 (1280 by 960): a length across, as a share of
@@ -277,6 +281,9 @@ pub struct Attention {
     /// Where the newest person's head must be ([`head_of`]), and when it
     /// was read: none when the newest run found nobody near.
     person: Option<(Sight, u64)>,
+    /// When the eyes' body model last saw a person near: a person is in view
+    /// for [`GONE_US`] after, as a face is.
+    near_us: Option<u64>,
 }
 
 impl Attention {
@@ -323,6 +330,9 @@ impl Attention {
             .max_by(|a, b| a.score.total_cmp(&b.score))
             .and_then(head_of)
             .map(|sight| (sight, at_us));
+        if self.person.is_some() {
+            self.near_us = Some(at_us);
+        }
     }
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
@@ -589,10 +599,34 @@ impl Attention {
     /// id, or the scene's).
     pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
         self.settle(now_us);
+        let near = self
+            .near_us
+            .is_some_and(|at| now_us.saturating_sub(at) < GONE_US);
         let Some(held) = &self.held else {
-            self.asked = None;
-            return None;
+            // No face held, but a person near: someone who came close with
+            // their face out of the picture is turned to once, for arriving,
+            // and one who looked away is not turned to again. Nobody: the
+            // last turn is forgotten.
+            if !near {
+                self.asked = None;
+                return None;
+            }
+            if self.asked.is_some() {
+                return None;
+            }
+            return Some(self.turn(BODY_TRACK.to_owned(), Why::Arrived, now_us, boot));
         };
+        // The face of the person last turned to without one: the same turn,
+        // unless they call or speak.
+        if self
+            .asked
+            .as_ref()
+            .is_some_and(|(track, _)| track == BODY_TRACK)
+            && matches!(held.why, Why::Arrived | Why::Facing)
+        {
+            self.asked = Some((held.track.clone(), held.why));
+            return None;
+        }
         if held.why == Why::Facing {
             return None;
         }
@@ -608,14 +642,20 @@ impl Attention {
         if !new_person && !called_now {
             return None;
         }
-        self.asked = Some((held.track.clone(), held.why));
+        let (track, why) = (held.track.clone(), held.why);
+        Some(self.turn(track, why, now_us, boot))
+    }
+
+    /// The turn to `track` for `why`, kept as the last one asked.
+    fn turn(&mut self, track: String, why: Why, now_us: u64, boot: &str) -> ActRequest {
+        self.asked = Some((track, why));
         self.asks += 1;
         let boot: String = boot
             .chars()
             .filter(char::is_ascii_alphanumeric)
             .take(8)
             .collect();
-        Some(ActRequest {
+        ActRequest {
             id: format!("attention-{boot}-{}", self.asks),
             at_us: now_us,
             cause: Some(TURN_CAUSE.to_owned()),
@@ -625,13 +665,13 @@ impl Attention {
                 what: "look".to_owned(),
                 answers: None,
                 args: [
-                    ("why".to_owned(), held.why.code().into()),
+                    ("why".to_owned(), why.code().into()),
                     ("lasts_ms".to_owned(), TURN_MS.into()),
                 ]
                 .into_iter()
                 .collect(),
             },
-        })
+        }
     }
 
     /// The focus, if it is to be said at `now_us`: at once when the face or

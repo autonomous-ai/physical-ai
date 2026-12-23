@@ -864,3 +864,77 @@ fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
     look(&mut attention, T0 + 4 * S + 20 * MS, vec![]);
     assert_eq!(aimed(&mut attention, T0 + 4 * S + 20 * MS), None);
 }
+
+/// Someone close with their face out of the picture (#12464, 23 Dec 14:45):
+/// the lamp turns to them once, for arriving, whether or not a frame of the
+/// body model misses them, and finding their face is the same turn, not a
+/// second one. Their call still asks again.
+#[test]
+fn a_person_near_with_no_face_seen_is_turned_to_once_and_their_face_is_the_same_turn() {
+    let mut attention = Attention::new();
+    let near = || body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.3, 0.15)]);
+    attention.bodies(&near(), T0);
+    look(&mut attention, T0 + 20 * MS, vec![]);
+    assert_eq!(
+        asked(&mut attention, T0 + 20 * MS),
+        Some(("arrived".to_owned(), "look".to_owned()))
+    );
+    // A run that misses them, then them again: nothing more.
+    attention.bodies(&body(&[]), T0 + 250 * MS);
+    look(&mut attention, T0 + 270 * MS, vec![]);
+    assert_eq!(asked(&mut attention, T0 + 270 * MS), None);
+    attention.bodies(&near(), T0 + 500 * MS);
+    assert_eq!(asked(&mut attention, T0 + 520 * MS), None);
+    // The head tilts up and finds their face: the same turn.
+    attention.bodies(&body(&[(NOSE, 0.5, 0.35)]), T0 + 750 * MS);
+    look(&mut attention, T0 + 770 * MS, vec![face("f1", 0.5, 0.2)]);
+    assert_eq!(focus(&mut attention, T0 + 770 * MS), on("f1", Why::Arrived));
+    assert_eq!(asked(&mut attention, T0 + 770 * MS), None);
+    // They call the lamp: a call always asks.
+    attention.line_called("hey lamp", T0 + 900 * MS);
+    assert_eq!(
+        asked(&mut attention, T0 + 900 * MS).map(|(why, _)| why),
+        Some("called".to_owned())
+    );
+}
+
+/// Someone far off is no turn, and someone who looks away while their body
+/// stays near is not turned to again when they look back. Gone for longer
+/// than a face is kept, a person back is turned to again.
+#[test]
+fn a_person_far_is_no_turn_and_one_who_looks_away_and_back_is_not_turned_to_again() {
+    let mut attention = Attention::new();
+    // Shoulders 0.1 of the width apart: far, so no turn.
+    attention.bodies(
+        &body(&[(LEFT_SHOULDER, 0.55, 0.5), (RIGHT_SHOULDER, 0.45, 0.5)]),
+        T0,
+    );
+    look(&mut attention, T0 + 20 * MS, vec![]);
+    assert_eq!(asked(&mut attention, T0 + 20 * MS), None);
+    // f1 comes: one turn.
+    let near = || body(&[(LEFT_SHOULDER, 0.75, 0.5), (RIGHT_SHOULDER, 0.3, 0.5)]);
+    attention.bodies(&near(), T0 + 250 * MS);
+    look(&mut attention, T0 + 270 * MS, vec![face("f1", 0.5, 0.3)]);
+    assert!(asked(&mut attention, T0 + 270 * MS).is_some());
+    // f1 looks away for 2 s while their body stays near, then back.
+    for n in 1..=8 {
+        let at = T0 + 270 * MS + n * 250 * MS;
+        attention.bodies(&near(), at);
+        look(&mut attention, at + 20 * MS, vec![]);
+        assert_eq!(asked(&mut attention, at + 20 * MS), None, "{n}");
+    }
+    let back = T0 + 2_600 * MS;
+    attention.bodies(&near(), back);
+    look(&mut attention, back + 20 * MS, vec![face("f1", 0.5, 0.3)]);
+    assert_eq!(asked(&mut attention, back + 20 * MS), None);
+    // Nobody for 2 s, then a person near again: a new turn.
+    look(&mut attention, back + 2 * S, vec![]);
+    attention.bodies(&body(&[]), back + 2 * S);
+    assert_eq!(asked(&mut attention, back + 2 * S), None);
+    attention.bodies(&near(), back + 3 * S);
+    look(&mut attention, back + 3 * S + 20 * MS, vec![]);
+    assert_eq!(
+        asked(&mut attention, back + 3 * S + 20 * MS),
+        Some(("arrived".to_owned(), "look".to_owned()))
+    );
+}
