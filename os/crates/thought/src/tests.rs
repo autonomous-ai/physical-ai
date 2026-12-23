@@ -1126,14 +1126,9 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     let mut stream = Stream::new(std::sync::Arc::new(chat), "opening".into());
     stream.poll(1_000, &awake(), Fresh::default());
     tokio::time::sleep(Duration::from_millis(80)).await;
-    // Mid-step: a frame, a line, then a call. None cuts the step.
-    let frame = Fresh {
-        frames: vec![Frame {
-            at_us: 2_000,
-            jpeg: b"jpeg".to_vec(),
-        }],
-        ..heard("hello")
-    };
+    // Mid-step: a line, then a call. Neither cuts the step. (A refused step that carried a
+    // picture goes on without it: `a_refused_picture_steps_on_without_it`.)
+    let frame = heard("hello");
     assert_eq!(stream.poll(2_000, &awake(), frame), []);
     assert_eq!(stream.poll(2_001, &awake(), called("what time is it?")), []);
     let out = until_said(&mut stream, 3_000, &awake()).await;
@@ -1174,10 +1169,8 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
         assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
     }
     let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
-    // The picture went with the refused moment, as an image after its words, and goes with it.
     let refused = words_of(&messages(1)[3]);
-    assert!(refused.contains("newest picture is attached") && refused.contains("what time is it?"));
-    assert_eq!(messages(1)[3]["content"][1]["type"], "image_url");
+    assert!(refused.contains("what time is it?"), "{refused}");
     let next = messages(2)[3]["content"].as_str().unwrap().to_owned();
     assert!(
         !next.contains("newest picture") && !next.contains("what time is it?"),
@@ -1704,4 +1697,173 @@ fn base64_is_rfc_4648s() {
         assert_eq!(base64(bytes.as_bytes()), said);
     }
     assert_eq!(base64(&[0xff, 0xfe, 0x00]), "//4A");
+}
+
+/// The route refusing a step that carried a picture: the step goes on at once without it, its
+/// moment kept, the journal told how many so far, and pictures rest (the PM's 15:35 on #12464).
+#[tokio::test]
+async fn a_refused_picture_steps_on_without_it() {
+    let script = pai_model_standin::Script::parse(
+        &json!({"turns": [
+            {"status": 400},
+            {"again": true, "first_ms": 1, "every_ms": 1, "say": RECORD},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let chat = pai_mind::model::ChatModel::new(
+        pai_mind::model::Route {
+            url: format!("{}/chat/completions", standin.base_url()),
+            model: "qwen/qwen4-35b-a3b".into(),
+            extra: route::thinking_off(),
+            deepseek: false,
+        },
+        standin.token(),
+    )
+    .unwrap()
+    .telling_refusals();
+    let mut stream = Stream::new(std::sync::Arc::new(chat), "opening".into());
+    let seen = Fresh {
+        frames: vec![Frame {
+            at_us: 1_000_000,
+            jpeg: b"foo".to_vec(),
+        }],
+        ..called("look at this")
+    };
+    stream.poll(1_000_000, &awake(), seen);
+    let out = until_said(&mut stream, 1_000_001, &awake()).await;
+    assert_eq!(out, [Out::ImagesRefused(1, 1)]);
+    // The same moment goes again at once, with no picture, and is answered.
+    let out = until_said(&mut stream, 1_000_002, &awake()).await;
+    assert!(
+        matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"),
+        "{out:?}"
+    );
+    let asked = standin.asked();
+    let first = serde_json::to_string(&asked[0].body["messages"]).unwrap();
+    let second = serde_json::to_string(&asked[1].body["messages"]).unwrap();
+    assert!(first.contains("image_url"), "{first}");
+    assert!(
+        !second.contains("image_url") && !second.contains("newest picture"),
+        "{second}"
+    );
+    assert!(second.contains("look at this"), "{second}");
+    // Pictures rest: none is asked for a while, and none given is shown.
+    assert!(!stream.wants_picture(5_000_000));
+    assert!(!stream.conversation().sees());
+}
+
+/// The camera saying it has no picture (shut, muted, stale) lets the conversation's picture go
+/// at once, not 10 s later (Reviewer 1 on #12668).
+#[tokio::test]
+async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let seen = Fresh {
+        frames: vec![Frame {
+            at_us: 1_000_000,
+            jpeg: b"foo".to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), seen);
+    until_said(&mut stream, 1_000_001, &awake()).await;
+    assert!(stream.conversation().sees());
+    stream.no_picture();
+    assert!(!stream.conversation().sees());
+    // The step under way was asked before; the one after it carries no picture.
+    until_said(&mut stream, 1_000_002, &awake()).await;
+    until_said(&mut stream, 1_000_003, &awake()).await;
+    let next = serde_json::to_string(&model.asked()[2].messages).unwrap();
+    assert!(!next.contains("image_url"), "{next}");
+}
+
+/// The stream asks for a picture a second before one is due, at once after a change, and not
+/// while one waits.
+#[tokio::test]
+async fn a_picture_is_asked_ahead_of_its_time_and_at_once_on_a_change() {
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    // None shown yet: asked.
+    assert!(stream.wants_picture(0));
+    let seen = Fresh {
+        frames: vec![Frame {
+            at_us: 1_000_000,
+            jpeg: b"foo".to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    // Shown at 1 s: not wanted again until a second before it is due, at 3 s.
+    stream.poll(1_000_000, &awake(), seen);
+    assert!(!stream.wants_picture(1_500_000));
+    assert!(!stream.wants_picture(2_900_000));
+    assert!(stream.wants_picture(3_000_000));
+    // A change wants one at once.
+    stream.poll(1_600_000, &awake(), called("look"));
+    assert!(stream.wants_picture(1_600_000));
+}
+
+/// The camera's answers as the stream takes them: a picture only with a good `Glimpse` and a
+/// JPEG within the most; anything else none.
+#[test]
+fn a_glimpse_is_taken_only_whole_and_small() {
+    use crate::glimpse::{Given, given_of};
+    use pai_msgs::camera_glimpse::MOST_BYTES;
+    let good = json!({"width": 640, "height": 480, "at_us": 1, "at_unix_ms": 2});
+    assert_eq!(
+        given_of(&good, Some(b"jpeg".to_vec())),
+        Given::Picture(b"jpeg".to_vec())
+    );
+    assert_eq!(given_of(&good, None), Given::Failed);
+    assert_eq!(given_of(&good, Some(Vec::new())), Given::Failed);
+    assert_eq!(
+        given_of(&good, Some(vec![0; MOST_BYTES + 1])),
+        Given::Failed
+    );
+    let wide = json!({"width": 5000, "height": 480, "at_us": 1, "at_unix_ms": 2});
+    assert_eq!(given_of(&wide, Some(b"jpeg".to_vec())), Given::Failed);
+    assert_eq!(
+        given_of(&json!({"no": "glimpse"}), Some(b"jpeg".to_vec())),
+        Given::Failed
+    );
+}
+
+/// The asking thread: one call at a time, none again within a second, and what it gave taken at
+/// the loop's next look; never a wait on the loop's side.
+#[test]
+fn glimpses_are_asked_one_at_a_time_off_the_loop() {
+    use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
+    let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
+        Given::NoPicture,
+        Given::Picture(b"jpeg".to_vec()),
+    ]));
+    let served = std::sync::Arc::clone(&answers);
+    let mut glimpses = Glimpses::start_with(move |calls| {
+        calls.serve(|| served.lock().unwrap().pop().unwrap_or(Given::Failed));
+    });
+    let take = |glimpses: &mut Glimpses| {
+        let began = Instant::now();
+        loop {
+            if let Some(given) = glimpses.taken() {
+                return given;
+            }
+            assert!(began.elapsed() < Duration::from_secs(2), "no answer");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    glimpses.ask();
+    // A second ask while the first is out, or within the second, asks nothing more.
+    glimpses.ask();
+    assert_eq!(take(&mut glimpses), Given::Picture(b"jpeg".to_vec()));
+    glimpses.ask();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(
+        glimpses.taken(),
+        None,
+        "asked again within {AT_MOST_EVERY:?}"
+    );
+    std::thread::sleep(AT_MOST_EVERY);
+    glimpses.ask();
+    assert_eq!(take(&mut glimpses), Given::NoPicture);
 }
