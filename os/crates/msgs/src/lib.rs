@@ -97,6 +97,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -109,7 +111,7 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words), and every line heard (`hearing/line`, contract 0.42: what each
+/// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
@@ -125,6 +127,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
+    ActRequest::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
@@ -3334,6 +3337,7 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
+                super::ActRequest::TOPIC,
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
@@ -3344,6 +3348,7 @@ mod tests {
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
