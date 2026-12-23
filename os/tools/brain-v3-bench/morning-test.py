@@ -95,6 +95,11 @@ class Verdicts(unittest.TestCase):
 
     def test_acts(self):
         self.assertEqual(self.v("look", line(said_n=0, act_done=True))["verdict"], "PASS")
+        alone = self.v("look", line(said_n=0, act_done=False, look_no_face=True, called_n=1))
+        self.assertEqual((alone["verdict"], alone["why"]), ("PASS", "nobody in view: the call's glance, and look_at_face no_face"))
+        still = self.v("look", line(said_n=0, act_done=False, look_no_face=True, called_n=0))
+        self.assertEqual((still["verdict"], still["why"]), ("FAIL", "nobody in view, and no call's glance"))
+        self.assertEqual(self.v("look", line(said_n=0, act_done=False, called_n=1))["verdict"], "FAIL")
         out = self.v("light", line(act_done=False))
         self.assertEqual((out["verdict"], out["owner"]), ("FAIL", DOC["owners"]["body"]))
 

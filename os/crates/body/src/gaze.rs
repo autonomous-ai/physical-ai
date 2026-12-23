@@ -207,9 +207,14 @@ pub struct Gaze {
     /// ([`OWED_US`]), and whether the lamp has been seen moving since it
     /// woke (its rise).
     owed: Option<(u64, bool)>,
-    /// The arrival whose owing has been judged ([`Gaze::step`]): each one
-    /// once, so the turn a restarted moment makes owes no other.
-    judged: Option<u64>,
+    /// The arrival whose owing has been judged ([`Gaze::step`]), and how
+    /// many steps it has been looked at: each one on its first two steps
+    /// (the still count is a step late), so the turn a restarted moment
+    /// makes owes no other.
+    judged: Option<(u64, u8)>,
+    /// Whether the last step changed the offset: the gaze's own move, which
+    /// the next step's still count shows.
+    turned: bool,
     /// Whether the last step was awake: the first awake step still reads
     /// the fold's stillness.
     was_awake: bool,
@@ -229,6 +234,7 @@ impl Gaze {
             arrived_at: None,
             owed: None,
             judged: None,
+            turned: false,
             was_awake: false,
         }
     }
@@ -245,6 +251,7 @@ impl Gaze {
         still_us: u64,
         now_us: u64,
     ) -> [f32; 2] {
+        let before = self.offset;
         let step = self.last_us.map_or(0.0, |last| {
             now_us.saturating_sub(last).min(100_000) as f32 / 1e6
         });
@@ -284,15 +291,22 @@ impl Gaze {
         // moment would end before the lamp stands still, so it is owed the
         // same, and the lamp has moved already. One said on the first awake
         // step is owed as at a folded lamp, since that step still reads the
-        // fold's stillness.
-        if let Some(at) = self.arrived_at
-            && self.judged != Some(at)
-        {
-            self.judged = Some(at);
-            if awake && !self.was_awake {
-                self.owed = Some((at, false));
-            } else if awake && !still {
-                self.owed = Some((at, true));
+        // fold's stillness. The still count is a step late while awake
+        // too, so an arrival is looked at again on its next step: a move
+        // begun on the arrival's own step shows then (Reviewer 1 on #12452),
+        // unless it is the gaze's own turn to the person, which owes nothing.
+        if let Some(at) = self.arrived_at {
+            let looks = match self.judged {
+                Some((judged, looks)) if judged == at => looks,
+                _ => 0,
+            };
+            if looks < 2 {
+                self.judged = Some((at, looks + 1));
+                if looks == 0 && awake && !self.was_awake {
+                    self.owed = Some((at, false));
+                } else if awake && !still && (looks == 0 || !self.turned) {
+                    self.owed = Some((at, true));
+                }
             }
         }
         self.was_awake = awake;
@@ -303,7 +317,7 @@ impl Gaze {
                 self.owed = Some((at, true));
             } else if awake && still && rose {
                 self.arrived_at = Some(now_us);
-                self.judged = self.arrived_at;
+                self.judged = Some((now_us, 2));
                 self.owed = None;
             }
         }
@@ -353,6 +367,7 @@ impl Gaze {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
         }
+        self.turned = self.offset != before;
         self.offset
     }
 
@@ -582,6 +597,76 @@ mod tests {
         // Then it lets go, as after talk, the person still there: no stare.
         let (_, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 13.6, 8.0);
         assert!(offset[0].abs() < 1.0, "{offset:?}");
+    }
+
+    /// An arrival said on the step a move begins (a gesture), which the
+    /// body's still count shows a step late, is owed its turn: made once
+    /// the move has ended, with the face seen from the arrival on.
+    #[test]
+    fn an_arrival_as_a_move_begins_is_owed_its_turn() {
+        let (arrives, gesture) = (2.0, (2.0, 4.5));
+        let mut gaze = Gaze::new(LOOKING);
+        let mut offset = [0.0; 2];
+        let (mut moved_at, mut first) = (None::<u64>, None::<f32>);
+        for step in 1..=(10.0 * 50.0) as u64 {
+            let now = step * 20_000;
+            let t = now as f32 / 1e6;
+            if t >= arrives && t - 0.02 < arrives {
+                gaze.arrive(now);
+            }
+            let last = t - 0.02;
+            let since = if last >= gesture.1 {
+                (gesture.1 * 1e6) as u64
+            } else {
+                0
+            };
+            let since = moved_at.map_or(since, |at| since.max(at + 500_000));
+            let still_us = if last >= gesture.0 && last < gesture.1 {
+                0
+            } else {
+                now.saturating_sub(since)
+            };
+            let seen =
+                (t >= arrives && step % 12 == 0).then(|| shown([200.0, -80.0], offset).unwrap());
+            let next = gaze.step(seen, Mood::Resting, true, still_us, now);
+            if next != offset {
+                moved_at = Some(now);
+                first.get_or_insert(t);
+            }
+            offset = next;
+        }
+        let after = first.map(|at| at - gesture.1);
+        assert!(
+            after.is_some_and(|after| (0.3..=1.5).contains(&after)),
+            "{after:?}"
+        );
+    }
+
+    /// The arrival's own turn, made on the step it is said, is a move the
+    /// next step's still count shows: it owes no second moment.
+    #[test]
+    fn the_arrivals_own_turn_owes_nothing() {
+        let mut gaze = Gaze::new(LOOKING);
+        let mut offset = [0.0; 2];
+        let mut moved_at = None::<u64>;
+        for step in 1..=(3.0 * 50.0) as u64 {
+            let now = step * 20_000;
+            let t = now as f32 / 1e6;
+            if t >= 2.0 && t - 0.02 < 2.0 {
+                gaze.arrive(now);
+            }
+            let still_us = moved_at.map_or(now, |at| now.saturating_sub(at + 500_000));
+            let seen = (step % 12 == 0).then(|| shown([200.0, -80.0], offset).unwrap());
+            let next = gaze.step(seen, Mood::Resting, true, still_us, now);
+            if next != offset {
+                moved_at = Some(now);
+            }
+            offset = next;
+            if t > 2.1 {
+                assert!(moved_at.is_some(), "the arrival turned at once");
+                assert_eq!(gaze.owed, None, "at {t}");
+            }
+        }
     }
 
     /// Someone arriving at a folded lamp: it rises when it does (here 1.5 s

@@ -1979,7 +1979,13 @@ between them:
   the lamp still for someone working (`still`), as no shift or rest glance
   moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
   relaxed, as a held look does; and no rest glance starts within 2.5 s of an
-  arrival. Then it lets go as after talk. Not yet run on a lamp.
+  arrival. A shift at rest under way as someone arrives stops, eased from
+  the speed it had over 0.2 s (`ARRIVAL_EASE`, not cut, which jumped), and
+  none begins in the arrival's 1.5 s: the gaze takes no sight while the head
+  moves, and a `settle` held the turn back 1.2 to 1.4 s on the virtual lamp
+  (World on #12464). Now the head turns within the second (test
+  `an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second`).
+  Then it lets go as after talk. Not yet run on a lamp.
 - An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
   `first-arrival`). A folded or folding lamp looks at nobody, and by the time
   it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
@@ -1992,8 +1998,11 @@ between them:
   `still`), or once presence says nobody is there, nothing is owed. An
   arrival at a lamp already awake and moving is owed the same: a rise a tap
   or a voice began, or a face taken up again after presence lost it for
-  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
-  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged on
+  its first two steps, since the still count is a step late: a move begun
+  on the arrival's own step (a gesture) shows on the next and is owed the
+  same, while the gaze's own turn to the person owes nothing. The turn a
+  restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
@@ -2459,6 +2468,14 @@ lamp at rest takes what Expression asks of its head, so that a resting
 lamp lifts its head at a sudden sound and lets it go (the repository's
 rule 8). Without it, a lamp at rest is not stirred, exactly as before.
 A glance does not begin until 2.5 s after the last talk, call or arrival (2026-12-15): begun while the head was still at the listening pose, it took that as where the head rests and kept it there. On our test lamp, after its name was heard, the head stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod.
+
+Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
+
+**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
+- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
+- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
+- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
+- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
@@ -4863,7 +4880,12 @@ small lean toward the person: the shoulder and the elbow take the posture the
 lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
 over 0.8 s, held a second and eased back over one, with the head and the base
 left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
-level, as the clips are. A claimed look takes precedence over a
+level, as the clips are. **A lean and the look after it overlap** (the PM's 05:58 item 1 on #12464):
+- **Said done once it's in.** Its `robot/outcome` is `did` 35 body steps (0.7 s) after it begins playing (`clips::LEAN_IN_STEPS`), all the way in, and its later end isn't said again: the ask's slot takes one end. `pai-choice`'s next move of the step (a "lean, then look") then follows a beat later, over the lean's way back. Before this, the look waited for the whole 2.9 s.
+- **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
+- **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
+- **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
+- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`. A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4886,7 +4908,13 @@ An explicit empty sight clears it immediately. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
-calibration the claim ends once as `dropped` with reason `no_face`. Body
+calibration the claim ends once as `dropped` with reason `no_face`. Under `--look-at-name`,
+with nobody in view it then glances once toward the voice, as for a call (`clips::CALLED`, when
+nothing else plays or waits), and lets it go. It keeps the call's rate and counts as one with it
+(`CALLED_EVERY`, 10 s): "Hey Lamp, look at me" glances once, and a look asked again and again
+doesn't turn it at each. A person asked "look at me" in the dark turns toward
+the voice once (the morning check's look on 23 Dec: the line came inside a conversation, so no call
+glanced). Test: `asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip
 like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
