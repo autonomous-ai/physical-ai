@@ -6,8 +6,8 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine, ThoughtListening,
-    ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine,
+    ThoughtListening, ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID] [--pictures N]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
   --model          the stream's model, over its door line\n\
@@ -49,6 +49,8 @@ struct Args {
     openings: Vec<PathBuf>,
     seen_dir: Option<PathBuf>,
     clock: Option<(PathBuf, String)>,
+    /// How many pictures a moment shows when something moves or someone speaks.
+    pictures: usize,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -60,6 +62,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut openings = Vec::new();
     let mut seen_dir = None;
     let (mut clock_file, mut boot_id) = (None, None);
+    let mut pictures = stream::PICTURES_SHOWN;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -72,6 +75,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--seen-dir" => seen_dir = Some(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--pictures" => {
+                pictures = value()?
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=stream::PICTURES_MOST).contains(n))
+                    .ok_or_else(|| format!("--pictures is 1 to {}", stream::PICTURES_MOST))?;
+            }
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -99,6 +109,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         openings,
         seen_dir,
         clock,
+        pictures,
     })
 }
 
@@ -509,6 +520,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
+    // The step's acts, for `pai-act`, the one that carries them out (the design's row 19).
+    let mut acts = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
     let mut listening = bus
         .publisher_declared(
@@ -520,6 +535,7 @@ fn run(args: Args) -> Result<(), String> {
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
+        acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
@@ -544,7 +560,9 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
-        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        let mut stream = Stream::new(Arc::clone(&model), opening)
+            .marked(&run)
+            .showing(args.pictures);
         // What it sees, written down fully beside the steps and kept for a day (the PM's 23:49 on
         // #12464, point 5). A store that can't be opened leaves the stream as it is without one.
         let mut seen = args.seen_dir.as_deref().and_then(|dir| {
@@ -758,8 +776,8 @@ fn run(args: Args) -> Result<(), String> {
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg };
+                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct)) if view.awake && eyes_open => {
+                    let frame = stream::Frame { at_us: now, jpeg, changed_pct };
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
                     }
@@ -814,6 +832,21 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        // After the record, in its order: a rest asks nothing.
+                        for act in stream::act_requests(&step, now) {
+                            if let Err(error) =
+                                act.check().map_err(|why| why.to_string()).and_then(|()| {
+                                    acts.publish_json(now, &act).map_err(|e| e.to_string())
+                                })
+                            {
+                                eprintln!(
+                                    "pai-thought: step {}: {} {} not sent: {error}",
+                                    step.id,
+                                    ActRequest::TOPIC,
+                                    act.id
+                                );
+                            }
+                        }
                         rest.step(&step);
                         felt = pai_thought::rest::named(&step.answers.mood);
                         if let Some(note) = step
@@ -861,6 +894,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
+                let _ = acts.alive();
                 let _ = listening.alive();
                 alive_us = Some(now);
             }
@@ -909,6 +943,12 @@ mod tests {
             Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 5);
+        assert_eq!(pictures("3"), Ok(3));
+        for bad in ["0", "11", "many"] {
+            assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");
+        }
         assert!(
             given(&["--bus-root", "rel"])
                 .unwrap_err()

@@ -1,8 +1,8 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
-    Cause, Conversation, Did, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
-    Stream, View, awake as awake_for, base64, picture,
+    Cause, Conversation, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, Stream,
+    View, awake as awake_for, base64, picture,
 };
 use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
@@ -93,7 +93,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
         example.answers.notes,
-        "new puppy photo, ask its name; he seems happy"
+        "(what is new here, what you still want to know, how he seems)"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
@@ -1303,6 +1303,72 @@ fn only_the_eight_kinds_start_a_step() {
     }
 }
 
+/// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
+/// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
+/// who asks. An intention stays in the stream; a rest asks nothing.
+#[test]
+fn a_steps_acts_go_to_pai_act_in_order() {
+    use crate::stream::act_requests;
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
+         - talk: greet him, one word\n- light: warm\n",
+    )
+    .unwrap();
+    let step = ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers,
+        actions: record.actions,
+    };
+    let acts = act_requests(&step, 9);
+    let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+    );
+    // Each id is the action's place in the record, so the intention's place is skipped.
+    let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+    assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
+    for act in &acts {
+        assert_eq!(
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
+        );
+        act.check().unwrap();
+    }
+    assert_eq!(acts[1].action.what, "greet him, one word");
+    // The wire shape `pai-act` reads.
+    let wire = serde_json::to_value(&acts[0]).unwrap();
+    assert_eq!(wire["from"], "thought");
+    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["what"], "nod");
+    // A rest asks nothing.
+    let rest = ThoughtStep {
+        actions: Vec::new(),
+        ..step.clone()
+    };
+    assert!(act_requests(&rest, 9).is_empty());
+    // An intention is refused on the topic itself.
+    let mut intention = acts[0].clone();
+    intention.action.kind = ActionKind::Intention;
+    assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
+    let mut no_cause = acts[0].clone();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
+    assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
+    assert_eq!(ActRequest::TOPIC, "act/request");
+    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
+}
+
 /// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
 /// `listening` starts `for me:`.
 #[test]
@@ -1788,73 +1854,83 @@ async fn each_moment_tells_the_light_now_and_since_when() {
     assert!(!told(3).contains("Your light now"), "{}", told(3));
 }
 
-/// The newest picture streams into the moments: every `PICTURE_EVERY` (3 s), at once after a
-/// finished look, an empty or oversized one never. It stays on the exchange it came with until a
-/// newer one takes its place, so the conversation holds one picture at most, and past
-/// `PICTURE_KEEPS` with none newer it goes (the product owner: pictures stream to Qwen 4 every
-/// few seconds; the PM's 15:17 on #12464).
+/// A moment shows only pictures of now: the newest alone when nothing changes, the last five when
+/// something moves in them or someone spoke; an empty or oversized one never, one past
+/// `PICTURE_KEEPS` never, and none stays in the history (the PM's 23:49 on #12464, point 5).
 #[tokio::test]
-async fn the_last_three_pictures_go_with_each_moment_and_none_stays_in_the_history() {
-    let model = Scripted::new((0..7).map(|_| Turn::says(&[RECORD])).collect());
+async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothing_does() {
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let frame = |at_us: u64, jpeg: &[u8]| Frame {
-        at_us,
-        jpeg: jpeg.to_vec(),
+    // Six pictures a third of a second apart, the last at `to_us`, each with what changed.
+    let six = |to_us: u64, changed: [u8; 6]| -> Vec<Frame> {
+        (0u64..6)
+            .zip(changed)
+            .map(|(n, pct)| Frame {
+                at_us: to_us - (5 - n) * 333_000,
+                jpeg: format!("{to_us}-{n}").into_bytes(),
+                changed_pct: Some(pct),
+            })
+            .collect()
     };
     let pictures = |frames: Vec<Frame>| Fresh {
         frames,
         ..Fresh::default()
     };
-    // The first step takes the newest good picture at once.
-    let first = pictures(vec![
-        frame(3_000_000, b"foo"),
-        frame(3_500_000, b""),
-        frame(3_600_000, &vec![0; FRAME_MOST_BYTES + 1]),
-        frame(4_000_000, b"bar"),
-    ]);
-    stream.poll(4_000_000, &awake(), first);
-    // A newer one 1 s later waits: not due yet.
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let still = [0, 1, 0, 0, 1, 0];
+    // Step 1, nothing moving: the newest alone, the empty and the oversized one let go.
+    let mut first = six(4_000_000, still);
+    for jpeg in [Vec::new(), vec![0; FRAME_MOST_BYTES + 1]] {
+        first.push(Frame {
+            at_us: 4_000_000,
+            jpeg,
+            changed_pct: Some(100),
+        });
+    }
+    stream.poll(4_000_000, &awake(), pictures(first));
+    settle().await;
+    // Step 2: a hand moved in one of them: the last five.
     stream.poll(
-        4_500_000,
+        8_000_000,
         &awake(),
-        pictures(vec![frame(4_500_000, b"fob")]),
+        pictures(six(8_000_000, [0, 0, 0, 5, 0, 0])),
     );
-    until_said(&mut stream, 5_000_000, &awake()).await;
-    // Due again 3 s after the last: the waiting one goes in.
-    until_said(&mut stream, 8_000_000, &awake()).await;
-    // A finished look brings the next in at once, 1 s after.
-    let look = Fresh {
-        frames: vec![frame(8_500_000, b"baz")],
-        did: vec![Did {
-            at_us: 8_400_000,
-            ask: "a-1".into(),
-            what: "move.look_at_face".into(),
-            went: "did".into(),
-        }],
-        ..Fresh::default()
+    settle().await;
+    // Step 3: nothing moves, and someone spoke: the last five too.
+    let spoke = Fresh {
+        frames: six(12_000_000, still),
+        ..heard("look at this")
     };
-    stream.poll(8_500_000, &awake(), look);
-    until_said(&mut stream, 9_000_000, &awake()).await;
-    // Then nothing newer for 16 s: the picture goes.
-    until_said(&mut stream, 25_000_000, &awake()).await;
-    until_said(&mut stream, 25_000_001, &awake()).await;
+    stream.poll(12_000_000, &awake(), spoke);
+    settle().await;
+    // Step 4, 16 s on with no newer one: none.
+    stream.poll(28_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(28_000_001, &awake(), Fresh::default());
     let asked = model.asked();
-    let url = |jpeg: &[u8]| format!("data:image/jpeg;base64,{}", base64(jpeg));
-    // Each ask's pictures, in order, and on which message (1: the first exchange's line; the
-    // last: the moment).
-    let pictured = |at: usize| -> Vec<(usize, String)> {
+    let pictured = |at: usize| -> Vec<String> {
+        let last = asked[at].messages.len() - 1;
         asked[at]
             .messages
             .iter()
             .enumerate()
             .filter_map(|(n, message)| Some((n, message["content"].as_array()?)))
-            .flat_map(|(n, parts)| parts.iter().skip(1).map(move |part| (n, part)))
-            .map(|(n, part)| (n, part["image_url"]["url"].as_str().unwrap().to_owned()))
+            .flat_map(|(n, parts)| {
+                assert_eq!(n, last, "a picture outside the moment");
+                parts.iter().skip(1)
+            })
+            .map(|part| part["image_url"]["url"].as_str().unwrap().to_owned())
             .collect()
     };
-    // Step 1: "bar" with its moment, its words saying so.
-    let last = |at: usize| asked[at].messages.len() - 1;
-    assert_eq!(pictured(0), [(last(0), url(b"bar"))]);
+    let urls = |to_us: u64, from: u64| -> Vec<String> {
+        (from..6)
+            .map(|n| {
+                let jpeg = format!("{to_us}-{n}");
+                format!("data:image/jpeg;base64,{}", base64(jpeg.as_bytes()))
+            })
+            .collect()
+    };
+    assert_eq!(pictured(0), urls(4_000_000, 5));
     assert!(
         asked[0]
             .words
@@ -1862,34 +1938,53 @@ async fn the_last_three_pictures_go_with_each_moment_and_none_stays_in_the_histo
         "{}",
         asked[0].words
     );
-    // Step 2: none new; "bar" is shown again, said to be no new one.
-    assert_eq!(pictured(1), [(last(1), url(b"bar"))]);
-    assert!(!asked[1].words.contains("newest picture"));
-    assert!(asked[1].words.contains(
-        "No new picture; the ones you were just shown are attached, oldest first (1 s ago).\n"
-    ));
-    // Step 3: "fob" is new, "bar" before it.
-    assert_eq!(
-        pictured(2),
-        [(last(2), url(b"bar")), (last(2), url(b"fob"))]
-    );
-    // Step 4: "baz" at once after the look, with the two before it, oldest first.
-    let three = [b"bar", b"fob", b"baz"].map(|jpeg| (last(3), url(jpeg)));
-    assert_eq!(pictured(3), three);
+    let five = "Your camera's last 5 pictures are attached, oldest first, about a third of a \
+                second apart; the last is the newest (0 s ago).\n";
+    for (at, to_us) in [(1, 8_000_000), (2, 12_000_000)] {
+        assert_eq!(pictured(at), urls(to_us, 1), "step {}", at + 1);
+        assert!(asked[at].words.contains(five), "{}", asked[at].words);
+    }
+    assert!(pictured(3).is_empty());
     assert!(
-        asked[3].words.contains(
-            "Before it, oldest first, the ones you were just shown (5 s ago, 4 s ago).\n"
-        )
+        !asked[3].words.contains("picture is attached")
+            && asked[3].words.contains("Nothing new since your last step"),
+        "{}",
+        asked[3].words
     );
-    // Step 5, 16 s on with nothing newer: no picture anywhere.
-    assert_eq!(pictured(4), []);
     assert!(!stream.sees());
-    // The journal's counts: six steps begun, the first four with a picture (shown or kept).
-    assert_eq!(stream.take_seen_counts(), (6, 4));
+    // The journal's counts: five steps begun, the first three with a picture.
+    assert_eq!(stream.take_seen_counts(), (5, 3));
     assert_eq!(stream.take_seen_counts(), (0, 0));
-    // The lines still say a picture was there.
-    let history = serde_json::to_string(&asked[4].messages).unwrap();
+    // The history's lines still say a picture was there.
+    let history = serde_json::to_string(&asked[3].messages).unwrap();
     assert!(history.contains("a picture"), "{history}");
+}
+
+/// The number a moment shows is a setting (`--pictures`), kept within 1 to 10.
+#[tokio::test]
+async fn how_many_pictures_a_moment_shows_is_a_setting() {
+    for (set, shown) in [(3, 3), (0, 1), (99, 8)] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).showing(set);
+        let frames = (0u64..8)
+            .map(|n| Frame {
+                at_us: 4_000_000 + n,
+                jpeg: vec![n as u8],
+                changed_pct: Some(50),
+            })
+            .collect();
+        stream.poll(
+            4_000_010,
+            &awake(),
+            Fresh {
+                frames,
+                ..Fresh::default()
+            },
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let sent = serde_json::to_string(&model.asked()[0].messages).unwrap();
+        assert_eq!(sent.matches("data:image/jpeg").count(), shown, "{set}");
+    }
 }
 
 /// The pictures' base64 is RFC 4648's, padding and all.
@@ -1938,6 +2033,7 @@ async fn a_refused_picture_steps_on_without_it() {
         frames: vec![Frame {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
+            changed_pct: None,
         }],
         ..called("look at this")
     };
@@ -1974,6 +2070,7 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
         frames: vec![Frame {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
+            changed_pct: None,
         }],
         ..Fresh::default()
     };
@@ -1999,6 +2096,7 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
         frames: vec![Frame {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
+            changed_pct: None,
         }],
         ..Fresh::default()
     };
@@ -2016,31 +2114,6 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
         "the step under way had gone with it"
     );
     assert!(!next.contains("image_url"), "{next}");
-}
-
-/// The stream asks for a picture a second before one is due, at once after a change, and not
-/// while one waits.
-#[tokio::test]
-async fn a_picture_is_asked_ahead_of_its_time_and_at_once_on_a_change() {
-    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
-    let mut stream = Stream::new(model, "opening".into());
-    // None shown yet: asked.
-    assert!(stream.wants_picture(0));
-    let seen = Fresh {
-        frames: vec![Frame {
-            at_us: 1_000_000,
-            jpeg: b"foo".to_vec(),
-        }],
-        ..Fresh::default()
-    };
-    // Shown at 1 s: not wanted again until a second before it is due, at 3 s.
-    stream.poll(1_000_000, &awake(), seen);
-    assert!(!stream.wants_picture(1_500_000));
-    assert!(!stream.wants_picture(2_900_000));
-    assert!(stream.wants_picture(3_000_000));
-    // A change wants one at once.
-    stream.poll(1_600_000, &awake(), called("look"));
-    assert!(stream.wants_picture(1_600_000));
 }
 
 /// The size asked is one `camera/glimpse` takes: within its bounds, below its default.
@@ -2061,13 +2134,18 @@ fn a_glimpse_is_taken_only_whole_and_small() {
     let good = json!({"width": 640, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(
         given_of(&good, Some(b"jpeg".to_vec())),
-        Given::Picture(b"jpeg".to_vec())
+        Given::Picture(b"jpeg".to_vec(), None)
     );
     assert_eq!(given_of(&good, None), Given::Failed);
     assert_eq!(given_of(&good, Some(Vec::new())), Given::Failed);
     assert_eq!(
         given_of(&good, Some(vec![0; MOST_BYTES + 1])),
         Given::Failed
+    );
+    let moved = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "changed_pct": 7});
+    assert_eq!(
+        given_of(&moved, Some(b"jpeg".to_vec())),
+        Given::Picture(b"jpeg".to_vec(), Some(7))
     );
     let wide = json!({"width": 5000, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(given_of(&wide, Some(b"jpeg".to_vec())), Given::Failed);
@@ -2077,14 +2155,14 @@ fn a_glimpse_is_taken_only_whole_and_small() {
     );
 }
 
-/// The asking thread: one call at a time, none again within a second, and what it gave taken at
+/// The asking thread: one call at a time, none again within a third of a second, and what it gave taken at
 /// the loop's next look; never a wait on the loop's side.
 #[test]
 fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
         Given::NoPicture,
-        Given::Picture(b"jpeg".to_vec()),
+        Given::Picture(b"jpeg".to_vec(), None),
     ]));
     let served = std::sync::Arc::clone(&answers);
     let mut glimpses = Glimpses::start_with(move |calls| {
@@ -2101,9 +2179,9 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
         }
     };
     glimpses.ask();
-    // A second ask while the first is out, or within the second, asks nothing more.
+    // A second ask while the first is out, or within the third of a second, asks nothing more.
     glimpses.ask();
-    assert_eq!(take(&mut glimpses), Given::Picture(b"jpeg".to_vec()));
+    assert_eq!(take(&mut glimpses), Given::Picture(b"jpeg".to_vec(), None));
     glimpses.ask();
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(
@@ -2134,6 +2212,7 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
         frames: vec![Frame {
             at_us,
             jpeg: jpeg.to_vec(),
+            changed_pct: None,
         }],
         ..Fresh::default()
     };
@@ -2179,6 +2258,7 @@ async fn a_failed_step_retried_after_no_picture_holds_none() {
         frames: vec![Frame {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
+            changed_pct: None,
         }],
         ..called("look")
     };
@@ -2246,6 +2326,7 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         frames: vec![Frame {
             at_us: 4_000_000,
             jpeg: b"rose".to_vec(),
+            changed_pct: None,
         }],
         ..Fresh::default()
     };
@@ -2320,6 +2401,7 @@ async fn a_forget_drops_what_it_saw_before() {
         frames: vec![Frame {
             at_us: 5_000_000,
             jpeg: b"rose".to_vec(),
+            changed_pct: None,
         }],
         ..Fresh::default()
     };
@@ -2494,9 +2576,40 @@ fn every_move_the_opening_names_is_a_move() {
         .filter(|name| !name.is_empty())
         .collect();
     assert_eq!(moves.len(), 22, "{moves:?}");
+    // The examples' notes say what a note is for and never give a sample: the model copied one,
+    // a puppy nobody had mentioned, into its own notes (tests-9674 on #12464, c8001226461).
+    let notes: Vec<&str> = opening
+        .lines()
+        .filter_map(|line| line.strip_prefix("my notes: "))
+        .collect();
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(
+        notes[1..].iter().all(|note| note.starts_with('(')),
+        "{notes:?}"
+    );
     // `look` turns to the face in view whatever it aims at, so the opening never teaches "look
     // at" a thing: it names the side instead (Reviewer 4 on #12773).
     assert!(!opening.contains("look at the") && !opening.contains("looked at the"));
+    // A move is its name and nothing after it: with words after, it plays nothing. The one place
+    // that shows such a line says never to write it (Reviewer 1 on #12773).
+    for with_words in [
+        "look left at",
+        "looked left at",
+        "look up at",
+        "looked up at",
+    ] {
+        let shown = opening.matches(with_words).count();
+        let warned = opening.matches("never \"look left at the plant\"").count();
+        assert_eq!(
+            shown,
+            if with_words == "look left at" {
+                warned
+            } else {
+                0
+            },
+            "{with_words}"
+        );
+    }
     for name in moves {
         let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
         assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");

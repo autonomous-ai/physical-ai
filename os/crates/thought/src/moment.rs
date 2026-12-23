@@ -168,6 +168,7 @@ mod tests {
         Frame {
             at_us,
             jpeg: vec![0xff, 0xd8, mark],
+            changed_pct: None,
         }
     }
 

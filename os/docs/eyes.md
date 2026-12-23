@@ -3734,8 +3734,8 @@ off nothing is declared, written or said. Code:
 
 ### The stream's glimpse: `camera/glimpse` (always on with the bus)
 
-The stream shows its model the camera's newest picture every few seconds while
-it is awake (the product owner's "stream images directly to Qwen 4 every few
+The stream shows its model the camera's newest pictures at every step while
+it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
 seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
 picture reaches `pai-thought` by a private call, never on a topic:
 
@@ -3755,6 +3755,12 @@ picture reaches `pai-thought` by a private call, never on a topic:
   1280. The answer is `{width, height, at_us, at_unix_ms}`, the picture
   attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
   older than 2 s, or none (the camera shut), is refused `no picture`.
+- **`changed_pct` says how much of the picture changed** since the one given
+  just before it, in percent, so the stream can tell a still room from a
+  waving hand. The eyes keep the mean brightness of 16 by 12 cells of the last
+  picture given, never the picture, and count the cells that moved by
+  `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
+  the 2 s before. The lamp's own turning head changes the picture too.
 - **Only `pai-thought.service` as root may ask**, as the kernel names the
   caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes

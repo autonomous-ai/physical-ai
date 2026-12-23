@@ -12,23 +12,24 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
-/// The picture's longest side, in pixels, asked of `camera/glimpse`: about a third of the default
-/// 640's pixels, bytes and image tokens. At 640 a picture cost each step about 0.7 s on the lamp
-/// (Pipeline on #12464: the median step 939 ms without, 1662 ms with; core-loop-m2's sizes).
-pub const LONGEST: u32 = 384;
+/// The picture's longest side, in pixels, asked of `camera/glimpse` (the PM's 23:49 on #12464,
+/// from the first benchmark: at 512 it read a scene no better).
+pub const LONGEST: u32 = 320;
 
 /// The most one call may take.
 pub const WAIT: Duration = Duration::from_millis(500);
-/// The least time between two asks, so a run of changes never asks the camera faster.
-pub const AT_MOST_EVERY: Duration = Duration::from_secs(1);
+/// The time between two asks, so the last few pictures are a third of a second apart (the PM's
+/// 23:49 on #12464).
+pub const AT_MOST_EVERY: Duration = Duration::from_millis(333);
 /// How often the journal says the counts.
 const SAID_EVERY: Duration = Duration::from_secs(60);
 
 /// What one call gave.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Given {
-    /// A picture, its JPEG.
-    Picture(Vec<u8>),
+    /// A picture, its JPEG, and how much of it changed since the one before (in percent; none
+    /// when there was none before it).
+    Picture(Vec<u8>, Option<u8>),
     /// The camera has none: shut, muted, or its frame stale. The stream sees nothing now.
     NoPicture,
     /// No answer, or one the stream may not show: asked again when due.
@@ -39,7 +40,7 @@ pub enum Given {
 impl std::fmt::Debug for Given {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Picture(jpeg) => write!(f, "Picture({} bytes)", jpeg.len()),
+            Self::Picture(jpeg, _) => write!(f, "Picture({} bytes)", jpeg.len()),
             Self::NoPicture => f.write_str("NoPicture"),
             Self::Failed => f.write_str("Failed"),
         }
@@ -190,7 +191,7 @@ impl Calls {
         while self.wanted.recv().is_ok() {
             let answer = one();
             asked += 1;
-            given += u64::from(matches!(answer, Given::Picture(_)));
+            given += u64::from(matches!(answer, Given::Picture(..)));
             if self.give.send(answer).is_err() {
                 return;
             }
@@ -213,7 +214,7 @@ pub fn given_of(answer: &serde_json::Value, attached: Option<Vec<u8>>) -> Given 
     };
     match attached {
         Some(jpeg) if glimpse.check() && !jpeg.is_empty() && jpeg.len() <= MOST_BYTES => {
-            Given::Picture(jpeg)
+            Given::Picture(jpeg, glimpse.changed_pct)
         }
         _ => Given::Failed,
     }

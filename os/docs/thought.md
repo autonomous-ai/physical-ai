@@ -160,18 +160,21 @@ room). A forget lets the notes go with its own lines; a wake keeps them.
 
 **Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
-JPEG (`Fresh::frames`); the newest good one waits for its moment (an empty one, or one over
-`FRAME_MOST_BYTES` = 256 KiB, never). **It goes into a moment every `PICTURE_EVERY` = 3 s while
-awake, and at once on a change or after a look the body reports done**, at the step's start. The
-moment's words say `Your camera's newest picture is attached (0 s ago).`, and the picture follows
-them in the same user message as an `image_url` part (`data:image/jpeg;base64,…`,
-`Conversation::ask_seeing`). **The last three go with each
-moment** (`PICTURES_SHOWN`; the PM's 22:30 on #12464, "the last 2 to 3 small pictures"), oldest
-first and the newest last, so the model sees what changed: `Before it, oldest first, the ones you
-were just shown (6 s ago, 3 s ago).` With no new one, the moment says so and shows them again. The
-history holds no picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 10 s is
-not shown (a mute closed the eyes, the camera stopped), and a forget starts with none. **A new picture comes with what the stream saw before:** beside it, the moment gives the last
-whole step's own `seeing` answer (`What you saw before: "…"`), so what is new in front of it is
+JPEG (`Fresh::frames`; an empty one, or one over `FRAME_MOST_BYTES`, never). **A moment shows only
+pictures of now** (the PM's 23:49 on #12464, point 5): the stream asks for one every third of a
+second while awake and keeps the newest five. **When something moves in them or someone spoke, the
+moment shows all five** (`PICTURES_SHOWN`, or `--pictures N`, 1 to 10), oldest first, so the model
+sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
+when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
+measured it (`changed_pct`); the lamp's own turning head counts too. That number is a first one,
+not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
+ago).` or `Your camera's last 5 pictures are attached, oldest first, about a third of a second
+apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
+as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
+picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 3 s is not shown (a mute
+closed the eyes, the camera stopped), and a forget starts with none. **Pictures come with what the
+stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
+(`What you saw before: "…"`), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
@@ -182,10 +185,11 @@ exchange or stops a moment saying "Nothing new". A picture is never journaled or
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
-attachment, on no topic). `glimpse.rs` asks it for a small picture, 384 pixels on its longest side (`glimpse::LONGEST`: at the default 640 a picture cost each step about 0.7 s on the lamp, Pipeline on #12464), on a thread of its own, one call at a time and at
-most once a second, so the step loop never waits on the camera: while awake the loop asks when
-`Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
-a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
+attachment, on no topic). `glimpse.rs` asks it for a small picture, 320 pixels on its longest side
+(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), on a thread of its own, one
+call at a time and a third of a second apart (`AT_MOST_EVERY`), so the step loop never waits on
+the camera: while awake the loop asks when `Stream::wants_picture` says so (always, unless
+pictures rest) and takes the answer at its next tick. A `no picture` answer (the camera shut,
 the lamp muted, its frame stale) lets every picture go at once
 (`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
 `voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
@@ -260,6 +264,13 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
+
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
+published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+`id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
+the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
+stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
