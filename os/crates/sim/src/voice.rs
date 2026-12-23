@@ -413,10 +413,16 @@ fn silent_given(speaker: Option<std::ffi::OsString>, home: Option<std::path::Pat
     }
 }
 
+/// Whether this computer's own speakers play the lamp: only when a run asks, with `PAI_SIM_SPEAKER=on` (anything but `silent`).
+/// Tests run side by side once spoke aloud together in a room with real lamps (23 Dec). An open page plays its sound without it.
+pub fn host_heard() -> bool {
+    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value != "silent")
+}
+
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
-/// that starts: `paplay`, `aplay`, `ffplay`. None (`PAI_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
+/// that starts: `paplay`, `aplay`, `ffplay`. None (not asked for, [`host_heard`], or no player): the blocks are counted, not played.
 pub(crate) fn speaker_player() -> Option<std::process::Child> {
-    if silent() {
+    if !host_heard() {
         return None;
     }
     let players: [(&str, &[&str]); 3] = [
@@ -856,7 +862,7 @@ fn play(path: &str, cancelled: &AtomicBool) {
             &["-nodisp", "-autoexit", "-loglevel", "quiet", path],
         ),
     ];
-    if silent() || !speak_with(&engines, "", cancelled) {
+    if !host_heard() || !speak_with(&engines, "", cancelled) {
         wait(Duration::from_millis(600), cancelled);
     }
 }
@@ -878,7 +884,15 @@ const ENGINES: &[(&str, &[&str])] = &[
 /// starts with `-` is words, not an option (`say -f FILE` would read a file
 /// aloud).
 fn speak(text: &str, cancelled: &AtomicBool) {
-    if silent() || !speak_with(ENGINES, text, cancelled) {
+    if !host_heard() {
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| {
+            eprintln!(
+                "pai-sim: the lamp's words are not spoken on this computer (PAI_SIM_SPEAKER=on speaks them)"
+            );
+        });
+    }
+    if !host_heard() || !speak_with(ENGINES, text, cancelled) {
         wait(silent_time(text), cancelled);
     }
 }
@@ -2205,8 +2219,8 @@ mod tests {
             "{heard}"
         );
         assert!(
-            !started(None, None).is_empty(),
-            "no setting and no file: heard"
+            started(None, None).is_empty(),
+            "no setting: nobody asked to hear it"
         );
         // A computer marked silent: nothing with no setting, heard for a speaker test.
         std::fs::write(home.join(".lampsim").join(MACHINE_SILENT), "").unwrap();
