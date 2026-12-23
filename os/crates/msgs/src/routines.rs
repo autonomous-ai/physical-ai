@@ -154,6 +154,54 @@ impl Ask {
     }
 }
 
+/// The most days the tidy reads back ([`Read`]).
+pub const MOST_DAYS: u8 = 14;
+/// Each day's page in a [`Read`]'s answer: its newest whole lines within this.
+pub const READ_DAY_BYTES: usize = 2_560;
+/// The person's page in a [`Read`]'s answer: its newest whole lines within this.
+pub const READ_PERSON_BYTES: usize = 8 * 1024;
+
+/// The tidy's read on the same service: `{who, days}` gives the person's page and the pages of
+/// the last `days` days that have one (at most [`MOST_DAYS`]), so it can find routines in them.
+/// Each is cut to its newest whole lines ([`READ_PERSON_BYTES`], [`READ_DAY_BYTES`]), so the
+/// answer fits one message.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Read {
+    pub who: String,
+    pub days: u8,
+}
+
+impl Read {
+    pub fn check(&self) -> Result<(), crate::Invalid> {
+        if !crate::memory_page::person_id(&self.who) {
+            return crate::invalid("who: one of memory's person ids".into());
+        }
+        if self.days == 0 || self.days > MOST_DAYS {
+            return crate::invalid(format!("days: 1 to {MOST_DAYS}"));
+        }
+        Ok(())
+    }
+}
+
+/// One day's page in a [`Pages`] answer.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DayPage {
+    /// `YYYY-MM-DD`, the lamp's local day.
+    pub day: String,
+    pub text: String,
+}
+
+/// A [`Read`]'s answer: the person's page, and each day's page, oldest first. A page not
+/// there is empty, and a day with none is left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pages {
+    pub person: String,
+    pub days: Vec<DayPage>,
+}
+
 /// The answer: `taken` once the section is written, else `why` (`full`, `none`, `failed`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

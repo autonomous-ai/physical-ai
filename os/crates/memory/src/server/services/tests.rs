@@ -749,6 +749,31 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
         take_routines(&ask, None),
         Ok(json!({"taken": false, "why": "none"}))
     );
+    // The tidy's read on the same service: the person's page, with its routines, and no day yet.
+    let read = read_for_tidy(&json!({"who": "owner", "days": 14}), Some(&pages)).unwrap();
+    let read: pai_msgs::routines::Pages = serde_json::from_value(read).unwrap();
+    assert!(
+        read.person.contains("- 09:30 mon-fri: coffee"),
+        "{}",
+        read.person
+    );
+    assert!(read.days.is_empty());
+    for bad in [
+        json!({"who": "owner", "days": 0}),
+        json!({"who": "owner", "days": 15}),
+        json!({"who": "../owner", "days": 14}),
+        json!({"who": "owner", "days": 14, "more": 1}),
+    ] {
+        assert_eq!(
+            read_for_tidy(&bad, Some(&pages)),
+            Err("bad_request".to_owned()),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        read_for_tidy(&json!({"who": "owner", "days": 14}), None),
+        Err("none".to_owned())
+    );
     let (name, ty, callers) = Operation::Routines.descriptor();
     assert_eq!(
         (name, ty),

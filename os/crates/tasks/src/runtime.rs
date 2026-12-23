@@ -6531,6 +6531,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
     }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
+    // The night's tidy: the owner's routines found in their pages once a day, at the lamp's
+    // first sleep (`night_routines`). A failure here leaves it off, never the part.
+    if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
+        eprintln!("[pai-tasks] the night's tidy is off: {error}");
+    }
     if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
         eprintln!("tasks: brain mirrors off: {error}");
     }

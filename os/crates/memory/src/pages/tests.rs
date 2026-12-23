@@ -657,3 +657,50 @@ fn a_forget_of_everyone_is_not_undone_by_a_routines_rewrite() {
         pages.forget_all().unwrap();
     }
 }
+
+/// The night's tidy reads the person's page and their last days' pages, oldest first, each cut
+/// to its newest whole lines, and only days with a page; no person id is no read.
+#[test]
+fn the_tidy_reads_the_persons_page_and_their_last_days() {
+    let scratch = Scratch::new("tidy-read");
+    let pages = scratch.pages();
+    let day = 86_400_000;
+    let now = CLOCK_SET_UNIX_MS + 20 * day;
+    assert!(pages.note_about("owner", now, "likes coffee").unwrap());
+    assert!(pages.note(now - 2 * day, "coffee at 9:30").unwrap());
+    assert!(pages.note(now - day, "coffee at 9:35").unwrap());
+    assert!(pages.note(now - 20 * day, "long ago").unwrap());
+    for n in 0..20 {
+        assert!(
+            pages
+                .note(now, &format!("today's note {n} {}", "x".repeat(180)))
+                .unwrap()
+        );
+    }
+    let read = pages.tidy_read("owner", 14, now).unwrap();
+    assert!(read.person.contains("likes coffee"), "{}", read.person);
+    let days: Vec<&str> = read.days.iter().map(|day| day.day.as_str()).collect();
+    assert_eq!(
+        days,
+        [
+            pages.day_name(now - 2 * day),
+            pages.day_name(now - day),
+            pages.day_name(now)
+        ]
+    );
+    assert!(read.days[0].text.contains("coffee at 9:30"));
+    assert!(
+        read.days
+            .iter()
+            .all(|day| day.text.len() <= routines::READ_DAY_BYTES)
+    );
+    assert!(
+        read.days[2].text.contains("today's note 19"),
+        "the newest lines are kept"
+    );
+    assert!(
+        !read.days[2].text.contains("today's note 0 "),
+        "the oldest are cut"
+    );
+    assert!(pages.tidy_read("../x", 14, now).is_err());
+}

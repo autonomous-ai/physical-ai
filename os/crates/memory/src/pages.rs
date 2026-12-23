@@ -344,6 +344,32 @@ impl Pages {
         })
     }
 
+    /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last
+    /// `days` days up to the day of `now_unix_ms` that have one, oldest first, each its newest
+    /// whole lines within the read's bounds.
+    pub fn tidy_read(&self, who: &str, days: u8, now_unix_ms: u64) -> io::Result<routines::Pages> {
+        if !memory_page::person_id(who) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
+        }
+        let person = read_page(&self.root.join("people").join(format!("{who}.md")))?;
+        let today = self.local.day(now_unix_ms);
+        let mut pages = Vec::new();
+        for back in (0..i64::from(days)).rev() {
+            let day = day_name(today - back);
+            let text = read_page(&self.day_file(&day))?;
+            if !text.trim().is_empty() {
+                pages.push(routines::DayPage {
+                    day,
+                    text: memory_page::newest_within(&text, routines::READ_DAY_BYTES),
+                });
+            }
+        }
+        Ok(routines::Pages {
+            person: memory_page::newest_within(&person, routines::READ_PERSON_BYTES),
+            days: pages,
+        })
+    }
+
     /// The newest day before `today` with a page.
     fn newest_before(&self, today: i64) -> io::Result<Option<String>> {
         let today = day_name(today);
