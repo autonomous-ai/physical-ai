@@ -265,6 +265,49 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
 }
 
 #[test]
+fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
+    let needed = ["model", "open", "why", "request"];
+    let opened: SttUse = contract(
+        json!({"model": "parakeet", "open": true, "why": "line", "request": 4}),
+        &needed,
+    );
+    let reread: SttUse = contract(
+        json!({"model": "nova", "open": false, "why": "reread", "request": 4,
+               "from_us": 9, "took_ms": 480, "used": true}),
+        &needed,
+    );
+    assert_eq!((opened.check(), reread.check()), (Ok(()), Ok(())));
+    for wrong in [
+        SttUse {
+            took_ms: Some(1),
+            ..opened
+        },
+        SttUse {
+            used: Some(true),
+            ..opened
+        },
+        SttUse {
+            from_us: Some(1),
+            ..opened
+        },
+        SttUse {
+            took_ms: None,
+            ..reread
+        },
+        SttUse {
+            used: None,
+            ..reread
+        },
+    ] {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    declared(
+        "voice/stt",
+        Declaration::new("pai_msgs/SttUse", 1, Kind::Event),
+    );
+}
+
+#[test]
 fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
