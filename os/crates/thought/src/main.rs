@@ -907,6 +907,14 @@ fn run(args: Args) -> Result<(), String> {
                         " (the camera is shut)"
                     }
                 );
+                let cost = describer.take_cost();
+                if cost.asked + cost.written + cost.same + cost.failed > 0 {
+                    eprintln!(
+                        "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
+                         the same, {} failed, the longest {} ms",
+                        cost.asked, cost.written, cost.same, cost.failed, cost.longest_ms
+                    );
+                }
                 seen_said = std::time::Instant::now();
             }
             if saw_now && eyes_open && stream.wants_picture(now) {

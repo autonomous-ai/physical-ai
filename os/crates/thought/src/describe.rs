@@ -6,7 +6,7 @@ use crate::stream::{Call, Frame, with_pictures};
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the model is asked (`deploy/robots/lamp/thought/describe.md`).
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
@@ -41,10 +41,23 @@ impl std::fmt::Debug for Ended {
     }
 }
 
+/// What the descriptions cost since last asked: for the journal, never their words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cost {
+    /// Asked of the model, one picture each.
+    pub asked: u32,
+    pub written: u32,
+    pub same: u32,
+    pub failed: u32,
+    /// The longest one that ended, from its ask to its end.
+    pub longest_ms: u64,
+}
+
 /// Describes the newest picture, one at a time.
 pub struct Describer {
     model: Arc<dyn Model>,
-    running: Option<(Call, u64)>,
+    running: Option<(Call, u64, Instant)>,
+    cost: Cost,
     began_us: Option<u64>,
     last: Option<String>,
     /// [`WITHIN`], shorter in a test.
@@ -56,6 +69,7 @@ impl Describer {
         Self {
             model,
             running: None,
+            cost: Cost::default(),
             began_us: None,
             last: None,
             within: WITHIN,
@@ -82,17 +96,22 @@ impl Describer {
             ],
             tools: Vec::new(),
         };
-        self.running = Some((Call::start(&self.model, ask, self.within), at_ms));
+        self.running = Some((
+            Call::start(&self.model, ask, self.within),
+            at_ms,
+            Instant::now(),
+        ));
+        self.cost.asked += 1;
         self.began_us = Some(now_us);
         true
     }
 
     /// The description under way, once it has ended.
     pub fn taken(&mut self) -> Option<Ended> {
-        let (call, at_ms) = self.running.as_mut()?;
-        let (said, at_ms) = (call.taken()?, *at_ms);
+        let (call, at_ms, asked) = self.running.as_mut()?;
+        let (said, at_ms, took) = (call.taken()?, *at_ms, asked.elapsed());
         self.running = None;
-        Some(match said {
+        let ended = match said {
             Err(why) => Ended::Failed(why),
             Ok(said) => {
                 let text = said.trim();
@@ -109,7 +128,19 @@ impl Describer {
                     }
                 }
             }
-        })
+        };
+        match ended {
+            Ended::Written { .. } => self.cost.written += 1,
+            Ended::Same => self.cost.same += 1,
+            Ended::Failed(_) => self.cost.failed += 1,
+        }
+        self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
+        Some(ended)
+    }
+
+    /// What they cost since this was last asked.
+    pub fn take_cost(&mut self) -> Cost {
+        std::mem::take(&mut self.cost)
     }
 
     /// The camera closed: the description under way goes with its picture.
@@ -221,6 +252,13 @@ mod tests {
         let asked = model.asked.lock().unwrap();
         assert!(asked[0].contains("no description yet") && asked[0].contains("image_url"));
         assert!(asked[2].contains("A red mug"), "told the last one written");
+        let cost = describer.take_cost();
+        assert_eq!(
+            (cost.asked, cost.written, cost.same, cost.failed),
+            (3, 2, 1, 0)
+        );
+        assert!(cost.longest_ms >= 40, "{cost:?}");
+        assert_eq!(describer.take_cost(), Cost::default(), "counted once");
     }
 
     /// A forget lets go of the one under way and of the last: the next is told neither. With no

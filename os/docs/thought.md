@@ -413,6 +413,8 @@ the day.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
   day at once, and the description under way, since any of them may hold what was forgotten. When the
   camera closes, the one under way goes. A factory reset wipes the folder.
+- **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
+  written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 
