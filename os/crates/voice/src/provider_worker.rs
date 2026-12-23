@@ -822,6 +822,19 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
     },
+    /// The lamp said a line of its own not long before the request in hand
+    /// began, last heard at `until_us` by the host's monotonic clock: a line
+    /// `voice/say` asked, which the coordinator plays itself and no provider
+    /// hears of. Sent after the request's Start and before its End: the second route's one
+    /// rule counts it as the lamp's words
+    /// ([`crate::second_provider::Did::OwnLine`]), so a reply to what the
+    /// lamp said unprompted needs no name. The Live worker takes nothing
+    /// from it.
+    LampSaid {
+        request: u64,
+        privacy_generation: u64,
+        until_us: u64,
+    },
     /// Whether the walk is under way (`onboarding::set_under_way`), told
     /// the worker with each turn in hand while it is, and once as it ends:
     /// the second route's replies drop the walk's step words in its own
@@ -985,6 +998,7 @@ impl ProviderInput {
             | Self::StepCall { request, .. }
             | Self::SetupInput { request, .. }
             | Self::Onboarding { request, .. }
+            | Self::LampSaid { request, .. }
             | Self::TurnOpened { request, .. }
             | Self::LookHeld { request, .. }
             | Self::LookLetGo { request, .. }
@@ -1030,6 +1044,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::Onboarding {
+                privacy_generation, ..
+            }
+            | Self::LampSaid {
                 privacy_generation, ..
             }
             | Self::TurnOpened {
@@ -5862,6 +5879,7 @@ impl InputHandoff {
                 self.require_open(request)?;
                 crate::sleep_asked::mark_onboarding(request.get());
             }
+            ProviderInput::LampSaid { .. } => {}
             // Begun in a computer's turn: the worker's rule hears it with
             // the head's taps.
             ProviderInput::TurnOpened { .. } => {
