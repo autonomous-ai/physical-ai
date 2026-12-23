@@ -644,7 +644,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `policy/decisions` (grown) | event | as today | `pai-act` until 10 January 2027, one for each request's turn (contract 0.81; `pai-choice` wrote it until it was retired, and the old decision model in `pai-policy` until it was removed on 20 Dec 2026) | `pai-learn`, the why tool |
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions). Carries words: it stays on the lamp and no skill reads it |
-| `act/request` | event | none | `pai-thought` now (contract 0.52; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
+| `act/request` | event | none | `pai-thought`, and `pai-mind` for the moves it marks in its words, once it sends them (contract 0.52; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. No words |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |

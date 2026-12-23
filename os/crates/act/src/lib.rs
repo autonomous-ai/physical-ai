@@ -22,6 +22,7 @@
 //! their own ways to the parts, above the rank.
 
 pub mod opening;
+pub mod phrases;
 pub mod turns;
 
 use pai_bus::{Bus, Subscriber, service::Client};
@@ -65,6 +66,12 @@ pub const BODY_LEASE_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-body.service", "pai")];
 pub const BODY_LEASE_TOPIC: &str = "body/lease";
 pub const BODY_LEASE_TYPE: &str = "pai_msgs/BodyLease";
+/// `voice/phrase`, from `pai-voice` alone, and its type: each marked phrase as
+/// it begins to sound, and each speech as it ends.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-voice.service", "root")];
+pub const VOICE_PHRASE_TOPIC: &str = "voice/phrase";
+pub const VOICE_PHRASE_TYPE: &str = "pai_msgs/VoicePhrase";
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -76,6 +83,8 @@ struct Answer {
 /// The action layer on the bus.
 pub struct Act {
     turns: turns::Turns,
+    /// The moves and lights waiting for their phrase.
+    phrases: phrases::Phrases,
     note: Box<dyn Fn(String) + Send>,
     requests: Subscriber,
     senses: Subscriber,
@@ -84,6 +93,7 @@ pub struct Act {
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
+    spoken: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
     /// `policy/decisions`, written until 10 January for the SDK's apps.
@@ -124,6 +134,7 @@ impl Act {
         let (answers_in, answers) = mpsc::channel();
         Ok(Self {
             turns: turns::Turns::new(),
+            phrases: phrases::Phrases::default(),
             note,
             requests: one_writer(
                 bus,
@@ -149,6 +160,13 @@ impl Act {
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BODY_LEASE_TOPIC, BODY_LEASE_TYPE, BODY_LEASE_WRITERS)?,
+            // The phrases the lamp speaks, as they begin (`pai-voice` alone).
+            spoken: one_writer(
+                bus,
+                VOICE_PHRASE_TOPIC,
+                VOICE_PHRASE_TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
@@ -200,6 +218,14 @@ impl Act {
                     continue;
                 }
             };
+            if request.when.is_some() {
+                let taken = self
+                    .phrases
+                    .wait(&request, now_us)
+                    .map_or(turns::Taken::Waits, turns::Taken::Passed);
+                self.taken(&request, taken, now_us);
+                continue;
+            }
             let lines = &self.lines;
             let verdict = |line: &str| {
                 lines
@@ -208,6 +234,17 @@ impl Act {
                     .map(|(_, open)| *open)
             };
             let taken = self.turns.request(&request, &gate, &verdict, now_us);
+            self.taken(&request, taken, now_us);
+        }
+        // The moves whose phrase begins now take their turn like any other's.
+        for out in self.phrases.poll(now_us) {
+            let (request, taken) = match out {
+                phrases::Out::Goes(request) => {
+                    let taken = self.turns.request(&request, &gate, &|_| None, now_us);
+                    (request, taken)
+                }
+                phrases::Out::Passed(request, why) => (request, turns::Taken::Passed(why)),
+            };
             self.taken(&request, taken, now_us);
         }
         let lines = &self.lines;
@@ -415,6 +452,12 @@ impl Act {
                 }
             }
         }
+        while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
+            match message.parse::<Value>() {
+                Ok(said) => phrase(&mut self.phrases, &said),
+                Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
+            }
+        }
         let gate = self.gate(now_us);
         let mut next = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
@@ -489,6 +532,19 @@ pub fn decision(
             u32::try_from(turns::holds_us(request.action.kind) / 1_000).unwrap_or(u32::MAX)
         }),
     })
+}
+
+/// One `voice/phrase`: a phrase begins (`of`, `mark`, `at_us`), or its speech
+/// is over (`of`, `ended`: `done` or `cut`). Anything else says nothing.
+fn phrase(phrases: &mut phrases::Phrases, said: &Value) {
+    let Some(of) = said["of"].as_str() else {
+        return;
+    };
+    if let Some(how) = said["ended"].as_str() {
+        phrases.ends(of, how == "cut");
+    } else if let (Some(mark), Some(at_us)) = (said["mark"].as_str(), said["at_us"].as_u64()) {
+        phrases.begins(of, mark, at_us);
+    }
 }
 
 /// `world/state`'s holds, by scope: `hold[]`, and the voice's mute and the
@@ -685,11 +741,18 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
             taken(reply, clients.skills)
         }
         Ask::Talk {
-            id, what, answers, ..
+            id,
+            what,
+            answers,
+            args,
+            ..
         } => {
             // The talker words it (`mind/moment`'s `talk`): its reply takes
             // the talk's id, and says whether it spoke.
-            let talk = json!({"id": id, "what": what, "answers": answers});
+            let mut talk = json!({"id": id, "what": what, "answers": answers});
+            if !args.is_empty() {
+                talk["args"] = Value::Object(args);
+            }
             let asked = json!({"impulses": [], "opening": "settled",
                 "deadline_ms": TALK_WITHIN_MS, "talk": talk});
             let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);
@@ -825,6 +888,34 @@ mod tests {
             );
         }
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// `voice/phrase` as the voice says it: a phrase as it begins, then the
+    /// speech's end. One with neither says nothing.
+    #[test]
+    fn a_phrase_and_the_speechs_end_are_read_off_the_bus() {
+        let asked = |id: &str, mark: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 1, "from": "talk",
+                "action": {"kind": "light", "what": "warm"}, "when": {"of": "l-7", "mark": mark}}))
+            .unwrap()
+        };
+        let mut waiting = phrases::Phrases::default();
+        for (id, mark) in [("a1", "m1"), ("a2", "m2")] {
+            assert_eq!(waiting.wait(&asked(id, mark), 0), None);
+        }
+        phrase(&mut waiting, &json!({"of": "l-7"}));
+        phrase(&mut waiting, &json!({"mark": "m1", "at_us": 5}));
+        assert!(waiting.poll(10).is_empty());
+        phrase(
+            &mut waiting,
+            &json!({"of": "l-7", "mark": "m1", "at_us": 20}),
+        );
+        assert_eq!(waiting.poll(20), [phrases::Out::Goes(asked("a1", "m1"))]);
+        phrase(&mut waiting, &json!({"of": "l-7", "ended": "cut"}));
+        assert_eq!(
+            waiting.poll(30),
+            [phrases::Out::Passed(asked("a2", "m2"), "speech_over")]
+        );
     }
 
     /// What holds the lamp for safety and privacy, and the head's lease, are

@@ -128,11 +128,14 @@ pub enum Ask {
         back: bool,
         priority: Priority,
     },
+    /// `args`: the package the stream hands the talker with what to say (its
+    /// feeling, the moves, the light), passed on as it came.
     Talk {
         id: String,
         cause: Option<String>,
         what: String,
         answers: Option<String>,
+        args: Map<String, Value>,
     },
     Skill {
         id: String,
@@ -280,7 +283,10 @@ impl Turns {
         }
         self.lapse(now_us);
         if let Some(turn) = self.held.get(&device) {
+            // A move marked in the lamp's words never follows another: played
+            // after it, it would land on other words.
             let same_plan = action.kind == ActionKind::Body
+                && request.when.is_none()
                 && request.cause.is_some()
                 && request.cause == turn.cause
                 && rank(request.from) == turn.rank;
@@ -483,6 +489,7 @@ impl Turns {
                 cause,
                 what: what.to_owned(),
                 answers: action.answers.clone(),
+                args: action.args.clone().into_iter().collect(),
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
                 id,
@@ -590,7 +597,14 @@ fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
-    let act = ActFor::Own;
+    // A talk answering a line is that person's, and goes only on the line's
+    // own verdict: the line that ends the quiet after a stop is answered,
+    // though the gate may still hold `all` as it is read (#12765).
+    let act = if request.action.kind == ActionKind::Talk && request.action.answers.is_some() {
+        ActFor::Person
+    } else {
+        ActFor::Own
+    };
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
         ActionKind::Talk => Output::Speak,
@@ -1080,6 +1094,78 @@ mod tests {
         let mut glow = req("s4-1", "s4", "thought", "light", "warm");
         glow.action.args.insert("lasts_ms".into(), json!(60_000));
         assert_eq!(lasts_us(&glow), HOLDS_US);
+    }
+
+    /// The quiet after a stop holds what the lamp starts, never its answer to
+    /// the line that ends it. A mute or a closed slide still shuts both.
+    #[test]
+    fn a_called_line_is_answered_while_the_gate_still_holds_all() {
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let answer = |id: &str, line: &str| {
+            let mut request = req(id, "s1", "thought", "talk", "tell him the time");
+            request.action.answers = Some(line.into());
+            request
+        };
+        let mut turns = Turns::new();
+        let own = req("t0", "s1", "thought", "talk", "greet him");
+        assert_eq!(
+            turns.request(&own, &quiet, &judged, 0),
+            Taken::Passed("held")
+        );
+        assert!(matches!(
+            turns.request(&answer("t1", "line-7"), &quiet, &judged, 0),
+            Taken::Given(Ask::Talk { .. })
+        ));
+        assert_eq!(
+            turns.request(&answer("t2", "line-8"), &quiet, &judged, 0),
+            Taken::Passed("not_for_lamp")
+        );
+        let shut = Gate {
+            senses_open: Some(false),
+            ..quiet
+        };
+        assert_eq!(
+            Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
+            Taken::Passed("shut")
+        );
+    }
+
+    /// A move marked in the lamp's words takes its turn as its phrase begins:
+    /// over the brain's own move, and never queued behind the phrase before,
+    /// since after it the words have moved on.
+    #[test]
+    fn a_marked_move_is_never_queued_behind_the_phrase_before() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        let marked = |id: &str, mark: &str| {
+            let mut request = req(id, "l-7", "talk", "body", "nod");
+            request.when = Some(pai_msgs::ActWhen {
+                of: "l-7".into(),
+                mark: mark.into(),
+            });
+            request
+        };
+        let brain = req("s1-0", "s1", "thought", "body", "glance");
+        assert!(matches!(
+            turns.request(&brain, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        assert!(matches!(
+            turns.request(&marked("a1", "m1"), &open(), no, 10),
+            Taken::Given(Ask::Move { .. })
+        ));
+        assert_eq!(
+            turns.request(&marked("a2", "m2"), &open(), no, 20),
+            Taken::Passed("busy")
+        );
+        assert_eq!(turns.waiting(), 0);
     }
 
     /// The same id again renews its turn and claim: a light is asked again
