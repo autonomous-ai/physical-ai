@@ -519,8 +519,18 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         done: &dyn Fn(&MemoryAhead) -> bool,
     ) -> MemoryAhead {
         let deadline = std::time::Instant::now() + 4 * WAIT;
-        let mut seen = Vec::new();
+        let mut seen: Vec<MemoryAhead> = Vec::new();
         loop {
+            // Memory asks the eyes once per placement: when they answered too late (a busy
+            // machine), the voice takes the placement back and places the line again.
+            if who.is_some()
+                && seen
+                    .last()
+                    .is_some_and(|last| last.line.as_deref() == Some(id) && !last.known)
+            {
+                line(id, None);
+                thread::sleep(Duration::from_millis(50));
+            }
             line(id, who);
             while let Some(message) = said.recv(Duration::from_millis(100)).unwrap() {
                 assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
@@ -551,7 +561,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
 
     // A line placed on the known person alone in view.
     let ready = until_said(&mut said, &mut line, "l-4", Some(0), &|ahead| {
-        ahead.state == State::Ready
+        ahead.line.as_deref() == Some("l-4") && ahead.state == State::Ready
     });
     assert_eq!(ready.line.as_deref(), Some("l-4"));
     assert!(ready.known && ready.entries >= 1, "{ready:?}");
@@ -623,7 +633,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     );
     assert_eq!(kept["ok"], true, "{kept}");
     until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
-        ahead.state == State::Ready
+        ahead.line.as_deref() == Some("l-5") && ahead.state == State::Ready
     });
     assert!(recall.call("mind4", &ahead("l-5"), WAIT).is_ok());
     *at_lamp.lock().unwrap() = Some("p-fedcba9876543210".to_owned());
