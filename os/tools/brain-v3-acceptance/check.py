@@ -1105,7 +1105,11 @@ def scene_thought_welcome(messages, report, args, requests):
                  f"a `thought/step` asked for the skill, after the return: {len(picks)} ({ns(picks)})")
     if not picks:
         return
-    let = [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
+    # The step's own ask is given its turn by `pai-act` (`act/turns`); before the choice went, `answered` said it.
+    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
+            and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL}
+    let = [m for m in on(messages, "act/turns") if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
+        or [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
     report.check(bool(offered) and len(let) == 1, "let-through", f"the offered run was let through: {len(let)} ({ns(let)})")
     said = [m for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
@@ -1508,9 +1512,12 @@ def scene_first_arrival(messages, report, args, requests, which=0):
                      if head else f"no turn of {TURN_BEGUN_COUNTS}+ yaw counts after the rise, within the owed 10 s")
         return
     head = head_turn_began(messages, came[0].recv_us, came[0].recv_us + within)
+    late = head or head_turn_began(messages, came[0].recv_us, came[0].recv_us + OWED_US)
     report.check(head is not None, "head-within-1s", f"the head began to turn {(head.recv_us - came[0].recv_us) / 1000:.0f} ms after the "
                  f"arrival (n={head.n})" if head
-                 else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival")
+                 else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival; "
+                 + (f"it turned {(late.recv_us - came[0].recv_us) / 1000:.0f} ms after it (n={late.n})" if late
+                    else "nor in the 10 s after it"))
     if light and head:
         # Both on the host's clock: the light's start is its outcome's arrival less how long it took.
         light_us = light.recv_us - (light.payload.get("took_ms") or 0) * 1000

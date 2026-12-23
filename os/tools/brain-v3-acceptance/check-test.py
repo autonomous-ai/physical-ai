@@ -613,6 +613,7 @@ def first_minute_test():
     expect("first-arrival: joint states on the host's clock, 7 s off, are placed by their receipt",
            arrival(host_ahead_s=7.0).run("first-arrival"), 0, "PASS light-then-head")
     expect("first-arrival: a head at 1.5 s fails", arrival(head_s=6.5).run("first-arrival"), 1, "FAIL head-within-1s")
+    expect("first-arrival: a late turn says how late", arrival(head_s=6.5).run("first-arrival"), 1, "it turned 1")
     expect("first-arrival: breathing alone, yaw flat, isn't a turn",
            arrival(head_s=None, breath=True).run("first-arrival"), 1, "FAIL head-within-1s")
     expect("first-arrival: a turn while breathing passes", arrival(breath=True).run("first-arrival"), 0, "PASS head-within-1s")
@@ -1571,7 +1572,7 @@ def main():
     expect("reminder-stalled: words nobody saw begin are not in time", r.run("reminder-stalled"), 1, "FAIL plain-in-time")
     expect("reminder: words nobody saw begin may be over the person", r.run("reminder"), 1, "FAIL not-over-the-person")
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True):
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -1585,10 +1586,19 @@ def main():
             r.add(365, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "welcome-back"}]})
         if let:
             r.add(365.5, "skills/events", {**event, "stage": "answered", "allowed": True})
+        if turn:
+            r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
+                                         "action": {"kind": "skill", "what": "welcome-back"}})
+            r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
+                                       "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
         return r
 
+    expect("thought-welcome: a pick given its turn passes, no `answered` said",
+           welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
+    expect("thought-welcome: a pick passed over fails", welcome(let=False, turn="passed").run("thought-welcome"), 1,
+           "FAIL let-through")
     expect("thought-welcome: passes", welcome().run("thought-welcome"), 0)
     expect("thought-welcome: nobody came back fails", welcome(back=False).run("thought-welcome"), 1, "FAIL came-back")
     expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
