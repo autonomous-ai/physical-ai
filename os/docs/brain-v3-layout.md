@@ -36,8 +36,8 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 |---|---|---|
 | `call/verdict` | gains `kind`: `start` (the name), `stop` and `pause` (while the lamp speaks or is paused), or none. `pai-talk` acts on start and pause, and `pai-gate` on stop. For any other line, `thought/listening` decides. The facing and speaking-mouth checks go, and `humans/faces/tracked` with them (Hearing, 09:36) | D |
 | `thought/step` | stays the full record, for the Stream screen, the journal and memory. `pai-choice`, `pai-call`, `pai-mind`, `pai-learn` and `pai-mood` no longer read it | A, B, D |
-| `body/move` | one caller for the stream's and the reflexes' moves: `pai-act`, in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move). `pai-body`'s door lists it (`body/src/claims.rs`; Builder 4, 09:22; #12544) | A, H |
-| `light/request` | `pai-act` writes it, in `pai-choice`'s and `pai-expression`'s place. A person's own light (`light/command`) stays outside the rank | A, H |
+| `body/move` | `pai-act` joins the door's callers in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move; `body/src/claims.rs`, #12544). Nobody else is removed. The body's older ways for people's apps stay: `body/mood`, `body/gaze` and the lease socket. While a paired computer holds the head, the body tells an ask of `skill` or lower `held` (#12557) | A, H |
+| `light/request` | `pai-act` writes it for the lamp's own minds, in `pai-choice`'s and `pai-expression`'s place. **People's apps keep writing it** until they send `act/request`: `pai-control` (a paired computer), `pai-bridge` and `pai-cloud` (the app's preview), at least until rc12's freeze ends on 10 Jan. `pai-skills` stays too. `pai-light` checks no writer (PM 10:05 item 2; Peter-actor 09:59) | A, H |
 | `mind/moment` | called by `pai-act` in `pai-choice`'s place (a `talk`) | A, F |
 | `skills/run` | called by `pai-act`, in `pai-choice`'s place. `pai-mind` stays a caller until `pai-talk`'s words go through `pai-act` (Builder 3, #12540) | A, I |
 | `tasks/run`, `tasks/prepare`, `tasks/status` | called by `pai-act`. A task offer is a `prepare`; the yes is a confirm within 120 s, only for a line `pai-call` said was for the lamp (Brain Loop, 09:29) | A, I |
@@ -45,7 +45,7 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
 | `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
-**The rank** (Peter-actor, 09:41): 1 stop and safety (`safety`), 2 turning to you (`attention`, `conversation`), 3 speaking (`talk`, `conversation`), 4 the brain's moves (`thought`, `skill`), 5 breathing (`expression`, `idle`). A person's own asks stay outside it and above it. **Open, the PM:** that last point.
+**The rank** (PM 10:05 item 2, on Peter-actor's 09:41): 1 stop and safety, 2 a person's own app or computer (the phone app, an SDK app, a paired computer), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
 
 ## Topics and programs that go
 
@@ -60,13 +60,12 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 
 | Program | Unit and user | Piece |
 |---|---|---|
-| `pai-act` | **open, the PM, by 10:15:** its own unit (`pai-act.service`, the PM's 09:39 and 09:49), or a part of `pai-thought` (Quiet 2's 09:45 `Carrier` in `thought/src/acts/`). Every caller list waits on it | A, M |
+| `pai-act` | **its own program and unit, `pai-act.service`** (PM 10:05 item 1). Quiet 2's `Carrier` (#12556) is its core, in its own crate, run by `pai-act`'s own `main`. Every caller list names `pai-act.service`. **Open, Quiet 2:** the user (`pai`, as `pai-choice` and #12545 have it) | A, M |
 | `pai-stop` | **open, Hear** | E, M |
 
 ## Callers named before 09:39
 
-These PRs admit `pai-thought` as a caller, under the 09:16 shape. Under 09:39 the caller is `pai-act`:
-- **#12543** (Hearing): `mind/moment` takes `pai-thought.service`.
-- **#12545** (Brain Loop): `tasks/*` take `pai-thought.service`.
-
-Each wants `pai-act`'s unit once Quiet 2 names it.
+These PRs were built to the 09:16 shape, where `pai-thought` was the caller. Under 09:39 the caller is `pai-act.service`, and each holds until `pai-act` exists (PM 09:49):
+- **#12543** (Hearing, a draft again): `mind/moment`.
+- **#12544** (Peter-actor, a draft): `body/move`.
+- **#12545** (Brain Loop): `tasks/*`, now naming `pai-act.service` as `pai` at `0d89fdb3c0`.
