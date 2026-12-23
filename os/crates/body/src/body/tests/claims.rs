@@ -1279,6 +1279,16 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
 /// `name` played three times on a standing lamp, whose head's pitch cannot
 /// lift (go under) `stop`: each end, and how far that head went in it.
 fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
+    played_within(stop, name, gesture_limits())
+}
+
+/// As [`played_against`], under `limits` (with the product's give-way and
+/// limp).
+fn played_within(
+    stop: Option<f32>,
+    name: &str,
+    limits: Limits,
+) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
@@ -1305,7 +1315,7 @@ fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u
         Limits {
             give_way: Some(GiveWay::Return),
             limp: true,
-            ..gesture_limits()
+            ..limits
         },
         Some(HOME),
         Some(standing(100, 600)),
@@ -1366,6 +1376,30 @@ fn a_move_the_head_could_not_make_is_not_told_as_done() {
     for (outcome, why, went) in played_against(None, "look_up") {
         assert_eq!((outcome, why), (Went::Did, None));
         assert!(went >= 35, "{went}");
+    }
+}
+
+/// A `look_up` the body's own bound holds: stood up, the head's upward floor
+/// (`Limits::pitch_floor`) where the head already is, 1,900. The head never
+/// moves, as on a servo that can't lift (above), but the body never asked it
+/// to, so the move ends `failed`, `why` `reach` (Peter-actor on #12464,
+/// c7994411350). A nod there still goes down, and a look to the side is the
+/// base's.
+#[test]
+fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
+    let reach = Some("reach".to_owned());
+    let held = Limits {
+        pitch_floor: 1_900,
+        ..gesture_limits()
+    };
+    for (outcome, why, went) in played_within(None, "look_up", held) {
+        assert_eq!((outcome, &why), (Went::Failed, &reach));
+        assert!(went <= 5, "{went}");
+    }
+    for name in ["nod", "look_left"] {
+        for (outcome, why, _) in played_within(None, name, held) {
+            assert_eq!((outcome, why), (Went::Did, None), "{name}");
+        }
     }
 }
 

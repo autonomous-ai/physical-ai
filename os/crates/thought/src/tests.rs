@@ -222,6 +222,20 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 }
 
 #[test]
+fn every_relay_line_in_the_robots_door_is_under_the_relays_api() {
+    for (program, line) in door::parse(door::ROBOT).unwrap() {
+        if let Some(base) = &line.base
+            && base.starts_with("https://campaign-api.autonomous.ai/")
+        {
+            assert!(
+                base.starts_with("https://campaign-api.autonomous.ai/api/v1/ai/"),
+                "{program}: {base}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
         "llm_base_url": "https://campaign-api.autonomous.ai/api/v1/ai",
