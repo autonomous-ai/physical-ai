@@ -913,10 +913,8 @@ mod tests {
     fn a_move_holds_its_turn_long_enough_to_play_whole() {
         assert_eq!(holds_us(ActionKind::Body), MOVE_HOLDS_US);
         assert_eq!(holds_us(ActionKind::Light), HOLDS_US);
-        assert!(
-            MOVE_HOLDS_US > 11_300_000 + 6_000_000,
-            "scanning from a fold"
-        );
+        // Scanning, 11.3 s, from a fold, which stands first in up to 6 s.
+        const { assert!(MOVE_HOLDS_US > 11_300_000 + 6_000_000) };
         let no = &unjudged;
         let mut turns = Turns::new();
         let scanning = req("s1-0", "s1", "thought", "body", "scanning");
