@@ -112,9 +112,10 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         args,
         answers: None,
     };
-    action
-        .check()
-        .map_err(|_| Refused("an action the contract refuses"))?;
+    action.check().map_err(|_| match kind {
+        Kind::Timer => Refused(NOT_A_TIMER),
+        _ => Refused("an action the contract refuses"),
+    })?;
     Ok(Some(action))
 }
 
@@ -124,6 +125,10 @@ pub const MOVES: [&str; 5] = ["nod", "glance", "lean", "look", "turn away"];
 /// Why a body action is left out: it names no move of the body's. Only that action goes; the
 /// record stands, so a step's talk or light isn't lost for one loose move.
 const NOT_A_MOVE: &str = "a body move not one of the five";
+
+/// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
+/// as a loose move does; the record stands.
+const NOT_A_TIMER: &str = "a timer without its seconds";
 
 /// The move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
@@ -208,7 +213,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         }
         if in_actions {
             match action(line) {
-                Err(Refused(NOT_A_MOVE)) => record.dropped += 1,
+                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action)?,
                 Ok(None) if empty(line) => {}
@@ -235,7 +240,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 // `actions: none` (or `nothing`), or one action, on the same line.
                 if !empty(rest) {
                     match action(rest) {
-                        Err(Refused(NOT_A_MOVE)) => record.dropped += 1,
+                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
                         Err(why) => return Err(why),
                         Ok(Some(action)) => push(&mut record, action)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
