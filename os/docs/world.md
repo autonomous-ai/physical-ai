@@ -16,6 +16,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  voice/mute, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
+ humans/gestures ──────┤                         │
  ears/classes ─────────┘                         └─► the voice's "what I know now" (its own switch)
 ```
 
@@ -89,6 +90,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `heard` | `{laughed_ms_ago}`: a laugh in the room for 60 s after the last one. A laugh is a laughter score over 0.05 (the laugh-glance skill's bar) in a window the lamp didn't speak into: never one `pai-ears` marks as the lamp's own, and one it marks not known only while the voice's fresh state isn't speaking and its words ended at least 0.5 s before the window. A hint beside the words and the frames, never alone | `ears/classes` |
+| `seen` | `{raised_hand_ms_ago}`: a hand raised to the lamp by someone near, for 60 s after the eyes last said one. They say it once, when it has been held about 1.25 s, and not again while they follow it, so a hand still up grows old too. Its age alone: where the hand was and how sure the eyes were are dropped. Only on a lamp that has the hand models (eyes.md, "Gestures") | `humans/gestures` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
 | `focus` | `{track, why}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `speaking`, `facing` or `arrived`), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
 
@@ -98,7 +100,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
-**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. Eight of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed` and `faced_line` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
+**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. Nine of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line` and `hand_raised` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
 
 | About | `kind` | `ref` |
 |---|---|---|
@@ -106,7 +108,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
 | Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
 | A line | `faced_line`: a line is over (`hearing/line`, final), and someone was turned to the lamp as it was said, from 1 s before it began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
-| A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told) | none |
+| A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told); `hand_raised` (someone near raised a hand to the lamp, after none for 3 s: both hands up are one) | none |
 | The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s) | none |
 | Tasks | `task_began`, `task_ended` | none |
 | The lamp | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | none |

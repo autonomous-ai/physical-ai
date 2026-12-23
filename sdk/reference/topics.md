@@ -2109,8 +2109,8 @@ Example values (made up from the type, not from a lamp):
 
 A gesture seen: a person near the lamp raised a hand. `kind` (`raised_hand`; `thumbs_up`, `index_up` (a finger raised, not a point at something) and `wave` are in the type for what comes later and not said yet); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` for the wave to come). One when the gesture is first held long enough, never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures")
 
-- **Published by:** Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures")
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures"); the eyes, from their hands on the NPU, while a near face is seen (eyes.md, "Gestures")
+- **Listened to by:** `pai-world`, for `world/state`'s `seen` and the `hand_raised` event (world.md); a skill names it in `[permissions]`
 
 Fields of `HumanGesture` (`crates/msgs/src/lib.rs`):
 
@@ -3610,7 +3610,7 @@ Example values (made up from the type, not from a lamp):
 What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken. Past its 3 s a request in it is shown no longer (contract 0.28)
 
 - **Published by:** `pai-light`; `pai-light` (light.md)
-- **Listened to by:** the voice's ring worker, from `pai-light.service` alone
+- **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-thought`, to tell each moment what the light shows now (thought.md)
 
 Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 
@@ -8061,6 +8061,7 @@ What happened or changed, as the world saw it.
 | `laughed` | A laugh began in the room (`ears/classes`), after none for a few seconds (the Dec 22 build, piece 16). |
 | `called` | It heard its name (`name/heard`): one each time, also in the middle of a conversation. |
 | `faced_line` | A line said by someone turned to the lamp is over (`hearing/line`, final), whoever it was for; `ref` is the line's id. |
+| `hand_raised` | Someone near raised a hand to the lamp (`humans/gestures`), after none for a few seconds. |
 
 <a id="type-doctor-proof"></a>
 

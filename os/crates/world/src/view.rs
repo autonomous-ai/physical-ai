@@ -8,14 +8,15 @@ use crate::changes::Changes;
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn,
-    WorldView, to_code,
+    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSeen, WorldSelf, WorldTouch,
+    WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow, Level,
-    SpeakingState, TouchEvent, Voice, WorldDoing, WorldState, consent,
+    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
+    HumanGesture, HumanGestureKind, Level, SpeakingState, TouchEvent, Voice, WorldDoing,
+    WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -65,6 +66,11 @@ pub const FACED_BEFORE_US: u64 = 1_000_000;
 const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
+
+/// A raised hand after none for this long is a new one, told on
+/// `world/events`: both hands up at once are two gestures of the eyes, and a
+/// hand they lost for most of a second and found again is another.
+pub const HAND_APART_US: u64 = 3_000_000;
 
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
@@ -124,6 +130,8 @@ pub(crate) struct Grown {
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
+    /// When the eyes last said a raised hand.
+    hand_raised_at: Option<u64>,
 }
 
 impl Grown {
@@ -382,6 +390,26 @@ impl World {
             self.grown.event(WorldEventKind::Laughed, at_us, None);
         }
         self.grown.laughed_at = Some(at_us);
+    }
+
+    /// A person's gesture the eyes saw (`humans/gestures`): a raised hand
+    /// after none for [`HAND_APART_US`] is a `hand_raised` event. The eyes say
+    /// a hand once, when it has been held long enough, and not again while
+    /// they follow it. Its time alone is kept: where the hand is and how sure
+    /// the eyes are, are dropped. The other kinds are not said yet and not
+    /// taken.
+    pub fn gesture_seen(&mut self, seen: &HumanGesture, at_us: u64) {
+        if seen.kind != HumanGestureKind::RaisedHand {
+            return;
+        }
+        let apart = self
+            .grown
+            .hand_raised_at
+            .is_none_or(|at| at_us.saturating_sub(at) > HAND_APART_US);
+        if apart {
+            self.grown.event(WorldEventKind::HandRaised, at_us, None);
+        }
+        self.grown.hand_raised_at = Some(at_us);
     }
 
     /// `air/state`.
@@ -674,6 +702,13 @@ impl World {
             .map(|at| WorldHeard {
                 laughed_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
             });
+        let seen = self
+            .grown
+            .hand_raised_at
+            .filter(|at| fresh(*at, WorldSeen::HAND_KEPT_MS * 1_000))
+            .map(|at| WorldSeen {
+                raised_hand_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
+            });
         let view = WorldView {
             state,
             people,
@@ -693,6 +728,7 @@ impl World {
             hold,
             focus,
             heard,
+            seen,
         };
         let called = self
             .called_at
@@ -799,6 +835,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && a.heard.is_some() == b.heard.is_some()
+        && a.seen.is_some() == b.seen.is_some()
 }
 
 /// The same people: everything but how long each has been there.

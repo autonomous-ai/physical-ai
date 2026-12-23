@@ -14,6 +14,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  voice/mute, voice/privacy ─► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
+ humans/gestures ──────┤                         │
  ears/classes ─────────┘                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
 ```
 
@@ -88,6 +89,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `hold[]` | `{scope, why}` cho mỗi phạm vi `gate/hold` đang giữ, khi nó còn được làm mới (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
 | `heard` | `{laughed_ms_ago}`: một tiếng cười trong phòng, giữ 60 s sau tiếng cười cuối. Tiếng cười là điểm laughter trên 0.05 (ngưỡng của skill laugh-glance) trong một khung mà đèn không nói vào: không bao giờ là khung `pai-ears` đánh dấu là tiếng của chính đèn, và khung được đánh dấu không rõ chỉ khi trạng thái giọng nói còn mới và không đang nói, và lời của đèn đã dứt ít nhất 0.5 s trước khung đó. Chỉ là một gợi ý bên cạnh lời nói và khung hình, không bao giờ dùng riêng | `ears/classes` |
+| `seen` | `{raised_hand_ms_ago}`: một bàn tay giơ lên với đèn của người ở gần, giữ 60 s sau lần cuối mắt báo. Mắt báo một lần, khi tay đã giữ khoảng 1,25 s, và không báo lại khi vẫn đang theo tay đó, nên một bàn tay còn giơ cũng cũ dần. Chỉ có tuổi của nó: vị trí bàn tay và độ chắc chắn của mắt bị bỏ đi. Chỉ có trên đèn có model bàn tay (eyes.md, "Gestures") | `humans/gestures` |
 | `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |
 
 `world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây, và kèm mỗi sự kiện. Riêng `touch.ms_ago` hay `here_s` của một người thay đổi thì không tính là thay đổi. Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
@@ -96,7 +98,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 - **Không có gì của nó trong `world/state` hay `world/events`.** Kết quả đọc chỉ được nhận khi sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s), và kéo dài tối đa 15 s. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
 - **Loại hoạt động đi trên `world/doing`** (`pai_msgs::WorldDoing`), được giữ lại, chỉ cho `pai-mind`: `{track, kind, sure, since_s}`. `track` là của khuôn mặt gần nhất, `kind` là loại mắt đọc dưới dạng mã, `sure` từ 0 đến 1, và `since_s` là thời gian loại đó đã kéo dài. Nó được gửi ngay khi có thay đổi và mỗi giây khi còn hiệu lực, và bị xoá ngay (`kind` `none`, không có track) khi kết quả đọc hết hạn hoặc sự đồng ý hết hiệu lực. Nó ở lại trên đèn (`STAYS_ON_THE_LAMP`), và không skill nào đọc nó (`NEVER_READ` của pai-skills).
 
-**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Tám loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed` và `faced_line` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Chín loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line` và `hand_raised` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
 
 | Về | `kind` | `ref` |
 |---|---|---|
@@ -104,7 +106,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | Một khuôn mặt | `face_came`, `face_gone`, `known` (mắt nhận ra họ), `facing`, `facing_away`, `near`, `moved_back` | track của nó |
 | Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (đèn nghe thấy tên mình: mỗi lần một sự kiện, cả khi đang trò chuyện) | không có |
 | Một câu | `faced_line`: một câu đã xong (`hearing/line`, bản cuối), và có người quay về phía đèn lúc câu được nói, từ 1 s trước khi câu bắt đầu đến khi xong. Khuôn mặt mà mắt thấy miệng không cử động thì không tính, còn miệng chưa đọc được thì có. Nó không nói câu đó là dành cho đèn: việc đó là của `pai-call` | id của câu |
-| Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo) | không có |
+| Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo); `hand_raised` (người ở gần giơ tay lên với đèn, sau ít nhất 3 s không có: giơ cả hai tay là một lần) | không có |
 | Căn phòng | `room_quiet`, `room_busy`, `air` (`feel` của nó), `laughed` (một tiếng cười bắt đầu, sau ít nhất 3 s không có tiếng cười) | không có |
 | Task | `task_began`, `task_ended` | không có |
 | Chính đèn | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | không có |

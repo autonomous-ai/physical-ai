@@ -609,7 +609,9 @@ fn view() -> Value {
                  "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
-        "hold": [{"scope": "speak", "why": "quiet_hours"}]
+        "hold": [{"scope": "speak", "why": "quiet_hours"}],
+        "heard": {"laughed_ms_ago": 1500},
+        "seen": {"raised_hand_ms_ago": 900}
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -713,6 +715,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "laughed",
         "called",
         "faced_line",
+        "hand_raised",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -729,7 +732,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "touch",
                 "called",
                 "laughed",
-                "faced_line"
+                "faced_line",
+                "hand_raised"
             ]
             .contains(&kind),
             "{kind}"

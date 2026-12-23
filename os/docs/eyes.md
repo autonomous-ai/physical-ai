@@ -3736,8 +3736,9 @@ off nothing is declared, written or said. Code:
 
 A person near the lamp who raises a hand to it is said on `humans/gestures`
 (`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
-sure, never the picture or who), for the parts that answer it (the body,
-skills, attention). The eyes only say what they saw. Code:
+sure, never the picture or who). `pai-world` puts it in the world view
+(world.md, `seen`), from which the lamp's other parts take it, and a skill
+may read it. The eyes only say what they saw. Code:
 `crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
 rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
 bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on

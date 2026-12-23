@@ -266,6 +266,9 @@ pub struct WorldView {
     /// How the room's voices sounded lately, from `pai-ears`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<WorldHeard>,
+    /// What someone near showed the lamp lately, from `pai-eyes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<WorldSeen>,
 }
 
 /// How the room's voices sounded lately (`world/state`'s `heard`), from
@@ -282,6 +285,24 @@ pub struct WorldHeard {
 impl WorldHeard {
     /// A laugh is told this long after it.
     pub const LAUGH_KEPT_MS: u64 = 60_000;
+}
+
+/// What someone near the lamp showed it lately (`world/state`'s `seen`),
+/// from `pai-eyes`' hands. Ages only: never where the hand was, how sure
+/// the eyes were or who raised it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldSeen {
+    /// How long ago the eyes last said a raised hand (`humans/gestures`), at
+    /// most [`WorldSeen::HAND_KEPT_MS`]. They say it once it has been held
+    /// long enough, and not again while they follow it, so a hand still up
+    /// grows old too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raised_hand_ms_ago: Option<u64>,
+}
+
+impl WorldSeen {
+    /// A raised hand is told this long after it.
+    pub const HAND_KEPT_MS: u64 = 60_000;
 }
 
 impl WorldView {
@@ -308,6 +329,7 @@ impl WorldView {
             hold: Vec::new(),
             focus: None,
             heard: None,
+            seen: None,
         }
     }
 
@@ -413,6 +435,9 @@ pub enum WorldEventKind {
     /// final), whoever it was for; `ref` is the line's id. One heard with
     /// nobody turned to the lamp says nothing here.
     FacedLine,
+    /// Someone near raised a hand to the lamp (`humans/gestures`), after none
+    /// for a few seconds.
+    HandRaised,
 }
 
 impl WorldEventKind {
@@ -426,7 +451,7 @@ impl WorldEventKind {
 
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
-    /// face comes into view, a touch, its name, a laugh. All else waits for
+    /// face comes into view, a touch, its name, a laugh, a hand raised to it. All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
     /// `conversation` and their ends), and in a room full of talk a step on
@@ -443,6 +468,7 @@ impl WorldEventKind {
                 | Self::Called
                 | Self::Laughed
                 | Self::FacedLine
+                | Self::HandRaised
         )
     }
 }

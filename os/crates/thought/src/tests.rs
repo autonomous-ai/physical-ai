@@ -363,6 +363,17 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
     assert!(quiet.get("heard").is_none());
 }
 
+/// A hand raised to the lamp shows in the picture the same way (`world/state`'s `seen`).
+#[test]
+fn the_picture_keeps_a_hand_raised_in_the_last_minute() {
+    let world = json!({"people_in_view": 1, "seen": {"raised_hand_ms_ago": 1500}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["seen"]["raised_hand_ms_ago"], 1500);
+    let none: serde_json::Value =
+        serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
+    assert!(none.get("seen").is_none());
+}
+
 fn awake() -> View {
     View {
         awake: true,
@@ -1260,10 +1271,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
+/// Only the nine kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_eight_kinds_start_a_step() {
+fn only_the_nine_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1274,6 +1285,7 @@ fn only_the_eight_kinds_start_a_step() {
         K::Called,
         K::Laughed,
         K::FacedLine,
+        K::HandRaised,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
