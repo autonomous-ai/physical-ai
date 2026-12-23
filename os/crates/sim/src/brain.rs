@@ -215,6 +215,9 @@ pub fn parts(
 pub struct Model {
     pub second_config: PathBuf,
     pub told: String,
+    /// The scripted model's name and base, when it is the stand-in: the stream is given both on its command line, over the
+    /// robot's line in its door, so it asks the stand-in and never the relay.
+    pub scripted: Option<(String, String)>,
     _standin: Option<pai_model_standin::Standin>,
 }
 
@@ -232,6 +235,7 @@ pub fn model(
         return Ok(Model {
             second_config: path.to_owned(),
             told: "the voice's own fast model, on the team's relay key".to_owned(),
+            scripted: None,
             _standin: None,
         });
     }
@@ -301,6 +305,7 @@ fn scripted(
         "llm_model": model,
         "llm_credential_file": token_file,
     });
+    let scripted = Some((model.clone(), standin.base_url()));
     let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
     Ok(Model {
         second_config,
@@ -309,6 +314,7 @@ fn scripted(
             standin.base_url(),
             record.display()
         ),
+        scripted,
         _standin: Some(standin),
     })
 }
@@ -340,15 +346,25 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
     )
 }
 
-/// `pai-thought` on the lamp's bus, its model from `settings` (the same shape as the mind's `--second-config`), when its binary
-/// is in `bin`; else the line that says the lamp runs without the stream.
-pub fn thought(bin: &Path, bus_root: &Path, settings: &Path) -> Result<Part, String> {
-    let program = bin.join(THOUGHT_PROGRAM);
-    if !program.is_file() {
-        return Err(format!(
-            "no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"
-        ));
+/// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
+pub fn thought_missing(bin: &Path) -> Option<String> {
+    (!bin.join(THOUGHT_PROGRAM).is_file())
+        .then(|| format!("no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"))
+}
+
+/// `pai-thought` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
+/// model and base the scripted one's by `--model` and `--model-base`, over the robot's line in the stream's door, which names
+/// the relay (`thought.md`, "The door"), when its binary is in `bin`; else the line that says the lamp runs without the stream.
+pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, String> {
+    if let Some(line) = thought_missing(bin) {
+        return Err(line);
     }
+    let program = bin.join(THOUGHT_PROGRAM);
+    let Some((name, base)) = &model.scripted else {
+        return Err(format!(
+            "{THOUGHT_PROGRAM}'s model isn't the scripted one: no stream, and no thought/step"
+        ));
+    };
     Ok(Part {
         name: THOUGHT_PROGRAM,
         program,
@@ -356,7 +372,11 @@ pub fn thought(bin: &Path, bus_root: &Path, settings: &Path) -> Result<Part, Str
             "--bus-root",
             &bus_root.display().to_string(),
             "--second-config",
-            &settings.display().to_string(),
+            &model.second_config.display().to_string(),
+            "--model",
+            name,
+            "--model-base",
+            base,
         ]),
     })
 }
@@ -659,17 +679,23 @@ mod tests {
         assert!(thought_script(&args(&["--mind-script", "a.json"])).is_none());
 
         let bin = folder("thought-bin");
-        let line = thought(&bin, Path::new("/bus"), &model.second_config).unwrap_err();
+        let line = thought(&bin, Path::new("/bus"), &model).unwrap_err();
         assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
         std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
-        let part = thought(&bin, Path::new("/bus"), &model.second_config).unwrap();
+        let part = thought(&bin, Path::new("/bus"), &model).unwrap();
+        // The stand-in's model and base over the robot's door line, which names the relay: never the relay from here.
+        let base = settings["llm_base_url"].as_str().unwrap();
         assert_eq!(
             part.args,
             args(&[
                 "--bus-root",
                 "/bus",
                 "--second-config",
-                &model.second_config.display().to_string()
+                &model.second_config.display().to_string(),
+                "--model",
+                settings["llm_model"].as_str().unwrap(),
+                "--model-base",
+                base,
             ])
         );
         let _ = std::fs::remove_dir_all(&dir);
