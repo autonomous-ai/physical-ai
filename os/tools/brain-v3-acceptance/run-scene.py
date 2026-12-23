@@ -139,6 +139,7 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    # The hold scenes play once #12618 gives the virtual lamp `stop sound`; their scene files come with it.
     "first-hold-silent": dict(file="first-hold-silent.scene", at="10:00", speed=1,
                               run=("--brain", "--mind-script", FIRST_PAUSE, "--thought-script", THOUGHT_NONSTOP)),
     "first-hold-wait": dict(file="first-hold-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
