@@ -961,46 +961,12 @@ impl Hearer {
         };
         // The later grids first: each one's newest is of a step whole
         // before the first grid's next.
-        // Every other grid on a second thread: a 20 ms block ends a step of
-        // two neighbours, so each thread has one. The scores are the same.
-        let models = &self.models;
-        let (firsts, later_scores) = std::thread::scope(|threads| {
-            let (mut odd, mut even) = (Vec::new(), Vec::new());
-            for (grid, stream) in later.iter_mut().enumerate() {
-                if grid.is_multiple_of(2) {
-                    odd.push((grid + 1, stream));
-                } else {
-                    even.push((grid + 1, stream));
-                }
+        for (grid, stream) in later.iter_mut().enumerate() {
+            for (number, score) in stream.hear(&self.models, samples, awake)? {
+                self.grids.later(grid + 1, number as u64, score);
             }
-            let hear = move |streams: Vec<(usize, &mut Stream)>| {
-                let mut scores = Vec::new();
-                for (grid, stream) in streams {
-                    for (number, score) in stream.hear(models, samples, awake)? {
-                        scores.push((grid, number as u64, score));
-                    }
-                }
-                Ok::<_, String>(scores)
-            };
-            let beside = if odd.is_empty() {
-                None
-            } else {
-                Some(threads.spawn(move || hear(odd)))
-            };
-            let mut scores = hear(even)?;
-            let firsts = first.hear(models, samples, true)?;
-            if let Some(beside) = beside {
-                scores.extend(
-                    beside
-                        .join()
-                        .map_err(|_| "a grid's thread stopped".to_owned())??,
-                );
-            }
-            Ok::<_, String>((firsts, scores))
-        })?;
-        for (grid, number, score) in later_scores {
-            self.grids.later(grid, number, score);
         }
+        let firsts = first.hear(&self.models, samples, true)?;
         self.fed += samples.len() as u64;
         self.take_woken()?;
         let scores: Vec<Score> = firsts
