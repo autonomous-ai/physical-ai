@@ -243,6 +243,51 @@ class SocketTest(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn("16 kHz", answer["error"])
 
+    def metrics(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/metrics", timeout=5) as answer:
+            self.assertTrue(answer.headers["Content-Type"].startswith("text/plain; version=0.0.4"))
+            text = answer.read().decode()
+        return text, {k: float(v) for k, v in (line.rsplit(" ", 1) for line in text.splitlines() if line[0] != "#")}
+
+    def test_metrics_count_calls_uploads_and_errors_and_never_say_a_word(self):
+        _, before = self.metrics()
+        audio = quiet(0.4) + voice(1.2) + quiet(0.5)
+        stt_arm_deepgram.stream(self.url(), {"Authorization": "Token test"}, audio, sleep=lambda s: None)
+        self.post(wav(voice(1.2)))
+        self.post(b"not audio")
+        for _ in range(100):  # the call's own end is counted just after the client has its answer
+            text, after = self.metrics()
+            if after["stt_calls_total"] > before["stt_calls_total"] and not after["stt_calls_open"]:
+                break
+            threading.Event().wait(0.02)
+        more = lambda name: after[name] - before[name]
+        self.assertEqual(more("stt_calls_total"), 1)
+        self.assertEqual(after["stt_calls_open"], 0)
+        self.assertEqual(more("stt_uploads_total"), 1)
+        self.assertAlmostEqual(more("stt_audio_seconds_total"), 2.1 + 1.2, places=2)
+        self.assertEqual(more('stt_errors_total{kind="refused"}'), 1)
+        self.assertEqual(more("stt_final_latency_seconds_count"), 1)
+        self.assertEqual(more("stt_batch_size_count"), more("stt_decode_seconds_count"))
+        self.assertGreater(more("stt_batch_size_count"), 0)
+        self.assertEqual(after["stt_clips_waiting"], 0)
+        for never in ("lamp", "127.0.0.1", "Token"):
+            self.assertNotIn(never, text)
+
+    def test_a_call_that_vanishes_is_counted_as_lost(self):
+        _, before = self.metrics()
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        sock.sendall((f"GET {stt_server.PATH} HTTP/1.1\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").encode())
+        self.assertIn(b"101", sock.recv(4096))
+        self.assertEqual(self.metrics()[1]["stt_calls_open"], 1)
+        sock.close()
+        for _ in range(100):
+            _, after = self.metrics()
+            if not after["stt_calls_open"]:
+                break
+            threading.Event().wait(0.02)
+        lost = 'stt_errors_total{kind="connection_lost"}'
+        self.assertEqual(after[lost] - before[lost], 1)
+
     def test_another_path_or_encoding_is_refused(self):
         for url, status in ((self.url("/ws/other"), 404),
                             (self.url(query=[("encoding", "mulaw"), ("sample_rate", "8000")]), 400)):

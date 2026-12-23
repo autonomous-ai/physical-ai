@@ -22,6 +22,10 @@ One whole file, without a socket (for a try by hand):
 
     curl --data-binary @clip.wav http://127.0.0.1:8765/v1/audio/transcriptions
 
+`GET /metrics` answers counts and times in Prometheus' text format (calls and uploads, seconds of audio, errors,
+how late final words were, model pass time and size, clips waiting). Never words, names or addresses: the only
+label is an error's kind, from a fixed list.
+
 It listens on a private address only (`--listen`, default loopback): the proxy in front of it checks the key,
 as for every model. It keeps nothing: no audio and no words are written or logged, only counts and times.
 
@@ -35,6 +39,7 @@ import array
 import asyncio
 import base64
 import concurrent.futures
+import contextlib
 import hashlib
 import io
 import json
@@ -57,6 +62,8 @@ MOST_FRAME = 1 << 20
 POST_PATH = "/v1/audio/transcriptions"
 MOST_FILE_S = 300
 MOST_FILE = MOST_FILE_S * RATE * 2 + 4096
+# Frames read from a socket and not yet taken: read as they arrive, so a call that falls behind shows as late.
+MOST_QUEUED = 256
 
 
 class Parakeet:
@@ -97,13 +104,103 @@ class Parakeet:
         return [" ".join((getattr(h, "text", h) or "").split()) for h in rows]
 
 
+class Metrics:
+    """What `GET /metrics` answers: counts and times only. Names and labels are all here; nothing a client sends
+    becomes one."""
+
+    COUNTERS = {"stt_calls_total": "Websocket calls finished, however they ended.",
+                "stt_uploads_total": "Posted files answered.",
+                "stt_audio_seconds_total": "Seconds of audio taken, calls and uploads.",
+                "stt_errors_total": "Requests refused, connections lost, and failures, by kind."}
+    GAUGES = {"stt_calls_open": "Websocket calls open now.",
+              "stt_clips_waiting": "Clips waiting for a model pass now."}
+    HISTOGRAMS = {
+        "stt_final_latency_seconds": ("A call's final words: from the audio (or Finalize) that ended the stretch "
+                                      "reaching the server to the words being sent; the pause itself not counted.",
+                                      (0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30)),
+        "stt_decode_seconds": ("One pass of the model.", (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5)),
+        "stt_batch_size": ("Clips in one pass of the model.", (1, 2, 4, 8, 16, 32))}
+    KINDS = ("refused", "connection_lost", "failed")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.counts = {name: 0 for name in self.COUNTERS if name != "stt_errors_total"}
+        self.errors = {kind: 0 for kind in self.KINDS}
+        self.open = 0
+        self.seen = {name: [[0] * len(bounds), 0.0, 0] for name, (_, bounds) in self.HISTOGRAMS.items()}
+
+    def add(self, name, by=1):
+        with self.lock:
+            self.counts[name] += by
+
+    def error(self, kind):
+        with self.lock:
+            self.errors[kind] += 1
+
+    def observe(self, name, value):
+        with self.lock:
+            held = self.seen[name]
+            for i, bound in enumerate(self.HISTOGRAMS[name][1]):
+                if value <= bound:
+                    held[0][i] += 1
+            held[1] += value
+            held[2] += 1
+
+    @contextlib.contextmanager
+    def call(self):
+        with self.lock:
+            self.open += 1
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.open -= 1
+                self.counts["stt_calls_total"] += 1
+
+    @contextlib.contextmanager
+    def errors_counted(self):
+        try:
+            yield
+        except (ConnectionError, asyncio.IncompleteReadError, OSError):
+            self.error("connection_lost")
+            raise
+        except Exception:
+            self.error("failed")
+            raise
+
+    def text(self, waiting):
+        lines = []
+
+        def head(name, help_, kind):
+            lines.extend((f"# HELP {name} {help_}", f"# TYPE {name} {kind}"))
+
+        with self.lock:
+            for name, help_ in self.COUNTERS.items():
+                head(name, help_, "counter")
+                if name == "stt_errors_total":
+                    lines.extend(f'{name}{{kind="{kind}"}} {n}' for kind, n in self.errors.items())
+                else:
+                    lines.append(f"{name} {round(self.counts[name], 3)}")
+            for name, value in (("stt_calls_open", self.open), ("stt_clips_waiting", waiting)):
+                head(name, self.GAUGES[name], "gauge")
+                lines.append(f"{name} {value}")
+            for name, (help_, bounds) in self.HISTOGRAMS.items():
+                head(name, help_, "histogram")
+                buckets, total, count = self.seen[name]
+                lines.extend(f'{name}_bucket{{le="{bound}"}} {n}' for bound, n in zip(bounds, buckets))
+                lines.extend((f'{name}_bucket{{le="+Inf"}} {count}', f"{name}_sum {round(total, 6)}",
+                              f"{name}_count {count}"))
+        return "\n".join(lines) + "\n"
+
+
 class Batcher:
     """One thread runs the model: the decodes waiting when it comes free go in one pass, up to `most` of them
     and `most_s` seconds of audio once padded, so a long one does not pad many others to its length. Called
     like a decoder, from any thread."""
 
-    def __init__(self, many, most=32, gather_s=0.01, most_s=960.0):
-        self.many, self.most, self.gather_s = many, most, gather_s
+    def __init__(self, many, most=32, gather_s=0.01, most_s=960.0, metrics=None):
+        self.many, self.most, self.gather_s, self.metrics = many, most, gather_s, metrics
+        self.held = None  # the one that did not fit the last pass
         self.most_bytes = round(most_s * RATE) * 2
         self.waiting = queue.SimpleQueue()
         threading.Thread(target=self._run, daemon=True).start()
@@ -113,11 +210,13 @@ class Batcher:
         self.waiting.put((samples, answer))
         return answer.result()
 
+    def clips_waiting(self):
+        return self.waiting.qsize() + (self.held is not None)
+
     def _run(self):
-        held = None  # the one that did not fit the last pass
         while True:
-            batch = [held or self.waiting.get()]
-            held, longest = None, len(batch[0][0])
+            batch = [self.held or self.waiting.get()]
+            self.held, longest = None, len(batch[0][0])
             until = time.monotonic() + self.gather_s
             while len(batch) < self.most:
                 try:
@@ -125,12 +224,17 @@ class Batcher:
                 except queue.Empty:
                     break
                 if (len(batch) + 1) * max(longest, len(asked[0])) > self.most_bytes:
-                    held = asked
+                    self.held = asked
                     break
                 batch.append(asked)
                 longest = max(longest, len(asked[0]))
             try:
-                for (_, answer), text in zip(batch, self.many([samples for samples, _ in batch])):
+                began = time.monotonic()
+                texts = self.many([samples for samples, _ in batch])
+                if self.metrics:  # before the answers, so an asker finds its own pass counted
+                    self.metrics.observe("stt_decode_seconds", time.monotonic() - began)
+                    self.metrics.observe("stt_batch_size", len(batch))
+                for (_, answer), text in zip(batch, texts):
                     answer.set_result(text)
             except Exception as error:  # each asker gets it, and the thread goes on
                 for _, answer in batch:
@@ -300,7 +404,8 @@ class Server:
     def __init__(self, decode, every_s=0.48, longest_s=30.0, log=sys.stderr, batch=32):
         self.every_s, self.longest_s, self.log = every_s, longest_s, log
         many = getattr(decode, "many", lambda clips: [decode(c) for c in clips])
-        self.decode = Batcher(many, most=batch)
+        self.metrics = Metrics()
+        self.decode = Batcher(many, most=batch, metrics=self.metrics)
         # A worker waits while its decode is in a pass, so there are more workers than a pass holds.
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=4 * batch)
 
@@ -313,6 +418,7 @@ class Server:
             writer.close()
 
     async def _refuse(self, writer, status):
+        self.metrics.error("refused")
         writer.write(f"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
         await writer.drain()
 
@@ -328,11 +434,13 @@ class Server:
         if not length.isdigit():
             return await self._refuse(writer, "411 Length Required")
         if int(length) > MOST_FILE:
+            self.metrics.error("refused")
             return await self._answer(writer, "413 Content Too Large", {"error": f"at most {MOST_FILE_S} s"})
         if headers.get("expect", "").lower() == "100-continue":
             writer.write(b"HTTP/1.1 100 Continue\r\n\r\n")
         samples = wav_samples(await reader.readexactly(int(length)))
         if samples is None:
+            self.metrics.error("refused")
             return await self._answer(writer, "400 Bad Request", {"error": "send a 16 kHz mono 16-bit WAV file"})
 
         def decode():
@@ -341,6 +449,8 @@ class Server:
         began = time.monotonic()
         text = await asyncio.get_running_loop().run_in_executor(self.pool, decode)
         seconds = len(samples) / 2 / RATE
+        self.metrics.add("stt_uploads_total")
+        self.metrics.add("stt_audio_seconds_total", seconds)
         await self._answer(writer, "200 OK", {"text": text, "duration": round(seconds, 3)})
         print(f"stt_server: a file of {seconds:.1f} s of audio, answered in {time.monotonic() - began:.2f} s",
               file=self.log, flush=True)
@@ -352,8 +462,14 @@ class Server:
         headers = {k.strip().lower(): v.strip()
                    for k, _, v in (line.partition(":") for line in lines[1:] if line)}
         target = urllib.parse.urlsplit(parts[1] if len(parts) > 1 else "")
+        if parts[0] == "GET" and target.path == "/metrics":
+            body = self.metrics.text(self.decode.clips_waiting()).encode()
+            writer.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain; version=0.0.4; charset=utf-8\r\n"
+                          f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body)
+            return await writer.drain()
         if parts[0] == "POST" and target.path == POST_PATH:
-            return await self._post(reader, writer, headers)
+            with self.metrics.errors_counted():
+                return await self._post(reader, writer, headers)
         if target.path != PATH or "sec-websocket-key" not in headers:
             return await self._refuse(writer, "404 Not Found")
         query = dict(urllib.parse.parse_qsl(target.query))
@@ -364,6 +480,11 @@ class Server:
         endpoint_s = int(endpointing) / 1000 if endpointing.isdigit() else 0.3
         writer.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                       f"Sec-WebSocket-Accept: {accept_key(headers['sec-websocket-key'])}\r\n\r\n").encode())
+        with self.metrics.call(), self.metrics.errors_counted():
+            await self._call(reader, writer, endpoint_s)
+
+    async def _call(self, reader, writer, endpoint_s):
+        """One socket's call, after the handshake."""
         loop = asyncio.get_running_loop()
         began, decodes, took, out = time.monotonic(), [0], [0.0], []
 
@@ -377,25 +498,46 @@ class Server:
         stream = Stream(decode, out.append, endpoint_s=endpoint_s, every_s=self.every_s,
                         longest_s=self.longest_s)
         closing = False
-        while not closing:
-            opcode, _, data = await read_frame(reader)
-            if opcode == 0x2:
-                await loop.run_in_executor(self.pool, stream.audio, data)
-            elif opcode == 0x1:
-                try:
-                    kind = json.loads(data).get("type")
-                except (ValueError, AttributeError):
-                    kind = None
-                if kind in ("Finalize", "CloseStream"):
-                    await loop.run_in_executor(self.pool, stream.finalize)
-                closing = kind == "CloseStream"
-            elif opcode == 0x9:
-                writer.write(frame(0xA, data))
-            elif opcode == 0x8:
-                closing = True
-            while out:
-                writer.write(frame(0x1, json.dumps(out.pop(0)).encode()))
-            await writer.drain()
+        queued = asyncio.Queue(MOST_QUEUED)
+
+        async def read():
+            try:
+                while True:
+                    got = await read_frame(reader)
+                    await queued.put((got, time.monotonic()))
+            except Exception as error:  # the call's end, met in its turn
+                await queued.put((error, time.monotonic()))
+
+        reading = asyncio.create_task(read())
+        try:
+            while not closing:
+                got, arrived = await queued.get()
+                if isinstance(got, Exception):
+                    raise got
+                opcode, _, data = got
+                if opcode == 0x2:
+                    self.metrics.add("stt_audio_seconds_total", len(data) / 2 / RATE)
+                    await loop.run_in_executor(self.pool, stream.audio, data)
+                elif opcode == 0x1:
+                    try:
+                        kind = json.loads(data).get("type")
+                    except (ValueError, AttributeError):
+                        kind = None
+                    if kind in ("Finalize", "CloseStream"):
+                        await loop.run_in_executor(self.pool, stream.finalize)
+                    closing = kind == "CloseStream"
+                elif opcode == 0x9:
+                    writer.write(frame(0xA, data))
+                elif opcode == 0x8:
+                    closing = True
+                while out:
+                    said = out.pop(0)
+                    if said.get("is_final") and said["channel"]["alternatives"][0]["transcript"]:
+                        self.metrics.observe("stt_final_latency_seconds", time.monotonic() - arrived)
+                    writer.write(frame(0x1, json.dumps(said).encode()))
+                await writer.drain()
+        finally:
+            reading.cancel()
         writer.write(frame(0x1, json.dumps({"type": "Metadata", "duration": round(stream.heard / RATE, 3),
                                             "channels": 1}).encode()))
         writer.write(frame(0x8, struct.pack("!H", 1000)))
