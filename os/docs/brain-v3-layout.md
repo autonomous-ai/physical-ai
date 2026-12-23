@@ -49,7 +49,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.85 | `hearing/line`'s `sound.heard_by`, `nova` or `parakeet`: the model that heard the line under the speech split, absent otherwise | the 23 Dec build | Builder 2b | #12754 | no |
 | 0.86 | `body/move` names v1's other ten recorded moves: `idle`, `thinking_deep` and the eight dances (`music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`) | Q | Builder #2 | | no |
 | 0.87 | the twelve feelings (the PM's 22:57 list, below), on `thought/step`'s `mood` and `mood/state`'s `felt.kind` | B, C | Core Loop-140c, Mood (Dec 22) | #12760 | no |
-| 0.88 | the feeling's rhythm, under everything until the feeling changes. Builder 4 builds it in `pai-expression`, in the stream `pai-body` already plays, so this number may come back unused | C, Q | Builder 4, Builder #2 | | no |
+| 0.88 | posture and breathing: one gentle motion for every feeling, always on. The feeling sets only its speed and the lamp's height. It may need no change of shape, and then the number comes back unused | C, Q | Builder 4, Mood (Dec 22), Builder #2 | | no |
 | 0.89 | light as feeling: each feeling's colour, brightness and pulse | C | Mood (Dec 22) | | no |
 | 0.90 | `world/state` says how long since anyone spoke, and in one short line what's new since the last moment | the 23 Dec build | World (Dec 22) | | no |
 | 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | | no |
@@ -75,12 +75,14 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |
 | Move, v1's 29: two more | `goodbye`, `playful` | 0.69 | #12640 |
 | Move, v1's 29: the last ten | `idle`, `thinking_deep`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz` | 0.86 | not built |
-| Rhythm | sway, bounce or droop, slow or fast, under everything until the feeling changes | 0.88 | not built |
+| Posture and breathing | not asked for by name: always on, faster when excited and slower when sad or sleepy, taller when happy and lower when sad or shy | 0.88 | not built |
 | Light as feeling | a colour, a brightness and a pulse for each feeling | 0.89 | not built; #12752 has the first feelings' light |
 
-**The twelve feelings (0.87),** each with its v1 move (the PM's 22:57, in place of 22:30's list): curious (`curious`), excited (`excited`), happy (`happy_wiggle`), amused (`laugh`), playful (`playful`), calm (`idle`), surprised (`shock`), scared (`fear`), shy (`shy`), sad (`sad`), sleepy (`sleepy`) and confused (`confused`). Each also gets a rhythm and a light. `playful` waits for 0.69 and `idle` for 0.86. Bored and caring are out until they have moves of their own.
+**The twelve feelings (0.87),** each with its v1 move (the PM's 22:57, in place of 22:30's list): curious (`curious`), excited (`excited`), happy (`happy_wiggle`), amused (`laugh`), playful (`playful`), calm (`idle`), surprised (`shock`), scared (`fear`), shy (`shy`), sad (`sad`), sleepy (`sleepy`) and confused (`confused`). Each also gets a light, a speed of breathing and a height. `playful` waits for 0.69 and `idle` for 0.86. Bored and caring are out until they have moves of their own.
 
 **v1's other seventeen are things it does, not feelings:** `greeting`, `goodbye`, `nod`, `headshake`, `acknowledge`, `listening`, `thinking_deep`, `scanning` and `stretching` go with what's happening, and the eight dances with music.
+
+**Three things at once** (the PM's 23:07). Most of the time the lamp looks: `pai-thought` picks what interests it, and the head goes there, stays until it has had enough and finds the next thing. Posture and breathing never stop, except while an app holds the body or after a person's stop, and "take no action" means no new action. The 29 moves are short and only for big moments, when the model decides.
 
 **Moves with the words** (the PM's 22:46, point 2; 0.94 to 0.98). When the lamp speaks, `pai-talk` has the last say on its feeling, moves and light. It marks the phrases a move belongs to, `pai-voice` says when each starts to play, and `pai-act` starts the move then. If the speech is cut off, the moves still waiting are dropped. With nothing to say, `pai-thought` acts by itself.
 
