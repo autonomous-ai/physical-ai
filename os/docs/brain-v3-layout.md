@@ -15,9 +15,10 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
 | 0.54 | `thought/state`, awake or asleep, in place of `mood/state`'s `asleep` | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
 | 0.55 | `thought/mood`, the feeling, in place of `pai-mood`'s | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
-| 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me` | D | Hearing (Dec 22) | #12542 | no |
+| 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me`. Builder 4 adds the field to `pai_msgs` with the gate; Hearing's `pai-call` writes it | D, G | Hearing (Dec 22), Builder 4 | #12542 | no |
+| 0.57 | `gate/hold` gains `stop: {line, at_us}`: a person's stop, said with `scopes: ["all"]` and `why: "stop"` for 3 s. Every output's act under way ends at once, a person's own included | G | Builder 4 | | no |
 
-The next free number is 0.57. A change that only admits a new caller or writer changes no message's shape, so it takes no number of its own. Its row changes with the piece that needs it.
+The next free number is 0.58. A change that only admits a new caller or writer changes no message's shape, so it takes no number of its own. Its row changes with the piece that needs it.
 
 ## New topics
 
@@ -42,7 +43,7 @@ The next free number is 0.57. A change that only admits a new caller or writer c
 | `tasks/run`, `tasks/prepare`, `tasks/status` | called by `pai-act`. A task offer is a `prepare`; the yes is a confirm within 120 s, only for a line `pai-call` said was for the lamp (Brain Loop, 09:29) | A, I |
 | `schedule/call` | called by `pai-act`, through `pai_schedule::client::set_after` (Builder 2b, 09:43) | A, I |
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
-| `gate/hold` | a stop reaches the motors straight from `pai-gate`, never waiting on `pai-act` | G |
+| `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
 **The rank** (Peter-actor, 09:41): 1 stop and safety (`safety`), 2 turning to you (`attention`, `conversation`), 3 speaking (`talk`, `conversation`), 4 the brain's moves (`thought`, `skill`), 5 breathing (`expression`, `idle`). A person's own asks stay outside it and above it. **Open, the PM:** that last point.
 
@@ -59,7 +60,7 @@ The next free number is 0.57. A change that only admits a new caller or writer c
 
 | Program | Unit and user | Piece |
 |---|---|---|
-| `pai-act` | **open, Quiet 2** (Builder 3 and Peter-actor need it for their caller lists) | A, M |
+| `pai-act` | **open, the PM, by 10:15:** its own unit (`pai-act.service`, the PM's 09:39 and 09:49), or a part of `pai-thought` (Quiet 2's 09:45 `Carrier` in `thought/src/acts/`). Every caller list waits on it | A, M |
 | `pai-stop` | **open, Hear** | E, M |
 
 ## Callers named before 09:39
