@@ -4728,6 +4728,7 @@ fn gesture_run_full(
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -4867,6 +4868,7 @@ fn expression_run_with(
             heard: false,
             stopped: false,
             held_still: false,
+            program: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -5047,6 +5049,7 @@ fn speaking_run_with(
             heard: false,
             stopped: false,
             held_still: false,
+            program: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -5770,6 +5773,7 @@ fn rest_glances_watched(
             heard: false,
             stopped: false,
             held_still: false,
+            program: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -5968,6 +5972,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -7305,6 +7310,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             heard: false,
             stopped: false,
             held_still: false,
+            program: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -7386,6 +7392,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             heard: false,
             stopped: false,
             held_still: false,
+            program: false,
         },
         |_| {},
     );
@@ -7485,6 +7492,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -8263,6 +8271,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     heard: false,
                     stopped: false,
                     held_still: false,
+                    program: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8357,6 +8366,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8456,6 +8466,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -11096,6 +11107,7 @@ fn called_run_by(
                 heard: heard_by(now),
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -11208,6 +11220,7 @@ fn called_standing_run(
                 heard: false,
                 stopped: false,
                 held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -28288,16 +28301,16 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
     }
 }
 
-/// Who may ask, by rank and name, and whether the gate holds their moves:
-/// the lamp's own alone.
-const HELD_ASKERS: [(Priority, Option<&str>, bool); 7] = [
-    (Priority::Idle, None, true),
-    (Priority::Skill, Some("skill:stretch-break"), true),
-    (Priority::Conversation, None, true),
-    (Priority::Skill, Some("control:c_1"), false),
-    (Priority::Conversation, Some("control:c_1"), false),
-    (Priority::Person, None, false),
-    (Priority::Safety, None, false),
+/// Who may ask, by rank and by whether it is a program, and whether the gate
+/// holds their moves: the lamp's own alone.
+const HELD_ASKERS: [(Priority, bool, bool); 7] = [
+    (Priority::Idle, false, true),
+    (Priority::Skill, false, true),
+    (Priority::Conversation, false, true),
+    (Priority::Skill, true, false),
+    (Priority::Conversation, true, false),
+    (Priority::Person, false, false),
+    (Priority::Safety, false, false),
 ];
 
 /// One step of [`held_still_run`]: when, the head's goals and the arm's.
@@ -28309,7 +28322,7 @@ type StillFates = Vec<(&'static str, &'static str)>;
 /// `held`: each step's time and gesture offsets, and the fates. `then` is
 /// asked, by the same, in the middle of the hold.
 fn held_still_run(
-    by: (Priority, Option<&str>),
+    by: (Priority, bool),
     held: Duration,
     mood: Mood,
     then: Option<&'static Clip>,
@@ -28325,8 +28338,7 @@ fn held_still_run(
     let (time, seen_at) = (clock.time.clone(), clock.time.clone());
     let (mut asked_first, mut asked_then) = (false, false);
     let (mut steps, mut fates) = (Vec::new(), Vec::new());
-    let source = by.1.and_then(crate::moves::Source::new);
-    let report = run_told(
+    let report = run_arbitrated(
         &mut lamp,
         &mut clock,
         limits,
@@ -28351,10 +28363,10 @@ fn held_still_run(
                 Asked {
                     gesture,
                     held_still: now >= secs(9) && now < secs(9) + held,
+                    program: by.1,
                     ..Asked::default()
                 },
                 by.0,
-                source,
             )
         },
         |glimpse| {
@@ -28389,8 +28401,8 @@ fn arm_travel(steps: &[StillStep], from: Duration, to: Duration) -> u32 {
 #[test]
 fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
     let ms = Duration::from_millis;
-    for (rank, name, own) in HELD_ASKERS {
-        let by = (rank, name);
+    for (rank, program, own) in HELD_ASKERS {
+        let by = (rank, program);
         for held in [ms(1_000), ms(3_200)] {
             let (free, _) = held_still_run(by, Duration::ZERO, Mood::Speaking, None);
             let (steps, fates) = held_still_run(by, held, Mood::Speaking, None);
@@ -28431,8 +28443,8 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
 /// computer's, a person's and safety's do.
 #[test]
 fn a_hold_on_its_moves_lets_none_of_its_own_begin() {
-    for (rank, name, own) in HELD_ASKERS {
-        let by = (rank, name);
+    for (rank, program, own) in HELD_ASKERS {
+        let by = (rank, program);
         let (_, fates) = held_still_run(
             by,
             Duration::from_secs(2),
@@ -28500,4 +28512,90 @@ fn a_talk_begun_under_a_hold_ends_only_what_talk_ends() {
         );
         assert_eq!(ended, by == Priority::Skill, "{by:?} {fates:?}");
     }
+}
+
+/// While its moves are held the head doesn't follow a face (the PM's 13:35 on
+/// #12464), nor finish a turn under way: it slows down and stays, and doesn't
+/// swing back. Once the hold lifts it turns to the face, no farther. Tried
+/// with the hold falling all through the turn.
+#[test]
+fn a_hold_on_its_moves_stops_the_head_following_a_face() {
+    let ms = Duration::from_millis;
+    let looking = Looking::new([342, 200], [250, 120]).unwrap();
+    let limits = Limits::folded_with(Tuning {
+        reach: [100, 15, 30, 150],
+        speed: 120,
+        servo_speed: 300,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    // The base's goal at each step, and its furthest look.
+    let run = |hold: Option<Duration>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+        let mut eyes = face_at(seen_from.clone(), &clock.time, (120.0, -60.0));
+        let (time, watched) = (clock.time.clone(), clock.time.clone());
+        let mut steps: Vec<(Duration, u16, Option<&'static str>)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            None,
+            None,
+            Some(looking),
+            || Some((Mood::Listening, 100)),
+            move || Asked {
+                seen: eyes(),
+                held_still: hold
+                    .is_some_and(|from| time.get() >= from && time.get() < from + ms(3_000)),
+                ..Asked::default()
+            },
+            |glimpse| {
+                seen_from.set((
+                    f32::from(glimpse.positions[2]),
+                    f32::from(glimpse.positions[0]),
+                ));
+                if watched.get() < ms(15_000) {
+                    steps.push((watched.get(), glimpse.goals[2], glimpse.looks_dropped));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        steps
+    };
+    let free = run(None);
+    let end = free.last().unwrap().1;
+    assert!(end > HOME[2] + 60, "{end}");
+    let turns = free
+        .iter()
+        .find(|step| step.1 > HOME[2] + 5)
+        .expect("it turns")
+        .0;
+    let mut stopped_midway = 0;
+    for after in (0..1_400).step_by(100) {
+        let from = turns + ms(after);
+        let steps = run(Some(from));
+        // Still once it has slowed down, and never back.
+        let held: Vec<u16> = steps
+            .iter()
+            .filter(|step| step.0 >= from + ms(700) && step.0 < from + ms(3_000))
+            .map(|step| step.1)
+            .collect();
+        let (least, most) = (held.iter().min().unwrap(), held.iter().max().unwrap());
+        assert!(most - least <= 3, "{after} ms: {least} to {most}");
+        stopped_midway += usize::from(*most + 15 < end && *least > HOME[2] + 5);
+        assert!(
+            steps
+                .windows(2)
+                .filter(|pair| pair[1].0 < from + ms(3_000))
+                .all(|pair| pair[1].1 + 2 >= pair[0].1),
+            "{after} ms: it swung back"
+        );
+        assert!(steps.iter().any(|step| step.2 == Some("held by the gate")));
+        let last = steps.last().unwrap().1;
+        assert!(last.abs_diff(end) <= 55, "{after} ms: {last} against {end}");
+        let furthest = steps.iter().map(|step| step.1).max().unwrap();
+        assert!(furthest <= HOME[2] + 175, "{after} ms: {furthest}");
+    }
+    assert!(stopped_midway >= 2, "{stopped_midway}");
 }

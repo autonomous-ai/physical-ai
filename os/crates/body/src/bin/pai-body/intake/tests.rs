@@ -677,3 +677,48 @@ fn a_bridge_claim_of_safety_or_person_is_lowered_and_counted_not_refused() {
         "no payload: {line}"
     );
 }
+
+/// A program's ask is told by the unit the kernel named, never by a name the
+/// sender wrote: the gate's hold lets the PhysicalAI SDK's bridge and
+/// pai-control play on, and stills a skill that calls itself one.
+#[test]
+fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
+    let test = Judged::new(None);
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    for (unit, source, program) in [
+        ("pai-bridge.service", None, true),
+        ("pai-bridge.service", Some("tutorial"), true),
+        ("pai-control.service", Some("control:c_1"), true),
+        ("pai-control.service", None, true),
+        ("pai-skills.service", Some("control:c_1"), false),
+        ("pai-skills.service", Some("skill:dance"), false),
+        ("pai-voice.service", Some("pai-control/control:c_1"), false),
+    ] {
+        let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
+        if let Some(source) = source {
+            ask["source"] = source.into();
+        }
+        let caller = Caller {
+            pid: 4242,
+            uid: u32::MAX - 1,
+            unit: Some(unit.to_owned()),
+        };
+        let heard = test
+            .door
+            .mood_from(
+                ask.to_string().as_bytes(),
+                Some(caller),
+                &moves,
+                &mut sent,
+                true,
+                None,
+            )
+            .unwrap();
+        assert!(
+            matches!(heard.heard, Heard::Gesture(_)),
+            "{unit} {source:?}"
+        );
+        assert_eq!(heard.program, program, "{unit} {source:?}");
+    }
+}

@@ -1920,6 +1920,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
+    let gesture_program = std::cell::Cell::new(false);
     // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
     // by each one the voice sends, so a voice gone lets it go in
     // `MOOD_STALE`, as its mood does.
@@ -2064,6 +2065,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     length,
                     heard,
                     asker,
+                    program,
                     selection,
                 }) => {
                     let sent = &datagram[..length];
@@ -2115,6 +2117,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_program.set(program);
                             }
                         }
                         (Heard::Quiet(quiet), _) => {
@@ -2913,6 +2916,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
+            // No program asks at the claims' door (`claims::CALLERS`).
+            let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
@@ -2961,6 +2966,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
                 held_still,
+                program,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.

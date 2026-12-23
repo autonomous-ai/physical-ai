@@ -1146,9 +1146,14 @@ pub struct Asked {
     /// plays pauses, eased to a hold where it is, and none begins, said
     /// [`HELD_STILL`]; a shift at rest neither. A paired computer's, a
     /// person's and safety's play on. Once it lifts, what paused goes on
-    /// from there. The head breathes and its eyes still follow, as after a
-    /// stop.
+    /// from there. The head doesn't follow a face meanwhile; it breathes.
     pub held_still: bool,
+    /// The gesture asked is a program's: a developer's, by the PhysicalAI
+    /// SDK's bridge, or a paired computer's, by pai-control. Told by the unit
+    /// that sent it, never by a name it wrote. Such a move plays on through
+    /// [`Self::held_still`] (the PM's 13:35 on #12464); a person's stop ends
+    /// it as any other.
+    pub program: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1197,6 +1202,7 @@ impl Asked {
         heard: false,
         stopped: false,
         held_still: false,
+        program: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1234,6 +1240,7 @@ impl Asked {
         heard: false,
         stopped: false,
         held_still: false,
+        program: false,
     };
 }
 
@@ -1249,13 +1256,11 @@ pub const STOPPED: &str = "ended: a person's stop";
 /// said: `robot/outcome` `dropped`, why `stop`, by `person`.
 pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
-/// Whether a gesture asked by `by` is the lamp's own, as the gate weighs it
-/// (`pai_msgs::ActFor::Own`, the only kind `gate/hold` holds): the
-/// conversation's rank or under, and not from a paired computer or an app,
-/// which come through pai-control.
-fn its_own((by, source): (Priority, Option<crate::moves::Source>)) -> bool {
-    by <= Priority::Conversation
-        && !source.is_some_and(|source| crate::moves::from_control(source.as_str()))
+/// Whether a gesture is the lamp's own, as the gate weighs it
+/// (`pai_msgs::ActFor::Own`, the only kind `gate/hold` holds): asked at the
+/// conversation's rank or under, and not by a program ([`Asked::program`]).
+fn its_own(by: Priority, program: bool) -> bool {
+    by <= Priority::Conversation && !program
 }
 
 /// What a gesture asked while the gate holds the motors
@@ -5973,6 +5978,7 @@ pub(crate) fn run_looking(
         heard: false,
         stopped: false,
         held_still: false,
+        program: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -7642,6 +7648,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
+    // Where the gaze looked before its last turn, and whether the gate's
+    // hold has stopped it where the head was (`Asked::held_still`).
+    let mut gaze_look_from = [0.0f32; 2];
+    let mut look_stopped = false;
     // `room/presence`'s `someone` on the last step, for an arrival: a fresh
     // false becoming true.
     let mut someone_was: Option<bool> = None;
@@ -7668,6 +7678,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         (Priority::Conversation, None),
         (Priority::Conversation, None),
     );
+    // Whether each is a program's (`Asked::program`), and the second dance's.
+    let (mut playing_program, mut pending_program) = (false, false);
+    let mut repeat_program = false;
     let mut yielding = false;
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
@@ -8504,7 +8517,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && paused.is_none()
             && let Some((_, since)) = playing.filter(|(old, _)| {
                 (limits.gesture_pause && spoken_to && unprompted(old, playing_by.0))
-                    || (asked_now.held_still && (!from_outside(old) || its_own(playing_by)))
+                    || (asked_now.held_still
+                        && (!from_outside(old) || its_own(playing_by.0, playing_program)))
             })
         {
             paused = Some((now, since, gesture_now, gesture_moved));
@@ -9219,6 +9233,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 asked_now.lively = lively;
                 asked_by = by;
                 asked_source = source;
+                asked_now.program = repeat_program;
             }
         } else if let Some(clip) = asked_now.gesture
             && asked_by == playing_by.0
@@ -9242,6 +9257,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 asked_now.lively,
                 (old, since),
             ));
+            repeat_program = asked_now.program;
             asked_now.gesture = None;
         }
         match repeat {
@@ -9338,7 +9354,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if asked_now.stopped && asked_by != Priority::Safety {
                 // Asked in the very step a person said stop.
                 Some((STOP_DROPPED, None))
-            } else if asked_now.held_still && its_own((asked_by, asked_source)) {
+            } else if asked_now.held_still && its_own(asked_by, asked_now.program) {
                 Some((HELD_STILL, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {
                 // Kept still for someone (#7689): a plain nod only, whoever
@@ -9649,6 +9665,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         .max(earlier.map_or(now, |(_, since)| since));
                     pending = Some((clip, begins));
                     pending_by = (asked_by, asked_source);
+                    pending_program = asked_now.program;
                     // It stays up for the whole of it: a window that ran
                     // out mid-clip, or `--awake-seconds` shorter than the
                     // rise, would fold it under the gesture.
@@ -9872,7 +9889,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // pauses in its next step.
             if asked_now.held_still
                 && blended.is_none()
-                && (!from_outside(clip) || its_own(pending_by))
+                && (!from_outside(clip) || its_own(pending_by.0, pending_program))
             {
                 if since <= now {
                     pending = Some((clip, since + TICK));
@@ -9886,6 +9903,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 taken_over =
                     (blended.is_none() && gesture_now != [0.0; 5]).then_some((now, gesture_now));
                 playing_by = pending_by;
+                playing_program = pending_program;
                 pending = None;
                 carry = blended.map(|(fade, looked)| (fade, now, looked));
                 if let Some((fade, _, _)) = carry {
@@ -10476,6 +10494,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some("folded or folding")
         } else if asked_now.held {
             Some("held by pai-control")
+        } else if asked_now.held_still {
+            Some("held by the gate")
         } else if !matches!(mood, Mood::Listening | Mood::Speaking)
             && !gaze
                 .as_ref()
@@ -10517,7 +10537,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // #12557). The gaze isn't stepped meanwhile: a head that doesn't
             // follow its corrections would see the face where it was and
             // add one after another, and turn past the face once let go.
-            if !asked_now.held {
+            // Held by the gate, it doesn't follow either (the PM's 13:35 on
+            // #12464): a lamp that heard "stop" and keeps turning looks like
+            // it didn't hear. A turn under way stops as soon as the head can
+            // slow down, and is finished once the hold lifts.
+            if asked_now.held_still && !asked_now.held {
+                if !look_stopped {
+                    for (axis, joint) in [2, 0].into_iter().enumerate() {
+                        let speed = velocity[joint];
+                        let slows =
+                            (speed.abs() / FOLLOW).max(speed * speed / (2.0 * limits.acceleration));
+                        let left = wanted_of[joint] - commanded[joint] - slows.copysign(speed);
+                        // Only what is left of the gaze's own turn: a pose
+                        // on its way is the mood's.
+                        let turn = look[axis] - gaze_look_from[axis];
+                        look[axis] -= left.clamp(turn.min(0.0), turn.max(0.0));
+                    }
+                }
+            } else if !asked_now.held {
                 look = gaze.step(
                     seen,
                     mood,
@@ -10531,7 +10568,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // asleep. At rest that is a turn to someone arriving
             // (`gaze::ARRIVAL_US`), which a rest that had lasted would
             // otherwise never move for.
+            look_stopped = asked_now.held_still && !asked_now.held;
             if look != gaze_look_was {
+                gaze_look_from = gaze_look_was;
                 gaze_look_was = look;
                 resting_steps = 0;
                 relaxed = false;

@@ -1840,7 +1840,8 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
   passes to its asker as the why. Nothing says why.
 - **pai-control's lease stands back** as in a conversation: `{"lease":"suspended","why":"conversation"}`,
   so a holder's look, pose and limp wait.
-- **The face is still followed** whenever the lamp listens or speaks, as before.
+- **The face is followed again** once the gate's hold after the stop lifts (below), whenever the lamp
+  listens or speaks.
 
 Only the voice sends it. The socket lets in root and the four units named in
 [Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
@@ -1882,11 +1883,14 @@ it holds:
   under, and a shift at rest.
 - **None of its own begins:** `dropped`, why `held` (`body::HELD_STILL`). One already waiting to
   begin waits longer, and no shift at rest begins.
-- **What a person or a computer asked plays on,** and may begin: a hold only ever holds the lamp's
+- **What a person or a program asked plays on,** and may begin: a developer's program (`pai-bridge`)
+  and a paired computer (`pai-control`), told by the unit that sent it. A hold only ever holds the lamp's
   own acts ([the contract](brain-v3-contract.md), "What a hold holds"). So an app's move does not
   freeze when someone nearby says something that sounds like "stop"; a real stop cuts it (above).
   Safety's plays on too.
-- **It stays alive:** the breath goes on and the face is still followed, as after a stop.
+- **The head stops following a face,** a turn under way too, as soon as it can slow down: a lamp that
+  heard "stop" and keeps turning looks like it didn't hear. It finishes the turn when the hold lifts.
+- **It stays alive:** the breath goes on.
 
 When it lifts, what paused goes on from where it is, and is not played again. A stop ends it
 instead (above). A conversation that began meanwhile ends a skill's gesture then, as it would have.
