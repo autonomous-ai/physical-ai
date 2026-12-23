@@ -11,6 +11,9 @@ pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 signal-hook = "0.4"
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true
 

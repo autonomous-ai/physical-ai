@@ -384,6 +384,9 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
+    /// With no name: the stream took it as said to the lamp, and the one
+    /// who said it faced the lamp (`call/verdict` only).
+    Faced,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -474,7 +477,9 @@ impl HearingLine {
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
-/// head, or the conversation's window. Written by `pai-call`, once for each
+/// head, or the conversation's window; or, with none of these, said to the
+/// lamp's face and taken by the stream as for it, which waits for the
+/// stream's step. Written by `pai-call`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
 /// once it is called, and by `pai-attention`. A paired computer's turn is
 /// no heard line, so `why` is never `computer` here.
