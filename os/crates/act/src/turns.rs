@@ -40,6 +40,10 @@ pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// step, so the verdict comes just after the request. `pai-call` waits longer
 /// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
+/// How long a move marked in the lamp's words waits for the lamp to finish turning to someone: the turn's own
+/// length (`pai-attention`'s `TURN_MS`). The turn is asked again as a line is called for the lamp, just before the
+/// answer, so the move on its first words met it and was lost (Mood's 05:04 on #12464, 24 Dec).
+pub const TURNING_US: u64 = 2_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
 /// Why attention turns to someone: a person who called, arrived, or newly
@@ -202,6 +206,8 @@ pub struct Turns {
     following: VecDeque<ActRequest>,
     /// Talks answering a line, waiting for its verdict, each since when.
     waiting_verdict: VecDeque<(ActRequest, u64)>,
+    /// The newest move marked in the lamp's words that met the lamp turning to someone, since when.
+    turning: Option<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The colour and level last asked: `dim` and `lift` go from it.
     shown: Option<(String, u8)>,
@@ -310,6 +316,16 @@ impl Turns {
             if same_plan {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
+            }
+            if device == Device::Head
+                && request.when.is_some()
+                && request.from == ActFrom::Talk
+                && turn.rank == rank(ActFrom::Attention)
+            {
+                if let Some((older, _)) = self.turning.replace((request.clone(), now_us)) {
+                    self.passed_over.push((older, "busy"));
+                }
+                return Taken::Waits;
             }
             if rank(request.from) >= turn.rank {
                 return Taken::Passed("busy");
@@ -465,6 +481,19 @@ impl Turns {
         if head_lapsed && let Some(ask) = self.next_move(gate, now_us) {
             done.push((None, Taken::Given(ask)));
         }
+        if let Some((request, since)) = self.turning.take() {
+            let turned = !self.held.contains_key(&Device::Head);
+            if let Some(why) = held(&request, gate) {
+                done.push((Some(request), Taken::Passed(why)));
+            } else if turned {
+                let taken = self.give(&request, gate, now_us);
+                done.push((Some(request), taken));
+            } else if now_us.saturating_sub(since) > TURNING_US {
+                done.push((Some(request), Taken::Passed("busy")));
+            } else {
+                self.turning = Some((request, since));
+            }
+        }
         done
     }
 
@@ -478,7 +507,18 @@ impl Turns {
         self.held.clear();
         let mut dropped: Vec<ActRequest> = self.following.drain(..).collect();
         dropped.extend(self.waiting_verdict.drain(..).map(|(request, _)| request));
+        dropped.extend(self.turning.take().map(|(request, _)| request));
         dropped
+    }
+
+    /// The speech `of` was cut: its move still waiting for the lamp's turn to someone goes no further.
+    pub fn speech_cut(&mut self, of: &str) {
+        let of_it = |(request, _): &mut (ActRequest, u64)| {
+            request.when.as_ref().is_some_and(|when| when.of == of)
+        };
+        if let Some((request, _)) = self.turning.take_if(of_it) {
+            self.passed_over.push((request, "speech_over"));
+        }
     }
 
     /// How many requests wait behind the head's turn.
@@ -780,6 +820,74 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// The first words' move meets the lamp turning to the person who called: it waits the turn out, up to its
+    /// length, and isn't lost. A cut or a stop ends the wait.
+    #[test]
+    fn a_move_in_the_first_words_waits_for_the_turn_to_the_person() {
+        const S: u64 = 1_000_000;
+        let turn = || {
+            let mut turn = req("t1", "attention", "attention", "body", "look");
+            turn.action.args.insert("why".into(), json!("called"));
+            turn.action.args.insert("lasts_ms".into(), json!(2_000));
+            turn
+        };
+        let marked = |id: &str| {
+            let mut marked = req(id, "l-7", "talk", "body", "nod");
+            marked.when = Some(pai_msgs::ActWhen {
+                of: "l-7".into(),
+                mark: id.into(),
+            });
+            marked
+        };
+        let turning = || {
+            let mut turns = Turns::new();
+            let taken = turns.request(&turn(), &open(), &unjudged, 0);
+            assert!(matches!(taken, Taken::Given(_)));
+            let taken = turns.request(&marked("m1"), &open(), &unjudged, S);
+            assert_eq!(taken, Taken::Waits);
+            assert!(turns.poll(&open(), &unjudged, S + 1).is_empty());
+            turns
+        };
+        // The turn lapses, or its outcome comes sooner: the move goes, once.
+        for outcome in [false, true] {
+            let mut turns = turning();
+            let mut now_us = 2 * S;
+            if outcome {
+                now_us = S + 2;
+                let next = turns.outcome("t1", &Went::Did, &open(), now_us);
+                assert_eq!(next, None);
+            }
+            let done = turns.poll(&open(), &unjudged, now_us);
+            assert!(
+                matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "m1"),
+                "{done:?}"
+            );
+            assert!(turns.poll(&open(), &unjudged, now_us + 1).is_empty());
+        }
+        // A newer one takes its place, and a cut speech or a stop leaves none.
+        let mut turns = turning();
+        let taken = turns.request(&marked("m2"), &open(), &unjudged, S + 2);
+        assert_eq!(taken, Taken::Waits);
+        assert_eq!(turns.passed_over(), [(marked("m1"), "busy")]);
+        turns.speech_cut("l-6");
+        assert!(turns.passed_over().is_empty());
+        turns.speech_cut("l-7");
+        assert_eq!(turns.passed_over(), [(marked("m2"), "speech_over")]);
+        assert!(turns.poll(&open(), &unjudged, 3 * S).is_empty());
+        let mut turns = turning();
+        assert_eq!(turns.stop(S + 2), [marked("m1")]);
+        assert!(turns.poll(&open(), &unjudged, 3 * S).is_empty());
+        // Any other turn, the lamp's own words' included, still passes it over.
+        let mut turns = Turns::new();
+        let own = req("w1", "l-6", "talk", "body", "nod");
+        assert!(matches!(
+            turns.request(&own, &open(), &unjudged, 0),
+            Taken::Given(_)
+        ));
+        let taken = turns.request(&marked("m1"), &open(), &unjudged, 1);
+        assert_eq!(taken, Taken::Passed("busy"));
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

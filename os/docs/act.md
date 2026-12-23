@@ -121,6 +121,10 @@ light and a paired computer's moves go as before.
     are weighed as it goes, at the talker's rank (4);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
+  - one that meets the lamp turning to someone (attention's 2 s) waits that out
+    (`waits` again) and then goes: the turn is asked as a line is called for the
+    lamp, just before the answer, so the first words' move met it and was lost.
+    A newer such move takes its place, and a cut speech or a stop ends the wait;
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. Asked more than
