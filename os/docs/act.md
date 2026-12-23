@@ -92,6 +92,23 @@ light and a paired computer's moves go as before.
   speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
+- **Turning to someone takes the head** (rank 3, the PM's 14:50 on #12464).
+  `pai-attention` asks for its turn on `act/request` (`from: attention`,
+  `kind: body`, `what: look`, `args.why`: `called`, `arrived` or `speaking`,
+  `args.lasts_ms`: how long the turn holds), every turn under the one cause
+  `attention`, so a turn to a second person follows the first's as a step's
+  later move does. One with any other `why`, or none,
+  is passed over as `not_a_turn`: someone simply sitting there (`facing`) is
+  no turn, so a nod while a person talks still goes.
+  - It is granted as any higher rank is. A move of the brain's (5) or a
+    reflex's (6) under way is cut: `body/move` has no cancel, so the look is
+    asked at attention's claim (`conversation`), and the body's stronger claim
+    ends the move playing and turns to the face. What waited behind that move
+    is passed over as `busy`.
+  - Through the turn, their moves are `busy`. It is a turn's length, not a
+    rate: the stream asks again in its next step if it still wants the move.
+  - A person's app (2) goes over it, and a paired computer's lease keeps the
+    head from it.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
@@ -151,8 +168,11 @@ never one for a heard line.
 ## `act/turns`
 
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
-`follows`, `waits`, or `passed` with its code (`busy`, `leased`, `held`,
-`shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`,
-`not_carried`). Ids and codes only, never words, so it may leave the lamp. A
+`follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
+`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`,
+`not_ours`, `not_carried`). A step's later move that waited is told too when
+it goes no further: `before_ended` when the move before it ended `cut`,
+`dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
+own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live watch read it.

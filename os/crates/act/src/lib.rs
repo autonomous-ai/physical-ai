@@ -228,6 +228,11 @@ impl Act {
                 }
             }
         }
+        // A step's later moves that waited behind a turn that ended or was
+        // taken: each is told, so every request has its line.
+        for (request, why) in self.turns.passed_over() {
+            self.taken(&request, turns::Taken::Passed(why), now_us);
+        }
     }
 
     /// What became of a request: sent, told on `act/turns`, and journaled.
