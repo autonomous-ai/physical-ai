@@ -4,8 +4,8 @@
 ceilings of 24 per light channel and 35 raw volume. It has no face or voice
 subscriptions, no triggers, and no action steps. A face arriving in the
 evening or morning cannot start a glow or hum from this skill. Welcome back
-handles its usual greeting independently. [Night sleep](alive.md#night-sleep-is-a-skill)
-and Expression still own sleep and waking.
+handles its usual greeting independently. Mood says
+when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
 
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
@@ -36,7 +36,7 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| (Expression, always) | Expression accepts leased rest intents. While pai-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
+| (Expression, always) | Expression accepts leased rest intents. When the lamp sleeps is the one sleep rule's ([alive.md](alive.md#one-sleep-rule)). Its existing `--enable` remains necessary for actuator requests. |
 | `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
