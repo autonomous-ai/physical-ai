@@ -2620,6 +2620,61 @@ fn a_standing_elbow_pushed_120_down_by_a_hand_is_not_eased() {
     assert_eq!(goals, [2_650, 2_600]);
 }
 
+/// The PM's 18:08 on #12464: a lamp pushed down by a hand should stand back
+/// up once the hand lets go, as a person straightens up. With the product's
+/// own limits (`--give-way return` and `--limp on`, `pai-body`'s defaults), a
+/// standing elbow held 120 down by a hand for half a minute goes back to its
+/// stand within 5 s of being let go, and stays: the stand goal is kept under
+/// the hand. Nothing new moves, so there is nothing for an SDK holder to
+/// stand aside from (the Lead's two cases, 18:14).
+#[test]
+fn a_standing_elbow_pushed_down_by_a_hand_stands_back_up_once_let_go() {
+    let ends = Duration::from_secs(90);
+    let (mut lamp, mut clock) = folded(ends);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.strains = vec![(Duration::ZERO, Duration::from_secs(40), 2, 190)];
+    lamp.hand = Some((Duration::from_secs(8), Duration::from_secs(40), 2, 2_480.0));
+    let time = clock.time.clone();
+    let news = || Some((Mood::Listening, 100));
+    let (mut held, mut last) = (None, None);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            limp: true,
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        news,
+        |glimpse| {
+            let now = time.get();
+            if now > Duration::from_secs(35) && now < Duration::from_secs(40) {
+                held = Some((glimpse.stand, glimpse.arm_positions));
+            }
+            // Back up within 5 s of the hand's let-go, and so until the run
+            // ends (it folds down as it leaves, after `ends`).
+            if now > Duration::from_secs(45) && now < ends {
+                last = Some((glimpse.stand, glimpse.arm_goals, glimpse.arm_positions));
+                assert_eq!(
+                    (glimpse.stand, glimpse.arm_goals),
+                    (1.0, [2_650, 2_600]),
+                    "at {now:?}"
+                );
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (_, held_at) = held.expect("under the hand");
+    assert!(held_at[1] <= 2_500, "the hand had it down: {held_at:?}");
+    let (stand, goals, at) = last.unwrap();
+    assert_eq!(stand, 1.0, "standing at the end: {report:?}");
+    assert_eq!(goals, [2_650, 2_600], "the stand goal is kept, at {at:?}");
+    assert!(at[1].abs_diff(2_600) <= 5, "back at its stand: {at:?}");
+}
+
 /// lamp-4ace, 20 to 24 Oct: three strains of the elbow in half an hour sat
 /// the lamp down for the rest of a five-day run, and it never stood again
 /// until restarted. Three inside `Standing::RETREAT_WINDOW` rest it
@@ -6672,6 +6727,12 @@ fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
     // Counted only: a nod from the stand is inside every stop and doesn't tip.
     assert_eq!(
         (tipping.moving_tips, tipping.past_stops),
+        (0, 0),
+        "{tipping:?}"
+    );
+    // And the sweep's collision grid (`collide`) finds it clear and inside what it covers.
+    assert_eq!(
+        (tipping.collides, tipping.outside_sweep),
         (0, 0),
         "{tipping:?}"
     );

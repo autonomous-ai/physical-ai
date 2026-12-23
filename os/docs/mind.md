@@ -12,7 +12,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What | From | When | Into the prompt? |
 |---|---|---|---|
 | The person's line | the voice, by `mind/hear` | each line | yes: the user message |
-| The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
+| The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names), then in plain words how long someone has been here (`here.since_us`) and how tall the lamp stands (`self.posture`), also when the JSON is cut |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes; each exchange with the day it was said and the day before it, in the lamp's zone (`time::said_day`), so "yesterday" in it reads from that day |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
@@ -28,9 +28,9 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 | Ask | Of | For | Carries |
 |---|---|---|---|
-| `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `body/move` | `pai-body` | a named move, any of the contract's `BodyMoveRequest::NAMED` (the names every body plays, v1's recorded moves among them): when someone asks for a move, the one they name or the nearest to it | `{id, cause, claim, move}` |
 | `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
-| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
+| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). What a skill's function makes is made at once, never after a line: the mind's own words go beside it | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
 | `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
@@ -44,7 +44,8 @@ doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `
 
 An act its actor took is said to have worked only when its outcome says so (`robot/outcome`, the
 mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
-outcomes together, at most 1.5 s in all, and tells the model each act's `state`: `done` on `did`;
+outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
+has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
@@ -119,7 +120,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it; two of the example moments are a move
-   someone asks for ("a happy wiggle"). A moment's and a `talk`'s asks
+   someone asks for ("a happy wiggle"). What goes on out in the world it looks up, and when that
+   brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
@@ -129,8 +131,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
    first words after the acts are spaced from those before; every other piece stays as written. That
    second call goes when the first round's words reached the voice before its acts and every act did
-   what was asked (`ok`, its outcome `done`, and not `already`): those words were the answer (the Dec 22
-   build). A read, a search or a task's prepare has no outcome, so it is always worded.
+   what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
@@ -210,7 +212,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
-| A round's acts' outcomes | waited for together, at most 1.5 s, before the words after the acts |
+| A round's acts' outcomes | waited for together, at most 1.5 s (a motion's 0.3 s while nothing was heard), before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |

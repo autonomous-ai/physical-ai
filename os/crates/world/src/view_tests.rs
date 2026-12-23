@@ -725,11 +725,11 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     assert_eq!(later.turn, None, "a pause not said again is over");
     assert_eq!(later.here, None, "presence not said for 3 s is not known");
     run.voice(T0 + 16 * S, "resting");
-    // Gone: held 20 s, then nobody.
-    for s in 17..=45 {
+    // Gone: held 20 s, then a minute more, then nobody.
+    for s in 17..=100 {
         run.presence(T0 + s * S, false, u32::try_from(s - 16).unwrap());
     }
-    assert!(!run.world.view(T0 + 45 * S, false).here.unwrap().someone);
+    assert!(!run.world.view(T0 + 100 * S, false).here.unwrap().someone);
     assert_eq!(
         run.kinds(),
         [
@@ -831,6 +831,84 @@ fn an_arrival_and_its_face_are_told_together() {
         run.kinds(),
         [Kind::Arrived, Kind::FaceCame, Kind::Facing, Kind::Near]
     );
+}
+
+/// One second at the desk: presence and the faces said, and the picture's
+/// news.
+fn desk_second(run: &mut Replay, at: u64, nobody_s: u32, faces: &[Value]) -> Vec<WorldEventKind> {
+    run.presence(at, nobody_s == 0, nobody_s);
+    let news = seen(run, at, faces);
+    news.into_iter().map(|(kind, _)| kind).collect()
+}
+
+/// The product owner's desk, 23 Dec: his face lost for a while as the head
+/// turned, found again under a new id, and he was told "you're back".
+#[test]
+fn a_face_lost_and_found_at_the_desk_is_one_stay() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let me = |id| [face_json(id, 0.3, true, None)];
+    for s in 1..=10 {
+        desk_second(&mut run, T0 + s * S, 0, &me("f1"));
+    }
+    for s in 11..=60 {
+        let nobody = u32::try_from(s - 10).unwrap();
+        assert_eq!(desk_second(&mut run, T0 + s * S, nobody, &[]), [], "{s} s");
+    }
+    for s in 61..=70 {
+        assert_eq!(desk_second(&mut run, T0 + s * S, 0, &me("f9")), [], "{s} s");
+    }
+    let view = run.world.view(T0 + 70 * S, false);
+    let here = view.here.unwrap();
+    assert_eq!((here.someone, here.since_us), (true, T0 + S), "one stay");
+    assert_eq!(view.people[0].track, "f1");
+    assert_eq!(view.people[0].here_s, 69);
+}
+
+/// Someone really gone is told once, and whoever comes next has arrived.
+#[test]
+fn a_leaving_is_told_after_the_stay_and_the_next_face_is_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f1", 0.3, true, None)]);
+    let mut gone = Vec::new();
+    for s in 2..=100 {
+        gone.extend(desk_second(
+            &mut run,
+            T0 + s * S,
+            u32::try_from(s - 1).unwrap(),
+            &[],
+        ));
+    }
+    gone.sort_by_key(|kind| *kind == Kind::Left);
+    assert_eq!(gone, [Kind::FaceGone, Kind::Left]);
+    let news = desk_second(
+        &mut run,
+        T0 + 101 * S,
+        0,
+        &[face_json("f2", 0.3, true, None)],
+    );
+    assert!(news.contains(&Kind::Arrived), "{news:?}");
+    assert!(news.contains(&Kind::FaceCame), "{news:?}");
+    let view = run.world.view(T0 + 101 * S, false);
+    assert_eq!(view.people[0].track, "f2");
+}
+
+/// With two in view, a new face may be either's or a third's: a new one.
+#[test]
+fn a_new_face_after_two_is_nobodys_return() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let two = [
+        face_json("f1", 0.3, true, None),
+        face_json("f2", 0.2, true, None),
+    ];
+    desk_second(&mut run, T0 + S, 0, &two);
+    desk_second(&mut run, T0 + 2 * S, 1, &[]);
+    desk_second(&mut run, T0 + 3 * S, 0, &[face_json("f3", 0.3, true, None)]);
+    let view = run.world.view(T0 + 3 * S, false);
+    assert_eq!(view.people[0].track, "f3");
 }
 
 /// The lamp speaking first opens the window for an answer. That is its own
