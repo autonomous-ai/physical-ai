@@ -5693,6 +5693,48 @@ fn rest_glances_watched(
     (report, seen)
 }
 
+/// With eyes that look and nobody in view, a line opened from rest is a
+/// call at most every two minutes (`OPENED_ALONE_EVERY`): of lines opened at
+/// 3, 40 and 130 s in an empty office, the one at 40 s gets no glance. Its
+/// name at 150 s still gets one.
+#[test]
+fn alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes() {
+    let opened = [3, 40, 130];
+    let moods = move |at: Duration| {
+        if opened
+            .iter()
+            .any(|from| (*from..*from + 3).contains(&at.as_secs()))
+        {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        }
+    };
+    let heard = move |at: Duration| {
+        opened
+            .iter()
+            .any(|from| (from.saturating_sub(1)..*from + 3).contains(&at.as_secs()))
+    };
+    let (_, _, seen) = called_run_by(true, true, moods, heard, &[150], None);
+    // When each glance for a call began.
+    let began: Vec<u64> = seen
+        .windows(2)
+        .filter(|pair| pair[1].1 == Some("called") && pair[0].1 != Some("called"))
+        .map(|pair| pair[1].0.as_secs())
+        .collect();
+    let at = |from: u64, to: u64| {
+        began
+            .iter()
+            .filter(|secs| (from..to).contains(*secs))
+            .count()
+    };
+    assert_eq!(
+        (at(3, 15), at(40, 52), at(130, 142), at(150, 165)),
+        (1, 0, 1, 1),
+        "{began:?}"
+    );
+}
+
 /// After a look it was asked for (here `look_right` at 3 s), Expression's
 /// rest glance at 10 s is held (`ASKED_MOVE_REST`): the lamp stays where
 /// it was asked to look. One asked at 19 s, 16 s after the look, plays.
@@ -11265,6 +11307,93 @@ fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
         None,
     );
     assert_eq!(report.calls, 0);
+}
+
+/// Asked to look at someone (`look_at_face`) with nobody in view, under
+/// `Limits::look_at_name`: the look is dropped as no face in view, and the
+/// lamp glances once toward the voice, as for a call, then lets it go. A
+/// person asked "look at me" in the dark turns toward the voice once.
+/// Without the switch, it is only dropped. At the call's rate: a call just
+/// before it, or looks asked again and again, glance once.
+#[test]
+fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
+    let run = |look_at_name: bool, called: Option<u64>, looks: &'static [u64]| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            look_at_name,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut asked = 0;
+        let mut was_called = false;
+        let (mut fates, mut glanced) = (Vec::new(), Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Thinking, 0)),
+            move || {
+                let now = time.get();
+                let look = looks
+                    .get(asked)
+                    .is_some_and(|at| now >= Duration::from_secs(*at));
+                asked += usize::from(look);
+                let call = !was_called && called.is_some_and(|at| now >= Duration::from_secs(at));
+                was_called |= call;
+                Asked {
+                    seen: Some(Seen { face: None }),
+                    gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                    called: call,
+                    ..Default::default()
+                }
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+                glanced.push((seen_at.get(), glimpse.gesture == Some("called")));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        // When each glance began.
+        let began: Vec<Duration> = glanced
+            .windows(2)
+            .filter(|pair| pair[1].1 && !pair[0].1)
+            .map(|pair| pair[1].0)
+            .collect();
+        (fates, began)
+    };
+    let (fates, began) = run(true, None, &[10]);
+    assert!(
+        fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(
+        began.len() == 1 && began[0] >= Duration::from_secs(10),
+        "{began:?}"
+    );
+    let (fates, began) = run(false, None, &[10]);
+    assert!(fates.contains(&("look_at_face", "dropped: no face in view")));
+    assert!(began.is_empty(), "{began:?}");
+    // "Hey Lamp" at 5 s, the look at 8 s: one glance, the call's.
+    let (_, began) = run(true, Some(5), &[8]);
+    assert_eq!(began.len(), 1, "{began:?}");
+    // The look asked every 2 s from 4 to 18 s: a glance at most every 10 s
+    // (`CALLED_EVERY`).
+    let (_, began) = run(true, None, &[4, 6, 8, 10, 12, 14, 16, 18]);
+    assert!((1..=2).contains(&began.len()), "{began:?}");
+    // Measured from the first ask, since `called_at` is set at the ask and
+    // the first glance waits for the folded lamp to stand.
+    assert!(
+        began
+            .get(1)
+            .is_none_or(|second| *second >= Duration::from_secs(14)),
+        "{began:?}"
+    );
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called

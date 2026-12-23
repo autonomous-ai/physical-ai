@@ -62,6 +62,15 @@ asks the pages again, which now finds none of what was forgotten, and starts the
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far and what waited for the next moment all go.
 
+**The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
+`all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
+it does and, for one with several steps, their names. A forget keeps it. At a switch every
+program starts at once, so a list not given in those 5 s is asked again in the background every
+30 s, never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+place at the opening's end, the day's parts and the conversation kept. The journal says "the
+skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
+skills", never a skill's words.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
@@ -144,10 +153,26 @@ contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 ac
 checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
 answer isn't kept in the history.
 
+The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
+else nothing.
+The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
+into the opening with the page), so the stream notices a routine's moment and decides in the same step
+whether to act on it (the PM's 08:37 on #12464).
+
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
 action with nothing to do. On any other kind the words stay as written.
+
+A `body` action names a move of the body's: one of its own names exactly
+(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
+five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
+`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+`what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
+face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
+action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
+and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
+`thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
 
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
 `pai-call` took that line as for the lamp:
@@ -156,6 +181,12 @@ A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says
 - with none named, a talk answers the line that started its step, or else the newest line the
   moment told (a clock step after a failed one can tell a line again);
 - only a talk in a moment that told no line is the lamp's own and answers nobody.
+
+`tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
+synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
+pins which ones `record::parse` refuses, and how many name their mood with one of the four words, so a
+change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
+first answer for each case.
 
 ## The day so far
 

@@ -1998,8 +1998,11 @@ between them:
   `still`), or once presence says nobody is there, nothing is owed. An
   arrival at a lamp already awake and moving is owed the same: a rise a tap
   or a voice began, or a face taken up again after presence lost it for
-  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
-  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged on
+  its first two steps, since the still count is a step late: a move begun
+  on the arrival's own step (a gesture) shows on the next and is owed the
+  same, while the gaze's own turn to the person owes nothing. The turn a
+  restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
@@ -2467,6 +2470,12 @@ rule 8). Without it, a lamp at rest is not stirred, exactly as before.
 A glance does not begin until 2.5 s after the last talk, call or arrival (2026-12-15): begun while the head was still at the listening pose, it took that as where the head rests and kept it there. On our test lamp, after its name was heard, the head stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod.
 
 Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
+
+**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
+- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
+- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
+- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
+- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
@@ -4899,7 +4908,13 @@ An explicit empty sight clears it immediately. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
-calibration the claim ends once as `dropped` with reason `no_face`. Body
+calibration the claim ends once as `dropped` with reason `no_face`. Under `--look-at-name`,
+with nobody in view it then glances once toward the voice, as for a call (`clips::CALLED`, when
+nothing else plays or waits), and lets it go. It keeps the call's rate and counts as one with it
+(`CALLED_EVERY`, 10 s): "Hey Lamp, look at me" glances once, and a look asked again and again
+doesn't turn it at each. A person asked "look at me" in the dark turns toward
+the voice once (the morning check's look on 23 Dec: the line came inside a conversation, so no call
+glanced). Test: `asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip
 like any other move. It turns for 0.6 s, holds for 0.4 s and returns for

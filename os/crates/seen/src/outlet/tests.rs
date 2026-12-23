@@ -1,9 +1,8 @@
-//! Activity and posture together behind the ring's mark, each against its
-//! local stand-in server: one mark for each frame, and no frame twice.
+//! Activity and posture together, each against its local stand-in server:
+//! one frame shared when both want it, and no frame twice.
 use super::*;
 use crate::activity::tests::{Mock as ActivityMock, Reply, Script, pace};
 use crate::gate::Closed;
-use crate::mark::{BLINK_US, FRESH_US, Marked, tests::FakeRing};
 use crate::pose::client::{Address, Client};
 use crate::pose::mock::{Mock as PoseMock, Reply as PoseReply, Seen, public};
 use std::time::{Duration, Instant};
@@ -31,55 +30,42 @@ fn captured(at_us: u64) -> Frame {
     meta
 }
 
-/// Ask through the mark at `at_us`, have the ring draw it, and pass one
-/// frame captured inside the blink: whether a frame was wanted (a mark
-/// asked).
-fn one_frame(marked: &mut Marked<FakeRing, Outlet>, at_us: u64, jpeg: &[u8]) -> bool {
-    let asks = marked.ring_mut().asks.len();
-    assert!(
-        !marked.ready(at_us),
-        "no frame before the ring drew the mark"
-    );
-    if marked.ring_mut().asks.len() == asks {
+/// Pass one frame captured at `at_us` if the outlet wants one then: whether
+/// it did.
+fn one_frame(outlet: &mut Outlet, at_us: u64, jpeg: &[u8]) -> bool {
+    if !outlet.ready(at_us) {
         return false;
     }
-    marked.ring_mut().draws(at_us);
-    assert!(marked.ready(at_us + FRESH_US), "drawn: a frame is asked");
-    marked.frame(at_us + FRESH_US + MS, &captured(at_us + FRESH_US), jpeg);
+    outlet.frame(at_us + MS, &captured(at_us), jpeg);
     true
 }
 
 #[test]
-fn activity_and_posture_share_one_mark_and_neither_takes_a_frame_twice() {
+fn activity_and_posture_share_one_frame_and_neither_takes_a_frame_twice() {
     let activity_server = ActivityMock::start(vec![Script::Answer(vec![Reply::Labels(vec![])])]);
     let pose_server = PoseMock::start(vec![PoseReply::Ergo(None)]);
     let mut pose = pose(&pose_server);
     // Posture's gate open: its line said.
     pose.step(0, Ok(()), false);
-    let outlet = Outlet {
+    let mut outlet = Outlet {
         activity: Some(Box::new(Activity::new(activity_server.endpoint(), pace()))),
         pose: Some(Box::new(pose)),
     };
-    let mut marked = Marked::new(FakeRing::default(), outlet);
 
-    // Both want the first frame: one ask of the ring, one frame to each.
+    // Both want the first frame: one frame, to each.
     let first = [0xff, 0xd8, 1, 0xff, 0xd9];
-    assert!(one_frame(&mut marked, S, &first));
-    assert_eq!(marked.ring_mut().asks.len(), 1, "one mark for both");
-    assert_eq!(marked.counts().passed, 1);
-    let inner = marked.inner();
-    assert_eq!(inner.activity.as_ref().unwrap().counts().frames, 1);
-    assert_eq!(inner.pose.as_ref().unwrap().counts().sent, 1);
+    assert!(one_frame(&mut outlet, S, &first));
+    assert_eq!(outlet.activity.as_ref().unwrap().counts().frames, 1);
+    assert_eq!(outlet.pose.as_ref().unwrap().counts().sent, 1);
 
-    // The burst's next frames: activity's alone, each its own mark;
-    // posture, not due for 30 s, takes none of them.
+    // The burst's next frames: activity's alone; posture, not due for
+    // 30 s, takes none of them.
     let mut at = S;
     for n in 2..=4u8 {
         at += crate::activity::SPACING_US;
-        assert!(one_frame(&mut marked, at, &[0xff, 0xd8, n, 0xff, 0xd9]));
-        assert_eq!(marked.ring_mut().asks.len(), usize::from(n));
+        assert!(one_frame(&mut outlet, at, &[0xff, 0xd8, n, 0xff, 0xd9]));
     }
-    let inner = marked.inner();
+    let inner = &outlet;
     assert_eq!(inner.activity.as_ref().unwrap().counts().frames, 4);
     assert_eq!(inner.pose.as_ref().unwrap().counts().sent, 1, "no second");
 
@@ -104,10 +90,9 @@ fn activity_and_posture_share_one_mark_and_neither_takes_a_frame_twice() {
         assert_eq!(seen.frames[0], first);
     });
 
-    // The gate closing stops both and lets the mark go.
-    marked.stopped();
-    assert!(!marked.holds_mark());
-    let pose = marked.inner_mut().pose.as_mut().unwrap();
-    pose.step(at + BLINK_US, Err(Closed::PrivacyClosed), false);
+    // The gate closing stops both.
+    outlet.stopped();
+    let pose = outlet.pose.as_mut().unwrap();
+    pose.step(at + S, Err(Closed::PrivacyClosed), false);
     assert!(!pose.ready(at + 60 * S), "closed: posture takes none");
 }

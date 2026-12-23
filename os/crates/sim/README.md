@@ -233,7 +233,9 @@ until that scene time: the face's `speaking`, and the ears' speech score on
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`
 and `lamp folds` (the lamp's own body, as `pai-body` says it, at the virtual
 body's counts, for a scene played without the real body; a scene with neither word passes on
-the real `pai-body`'s pose and limits, stamped with the scene's clock), `slide closed` and
+the real `pai-body`'s pose and limits, stamped with the scene's clock), `mute` and `unmute` (the
+voice's mute on `voice/mute`, as the button's long press does it; a `say` then is heard by nobody),
+`slide closed` and
 `slide open` (the privacy slide: the scene leaves its word in `DIR/scene-slide`, and
 pai-sim's stand-in voice and its `controls/state` say it at once, so `world/state`'s
 `privacy` and `gate/senses` agree; with neither word the lamp has no slide and reads
