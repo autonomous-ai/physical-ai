@@ -28,7 +28,7 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
-          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1433,11 +1433,16 @@ def scene_first_stop(messages, report, args, requests):
 
 
 def scene_first_unnamed(messages, report, args, requests):
-    """A line with no name is heard, not answered: `hearing/line` with no call, no decision on it, nothing said."""
+    """A line with no name from someone looking away is heard, not answered (no noise, the product owner, 23 Dec 07:40):
+    `hearing/line` with no call, no decision on it, nothing said."""
     lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
     if not need(report, lines, "the-line", "a heard line with no name"):
         return
     line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and not looked_back(world), "looked-away",
+                 "the speaker wasn't facing the lamp at the line" if world is not None and not looked_back(world)
+                 else "the speaker faced the lamp at the line (or no `world/state`): the scene doesn't make the case")
     heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
     if need(report, heard, "heard", "`hearing/line` for it"):
         report.check(not (heard[0].payload.get("called") or {}).get("open"), "not-called",
@@ -1447,6 +1452,31 @@ def scene_first_unnamed(messages, report, args, requests):
     report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
     report.check(not said, "nothing-said", "nothing spoken in the 10 s after it" if not said else f"speaking at {ns(said)}")
+
+
+def scene_first_faced(messages, report, args, requests):
+    """A line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464 c7973734644): the
+    stream's listening says it's for the lamp and the speaker faces it, so `pai-call` calls it, the talker decides on it,
+    and the lamp's words begin within 3 s of the line's end."""
+    lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+|hi\s+|hello\s+)?lamp\b", m.payload["text"].lower())]
+    if not need(report, lines, "the-line", "a heard line with no name"):
+        return
+    line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and looked_back(world), "faced",
+                 "the speaker faced the lamp at the line" if world is not None and looked_back(world)
+                 else "the speaker wasn't facing the lamp at the line: the scene doesn't make the case")
+    heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
+    called = [m for m in heard if (m.payload.get("called") or {}).get("open")]
+    report.check(bool(called), "called", f"`hearing/line` called it: {called[0].payload.get('called')}" if called
+                 else f"`hearing/line` never called it ({[m.payload.get('called') for m in heard]})")
+    until = line.at_us + ANSWER_MS * 1000
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
+    report.check(bool(decided), "decided", f"the talker decided on it at n={decided[0].n}" if decided
+                 else "the talker decided nothing on it within 3 s")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
+    report.check(bool(said), "answered-within-3s", f"its words began {(said[0].at_us - line.at_us) / 1000:.0f} ms after the line"
+                 if said else "nothing spoken within 3 s of the line")
 
 
 def scene_first_rest(messages, report, args, requests):

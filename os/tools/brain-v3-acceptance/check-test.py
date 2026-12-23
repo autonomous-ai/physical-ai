@@ -706,16 +706,27 @@ def first_minute_test():
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
 
-    def unnamed(answered=False):
-        r = Recording().world(4.0)
-        r.add(15.0, "voice/heard", {"text": "where did I put that file", "finished": True})
-        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": False}, "start_us": 15 * S})
+    def unnamed(answered=False, facing=False, called=False, said_s=16.5):
+        r = Recording()
+        r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
+        r.add(15.0, "voice/heard", {"text": "what time is my next meeting", "finished": True})
+        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": called, "why": "faced"}, "start_us": 13 * S})
         if answered:
-            r.add(16.0, "mind/decision", {"cause": "line", "said": True})
-            r.add(16.5, "voice/state", {"state": "speaking"})
+            r.add(15.6, "mind/decision", {"cause": "line", "said": True})
+            r.add(said_s, "voice/state", {"state": "speaking"})
         return r
-    expect("first-unnamed: heard, not answered, passes", unnamed().run("first-unnamed"), 0, "PASS not-answered")
+    expect("first-unnamed: looking away, heard, not answered, passes", unnamed().run("first-unnamed"), 0, "PASS not-answered")
     expect("first-unnamed: answered fails", unnamed(answered=True).run("first-unnamed"), 1, "FAIL nothing-said")
+    expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
+           "FAIL looked-away")
+    expect("first-faced: facing, called and answered within 3 s, passes",
+           unnamed(facing=True, called=True, answered=True).run("first-faced"), 0, "PASS answered-within-3s")
+    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced"), 1, "FAIL called")
+    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced"), 1, "FAIL answered-within-3s")
+    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced"),
+           1, "FAIL answered-within-3s")
+    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced"), 1,
+           "FAIL faced")
 
     def rest(act_s=None, said_s=None):
         r = Recording().world(4.0)
