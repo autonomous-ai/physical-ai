@@ -128,7 +128,7 @@ pub(crate) struct Grown {
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
-    /// When a person's words were last heard, said to the lamp or not.
+    /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
     /// The newest changes `news` tells, each kind once.
     news: VecDeque<(WorldEventKind, u64)>,

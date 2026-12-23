@@ -2091,13 +2091,14 @@ fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
     ));
     let told = serde_json::to_string(&run.world.view(T0 + 2 * S, false)).unwrap();
     assert!(!told.contains("Anna"), "{told}");
-    // Noise after it doesn't start the count again; the voice's own line does.
+    // Noise after it doesn't start the count again, and neither does `voice/heard` alone: it still
+    // carries the lamp's own voice heard back, which `hearing/line` takes out of the words.
     let later = T0 + 1_810 * S;
     run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
     assert_eq!(ago(&mut run, later), Some(1_809_000));
     let heard = json!({"request": 1, "text": "hello", "finished": false});
     run.feed(Input::Heard, "voice", later, heard);
-    assert_eq!(ago(&mut run, later + S), Some(1_000));
+    assert_eq!(ago(&mut run, later + S), Some(1_810_000));
 }
 
 /// What changed in the last half minute, in one line, each kind once with its age; the lamp's own
