@@ -6637,6 +6637,99 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
     );
 }
 
+/// Piece Q, Peter-actor's hold on #12656: each whole-arm look played through the motor loop from
+/// the stand, on a lamp whose servos' ranges are read (75c9). The swap keeps it inside the reach it
+/// builds: the base within `own_yaw_reach` (480) of home, the head's pitch within a gesture's reach
+/// (`GESTURE_REACH`, or the app's wider) of the stand, the roll as the unit gives it (1 count).
+/// `aim_user` looks ahead, so the base and the roll don't move; `aim_left` turns the base the way
+/// `look_left` does, `aim_right` the other way.
+#[test]
+fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
+    let home_yaw = 2_015_i32;
+    let mut turned = std::collections::HashMap::new();
+    for (name, _) in crate::aim::MOVES {
+        let marker = crate::aim_run::marker(name).unwrap();
+        let (report, _, steps) = gesture_run_app(
+            marker,
+            Duration::from_secs(8),
+            24,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        let rested = steps
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(8))
+            .unwrap();
+        // The steps the look itself plays (the speaking mood sways the base before and after).
+        let after: Vec<&Step> = steps.iter().filter(|step| step.1 == Some(name)).collect();
+        let span = |joint: usize| {
+            let at = after.iter().map(|step| i32::from(step.2[joint]));
+            (at.clone().min().unwrap(), at.max().unwrap())
+        };
+        let (yaw_least, yaw_most) = span(2);
+        let (roll_least, roll_most) = span(1);
+        let (pitch_least, pitch_most) = span(0);
+        eprintln!(
+            "{name}: played {}, yaw {yaw_least}..{yaw_most}, roll {roll_least}..{roll_most}, pitch {pitch_least}..{pitch_most} (rested at {:?})",
+            report.gestures - report.gestures_dropped,
+            rested.2
+        );
+        // The base never past the body's own span around home.
+        assert!(
+            (yaw_least - home_yaw).abs() <= 480 + 2 && (yaw_most - home_yaw).abs() <= 480 + 2,
+            "{name}: the base went {yaw_least}..{yaw_most}"
+        );
+        // The roll as the unit gives it, and the pitch within a gesture's reach of the stand.
+        let rest = rested.2.map(i32::from);
+        assert!(
+            roll_most - roll_least <= 4,
+            "{name}: the roll went {roll_least}..{roll_most}"
+        );
+        let reach = GESTURE_REACH[0].max(1_016.0) as i32;
+        assert!(
+            (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
+            "{name}: the pitch went {pitch_least}..{pitch_most}"
+        );
+        turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
+    }
+    // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
+    // (35 counts here). Left the way `look_left` turns it, right the other way, ten times that.
+    let (least, most) = turned["aim_user"];
+    assert!(
+        least >= -50 && most <= 50,
+        "aim_user turned the base {least}..{most}"
+    );
+    let left_sign = crate::clips::LOOKS[0]
+        .frames
+        .iter()
+        .map(|f| f[2])
+        .sum::<i16>()
+        .signum();
+    let (left_least, left_most) = turned["aim_left"];
+    let (right_least, right_most) = turned["aim_right"];
+    if left_sign < 0 {
+        assert!(
+            left_least < -300 && left_most <= 50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_most > 300 && right_least >= -50,
+            "aim_right {right_least}..{right_most}"
+        );
+    } else {
+        assert!(
+            left_most > 300 && left_least >= -50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_least < -300 && right_most <= 50,
+            "aim_right {right_least}..{right_most}"
+        );
+    }
+}
+
 /// The head's pitch up: the floor (1,670, a lamp-4ace servo's own limit) held it to 230 counts from
 /// the standing pose's 1,900; with the app reach it is the servo's own stored limit (75c9: 1,457)
 /// less the margin: a lean of 380 up is played whole.
