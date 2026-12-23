@@ -158,7 +158,7 @@ servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như
 
 ## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.59)
 
-Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi hay chương trình SDK, chạy với
+Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi, chạy với
 `--lease-socket`), Body báo trạng thái lease trên bus mỗi khi đổi và mỗi giây một lần
 (`lease::Report`). Nhờ vậy lớp hành động không trao lượt cho các động tác của bộ não trong lúc đầu
 đèn đang bị giữ:
@@ -170,7 +170,9 @@ Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi hay ch
   được trả lại (`{"state":"free"}`).
 
 `since_us` là lúc trạng thái ấy bắt đầu. Lần giữ quá hạn được báo `free`, `lapsed` ngay trong bước
-hết hạn. Không có bus thì không báo gì.
+hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ hay không, không nói ai giữ. Chỉ
+`pai-control` lấy lease này: ứng dụng SDK qua `pai-bridge` điều khiển thân đèn bằng `body/mood` và
+`body/gaze` mà không lấy lease, nên lúc đó `body/lease` vẫn báo `free`. Không có bus thì không báo gì.
 
 ## Giữ yên khi đèn trả lời
 

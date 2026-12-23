@@ -1829,7 +1829,7 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
 - **A plain nod only:** every other gesture, a lively one (a nod too), a skill's, and a paired computer's
   or an app's from pai-control, is dropped and said `held` (`body::QUIET_HELD`), which pai-control
   passes to its asker as the why. Nothing says why.
-- **pai-control's lease stands back** as in a conversation: `{"lease":"suspended","why":"conversation"}`,
+- **pai-control's lease stands back:** `{"lease":"suspended","why":"conversation"}`,
   so a holder's look, pose and limp wait.
 - **The face is still followed** whenever the lamp listens or speaks, as before.
 
@@ -3476,12 +3476,15 @@ product unit passes it (`/run/pai-body/lease.sock`, #4568).
 
 **Who holds it, said on the bus (`body/lease`, contract 0.59).** With the bus, the body says
 the lease's state on change and once a second (`lease::Report`), so the action layer can give the
-brain's moves no turn while a paired computer or an SDK program holds the head:
+brain's moves no turn while a paired computer holds the head through `pai-control`:
 `{"state":"held"}` while held, a talk with the lamp included; `{"state":"suspended"}` while the hold
 waits for the voice's care hold; `{"state":"free","why":...}` otherwise, `why` the reason the last hold ended (a lost why,
 `lapsed`, or `gone` when its holder went), until the next hold is taken or given back
 (`{"state":"free"}`). `since_us` is when that state began. A hold past its time is said `free`,
-`lapsed`, in the very step it runs out. Only with `--lease-socket`; without the bus, nothing is said.
+`lapsed`, in the very step it runs out. It says whether the body is held, never by whom. Only
+`pai-control` takes this lease: an SDK app through `pai-bridge` moves the body by `body/mood` and
+`body/gaze` and takes none, so `body/lease` reads `free` while it does, and its moves are weighed as
+any others. Only with `--lease-socket`; without the bus, nothing is said.
 
 The holder read-budget fixture queues more than 4 KiB with one nonblocking
 write before reading its peer. It checks the line cutoff, the 4 KiB read

@@ -1838,7 +1838,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         };
     // `--lease-socket` (#3504, phase 0): pai-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
-    // suspends it is read from the last step (the mood, a hand) and the
+    // suspends it is read from the last step (the care hold, a hand) and the
     // bus (a pause, a sleep, the person's privacy).
     let mut lease_door = match &arguments.lease_socket {
         Some(path) => {
@@ -4392,7 +4392,7 @@ mod tests {
         assert!(door.turn(quiet, now, None, None));
         heard.read_line(&mut line).unwrap();
         assert_eq!(line, "{\"lease\":\"held\",\"tags\":true}\n");
-        // A conversation suspends it, said unasked.
+        // The care hold suspends it, said unasked.
         let talking = Around {
             conversation: true,
             ..quiet

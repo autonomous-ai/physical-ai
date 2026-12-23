@@ -1131,7 +1131,7 @@ pub struct Asked {
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
     /// paired computer's or an app's too. pai-control's lease is suspended
-    /// as in a conversation. Never why: the word is only "quiet".
+    /// (said `conversation`, the word it knows). Never why: the word is only "quiet".
     pub quiet: bool,
 }
 
