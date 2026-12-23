@@ -71,6 +71,19 @@ fn script(text: &str) -> Script {
 }
 
 #[test]
+fn a_chat_held_to_one_path_is_a_404_on_any_other() {
+    let standin = Standin::start(script(
+        r#"{"model": "lamp-mind", "turns": [{"say": "hello", "again": true}]}"#,
+    ))
+    .unwrap();
+    standin.only_chat_at("/api/v1/x/chat/completions");
+    let asked = |path| post(&standin, path, Some(standin.token()), &user("hi", false)).0;
+    assert_eq!(asked("/x/chat/completions"), 404);
+    assert_eq!(asked("/v1/chat/completions"), 404);
+    assert_eq!(asked("/api/v1/x/chat/completions"), 200);
+}
+
+#[test]
 fn a_streamed_turn_says_its_words_one_at_a_time_then_its_call_then_done() {
     let standin = Standin::start(script(
         r#"{"turns": [{"when": "timer", "first_ms": 150, "every_ms": 10,

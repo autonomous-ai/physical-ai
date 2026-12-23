@@ -725,11 +725,11 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     assert_eq!(later.turn, None, "a pause not said again is over");
     assert_eq!(later.here, None, "presence not said for 3 s is not known");
     run.voice(T0 + 16 * S, "resting");
-    // Gone: held 20 s, then nobody.
-    for s in 17..=45 {
+    // Gone: held 20 s, then a minute more, then nobody.
+    for s in 17..=100 {
         run.presence(T0 + s * S, false, u32::try_from(s - 16).unwrap());
     }
-    assert!(!run.world.view(T0 + 45 * S, false).here.unwrap().someone);
+    assert!(!run.world.view(T0 + 100 * S, false).here.unwrap().someone);
     assert_eq!(
         run.kinds(),
         [
@@ -833,6 +833,84 @@ fn an_arrival_and_its_face_are_told_together() {
     );
 }
 
+/// One second at the desk: presence and the faces said, and the picture's
+/// news.
+fn desk_second(run: &mut Replay, at: u64, nobody_s: u32, faces: &[Value]) -> Vec<WorldEventKind> {
+    run.presence(at, nobody_s == 0, nobody_s);
+    let news = seen(run, at, faces);
+    news.into_iter().map(|(kind, _)| kind).collect()
+}
+
+/// The product owner's desk, 23 Dec: his face lost for a while as the head
+/// turned, found again under a new id, and he was told "you're back".
+#[test]
+fn a_face_lost_and_found_at_the_desk_is_one_stay() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let me = |id| [face_json(id, 0.3, true, None)];
+    for s in 1..=10 {
+        desk_second(&mut run, T0 + s * S, 0, &me("f1"));
+    }
+    for s in 11..=60 {
+        let nobody = u32::try_from(s - 10).unwrap();
+        assert_eq!(desk_second(&mut run, T0 + s * S, nobody, &[]), [], "{s} s");
+    }
+    for s in 61..=70 {
+        assert_eq!(desk_second(&mut run, T0 + s * S, 0, &me("f9")), [], "{s} s");
+    }
+    let view = run.world.view(T0 + 70 * S, false);
+    let here = view.here.unwrap();
+    assert_eq!((here.someone, here.since_us), (true, T0 + S), "one stay");
+    assert_eq!(view.people[0].track, "f1");
+    assert_eq!(view.people[0].here_s, 69);
+}
+
+/// Someone really gone is told once, and whoever comes next has arrived.
+#[test]
+fn a_leaving_is_told_after_the_stay_and_the_next_face_is_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f1", 0.3, true, None)]);
+    let mut gone = Vec::new();
+    for s in 2..=100 {
+        gone.extend(desk_second(
+            &mut run,
+            T0 + s * S,
+            u32::try_from(s - 1).unwrap(),
+            &[],
+        ));
+    }
+    gone.sort_by_key(|kind| *kind == Kind::Left);
+    assert_eq!(gone, [Kind::FaceGone, Kind::Left]);
+    let news = desk_second(
+        &mut run,
+        T0 + 101 * S,
+        0,
+        &[face_json("f2", 0.3, true, None)],
+    );
+    assert!(news.contains(&Kind::Arrived), "{news:?}");
+    assert!(news.contains(&Kind::FaceCame), "{news:?}");
+    let view = run.world.view(T0 + 101 * S, false);
+    assert_eq!(view.people[0].track, "f2");
+}
+
+/// With two in view, a new face may be either's or a third's: a new one.
+#[test]
+fn a_new_face_after_two_is_nobodys_return() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let two = [
+        face_json("f1", 0.3, true, None),
+        face_json("f2", 0.2, true, None),
+    ];
+    desk_second(&mut run, T0 + S, 0, &two);
+    desk_second(&mut run, T0 + 2 * S, 1, &[]);
+    desk_second(&mut run, T0 + 3 * S, 0, &[face_json("f3", 0.3, true, None)]);
+    let view = run.world.view(T0 + 3 * S, false);
+    assert_eq!(view.people[0].track, "f3");
+}
+
 /// The lamp speaking first opens the window for an answer. That is its own
 /// doing: only a person's part in it makes it a conversation.
 #[test]
@@ -856,6 +934,105 @@ fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
     run.voice(T0 + 43 * S, "resting");
     run.world.view(T0 + 80 * S, false);
     assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
+}
+
+/// A room where people talk among themselves, a line every 3 s: each line
+/// brings events, and none starts a step of the stream (#12464). Its name
+/// does, each time, also with the conversation it opened still going.
+#[test]
+fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let line = |run: &mut Replay, n: u64| {
+        let at = T0 + n * 3 * S;
+        let turn = |state: &str, since: u64| json!({"line": format!("l-{n}"), "state": state, "since_us": since, "request": n});
+        run.voice(at, "listening");
+        run.feed(
+            Input::Heard,
+            "voice",
+            at,
+            json!({"text": "so", "finished": false}),
+        );
+        run.feed(Input::HearingTurn, "voice", at, turn("speaking", at));
+        run.world.view(at, false);
+        let pause = at + 500 * MS;
+        run.feed(Input::HearingTurn, "voice", pause, turn("pausing", pause));
+        run.world.view(pause, false);
+        let end = at + S;
+        run.feed(Input::HearingTurn, "voice", end, turn("ended", end));
+        run.voice(end, "resting");
+        for look in 0..20 {
+            run.world.view(end + look * 100 * MS, false);
+        }
+    };
+    for n in 1..=10 {
+        line(&mut run, n);
+        let kinds = run.kinds();
+        assert!(kinds.contains(&WorldEventKind::Talking), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Paused), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Conversation), "{kinds:?}");
+        assert!(!kinds.iter().any(|kind| kind.starts_a_step()), "{kinds:?}");
+    }
+    for n in 0..2 {
+        let at = T0 + 40 * S + n * 5 * S;
+        run.feed(
+            Input::NameHeard,
+            "name",
+            at,
+            json!({"score": 0.9, "ago_ms": 400}),
+        );
+        run.world.view(at, false);
+        let kinds = run.kinds();
+        let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
+        assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
+    }
+}
+
+/// A line said by someone turned to the lamp is one event, its id the ref,
+/// which the stream steps on at once; said by someone looking away, with a
+/// still mouth, or with nobody there, it is none (#12464 c7973968596).
+#[test]
+fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
+    let line = |run: &mut Replay, id: &str, is_final: bool, start: u64, at: u64| {
+        let said = json!({"line": id, "final": is_final, "called": {"open": false},
+            "start_us": start, "words": "a private thing"});
+        run.feed(Input::HearingLine, "voice", at, said);
+        run.world.view(at, false);
+        run.world.take_events()
+    };
+    // The face through a line of 2 s, looked at each 500 ms.
+    let told = |facing: bool, mouth: Option<&str>| {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        for look in 0..5 {
+            let at = T0 + look * 500 * MS;
+            let faces = json!({"faces": [face_json("f1", 0.4, facing, mouth)]});
+            run.feed(Input::Faces, "eyes", at, faces);
+            run.world.view(at, false);
+        }
+        run.world.take_events();
+        let opened = line(&mut run, "l-1", false, T0, T0 + 100 * MS);
+        assert!(opened.is_empty(), "a line still open: {opened:?}");
+        let over = line(&mut run, "l-1", true, T0, T0 + 2 * S);
+        // The same face, long after: a line then has its own looks.
+        let later = line(&mut run, "l-2", true, T0 + 60 * S, T0 + 62 * S);
+        assert!(!later.iter().any(|e| e.kind == WorldEventKind::FacedLine));
+        assert!(!format!("{over:?}").contains("private"));
+        over.into_iter()
+            .filter(|event| event.kind == WorldEventKind::FacedLine)
+            .collect::<Vec<_>>()
+    };
+    for mouth in [Some("yes"), Some("unknown"), None] {
+        let events = told(true, mouth);
+        assert_eq!(events.len(), 1, "{mouth:?}");
+        assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
+        assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
+    }
+    assert!(told(true, Some("no")).is_empty(), "a still mouth");
+    assert!(told(false, Some("yes")).is_empty(), "looking away");
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    assert!(line(&mut run, "l-1", true, T0, T0 + S).is_empty(), "nobody");
 }
 
 #[test]
@@ -1251,18 +1428,12 @@ fn at_most_four_people_are_held() {
 }
 
 #[test]
-fn the_lamps_mood_needs_and_health_show_while_fresh() {
+fn the_lamps_mood_and_health_show_while_fresh() {
     let mut run = Replay::new();
-    let mood = |needs: Option<Value>| {
-        let mut mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
-            "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
-            "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
-        if let Some(needs) = needs {
-            mood["needs"] = needs;
-        }
-        mood
-    };
-    run.feed(Input::Mood, "mood", T0, mood(None));
+    let mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
+        "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
+        "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
+    run.feed(Input::Mood, "thought", T0, mood);
     run.feed(
         Input::Health,
         "health",
@@ -1276,49 +1447,10 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
     assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
-    assert!(me.needs.is_none(), "pai-mood says no needs yet");
     assert_eq!(
         me.health.as_deref(),
         Some("warn:body"),
         "no words of the message"
-    );
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 2 * S,
-        mood(Some(
-            json!({ "company": 0.7, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    let needs = run
-        .world
-        .view(T0 + 2 * S, false)
-        .lamp
-        .clone()
-        .unwrap()
-        .needs
-        .unwrap();
-    assert_eq!(
-        (needs.company, needs.rest, needs.curiosity),
-        (0.7, 0.1, 0.3)
-    );
-    // A need outside 0 to 1 is not one.
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 3 * S,
-        mood(Some(
-            json!({ "company": 7.0, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    assert!(
-        run.world
-            .view(T0 + 3 * S, false)
-            .lamp
-            .clone()
-            .unwrap()
-            .needs
-            .is_none()
     );
     let later = run.world.view(T0 + 10 * S, false).lamp.clone().unwrap();
     assert!(later.mood.is_none() && later.health.is_some());

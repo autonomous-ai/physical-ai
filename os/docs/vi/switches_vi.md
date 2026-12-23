@@ -578,7 +578,8 @@ hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lờ
 ## Mở lượt nói với `PAI_SIMPLE_CALL` (#10573)
 
 Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
-lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đã chọn kèm tên
+lời bắt đầu bằng “Hey Lamp”, “Hi Lamp” hoặc “Hello Lamp” (ngôn ngữ nào
+cũng vậy), hoặc lời chào theo ngôn ngữ đã chọn kèm tên
 thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
 Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
 từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
@@ -1893,9 +1894,9 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-Khi chạy, `pai-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
-Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
-tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+`pai-thought` luôn gửi `mood/state` cho vòng sáng và phần đầu, nên cả hai
+thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
+thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 
 ## Mức năng lượng (#10529)
 

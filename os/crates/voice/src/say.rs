@@ -201,6 +201,9 @@ use std::{
 
 /// Where the coordinator reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SAY";
+/// The skill name `pai-mind` says its words under (`pai_mind::acts::SAY_SKILL`):
+/// with `answers`, the answer to a person's line ([`Says::exact_answers`]).
+pub const MIND_SKILL: &str = "mind";
 /// The skill name of the lamp's agent's answers
 /// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
@@ -1939,6 +1942,11 @@ impl Ticket {
         })
     }
 
+    /// Whether it plays words of the lamp's own ([`Self::spoken_line`]).
+    pub(crate) fn has_words(&self) -> bool {
+        self.line.said.is_some()
+    }
+
     /// No bus I/O: a request-specific atomic deadline from the client worker.
     pub fn authority_valid(&self, now_us: u64) -> bool {
         self.guard.as_ref().is_none_or(|guard| guard.valid(now_us))
@@ -2455,6 +2463,24 @@ impl Says {
         (says, LineForTest { request, ..line }, answered)
     }
 
+    /// [`Self::skill_line_for_test`] for an exact line rendered already,
+    /// with the words it was rendered from, or none for a sound.
+    #[cfg(test)]
+    pub(crate) fn exact_line_for_test(
+        skill: &str,
+        text: Option<&str>,
+        samples: Vec<i16>,
+    ) -> (Self, LineForTest, mpsc::Receiver<Answer>) {
+        let words = Words::ExactSound {
+            samples,
+            text: None,
+            pieces: None,
+        };
+        let (says, mut line, answered) = Self::skill_line_for_test(skill, words);
+        line.request.line.said = text.map(|text| (text.to_owned(), pai_msgs::LineSource::Exact));
+        (says, line, answered)
+    }
+
     /// For a test of the voice's turn: one `from` ask for what `source`
     /// keeps, waiting until `expires_at_us`, and where its answer goes.
     #[cfg(test)]
@@ -2899,10 +2925,12 @@ pub const CARE_CUT: &str = "held";
 /// Whether `request` is one a person asked for, which the care hold
 /// (#7689) lets through: the shutdown's last words, the
 /// lamp's agent's answer to the owner's ask, a made skill's run the owner
-/// asked for now, or a line marked as answering the owner.
+/// asked for now, or a line marked as answering the owner. Never the mind's
+/// ([`MIND_SKILL`]): its answer is marked so only to pass the conversation it
+/// is in, and the care hold holds it as before.
 pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
     is_last_words(request)
-        || request.answers
+        || (request.answers && request.skill != MIND_SKILL)
         || request.skill == AGENT_SKILL
         || crate::made_run::answers_now(&request.skill, now)
 }
@@ -3243,11 +3271,25 @@ impl Says {
     /// ([`Request::answers`]) while that run now by the owner's voice is
     /// within [`crate::made_run::ANSWERS_WITHIN`] (#7363: "Fig facts is
     /// running now.", then its failure held for the conversation and lost).
+    /// Also the mind's line asked as the answer to a person's line
+    /// ([`MIND_SKILL`]): its words begin within 8 s or never, so a hold for
+    /// the 45 s of the conversation it answers dropped every one.
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
             request.skill == "prepare-unplug"
-                || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
+                || (request.answers
+                    && (request.skill == MIND_SKILL
+                        || crate::made_run::answers_now(&request.skill, Instant::now())))
+        })
+    }
+
+    /// Whether the next exact line is the mind's answer to a person's line,
+    /// which starts in a pause of the room's talk ([`ANSWER_PAUSE_US`]).
+    pub fn mind_answers(&self) -> bool {
+        self.next_exact().is_some_and(|index| {
+            let request = &self.waiting[index].request;
+            request.answers && request.skill == MIND_SKILL
         })
     }
 
@@ -4427,6 +4469,9 @@ pub struct SoundNow {
     /// Someone's input is taken or may be (a candidate), listening is not
     /// ready, or speech was heard within the last second.
     pub listening: bool,
+    /// As `listening`, but a pause of [`ANSWER_PAUSE_US`] in the speech is
+    /// enough: what the mind's answer to a person waits for.
+    pub talked_over: bool,
     /// The lamp said it would look, and its answer is owed.
     pub reply_owed: bool,
     /// A reminder held for its skill is said first.
@@ -4443,6 +4488,12 @@ pub struct SoundNow {
     /// Speech in the room that nobody addresses to the lamp is not this.
     pub conversing: bool,
 }
+
+/// The pause in the room's speech the mind's answer to a person starts in.
+/// Short, as no line may be open either, and a line ends only after its own
+/// longer pause: the second of quiet a say waits for never came while people
+/// talked on, and every answer ran out unsaid (23 Dec, the main test lamp).
+pub const ANSWER_PAUSE_US: u64 = 300_000;
 
 /// Whether a skill's sound plays now, or why not: only at rest as a say
 /// needs it, [`QUIET_US`] after the last turn, and one sound in
@@ -4710,6 +4761,7 @@ mod tests {
         muted: false,
         speaking: false,
         listening: false,
+        talked_over: false,
         reply_owed: false,
         reminder_waiting: false,
         since_turn_us: QUIET_US,
@@ -8984,6 +9036,7 @@ mod tests {
             muted: false,
             speaking: false,
             listening: false,
+            talked_over: false,
             reply_owed: false,
             reminder_waiting: false,
             since_turn_us: u64::MAX,

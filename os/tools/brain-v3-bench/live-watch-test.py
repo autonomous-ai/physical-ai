@@ -109,6 +109,8 @@ class Flags(unittest.TestCase):
     def test_answers_are_not_chatter(self):
         steps = [(i * 60, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(5)]
         self.assertEqual(side.count(steps, [], [], [], 1800)["flags"], [])
+        many = [(i * 45, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(40)]
+        self.assertEqual(side.count(many, [], [], [], 1800)["flags"], [])  # 80 answers an hour: still not chatter
 
     def test_the_same_act_in_a_row(self):
         steps = [(0, step("change", act("body", "nod"))), (9, step("change", act("body", "nod"))),

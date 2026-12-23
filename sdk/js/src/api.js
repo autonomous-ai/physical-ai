@@ -62,6 +62,8 @@ export const topics = Object.freeze({
   body_move_request: new Topic("body/move/request"),
   /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
   body_posture: new Topic("body/posture"),
+  /** body/request */
+  body_request: new Topic("body/request"),
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
@@ -84,8 +86,6 @@ export const topics = Object.freeze({
   brain_run: new Topic("brain/run"),
   /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
   brain_turn: new Topic("brain/turn"),
-  /** Whether a line was meant for the lamp, said by `pai-call` once for each line before its words are known: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, never `com`… */
-  call_verdict: new Topic("call/verdict"),
   /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
   camera_decoded: new Topic("camera/decoded"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
@@ -132,7 +132,7 @@ export const topics = Object.freeze({
   expression_rest_request: new Topic("expression/rest_request"),
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
   expression_rest_state: new Topic("expression/rest_state"),
-  /** pai-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one re… */
+  /** Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out */
   expression_sleep_claim: new Topic("expression/sleep_claim"),
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   expression_state: new Topic("expression/state"),
@@ -148,8 +148,8 @@ export const topics = Object.freeze({
   gate_hold: new Topic("gate/hold"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
-  /** A heard line without its words: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`. */
-  hearing_line: new Topic("hearing/line"),
+  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`. */
+  gate_stop: new Topic("gate/stop"),
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   hearing_turn: new Topic("hearing/turn"),
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
@@ -216,11 +216,9 @@ export const topics = Object.freeze({
   mind_decision: new Topic("mind/decision"),
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   mind_moment_reply: new Topic("mind/moment/reply"),
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms` */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   mind_moment_request: new Topic("mind/moment/request"),
-  /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
-  mood_impulses: new Topic("mood/impulses"),
-  /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`; `felt`, what the lamp felt, which a face read can start (a smile, someone low), never reaches a client:… */
+  /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   mood_state: new Topic("mood/state"),
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   name_heard: new Topic("name/heard"),
@@ -306,7 +304,7 @@ export const topics = Object.freeze({
   speaker_volume: new Topic("speaker/volume"),
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
   speaker1_play: new Topic("speaker1/play"),
-  /** Reserved. */
+  /** Read by `pai-call`. */
   stop_heard: new Topic("stop/heard"),
   /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
   tasks_approvals: new Topic("tasks/approvals"),
@@ -364,7 +362,7 @@ export const topics = Object.freeze({
   voice_turn_record: new Topic("voice/turn_record"),
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   voice_turn_time: new Topic("voice/turn_time"),
-  /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`), `at_us`, `ref` (null when none). */
+  /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). */
   world_events: new Topic("world/events"),
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   world_state: new Topic("world/state"),

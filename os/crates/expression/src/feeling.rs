@@ -1,8 +1,6 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
-//! row: "The feeling shows at once in the light and the head"). Mood names
-//! what the lamp felt in `mood/state`'s `felt` (#3691): glad at a smile, a
-//! glad line or a kindly touch, low beside someone low, each for as long as
-//! Mood holds it. Here that shows in how the head is held: glad lifts it a
+//! row: "The feeling shows at once in the light and the head"). The
+//! stream names what the lamp feels, and `mood/state` holds it. Here that shows in how the head is held: glad lifts it a
 //! little and tilts it a touch, as a pet perks up; low lowers it a little.
 //! Lively already shows in how lively the idle moves are (`alive.rs`), so it
 //! adds no pose of its own.
@@ -62,7 +60,7 @@ pub const MOST_STEP_US: u64 = 100_000;
 pub const GLAD_NAME: &str = "glad in the head";
 pub const LOW_NAME: &str = "low in the head";
 
-/// What Mood says the lamp feels, and how far it shows now.
+/// What the lamp feels, and how far it shows now.
 #[derive(Clone, Debug, Default)]
 pub struct Feeling {
     felt: Option<Felt>,
@@ -72,7 +70,7 @@ pub struct Feeling {
 }
 
 impl Feeling {
-    /// What Mood's last fresh state says the lamp feels; `None` for none,
+    /// What `mood/state` says the lamp feels; `None` for none,
     /// or no fresh state.
     pub fn set(&mut self, felt: Option<Felt>) {
         self.felt = felt;
@@ -187,7 +185,7 @@ mod tests {
         assert_eq!(name, Some(GLAD_NAME));
         let (held, _) = run(&mut feeling, S / 2 + 20_000, 5 * S, true, false);
         assert_eq!(held, GLAD);
-        // Mood's hold ends at 20 s: it goes over two seconds, not at once.
+        // The hold ends at 20 s: it goes over two seconds, not at once.
         let (going, _) = run(&mut feeling, 5 * S + 20_000, 21 * S, true, false);
         assert!(going.head_pitch < 0.0, "{going:?}");
         let (gone, name) = run(&mut feeling, 21 * S + 20_000, 23 * S, true, false);
@@ -276,7 +274,7 @@ mod tests {
     }
 
     /// While the lamp speaks the feeling holds still: it neither goes nor
-    /// comes in, even when Mood's hold ends meanwhile, and goes on as before
+    /// comes in, even when the hold ends meanwhile, and goes on as before
     /// once the words end. A behaviour still takes the head from it.
     #[test]
     fn while_the_lamp_speaks_the_head_holds_the_feeling_still() {
@@ -292,14 +290,14 @@ mod tests {
             }
             seen
         };
-        // Four seconds of speech across the end of Mood's hold at 10 s.
+        // Four seconds of speech across the end of the hold at 10 s.
         let spoken = speak(&mut feeling, 7 * S, 11 * S);
         assert!(
             spoken.iter().all(|step| *step == (GLAD, Some(GLAD_NAME))),
             "{:?}",
             spoken.iter().find(|step| step.0 != GLAD)
         );
-        // After the words, the feeling Mood ended goes over two seconds.
+        // After the words, the feeling that ended goes over two seconds.
         let (going, _) = run(&mut feeling, 11 * S + 20_000, 12 * S, true, false);
         assert!(
             going.head_pitch < 0.0 && going.head_pitch > GLAD.head_pitch,

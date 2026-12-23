@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "next meeting",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: for me: he asks when his next meeting is\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: tell him when his next meeting is\nlearning: nothing\nactions:\n- talk: tell him when his next meeting is"
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

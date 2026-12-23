@@ -19,10 +19,34 @@ nothing on disk.
 
 ## Which light wins
 
-The same order as before the split (`crates/light/src/requests.rs`, moved as
-it was from the voice):
+The order from before the split (`crates/light/src/requests.rs`, moved as it
+was from the voice), with the SDK placed in it:
 
-1. The highest priority that holds, on the host's boot clock.
+1. The highest standing that holds, on the host's boot clock. A request
+   stands at its priority, with one change: a paired computer's light (the
+   SDK, `claim.source` `control:<client>`, and `control:pairing`, the cue a
+   new pairing shows) stands over everything the lamp asks for itself below
+   `safety`, whatever its own priority. The SDK keeps whatever it holds, and
+   no rank below it takes it (the PM, 12:04 23 Dec on #12464), so a light a
+   program holds stays through the brain's turning to someone, its
+   speaking, its skills and its breath. The one under it is told so on
+   `light/outranked`, and an ask with an `id` ends `outranked`, by the
+   computer's `source`. The person still comes first: their preview from the
+   app (`cloud`, at `conversation`) stands over the SDK's, and so do a
+   `safety` light and their own light.
+
+   | Standing | Requests |
+   |---|---|
+   | 6 | `person` |
+   | 5 | `safety` |
+   | 4 | the person's preview (`cloud` at `conversation`) |
+   | 3 | a paired computer's (`control:…`) below `safety` |
+   | 2 | `conversation` |
+   | 1 | `skill` |
+   | 0 | `idle` |
+
+   `light/request` is not writer-checked: any part on the bus may write it
+   under any name, as it may already write at `safety` or `person`.
 2. Among equals, the newest claim. A renewal keeps its claim's place.
 3. The person's own light once no request holds. It also ends every request
    below `person` that began before it, for as long as its asker renews that
@@ -49,15 +73,15 @@ and each one holds 3 s:
 A `light/request` with an `id` ends with exactly one `robot/outcome`
 ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
 shows"): `ask` is the `id`, `what` is `light.<colour>` (`light.off` for a light
-that is off), and `took_ms` runs from the first ask. No program sends an `id`
-yet. One without is told nothing here.
+that is off), and `took_ms` runs from the first ask. The stream's lights
+carry one, a new one for each step. One without is told nothing here.
 
 | What happened | `outcome` | `why` | `by` |
 |---|---|---|---|
-| The ring showed it until it lapsed or was given back | `did` | | |
+| The ring showed it until it lapsed, was given back, or its asker asked with another `id` | `did` | | |
 | The person asked for their own light over it | `cut` | `outranked` | `person` |
 | Another request was over it when it lapsed | `cut` | `outranked` | that one's `source` |
-| Its asker asked with another `id` | `cut` | `replaced` | that same `source` |
+| Its asker asked with another `id` before the ring showed it, or while another light was over it | `cut` | `replaced` | that same `source` |
 | Outranked in either way, and the ring never showed it | `dropped` | `outranked` | `person`, or that `source` |
 | It held, and the ring never showed it: a turn's face, the mute light or the slide's light was on all the while, or nothing drew | `dropped` | `not_shown` | |
 | It came after its own time | `dropped` | `expired` | |

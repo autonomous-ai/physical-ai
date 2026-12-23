@@ -24,12 +24,10 @@ use std::f64::consts::PI;
 /// reading the same clock, breathes with it and not against it.
 pub const RING_BREATH_US: u64 = 5_200_000;
 const RING_HOUR_US: u64 = 3_600_000_000;
-/// The eyes report every 600 ms with nobody there and every 250 ms while
-/// they follow a face (docs/eyes.md). Nothing from them for this long means
-/// they are not looking, and nobody can be said to be absent.
-pub const EYES_QUIET_US: u64 = 5_000_000;
-/// A local time of day older than this is not trusted to say it is night.
-pub const DAYTIME_STALE_US: u64 = 120_000_000;
+/// Woken by a reflex the sleep rule does not wake for (a reminder said to an empty
+/// room), the head stays up this long after the voice last did anything
+/// before it bows again: up for the moment, not a nod between two words.
+pub const UP_FOR_US: u64 = 30_000_000;
 /// The idle layer's own bounds, the same as a rest clip's: small and slow.
 const IDLE_REACH: f64 = 0.06;
 const IDLE_SPEED: f64 = 0.06;
@@ -101,11 +99,6 @@ pub struct Sleep {
     /// Omission preserves the original immediate name wake.
     #[serde(default, skip_serializing_if = "is_false")]
     pub name_requires_speech: bool,
-    /// The local minutes of the day from which and until which it may fall
-    /// asleep; `[1380, 360]` is 23:00 to 06:00, past midnight.
-    pub night: [u16; 2],
-    /// Nobody seen and nothing said to it for this long first.
-    pub nobody_us: u64,
     /// Into the sleeping pose over this long, eased.
     pub settle_us: u64,
     /// The sleeping pose, laid where the voice's resting posture would be.
@@ -326,10 +319,7 @@ impl Alive {
             sleep.pose.check()?;
             sleep.breath.check("sleep breath")?;
             let settle = sleep.settle_us as f64 / 1e6;
-            if sleep.night.iter().any(|minute| *minute >= 1_440)
-                || sleep.night[0] == sleep.night[1]
-                || !(60_000_000..=7_200_000_000).contains(&sleep.nobody_us)
-                || !(1_000_000..=10_000_000).contains(&sleep.settle_us)
+            if !(1_000_000..=10_000_000).contains(&sleep.settle_us)
                 || !head_only(sleep.pose)
                 || sleep.pose.base_yaw != 0.0
                 || sleep.pose.values().iter().any(|value| {
@@ -338,7 +328,7 @@ impl Alive {
                 })
             {
                 return Err(wrong(
-                    "sleep needs a night of local minutes, 1 minute to 2 hours of nobody, 1..10 s to settle and a slow head pose within 0.06 radians",
+                    "sleep needs 1..10 s to settle and a slow head pose within 0.06 radians",
                 ));
             }
         }
@@ -532,18 +522,10 @@ enum Phase {
     },
 }
 
-/// Who decides when the routine rests or wakes. Reflexes and manual sleep
-/// remain local in either mode; the default preserves the original schedule.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Scheduling {
-    #[default]
-    Autonomous,
-    Skills,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RestOwner {
-    Autonomous,
+    /// The one sleep rule says it sleeps.
+    Rule,
     Routine,
     Manual,
 }
@@ -671,18 +653,15 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    faces_at: Option<u64>,
-    nobody_since: Option<u64>,
-    daytime: Option<(u64, u16)>,
+    /// What the one sleep rule says (`mood/state`'s `asleep`).
+    /// `None` while it says nothing: the head stays as it is.
+    rule_asleep: Option<bool>,
+    /// When a reflex last had it up: see [`UP_FOR_US`].
+    up_since: Option<u64>,
     phase: Phase,
-    scheduling: Scheduling,
     /// Retained through a routine's wake so a lost lease can end its clip.
     /// A reflex or manual sleep takes this ownership away immediately.
     rest_owner: Option<RestOwner>,
-    /// The routine's rest is the night's sleep, from the skill that claims
-    /// it (#940): held as the built-in sleep is, and woken by the first face
-    /// out of the night as it is.
-    routine_sleep: bool,
     /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep at night, the voice
     /// thinking does not wake it, only the voice speaking does. A line's
     /// end puts the voice in thinking while its words are written down,
@@ -795,13 +774,10 @@ impl Life {
             drifts: 0,
             anchor: None,
             worked: None,
-            faces_at: None,
-            nobody_since: None,
-            daytime: None,
+            rule_asleep: None,
+            up_since: None,
             phase: Phase::Awake,
-            scheduling: Scheduling::default(),
             rest_owner: None,
-            routine_sleep: false,
             sleep_through_thinking: false,
             stir_until: None,
             stir: 0.0,
@@ -836,39 +812,11 @@ impl Life {
         matches!(self.phase, Phase::Asleep { .. })
     }
 
-    /// Select the source of routine decisions, dropping a routine's pose
-    /// without a wake clip when its skills are no longer heard. A manual
-    /// sleep is never released here, and neither is the built-in sleep when
-    /// a skill claims the night again (#940): it sleeps on until a reflex or
-    /// the first face out of the night wakes it, as it would have.
-    pub(crate) fn set_scheduling(&mut self, scheduling: Scheduling, now_us: u64) {
-        if self.scheduling == scheduling {
-            return;
-        }
-        self.scheduling = scheduling;
-        self.nobody_since = None;
-        if self.rest_owner == Some(RestOwner::Routine) {
-            if self.called || self.name_called || self.sleep_asked {
-                self.rest_owner = None;
-            } else {
-                self.release_rest(now_us);
-            }
-        }
-    }
-
     /// The caller owns request identity, freshness, lease and cancellation
     /// fences. These checks only admit an already validated routine intent
     /// against the planner's current posture and Voice context.
     pub(crate) fn routine_allowed(&self, now_us: u64, context: &Context) -> bool {
-        !self.muted() && self.sleep_allowed(now_us, context)
-    }
-
-    /// What the night's sleep needs to begin (#940): the built-in sleep's
-    /// own conditions, a free body and a resting voice, and nothing of a
-    /// person's at the lamp. Unlike another routine, a privacy mute does not
-    /// keep it awake, as it never kept the built-in sleep awake.
-    fn sleep_allowed(&self, now_us: u64, context: &Context) -> bool {
-        self.scheduling == Scheduling::Skills
+        !self.muted()
             && self.alive.sleep.is_some()
             && context.free
             && context.voice == Some(Voice::Resting)
@@ -884,25 +832,8 @@ impl Life {
     /// Begin routine rest, or renew the same rest without restarting its
     /// settling. No request can take over an existing manual/automatic sleep
     /// or a wake/release already in progress.
-    /// `sleep`: the rest is the night's sleep, from the skill that claims it
-    /// (#940). Renewed, it is held as the built-in sleep is: only a reflex,
-    /// manual sleep or its lease ends it, never the voice listening, a
-    /// privacy mute or the body's state.
-    pub(crate) fn request_routine_rest(
-        &mut self,
-        now_us: u64,
-        context: &Context,
-        sleep: bool,
-    ) -> bool {
-        if sleep && self.routine_sleep && self.routine_owned() && self.asleep() {
-            return true;
-        }
-        let allowed = if sleep {
-            self.sleep_allowed(now_us, context)
-        } else {
-            self.routine_allowed(now_us, context)
-        };
-        if !allowed {
+    pub(crate) fn request_routine_rest(&mut self, now_us: u64, context: &Context) -> bool {
+        if !self.routine_allowed(now_us, context) {
             return false;
         }
         if self.routine_owned() && self.asleep() {
@@ -913,8 +844,6 @@ impl Life {
         }
         self.phase = Phase::Asleep { since: now_us };
         self.rest_owner = Some(RestOwner::Routine);
-        self.routine_sleep = sleep;
-        self.nobody_since = None;
         self.name_wake.clear(false);
         true
     }
@@ -937,24 +866,6 @@ impl Life {
     /// This never changes the Voice's mute or a physical privacy setting.
     pub(crate) fn release_routine(&mut self, now_us: u64) -> bool {
         self.routine_owned() && self.release_rest(now_us)
-    }
-
-    /// The night's sleep a skill held, its lease gone and nobody taking it
-    /// over (#940): the built-in sleep keeps it where it is, with no lift,
-    /// while its own conditions hold (inside the night, no face in the last
-    /// look). The first face of the morning or a reflex wakes it as before.
-    pub(crate) fn keep_routine_sleep(&mut self, now_us: u64) -> bool {
-        if !(self.routine_sleep
-            && self.routine_owned()
-            && self.asleep()
-            && self.night(now_us)
-            && self.face_y.is_none())
-        {
-            return false;
-        }
-        self.rest_owner = Some(RestOwner::Autonomous);
-        self.routine_sleep = false;
-        true
     }
 
     /// The engine can spend an episode as soon as a reflex takes it over,
@@ -997,13 +908,7 @@ impl Life {
     /// rest of the skill that claims the night. Not manual sleep, nor another
     /// skill's rest, nor waking.
     fn sleeps_through_thinking(&self) -> bool {
-        self.sleep_through_thinking
-            && self.asleep()
-            && match self.rest_owner {
-                Some(RestOwner::Autonomous) => true,
-                Some(RestOwner::Routine) => self.routine_sleep,
-                _ => false,
-            }
+        self.sleep_through_thinking && self.asleep() && self.rest_owner == Some(RestOwner::Rule)
     }
 
     /// A counted name (corroborated where the catalogue asks for speech):
@@ -1033,7 +938,6 @@ impl Life {
     }
 
     fn begin_wake(&mut self, now_us: u64, since: u64) {
-        self.nobody_since = None;
         let (from, settled) = self.sleeping(now_us, since);
         // A stir's lift is where the wake rises from: no drop first.
         let from = add(from, self.stirred(), 1.0);
@@ -1044,10 +948,17 @@ impl Life {
             from,
             kept: 1.0 - settled,
         };
+        self.up_since = Some(now_us);
         self.name_wake.clear(false);
     }
 
     fn release_rest(&mut self, now_us: u64) -> bool {
+        // The rule says it sleeps too: the head stays down, now by its word,
+        // rather than lifting only to bow again.
+        if self.asleep() && self.rule_asleep == Some(true) {
+            self.rest_owner = Some(RestOwner::Rule);
+            return true;
+        }
         let (from, kept) = match self.phase {
             Phase::Asleep { since } => {
                 let (from, settled) = self.sleeping(now_us, since);
@@ -1067,36 +978,19 @@ impl Life {
             kept,
         };
         self.rest_owner = None;
-        self.nobody_since = None;
         self.name_wake.clear(false);
         true
     }
 
-    /// The local time of day (minutes since local midnight) at `stamp_us`.
-    pub(crate) fn daytime(&mut self, stamp_us: u64, minute: u16) {
-        self.daytime = Some((stamp_us, minute));
-    }
-
-    /// The time of day is no longer known: the clock was found not set
-    /// (#830). Night is not worked out from the last one given.
-    pub(crate) fn forget_daytime(&mut self) {
-        self.daytime = None;
-    }
-
-    fn night(&self, now_us: u64) -> bool {
-        let (Some(sleep), Some((at, minute))) = (&self.alive.sleep, self.daytime) else {
-            return false;
-        };
-        let since = now_us.saturating_sub(at);
-        if since >= DAYTIME_STALE_US {
-            return false;
-        }
-        let now = (u64::from(minute) + since / 60_000_000) % 1_440;
-        let [from, until] = sleep.night.map(u64::from);
-        if from < until {
-            (from..until).contains(&now)
-        } else {
-            now >= from || now < until
+    /// What the one sleep rule says now (Brain v3, "one
+    /// sleep rule"), so the head and the stream sleep and wake together. Said
+    /// awake, the sleep it put the head in ends; a person's own (a hand held
+    /// on the head, the voice's mute to sleep) and a skill's leased rest do
+    /// not. Said nothing (`pai-thought` down), the head stays as it is until a reflex.
+    pub(crate) fn set_rule_asleep(&mut self, asleep: Option<bool>) {
+        self.rule_asleep = asleep;
+        if asleep == Some(false) && self.rest_owner == Some(RestOwner::Rule) {
+            self.called |= self.asleep();
         }
     }
 
@@ -1128,7 +1022,6 @@ impl Life {
 
     /// The eyes' newest look: whom they see, how close and how still.
     pub(crate) fn faces(&mut self, stamp_us: u64, faces: &Faces, confidence: f32) {
-        self.faces_at = Some(stamp_us);
         let seen: Vec<_> = faces
             .faces
             .iter()
@@ -1148,20 +1041,8 @@ impl Life {
                 )
             });
         if seen.is_empty() {
-            self.nobody_since.get_or_insert(stamp_us);
             self.anchor = None;
             return;
-        }
-        self.nobody_since = None;
-        // Morning: the first person seen after the night wakes it. At
-        // night a face does not: only its name, a touch or a reminder. The
-        // night's sleep a skill holds (#940) wakes so too, as does the
-        // built-in one kept when a skill claimed the night again.
-        let scheduled = self.scheduling == Scheduling::Autonomous
-            || self.rest_owner == Some(RestOwner::Autonomous)
-            || (self.routine_sleep && self.routine_owned());
-        if scheduled && self.asleep() && !self.night(stamp_us) {
-            self.called();
         }
         // No work light: nobody close and still is ever working (#5955).
         let Some(work) = self.alive.work else {
@@ -1468,15 +1349,6 @@ impl Life {
         let size = size(self.energy());
         let pace = pace(self.energy());
         let mut planned = Planned::default();
-        // Nobody is absent while the eyes are not looking, nor while the
-        // voice has someone to listen or answer to.
-        if self
-            .faces_at
-            .is_none_or(|at| now_us.saturating_sub(at) >= EYES_QUIET_US)
-            || context.voice != Some(Voice::Resting)
-        {
-            self.nobody_since = None;
-        }
         // Thinking or speaking, it has been spoken to: it is awake. With
         // `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night, only speaking,
         // which also ends a stir at its name in a full wake.
@@ -1504,7 +1376,6 @@ impl Life {
             self.voice_slept = asleep;
         }
         if let (Phase::Asleep { since }, true) = (self.phase, self.called || self.name_called) {
-            // Woken, it sleeps again only after nobody again for as long.
             self.begin_wake(now_us, since);
         }
         self.called = false;
@@ -1520,17 +1391,24 @@ impl Life {
             self.rest_owner = Some(RestOwner::Manual);
             self.name_wake.clear(false);
         }
-        if let (Phase::Awake, Some(sleep)) = (self.phase, &self.alive.sleep)
-            && self.scheduling == Scheduling::Autonomous
+        if self.up_since.is_some() && context.voice != Some(Voice::Resting) {
+            self.up_since = Some(now_us);
+        }
+        if self.phase == Phase::Awake
+            && self.alive.sleep.is_some()
+            && self.rule_asleep == Some(true)
             && context.free
             && context.voice == Some(Voice::Resting)
-            && self.night(now_us)
+            // A hand on it, or the look up a tap gets, is finished first.
+            && self.hand.is_none()
+            && !self.looking_up()
             && self
-                .nobody_since
-                .is_some_and(|since| now_us.saturating_sub(since) >= sleep.nobody_us)
+                .up_since
+                .is_none_or(|since| now_us.saturating_sub(since) >= UP_FOR_US)
         {
+            self.up_since = None;
             self.phase = Phase::Asleep { since: now_us };
-            self.rest_owner = Some(RestOwner::Autonomous);
+            self.rest_owner = Some(RestOwner::Rule);
             self.name_wake.clear(false);
         }
         // A stir at a counted name (`PAI_REST_THROUGH_SOUNDS=on`): in,
@@ -1804,8 +1682,7 @@ mod routine_tests {
 
     fn routine() -> Life {
         let mut life = life();
-        life.set_scheduling(Scheduling::Skills, START);
-        assert!(life.request_routine_rest(START, &resting(), false));
+        assert!(life.request_routine_rest(START, &resting()));
         life.step(START, &resting());
         life
     }
@@ -1841,14 +1718,11 @@ mod routine_tests {
         }
     }
 
+    /// Asleep by the one sleep rule (`mood/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
-        let until = START + life.alive.sleep.unwrap().nobody_us;
-        for now in (START..=until).step_by(SECOND as usize) {
-            life.daytime(now, 23 * 60 + 30);
-            life.faces(now, &faces(false), 0.5);
-            life.step(now, &resting());
-        }
-        until
+        life.set_rule_asleep(Some(true));
+        assert!(life.step(START, &resting()).asleep);
+        START
     }
 
     fn head(gesture: TouchGesture, now_us: u64) -> TouchEvent {
@@ -1897,39 +1771,118 @@ mod routine_tests {
         event
     }
 
+    /// The one sleep rule: the head bows when it says the lamp sleeps and
+    /// lifts when it says awake, at any hour. No face and no hour decide it.
     #[test]
-    fn autonomous_night_and_morning_are_still_the_default() {
+    fn the_head_sleeps_and_wakes_by_moods_word_alone() {
         let mut life = life();
-        let now = night(&mut life);
-        assert!(life.asleep());
-        assert!(!life.routine_owned());
-        life.daytime(now + SECOND, 7 * 60);
-        life.faces(now + SECOND, &faces(true), 0.5);
-        assert!(
-            life.step(now + SECOND, &resting())
-                .names
-                .contains(&"waking")
-        );
-    }
-
-    #[test]
-    fn skill_scheduling_removes_both_automatic_decisions() {
-        let mut life = life();
-        life.set_scheduling(Scheduling::Skills, START);
-        let now = night(&mut life);
-        assert_eq!(life.phase, Phase::Awake);
-        assert!(life.request_routine_rest(now, &resting(), false));
-        life.daytime(now + SECOND, 7 * 60);
+        life.faces(START, &faces(false), 0.5);
+        for minute in 0..60 {
+            let at = START + minute * 60 * SECOND;
+            assert!(!life.step(at, &resting()).asleep, "nobody for {minute} min");
+        }
+        let now = START + 3_600 * SECOND;
+        life.set_rule_asleep(Some(true));
+        assert!(life.step(now, &resting()).asleep);
+        // The rule wakes at an arrival; the face by itself does nothing here.
         life.faces(now + SECOND, &faces(true), 0.5);
         assert!(life.step(now + SECOND, &resting()).asleep);
-        assert!(life.routine_owned());
+        life.set_rule_asleep(Some(false));
+        let woken = life.step(now + SECOND + 20_000, &resting());
+        assert!(!woken.asleep && woken.names.contains(&"waking"));
+    }
+
+    /// A rule that is down says nothing: the head neither bows nor lifts by that.
+    #[test]
+    fn no_word_from_mood_leaves_the_head_as_it_is() {
+        let mut life = life();
+        life.set_rule_asleep(None);
+        assert!(!life.step(START, &resting()).asleep);
+        let now = night(&mut life);
+        life.set_rule_asleep(None);
+        assert!(life.step(now + 60 * SECOND, &resting()).asleep);
+    }
+
+    /// The rule says awake every second: a person's own sleep (a hand held on
+    /// the head) and a skill's leased rest are not its to end.
+    #[test]
+    fn moods_word_wakes_neither_a_persons_sleep_nor_a_skills_rest() {
+        let mut manual = life();
+        manual.head_touch(START, &head(TouchGesture::Hold, START));
+        assert!(manual.step(START, &resting()).asleep);
+        let mut rest = routine();
+        for life in [&mut manual, &mut rest] {
+            life.set_rule_asleep(Some(false));
+            assert!(life.step(START + SECOND, &resting()).asleep);
+        }
+    }
+
+    /// The rule asleep, it bows only with the body free and the voice resting,
+    /// and once a hand is off it.
+    #[test]
+    fn it_does_not_bow_in_a_hand_or_a_turn() {
+        for context in [
+            Context {
+                voice: Some(Voice::Resting),
+                free: false,
+            },
+            Context {
+                voice: Some(Voice::Listening),
+                free: true,
+            },
+            Context {
+                voice: None,
+                free: true,
+            },
+        ] {
+            let mut life = life();
+            life.set_rule_asleep(Some(true));
+            assert!(!life.step(START, &context).asleep);
+            assert!(life.step(START + 20_000, &resting()).asleep);
+        }
+        let mut held = life();
+        held.head_touch(START, &head(TouchGesture::Stroke, START));
+        held.set_rule_asleep(Some(true));
+        assert!(!held.step(START, &resting()).asleep);
+    }
+
+    /// A reminder said to an empty room wakes the head and not the rule: it
+    /// stays up [`UP_FOR_US`] past the lamp's last word, then bows again.
+    #[test]
+    fn woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word() {
+        let mut life = life();
+        let now = night(&mut life);
+        let speaking = Context {
+            voice: Some(Voice::Speaking),
+            free: true,
+        };
+        let spoke = now + 10 * SECOND;
+        assert!(!life.step(spoke, &speaking).asleep);
+        let mut bowed = None;
+        for at in (spoke..spoke + 2 * UP_FOR_US).step_by(100_000).skip(1) {
+            if life.step(at, &resting()).asleep {
+                bowed.get_or_insert(at);
+            }
+        }
+        assert_eq!(bowed, Some(spoke + UP_FOR_US));
+    }
+
+    /// A skill's rest let go while the rule says asleep stays down, by its
+    /// word: no lift only to bow again.
+    #[test]
+    fn a_rest_let_go_while_mood_sleeps_stays_down() {
+        let mut life = routine();
+        life.set_rule_asleep(Some(true));
+        assert!(life.release_routine(START + SECOND));
+        assert!(!life.routine_owned());
+        assert!(life.step(START + SECOND, &resting()).asleep);
+        life.set_rule_asleep(Some(false));
+        assert!(!life.step(START + 2 * SECOND, &resting()).asleep);
     }
 
     #[test]
     fn routine_rest_and_wake_require_the_current_free_resting_context() {
         let mut life = life();
-        assert!(!life.request_routine_rest(START, &resting(), false));
-        life.set_scheduling(Scheduling::Skills, START);
         for context in [
             Context {
                 voice: None,
@@ -1948,12 +1901,12 @@ mod routine_tests {
                 free: true,
             },
         ] {
-            assert!(!life.request_routine_rest(START, &context, false));
+            assert!(!life.request_routine_rest(START, &context));
         }
         life.set_privacy_muted(true);
-        assert!(!life.request_routine_rest(START, &resting(), false));
+        assert!(!life.request_routine_rest(START, &resting()));
         life.set_privacy_muted(false);
-        assert!(life.request_routine_rest(START, &resting(), false));
+        assert!(life.request_routine_rest(START, &resting()));
         life.set_privacy_muted(true);
         assert!(!life.wake_routine(START + SECOND, &resting()));
         life.set_privacy_muted(false);
@@ -1988,13 +1941,13 @@ mod routine_tests {
     #[test]
     fn renewing_rest_does_not_restart_it_and_wake_is_once() {
         let mut life = routine();
-        assert!(life.request_routine_rest(START + SECOND, &resting(), false));
+        assert!(life.request_routine_rest(START + SECOND, &resting()));
         assert_eq!(life.phase, Phase::Asleep { since: START });
         let now = START + 5 * SECOND;
         assert!(life.wake_routine(now, &resting()));
         assert!(life.routine_owned());
         assert!(!life.wake_routine(now + SECOND, &resting()));
-        assert!(!life.request_routine_rest(now + SECOND, &resting(), false));
+        assert!(!life.request_routine_rest(now + SECOND, &resting()));
         assert!(
             life.step(now + SECOND, &resting())
                 .names
@@ -2047,11 +2000,10 @@ mod routine_tests {
     #[test]
     fn a_new_routine_does_not_replace_feedback_to_a_hand() {
         let mut life = life();
-        life.set_scheduling(Scheduling::Skills, START);
         life.step(START, &resting());
         life.head_touch(START, &head(TouchGesture::Tap, START));
         assert!(life.looking_up());
-        assert!(!life.request_routine_rest(START, &resting(), false));
+        assert!(!life.request_routine_rest(START, &resting()));
         assert!(
             life.step(START + 20_000, &resting())
                 .names
@@ -2075,7 +2027,7 @@ mod routine_tests {
             assert_eq!(after.keep, before.keep);
             assert!(!life.routine_owned());
             assert!(!life.release_routine(now));
-            assert!(!life.request_routine_rest(now, &resting(), false));
+            assert!(!life.request_routine_rest(now, &resting()));
             let mut previous = after.offsets;
             for elapsed in (20_000..=4 * SECOND).step_by(20_000) {
                 let next = life.step(now + elapsed, &resting());
@@ -2125,11 +2077,10 @@ mod routine_tests {
     #[test]
     fn a_manual_head_sleep_cannot_be_taken_or_released_by_the_routine() {
         let mut life = life();
-        life.set_scheduling(Scheduling::Skills, START);
         life.head_touch(START, &head(TouchGesture::Hold, START));
-        assert!(!life.request_routine_rest(START, &resting(), false));
+        assert!(!life.request_routine_rest(START, &resting()));
         assert!(life.step(START, &resting()).asleep);
-        assert!(!life.request_routine_rest(START + SECOND, &resting(), false));
+        assert!(!life.request_routine_rest(START + SECOND, &resting()));
         assert!(!life.wake_routine(START + SECOND, &resting()));
         assert!(!life.release_routine(START + SECOND));
         life.head_touch(START + SECOND, &head(TouchGesture::Tap, START + SECOND));
@@ -2223,76 +2174,6 @@ mod routine_tests {
         assert!(life.step(now, &resting()).names.contains(&"waking"));
     }
 
-    #[test]
-    fn changing_schedulers_releases_only_a_routines_rest() {
-        // A skill claiming the night again (#940) does not wake the built-in
-        // sleep: it sleeps on, and the first face of the morning wakes it.
-        let mut automatic = life();
-        let now = night(&mut automatic);
-        automatic.set_scheduling(Scheduling::Skills, now);
-        assert!(automatic.step(now, &resting()).asleep);
-        automatic.daytime(now + SECOND, 7 * 60);
-        automatic.faces(now + SECOND, &faces(true), 0.5);
-        assert!(
-            automatic
-                .step(now + SECOND, &resting())
-                .names
-                .contains(&"waking")
-        );
-        let mut routine = routine();
-        routine.set_scheduling(Scheduling::Autonomous, START + SECOND);
-        assert!(!routine.routine_owned());
-        assert!(
-            routine
-                .step(START + SECOND, &resting())
-                .names
-                .contains(&"releasing rest")
-        );
-        let mut manual = life();
-        manual.head_touch(START, &head(TouchGesture::Hold, START));
-        assert!(manual.step(START, &resting()).asleep);
-        manual.set_scheduling(Scheduling::Skills, START + SECOND);
-        assert!(manual.step(START + SECOND, &resting()).asleep);
-        assert!(!manual.release_routine(START + SECOND));
-    }
-    /// The night's sleep a skill claims (#940) begins on the built-in
-    /// sleep's conditions, a privacy mute not among them, and is renewed
-    /// through what does not wake the built-in sleep.
-    #[test]
-    fn the_nights_sleep_begins_and_holds_as_the_built_in_one() {
-        let mut life = life();
-        life.set_scheduling(Scheduling::Skills, START);
-        life.set_privacy_muted(true);
-        assert!(!life.request_routine_rest(START, &resting(), false));
-        assert!(life.request_routine_rest(START, &resting(), true));
-        assert!(life.routine_owned() && life.routine_sleep);
-        // Renewed while the voice listens and the body is held.
-        let listening = Context {
-            voice: Some(Voice::Listening),
-            free: false,
-        };
-        assert!(life.request_routine_rest(START + SECOND, &listening, true));
-        assert!(life.step(START + SECOND, &listening).asleep);
-        // The first face out of the night wakes it, as it wakes the
-        // built-in sleep; a face at night does not.
-        life.daytime(START + 2 * SECOND, 23 * 60 + 30);
-        life.faces(START + 2 * SECOND, &faces(true), 0.5);
-        assert!(life.step(START + 2 * SECOND, &resting()).asleep);
-        life.daytime(START + 3 * SECOND, 7 * 60);
-        life.faces(START + 3 * SECOND, &faces(true), 0.5);
-        assert!(
-            life.step(START + 3 * SECOND, &resting())
-                .names
-                .contains(&"waking")
-        );
-        assert!(!life.routine_owned());
-        // Another routine's rest is not woken by a face, as before.
-        let mut other = routine();
-        other.daytime(START + SECOND, 7 * 60);
-        other.faces(START + SECOND, &faces(true), 0.5);
-        assert!(other.step(START + SECOND, &resting()).asleep);
-    }
-
     /// The night's sleep with `PAI_REST_THROUGH_SOUNDS=on`, settled, at
     /// 20 ms ticks from `now`; the head's pitch at each tick and its names.
     fn stir_night(through: bool, speech: bool) -> (Life, u64) {
@@ -2305,7 +2186,6 @@ mod routine_tests {
         let asleep_at = night(&mut life);
         let now = asleep_at + 10 * SECOND;
         for at in (asleep_at..=now).step_by(100_000) {
-            life.daytime(at, 23 * 60 + 50);
             life.step(at, &resting());
         }
         assert!(life.asleep() && life.sleeps_through_thinking() == through);
@@ -2325,7 +2205,6 @@ mod routine_tests {
         ((from + FRAME)..=until)
             .step_by(FRAME as usize)
             .map(|now| {
-                life.daytime(now, 23 * 60 + 50);
                 let planned = life.step(now, context);
                 (now, planned.offsets.head_pitch, planned.names)
             })
@@ -2370,7 +2249,7 @@ mod routine_tests {
         }
         assert!(seen.iter().all(|(_, _, names)| !names.contains(&"waking")));
         assert!(life.asleep());
-        assert_eq!(life.rest_owner, Some(RestOwner::Autonomous));
+        assert_eq!(life.rest_owner, Some(RestOwner::Rule));
 
         let (mut life, now) = stir_night(false, false);
         life.name(now, now, 0);
@@ -2419,7 +2298,7 @@ mod routine_tests {
         }
         assert!(seen.iter().all(|(_, _, names)| !names.contains(&"waking")));
         assert!(life.asleep());
-        assert_eq!(life.rest_owner, Some(RestOwner::Autonomous));
+        assert_eq!(life.rest_owner, Some(RestOwner::Rule));
     }
 
     /// Its answer within the 5 s wakes it fully as it begins, the stretch

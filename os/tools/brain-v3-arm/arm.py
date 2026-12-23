@@ -30,8 +30,16 @@ BIN = "/opt/pai-brain-trial/bin"
 # Every program that takes pai-mind.service as a caller is swapped or added:
 # today's build refuses the mind's asks (arm-test.py, TheRepo). pai-eyes is swapped
 # so the build's own look pace reaches the lamp (#12388; #11876, the PM's 04:16).
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes"]
+# pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
+# open and the lamp not muted, in place of the ring's red dot: the product owner's yes, #12464 c7973356651)
+# reaches the lamp; A's pai-control still asks for the dot.
+# pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
+# goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
+# pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
+# lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
+SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-name"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
@@ -39,8 +47,9 @@ SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
        "pai-thought", "pai-call"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
-# only pai-choice says `policy/decisions`.
-STOP = ["pai-policy"]
+# only pai-choice says `policy/decisions`; and pai-mood, whose sleep rule and feeling are
+# pai-thought's (`mood/state`, 23 Dec 2026).
+STOP = ["pai-policy", "pai-mood"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
