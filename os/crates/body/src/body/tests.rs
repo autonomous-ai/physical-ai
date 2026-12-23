@@ -5101,6 +5101,83 @@ fn a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels() {
     assert_eq!(low, high, "folded");
 }
 
+/// A lamp that breathes at rest still turns its head to someone arriving at
+/// its side, within a second, and breathes on after: the gaze turns only once
+/// no joint has been asked to move for a while, and a breath asks the arm on
+/// nearly every step.
+#[test]
+fn a_breathing_lamp_turns_to_someone_arriving() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits {
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 100, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut last = Duration::ZERO;
+    let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            // Someone comes into view at 15 s, to one side; the eyes look
+            // every 150 ms.
+            let now = asked_at.get();
+            let there = now >= Duration::from_secs(15);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                Seen {
+                    face: there.then_some(crate::gaze::Sight {
+                        x: 0.4,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                someone: Some(there),
+                breath: breathes(None),
+                ..Asked::default()
+            }
+        },
+        |glimpse| steps.push((seen_at.get(), glimpse.arm_goals[0], glimpse.look[0])),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let arm: Vec<_> = steps.iter().map(|step| (step.0, step.1)).collect();
+    let (low, high) = arm_between(&arm, 8, 15);
+    assert!(high - low >= 50, "it breathed before: {low} to {high}");
+    let turned = steps
+        .iter()
+        .find(|step| step.2 != 0.0)
+        .map(|step| step.0.as_secs_f32() - 15.0)
+        .expect("the head never turned to the arrival");
+    assert!((0.2..=1.0).contains(&turned), "{turned}");
+    let (low, high) = arm_between(&arm, 20, 29);
+    assert!(high - low >= 50, "it breathes on after: {low} to {high}");
+}
+
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
 /// (the SDK's c8000135267 on #12464).
