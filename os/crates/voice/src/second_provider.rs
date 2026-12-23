@@ -13291,16 +13291,16 @@ async fn spoken(
     let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     // A cut reply includes skill sounds and rings. Only a bare stop
     // bypasses a caller hold here, never an idle follow-up or a new ask.
-    let playback_stop =
-        marks.over_the_lamps_voice && caller_hold && crate::wait_words::only_a_stop(&text);
-    // The line that cut the lamp's words and that `pai-call` judged a pause is
-    // no stop: it goes to the mind, which holds its answer and says nothing.
-    let paused = marks.over_the_lamps_voice && crate::pause_in::just_cut(pai_bus::monotonic_us());
+    // One `pai-call` judged a pause is no stop: the mind holds its answer, and
+    // nothing is said back.
+    let playback_stop = marks.over_the_lamps_voice
+        && caller_hold
+        && crate::wait_words::only_a_stop(&text)
+        && !crate::pause_in::just_judged(pai_bus::monotonic_us());
     if (shared.spoken_stop_ends
         && !echoed
         && !held
         && !went_on
-        && !paused
         && (playback_stop
             || (heeded.is_none()
                 && (marks.over_the_lamps_voice || just_after)

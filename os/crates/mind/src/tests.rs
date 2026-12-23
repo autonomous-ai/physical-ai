@@ -4574,13 +4574,15 @@ impl Senses for Called {
 
 /// Piece F of #12464's plan: a "wait" over the answer is answered with nothing, the model not
 /// asked, and the next line is given what was heard and what was not, so the model can go on.
-/// What the line after that is given has nothing of it. The same words judged a stop hold nothing.
+/// What the line after that is given has nothing of it. A line judged a stop is answered with
+/// nothing too, whatever its words were written as, and holds nothing.
 #[tokio::test]
 async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
-    for (kind, holds) in [
-        (pai_msgs::CallKind::Pause, true),
-        (pai_msgs::CallKind::Stop, false),
+    for (kind, words, why) in [
+        (pai_msgs::CallKind::Pause, "wait", quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, "top", quiet::STOPPED),
     ] {
+        let holds = kind == pai_msgs::CallKind::Pause;
         let model = Scripted::new(vec![
             Turn::says(&["Once upon a time. ", "Then a ship came."]),
             Turn::says(&["Then a ship came."]),
@@ -4614,13 +4616,11 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             cut: cut.clone(),
             ..line(id, words)
         };
-        if holds {
-            let (heard, out) = hear_how(&mind, after("l-2", "wait")).await;
-            assert_eq!(heard.ended, quiet::PAUSED);
-            assert_eq!(heard.decision.quiet.as_deref(), Some(quiet::PAUSED));
-            assert!(out.is_empty(), "{out:?}");
-            assert_eq!(model.asked().len(), 1, "the model isn't asked");
-        }
+        let (heard, out) = hear_how(&mind, after("l-2", words)).await;
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(model.asked().len(), 1, "the model isn't asked");
         hear(&mind, after("l-3", "go on")).await;
         hear(&mind, after("l-4", "what time is it")).await;
         let asked = model.asked();

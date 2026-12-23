@@ -17700,7 +17700,12 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
     let _thread = thread_held();
     // A sound or ring can start with no preceding conversation. In that
     // case the simple rule can hold the line even without a voice print.
-    for hold in [None, Some(super::SIMPLE_HELD)] {
+    for (hold, paused) in [
+        (None, false),
+        (Some(super::SIMPLE_HELD), false),
+        // Judged a pause by `pai-call`, "Hold on." is no stop.
+        (Some(super::SIMPLE_HELD), true),
+    ] {
         for (over, ago, running, words, stop) in [
             (false, 1, true, "Stop.", true),
             (false, 8, true, "Stop.", true),
@@ -17721,6 +17726,13 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
             if hold.is_none() && (!stop || words != "Stop.") {
                 continue;
             }
+            if paused {
+                if words != "Hold on." || !over {
+                    continue;
+                }
+                crate::pause_in::judged_at(pai_bus::monotonic_us());
+            }
+            let stop = stop && !paused;
             let script = Arc::new(Script {
                 heard: Mutex::new([Ok(words.to_owned())].into()),
                 ..Script::default()
@@ -18457,61 +18469,54 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
-/// "Wait" over the mind's answer, judged a pause by `pai-call`, is no stop:
-/// the voice says nothing of its own and hands it to the mind, with how much
-/// of the answer was heard, as it does the line after it. The same words with
-/// no pause judged are a stop, as ever.
+/// "Wait" over the mind's answer goes to the mind with how much of the answer
+/// was heard, as the line after it does, and the voice says nothing of its
+/// own.
 #[tokio::test]
 async fn a_pause_goes_to_the_mind_with_how_much_was_heard() {
     let _thread = thread_held();
-    for paused in [false, true] {
-        let script = Arc::new(Script {
-            agent_route: true,
-            heard: Mutex::new(
-                ["Tell me a story.", "Wait.", "Go on."]
-                    .map(|words| Ok(words.to_owned()))
-                    .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![
-                        text("Once upon a time. The keeper lit the lamp."),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![Ok(ChatEvent::Done)],
-                    vec![text("The keeper lit the lamp."), Ok(ChatEvent::Done)],
-                ]
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            ["Tell me a story.", "Wait.", "Go on."]
+                .map(|words| Ok(words.to_owned()))
                 .into(),
-            ),
-            ..Script::default()
-        });
-        let (built, _, _) = scripted(script.clone());
-        let mut engine = built.ending_spoken_stops(true);
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        turn(&mut engine).await;
-        let first = engine.shared.said.lock().unwrap().1[0].samples;
-        if paused {
-            crate::pause_in::cut_at(pai_bus::monotonic_us());
-        }
-        let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
-        let said = out.iter().any(|label| label.starts_with("said:"));
-        assert_eq!(said, !paused, "{out:?}");
-        if !paused {
-            assert_eq!(script.asked.lock().unwrap().len(), 1, "a stop");
-            continue;
-        }
-        engine.submit(start(3));
-        engine.submit(audio(3, 1));
-        engine.submit(end(3));
-        turn(&mut engine).await;
-        // "Once upon a time." has 14 characters, spaces left out.
-        assert_eq!(
-            *script.cuts.lock().unwrap(),
-            [None, Some((1, 14)), Some((1, 14))]
-        );
-    }
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Once upon a time. The keeper lit the lamp."),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![Ok(ChatEvent::Done)],
+                vec![text("The keeper lit the lamp."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.ending_spoken_stops(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    let first = engine.shared.said.lock().unwrap().1[0].samples;
+    crate::pause_in::judged_at(pai_bus::monotonic_us());
+    let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
+    assert!(
+        !out.iter().any(|label| label.starts_with("said:")),
+        "{out:?}"
+    );
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    turn(&mut engine).await;
+    // "Once upon a time." has 14 characters, spaces left out.
+    assert_eq!(
+        *script.cuts.lock().unwrap(),
+        [None, Some((1, 14)), Some((1, 14))]
+    );
 }
 
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut

@@ -2,7 +2,9 @@
 //! `pai-call` judges the line one (`call/verdict`'s `kind: "pause"`, contract
 //! 0.56) and the coordinator cuts the speech at once ([`PauseIn`]). That is all
 //! the voice does: `pai-mind` holds what it was saying, and decides at the
-//! next line whether to go on with it.
+//! next line whether to go on with it. A stop said is cut in the same place,
+//! from `pai-gate` (`gate/stop`, contract 0.57), so one that only `pai-call`
+//! hears ends the speech too; a press the voice reads itself.
 use std::{
     io,
     path::Path,
@@ -11,7 +13,7 @@ use std::{
 };
 
 use pai_bus::Bus;
-use pai_msgs::{CallKind, CallVerdict};
+use pai_msgs::{CallKind, CallVerdict, GateStop, StopBy};
 
 /// A verdict older than this when read is not acted on: `call/verdict` is
 /// kept, so a voice that starts late reads an old one.
@@ -21,42 +23,51 @@ const LOOK_EVERY_US: u64 = 20_000;
 /// The reader's name on the bus.
 const SUBSCRIBER: &str = "voice_pause";
 
-/// When the coordinator last cut the lamp's speech for a pause, on the host's
-/// monotonic clock.
+/// When `pai-call`'s last pause came, on the host's monotonic clock.
 #[cfg(not(test))]
-static CUT_AT_US: AtomicU64 = AtomicU64::new(0);
+static JUDGED_AT_US: AtomicU64 = AtomicU64::new(0);
 // A test's own: the suite's other tests run beside it in one process.
 #[cfg(test)]
 thread_local! {
-    static CUT_AT_US: AtomicU64 = const { AtomicU64::new(0) };
+    static JUDGED_AT_US: AtomicU64 = const { AtomicU64::new(0) };
 }
-/// How long after that cut the line that asked for it is still being read.
+/// How long after it the line that asked for it is still being read.
 const ITS_LINE_WITHIN_US: u64 = 10_000_000;
 
 #[cfg(not(test))]
-fn on_cut_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
-    with(&CUT_AT_US)
+fn on_judged_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
+    with(&JUDGED_AT_US)
 }
 #[cfg(test)]
-fn on_cut_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
-    CUT_AT_US.with(with)
+fn on_judged_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
+    JUDGED_AT_US.with(with)
 }
 
-/// The lamp's speech was cut for a pause at `now_us`.
-pub fn cut_at(now_us: u64) {
-    on_cut_at(|at| at.store(now_us, Ordering::Relaxed));
+/// A pause came at `now_us`.
+pub fn judged_at(now_us: u64) {
+    on_judged_at(|at| at.store(now_us, Ordering::Relaxed));
 }
 
-/// Whether a pause cut the lamp's speech just before `now_us`: the line that
-/// asked for it is no stop, so the voice answers it with no fixed line.
-pub fn just_cut(now_us: u64) -> bool {
-    let at = on_cut_at(|at| at.load(Ordering::Relaxed));
+/// Whether a pause came just before `now_us`: the line that asked for it is no
+/// stop, so the voice answers it with no fixed line.
+pub fn just_judged(now_us: u64) -> bool {
+    let at = on_judged_at(|at| at.load(Ordering::Relaxed));
     at > 0 && now_us.saturating_sub(at) <= ITS_LINE_WITHIN_US
 }
 
-/// `call/verdict`, read for a pause.
+/// What was asked of the lamp's speech since the last look.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    pub pause: bool,
+    pub stop: bool,
+}
+
+/// `call/verdict`, read for a pause, and `gate/stop`, for a stop said.
 pub struct PauseIn {
     verdicts: pai_bus::Subscriber,
+    stops: pai_bus::Subscriber,
+    /// The stop last taken: each is acted on once.
+    stopped: String,
     looked_at_us: Option<u64>,
     /// When the pause last taken was said: each is acted on once.
     taken_at_us: u64,
@@ -72,18 +83,29 @@ impl PauseIn {
             CallVerdict::TYPE,
             CallVerdict::WRITERS,
         )?;
+        #[cfg(target_os = "linux")]
+        let stops = bus.subscribe_from(
+            GateStop::TOPIC,
+            SUBSCRIBER,
+            GateStop::TYPE,
+            GateStop::WRITERS,
+        )?;
         // Off Linux no sender is named, so a writer list would take nothing.
         #[cfg(not(target_os = "linux"))]
         let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
+        #[cfg(not(target_os = "linux"))]
+        let stops = bus.subscribe_typed(GateStop::TOPIC, SUBSCRIBER, GateStop::TYPE)?;
         Ok(Self {
             verdicts,
+            stops,
+            stopped: String::new(),
             looked_at_us: None,
             taken_at_us: 0,
         })
     }
 
     /// The reader, if the bus is switched on and can be used; without it
-    /// nothing is a pause.
+    /// nothing is a pause, and a stop is heard only by the voice itself.
     pub fn from_environment() -> Option<Self> {
         if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
@@ -93,22 +115,25 @@ impl PauseIn {
             .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
         Self::on(Path::new(&root))
             .inspect_err(|error| {
-                eprintln!("pai-voice: a pause is not taken from the bus: {error}");
+                eprintln!(
+                    "pai-voice: a pause and the gate's stop are not taken from the bus: {error}"
+                );
             })
             .ok()
     }
 
-    /// Whether a new pause came, said within [`FRESH_US`] of `now_us`. Never
-    /// waits, and looks at the bus at most every 20 ms.
-    pub fn asked(&mut self, now_us: u64) -> bool {
+    /// Whether a new pause came, said within [`FRESH_US`] of `now_us`, and
+    /// whether a new stop did. Never waits, and looks at the bus at most
+    /// every 20 ms.
+    pub fn asked(&mut self, now_us: u64) -> Asked {
         if self
             .looked_at_us
             .is_some_and(|at| now_us.saturating_sub(at) < LOOK_EVERY_US)
         {
-            return false;
+            return Asked::default();
         }
         self.looked_at_us = Some(now_us);
-        let mut asked = false;
+        let mut asked = Asked::default();
         for _ in 0..8 {
             let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) else {
                 break;
@@ -119,7 +144,20 @@ impl PauseIn {
                 && now_us.saturating_sub(verdict.at_us) < FRESH_US
             {
                 self.taken_at_us = verdict.at_us;
-                asked = true;
+                asked.pause = true;
+            }
+        }
+        for _ in 0..8 {
+            let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(stop) = message.parse::<GateStop>()
+                && stop.by == StopBy::Said
+                && stop.id != self.stopped
+                && stop.fresh(now_us)
+            {
+                self.stopped = stop.id;
+                asked.stop = true;
             }
         }
         asked
@@ -155,17 +193,37 @@ mod tests {
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
-        assert!(!pauses.asked(1_000_000), "none said");
+        assert!(!pauses.asked(1_000_000).pause, "none said");
         said(2_000_000, Some(CallKind::Stop));
         said(2_000_001, Some(CallKind::Start));
         said(2_000_002, None);
-        assert!(!pauses.asked(2_100_000), "no pause among them");
+        assert!(!pauses.asked(2_100_000).pause, "no pause among them");
         said(3_000_000, Some(CallKind::Pause));
-        assert!(pauses.asked(3_050_000));
+        assert!(pauses.asked(3_050_000).pause);
         said(3_000_000, Some(CallKind::Pause));
-        assert!(!pauses.asked(3_100_000), "the same one said again");
+        assert!(!pauses.asked(3_100_000).pause, "the same one said again");
         said(4_000_000, Some(CallKind::Pause));
-        assert!(!pauses.asked(5_000_000), "a second old");
+        assert!(!pauses.asked(5_000_000).pause, "a second old");
+        // A stop said is taken once while fresh; a press is not taken here.
+        let mut gate = bus
+            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .unwrap();
+        let mut stopped = |id: &str, by: StopBy, at_us: u64| {
+            let stop = GateStop {
+                id: id.into(),
+                by,
+                at_us,
+            };
+            gate.publish_json(at_us, &stop).unwrap();
+        };
+        stopped("touch-1", StopBy::Touch, 20_000_000);
+        assert_eq!(pauses.asked(20_050_000), Asked::default());
+        stopped("line-9", StopBy::Said, 21_000_000);
+        assert!(pauses.asked(21_050_000).stop);
+        stopped("line-9", StopBy::Said, 21_100_000);
+        assert!(!pauses.asked(21_150_000).stop, "the same one");
+        stopped("line-10", StopBy::Said, 22_000_000);
+        assert!(!pauses.asked(23_000_000).stop, "an old one");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

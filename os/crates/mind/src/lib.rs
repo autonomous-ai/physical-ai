@@ -175,6 +175,8 @@ pub mod quiet {
     pub const ACTED: &str = "acted";
     /// The line asked the lamp to wait: it says nothing, and holds its answer (`held`).
     pub const PAUSED: &str = "paused";
+    /// The line asked the lamp to stop, by `pai-call`: it says nothing.
+    pub const STOPPED: &str = "stopped";
 }
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
@@ -520,8 +522,8 @@ impl Mind {
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
-        } else if self.paused_by(&line) {
-            quiet::PAUSED
+        } else if let Some(asked) = self.asks_for_quiet(&line) {
+            asked
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -584,16 +586,16 @@ impl Mind {
         cut.is_some()
     }
 
-    /// Whether `line` is itself the "wait" `pai-call` judged: the last answer is held, and nothing
-    /// is said.
-    fn paused_by(&self, line: &Line) -> bool {
-        let paused = self
-            .held
-            .is_the_pause(&line.line, self.senses.judged().as_ref());
-        if paused {
-            self.take_cut(line);
-        }
-        paused
+    /// Why `line` is answered with nothing, when it is itself the "wait" or the "stop" `pai-call`
+    /// judged. A "wait" holds the last answer for the next line.
+    fn asks_for_quiet(&self, line: &Line) -> Option<&'static str> {
+        let judged = self.senses.judged();
+        let kind = self.held.asks_for_quiet(&line.line, judged.as_ref())?;
+        self.take_cut(line);
+        Some(match kind {
+            pai_msgs::CallKind::Pause => quiet::PAUSED,
+            _ => quiet::STOPPED,
+        })
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
