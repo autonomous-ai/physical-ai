@@ -301,8 +301,8 @@ pub trait Senses: Send + Sync + 'static {
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
 /// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
 /// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
-/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none, so this is
-/// what its acts wait.
+/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none: its acts go
+/// once its ended turn says so (`HearingTurn::words`), and wait this long only if it never does.
 pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
 /// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a
 /// line open this long is the room's sound (a television, a fan), not a person speaking over the
@@ -316,9 +316,10 @@ const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
 /// out to have words for the lamp, at `now_us`, with the voice's `verdict` on it if it said one.
-/// Judged held back: no. Judged answered: yes, until it reaches the mind or the voice lets this
-/// answer go. Else one open now (renewed, not ended), or one that ended after `heard_us` less than
-/// [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by its id when the voice
+/// Ended with no words in it (contract 0.78), or judged held back: no. Judged answered: yes, until
+/// it reaches the mind or the voice lets this answer go. Else one open now
+/// (renewed, not ended), or one that ended after `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`]
+/// ago. The line handed over is never it: by its id when the voice
 /// handed it over under the line's own (the bus door), and by its end otherwise, which came before
 /// it was handed over.
 pub fn newer_line_pending(
@@ -332,7 +333,7 @@ pub fn newer_line_pending(
         return false;
     };
     let ended = turn.state == pai_msgs::TurnState::Ended;
-    if ended && turn.since_us <= heard_us {
+    if ended && (turn.words == Some(false) || turn.since_us <= heard_us) {
         return false;
     }
     match verdict {
