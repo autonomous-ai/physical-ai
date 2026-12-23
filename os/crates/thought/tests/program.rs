@@ -247,17 +247,14 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
-        // The step that told the line after the forget, and the history it was asked with,
-        // hold nothing from before it.
+        // The call's step after the forget, and the history it was asked with, hold nothing
+        // from before it. (The line itself may come while the forget asks memory again, and is
+        // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
         let messages = asked
             .iter()
             .map(|asked| asked.body["messages"].clone())
-            .rfind(|messages| {
-                messages
-                    .to_string()
-                    .contains(&format!("\\\"line\\\":\\\"{after}\\\""))
-            })
+            .rfind(|messages| messages.to_string().contains(&format!("called ({after})")))
             .expect("the step after the forget was asked");
         assert!(
             !messages.to_string().contains("before-"),
