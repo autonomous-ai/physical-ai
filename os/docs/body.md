@@ -3092,7 +3092,7 @@ report counts. It is held to what the generator promises the clips:
   reach map read and holding,
   else one journal line at start and today's reach for every joint, and only for the
   joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
-  the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
+  the head's roll and the base's yaw keep today's reach until the map covers them; the body's own moves, never a sent one, turn the base up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range: `own_yaw_reach`, `YAW_WITHOUT_MAP`, piece Q) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
   and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
@@ -3672,8 +3672,8 @@ four rows, "Without it" is what `off` leaves.
 
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
-| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
+| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts; the head's pitch is also held to `--pitch-window` folded and to its servo's own range stood up; what people's apps meet (`body/limits`, a paired computer's look) keeps the pitch at 150 up and 15 down (`Limits::for_apps`, `APP_PITCH`: rc12's SDK) | 45,15,30,40 | 220,80,100,250 (piece Q; the pitch's 180,25 before) |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is; a head held by a paired computer, and `body/limits`, keep 300 at level 1 (`Limits::for_apps`, rc12's SDK) | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
