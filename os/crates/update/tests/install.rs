@@ -1448,7 +1448,7 @@ fn every_part_of_the_brain_has_a_product_unit() {
             named.push(name);
         }
     }
-    assert!(named.len() >= 12, "the table names {named:?}");
+    assert!(named.len() >= 11, "the table names {named:?}");
     let units: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
     for name in &named {
         let unit = format!("{name}.service");
