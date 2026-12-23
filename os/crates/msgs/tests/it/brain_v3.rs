@@ -2023,6 +2023,7 @@ fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
         &[pai_bus::Writer::new("pai-act.service", "pai")]
     );
     let order = [
+        ActFrom::App,
         ActFrom::Attention,
         ActFrom::Talk,
         ActFrom::Thought,
@@ -2033,7 +2034,7 @@ fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
     }
     let turn = |turn: &str, why: Option<&str>| ActTurn {
         id: "s1-0".into(),
-        cause: "s1".into(),
+        cause: Some("s1".into()),
         from: ActFrom::Thought,
         kind: ActionKind::Body,
         turn: turn.into(),

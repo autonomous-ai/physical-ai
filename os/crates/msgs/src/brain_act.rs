@@ -9,12 +9,14 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// The one fixed order of who goes first on a device: a lower number goes
-/// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety, and
-/// 2, a person's own app or computer, keep their own straight paths to the
-/// parts and so never come on `act/request`. A lower number cuts a higher one
-/// on the same device; a higher one waits or is passed over.
+/// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety,
+/// keeps its own straight path to the motors and never comes on
+/// `act/request`; 2 is a person's own app or computer, once it asks here. A
+/// lower number cuts a higher one on the same device; a higher one waits or
+/// is passed over.
 pub fn rank(from: ActFrom) -> u8 {
     match from {
+        ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
         ActFrom::Thought => 5,
@@ -28,7 +30,8 @@ pub fn rank(from: ActFrom) -> u8 {
 pub struct ActTurn {
     /// The request's id.
     pub id: String,
-    pub cause: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -74,7 +77,9 @@ impl ActTurn {
     /// codes exactly when it was passed over.
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
-        check_id("cause", &self.cause)?;
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(
                 "turn {:?} is not one of {:?}",

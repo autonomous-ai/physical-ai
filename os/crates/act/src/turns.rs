@@ -97,7 +97,7 @@ pub struct Gate {
 pub enum Ask {
     Move {
         id: String,
-        cause: String,
+        cause: Option<String>,
         name: String,
         priority: Priority,
     },
@@ -107,7 +107,7 @@ pub enum Ask {
     /// length.
     Light {
         id: String,
-        cause: String,
+        cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
         fade_ms: Option<u64>,
@@ -117,13 +117,13 @@ pub enum Ask {
     },
     Talk {
         id: String,
-        cause: String,
+        cause: Option<String>,
         what: String,
         answers: Option<String>,
     },
     Skill {
         id: String,
-        cause: String,
+        cause: Option<String>,
         skill: String,
         args: Value,
         priority: Priority,
@@ -167,7 +167,7 @@ pub enum Taken {
 #[derive(Clone, Debug)]
 struct Turn {
     id: String,
-    cause: String,
+    cause: Option<String>,
     rank: u8,
     until_us: u64,
 }
@@ -248,12 +248,13 @@ impl Turns {
                 "unknown_move"
             });
         }
-        if device == Device::Head && gate.head_leased {
+        if device == Device::Head && gate.head_leased && rank(request.from) > 2 {
             return Taken::Passed("leased");
         }
         self.lapse(now_us);
         if let Some(turn) = self.held.get(&device) {
             let same_plan = action.kind == ActionKind::Body
+                && request.cause.is_some()
                 && request.cause == turn.cause
                 && rank(request.from) == turn.rank;
             if same_plan {
@@ -377,7 +378,7 @@ impl Turns {
     /// the lease now holds it.
     fn next_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
         while let Some(request) = self.following.pop_front() {
-            if held(&request, gate).is_some() || gate.head_leased {
+            if held(&request, gate).is_some() || (gate.head_leased && rank(request.from) > 2) {
                 self.following.clear();
                 return None;
             }
@@ -522,10 +523,12 @@ fn lasts_us(request: &ActRequest) -> u64 {
         .map_or(HOLDS_US, |ms| ms.saturating_mul(1_000).clamp(1, HOLDS_US))
 }
 
-/// Why the gate or the world holds a request now, if they do. Every sender
-/// on `act/request` is the lamp's own mind: a person's own asks keep their
-/// own paths, so nothing here is a person's.
+/// Why the gate or the world holds a request now, if they do. A person's
+/// own app is never held by the lamp's own holds; the lamp's minds are.
 fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
+    if request.from == ActFrom::App {
+        return None;
+    }
     let act = ActFor::Own;
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
@@ -640,7 +643,7 @@ mod tests {
         let taken = turns.request(&req("s1-0", "s1", "thought", "body", "nod"), &open(), no, 0);
         assert!(
             matches!(given(&taken), Ask::Move { name, id, cause, priority }
-                if name == "nod" && id == "s1-0" && cause == "s1" && *priority == Priority::Skill)
+                if name == "nod" && id == "s1-0" && cause.as_deref() == Some("s1") && *priority == Priority::Skill)
         );
         let taken = turns.request(
             &req("s1-1", "s1", "thought", "light", "warm"),
@@ -776,6 +779,32 @@ mod tests {
         );
         turns.request(&req("s2-1", "s2", "thought", "body", "nod"), &open(), no, 0);
         assert_eq!(turns.outcome("s2-0", &Went::Did, &leased, 1), None);
+    }
+
+    /// A person's own app ranks above the lamp's own minds: the lamp's holds
+    /// never hold it, and the lease (its own, often) never takes its move.
+    #[test]
+    fn a_persons_app_is_neither_held_nor_leased() {
+        let no = &unjudged;
+        let app = req("p1", "p1", "app", "body", "nod");
+        assert!(matches!(
+            Turns::new().request(&app, &Gate::default(), no, 0),
+            Taken::Given(_)
+        ));
+        let leased = Gate {
+            head_leased: true,
+            ..open()
+        };
+        assert!(matches!(
+            Turns::new().request(&app, &leased, no, 0),
+            Taken::Given(_)
+        ));
+        let mut turns = Turns::new();
+        turns.request(&req("s1-0", "s1", "thought", "body", "nod"), &open(), no, 0);
+        assert!(
+            matches!(turns.request(&app, &open(), no, 1), Taken::Given(_)),
+            "rank 2 cuts 5"
+        );
     }
 
     /// A step's later moves follow its first in order; a move cut, dropped

@@ -53,7 +53,7 @@ One fixed order decides who goes first on a device (`pai_msgs::rank`):
 | Rank | Who | `from` | Claim sent |
 |---|---|---|---|
 | 1 | a stop and safety | (its own path) | |
-| 2 | a person's own app or computer | (its own path) | |
+| 2 | a person's own app or computer, once it asks here | `app` | `conversation` |
 | 3 | turning to someone | `attention` | `conversation` |
 | 4 | speaking | `talk` | `conversation` |
 | 5 | the brain's own acts, and a skill it runs | `thought` | `skill` |
@@ -100,7 +100,8 @@ Only safety and privacy, never a pace:
 - A talk that answers a line waits for `pai-call`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
   the lamp. With no verdict within 8 s it's passed over.
-- A person's own asks never come here, so the lamp's own holds never hold them.
+- A person's own app (`from: app`) is never held by the lamp's own holds, nor
+  by the lease, which is often its own.
 
 ## The stream's words
 

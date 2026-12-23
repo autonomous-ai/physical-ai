@@ -244,7 +244,7 @@ impl Act {
                     lasts_us,
                     back,
                 };
-                if let Err(error) = light_request(&id, &cause, shown, priority)
+                if let Err(error) = light_request(&id, cause.as_deref(), shown, priority)
                     .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
                 {
                     (self.note)(format!("act/request {id}: light not sent: {error}"));
@@ -450,7 +450,7 @@ struct Shown {
 /// it ends the light it gives back, and is never told as dropped.
 fn light_request(
     id: &str,
-    cause: &str,
+    cause: Option<&str>,
     shown: Shown,
     priority: Priority,
 ) -> io::Result<pai_msgs::LightRequest> {
@@ -701,15 +701,25 @@ mod tests {
             lasts_us,
             back,
         };
-        let asked =
-            light_request("s1-0", "s1", shown(false, turns::HOLDS_US), Priority::Skill).unwrap();
+        let asked = light_request(
+            "s1-0",
+            Some("s1"),
+            shown(false, turns::HOLDS_US),
+            Priority::Skill,
+        )
+        .unwrap();
         assert_eq!(asked.id.as_deref(), Some("s1-0"));
         assert_eq!(asked.cause.as_deref(), Some("s1"));
         assert_eq!(asked.claim.source, SOURCE);
         assert_eq!(asked.claim.priority, Priority::Skill);
         assert!(asked.claim.until_us > pai_ipc::monotonic_us());
-        let back =
-            light_request("s2-0", "s2", shown(true, turns::HOLDS_US), Priority::Idle).unwrap();
+        let back = light_request(
+            "s2-0",
+            Some("s2"),
+            shown(true, turns::HOLDS_US),
+            Priority::Idle,
+        )
+        .unwrap();
         assert_eq!(back.id, None);
         assert_eq!(back.cause, None);
         assert!(back.claim.until_us <= pai_ipc::monotonic_us());
@@ -717,7 +727,7 @@ mod tests {
         let mut notice = shown(false, 1_500_000);
         notice.pattern = Some(json!({"kind": "breathe", "period_ms": 4000, "low": 1}));
         notice.fade_ms = Some(1_000);
-        let asked = light_request("n1", "arrive", notice, Priority::Idle).unwrap();
+        let asked = light_request("n1", Some("arrive"), notice, Priority::Idle).unwrap();
         assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
         assert!(asked.pattern.is_some());
         assert_eq!(asked.fade_ms, Some(1_000));
