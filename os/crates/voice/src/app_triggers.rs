@@ -1,7 +1,8 @@
-//! The model can request a running app through [`START_APP`] (#7415).
-//! Even exact trigger words go through chat. The tool checks the running
-//! manifest again and sends only its own trigger to pai-control. An app
-//! that takes the request within [`HOLD`] speaks for itself.
+//! A spoken line that is a running app's trigger, word for word, starts that
+//! app in code ([`said`]), with no model. On the voice's own chat the model
+//! can also request one through [`START_APP`] (#7415). Either way only the
+//! manifest's own trigger is sent to pai-control, and an app that takes the
+//! request within [`HOLD`] speaks for itself.
 use pai_msgs::{AppTook, AppTrigger, AppTriggers, AppsTriggers};
 use std::collections::HashMap;
 use std::path::Path;
@@ -68,10 +69,13 @@ const LAMPS_OWN: &[&str] = &[
     "proceed",
 ];
 
+/// The typed apostrophe and the curly one speech to text may write.
+const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
+
 /// A line's words, lower case, without apostrophes ("it's" and "its" are one).
 fn words(line: &str) -> Vec<String> {
-    line.split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .map(|word| word.replace('\'', "").to_lowercase())
+    line.split(|c: char| !c.is_alphanumeric() && !APOSTROPHES.contains(&c))
+        .map(|word| word.replace(APOSTROPHES, "").to_lowercase())
         .filter(|word| !word.is_empty())
         .collect()
 }
@@ -266,6 +270,26 @@ fn offered(apps: &[AppsTriggers]) -> Vec<AppsTriggers> {
 fn is_lamps_own(trigger: &str) -> bool {
     let own = words(trigger);
     own.is_empty() || own.iter().all(|word| LAMPS_OWN.contains(&word.as_str()))
+}
+
+/// The running app and its own trigger that `line` says, word for word
+/// whatever the case or punctuation, with nothing before or after it. The
+/// caller takes the lamp's name off first. None for a trigger made only of
+/// the lamp's own words ([`LAMPS_OWN`]), and none when two apps have it:
+/// nothing says which was meant.
+pub fn said(line: &str, running: &[AppsTriggers]) -> Option<(String, String)> {
+    let line = words(line);
+    if line.is_empty() {
+        return None;
+    }
+    let mut matching = running.iter().filter_map(|app| {
+        app.triggers
+            .iter()
+            .find(|trigger| words(trigger) == line && !is_lamps_own(trigger))
+            .map(|trigger| (app.app.clone(), trigger.clone()))
+    });
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first)
 }
 
 /// [`START_APP`] as the model is told it, for the running apps now: none

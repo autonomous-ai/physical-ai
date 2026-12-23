@@ -541,6 +541,106 @@ mod tests {
         }
     }
 
+    /// One running app, which takes a line or doesn't, and what it was told.
+    struct Lessons {
+        takes: bool,
+        told: Mutex<Vec<(u64, String, String)>>,
+    }
+
+    impl crate::app_triggers::Apps for Lessons {
+        fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
+            vec![pai_msgs::AppsTriggers {
+                app: "english-lessons".into(),
+                triggers: vec!["start my english lesson".into()],
+            }]
+        }
+
+        fn take(&self, request: u64, app: &str, trigger: &str) -> bool {
+            let told = (request, app.into(), trigger.into());
+            self.told.lock().unwrap().push(told);
+            self.takes
+        }
+    }
+
+    async fn with_an_app(
+        takes: bool,
+        asked: Asker,
+        alone: bool,
+        line: &str,
+    ) -> (Vec<String>, Vec<(u64, String, String)>, Vec<ProviderOutput>) {
+        let reply = [Ok(ChatEvent::Text("Sure.".into())), Ok(ChatEvent::Done)];
+        let (adapter, engine) = fixture(stream::iter(reply).boxed());
+        let apps = Arc::new(Lessons {
+            takes,
+            told: Mutex::default(),
+        });
+        let mut engine = engine.starting_apps_by_words(crate::app_triggers::AppStart(apps.clone()));
+        if alone {
+            engine = engine
+                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)));
+        }
+        let events = run(&mut engine, asked, line).await;
+        let asked = adapter.inputs.lock().unwrap().clone();
+        let told = apps.told.lock().unwrap().clone();
+        (asked, told, events)
+    }
+
+    #[tokio::test]
+    async fn an_apps_own_trigger_goes_to_the_app_and_never_to_the_mind() {
+        let told = (
+            7,
+            "english-lessons".to_owned(),
+            "start my english lesson".to_owned(),
+        );
+        for line in [
+            "Start my English lesson.",
+            "Hey Lamp, start my English lesson!",
+        ] {
+            let (asked, apps, events) = with_an_app(true, Asker::Spoken, false, line).await;
+            assert!(asked.is_empty(), "{line}");
+            assert_eq!(apps, std::slice::from_ref(&told), "{line}");
+            // Nothing is said over the app, and the turn is over.
+            assert!(!events.iter().any(|event| matches!(
+                event,
+                ProviderOutput::Audio { .. } | ProviderOutput::Transcript { .. }
+            )));
+            assert!(matches!(
+                events.last(),
+                Some(ProviderOutput::TurnComplete {
+                    request: 7,
+                    idle: true
+                })
+            ));
+        }
+        // An app that doesn't take it leaves the line to the mind.
+        let line = "Start my English lesson.";
+        let (asked, apps, _) = with_an_app(false, Asker::Spoken, false, line).await;
+        assert_eq!(
+            (asked.as_slice(), apps.len()),
+            ([line.to_owned()].as_slice(), 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
+        let written = Asker::Written {
+            looking: false,
+            search: false,
+            quoted: false,
+            news: false,
+            moment: false,
+        };
+        for (asked, alone, line) in [
+            (Asker::Spoken, false, "Should I start my English lesson?"),
+            (Asker::Spoken, true, "Start my English lesson."),
+            (written, false, "Start my English lesson."),
+        ] {
+            let (minds, apps, _) = with_an_app(true, asked, alone, line).await;
+            assert_eq!(minds, [line], "{line}");
+            assert!(apps.is_empty(), "{line}");
+        }
+    }
+
     #[tokio::test]
     async fn first_audio_before_done_and_cut_drops_the_stream() {
         let (tx, rx) = mpsc::channel(1);

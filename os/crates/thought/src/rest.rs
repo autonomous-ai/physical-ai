@@ -1,9 +1,11 @@
 //! Awake or asleep, and the feeling held: `mood/state`.
 //!
-//! One rule, with no clock and no model (the product owner's, 23 Dec 2026): someone seen or
-//! heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it sleeps; someone who comes,
-//! its name, a touch or a reminder that comes due wakes it. It has a thread of its own, so it
-//! holds with no model and no network, and while the stream waits on an answer.
+//! The lamp stays awake and thinking: sleep is parked while the brain is built (the product
+//! owner's, 23 Dec 2026, 18:4x), so [`Keeper`] never lets it sleep. The parked rule, with no clock
+//! and no model: someone seen or heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it
+//! sleeps; someone who comes, its name, a touch or a reminder that comes due wakes it. It has a
+//! thread of its own, so it holds with no model and no network, and while the stream waits on an
+//! answer.
 use crate::Failed;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
@@ -16,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Nobody seen or heard for this long, and it sleeps, at any hour.
+/// Nobody seen or heard for this long, and it sleeps, at any hour: the parked rule's.
 pub const SLEEP_AFTER_US: u64 = 15 * 60 * 1_000_000;
 /// A feeling goes this long after a step last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
@@ -46,6 +48,8 @@ struct Held {
 /// The rule, on times it is given.
 #[derive(Debug)]
 pub struct Rest {
+    /// How long with nobody until it sleeps; `None`, never.
+    sleeps_after_us: Option<u64>,
     asleep: bool,
     /// When someone was last seen or heard, or woke it.
     around_us: u64,
@@ -57,8 +61,9 @@ pub struct Rest {
 
 impl Rest {
     /// It starts awake: a restart in the middle of a talk never bows.
-    pub fn new(now_us: u64) -> Self {
+    pub fn new(now_us: u64, sleeps_after_us: Option<u64>) -> Self {
         Self {
+            sleeps_after_us,
             asleep: false,
             around_us: now_us,
             held: None,
@@ -112,7 +117,8 @@ impl Rest {
     /// Time passes. `busy`: the lamp is thinking of an answer or speaking, which puts sleep off
     /// to the end of its words and is nobody around.
     pub fn tick(&mut self, now_us: u64, busy: bool) {
-        if !self.asleep && !busy && now_us.saturating_sub(self.around_us) >= SLEEP_AFTER_US {
+        let alone_us = now_us.saturating_sub(self.around_us);
+        if !busy && self.sleeps_after_us.is_some_and(|after| alone_us >= after) {
             self.asleep = true;
         }
         if self
@@ -215,7 +221,8 @@ impl Keeper {
         let asleep = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asleep);
         let (steps, named) = mpsc::channel();
-        let mut rest = Rest::new(now_us());
+        // Never asleep: sleep is parked.
+        let mut rest = Rest::new(now_us(), None);
         says.say(&mut rest, now_us());
         let thread = std::thread::Builder::new()
             .name("rest".into())
@@ -464,7 +471,7 @@ mod tests {
 
     #[test]
     fn fifteen_minutes_with_nobody_and_it_sleeps() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.seen(10 * S);
         rest.heard(20 * S);
         rest.tick(20 * S + SLEEP_AFTER_US - 1, false);
@@ -474,9 +481,20 @@ mod tests {
     }
 
     #[test]
+    fn with_sleep_parked_a_day_with_nobody_leaves_it_awake_and_feeling() {
+        let mut rest = Rest::new(S, None);
+        let day = 24 * 3_600 * S;
+        rest.tick(day, false);
+        assert!(!rest.asleep());
+        rest.named(FeltKind::Glad, day);
+        rest.tick(day + S, false);
+        assert_eq!(rest.felt(), Some(FeltKind::Glad));
+    }
+
+    #[test]
     fn someone_who_comes_or_calls_wakes_it_and_a_voice_alone_does_not() {
         for (who, wakes) in [("seen", true), ("called", true), ("heard", false)] {
-            let mut rest = Rest::new(S);
+            let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             rest.tick(S + SLEEP_AFTER_US, false);
             assert!(rest.asleep());
             let at = 2 * SLEEP_AFTER_US;
@@ -496,7 +514,7 @@ mod tests {
 
     #[test]
     fn its_own_words_put_sleep_off_and_never_count_as_someone() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.tick(S + SLEEP_AFTER_US + 5 * S, true);
         assert!(!rest.asleep());
         rest.tick(S + SLEEP_AFTER_US + 6 * S, false);
@@ -505,7 +523,7 @@ mod tests {
 
     #[test]
     fn a_feeling_stays_thirty_seconds_and_goes_ninety_after_its_last_name() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let felt = Rest::felt;
         rest.named(FeltKind::Glad, 10 * S);
         rest.named(FeltKind::Low, 39 * S);
@@ -527,7 +545,7 @@ mod tests {
 
     #[test]
     fn sleep_ends_a_feeling_and_takes_none() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.named(FeltKind::Lively, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
@@ -539,7 +557,7 @@ mod tests {
     /// A feeling is no company: steps that name one each second never keep it awake.
     #[test]
     fn a_feeling_does_not_keep_it_awake() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.named(FeltKind::Glad, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
@@ -549,7 +567,7 @@ mod tests {
     /// feeling, and a breath that goes on from where it is when the pace changes.
     #[test]
     fn the_mood_said_is_whole_and_its_breath_never_leaps() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let said = |rest: &mut Rest, at_us: u64| {
             rest.breathe(at_us);
             let stamp = ClockStamp {
@@ -569,7 +587,7 @@ mod tests {
             (FeltKind::Glad, 1.0625),
             (FeltKind::Low, 1.0),
         ] {
-            let mut rest = Rest::new(S);
+            let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             let before = said(&mut rest, 3 * S);
             rest.named(kind, 3 * S);
             let after = said(&mut rest, 3 * S);
@@ -578,7 +596,7 @@ mod tests {
             assert_eq!(was.phase, now.phase, "{kind:?}");
             assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
         }
-        let mut low = Rest::new(S);
+        let mut low = Rest::new(S, Some(SLEEP_AFTER_US));
         low.named(FeltKind::Low, 2 * S);
         let low = said(&mut low, 2 * S);
         assert_eq!(

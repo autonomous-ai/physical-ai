@@ -249,9 +249,19 @@ struct Shared {
     started: Instant,
     stop: AtomicBool,
     clock: Mutex<Option<PathBuf>>,
+    chat_at: Mutex<Option<String>>,
 }
 
 impl Shared {
+    /// Whether a chat asked on `path` is answered ([`Standin::only_chat_at`]).
+    fn chat_answers(&self, path: &str) -> bool {
+        self.chat_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_deref()
+            .map_or(path.ends_with("/chat/completions"), |at| path == at)
+    }
+
     /// The turn that answers `last`, marked used unless it fits again.
     fn take(&self, last: &Last) -> Option<usize> {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
@@ -406,6 +416,7 @@ impl Standin {
             started: Instant::now(),
             stop: AtomicBool::new(false),
             clock: Mutex::new(None),
+            chat_at: Mutex::new(None),
         });
         let serving = shared.clone();
         std::thread::Builder::new()
@@ -417,6 +428,15 @@ impl Standin {
     /// Where a client points its OpenAI-compatible base URL.
     pub fn base_url(&self) -> String {
         format!("http://{}/v1", self.address)
+    }
+
+    /// From now on, a chat is answered on `path` alone and any other path is a 404, as a real service answers a wrong address.
+    pub fn only_chat_at(&self, path: &str) {
+        *self
+            .shared
+            .chat_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(path.to_owned());
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -537,7 +557,7 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 json!({"object": "list", "data": [{"id": shared.script.model, "object": "model"}]});
             whole(stream, 200, &body)
         }
-        ("POST", path) if path.ends_with("/chat/completions") => {
+        ("POST", path) if shared.chat_answers(path) => {
             let body: Value = match serde_json::from_slice(&request.body) {
                 Ok(body) => body,
                 Err(error) => return answer(stream, 400, &format!("not JSON: {error}")),
