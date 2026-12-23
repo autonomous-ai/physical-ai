@@ -21,10 +21,9 @@
 //! look"): a later move of the step that is moving waits, in the step's
 //! order, and goes once the move before it ended, after a short pause that is
 //! a little different each time ([`PAUSES_US`]), as a person's second move
-//! comes a beat after the first and never on a metronome. **The head rests**
-//! after a move the stream asked ([`MOVE_REST_US`]), unless a step answers a
-//! person. The gate is weighed again as each goes; a newer step with moves
-//! of its own replaces what still waits. **Every gate kept.** Each act is the lamp's own
+//! comes a beat after the first and never on a metronome. The gate is
+//! weighed again as each goes; a newer step with moves of its own replaces
+//! what still waits. **Every gate kept.** Each act is the lamp's own
 //! (`ActFor::Own`), so a `gate/hold` of its output holds it, an unheard or
 //! stale gate holds them all, a skill included, and words wait while
 //! `gate/senses` is shut. The world view's holds and a person's kept rules
@@ -42,15 +41,6 @@ pub const PAUSES_US: [u64; 4] = [180_000, 260_000, 220_000, 320_000];
 /// The most acts one step may ask: a step that asks more is the model
 /// running on, and the rest are passed over.
 pub const MOST_ACTS: usize = 6;
-/// How long the head rests after a move the stream asked, before a step's
-/// move of its own goes (passed over as `resting`). A step that answers a
-/// person (a `talk` with `answers`, that line for the lamp) moves at once, and
-/// a step's later moves follow as ever. The stream steps every few seconds,
-/// and with one thought a second a move at each would read as a fidget, not
-/// as a lamp moving when it means something (Peter-actor's c7974002730 and
-/// the PM's 06:36 item 2 on #12464; CLAUDE.md rule 8). 20 s is a choice, not
-/// a measure.
-pub const MOVE_REST_US: u64 = 20_000_000;
 
 /// A kind's name, as the step writes it and the journal says it.
 fn kind_name(kind: ActionKind) -> &'static str {
@@ -62,6 +52,7 @@ fn kind_name(kind: ActionKind) -> &'static str {
         ActionKind::Task => "task",
         ActionKind::Note => "note",
         ActionKind::Intention => "intention",
+        ActionKind::Timer => "timer",
     }
 }
 
@@ -129,7 +120,7 @@ pub enum Taken {
     /// ([`Steps::due`]).
     Follows { kind: String },
     /// Passed over, with a short code: `busy`, `held`, `shut`, `world_holds`,
-    /// `kept_rule`, `not_for_lamp`, `not_ours`, `empty`, `too_long` or
+    /// `kept_rule`, `not_for_lamp`, `not_ours`, `unknown_move`, `empty`, `too_long` or
     /// `too_many`.
     Passed { kind: String, why: &'static str },
 }
@@ -176,11 +167,6 @@ pub struct Steps {
     follow_at: Option<u64>,
     /// Pauses taken, for the next of [`PAUSES_US`].
     paused: usize,
-    /// When the stream last asked the head for a move ([`MOVE_REST_US`]).
-    moved_at: Option<u64>,
-    /// That move's ask, and the rest before it: a move refused or dropped
-    /// never moved the head, so it gives the rest before it back.
-    last_move: Option<(String, Option<u64>)>,
 }
 
 /// Whether the gate or the world view's holds hold the lamp's own move now.
@@ -215,13 +201,6 @@ impl Steps {
             .iter()
             .any(|(output, id, _)| *output == Output::Move && id == ask);
         self.under_way.retain(|(_, id, _)| id != ask);
-        if matches!(went, Went::Dropped)
-            && let Some((id, before)) = &self.last_move
-            && id == ask
-        {
-            self.moved_at = *before;
-            self.last_move = None;
-        }
         if !moved || matches!(went, Went::Did) {
             return 0;
         }
@@ -258,8 +237,6 @@ impl Steps {
             ask.id().to_owned(),
             now_us.saturating_add(HOLDS_US),
         ));
-        self.last_move = Some((ask.id().to_owned(), self.moved_at));
-        self.moved_at = Some(now_us);
         Some(ask)
     }
 
@@ -269,10 +246,7 @@ impl Steps {
         self.under_way
             .iter()
             .any(|(output, ask, _)| *output == Output::Move && ask.starts_with(&prefix))
-            || self
-                .following
-                .iter()
-                .any(|ask| ask.id().starts_with(&prefix))
+            || !self.following.is_empty()
     }
 
     /// Whether `output` is free at `now_us`: no act under way, or its hold lapsed.
@@ -296,23 +270,12 @@ impl Steps {
             return Vec::new();
         }
         self.last_step = Some(step.id.clone());
-        // A step answering a person, a line said to the lamp, may move at
-        // once; any other rests the head after the stream's last move.
-        let answering = step.actions.iter().any(|action| {
-            action.kind == ActionKind::Talk && action.answers.as_deref().is_some_and(for_lamp)
-        });
-        let resting = !answering
-            && self
-                .moved_at
-                .is_some_and(|at| now_us < at.saturating_add(MOVE_REST_US));
         // A newer step with moves of its own replaces the moves still
-        // waiting: the stream's newest wish for the head wins. One whose
-        // moves rest doesn't: it would pass the head's plan over for nothing.
-        if !resting
-            && step
-                .actions
-                .iter()
-                .any(|action| action.kind == ActionKind::Body)
+        // waiting: the stream's newest wish for the head wins.
+        if step
+            .actions
+            .iter()
+            .any(|action| action.kind == ActionKind::Body)
         {
             self.following.clear();
             self.follow_at = None;
@@ -328,10 +291,27 @@ impl Steps {
                 taken.push(passed("too_many"));
                 continue;
             }
-            if matches!(kind, "note" | "intention") {
+            if matches!(kind, "note" | "intention" | "timer") {
                 taken.push(passed("not_ours"));
                 continue;
             }
+            // A body action names one of the stream's words, or one of the
+            // body's own names; anything else is passed over here, never
+            // asked of the body to be refused.
+            let body = match kind {
+                "body" => match body_word(&action.what) {
+                    Some(word) => Some(word),
+                    None if action.what.trim().is_empty() => {
+                        taken.push(passed("empty"));
+                        continue;
+                    }
+                    None => {
+                        taken.push(passed("unknown_move"));
+                        continue;
+                    }
+                },
+                _ => None,
+            };
             let output = output_of(kind);
             // What a hold judges the act by: a skill or a task is held as a
             // move is, as the impulse path holds one without words, and its
@@ -384,7 +364,7 @@ impl Steps {
                     && self.moving_for(&step.id)
                     && self.following.len() < MOST_ACTS
                 {
-                    let name = self.move_of(what);
+                    let name = self.move_of(body.as_deref().unwrap_or(what));
                     self.following.push_back(Ask::Move {
                         id: format!("{}-{n}", step.id),
                         cause: step.id.clone(),
@@ -398,10 +378,6 @@ impl Steps {
                 taken.push(passed("busy"));
                 continue;
             }
-            if output == Some(Output::Move) && resting && !self.moving_for(&step.id) {
-                taken.push(passed("resting"));
-                continue;
-            }
             let id = format!("{}-{n}", step.id);
             let cause = step.id.clone();
             let what = action.what.trim();
@@ -409,7 +385,7 @@ impl Steps {
                 "body" if !what.is_empty() => Some(Ask::Move {
                     id,
                     cause,
-                    name: self.move_of(what),
+                    name: self.move_of(body.as_deref().unwrap_or(what)),
                 }),
                 "light" => self.light_of(action).map(|(light, back)| Ask::Light {
                     id,
@@ -454,14 +430,42 @@ impl Steps {
                 self.under_way
                     .push((output, ask.id().to_owned(), now_us.saturating_add(HOLDS_US)));
             }
-            if output == Some(Output::Move) {
-                self.last_move = Some((ask.id().to_owned(), self.moved_at));
-                self.moved_at = Some(now_us);
-            }
             taken.push(Taken::Asked(ask));
         }
         taken
     }
+}
+
+/// The stream's body words, as `record.md` offers them, the longest first.
+pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
+
+/// A body action's word: one of [`BODY_WORDS`] as the action begins ("glance
+/// at the door" is `glance`), or one of the body's own names
+/// ([`pai_msgs::BodyMoveRequest::NAMED`]) exactly. None for anything else.
+/// It reads the stream's own vocabulary at the head of `what`, never the
+/// meaning of the rest.
+fn body_word(what: &str) -> Option<String> {
+    let what = what.trim().to_ascii_lowercase();
+    let what = what.trim_end_matches(|c: char| c.is_ascii_punctuation());
+    // One of the body's own names, written with spaces or not ("look down"
+    // is `look_down`).
+    let named = what.replace(' ', "_");
+    if pai_msgs::BodyMoveRequest::NAMED.contains(&named.as_str()) {
+        return Some(named);
+    }
+    let what = what.replace('_', " ");
+    let (word, rest) = BODY_WORDS.iter().find_map(|word| {
+        let rest = what.strip_prefix(*word)?;
+        (rest.is_empty() || rest.starts_with(|c: char| !c.is_ascii_alphanumeric()))
+            .then_some((*word, rest.trim_start()))
+    })?;
+    // `look` turns the head to the face in view. So it is taken bare or as
+    // "look at …", and any other aim after it ("look away", "look out of the
+    // window") is passed over: the head would go the opposite way.
+    if word == "look" && !(rest.is_empty() || rest == "at" || rest.starts_with("at ")) {
+        return None;
+    }
+    Some(word.to_owned())
 }
 
 /// The level a light takes when the step names only its colour.
@@ -473,8 +477,8 @@ impl Steps {
     /// view, a `glance` goes left, then right, as a person's would, and
     /// `turn away` lowers the head. Any other word goes as it is, and the
     /// body refuses one it doesn't play.
-    fn move_of(&mut self, what: &str) -> String {
-        match what.to_ascii_lowercase().as_str() {
+    fn move_of(&mut self, word: &str) -> String {
+        match word {
             "look" => "look_at_face".into(),
             "glance" => {
                 self.glanced_left = !self.glanced_left;
@@ -484,8 +488,8 @@ impl Steps {
                     "look_right".into()
                 }
             }
-            "turn away" | "turn_away" => "look_down".into(),
-            other => other.replace(' ', "_"),
+            "turn away" => "look_down".into(),
+            other => other.to_owned(),
         }
     }
 
@@ -657,21 +661,19 @@ mod tests {
         assert_eq!(passed(&second), vec![("body", "busy")]);
         assert_eq!(asked(&second).len(), 1, "the light isn't held by the head");
         steps.outcome("s1-0", &Went::Did);
-        // Once the head has rested after the first (`MOVE_REST_US`).
         let third = steps.step(
             &step("s3", json!([{"kind": "body", "what": "look_left"}])),
             &open(),
             &no,
-            MOVE_REST_US,
+            2_000,
         );
         assert_eq!(asked(&third).len(), 1);
-        // No outcome: the hold lapses after its claim (`HOLDS_US`, within the
-        // rest), so the next goes once the head has rested.
+        // No outcome: the hold lapses after its claim.
         let fourth = steps.step(
             &step("s4", json!([{"kind": "body", "what": "nod"}])),
             &open(),
             &no,
-            2 * MOVE_REST_US,
+            2_000 + HOLDS_US,
         );
         assert_eq!(asked(&fourth).len(), 1);
     }
@@ -780,36 +782,6 @@ mod tests {
         );
         steps.outcome("s1-0", &Went::Did);
         steps.due(&open(), 2_000_000);
-        assert!(
-            steps.due(&open(), 3_000_000).is_some(),
-            "a newer step whose moves rest keeps it"
-        );
-        // A newer step answering a person replaces it.
-        let mut steps = Steps::new();
-        steps.step(
-            &step(
-                "s1",
-                json!([{"kind": "body", "what": "lean"}, {"kind": "body", "what": "look"}]),
-            ),
-            &open(),
-            &no,
-            0,
-        );
-        let answering = steps.step(
-            &step(
-                "s2",
-                json!([
-                    {"kind": "body", "what": "nod"},
-                    {"kind": "talk", "what": "answer her", "answers": "line-7"},
-                ]),
-            ),
-            &open(),
-            &yes,
-            500_000,
-        );
-        assert_eq!(passed(&answering), vec![("body", "busy")]);
-        steps.outcome("s1-0", &Went::Did);
-        steps.due(&open(), 2_000_000);
         assert_eq!(steps.due(&open(), 3_000_000), None, "replaced");
 
         // A hold meanwhile: what waits is passed over.
@@ -863,61 +835,6 @@ mod tests {
             100,
         );
         assert_eq!(passed(&other), vec![("body", "busy")]);
-    }
-
-    /// The head rests after a move the stream asked: a step's own move within
-    /// `MOVE_REST_US` of it is passed over as `resting`, while the step's
-    /// other acts go. A step answering a person moves at once, and starts a
-    /// rest of its own.
-    #[test]
-    fn the_head_rests_after_the_streams_move() {
-        let mut steps = Steps::new();
-        let nod = |id: &str| step(id, json!([{"kind": "body", "what": "nod"}]));
-        assert_eq!(asked(&steps.step(&nod("s1"), &open(), &no, 0)).len(), 1);
-        steps.outcome("s1-0", &Went::Did);
-        let soon = steps.step(
-            &step(
-                "s2",
-                json!([{"kind": "body", "what": "nod"}, {"kind": "light", "what": "warm"}]),
-            ),
-            &open(),
-            &no,
-            5_000_000,
-        );
-        assert_eq!(passed(&soon), vec![("body", "resting")]);
-        assert!(matches!(asked(&soon)[..], [Ask::Light { .. }]));
-        // Answering a line said to the lamp: at once.
-        let answering = json!([
-            {"kind": "body", "what": "nod"},
-            {"kind": "talk", "what": "answer her", "answers": "line-7"},
-        ]);
-        let taken = steps.step(&step("s3", answering.clone()), &open(), &yes, 6_000_000);
-        assert!(matches!(asked(&taken)[0], Ask::Move { name, .. } if name == "nod"));
-        steps.outcome("s3-0", &Went::Did);
-        // A line not for the lamp is no answer: the head rests.
-        let taken = steps.step(&step("s4", answering), &open(), &no, 7_000_000);
-        assert_eq!(
-            passed(&taken),
-            vec![("body", "resting"), ("talk", "not_for_lamp")]
-        );
-        let at = 6_000_000 + MOVE_REST_US;
-        assert_eq!(
-            passed(&steps.step(&nod("s5"), &open(), &no, at - 1)),
-            vec![("body", "resting")]
-        );
-        assert_eq!(asked(&steps.step(&nod("s6"), &open(), &no, at)).len(), 1);
-        // A move refused or dropped never moved the head: it gives the rest
-        // before it back, so the next goes once that rest is over.
-        steps.outcome("s6-0", &Went::Dropped);
-        assert_eq!(
-            asked(&steps.step(&nod("s7"), &open(), &no, at + 1)).len(),
-            1
-        );
-        steps.outcome("s7-0", &Went::Did);
-        assert_eq!(
-            passed(&steps.step(&nod("s8"), &open(), &no, at + 2)),
-            vec![("body", "resting")]
-        );
     }
 
     /// Every gate kept: a hold of an output holds its acts, an unheard gate
@@ -1165,7 +1082,7 @@ mod tests {
                     &step(&format!("b{n}"), json!([{"kind": "body", "what": word}])),
                     &open(),
                     &no,
-                    n as u64 * MOVE_REST_US,
+                    n as u64 * HOLDS_US,
                 );
                 match asked(&taken)[0] {
                     Ask::Move { name, .. } => name.clone(),
@@ -1184,6 +1101,44 @@ mod tests {
                 "lean"
             ]
         );
+        // The stream's slips: its word at the head of the action is taken,
+        // the body's own names go as they are, and anything else is passed
+        // over without asking the body.
+        for (what, name) in [
+            ("glance at the door", Some("look_left")),
+            ("Look at him.", Some("look_at_face")),
+            ("nod.", Some("nod")),
+            ("turn away from the window", Some("look_down")),
+            ("turn_away", Some("look_down")),
+            ("lean in", Some("lean")),
+            ("headshake", Some("headshake")),
+            ("look_up", Some("look_up")),
+            ("look down", Some("look_down")),
+            ("Look left.", Some("look_left")),
+            ("look away", None),
+            ("look out of the window", None),
+            ("look at the door", Some("look_at_face")),
+            ("wave", None),
+            ("looking around", None),
+            ("nodding slowly", None),
+            ("tilt the head", None),
+        ] {
+            let taken = Steps::new().step(
+                &step("w", json!([{"kind": "body", "what": what}])),
+                &open(),
+                &no,
+                0,
+            );
+            match name {
+                Some(name) => {
+                    assert!(
+                        matches!(asked(&taken).first(), Some(Ask::Move { name: asked, .. }) if asked == name),
+                        "{what}: {taken:?}"
+                    );
+                }
+                None => assert_eq!(passed(&taken), vec![("body", "unknown_move")], "{what}"),
+            }
+        }
         let mut steps = Steps::new();
         let mut light = |n: usize, word: &str| {
             let taken = steps.step(
