@@ -635,10 +635,7 @@ one is chosen) and kept in the thread as the lamp's:
   lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
   the question can answer the lamp's own voice; a later echo fix from
   duplex makes those asks fewer.
-  When someone spoke in a line over the lamp's voice (250 ms of speech or
-  more by the detector) and no word of it came back, the rest is not said:
-  the lamp stays quiet, as after a stop (the main test lamp, 24 Dec 05:01).
-  Any other line with no words that cut the answer after some of it played gets
+  A line with no words that cut the answer after some of it played gets
   neither the question nor silence: the rest of the answer is said, from
   the start of the piece it was cut in, in that line's place, busy room or
   quiet, the model not asked (#11514; Kai, 18 Dec 09:26: a 70 ms sound in a

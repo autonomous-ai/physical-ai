@@ -1713,12 +1713,6 @@ pub type Hearing = Arc<dyn Fn(u64, Heard<'_>) + Send + Sync>;
 /// when it was said: from its first sound read to its last, by the lamp's
 /// monotonic clock ([`Engine::telling_lines_heard`]).
 pub type LineHeard = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
-/// The speech in a line over the lamp's voice from which someone spoke, though
-/// no word of it came back: the lamp stays quiet, and the rest of its answer
-/// isn't said. On the main test lamp, 24 Dec 05:00 to 05:05, a person's lines
-/// that came back with no words had 678 and 1,423 ms of it by the journal's
-/// `speech_ms`, and room sounds 58 ms (#12464); Kai's had 70 ms (#11514).
-const SPOKE_OVER_MS: u32 = 250;
 /// Told each spoken line's speech by the coordinator's detector, by its
 /// request, before its End ([`Engine::telling_lines_voiced`],
 /// the same caller).
@@ -2061,7 +2055,7 @@ struct Shared {
     /// Told each line's speech ([`Engine::telling_lines_voiced`]).
     line_voiced: Option<LineVoiced>,
     /// The newest line's speech by the detector, its request first
-    /// ([`Self::speech_ms`]).
+    /// ([`Self::voiced_ms`]).
     voiced: Mutex<Option<(u64, same_caller::Voiced)>>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
@@ -11349,7 +11343,7 @@ impl Shared {
     }
 
     /// The speech in `request`'s line, by the detector: 0 when it told none.
-    fn speech_ms(&self, request: u64) -> u32 {
+    fn voiced_ms(&self, request: u64) -> u32 {
         let voiced = self.voiced.lock().ok().and_then(|voiced| *voiced);
         voiced.map_or(
             0,
@@ -13892,23 +13886,15 @@ async fn spoken(
             }
             room.unanswered(request, monotonic_us());
         });
-        // Someone spoke over the lamp, though no word of it was written: it
-        // stays quiet, as a person would, and says none of the rest.
-        let spoke_over = empty
-            && marks.over_the_lamps_voice
-            && {
-                let speech_ms = shared.speech_ms(request);
-                let spoke = speech_ms >= SPOKE_OVER_MS;
-                eprintln!(
-                    "pai-voice second: request {request}: no words came back from a line over the lamp's voice, {speech_ms} ms of speech in it: {}",
-                    if spoke {
-                        "someone spoke, so the rest of the answer is not said"
-                    } else {
-                        "a sound"
-                    }
-                );
-                spoke
-            };
+        // How much of it was speech, for telling a person's lost words from a
+        // room sound or the lamp's own echo (#12464, 24 Dec 05:01: a person's
+        // came back with none, and the lamp said the rest of its answer).
+        if empty && marks.over_the_lamps_voice {
+            eprintln!(
+                "pai-voice second: request {request}: no words came back from a line over the lamp's voice, voiced {} ms",
+                shared.voiced_ms(request)
+            );
+        }
         // A line not answered (no words, or words held back as not said to
         // the lamp) that began before the agent's answer to the line just
         // before it was heard: the answer, read on past this line's start,
@@ -13930,7 +13916,7 @@ async fn spoken(
         };
         if says_kept {
             // Heard in part, it is said on for a line of no words alone.
-            let wordless = empty && line_words.is_none() && !spoke_over;
+            let wordless = empty && line_words.is_none();
             match kept_round::take_answer(&shared, request, wordless) {
                 Ok(kept) => {
                     if agent_reply::say_kept(&shared, request, kept).await {
@@ -13962,7 +13948,6 @@ async fn spoken(
                 && heeded.is_none()
                 && on_the_way.is_none()
                 && line_words.is_none()
-                && !spoke_over
                 && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
             {
                 say_rest_in_place(&shared, request, cut, rest).await;
@@ -14212,7 +14197,6 @@ async fn spoken(
             && heeded.is_none()
             && on_the_way.is_none()
             && line_words.is_none()
-            && !spoke_over
             && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
         {
             say_rest_in_place(&shared, request, cut, rest).await;
