@@ -347,10 +347,10 @@ as they were, `nothing` clears them, and a forget drops them. They are not `note
 `pai-memory` keeps.
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
-feeling go in the talk's `args` as `moves`, `light`, `level` and `feeling`, and are no acts of
+feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
 their own, so nothing plays twice and `pai-talk` has the last say. The moves go by the body's own
 names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
-as a colour, stays an act. With no talk they all stay acts.
+as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.

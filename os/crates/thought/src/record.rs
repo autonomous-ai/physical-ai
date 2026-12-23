@@ -65,7 +65,8 @@ fn labelled(line: &str) -> Option<(String, &str)> {
         .replace(['_', '-'], " ");
     // `**listening:** for me: ...` leaves the bold's end before the value, which then read as not for
     // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
-    Some((label, rest.trim().trim_start_matches('*').trim_start()))
+    // A whole line in bold leaves its end after the value, which the talker would be handed.
+    Some((label, rest.trim().trim_matches('*').trim()))
 }
 
 fn action(line: &str) -> Result<Option<Action>, Refused> {
@@ -244,8 +245,8 @@ pub fn empty(text: &str) -> bool {
 
 /// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
 /// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
-/// `light` with its `level`, `feeling`), and no longer as acts of their own, so nothing plays
-/// twice and `pai-talk` has the last say. What the talker has no mark for stays the step's own
+/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
+/// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
 /// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
 /// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
 pub fn packaged(record: Record, left: bool) -> Record {
@@ -264,8 +265,12 @@ pub fn packaged(record: Record, left: bool) -> Record {
             }
             None => true,
         },
-        Kind::Light if light.is_none() && LIGHTS_MARKED.contains(&act.what.as_str()) => {
-            light = Some((act.what.clone(), act.args.get("level").cloned()));
+        Kind::Light
+            if light.is_none()
+                && LIGHTS_MARKED.contains(&act.what.as_str())
+                && !act.args.contains_key("level") =>
+        {
+            light = Some(act.what.clone());
             false
         }
         _ => true,
@@ -279,12 +284,9 @@ pub fn packaged(record: Record, left: bool) -> Record {
         talk.args
             .insert(MindTalk::MOVES.to_owned(), Value::from(moves));
     }
-    if let Some((what, level)) = light {
+    if let Some(what) = light {
         talk.args
             .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
-        if let Some(level) = level {
-            talk.args.insert("level".to_owned(), level);
-        }
     }
     if talk.check().is_err() {
         return record;

@@ -68,6 +68,17 @@ fn a_record_with_bold_labels_reads_the_same() {
     assert_eq!(record.answers.mood, "curious");
     assert_eq!(record.actions[0].what, "nod");
     assert_eq!(record.actions[1].what, "ask where he swims");
+    // The whole line in bold: none of it reaches the talker.
+    let whole = record::parse("**listening: for me: hello**\nactions:\n- **talk: say hello**");
+    let whole = whole.unwrap();
+    assert_eq!(whole.answers.listening, "for me: hello");
+    assert_eq!(whole.actions[0].what, "say hello");
+    assert!(
+        record::parse("**actions: none**")
+            .unwrap()
+            .actions
+            .is_empty()
+    );
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
@@ -2722,7 +2733,7 @@ fn every_move_the_opening_names_is_a_move() {
 #[test]
 fn a_talk_carries_the_steps_move_light_and_feeling() {
     let spoken = record::parse(
-        "the mood: Happy\nactions:\n- body: happy wiggle\n- light: lift {\"level\": 4}\n\
+        "the mood: Happy\nactions:\n- body: happy wiggle\n- light: lift\n\
          - talk: ask what the news is\n- note: he has news\n",
     )
     .unwrap();
@@ -2731,7 +2742,7 @@ fn a_talk_carries_the_steps_move_light_and_feeling() {
     assert_eq!(kinds, [Kind::Talk, Kind::Note]);
     assert_eq!(
         serde_json::to_value(&packed.actions[0].args).unwrap(),
-        json!({"feeling": "happy", "moves": ["happy_wiggle"], "light": "lift", "level": 4})
+        json!({"feeling": "happy", "moves": ["happy_wiggle"], "light": "lift"})
     );
     assert!(packed.actions[0].check().is_ok());
     let quiet = record::parse("the mood: calm\nactions:\n- body: lean\n- light: warm\n").unwrap();
@@ -2776,6 +2787,11 @@ fn a_talk_goes_whatever_the_step_had_beside_it() {
     let packed = record::packaged(blue, true);
     let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
     assert_eq!(kinds, [Kind::Light, Kind::Talk]);
+    assert!(packed.actions[1].args.is_empty());
+    // A mark has no level, so a light asked at one is the step's own.
+    let low = record::parse("actions:\n- light: warm {\"level\": 1}\n- talk: ask him\n").unwrap();
+    let packed = record::packaged(low, true);
+    assert_eq!(packed.actions[0].args.get("level"), Some(&json!(1)));
     assert!(packed.actions[1].args.is_empty());
     let mut full = record::parse("actions:\n- body: nod\n- talk: ask him\n").unwrap();
     for n in 0..pai_msgs::ThoughtStep::ARGS_MOST {
