@@ -1987,6 +1987,11 @@ pub struct Glimpse {
     /// (`crate::travel`): the lamp played it and did not make it.
     #[serde(skip)]
     pub gesture_short: bool,
+    /// And the body's own bounds held it: no joint's written goal went half
+    /// as far as asked (the head's floor or window, the reach), so the fate
+    /// is `reach`, not `servo`.
+    #[serde(skip)]
+    pub gesture_held: bool,
     /// A name answered with attention, with no glance clip to report it.
     #[serde(skip)]
     pub answered_name: bool,
@@ -4598,6 +4603,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture_source: None,
         gesture_finished: false,
         gesture_short: false,
+        gesture_held: false,
         answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
@@ -7801,6 +7807,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Keep the end until a successful sample reaches the observer.
     let mut gesture_finished = false;
     let mut gesture_short = false;
+    let mut gesture_held = false;
     // How far the joints went for the move that plays, and which that is.
     let mut travel = crate::travel::Travel::default();
     let mut travelling: Option<(&'static str, Option<Source>)> = None;
@@ -10282,14 +10289,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     gesture_finished = true;
                     let short = travel.short();
                     gesture_short = short.is_some();
+                    gesture_held = short.is_some_and(|short| short.bound);
                     if from_outside(clip)
-                        && let Some((joint, went, asked)) = short
+                        && let Some(short) = short
                     {
                         eprintln!(
-                            "pai-body: step {} gesture {} played and was not made: {} went {went:.0} of the {asked:.0} counts it asked",
+                            "pai-body: step {} gesture {} played and was not made: {} went {:.0} of the {:.0} counts it asked{}",
                             report.steps,
                             clip.name,
-                            joint.name()
+                            short.joint.name(),
+                            short.went,
+                            short.asked,
+                            if short.bound {
+                                format!(", its goal held to {:.0} by the body's bounds", short.sent)
+                            } else {
+                                String::new()
+                            }
                         );
                     }
                     playing = None;
@@ -11729,6 +11744,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         0.0
                     },
                 ],
+                // The goals as written, once every bound is kept.
+                [goals[0], goals[1], goals[2], arm_goals[0], arm_goals[1]],
                 crate::travel::ORDER.map(|joint| samples[joint.index()].position),
             );
         }
@@ -11800,6 +11817,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             gesture: playing.map(|(clip, _)| clip.name),
             gesture_finished: std::mem::take(&mut gesture_finished),
             gesture_short: std::mem::take(&mut gesture_short),
+            gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
