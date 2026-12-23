@@ -54,6 +54,16 @@ pub const TALK_WITHIN_MS: u64 = 3_000;
 const TALK_ANSWER_GRACE_MS: u64 = 1_500;
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
+/// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
+/// holds the lamp for safety and privacy counts only from `pai-gate`.
+pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-gate.service", "pai")];
+/// `body/lease`'s one writer, `pai-body` (#12570's `BodyLease::WRITERS`),
+/// and its type: a `held` from anything else keeps no mind off the head.
+pub const BODY_LEASE_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-body.service", "pai")];
+pub const BODY_LEASE_TOPIC: &str = "body/lease";
+pub const BODY_LEASE_TYPE: &str = "pai_msgs/BodyLease";
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -103,8 +113,13 @@ impl Act {
                 ActRequest::TYPE,
                 ActRequest::WRITERS,
             )?,
-            senses: bus.subscribe("gate/senses", BUS_NAME)?,
-            hold: bus.subscribe("gate/hold", BUS_NAME)?,
+            senses: one_writer(
+                bus,
+                pai_msgs::GateSenses::TOPIC,
+                pai_msgs::GateSenses::TYPE,
+                pai_msgs::GateSenses::WRITERS,
+            )?,
+            hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
             world: bus.subscribe("world/state", BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -113,9 +128,9 @@ impl Act {
                 pai_msgs::CallVerdict::WRITERS,
             )?,
             outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
-            // The body's lease (`pai-body`): while a paired computer holds
-            // the head, the lamp's own minds wait for it.
-            lease: bus.subscribe("body/lease", BUS_NAME)?,
+            // The body's lease (`pai-body` alone): while a paired computer
+            // holds the head, the lamp's own minds wait for it.
+            lease: one_writer(bus, BODY_LEASE_TOPIC, BODY_LEASE_TYPE, BODY_LEASE_WRITERS)?,
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
@@ -315,7 +330,10 @@ impl Act {
             self.world_at = Some((now_us, world_holds(&world)));
         }
         if let Some(lease) = newest::<Value>(&mut self.lease, &*self.note) {
-            self.lease_at = Some((now_us, lease["state"] == "held"));
+            // The computer's hold stands while someone talks to the lamp too
+            // (`suspended`): it ranks above speaking (the PM's 10:46).
+            let held = matches!(lease["state"].as_str(), Some("held" | "suspended"));
+            self.lease_at = Some((now_us, held));
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
@@ -599,6 +617,70 @@ fn skills_client(bus: &Bus) -> io::Result<Client> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// What holds the lamp for safety and privacy, and the head's lease, are
+    /// taken from their one writer alone: a `held` from another unit is
+    /// never read, so it keeps no mind off the head.
+    #[test]
+    fn a_lease_or_a_hold_from_another_unit_changes_nothing() {
+        assert_eq!(
+            BODY_LEASE_WRITERS,
+            &[pai_bus::Writer::new("pai-body.service", "pai")]
+        );
+        assert_eq!(GATE_HOLD_WRITERS, pai_msgs::GateSenses::WRITERS);
+        let root = std::path::PathBuf::from(format!("/tmp/pact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        // As root in the test, the one name a Mac can take: the writer list
+        // is checked by unit, as on a lamp.
+        const AS_ROOT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-body.service", "root")];
+        let as_body = Arc::new(AtomicBool::new(false));
+        let naming = Arc::clone(&as_body);
+        let mut reader = bus
+            .subscribe_from_naming(
+                BODY_LEASE_TOPIC,
+                BUS_NAME,
+                BODY_LEASE_TYPE,
+                AS_ROOT,
+                Box::new(move |_| {
+                    let unit = if naming.load(Ordering::Acquire) {
+                        "pai-body.service"
+                    } else {
+                        "pai-skills.service"
+                    };
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some(unit.to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        let mut writer = bus
+            .publisher_declared(
+                BODY_LEASE_TOPIC,
+                &pai_bus::Declaration::new(BODY_LEASE_TYPE, 1, pai_bus::Kind::Latest),
+                "body",
+            )
+            .unwrap();
+        let held = json!({"state": "held", "why": null, "since_us": 1});
+        writer.publish_json(pai_ipc::monotonic_us(), &held).unwrap();
+        assert!(
+            reader.recv(Duration::from_millis(500)).unwrap().is_none(),
+            "a lease from pai-skills was read"
+        );
+        as_body.store(true, Ordering::Release);
+        writer.publish_json(pai_ipc::monotonic_us(), &held).unwrap();
+        assert!(reader.recv(Duration::from_millis(500)).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn warm() -> serde_json::Map<String, Value> {
         json!({"on": true, "colour": "warm", "level": 3})

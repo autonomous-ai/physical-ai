@@ -22,7 +22,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, root);
-  - `gate/senses` and `gate/hold` (`pai-gate`), `world/state`;
+  - `gate/senses` and `gate/hold`, from `pai-gate` alone, and `body/lease`,
+    from `pai-body` alone: what holds the lamp, and the head's lease, count
+    only from their one writer;
+  - `world/state`;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk` and `skills/run`, plus `act/turns`, what became of each request.
@@ -76,7 +79,9 @@ light and a paired computer's moves go as before.
   asker by claim. Its `args` may carry `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
   10 s.
-- **While a paired computer holds the head** (`body/lease` says `held`), every
+- **While a paired computer holds the head** (`body/lease` says `held`, or
+  `suspended` while someone talks to the lamp: the computer ranks above
+  speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or 10 s, the

@@ -26,5 +26,9 @@ serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
 
+[dev-dependencies]
+# A test names a writer itself (`subscribe_from_naming`), with the bus's test seam only.
+pai-bus = { path = "../bus", features = ["test-seam"] }
+
 [lints]
 workspace = true
