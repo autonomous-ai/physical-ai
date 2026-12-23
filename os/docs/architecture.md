@@ -109,7 +109,7 @@ flowchart LR
 
 ## Brain v3, as it is built (first/brain-v3)
 
-**Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 23 Dec 2026, 23:xx.** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.104 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
+**Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 23 Dec 2026, 23:xx.** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.105 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
 
 ### The Curious Lamp build, 23 Dec
 
@@ -136,7 +136,7 @@ flowchart LR
     G --> B
     G --> V
     classDef pr stroke-dasharray: 5 5
-    class A,EY,ST pr
+    class EY pr
 ```
 
 The 17:00 layout. A box with a dashed edge is a program still in a pull request; the table says what of each arrow is merged. `pai-act` is in, and `pai-choice` is gone ([choice.md](choice.md)).
@@ -150,7 +150,7 @@ The 17:00 layout. A box with a dashed edge is a program still in a pull request;
 | What a look saw | After a look the body reports done, `pai-eyes` takes the first frame once the head settles, asks the voice's look model through the relay for two or three plain sentences (what is there, and any words on a page, screen or sign) and says them on `eyes/saw`, on the lamp only. `pai-thought` tells them in the next moment, with how long ago | in a PR, #12612 (0.66) |
 | The shared action, `pai-act` | **The one writer of the parts' asks for the lamp's own minds.** The stream sends each action of a step as `act/request` `{id, at_us, cause, from, action}`, one per action in the record's order (#12568). `pai-act` alone reads it, gives one turn per device (the head, the voice, skills, tasks, memory, timers) by the sender's rank, sends a higher rank at once and answers a lower one `busy`, and says each turn on `act/turns`. The light takes every request. Its only holds are safety and privacy (#12573). The talker takes its asks on `mind/moment` (merged #12543), its worded lines go through it as `from: talk` (#12603), the body takes the lamp's minds' moves from it alone (#12544), memory's notes and timers come from it (#12563), and `pai-choice` retires in the same switch (#12548). People's apps keep their own paths: `pai-control`, `pai-bridge` and `pai-cloud` still write `light/request` | merged #12543. In PRs: #12568, #12573, #12603, #12544, #12563, #12548 (0.52, 0.58) |
 | The rank | 1 a stop and safety, 2 the SDK (a developer's program), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. **Every lease follows it:** the SDK keeps the head, the light or the rest while someone talks, speaking takes only the voice, and only a stop cuts the SDK ([brain-v3-layout.md](brain-v3-layout.md)) | the light: merged #12594 (a paired computer's light stays over the lamp's own, below safety). In PRs: #12570 (`body/lease`, 0.59), #12580 (`pai-control`), #12634 (only `pai-control` may name a paired computer's light) |
-| `pai-stop` | The stop model as its own sense: `stop/heard` `{score, ago_ms, word?}` from `mic2/audio` at a score of 0.9, once a word, on the name's own listener code with nothing new to fetch. `word` is left out for now: one score covers "stop", "wait" and "hold on". The lamp's own "wait" is placed by its words and their sound, and not said | in a PR, #12621 (0.50) |
+| `pai-stop` | The stop model as its own sense: `stop/heard` `{score, ago_ms, word?}` from `mic2/audio` at a score of 0.9, once a word, on the name's own listener code with nothing new to fetch. `word` is left out for now: one score covers "stop", "wait" and "hold on". The lamp's own "wait" is placed by its words and their sound, and not said | in, #12621 with #12796 (0.50). It enters the arm in a PR of its own |
 | A stop, and the hold | A recognised stop is met with quiet (merged #12596). A `stop/heard` with no word: `pai-call` says a pause with `unsure: true`, so the voice goes quiet at once, and `pai-gate` holds `move` on `gate/hold` (`maybe_stop`). The words then decide: "stop" makes it `gate/stop`; "wait" or any other ask lifts it; no words lift it after 3 s. **A hold stills the lamp's own moves**, which pause where they are, and the head stops following a face. The SDK's, a person's and safety's moves play on (the PM's 13:35) | merged #12596. In PRs: #12554 (`gate/stop`, `call/verdict`'s `kind`, 0.56 and 0.57), #12617 (the unsure stop, 0.67), #12619 (the body) |
 | The body, lively | The curious moves `peek`, `tilt`, `perk_up` and `bob`, each at the asker's `level` from 1 to 5 (0.64). The lively pace: speed 800 and servo acceleration 150. An empty sight no longer wipes the face `look_at_face` turns to, and a head a paired computer holds isn't moved by the lamp's asks or its gaze | merged #12592, #12587, #12582, #12557, #12576, and v1's recorded moves by v1's names #12606 (0.65). the range #12600 and the base to 42° #12607. In a PR: v1's `goodbye` and `playful` #12640 |
 | The talker | `pai-mind` words every line in the lamp's character. It speaks like a curious kid: plain everyday words and one concrete question | merged #12589 |
@@ -391,7 +391,7 @@ flowchart LR
 
 ## The voice
 
-The product runs the **second route** (`PAI_VOICE_ROUTE=second`). Speech-to-text (Deepgram `nova-3-general`), the chat (DeepSeek `deepseek-flash`, with thinking off) and speech (ElevenLabs `eleven_v4_turbo`) are reached through the company's relay, which holds the provider accounts; the lamp holds only its own relay key, unless the person gave their own keys ([own-keys.md](own-keys.md)).
+The product runs the **second route** (`PAI_VOICE_ROUTE=second`). Speech-to-text (Deepgram `nova-3-general`), the chat (DeepSeek `deepseek-flash`, with thinking off) and speech (ElevenLabs `eleven_v4_turbo`, in the voice Piper by default for English since 23 Dec 2026, #12794) are reached through the company's relay, which holds the provider accounts; the lamp holds only its own relay key, unless the person gave their own keys ([own-keys.md](own-keys.md)).
 
 ### One voice turn
 
