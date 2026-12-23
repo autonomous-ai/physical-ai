@@ -47,7 +47,7 @@ SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
 # lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-act"]
+       "pai-thought", "pai-call", "pai-act", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
 # pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
