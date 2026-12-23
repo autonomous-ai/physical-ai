@@ -167,9 +167,10 @@ impl World {
     }
 
     /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry.
+    /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.grown.called(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
