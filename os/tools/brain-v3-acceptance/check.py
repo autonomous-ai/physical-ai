@@ -39,12 +39,12 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns",
+           "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
-# Scenes whose checks are written but whose scene word the virtual lamp lacks yet: the hold scenes wait for #12618's
-# `stop sound`. Checked here (check-test reads them), not played: run-scene has no row for them until the word lands.
-WAITING = ("first-hold-silent", "first-hold-wait", "first-hold-stop",
-           # The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
+# Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
+# not played: run-scene has no row for them until the word lands.
+WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
            "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down",
            # Sleep is parked (PM 18:56 ruling 4; #12714): these three wait until it's back.
            "sleep-body", "sleep-folded", "sleep-wake-name")
