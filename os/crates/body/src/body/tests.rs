@@ -16781,7 +16781,7 @@ fn told_run(asks: Vec<NamedAsk>, seconds: u64) -> (Vec<ToldFate>, Vec<Step>) {
     (fates, seen)
 }
 
-/// `pai-choice`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
+/// `pai-act`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
 /// look, asked by the lean's own asker once the lean is in, is taken over
 /// the lean's way back, so the head turns about a second after the lean
 /// begins and not after its 2.9 s. Another asker's look then is busy, as
@@ -16833,7 +16833,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                 }
                 asked += 1;
                 let (clip, by) = if asked == 1 {
-                    (&crate::clips::LEAN, "pai-choice")
+                    (&crate::clips::LEAN, "pai-act")
                 } else {
                     (&crate::clips::LOOKS[1], looker)
                 };
@@ -16863,7 +16863,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
         (fates, look)
     };
     // Its own asker, 0.9 s after the lean began: taken, turning before 2 s.
-    let (fates, look) = run(ms(900), "pai-choice");
+    let (fates, look) = run(ms(900), "pai-act");
     assert!(
         fates
             .iter()
@@ -16885,7 +16885,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
         "{fates:?}"
     );
     // Its own asker before the hand-over point: busy too.
-    let (fates, _) = run(ms(200), "pai-choice");
+    let (fates, _) = run(ms(200), "pai-act");
     assert!(
         fates
             .iter()

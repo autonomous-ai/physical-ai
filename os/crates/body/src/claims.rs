@@ -28,12 +28,9 @@ const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "root"),
     Writer::new("pai-skills.service", "pai"),
-    // The stream's step actions (contract 0.33), carried out by pai-choice.
-    Writer::new("pai-choice.service", "pai"),
     // The lamp's own minds' moves (the stream, the reflexes, the talk),
-    // ranked by pai-act and sent by it alone, once pai-choice goes (the
-    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
-    // its core is.
+    // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on
+    // #12464).
     Writer::new("pai-act.service", "pai"),
 ];
 
@@ -190,7 +187,7 @@ fn admitted(
         // A step's action always has a cause (its step), so a cause can't
         // lift it to person as it does the mind's: a person's own ask still
         // comes by the mind.
-        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
+        Some("pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -415,7 +412,7 @@ impl Ledger {
             self.said = false;
         }
         // A lean asked through `body/move` is done once it is in: said then,
-        // so the step's next move (`pai-choice`) follows over its way back
+        // so the step's next move (`pai-act`) follows over its way back
         // rather than after it. Its own end is not said again: the ask's slot
         // takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
@@ -519,7 +516,6 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
-        ("pai-choice", "pai-choice.service"),
         ("pai-act", "pai-act.service"),
     ]
     .into_iter()
@@ -1061,14 +1057,12 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        let choice = root.join("pai-choice");
         let act = root.join("pai-act");
-        for file in [&body, &mind, &skills, &choice, &act] {
+        for file in [&body, &mind, &skills, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
-        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
         assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
