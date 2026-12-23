@@ -1551,6 +1551,31 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// Words heard before a motion that is still under way at the bound were the answer: the move is
+/// not spoken of twice. One that failed is still worded.
+#[tokio::test]
+async fn words_before_a_motion_under_way_are_not_said_again() {
+    for (went, heard, calls) in [
+        (None, vec!["Like this!"], 1),
+        (Some(Went::Failed), vec!["Like this!", " Hm."], 2),
+    ] {
+        let mut stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        if let Some(went) = went {
+            stage = stage.ending(acts::BODY_MOVE, Duration::from_millis(5), went, None);
+        }
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Like this!"]).calling("move", json!({"move": "happy_wiggle"})),
+                Turn::says(&["Hm."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-26", "do a happy wiggle")).await;
+        assert_eq!(out, heard, "{went:?}");
+        assert_eq!(model.asked().len(), calls, "{went:?}");
+    }
+}
+
 #[test]
 fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
     let done = json!({"ok": true, "state": "done"});
@@ -2354,7 +2379,15 @@ async fn the_decision_is_said_with_the_first_words() {
 /// and when it came back, and the line's journal line tells them.
 #[tokio::test]
 async fn each_ask_of_the_model_is_timed_for_the_journal() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    // The run fails, so what it came to is worded in a second call.
+    let stage = Stage::default()
+        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(
+            acts::SKILLS_RUN,
+            Duration::from_millis(5),
+            Went::Failed,
+            None,
+        );
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["Sure. ", "Here goes. "])
@@ -2938,7 +2971,15 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
 /// only the first words after the acts are spaced from those before (Builder 4's P1 on #11856).
 #[tokio::test]
 async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    // The run fails, so what it came to is worded in a second call.
+    let stage = Stage::default()
+        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(
+            acts::SKILLS_RUN,
+            Duration::from_millis(5),
+            Went::Failed,
+            None,
+        );
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["stand", "ing", ", and", " on."])
@@ -3607,7 +3648,8 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
             json!({"ok": true, "state": "started"})
         ]
     );
-    let bound = outcomes::OUTCOME_WAIT;
+    // Nothing was heard yet, so a motion's bound is the short one.
+    let bound = outcomes::MOTION_WAIT;
     assert!(
         took >= bound && took < bound + Duration::from_millis(500),
         "{took:?} against one bound of {bound:?}"
@@ -5271,7 +5313,8 @@ async fn an_answers_acts_are_asked_once_a_newer_line_ends_with_no_words() {
         [Act::new("body", "move", Some("nod".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
-    assert!(rest.contains("There you go."), "{rest:?}");
+    // The nod under way was spoken of already: nothing more is said.
+    assert_eq!(rest.trim(), "");
 }
 
 /// Scholes's P2-a on #12151: a newer line with words judged held back (not said to the lamp) says
@@ -5294,7 +5337,8 @@ async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back()
     );
     assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(stage.asked().len(), 1);
-    assert!(rest.contains("There you go."), "{rest:?}");
+    // The nod under way was spoken of already: nothing more is said.
+    assert_eq!(rest.trim(), "");
 }
 
 /// Brain Mind's ask on #12151: a newer line that stays open (a television, a fan) holds the acts
@@ -5317,7 +5361,8 @@ async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wa
         [Act::new("body", "move", Some("nod".into()))]
     );
     assert_eq!(stage.asked().len(), 1);
-    assert!(rest.contains("There you go."), "{rest:?}");
+    // The nod under way was spoken of already: nothing more is said.
+    assert_eq!(rest.trim(), "");
 }
 
 /// What counts as a newer line: judged held back, never; judged answered, always; else one open

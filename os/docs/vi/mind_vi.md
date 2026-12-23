@@ -44,7 +44,9 @@ từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hì
 
 Một hành động mà bên hành động đã nhận chỉ được nói là đã làm xong khi kết quả của nó nói vậy
 (`robot/outcome`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
-của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng cộng tối đa 1,5 s, rồi báo cho mô hình
+của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng cộng tối đa 1,5 s (0,3 s cho một động tác,
+một tư thế đứng hay một kỹ năng khi người chưa nghe thấy gì: nó kéo dài vài giây, chờ chỉ là im
+lặng), rồi báo cho mô hình
 `state` của từng hành động: `done` khi là `did`; `failed`, `dropped` hoặc `cut` kèm `ok: false` và
 lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
 dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
@@ -99,8 +101,9 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 6. Nếu đã hành động, mô hình được hỏi thêm một lần, không có hàm nào, để nói hành động ra sao.
    Những lời đầu tiên sau hành động được cách với lời trước đó; mọi mảnh khác giữ nguyên như viết.
    Lần hỏi thứ hai này bỏ đi khi lời của vòng đầu đã đến giọng nói trước các hành động và mọi hành
-   động đều làm đúng điều được nhờ (`ok`, kết quả `done`, không phải `already`): những lời đó đã là câu
-   trả lời (bản dựng 22/12). Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
+   động đều làm đúng điều được nhờ (`ok`, kết quả `done`, không phải `already`), hoặc là một động tác,
+   một tư thế đứng hay một kỹ năng còn đang làm: những lời đó đã là câu trả lời (bản dựng 22/12), và
+   động tác không bị nói đến hai lần. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
    như vậy, nên luôn được diễn đạt.
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `model_empty`,
@@ -165,7 +168,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Mảnh đầu tiên của mô hình | tối đa 8 s, kể cả yêu cầu (mức trần: mục tiêu là lời đầu khoảng 2 s, quyết định 7) |
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
-| Kết quả các hành động của một vòng | chờ cùng lúc, tối đa 1,5 s, trước lời nói sau các hành động |
+| Kết quả các hành động của một vòng | chờ cùng lúc, tối đa 1,5 s (động tác: 0,3 s khi chưa nói gì), trước lời nói sau các hành động |
 | Một claim | giữ 10 s |
 | Lời đầu của khoảnh khắc | sẵn trong `deadline_ms` trừ 150 ms và được giọng nói nhận trong `deadline_ms`, cả hai tính từ dấu thời gian của yêu cầu trên bus (bộ chọn gửi 2.000 ms, trừ thời gian yêu cầu đã chờ trong hàng của nó) |
 | Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
