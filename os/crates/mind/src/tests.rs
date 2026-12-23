@@ -877,6 +877,18 @@ fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_
     const { assert!(!bus_door::AHEAD_IN_THE_CALL) };
 }
 
+/// A question's common words don't choose what is recalled, and a word is found in its other
+/// forms: asked plainly, "What did Biscuit chew?" found six lines with "Biscuit" or "what" in them,
+/// and not "Biscuit chewed my guitar strap".
+#[test]
+fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
+    let ask = bus_door::recall_ask("What did Biscuit chew?");
+    assert_eq!(ask["query"], "What did Biscuit chew?");
+    for asked in ["recall_v2", "stem", "told_first"] {
+        assert_eq!(ask[asked], true, "{asked}");
+    }
+}
+
 /// The mind asks for what was recalled ahead only while memory says it is
 /// ready for the line.
 #[test]
