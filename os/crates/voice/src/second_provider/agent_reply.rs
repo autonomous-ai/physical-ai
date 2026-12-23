@@ -242,6 +242,7 @@ async fn stream_reply(
         request,
         words: said,
         why,
+        cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's
@@ -313,17 +314,6 @@ async fn stream_reply(
         result.map_err(|_| Stop::Failed(Fault::Local))?;
     }
     Ok(())
-}
-
-/// `text` in the pieces it is said in, a sentence each.
-pub(super) fn sentences(text: &str) -> Vec<String> {
-    let mut splitter = Pieces::default();
-    text.chars()
-        .map(Some)
-        .chain([None])
-        .filter_map(|next| splitter.push(next).ok().flatten())
-        .map(|piece| piece.trim().to_owned())
-        .collect()
 }
 
 /// Split for latency only. Keep list markers, brackets and whitespace.

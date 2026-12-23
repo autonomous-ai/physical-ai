@@ -16,6 +16,7 @@ pub mod bus_door;
 pub mod caller;
 pub mod clauses;
 pub mod clock;
+pub mod held;
 pub mod http;
 pub mod model;
 pub mod moment;
@@ -71,6 +72,8 @@ pub struct Line {
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
+    /// The mind's answer the voice cut last, and how much of it was heard.
+    pub cut: Option<pai_msgs::CutHeard>,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -80,6 +83,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             words: asked.words,
             who: asked.who,
             start_us: asked.start_us,
+            cut: asked.cut,
         }
     }
 }
@@ -169,6 +173,8 @@ pub mod quiet {
     pub const SUPERSEDED: &str = "superseded";
     /// It acted, and had nothing to say about it.
     pub const ACTED: &str = "acted";
+    /// The line asked the lamp to wait: it says nothing, and holds its answer (`held`).
+    pub const PAUSED: &str = "paused";
 }
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
@@ -215,6 +221,10 @@ pub trait Senses: Send + Sync + 'static {
     /// The voice's verdict on its line `request` (`voice/turn`), once it has said one: none by
     /// default, before it is said, or for a line with no words, which gets none.
     fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
+        None
+    }
+    /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
+    fn judged(&self) -> Option<held::Judged> {
         None
     }
 }
@@ -301,6 +311,8 @@ pub struct Mind {
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
     spoken: repair::Spoken,
+    /// The last answer's words, for the line after a pause.
+    held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
@@ -439,6 +451,7 @@ impl Mind {
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
+            held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
         })
@@ -507,6 +520,8 @@ impl Mind {
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
+        } else if self.paused_by(&line) {
+            quiet::PAUSED
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -559,6 +574,28 @@ impl Mind {
         Heard { decision, ended }
     }
 
+    /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
+    fn take_cut(&self, line: &Line) -> bool {
+        let cut = self.actors.cut(&self.spoken.recent());
+        self.held.cut(cut.as_deref(), line.cut.as_ref());
+        if let Some(cut) = &cut {
+            self.spoken.told(cut);
+        }
+        cut.is_some()
+    }
+
+    /// Whether `line` is itself the "wait" `pai-call` judged: the last answer is held, and nothing
+    /// is said.
+    fn paused_by(&self, line: &Line) -> bool {
+        let paused = self
+            .held
+            .is_the_pause(&line.line, self.senses.judged().as_ref());
+        if paused {
+            self.take_cut(line);
+        }
+        paused
+    }
+
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
         let (world, time, recalled, offered, aware) = tokio::join!(
             timed(self.world()),
@@ -580,9 +617,13 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&aware_note(&aware));
         }
-        // The person cut in on the last words: this line is answered knowing it, once.
-        if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
-            self.spoken.told(&cut);
+        // The person cut in on the last words: this line is answered knowing it, once. Paused by
+        // a "wait", it is told what they heard and what they did not.
+        let cut = self.take_cut(line);
+        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+            system.push_str("\n\n");
+            system.push_str(&held);
+        } else if cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
@@ -770,6 +811,8 @@ impl Mind {
             answer.first = Some(answer.asked_at());
         }
         answer.spaced = text.ends_with(char::is_whitespace);
+        // Kept before it goes, so a pause that comes as it is said finds it.
+        self.held.telling(&answer.cause_id, &answer.id, &text);
         let sent = answer.out.send(text).await.is_ok();
         answer.heard |= sent && visible;
         sent

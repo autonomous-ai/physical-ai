@@ -879,6 +879,7 @@ pub fn play_with(
                                 why: called.then_some(CalledWhy::Name),
                             },
                             start_us: now_us,
+                            cut: None,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {

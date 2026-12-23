@@ -5578,7 +5578,7 @@ thread_local! {
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`).
-    pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_words::PauseIn>> =
+    pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -6459,7 +6459,7 @@ fn conversation_with_gate_inner(
         .flatten();
     leases.keep(rig, owner, &mut stalls)?;
     // A pause said over the lamp, as `pai-call` judged it.
-    let mut pauses = crate::pause_words::PauseIn::from_environment();
+    let mut pauses = crate::pause_in::PauseIn::from_environment();
     #[cfg(test)]
     if let Some(given) = TEST_PAUSES.with(|slot| slot.borrow_mut().take()) {
         pauses = Some(given);
@@ -7681,6 +7681,7 @@ fn conversation_with_gate_inner(
                 } else if spoken_stop {
                     SPOKEN_STOP
                 } else if spoken_pause {
+                    crate::pause_in::cut_at(monotonic_us());
                     SPOKEN_PAUSE
                 } else if body_pushed {
                     BODY_PUSHED

@@ -3062,7 +3062,7 @@ fn a_pause_heard_by_pai_call_cuts_the_answer_at_once() {
             .unwrap();
         TEST_CALL.with(|slot| *slot.borrow_mut() = Some(call));
         TEST_PAUSES.with(|slot| {
-            *slot.borrow_mut() = Some(crate::pause_words::PauseIn::on(&root).unwrap());
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
         });
         let run = run(Script {
             only: true,

@@ -483,6 +483,7 @@ pub fn ask_mind(asks: &Bus, words: &str, start_us: u64) -> io::Result<Answer> {
             }),
         },
         start_us: start_us.max(1),
+        cut: None,
     };
     request
         .check()

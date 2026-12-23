@@ -1013,10 +1013,28 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             },
             ..ask.clone()
         },
-        MindHearRequest { start_us: 0, ..ask },
+        MindHearRequest {
+            start_us: 0,
+            ..ask.clone()
+        },
+        MindHearRequest {
+            cut: Some(pai_msgs::CutHeard {
+                line: String::new(),
+                heard: 1,
+            }),
+            ..ask.clone()
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // What was heard of the answer cut last, from contract 0.60; absent from a voice before it.
+    assert_eq!(ask.cut, None);
+    let after: MindHearRequest = contract(
+        json!({"line": "line-5", "words": "go on", "called": {"open": true, "why": "window"},
+               "start_us": 3, "cut": {"line": "line-4", "heard": 41}}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(after.check(), Ok(()));
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
     let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);

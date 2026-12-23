@@ -34,8 +34,8 @@ the detector missed: the bridge.
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 
-`pai-voice` holds the lamp's answer on a verdict of kind `pause`
-([not-speech.md](not-speech.md), "A wait holds the answer").
+On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
+`pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
 
 It says `call/verdict` once for each line: `{line, called: {open, why},
 score, waited_ms, at_us}`.

@@ -21,6 +21,7 @@ use pai_msgs::{
 use serde::Serialize;
 use serde_json::Value;
 use std::{
+    collections::VecDeque,
     io,
     path::Path,
     sync::{
@@ -54,6 +55,9 @@ pub struct AgentLine {
     pub request: u64,
     pub words: String,
     pub why: CalledWhy,
+    /// The request whose answer was cut last, and how many of its characters
+    /// were heard, spaces left out.
+    pub cut: Option<(u64, u32)>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -61,7 +65,13 @@ pub struct AgentLine {
 pub(crate) struct MindAsk {
     bus: Option<Bus>,
     clients: Arc<Mutex<Option<Clients>>>,
+    /// The newest lines handed over, by request, to name the one whose answer
+    /// was cut.
+    handed: Arc<Mutex<VecDeque<(u64, String)>>>,
 }
+
+/// The lines [`MindAsk::handed`] keeps.
+const HANDED_KEPT: usize = 8;
 
 struct Clients {
     hear: Client,
@@ -89,6 +99,7 @@ impl MindAsk {
         Ok(Self {
             bus: Some(Bus::new(root)?),
             clients: Arc::default(),
+            handed: Arc::default(),
         })
     }
 
@@ -133,12 +144,30 @@ impl MindAsk {
         let Some(clients) = kept.as_mut() else {
             return Err(net::Error::Transport("mind ask").into());
         };
-        let answered = clients.answer(&request(bus, line)?, out);
+        let answered = clients.answer(&self.request(bus, line)?, out);
         // A client whose reply socket may be gone is made again next time.
         if let Err(Stopped::Failed(net::Error::Transport(_))) = answered {
             *kept = None;
         }
         answered
+    }
+
+    /// [`request`], with what was heard of the answer cut last.
+    fn request(&self, bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
+        let mut request = request(bus, line)?;
+        let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+        request.cut = line.cut.and_then(|(of, heard)| {
+            let (_, line) = handed.iter().rev().find(|(handed, _)| *handed == of)?;
+            Some(pai_msgs::CutHeard {
+                line: line.clone(),
+                heard,
+            })
+        });
+        handed.push_back((line.request, request.line.clone()));
+        while handed.len() > HANDED_KEPT {
+            handed.pop_front();
+        }
+        Ok(request)
     }
 }
 
@@ -164,6 +193,7 @@ fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
         },
         // When the turn's state began, the nearest time this side has.
         start_us: turn.map_or(now, |turn| turn.since_us).max(1),
+        cut: None,
     };
     request
         .check()

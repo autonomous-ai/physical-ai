@@ -44,7 +44,7 @@ pub(crate) const CAPTURE_GAP: &str = "capture_gap";
 /// A stop phrase said over the lamp's voice and heard while it speaks
 /// (`PAI_STOP_WORDS=heard-always`, #828): the hand's stop, by voice.
 pub(crate) const SPOKEN_STOP: &str = "spoken_stop";
-/// A pause `pai-call` heard over the lamp's voice (`crate::pause_words`): cut
+/// A pause `pai-call` heard over the lamp's voice (`crate::pause_in`): cut
 /// as a spoken stop, and the conversation stays open.
 pub(crate) const SPOKEN_PAUSE: &str = "spoken_pause";
 /// A push on the body while a skill's search goes on (`body/hand`, #2904):
