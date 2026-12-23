@@ -4,6 +4,7 @@ use super::*;
 mod action_claim;
 mod after_forget;
 mod agent_tasks_named;
+mod ahead;
 mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
@@ -11,6 +12,7 @@ mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
 mod cold_start_example;
+mod cut_make_lines;
 mod cut_to_a_person;
 mod decline_silent;
 mod desk_noticing_state;
@@ -78,6 +80,8 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    /// What each line handed to the mind said was cut before it.
+    cuts: Mutex<Vec<Option<(u64, u32)>>>,
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
@@ -126,6 +130,8 @@ struct Script {
     spoken: Mutex<Vec<String>>,
     /// Pieces the voice could not start twice (`services::UNSAID`, #4338).
     unsaid: &'static [&'static str],
+    /// Every sentence is refused while this is set, as at a usage limit.
+    refusing: AtomicBool,
     /// Speech of this sentence never ends.
     endless: Option<&'static str>,
     /// Functions the chat declares none of ([`Services::declares`]).
@@ -154,6 +160,12 @@ struct Script {
     /// How many listeners were asked for, and whether those made say their
     /// socket has closed ([`Listener::open`]).
     listened: AtomicUsize,
+    /// Speech to text is the split (`Services::splits`).
+    splits: bool,
+    /// Each model a listener was opened for by `listen_as`, in order.
+    models: Mutex<Vec<crate::second_config::SttModel>>,
+    /// Models whose listener can't be opened, as one down.
+    down: Vec<crate::second_config::SttModel>,
     closed: Arc<AtomicBool>,
     /// Each listener's stream drops after this many samples sent, as a
     /// connection lost mid-line does (#1844's D); `None`, never.
@@ -269,6 +281,7 @@ impl Listener for ScriptListener {
 impl Services for Script {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
+        self.cuts.lock().unwrap().push(line.cut);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
@@ -294,6 +307,21 @@ impl Services for Script {
     }
     fn turn_begins(&self) {
         self.turns_begun.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn splits(&self) -> bool {
+        self.splits
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.models.lock().unwrap().push(model);
+        if self.down.contains(&model) {
+            return Box::pin(async { Err(net::Error::Transport("speech-to-text connect")) });
+        }
+        self.listen()
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
@@ -415,7 +443,7 @@ impl Services for Script {
                 return stream::empty().boxed();
             }
         }
-        if self.unsaid.contains(&text.as_str()) {
+        if self.unsaid.contains(&text.as_str()) || self.refusing.load(Ordering::Relaxed) {
             return stream::once(async { Err(net::Error::Timeout(super::services::UNSAID)) })
                 .boxed();
         }
@@ -17661,7 +17689,12 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
     let _thread = thread_held();
     // A sound or ring can start with no preceding conversation. In that
     // case the simple rule can hold the line even without a voice print.
-    for hold in [None, Some(super::SIMPLE_HELD)] {
+    for (hold, paused) in [
+        (None, false),
+        (Some(super::SIMPLE_HELD), false),
+        // Judged a pause by `pai-call`, "Hold on." is no stop.
+        (Some(super::SIMPLE_HELD), true),
+    ] {
         for (over, ago, running, words, stop) in [
             (false, 1, true, "Stop.", true),
             (false, 8, true, "Stop.", true),
@@ -17682,6 +17715,13 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
             if hold.is_none() && (!stop || words != "Stop.") {
                 continue;
             }
+            if paused {
+                if words != "Hold on." || !over {
+                    continue;
+                }
+                crate::pause_in::judged_at(pai_bus::monotonic_us());
+            }
+            let stop = stop && !paused;
             let script = Arc::new(Script {
                 heard: Mutex::new([Ok(words.to_owned())].into()),
                 ..Script::default()
@@ -18533,6 +18573,56 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// "Wait" over the mind's answer goes to the mind with how much of the answer
+/// was heard, as the line after it does, and the voice says nothing of its
+/// own.
+#[tokio::test]
+async fn a_pause_goes_to_the_mind_with_how_much_was_heard() {
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            ["Tell me a story.", "Wait.", "Go on."]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Once upon a time. The keeper lit the lamp."),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![Ok(ChatEvent::Done)],
+                vec![text("The keeper lit the lamp."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.ending_spoken_stops(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    let first = engine.shared.said.lock().unwrap().1[0].samples;
+    crate::pause_in::judged_at(pai_bus::monotonic_us());
+    let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
+    assert!(
+        !out.iter().any(|label| label.starts_with("said:")),
+        "{out:?}"
+    );
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    turn(&mut engine).await;
+    // "Once upon a time." has 14 characters, spaces left out.
+    assert_eq!(
+        *script.cuts.lock().unwrap(),
+        [None, Some((1, 14)), Some((1, 14))]
+    );
+}
+
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
 /// it after 7 of its 20 words, came back with no words, and the lamp went
 /// quiet): a line with no words that cut the answer mid-play has the rest
@@ -19095,6 +19185,149 @@ async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_p
     engine.submit(end(2));
     assert_eq!(said_by(&mut engine, 2).await.concat(), "Your timer is set.");
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// The speech split (the PM's 15:26 on #12464): a line nobody was talking with the lamp in is
+/// heard by Parakeet, and once it is answered (so called), Nova reads its kept sound again and
+/// the mind is asked with Nova's words; a line in a conversation (after the lamp's words) is
+/// Nova's from its first sound, with no re-read.
+#[tokio::test]
+async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversations_is_novas() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new(
+            [
+                Ok("what's the whether".to_owned()),
+                Ok("What's the weather?".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Parakeet, SttModel::Nova],
+        "Parakeet heard it, Nova re-read it"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("What's the weather?".to_owned())],
+        "the mind is asked with Nova's words"
+    );
+
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new([Ok("And tomorrow?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Rain."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    let mut follows = start(1);
+    if let ProviderInput::Start { follows_on, .. } = &mut follows {
+        *follows_on = true;
+    }
+    engine.submit(follows);
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Nova],
+        "no re-read"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("And tomorrow?".to_owned())]
+    );
+}
+
+/// Under the split, one model down (rows 10 and 11 of the table): with Parakeet down, a line
+/// nobody was talking in is Nova's from its start, with no re-read; with Nova down, a line in a
+/// conversation is Parakeet's, and its re-read failing too, Parakeet's words answer. Nothing
+/// waits on the model missing.
+#[tokio::test]
+async fn under_the_split_one_model_down_the_other_hears_the_line() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        down: vec![SttModel::Parakeet],
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Five."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Parakeet, SttModel::Nova],
+        "Parakeet down: Nova hears it, and no re-read"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("What time is it?".to_owned())]
+    );
+
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        down: vec![SttModel::Nova],
+        heard: Mutex::new([Ok("And tomorrow?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Rain."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    let mut follows = start(1);
+    if let ProviderInput::Start { follows_on, .. } = &mut follows {
+        *follows_on = true;
+    }
+    engine.submit(follows);
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Nova, SttModel::Parakeet, SttModel::Nova],
+        "Nova down: Parakeet hears it, and its re-read finds Nova down too"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("And tomorrow?".to_owned())]
+    );
+}
+
+/// Under the split, a re-read that hears nothing (or Nova down) leaves Parakeet's words to
+/// answer: the line is never held up or dropped for it.
+#[tokio::test]
+async fn under_the_split_a_reread_that_hears_nothing_leaves_parakeets_words() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new([Ok("Set a timer.".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("Set a timer.".to_owned())]
+    );
 }
 
 /// tests-9674 on #11876 (the main test lamp, 22 Dec 02:06, request 611): a

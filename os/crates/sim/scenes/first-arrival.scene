@@ -3,6 +3,5 @@
 # within 10 s (the PM's ruling (a), 04:04; Peter-actor's #12434). The 1 s head bar's own case, a lamp already up, is
 # `first-arrival-awake`. Run it with `pai-sim run DIR --brain`.
 # He comes in at the right (#12417), so the head has somewhere to turn: a face in the middle needs no turn.
-# He stays there: by the time the lamp has risen, a face that moved to the middle would leave nothing to turn to.
-0:05 arrive right stays
+0:05 arrive right
 0:20 end

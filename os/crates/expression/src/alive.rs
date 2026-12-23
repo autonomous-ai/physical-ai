@@ -653,7 +653,7 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    /// What the one sleep rule says (`thought/state`'s `asleep`).
+    /// What the one sleep rule says (`mood/state`'s `asleep`).
     /// `None` while it says nothing: the head stays as it is.
     rule_asleep: Option<bool>,
     /// When a reflex last had it up: see [`UP_FOR_US`].
@@ -1718,7 +1718,7 @@ mod routine_tests {
         }
     }
 
-    /// Asleep by the one sleep rule (`thought/state`'s `asleep`).
+    /// Asleep by the one sleep rule (`mood/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
         life.set_rule_asleep(Some(true));
         assert!(life.step(START, &resting()).asleep);
