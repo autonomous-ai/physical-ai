@@ -10,7 +10,7 @@
 //!   be read may be closed. Today's voice stays muted the same way while its
 //!   slide is unknown (`voice/src/physical_privacy.rs`).
 //! - `gate/hold`: what every actor and the choice must hold. While the lamp
-//!   is asleep (`thought/state`), its own acts (`own`): the idle life and the
+//!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
@@ -37,7 +37,7 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
-    StopBy, ThoughtState,
+    MoodState, StopBy,
 };
 
 pub mod mute;
@@ -46,9 +46,13 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
-/// `thought/state` comes each second. Silent this long, the lamp is not taken
+/// `mood/state` comes each second. Silent this long, the lamp is not taken
 /// to be asleep.
 pub const REST_GONE_US: u64 = 3_000_000;
+/// Falling asleep is the lamp's own act too: what it starts itself is held
+/// this long after, so that it can sink into its fold first (`pai-body`'s
+/// `fall_asleep`, 8.6 s, and its ease).
+pub const SETTLES_US: u64 = 12_000_000;
 /// The scope held while the lamp is asleep: what it would start itself.
 pub const OWN: &str = "own";
 
@@ -89,6 +93,9 @@ pub struct Gate {
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
     asleep: Option<(bool, u64)>,
+    /// Since when the gate has seen it fall asleep; `None` awake, or asleep
+    /// already when the gate started.
+    fell_asleep: Option<u64>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
@@ -206,8 +213,13 @@ impl Gate {
         self.mute = Some(mute);
     }
 
-    /// A `thought/state` read at `now_us`: the one sleep rule.
-    pub fn rest(&mut self, state: &ThoughtState, now_us: u64) {
+    /// A `mood/state` read at `now_us`: the one sleep rule.
+    pub fn rest(&mut self, state: &MoodState, now_us: u64) {
+        match (self.asleep, state.asleep) {
+            (Some((false, _)), true) => self.fell_asleep = Some(now_us),
+            (_, false) => self.fell_asleep = None,
+            _ => {}
+        }
         self.asleep = Some((state.asleep, now_us));
     }
 
@@ -269,9 +281,13 @@ impl Gate {
                 why: Some(GateStop::WHY.to_owned()),
             };
         }
+        let settled = self
+            .fell_asleep
+            .is_none_or(|since| now_us.saturating_sub(since) >= SETTLES_US);
         let (mut scopes, mut why) = (Vec::new(), None);
         if let Some((true, at_us)) = self.asleep
             && now_us.saturating_sub(at_us) < REST_GONE_US
+            && settled
         {
             scopes.push(OWN.to_owned());
             why = Some("asleep".to_owned());

@@ -28445,6 +28445,104 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 
 mod claims;
 
+/// `fall_asleep` (the PM's 14:07 on #12464): a lamp that is up sinks as v1's
+/// `sleepy` does and goes on down into its fold, never springing back up,
+/// long before its window would have folded it; a folded lamp stays down.
+#[test]
+fn a_lamp_that_nods_off_sinks_into_its_fold_and_a_folded_one_stays_down() {
+    let clip = crate::fall_asleep::clip();
+    let run = |stood: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(40));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let (mood_at, seen_at) = (time.clone(), time.clone());
+        let mut pending = Some(clip);
+        let mut fates = Vec::new();
+        let mut seen = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || {
+                let up = stood && mood_at.get() < Duration::from_secs(3);
+                Some((if up { Mood::Listening } else { Mood::Resting }, 0))
+            },
+            || {
+                let gesture = (time.get() >= Duration::from_secs(12))
+                    .then(|| pending.take())
+                    .flatten();
+                (
+                    Asked {
+                        gesture,
+                        ..Asked::default()
+                    },
+                    Priority::Idle,
+                    None,
+                )
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                seen.push((seen_at.get(), glimpse.gesture, glimpse.arm_goals));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (fates, seen)
+    };
+    let (fates, seen) = run(true);
+    assert_eq!(fates, [(crate::fall_asleep::NAME, "taken: it plays")]);
+    let began = seen.iter().position(|step| step.1.is_some()).unwrap();
+    let ended = began
+        + seen[began..]
+            .iter()
+            .position(|step| step.1.is_none())
+            .unwrap();
+    let elbow = |at: usize| i32::from(seen[at].2[1]);
+    let (up, sunk) = (elbow(began), elbow(ended));
+    println!(
+        "up {up}, sunk {sunk} after {:?}",
+        seen[ended].0 - seen[began].0
+    );
+    assert!(up - sunk > 150, "{up} {sunk}");
+    // Down into the fold from there, and never pressed under it: any way
+    // back up is too small to see (8 counts are 0.7 of a degree).
+    let rests = elbow(seen.len() - 1);
+    assert!(sunk - rests > 200, "{sunk} {rests}");
+    let mut lowest = sunk;
+    (ended..seen.len()).for_each(|at| {
+        lowest = lowest.min(elbow(at));
+        assert!(
+            elbow(at) <= lowest + 8,
+            "{:?}: {} over {lowest}",
+            seen[at].0,
+            elbow(at)
+        );
+        assert!(
+            elbow(at) >= rests - 8,
+            "{:?}: {} under {rests}",
+            seen[at].0,
+            elbow(at)
+        );
+    });
+    let down = (ended..seen.len())
+        .find(|&at| elbow(at) <= rests + 8)
+        .unwrap();
+    assert!(seen[down].0 - seen[ended].0 < Duration::from_secs(6));
+
+    let (fates, seen) = run(false);
+    assert_eq!(
+        fates,
+        [(crate::fall_asleep::NAME, crate::fall_asleep::FOLDED)]
+    );
+    assert!(
+        seen.iter()
+            .all(|step| step.1.is_none() && step.2 == seen[0].2)
+    );
+}
+
 /// Piece G (`gate/stop`, contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
 /// conversation's too; only safety's plays on. One asked in the very step

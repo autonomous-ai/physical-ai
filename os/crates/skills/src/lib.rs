@@ -193,8 +193,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
-/// and whether it was to the lamp. `thought/mood` is the twenty-fourth
-/// (contract 0.55): what the lamp feels.
+/// and whether it was to the lamp. `act/request` is the
+/// twenty-fourth: the acts the lamp's mind asks of `pai-act`, a talk's or a
+/// note's words among them.
 pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
@@ -216,10 +217,10 @@ pub const NEVER_READ: [&str; 24] = [
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::ActRequest::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
-    pai_msgs::ThoughtMood::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

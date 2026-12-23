@@ -298,6 +298,10 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if name == crate::fall_asleep::NAME {
+            // The lamp is folded here: it isn't stood up to nod off.
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("asleep"));
         } else if v1 && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.

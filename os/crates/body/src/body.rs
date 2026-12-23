@@ -8810,6 +8810,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = None;
                 presence_until = None;
             }
+            // Nodding off is for a lamp that is up: a folded one stays down.
+            if awake_until.is_none_or(|until| now >= until)
+                && let Some(clip) = asked_now
+                    .gesture
+                    .take_if(|clip| clip.name == crate::fall_asleep::NAME)
+            {
+                gesture_fates.push_told(
+                    (clip.name, crate::fall_asleep::FOLDED),
+                    Told {
+                        source: asked_source,
+                        by: None,
+                    },
+                );
+            }
             window_before_ask = awake_until;
             if asked_now.gesture.is_some()
                 && !asked_now.paused
@@ -10098,6 +10112,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     *clip = None;
                 }
             }
+        }
+        // Nodded off: from its lowest it goes on down into the fold.
+        if let Some((clip, since)) = playing
+            && clip.name == crate::fall_asleep::NAME
+            && paused.is_none()
+            && now.saturating_sub(since)
+                >= crate::fall_asleep::sunk_after(Duration::from_micros(
+                    clip.duration_within_us(stretch),
+                ))
+        {
+            playing = None;
+            awake_until = None;
+            presence_until = None;
+            yielding = true;
+            easing_out = Some((
+                0,
+                gesture_now,
+                gesture_moved,
+                GESTURE_STEP,
+                crate::fall_asleep::EASE,
+            ));
         }
         let mut gesture_wanted = [0.0f32; 5];
         if playing.is_none() {

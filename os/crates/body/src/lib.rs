@@ -53,6 +53,7 @@ pub mod command;
 pub mod control;
 pub mod curious;
 pub mod energy;
+pub mod fall_asleep;
 pub mod first_stand;
 pub mod gaze;
 pub mod gesture;

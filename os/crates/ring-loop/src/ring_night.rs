@@ -54,9 +54,25 @@ pub struct Fade {
     asleep_since: Option<u64>,
     at_us: Option<u64>,
     share: f32,
+    /// The share the last sleep ended at, to swell from on waking.
+    woke_at: f32,
 }
 
+/// How much brighter the asleep face gets as it goes on waking, before it is
+/// gone: the light coming up with the lamp (the PM's 14:07 on #12464).
+const WAKES_BRIGHTER: f32 = 6.0;
+
 impl Fade {
+    /// How bright the asleep face is as it goes: 1 asleep, swelling as the
+    /// lamp wakes.
+    pub fn gain(&self) -> f32 {
+        if self.asleep_since.is_some() {
+            1.0
+        } else {
+            1.0 + WAKES_BRIGHTER * (self.woke_at - self.share).max(0.0)
+        }
+    }
+
     pub fn step(&mut self, asleep: bool, now_us: u64) -> f32 {
         let elapsed = self.at_us.map_or(0, |at| now_us.saturating_sub(at));
         self.at_us = Some(now_us);
@@ -65,6 +81,9 @@ impl Fade {
         let rising = self
             .asleep_since
             .is_some_and(|since| now_us - since >= AFTER.as_micros() as u64);
+        if asleep {
+            self.woke_at = self.share;
+        }
         self.share = if rising {
             self.share + change
         } else {
@@ -76,11 +95,11 @@ impl Fade {
 }
 
 /// The resting `face` with `share` of the asleep face over it, breathing
-/// its 6 s breath on the boot clock.
-pub fn over(face: &[Rgb; PIXEL_COUNT], share: f32, now_us: u64) -> [Rgb; PIXEL_COUNT] {
+/// its 6 s breath on the boot clock, `gain` times as bright ([`Fade::gain`]).
+pub fn over(face: &[Rgb; PIXEL_COUNT], share: f32, gain: f32, now_us: u64) -> [Rgb; PIXEL_COUNT] {
     let asleep = asleep_pixels(breath_at(Duration::from_micros(now_us)));
     let mix = |from: u8, to: u8| {
-        (f32::from(from) + (f32::from(to) - f32::from(from)) * share).round() as u8
+        (f32::from(from) + (f32::from(to) * gain - f32::from(from)) * share).round() as u8
     };
     std::array::from_fn(|index| {
         let (from, to) = (face[index], asleep[index]);
@@ -175,6 +194,11 @@ impl RingNight {
         })
     }
 
+    /// [`Fade::gain`] now.
+    pub fn gain(&self) -> f32 {
+        self.fade.gain()
+    }
+
     /// Call from the ring's loop with its clock: how much of the asleep
     /// face shows now, where it may (`allowed`: not over the person's light
     /// on). It reads no bus and never waits.
@@ -204,6 +228,7 @@ impl RingNight {
             asleep_since: Some(0),
             at_us: Some(0),
             share: 1.0,
+            woke_at: 1.0,
         };
         self
     }
@@ -362,6 +387,8 @@ mod tests {
         assert_eq!(run(&mut fade, true, FADE_IN.as_micros() as u64), 1.0);
         let waking = run(&mut fade, false, FADE_IN.as_micros() as u64 / 2);
         assert!((0.45..=0.55).contains(&waking), "{waking}");
+        // As it goes it is brighter than it was asleep, then gone.
+        assert!(fade.gain() * waking > 1.5, "{}", fade.gain());
         assert_eq!(run(&mut fade, false, FADE_IN.as_micros() as u64), 0.0);
         // A moment asleep that ends before the face shows shows nothing.
         assert_eq!(run(&mut fade, true, AFTER.as_micros() as u64 / 2), 0.0);
@@ -498,12 +525,12 @@ mod tests {
     fn all_of_it_is_the_asleep_face_and_none_is_the_face_as_it_was() {
         let face = [Rgb::new(40, 30, 20); PIXEL_COUNT];
         let now = 7_000_000;
-        assert_eq!(over(&face, 0.0, now), face);
+        assert_eq!(over(&face, 0.0, 1.0, now), face);
         assert_eq!(
-            over(&face, 1.0, now),
+            over(&face, 1.0, 1.0, now),
             asleep_pixels(breath_at(Duration::from_micros(now)))
         );
-        let half = over(&face, 0.5, now);
+        let half = over(&face, 0.5, 1.0, now);
         assert_eq!(half[0], Rgb::new(20, 15, 10));
     }
 }

@@ -156,7 +156,6 @@ const PARTS: &[&str] = &[
     "pai-learn",
     "pai-light",
     "pai-memory",
-    "pai-mood",
     "pai-name",
     "pai-npu",
     "pai-peek",
@@ -701,6 +700,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "act/request",
     "actions/coverage",
     "actions/done",
     "addon/ask",
@@ -826,7 +826,6 @@ const BUS_TOPICS: &[&str] = &[
     "messages/out",
     "mic2/audio",
     "mic2/sleep_audio",
-    "mood/impulses",
     "mood/nudge",
     "mood/state",
     "name/heard",
@@ -875,8 +874,6 @@ const BUS_TOPICS: &[&str] = &[
     "tasks/status",
     "tasks/step",
     "thought/listening",
-    "thought/mood",
-    "thought/state",
     "thought/step",
     "update/check",
     "update/engine_install",

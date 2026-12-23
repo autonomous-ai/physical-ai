@@ -871,7 +871,7 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`thought/state`'s
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
@@ -879,7 +879,18 @@ impl Engine {
         }
     }
 
-    /// What the stream says the lamp feels (`thought/mood`): shown in the head while it holds (`feeling.rs`).
+    /// Whether the voice rests at `now_us`; `None` while it says nothing fresh.
+    pub fn voice_resting(&self, now_us: u64) -> Option<bool> {
+        self.voice
+            .as_ref()
+            .filter(|voice| {
+                voice.stamp.at_us <= now_us
+                    && now_us - voice.stamp.at_us < self.catalogue.timing.voice_stale_us
+            })
+            .map(|voice| voice.state == Voice::Resting)
+    }
+
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
@@ -1724,7 +1735,9 @@ impl Engine {
         let (face, mut brightness) = self.face(mode, voice.accepting_input);
         // The idle layer, sleep and waking, when the catalogue has them.
         // Asleep, no clip may begin and the voice's posture gives way.
+        let felt_breath = self.feeling.breath();
         let planned = self.life.as_mut().map(|life| {
+            life.set_felt_breath(felt_breath);
             life.step(
                 now_us,
                 &alive::Context {
@@ -1907,7 +1920,8 @@ impl Engine {
                 state.behaviours.push(clip.name.clone());
             }
         }
-        // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
+        // What the lamp feels, in the head (Brain v3, `feeling.rs`; its breath's
+        // depth is the idle layer's, above, from the last tick): only while
         // it rests or listens, awake, free and not cut in; it gives way to any
         // behaviour of the catalogue shown this tick and never adds to one.
         // The feeling is an own move of the head: a hold on the lamp's own

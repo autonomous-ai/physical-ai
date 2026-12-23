@@ -3461,21 +3461,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-mood"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "pai-bus",
- "pai-local-time",
- "pai-msgs",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
 name = "pai-msgs"
 version = "0.1.0"
 dependencies = [

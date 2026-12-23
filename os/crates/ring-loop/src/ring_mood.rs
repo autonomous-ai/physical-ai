@@ -1,8 +1,7 @@
 //! The lamp's one breath, from its inner state, for the eye at rest (#1670,
 //! `docs/creature.md` "Its inner state": "mood shows only as pace and
-//! warmth"). Mood (`pai-mood`, `mood/state`) keeps the breath, its phase and
-//! its pace: a little quicker with energy, slower as the lamp dozes, the
-//! slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
+//! warmth"). The mood (`mood/state`, from `pai-thought`) keeps the breath, its
+//! phase and its pace: a little quicker with energy, the slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
 //! breath and Expression's head (`alive.rs`) both take their phase from it
 //! ([`pai_msgs::MoodState::breath_in`]), so the lamp breathes as one; with
 //! no fresh mood both breathe the plain breath on the boot clock, as before.
@@ -13,7 +12,7 @@
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
 use pai_bus::{Bus, Message};
-use pai_msgs::{MOOD_STATE_TTL_US, MoodState};
+use pai_msgs::{FeltKind, MOOD_STATE_TTL_US, MoodState};
 use std::{
     io,
     path::Path,
@@ -44,6 +43,9 @@ pub struct RingMood {
     found: Arc<Found>,
     /// The pace last said in the journal (`pai_msgs::MoodTaken`).
     said: pai_msgs::MoodTaken,
+    /// What the lamp feels, from the state the last tick took.
+    felt: Option<FeltKind>,
+    asleep: bool,
 }
 
 impl RingMood {
@@ -68,6 +70,8 @@ impl RingMood {
         Ok(Self {
             found,
             said: pai_msgs::MoodTaken::default(),
+            felt: None,
+            asleep: false,
         })
     }
 
@@ -76,16 +80,36 @@ impl RingMood {
     /// A state before its stamp, past its 2.5 s, from anyone but Mood or not
     /// valid is no mood, whatever the thread last found.
     pub fn tick(&mut self, now_us: u64) -> Option<(f64, f32)> {
-        let breath = {
+        let state = {
             let found = self.found.state.lock().ok()?;
             found
                 .as_ref()
-                .and_then(|message| MoodState::breath_in(message, now_us))
+                .and_then(|message| MoodState::fresh_in(message, now_us))
         };
+        self.asleep = state.as_ref().is_some_and(|state| state.asleep);
+        self.felt = state
+            .as_ref()
+            .filter(|state| !state.asleep)
+            .and_then(|state| state.felt)
+            .filter(|felt| now_us < felt.until_us)
+            .map(|felt| felt.kind);
+        let breath = state.and_then(|state| state.breath_at(now_us));
         if let Some(line) = taken_line(&mut self.said, breath, now_us) {
             eprintln!("{line}");
         }
         breath
+    }
+
+    /// What the lamp feels at the last [`Self::tick`], for the depth of the
+    /// resting breath ([`crate::ring_face::Face::feels`]). It stays here: the
+    /// ring tells no one.
+    pub fn felt(&self) -> Option<FeltKind> {
+        self.felt
+    }
+
+    /// Whether the one sleep rule says asleep, at the last [`Self::tick`].
+    pub fn asleep(&self) -> bool {
+        self.asleep
     }
 }
 
@@ -230,7 +254,11 @@ mod tests {
         // Nothing said yet: the plain breath.
         assert_eq!(mood.tick(pai_ipc::monotonic_us()), None);
         let mut said = bus
-            .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+            .publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
             .unwrap();
         let at = pai_ipc::monotonic_us();
         said.publish_json(1, &stamped(0.25, MOOD_PACE_QUICKEST, at, 1))

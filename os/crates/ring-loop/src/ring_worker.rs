@@ -991,6 +991,8 @@ fn service(
             face.pixels(light.pixels());
         }
         let breath = mood.as_mut().and_then(|mood| mood.tick(at));
+        face.feels(mood.as_ref().and_then(|mood| mood.felt()));
+        face.sleeps(mood.as_ref().is_some_and(|mood| mood.asleep()));
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.
         let look = update
@@ -1080,8 +1082,9 @@ fn service(
                 // light, on, wins, as at a hand's sleep (#3748).
                 let lit = face.lit().on;
                 let share = night.as_mut().map_or(0.0, |night| night.tick(at, !lit));
+                let night_gain = night.as_ref().map_or(1.0, |night| night.gain());
                 if share > 0.0 {
-                    pixels = crate::ring_night::over(&pixels, share, at);
+                    pixels = crate::ring_night::over(&pixels, share, night_gain, at);
                 }
                 // A computer's mark over all of it, night included; kept
                 // apart from a computer's own pixels, so they can't hide it.

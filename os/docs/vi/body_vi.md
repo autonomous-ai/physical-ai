@@ -70,6 +70,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
 **Các động tác ghi sẵn của v1, theo tên của v1** (hợp đồng 0.65, piece Q; `crate::v1_moves`):
 - **Các tên:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` và `stretching`, đúng như v1 đặt tên các bản ghi (`hal/recordings/NAME.csv`).
+- **Thêm `fall_asleep`** (hợp đồng 0.74): chỉ lấy phần chìm xuống của `sleepy`, 8,5 giây, rồi từ điểm thấp nhất gập hẳn xuống trong khoảng 4 giây, không bật lên lại (`fall_asleep.rs`). Đèn đang gập thì bỏ qua (`dropped: folded, as when asleep`). `pai-expression` yêu cầu động tác này khi đèn ngủ ([expression.md](../expression.md)).
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
