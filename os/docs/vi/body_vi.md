@@ -59,7 +59,9 @@ quay về khuôn mặt chứ không báo `no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
 `dropped` và lý do `no_face`. Với `--look-at-name`, khi không thấy ai, đèn
 liếc một lần về phía giọng nói như khi được gọi (`clips::CALLED`, nếu không
-có cử chỉ nào đang chạy hay chờ) rồi thôi. Body không quét tìm. Hướng được lấy một lần,
+có cử chỉ nào đang chạy hay chờ) rồi thôi. Cú liếc này theo nhịp của lần gọi
+và được tính chung với nó (`CALLED_EVERY`, 10 giây): "Hey Lamp, look at me"
+chỉ liếc một lần. Body không quét tìm. Hướng được lấy một lần,
 làm tròn theo bước 20 đơn vị, tối đa 240 đơn vị xoay ngang và 200 đơn vị
 ngẩng hoặc cúi. Động tác vẫn qua các kiểm tra như mọi cử chỉ khác. Ở tốc
 độ chuẩn, đèn quay trong 0,6 giây, giữ 0,4 giây rồi trở về trong 0,6 giây.

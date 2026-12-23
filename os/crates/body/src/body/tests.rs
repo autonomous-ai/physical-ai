@@ -11196,10 +11196,11 @@ fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
 /// `Limits::look_at_name`: the look is dropped as no face in view, and the
 /// lamp glances once toward the voice, as for a call, then lets it go. A
 /// person asked "look at me" in the dark turns toward the voice once.
-/// Without the switch, it is only dropped.
+/// Without the switch, it is only dropped. At the call's rate: a call just
+/// before it, or looks asked again and again, glance once.
 #[test]
 fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
-    let run = |look_at_name: bool| {
+    let run = |look_at_name: bool, called: Option<u64>, looks: &'static [u64]| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(20));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -11209,7 +11210,8 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
         };
         let time = clock.time.clone();
         let seen_at = clock.time.clone();
-        let mut asked = false;
+        let mut asked = 0;
+        let mut was_called = false;
         let (mut fates, mut glanced) = (Vec::new(), Vec::new());
         let report = run_alive(
             &mut lamp,
@@ -11220,38 +11222,59 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
             Some(Looking::new([342, 200], [250, 120]).unwrap()),
             || Some((Mood::Thinking, 0)),
             move || {
-                let look = !asked && time.get() >= Duration::from_secs(10);
-                asked |= look;
+                let now = time.get();
+                let look = looks
+                    .get(asked)
+                    .is_some_and(|at| now >= Duration::from_secs(*at));
+                asked += usize::from(look);
+                let call = !was_called && called.is_some_and(|at| now >= Duration::from_secs(at));
+                was_called |= call;
                 Asked {
                     seen: Some(Seen { face: None }),
                     gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                    called: call,
                     ..Default::default()
                 }
             },
             |glimpse| {
                 fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
-                if glimpse.gesture == Some("called") {
-                    glanced.push(seen_at.get());
-                }
+                glanced.push((seen_at.get(), glimpse.gesture == Some("called")));
             },
         );
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        (fates, glanced)
+        // When each glance began.
+        let began: Vec<Duration> = glanced
+            .windows(2)
+            .filter(|pair| pair[1].1 && !pair[0].1)
+            .map(|pair| pair[1].0)
+            .collect();
+        (fates, began)
     };
-    let (fates, glanced) = run(true);
+    let (fates, began) = run(true, None, &[10]);
     assert!(
         fates.contains(&("look_at_face", "dropped: no face in view")),
         "{fates:?}"
     );
     assert!(
-        glanced
-            .first()
-            .is_some_and(|at| *at >= Duration::from_secs(10)),
-        "{glanced:?}"
+        began.len() == 1 && began[0] >= Duration::from_secs(10),
+        "{began:?}"
     );
-    let (fates, glanced) = run(false);
+    let (fates, began) = run(false, None, &[10]);
     assert!(fates.contains(&("look_at_face", "dropped: no face in view")));
-    assert!(glanced.is_empty(), "{glanced:?}");
+    assert!(began.is_empty(), "{began:?}");
+    // "Hey Lamp" at 5 s, the look at 8 s: one glance, the call's.
+    let (_, began) = run(true, Some(5), &[8]);
+    assert_eq!(began.len(), 1, "{began:?}");
+    // The look asked every 2 s from 4 to 18 s: a glance at most every 10 s
+    // (`CALLED_EVERY`; 9 s leaves a tick's slack).
+    let (_, began) = run(true, None, &[4, 6, 8, 10, 12, 14, 16, 18]);
+    assert!((1..=2).contains(&began.len()), "{began:?}");
+    assert!(
+        began
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] >= Duration::from_secs(9)),
+        "{began:?}"
+    );
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called

@@ -7974,11 +7974,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // person asked "look at me" in the dark turns toward the
                 // voice once (the morning check's look, 23 Dec 06:47: the
                 // line came inside a conversation, so no call glanced).
+                // At the call's own rate (`CALLED_EVERY`), and counted as one:
+                // "Hey Lamp, look at me" glances once, for the name or for
+                // the look, never for both, and a look asked again and
+                // again doesn't turn it at each.
                 if limits.look_at_name
                     && leaving.is_none()
                     && playing.is_none_or(|(clip, _)| idle::is_move(clip))
                     && pending.is_none()
+                    && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
                 {
+                    called_at = Some(now);
                     let rising = standing.map_or(0.0, |up| up.seconds);
                     pending = Some((varier.called().0, now + Duration::from_secs_f32(rising)));
                 }

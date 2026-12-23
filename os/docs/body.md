@@ -4894,7 +4894,9 @@ the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
 calibration the claim ends once as `dropped` with reason `no_face`. Under `--look-at-name`,
 with nobody in view it then glances once toward the voice, as for a call (`clips::CALLED`, when
-nothing else plays or waits), and lets it go: a person asked "look at me" in the dark turns toward
+nothing else plays or waits), and lets it go. It keeps the call's rate and counts as one with it
+(`CALLED_EVERY`, 10 s): "Hey Lamp, look at me" glances once, and a look asked again and again
+doesn't turn it at each. A person asked "look at me" in the dark turns toward
 the voice once (the morning check's look on 23 Dec: the line came inside a conversation, so no call
 glanced). Test: `asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice`. Body
 never searches. It samples the direction once, rounds to 20-count steps
