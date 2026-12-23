@@ -46,6 +46,11 @@ pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
 pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
+pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
+/// A line called for the talker is what the stream's next steps are about
+/// for this long: a step takes a few seconds, and one may wait behind another.
+const TALKERS_LINE_US: u64 = 15_000_000;
 /// A kept topic not renewed in this long is taken as gone.
 const STALE_US: u64 = 3_000_000;
 /// The newest verdicts kept, by line, for a talk that answers a line.
@@ -108,6 +113,8 @@ pub struct Act {
     lit: Vec<Lit>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
+    /// The newest line called for the lamp: why, and when.
+    called: Option<(pai_msgs::CalledWhy, u64)>,
 }
 
 impl Act {
@@ -191,6 +198,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             lines: VecDeque::new(),
+            called: None,
         })
     }
 
@@ -229,6 +237,10 @@ impl Act {
                     .wait(&request, now_us)
                     .map_or(turns::Taken::Waits, turns::Taken::Passed);
                 self.taken(&request, taken, now_us);
+                continue;
+            }
+            if talker_has_it(&request, self.called) {
+                self.taken(&request, turns::Taken::Passed("not_ours"), now_us);
                 continue;
             }
             let lines = &self.lines;
@@ -477,6 +489,9 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                if let Some(why) = verdict.called.why {
+                    self.called = Some((why, verdict.at_us));
+                }
                 judged(&mut self.lines, verdict);
             }
         }
@@ -771,12 +786,14 @@ fn parts(bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             let mut body = None::<Client>;
             let mut skills = None::<Client>;
             let mut mind = None::<Client>;
+            let mut actions = None::<Client>;
             for ask in asks {
                 let id = ask.id().to_owned();
                 let clients = Clients {
                     body: &mut body,
                     skills: &mut skills,
                     mind: &mut mind,
+                    actions: &mut actions,
                 };
                 let (accepted, why) = act(&bus, clients, ask);
                 if answers.send(Answer { id, accepted, why }).is_err() {
@@ -793,6 +810,7 @@ struct Clients<'a> {
     body: &'a mut Option<Client>,
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
+    actions: &'a mut Option<Client>,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -873,6 +891,18 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
                 }
             }
         }
+        Ask::Timer {
+            id,
+            cause,
+            label,
+            seconds,
+            priority,
+        } => {
+            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let reply = held(clients.actions, || actions_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.actions)
+        }
         // The light is sent at once, and the rest isn't carried yet.
         Ask::Light { .. } | Ask::Other { .. } => (false, "not_here".into()),
     }
@@ -910,6 +940,42 @@ fn mind_client(bus: &Bus) -> io::Result<Client> {
 fn skills_client(bus: &Bus) -> io::Result<Client> {
     const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
     pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
+}
+
+/// `actions/call` is private: on a lamp only pai-actions' answer is taken.
+fn actions_client(bus: &Bus) -> io::Result<Client> {
+    const ACTIONS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "pai")];
+    pai_ipc::private_call::client(
+        bus,
+        ACTIONS_CALL_SERVICE,
+        ACTIONS_CALL_TYPE,
+        BUS_NAME,
+        ACTIONS,
+    )
+}
+
+/// A timer as `pai-actions`' `set_timer` takes it, as the talker asks one.
+fn timer_call(
+    id: &str,
+    cause: Option<&str>,
+    label: &str,
+    seconds: u64,
+    priority: Priority,
+) -> Value {
+    json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
+        "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Whether the stream's timer is the talker's to set: a line called by the name, the window, a touch
+/// or typing goes to the talker, which sets what it asks by itself, and the stream hears the same
+/// line and may ask it too. A line the stream alone called (`for_me`) has no talker's tools behind it.
+fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
+    request.action.kind == pai_msgs::ActionKind::Timer
+        && request.from == pai_msgs::ActFrom::Thought
+        && called.is_some_and(|(why, at_us)| {
+            why != pai_msgs::CalledWhy::ForMe
+                && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
+        })
 }
 
 /// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
@@ -1006,6 +1072,43 @@ mod tests {
             );
         }
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// The stream's timer is set by `pai-actions`, but not when the talker had
+    /// the line: it sets that one itself.
+    #[test]
+    fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
+        use pai_msgs::CalledWhy;
+        let asked = |kind: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": "s1-1", "at_us": 20_000_000, "cause": "s1",
+                "from": "thought",
+                "action": {"kind": kind, "what": "tea", "args": {"seconds": 600}}}))
+            .unwrap()
+        };
+        let timer = asked("timer");
+        assert_eq!(timer.check(), Ok(()));
+        for (called, talkers) in [
+            (None, false),
+            (Some((CalledWhy::ForMe, 17_000_000)), false),
+            (Some((CalledWhy::Name, 17_000_000)), true),
+            (Some((CalledWhy::Window, 17_000_000)), true),
+            (Some((CalledWhy::Name, 4_000_000)), false),
+        ] {
+            assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
+        }
+        assert!(!talker_has_it(
+            &asked("note"),
+            Some((CalledWhy::Name, 17_000_000))
+        ));
+        let call = timer_call("s1-1", Some("s1"), "tea", 600, Priority::Conversation);
+        assert_eq!(
+            (&call["op"], &call["name"], &call["args"]),
+            (
+                &json!("call"),
+                &json!("set_timer"),
+                &json!({"text": "tea", "seconds": 600})
+            )
+        );
     }
 
     /// A talk is not lost to a pause that turns out to be the lamp's name
