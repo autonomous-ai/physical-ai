@@ -31,12 +31,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
+/// The choice (pai-choice), until the stream takes its place and it goes.
 pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
+/// The stream (pai-thought), which asks its steps' talks itself once the choice is out (the PM's
+/// 09:16 on #12464): the same unit and user as `ThoughtStep::WRITERS`.
+pub const STREAM: Writer = Writer::new("pai-thought.service", "root");
 /// What the virtual lamp's container sets (`LAMPOS_CONTAINER=1`); no product unit sets it.
 pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
 
-/// Who may ask: the choice, by its unit. Off Linux no kernel names a caller, and the virtual
+/// Who may ask: the choice and the stream, each by its unit. Off Linux no kernel names a caller, and the virtual
 /// lamp's container runs its parts under no unit: there the mind's own user is taken too, as
 /// pai-skills takes it for `skills/run`, the choice's other private ask. Without it the container's
 /// choice was refused here, and an `own` line, which has no plain way, was never said.
@@ -46,7 +49,7 @@ pub fn callers() -> Vec<Writer> {
 
 /// [`callers`] for the container variable's value.
 pub(crate) fn callers_in(container: Option<&std::ffi::OsStr>) -> Vec<Writer> {
-    let mut callers = vec![CHOICE];
+    let mut callers = vec![CHOICE, STREAM];
     if cfg!(not(target_os = "linux")) || container.is_some_and(|value| value == "1") {
         callers.push(Writer::same_user());
     }
