@@ -1669,6 +1669,114 @@ fn a_rest_that_heard_something_is_never_folded_away() {
     );
 }
 
+/// What `light/show` says, as the moment tells it: what shows and whose it is.
+#[test]
+fn the_light_is_told_in_words_with_whose_it_is() {
+    use crate::stream::lit_of;
+    let show =
+        |show: serde_json::Value| -> pai_msgs::LightShow { serde_json::from_value(show).unwrap() };
+    let request = |source: &str, light: serde_json::Value| {
+        json!({
+            "claim": {"source": source, "priority": "skill", "clock_id": "host", "until_us": 9},
+            "light": light,
+        })
+    };
+    let warm = json!({"on": true, "colour": "warm", "level": 3});
+    let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
+    assert_eq!(
+        told(json!({"request": request("pai-choice", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    let mut breathing = request("expression", warm.clone());
+    breathing["pattern"] = json!({"kind": "breathe", "period_ms": 6000, "low": 1});
+    assert_eq!(
+        told(json!({"request": breathing, "taken_at_us": 5})),
+        Some(("warm at level 3, breathe".into(), "your mood's glow".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("skill:focus", warm.clone()), "taken_at_us": 5}))
+            .map(|(_, whose)| whose),
+        Some("a skill's light".into())
+    );
+    assert_eq!(
+        told(json!({"person": {"on": false, "colour": "white", "level": 1}, "person_at_ms": 3})),
+        Some(("off".into(), "the person's own light".into()))
+    );
+    assert_eq!(told(json!({})), None);
+    // What its check refuses gives no words at all: an unknown colour, a level past the
+    // brightest, a person's light without its time (Reviewer 1 on #12687).
+    let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        None
+    );
+    let bright = json!({"on": true, "colour": "warm", "level": 9});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        None
+    );
+    assert_eq!(told(json!({"person": warm.clone()})), None);
+}
+
+/// Each moment says what the light shows now and since when, so the stream doesn't ask for the
+/// light it already has (the PM's 16:51 on #12464, item 3): the same light said again keeps its
+/// since, a new one starts it afresh, and a light unsaid for `LIT_KEEPS` is not told.
+#[tokio::test]
+async fn each_moment_tells_the_light_now_and_since_when() {
+    use crate::stream::Lit;
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let lit = |at_us: u64, shows: &str| Fresh {
+        light: Some(Lit {
+            at_us,
+            shows: shows.into(),
+            whose: "the light you asked for".into(),
+        }),
+        ..Fresh::default()
+    };
+    // Each poll below ends the step before it (the scripted model answers at once) and begins
+    // the next, with what came in that poll.
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    // Shown at 1 s: the first step, begun at 1 s, tells it.
+    stream.poll(1_000_000, &awake(), lit(1_000_000, "warm at level 3"));
+    settle().await;
+    // Said again at 4 s: the same light, so still since 1 s.
+    stream.poll(4_000_000, &awake(), lit(4_000_000, "warm at level 3"));
+    settle().await;
+    // A new light at 5 s starts its own since.
+    stream.poll(5_000_000, &awake(), lit(5_000_000, "warm at level 2"));
+    settle().await;
+    // Unsaid since 5 s: at 20 s nothing of the light is told.
+    stream.poll(20_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(20_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    let told = |at: usize| asked[at].words.clone();
+    assert!(
+        told(0)
+            .contains("Your light now: warm at level 3, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(0)
+    );
+    assert!(
+        told(1)
+            .contains("Your light now: warm at level 3, the light you asked for, since 3 s ago.\n"),
+        "{}",
+        told(1)
+    );
+    assert!(
+        told(2)
+            .contains("Your light now: warm at level 2, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(2)
+    );
+    assert!(!told(3).contains("Your light now"), "{}", told(3));
+}
+
 /// The newest picture streams into the moments: every `PICTURE_EVERY` (3 s), at once after a
 /// finished look, an empty or oversized one never. It stays on the exchange it came with until a
 /// newer one takes its place, so the conversation holds one picture at most, and past
