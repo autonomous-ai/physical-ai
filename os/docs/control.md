@@ -204,9 +204,10 @@ so it never outlives that lease, and only the holder's connection is read.
   (`--reach` up and down), and every pose's own bounds still hold.
 - **How:** eased to as the gaze's own look is, in its place while held, and
   held there while the lease is. When the lease ends or is let go, the head
-  goes back to the pose's own direction. A conversation cuts a look short at
-  once (`cut_short`, why `conversation`) but keeps its aim: when the talk ends
-  and the lease is held again, the head goes back to it, with no new `done`.
+  goes back to the pose's own direction. A talk doesn't cut it. The body keeping
+  still for someone (the voice's care hold) cuts a look short at once
+  (`cut_short`, why `conversation`) but keeps its aim: when that ends and the
+  body's lease is held again, the head goes back to it, with no new `done`.
 - **Its end:** the body answers each look once: `there` when the head and
   base are within 6 counts of where the look sent them and have stopped
   moving for 10 steps (0.2 s); `there` too when they stopped within 24 counts
@@ -686,12 +687,10 @@ later `held` again or `lost`, with `why` one of `conversation`, `hand`,
 `taken_by_owner_app`, `revoked`, `released` (by the client, or its last
 connection closed), `slumped` (the body gave way under load and let go). Ids are `l_` and a number.
 
-- **Suspended** (`conversation`) starts when the voice thinks or speaks (a bare `listening`, a turn opened by room noise with no words yet, does not suspend) and is held again when the talk ends or the voice goes back to `listening` for a follow-up, if it
+- **A talk keeps the body** (the SDK ranks above speaking, the PM, 23 Dec, #12464): a lease that holds `body`, alone or with other parts, is not suspended while someone talks to the lamp.
+- **Suspended** (`conversation`), a lease without `body` only, starts when the voice thinks or speaks (a bare `listening`, a turn opened by room noise with no words yet, does not suspend) and is held again when the talk ends or the voice goes back to `listening` for a follow-up, if it
   hasn't lapsed. While suspended, the lease is still the holder's, so nobody
-  else may take the part, and its clock runs. A body op (`look`, `move`,
-  `play`, `joints`) under it is refused `busy`, "your lease on the body is
-  suspended while someone talks to the lamp: it is yours again when they
-  stop" (wait for the lease's `held` event, don't take another), and a
+  else may take the part, and its clock runs. The holder waits for the lease's `held` event and doesn't take another; a
   `lease.take` of the same part by the same computer says the same; only a
   computer that never took one is told `no_lease`, and another computer's
   take says "another computer holds the <part>".
@@ -888,8 +887,8 @@ The moves are the computer's own: a `skill.remove` of the skill deletes its move
 
 This is the body's own order (`docs/body.md`, person > safety >
 conversation > skill > idle) with the owner's app and clients placed in it.
-A conversation suspends a client's body lease, easing out as a skill's
-gesture does; a hand or "stop" ends it; pause, privacy and sleep refuse new
+A client keeps its body lease through a conversation (the SDK ranks above
+speaking); its leases without the body are suspended. A hand or "stop" ends it; pause, privacy and sleep refuse new
 takes. A client's light goes as a `light/request` at the priority
 `pai-control` stamps, never one the client names, and the person's own
 light comes back when it ends. While anyone holds a lease, the ring shows a

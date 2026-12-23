@@ -866,15 +866,13 @@ async fn what_the_lamp_says_reaches_only_a_computer_holding_speech() {
     assert_eq!(mine["text"], "Build passed.", "{mine}");
 }
 
-/// A look under a body lease that a conversation suspended is refused as
-/// the suspension it is, not as "take a lease on the body first": the SDK's
-/// `Lease.state` still read `held` for the moment before its event came
-/// (the lead's 4-lamp show, 10 Nov 16:50: no_lease on about 1 turn in 6).
+/// A talk suspends no body lease (the SDK ranks above speaking, #12464): no
+/// event tells the computer to wait, and its look is not refused as busy.
 #[tokio::test]
-async fn an_op_under_a_suspended_body_lease_says_suspended_not_no_lease() {
+async fn a_talk_leaves_a_body_lease_held() {
     use pai_control::protocol::LeaseWhy;
     use pai_control::watch::Out;
-    let lamp = lamp("suspended-look").await;
+    let lamp = lamp("talk-look").await;
     let mut socket = paired(&lamp, json!(["body", "look"]), 5).await;
     let take = send(
         &mut socket,
@@ -884,22 +882,10 @@ async fn an_op_under_a_suspended_body_lease_says_suspended_not_no_lease() {
     assert_eq!(take["lease"], "l_1", "{take}");
     lamp.shared
         .deliver(vec![Out::Suspend(None, LeaseWhy::Conversation)]);
-    assert_eq!(
-        next(&mut socket).await,
-        json!({"ev": "lease", "lease": "l_1", "state": "suspended", "why": "conversation"})
-    );
+    // The next frame is the look's own answer, not a lease event.
     let look = send(&mut socket, json!({"id": 4, "op": "look", "at": "ahead"})).await;
-    assert_eq!(look["error"]["code"], "busy", "{look}");
-    assert_eq!(
-        look["error"]["why"],
-        "your lease on the body is suspended while someone talks to the lamp: it is yours again when they stop",
-        "{look}"
-    );
-    // Never taken at all: still no_lease.
-    lamp.shared.move_clock_on(Duration::from_millis(1_100));
-    let mut other = paired(&lamp, json!(["body", "look"]), 6).await;
-    let none = send(&mut other, json!({"id": 3, "op": "look", "at": "ahead"})).await;
-    assert_eq!(none["error"]["code"], "no_lease", "{none}");
+    assert_eq!(look["re"], 4, "{look}");
+    assert_ne!(look["error"]["code"], "busy", "{look}");
 }
 
 /// Part 6: while a computer holds `body`, the door holds the body's own

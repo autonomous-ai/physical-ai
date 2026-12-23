@@ -1256,12 +1256,14 @@ impl Shared {
                     self.journal_events(&sent, &event["ev"], now);
                 }
                 Out::Suspend(part, why) => {
-                    let changes = self
-                        .door
-                        .lock()
-                        .expect("door")
-                        .leases()
-                        .suspend(part, why, now);
+                    let mut door = self.door.lock().expect("door");
+                    let changes = match why {
+                        crate::protocol::LeaseWhy::Conversation => {
+                            door.leases().suspend_for_talk(now)
+                        }
+                        _ => door.leases().suspend(part, why, now),
+                    };
+                    drop(door);
                     self.tell(changes);
                 }
                 Out::Resume => {

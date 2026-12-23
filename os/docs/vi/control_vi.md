@@ -239,7 +239,8 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
 
 Giới hạn an toàn của thân đèn, rồi người (tay trên đầu, công tắc riêng tư,
 "stop", tạm dừng), rồi cuộc trò chuyện, rồi ứng dụng của chủ, rồi máy khách,
-rồi đời sống riêng của đèn. Cuộc trò chuyện tạm dừng lease của máy khách; một
+rồi đời sống riêng của đèn. Máy khách vẫn giữ lease thân đèn trong lúc có người trò chuyện
+(SDK đứng trên lời nói); chỉ lease không gồm thân đèn mới tạm dừng. Một
 bàn tay hay "stop" chấm dứt nó.
 
 ## Giới hạn

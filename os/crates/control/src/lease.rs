@@ -229,11 +229,29 @@ impl Leases {
     /// Someone began talking to the lamp: every lease holding `part`
     /// (any, for `None`) is suspended. Its clock goes on.
     pub fn suspend(&mut self, part: Option<Part>, why: LeaseWhy, now_us: u64) -> Vec<Change> {
+        let asked = |parts: &[Part]| part.is_none_or(|part| parts.contains(&part));
+        self.suspend_where(asked, why, now_us)
+    }
+
+    /// A talk's [`Self::suspend`]: every lease that doesn't hold the body. A
+    /// computer keeps the body while someone talks to the lamp, as the SDK
+    /// ranks above speaking (the PM, 23 Dec, #12464).
+    pub fn suspend_for_talk(&mut self, now_us: u64) -> Vec<Change> {
+        let without_body = |parts: &[Part]| !parts.contains(&Part::Body);
+        self.suspend_where(without_body, LeaseWhy::Conversation, now_us)
+    }
+
+    fn suspend_where(
+        &mut self,
+        suspends: impl Fn(&[Part]) -> bool,
+        why: LeaseWhy,
+        now_us: u64,
+    ) -> Vec<Change> {
         let mut changes = self.lapse(now_us);
         for lease in self
             .held
             .iter_mut()
-            .filter(|lease| !lease.suspended && part.is_none_or(|part| lease.parts.contains(&part)))
+            .filter(|lease| !lease.suspended && suspends(&lease.parts))
         {
             lease.suspended = true;
             changes.push(Change {
@@ -452,6 +470,19 @@ mod tests {
             Err(Refusal::BadHold)
         );
         assert_eq!(leases.take("c_1", &[], 1_000, 0), Err(Refusal::BadHold));
+    }
+
+    #[test]
+    fn a_talk_keeps_every_lease_that_holds_the_body() {
+        let mut leases = Leases::new();
+        leases
+            .take("c_1", &[Part::Body, Part::Voice], 30_000, 0)
+            .unwrap();
+        leases.take("c_2", &[Part::Light], 30_000, 0).unwrap();
+        let suspended = leases.suspend_for_talk(S);
+        assert_eq!(suspended.len(), 1);
+        assert_eq!(suspended[0].client, "c_2");
+        assert!(leases.may_act("c_1", "l_1", Part::Body, S).is_ok());
     }
 
     #[test]
