@@ -235,8 +235,9 @@ pub struct WorldFocus {
     pub why: FocusWhy,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held 20 s so
-/// that a turn away is not a leaving.
+/// Whether someone is at the lamp, as `room/presence` says it, held a minute
+/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
