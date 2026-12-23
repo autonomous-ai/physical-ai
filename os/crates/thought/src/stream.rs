@@ -168,6 +168,10 @@ pub struct Fresh {
     /// What the body and the light did (`robot/outcome`): told in every moment for
     /// [`DID_KEEPS`], never a change.
     pub did: Vec<Did>,
+    /// What the camera saw at the lamp's newest look, said in words by the part that reads the
+    /// camera (the stream never sees a frame: `pai-thought.service`'s `InaccessiblePaths`): told
+    /// in every moment for [`SAW_KEEPS`] until a newer one, never a change.
+    pub saw: Option<Saw>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -190,6 +194,19 @@ pub struct Did {
     /// How it went: `did`, `dropped`, `failed` or `cut`.
     pub went: String,
 }
+
+/// What the camera saw at one look, in words: what is there, and any words on a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saw {
+    pub at_us: u64,
+    pub text: String,
+}
+
+/// How long what a look saw is told, with how long ago: the stream knows what it last saw where
+/// it looked (the product owner: look down and read what he's writing, the PM's 12:49 on #12464).
+pub const SAW_KEEPS: Duration = Duration::from_secs(600);
+/// The most characters of it told.
+pub const SAW_CHARS: usize = 600;
 
 /// How long what the body and the light did is told in each moment, with how long ago, so the
 /// stream knows it is already looking at him and doesn't ask the same look again (the product
@@ -434,6 +451,8 @@ pub struct Stream {
     said: std::collections::VecDeque<Said>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
+    /// What the newest look saw, while it is younger than [`SAW_KEEPS`].
+    saw: Option<Saw>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -490,6 +509,7 @@ impl Stream {
             quiet: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            saw: None,
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -555,6 +575,7 @@ impl Stream {
     /// it again (the PM's 12:23 on #12464).
     pub fn forget_said(&mut self) {
         self.said.clear();
+        self.saw = None;
     }
 
     pub fn stepping(&self) -> bool {
@@ -596,6 +617,14 @@ impl Stream {
                     did.went
                 ));
             }
+        }
+        if let Some(saw) = &self.saw {
+            let words: String = saw.text.chars().take(SAW_CHARS).collect();
+            text.push_str(&format!(
+                "What you saw when you last looked ({}):\n  {}\n",
+                ago(now_us.saturating_sub(saw.at_us)),
+                words.replace(['\n', '\r'], " ")
+            ));
         }
         if !self.said.is_empty() {
             text.push_str("What you said in the last 10 minutes, oldest first:\n");
@@ -676,6 +705,13 @@ impl Stream {
         }
         while self.did.len() > DID_MOST {
             self.did.pop_front();
+        }
+        if let Some(saw) = fresh.saw.take() {
+            self.saw = Some(saw);
+        }
+        let saw_from = now_us.saturating_sub(SAW_KEEPS.as_micros() as u64);
+        if self.saw.as_ref().is_some_and(|saw| saw.at_us < saw_from) {
+            self.saw = None;
         }
         if !view.awake {
             // Asleep or offline: no step, and what arrives now is never told, not even later.

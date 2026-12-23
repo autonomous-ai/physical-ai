@@ -101,6 +101,15 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
+**What the camera saw at the newest look** is told too, in words, until a newer look replaces it
+or 10 minutes pass: `What you saw when you last looked (30 s ago):`, then the words on one line
+(`stream::Saw`, `SAW_KEEPS`, at most `SAW_CHARS` = 600 characters). It's what is there and any
+words on a page, so the lamp can look down and read what someone is writing (the PM's 12:49 on
+#12464). The stream never sees a frame: `pai-thought.service` keeps `camera/image`'s folder out
+of its reach (`InaccessiblePaths`, #10152), so the words come from the part that reads the camera.
+A forget lets them go. They start no step. Which part says them, and on what topic, waits on the
+PM (c7981504256): until then nothing fills `Fresh::saw`.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 

@@ -1308,6 +1308,72 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     assert!(!words.contains("What you said"), "{words}");
 }
 
+/// What the camera saw at the newest look, in words from the part that reads the camera, is told
+/// in every moment until a newer look replaces it or its 10 minutes pass (the PM's 12:49 on
+/// #12464: look down and read what he's writing). It starts no step.
+#[tokio::test]
+async fn what_a_look_saw_is_told_until_a_newer_look_or_its_ten_minutes() {
+    use crate::stream::{SAW_CHARS, Saw};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let saw = |at_us: u64, text: &str| Fresh {
+        saw: Some(Saw {
+            at_us,
+            text: text.into(),
+        }),
+        ..Fresh::default()
+    };
+    // Each step starts as the one before ends, with what came meanwhile: the first at 40 s.
+    stream.poll(
+        40_000_000,
+        &awake(),
+        saw(10_000_000, "a notebook page: \"call Mai at 3\"\nin pencil"),
+    );
+    let out = until_said(&mut stream, 75_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    // The second began at 75 s; a newer look comes while it runs, and the third, at 80 s, tells it.
+    stream.poll(
+        76_000_000,
+        &awake(),
+        saw(76_000_000, "a white ceiling, a smoke alarm"),
+    );
+    until_said(&mut stream, 80_000_000, &awake()).await;
+    // The fourth begins at 700 s, past the ceiling's ten minutes.
+    until_said(&mut stream, 700_000_000, &awake()).await;
+    stream.poll(
+        701_000_000,
+        &awake(),
+        saw(701_000_000, &"x".repeat(SAW_CHARS + 50)),
+    );
+    // The fifth, at 702 s, tells the long one.
+    until_said(&mut stream, 702_000_000, &awake()).await;
+    until_said(&mut stream, 703_000_000, &awake()).await;
+    let asked: Vec<String> = model.asked().iter().map(|ask| ask.words.clone()).collect();
+    assert!(asked.len() >= 5, "{}", asked.len());
+    assert!(
+        asked[0].contains(
+            "What you saw when you last looked (30 s ago):\n  a notebook page: \"call Mai at 3\" in pencil\n"
+        ),
+        "{}",
+        asked[0]
+    );
+    assert!(
+        asked[2].contains("a white ceiling") && !asked[2].contains("notebook"),
+        "{}",
+        asked[2]
+    );
+    assert!(!asked[3].contains("What you saw"), "{}", asked[3]);
+    let cut = format!("  {}\n", "x".repeat(SAW_CHARS));
+    assert!(
+        asked[4].contains(&cut) && !asked[4].contains(&"x".repeat(SAW_CHARS + 1)),
+        "{}",
+        asked[4]
+    );
+}
+
 /// What the body and the light did in the last minute is told in every moment, with how long
 /// ago, so the stream knows it is already looking at him (the PM's 12:25 on #12464). It starts
 /// no step, and goes after its minute.
