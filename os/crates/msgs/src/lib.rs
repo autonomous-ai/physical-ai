@@ -97,6 +97,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -109,7 +111,7 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words).
+/// words), and the acts its mind asks for (`act/request`: a talk's what, a note).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -123,6 +125,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
+    ActRequest::TOPIC,
     ThoughtMood::TOPIC,
 ];
 
@@ -3330,6 +3333,7 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
+                super::ActRequest::TOPIC,
                 super::ThoughtMood::TOPIC
             ]
         );
@@ -3338,6 +3342,7 @@ mod tests {
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

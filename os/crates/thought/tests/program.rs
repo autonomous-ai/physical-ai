@@ -348,6 +348,13 @@ fn nonstop_steps_back_to_back() {
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
+    let mut acts = bus
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "test_acts",
+            pai_msgs::ActRequest::TYPE,
+        )
+        .unwrap();
     let mut world = bus
         .publisher_declared(
             WorldState::TOPIC,
@@ -389,6 +396,19 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
+    // Each step's one act, the record's glance, went to `pai-act` on `act/request`.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let act = loop {
+        if let Some(message) = acts.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, "thought");
+            break message.parse::<pai_msgs::ActRequest>().unwrap();
+        }
+        assert!(Instant::now() < deadline, "no act/request");
+    };
+    assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
+    assert_eq!(act.from, pai_msgs::ActFrom::Thought);
+    assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
+    assert_eq!(act.action.what, "glance");
     // Five more within a second or so: no 5 s clock between them.
     assert!(
         began.elapsed() < Duration::from_secs(3),

@@ -189,8 +189,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// readers its row names alone.
-pub const NEVER_READ: [&str; 21] = [
+/// readers its row names alone. `thought/mood` and `act/request` are the twenty-first and twenty-second: the feeling the stream names, and the acts the
+/// lamp's mind asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 22] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -211,6 +212,7 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::ActRequest::TOPIC,
     pai_msgs::ThoughtMood::TOPIC,
 ];
 
