@@ -19,10 +19,34 @@ nothing on disk.
 
 ## Which light wins
 
-The same order as before the split (`crates/light/src/requests.rs`, moved as
-it was from the voice):
+The order from before the split (`crates/light/src/requests.rs`, moved as it
+was from the voice), with the SDK placed in it:
 
-1. The highest priority that holds, on the host's boot clock.
+1. The highest standing that holds, on the host's boot clock. A request
+   stands at its priority, with one change: a paired computer's light (the
+   SDK, `claim.source` `control:<client>`, and `control:pairing`, the cue a
+   new pairing shows) stands over everything the lamp asks for itself below
+   `safety`, whatever its own priority. The SDK keeps whatever it holds, and
+   no rank below it takes it (the PM, 12:04 23 Dec on #12464), so a light a
+   program holds stays through the brain's turning to someone, its
+   speaking, its skills and its breath. The one under it is told so on
+   `light/outranked`, and an ask with an `id` ends `outranked`, by the
+   computer's `source`. The person still comes first: their preview from the
+   app (`cloud`, at `conversation`) stands over the SDK's, and so do a
+   `safety` light and their own light.
+
+   | Standing | Requests |
+   |---|---|
+   | 6 | `person` |
+   | 5 | `safety` |
+   | 4 | the person's preview (`cloud` at `conversation`) |
+   | 3 | a paired computer's (`control:…`) below `safety` |
+   | 2 | `conversation` |
+   | 1 | `skill` |
+   | 0 | `idle` |
+
+   `light/request` is not writer-checked: any part on the bus may write it
+   under any name, as it may already write at `safety` or `person`.
 2. Among equals, the newest claim. A renewal keeps its claim's place.
 3. The person's own light once no request holds. It also ends every request
    below `person` that began before it, for as long as its asker renews that
