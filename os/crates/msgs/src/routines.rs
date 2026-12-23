@@ -1,0 +1,193 @@
+//! A person's routines as their page keeps them (the Dec 22 build, "Routines", #12464): one
+//! fixed form, written by the night's tidy through memory and read by the stream's moment, so
+//! that neither side searches prose for words (Reviewer 4 on #12536). A routine is one line:
+//!
+//! ```text
+//! - HH:MM DAYS: what
+//! ```
+//!
+//! `HH:MM` is 24-hour local time; `DAYS` is `daily`, `mon-fri`, `sat-sun`, or a comma list of
+//! `mon`…`sun`; `what` is one line of 1 to [`MOST_WHAT_CHARS`] characters. A page's
+//! `## Routines` section holds at most [`MOST`] of them. The grammar is the only judge: a line
+//! that doesn't parse is not a routine, whatever it says.
+use std::fmt;
+
+/// The section's heading on a person's page.
+pub const HEADING: &str = "## Routines";
+/// The most routines a person's page keeps.
+pub const MOST: usize = 8;
+/// A routine's `what` is at most this many characters.
+pub const MOST_WHAT_CHARS: usize = 120;
+
+/// The days of the week, Monday first, as the form names them.
+pub const DAY_NAMES: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/// One routine: its local time, the days it holds on (Monday first), and what it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Routine {
+    pub hour: u8,
+    pub minute: u8,
+    pub days: [bool; 7],
+    pub what: String,
+}
+
+impl Routine {
+    /// The routine a line says, if it is one, in the one form.
+    pub fn parse(line: &str) -> Option<Self> {
+        let rest = line.strip_prefix("- ")?;
+        let (time, rest) = rest.split_once(' ')?;
+        let (days, what) = rest.split_once(": ")?;
+        let (hour, minute) = time.split_once(':')?;
+        if hour.len() != 2 || minute.len() != 2 {
+            return None;
+        }
+        let hour: u8 = hour.parse().ok().filter(|hour| *hour < 24)?;
+        let minute: u8 = minute.parse().ok().filter(|minute| *minute < 60)?;
+        let days = days_of(days)?;
+        let what = what.trim();
+        let chars = what.chars().count();
+        if chars == 0 || chars > MOST_WHAT_CHARS || what.chars().any(char::is_control) {
+            return None;
+        }
+        Some(Self {
+            hour,
+            minute,
+            days,
+            what: what.to_owned(),
+        })
+    }
+
+    /// Whether it is due within `within_min` minutes either side of `minute_of_day` (0 to 1439)
+    /// on `weekday` (0 = Monday). A routine near midnight is not carried across days.
+    pub fn due(&self, weekday: usize, minute_of_day: u16, within_min: u16) -> bool {
+        let at = u16::from(self.hour) * 60 + u16::from(self.minute);
+        self.days.get(weekday).copied().unwrap_or(false) && at.abs_diff(minute_of_day) <= within_min
+    }
+}
+
+impl fmt::Display for Routine {
+    /// The line in the one form, its days in the shortest name the form has.
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let days = match self.days {
+            [true, true, true, true, true, true, true] => "daily".to_owned(),
+            [true, true, true, true, true, false, false] => "mon-fri".to_owned(),
+            [false, false, false, false, false, true, true] => "sat-sun".to_owned(),
+            days => DAY_NAMES
+                .iter()
+                .zip(days)
+                .filter(|(_, on)| *on)
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(","),
+        };
+        write!(
+            out,
+            "- {:02}:{:02} {days}: {}",
+            self.hour, self.minute, self.what
+        )
+    }
+}
+
+/// The days a `DAYS` field names, or none if it isn't the form's.
+fn days_of(field: &str) -> Option<[bool; 7]> {
+    match field {
+        "daily" => Some([true; 7]),
+        "mon-fri" => Some([true, true, true, true, true, false, false]),
+        "sat-sun" => Some([false, false, false, false, false, true, true]),
+        list => {
+            let mut days = [false; 7];
+            for name in list.split(',') {
+                let at = DAY_NAMES.iter().position(|day| *day == name)?;
+                if std::mem::replace(&mut days[at], true) {
+                    return None;
+                }
+            }
+            Some(days)
+        }
+    }
+}
+
+/// The routines in a page's [`HEADING`] section: each line that parses, in order, at most
+/// [`MOST`]. Lines that don't parse are passed over; the section ends at the next heading.
+pub fn of_page(page: &str) -> Vec<Routine> {
+    page.lines()
+        .skip_while(|line| line.trim_end() != HEADING)
+        .skip(1)
+        .take_while(|line| !line.starts_with('#'))
+        .filter_map(Routine::parse)
+        .take(MOST)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_routine_is_one_line_in_one_form_and_reads_back_the_same() {
+        for line in [
+            "- 09:30 mon-fri: coffee",
+            "- 07:00 daily: stretch",
+            "- 18:15 sat-sun: a walk outside",
+            "- 12:00 mon,wed,fri: lunch at the desk",
+        ] {
+            let routine = Routine::parse(line).unwrap_or_else(|| panic!("{line}"));
+            assert_eq!(routine.to_string(), line);
+        }
+        let coffee = Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+        assert_eq!(
+            (coffee.hour, coffee.minute, coffee.what.as_str()),
+            (9, 30, "coffee")
+        );
+        // Days written as a list that is one of the short names read back short.
+        let week = Routine::parse("- 09:30 mon,tue,wed,thu,fri: coffee").unwrap();
+        assert_eq!(week.to_string(), "- 09:30 mon-fri: coffee");
+    }
+
+    #[test]
+    fn prose_and_near_misses_are_not_routines() {
+        for line in [
+            "coffee around 9:30 on weekdays",
+            "- 9:30 mon-fri: coffee",
+            "- 09:30 weekdays: coffee",
+            "- 09:30 every day except weekends: coffee",
+            "- 24:00 daily: midnight",
+            "- 09:60 daily: never",
+            "- 09:30 mon,mon: twice",
+            "- 09:30 Mon-Fri: capitals",
+            "- 09:30 mon-fri:",
+            "- 09:30 mon-fri: two\tparts",
+            "  - 09:30 mon-fri: indented",
+        ] {
+            assert_eq!(Routine::parse(line), None, "{line}");
+        }
+        let long = format!("- 09:30 daily: {}", "x".repeat(MOST_WHAT_CHARS + 1));
+        assert_eq!(Routine::parse(&long), None);
+    }
+
+    #[test]
+    fn a_routine_is_due_near_its_time_on_its_days() {
+        let coffee = Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+        let tuesday = 1;
+        let saturday = 5;
+        assert!(coffee.due(tuesday, 9 * 60 + 31, 5));
+        assert!(coffee.due(tuesday, 9 * 60 + 25, 5));
+        assert!(!coffee.due(tuesday, 9 * 60 + 36, 5));
+        assert!(!coffee.due(saturday, 9 * 60 + 30, 5));
+        assert!(!coffee.due(9, 9 * 60 + 30, 5), "no such weekday");
+    }
+
+    #[test]
+    fn a_pages_routines_are_its_sections_lines_that_parse() {
+        let page = "# the person\n- 08:12 likes tea black\n\n## Routines\n- 09:30 mon-fri: coffee\n\
+                    coffee around 9:30\n- 07:00 daily: stretch\n## Other\n- 10:00 daily: not a routine here\n";
+        let routines = of_page(page);
+        let lines: Vec<String> = routines.iter().map(ToString::to_string).collect();
+        assert_eq!(lines, ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"]);
+        assert!(of_page("# no section\n- 09:30 daily: coffee\n").is_empty());
+        let many: String = (0..MOST + 3)
+            .map(|n| format!("- {:02}:00 daily: thing {n}\n", n))
+            .collect();
+        assert_eq!(of_page(&format!("{HEADING}\n{many}")).len(), MOST);
+    }
+}
