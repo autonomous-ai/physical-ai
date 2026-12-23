@@ -141,6 +141,8 @@ by a model, with the words as backup, and `pai-call` decides.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
+  After a greeting, one word right before the stop is the name however it was
+  written ("Hey Lam, stop"), but not "Hey, don't stop".
   Words come after the line, so they don't stop what the lamp began to say
   since.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
