@@ -51,6 +51,9 @@ pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
 /// A line called for the talker is what the stream's next steps are about
 /// for this long: a step takes a few seconds, and one may wait behind another.
 const TALKERS_LINE_US: u64 = 15_000_000;
+/// A timer waits this long before it is judged: `pai-call` takes a line as the stream's (`for_me`) only
+/// from the same step that asks the timer, so its verdict comes just after the ask.
+const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
 const STALE_US: u64 = 3_000_000;
 /// The newest verdicts kept, by line, for a talk that answers a line.
@@ -115,6 +118,7 @@ pub struct Act {
     lines: VecDeque<(String, bool)>,
     /// The newest line called for the lamp: why, and when.
     called: Option<(pai_msgs::CalledWhy, u64)>,
+    timers: Timers,
 }
 
 impl Act {
@@ -199,6 +203,7 @@ impl Act {
             lit: Vec::new(),
             lines: VecDeque::new(),
             called: None,
+            timers: Timers::default(),
         })
     }
 
@@ -239,8 +244,11 @@ impl Act {
                 self.taken(&request, taken, now_us);
                 continue;
             }
-            if talker_has_it(&request, self.called) {
-                self.taken(&request, turns::Taken::Passed("not_ours"), now_us);
+            if request.action.kind == pai_msgs::ActionKind::Timer
+                && request.from == pai_msgs::ActFrom::Thought
+            {
+                self.timers.waiting.push_back((request.clone(), now_us));
+                self.taken(&request, turns::Taken::Waits, now_us);
                 continue;
             }
             let lines = &self.lines;
@@ -251,6 +259,16 @@ impl Act {
                     .map(|(_, open)| *open)
             };
             let taken = self.turns.request(&request, &gate, &verdict, now_us);
+            self.taken(&request, taken, now_us);
+        }
+        for (request, passed) in self.timers.due(self.called, now_us) {
+            let taken = match passed {
+                Some(why) => turns::Taken::Passed(why),
+                None => self.turns.request(&request, &gate, &|_| None, now_us),
+            };
+            if matches!(taken, turns::Taken::Given(_)) {
+                self.timers.set(&request);
+            }
             self.taken(&request, taken, now_us);
         }
         // The moves whose phrase begins now take their turn like any other's.
@@ -513,6 +531,7 @@ impl Act {
         }
         while let Ok(answer) = self.answers.try_recv() {
             if !answer.accepted {
+                self.timers.running.retain(|timer| timer.id != answer.id);
                 (self.note)(format!(
                     "act/request {}: refused ({})",
                     answer.id, answer.why
@@ -970,12 +989,71 @@ fn timer_call(
 /// or typing goes to the talker, which sets what it asks by itself, and the stream hears the same
 /// line and may ask it too. A line the stream alone called (`for_me`) has no talker's tools behind it.
 fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
-    request.action.kind == pai_msgs::ActionKind::Timer
-        && request.from == pai_msgs::ActFrom::Thought
-        && called.is_some_and(|(why, at_us)| {
-            why != pai_msgs::CalledWhy::ForMe
-                && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
-        })
+    use pai_msgs::CalledWhy;
+    called.is_some_and(|(why, at_us)| {
+        !matches!(why, CalledWhy::ForMe | CalledWhy::Computer)
+            && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
+    })
+}
+
+/// The stream's timers: those just asked, and those set and still running.
+#[derive(Default)]
+struct Timers {
+    /// Each since when: judged [`TIMER_WAITS_US`] later.
+    waiting: VecDeque<(ActRequest, u64)>,
+    running: Vec<Running>,
+}
+
+struct Running {
+    id: String,
+    label: String,
+    until_us: u64,
+}
+
+impl Timers {
+    /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
+    /// set one, and may ask it again: one with the label of a timer still running is that one.
+    fn due(
+        &mut self,
+        called: Option<(pai_msgs::CalledWhy, u64)>,
+        now_us: u64,
+    ) -> Vec<(ActRequest, Option<&'static str>)> {
+        self.running.retain(|timer| timer.until_us > now_us);
+        let mut due = Vec::new();
+        while let Some((_, since)) = self.waiting.front()
+            && now_us.saturating_sub(*since) >= TIMER_WAITS_US
+            && let Some((request, _)) = self.waiting.pop_front()
+        {
+            let label = label_of(&request);
+            let again = self.running.iter().any(|timer| timer.label == label)
+                || due.iter().any(|(other, passed): &(ActRequest, Option<_>)| {
+                    passed.is_none() && label_of(other) == label
+                });
+            let passed = if talker_has_it(&request, called) {
+                Some("not_ours")
+            } else {
+                again.then_some("seen")
+            };
+            due.push((request, passed));
+        }
+        due
+    }
+
+    /// `request` was sent to be set.
+    fn set(&mut self, request: &ActRequest) {
+        let seconds = request.action.args.get("seconds").and_then(Value::as_u64);
+        self.running.push(Running {
+            id: request.id.clone(),
+            label: label_of(request),
+            until_us: request
+                .at_us
+                .saturating_add(seconds.unwrap_or(0).saturating_mul(1_000_000)),
+        });
+    }
+}
+
+fn label_of(request: &ActRequest) -> String {
+    request.action.what.trim().to_lowercase()
 }
 
 /// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
@@ -1079,13 +1157,13 @@ mod tests {
     #[test]
     fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
         use pai_msgs::CalledWhy;
-        let asked = |kind: &str| -> ActRequest {
-            serde_json::from_value(json!({"id": "s1-1", "at_us": 20_000_000, "cause": "s1",
+        let asked = |id: &str, what: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 20_000_000, "cause": "s1",
                 "from": "thought",
-                "action": {"kind": kind, "what": "tea", "args": {"seconds": 600}}}))
+                "action": {"kind": "timer", "what": what, "args": {"seconds": 600}}}))
             .unwrap()
         };
-        let timer = asked("timer");
+        let timer = asked("s1-1", "tea");
         assert_eq!(timer.check(), Ok(()));
         for (called, talkers) in [
             (None, false),
@@ -1093,13 +1171,42 @@ mod tests {
             (Some((CalledWhy::Name, 17_000_000)), true),
             (Some((CalledWhy::Window, 17_000_000)), true),
             (Some((CalledWhy::Name, 4_000_000)), false),
+            // A program's note, which asks no timer.
+            (Some((CalledWhy::Computer, 17_000_000)), false),
         ] {
             assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
         }
-        assert!(!talker_has_it(
-            &asked("note"),
-            Some((CalledWhy::Name, 17_000_000))
-        ));
+        // The stream's own yes comes just after its timer, so that waits a moment for it: a line called
+        // by the name shortly before isn't what it is about.
+        const S: u64 = 1_000_000;
+        let mut timers = Timers::default();
+        timers.waiting.push_back((timer.clone(), 20 * S));
+        assert!(
+            timers
+                .due(Some((CalledWhy::Name, 12 * S)), 20 * S)
+                .is_empty()
+        );
+        let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
+        assert_eq!(timers.due(for_me, 21 * S), [(timer.clone(), None)]);
+        timers.set(&timer);
+        // Asked again by its next steps while it runs, it is the same timer; another label is not.
+        for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
+            timers.waiting.push_back((asked(id, what), 25 * S));
+        }
+        let why: Vec<_> = timers
+            .due(for_me, 26 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [Some("seen"), None, Some("seen")]);
+        // Once it rang, tea may be timed again.
+        timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
+        let why: Vec<_> = timers
+            .due(for_me, 621 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [None]);
         let call = timer_call("s1-1", Some("s1"), "tea", 600, Priority::Conversation);
         assert_eq!(
             (&call["op"], &call["name"], &call["args"]),
