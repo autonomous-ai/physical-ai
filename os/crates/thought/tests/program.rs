@@ -355,6 +355,13 @@ fn nonstop_steps_back_to_back() {
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
+    let mut outcomes = bus
+        .publisher_declared(
+            pai_msgs::RobotOutcome::TOPIC,
+            &pai_msgs::RobotOutcome::declaration(),
+            "body",
+        )
+        .unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -426,6 +433,19 @@ fn nonstop_steps_back_to_back() {
             .contains("ago: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
+        thread::sleep(Duration::from_millis(50));
+    }
+    // What the body did is told in the moments after it.
+    let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
+        "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
+    outcomes.publish_json(monotonic_us(), &did).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !standin.asked().iter().any(|asked| {
+        asked.body["messages"]
+            .to_string()
+            .contains("ago: move.look_at_face (did)")
+    }) {
+        assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
     }
     // Five more within a second or so: no 5 s clock between them.
