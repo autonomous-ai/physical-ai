@@ -797,7 +797,7 @@ def first_minute_test():
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
     expect("act-rank: no turn asked doesn't make the case", rank_scene(no_attention=True), 1, "FAIL collide")
 
-    def pause_scene(quiet_ms=400, verdict=True, spoke_in_pause=False, went_on_s=31.0, speaking=True):
+    def pause_scene(quiet_ms=400, verdict=True, spoke_in_pause=False, went_on_s=31.0, speaking=True, asked_again=False):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         if speaking:
@@ -810,6 +810,8 @@ def first_minute_test():
         if spoke_in_pause:
             r.add(26.0, "voice/state", {"state": "speaking"}).add(27.0, "voice/state", {"state": "listening"})
         r.add(30.0, "voice/heard", {"text": "go on", "finished": True})
+        if asked_again:
+            r.add(30.4, "mind/decision", {"id": "d9", "cause": "line", "cause_id": "l9", "acts": [], "said": True, "quiet": None})
         if went_on_s:
             r.add(went_on_s, "voice/state", {"state": "speaking"}).add(went_on_s + 4, "voice/state", {"state": "resting"})
         r.world(50.0)
@@ -819,6 +821,7 @@ def first_minute_test():
     expect("first-pause: still speaking 2 s after wait fails", pause_scene(quiet_ms=2000), 1, "FAIL paused-within-1s")
     expect("first-pause: speaking during the pause fails", pause_scene(spoke_in_pause=True), 1, "FAIL holds")
     expect("first-pause: silent after go on fails", pause_scene(went_on_s=None), 1, "FAIL goes-on")
+    expect("first-pause: a new turn on the go on, not the rest, fails", pause_scene(asked_again=True), 1, "FAIL the-rest")
     expect("first-pause: not speaking at the wait doesn't make the case", pause_scene(speaking=False), 1, "FAIL speaking-at-the-wait")
 
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,

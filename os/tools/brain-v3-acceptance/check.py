@@ -1641,8 +1641,10 @@ def scene_sleep_muted(messages, report, args, requests):
                  f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
 
 
-# The shared action layer's fixed rank (PM 09:39): lower number wins a device. `act/request`'s `from` and `kind` give it.
-RANK = {"stop": 1, "attention": 2, "talk": 3, "thought": 4, "expression": 5}
+# The shared action layer's fixed rank (PM 09:39, with 10:05's line for people's apps): lower number wins a device.
+# `act/request`'s `from` and `kind` give it: 1 stop and safety, 2 a person's own app or computer, 3 turning to you,
+# 4 speaking, 5 the brain's moves and a running skill, 6 breathing.
+RANK = {"stop": 1, "app": 2, "attention": 3, "talk": 4, "thought": 5, "skill": 5, "expression": 6}
 COLLIDE_US = 3_000_000
 
 
@@ -1686,7 +1688,7 @@ def scene_act_rank(messages, report, args, requests):
                  else f"{len(overlap)} pair(s) of asks ran on the head at once: {overlap[:3]}")
     if turn:
         first = min(s[0] for s in turn)
-        under = [s for s in body if rank_of(by_id[s[2]]) > 2 and s[0] < first < s[1] and s[3] != "cut"]
+        under = [s for s in body if rank_of(by_id[s[2]]) > RANK["attention"] and s[0] < first < s[1] and s[3] != "cut"]
         report.check(not under, "rank-holds", "nothing of lower rank ran on through the turn" if not under
                      else f"{len(under)} lower ask(s) ran on through the turn: {[(by_id[s[2]].payload.get('from'), s[2]) for s in under[:3]]}")
         breaths = [s for s in body if by_id[s[2]].payload.get("from") == "expression" and s[0] < first < s[1]]
@@ -1708,7 +1710,8 @@ def state_before(states, at_us):
 
 def scene_first_pause(messages, report, args, requests):
     """Pause holds and goes on: "wait" while the lamp speaks gives `call/verdict` kind `pause`; the voice stops within 1 s,
-    stays quiet while he's silent, and speaks again within 3 s of "go on"."""
+    stays quiet while he's silent, and within 3 s of "go on" says the rest of the first answer (World's shape, c7977201027):
+    the talker isn't asked again."""
     lines = heard_lines(messages)
     waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
     if not need(report, waits, "the-wait", "a heard \"wait\""):
@@ -1734,6 +1737,9 @@ def scene_first_pause(messages, report, args, requests):
              and m.payload.get("state") == "speaking"]
     report.check(bool(again), "goes-on", f"speaking again {(again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on" if again
                  else "not speaking within 3 s of the go on")
+    asked_again = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.at_us >= go[0].at_us - 500_000]
+    report.check(not asked_again, "the-rest", "the rest of the first answer, with no new turn asked" if not asked_again
+                 else f"a new turn was asked on the go on at {ns(asked_again)}, so the rest was dropped")
 
 
 def main(argv):
