@@ -46,12 +46,12 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         asks.look(now_us);
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let counts = asks.counts;
-            let trouble = counts.unreadable + counts.unsaid;
+            let trouble = counts.unreadable + counts.unsaid + counts.not_theirs;
             let diagnostic = if trouble > trouble_said {
                 Diagnostic::new(
                     Level::Warn,
                     HEALTH_NAME,
-                    "a message could not be read or said",
+                    "a message could not be read or said, or named a paired computer from another part",
                 )
             } else {
                 Diagnostic::ok(HEALTH_NAME)
@@ -59,7 +59,8 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
             .with("commands", counts.commands)
             .with("requests", counts.requests)
             .with("unreadable", counts.unreadable)
-            .with("unsaid", counts.unsaid);
+            .with("unsaid", counts.unsaid)
+            .with("not_theirs", counts.not_theirs);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now_us, &diagnostic);
             said_at = Some(now_us);

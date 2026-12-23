@@ -1,0 +1,219 @@
+//! pai-act: the shared action layer on the bus (`pai_act`). It reads
+//! `act/request` from the lamp's own minds, gives each device one turn at a
+//! time by rank, and writes the parts' requests. It runs until SIGTERM or
+//! SIGINT; a loop that fails starts again after 5 s.
+//!
+//! On the virtual lamp's scenes it runs on the scene's clock (`--clock-file`
+//! with `--boot-id`), as `pai-attention` does: the bus takes the scene's
+//! messages as this boot's, and stamps what it says on that clock. Without
+//! it the bus passes every scene message over as another boot's, expired,
+//! and the layer hears nothing. Every claim it asks of the body and the
+//! light stays on the host's clock, as on a scene every claim does.
+use pai_act::Act;
+use pai_bus::Bus;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+const USAGE: &str = "usage: pai-act [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: run on the virtual lamp's scene clock, whose topics it then\n\
+                reads and says; every claim on the body and the light stays on the host's";
+/// One turn of the loop at most this long.
+const TICK: Duration = Duration::from_millis(10);
+/// After a loop that failed to start, the wait before the next.
+const AGAIN_AFTER: Duration = Duration::from_secs(5);
+
+/// What the command line says.
+#[derive(Debug, Default, PartialEq)]
+struct Args {
+    root: Option<PathBuf>,
+    /// The scene's clock file and its boot id, given together.
+    clock: Option<(PathBuf, String)>,
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
+    let (mut root, mut file, mut boot) = (None, None, None);
+    while let Some(flag) = args.next() {
+        let value = args.next();
+        let value = || value.clone().ok_or(format!("{flag} needs a value"));
+        match flag.as_str() {
+            "--bus-root" => {
+                let dir = PathBuf::from(value()?);
+                if !dir.is_absolute() {
+                    return Err("--bus-root is an absolute directory".into());
+                }
+                if root.replace(dir).is_some() {
+                    return Err("--bus-root is given twice".into());
+                }
+            }
+            "--clock-file" => {
+                if file.replace(PathBuf::from(value()?)).is_some() {
+                    return Err("--clock-file is given twice".into());
+                }
+            }
+            "--boot-id" => {
+                if boot.replace(value()?).is_some() {
+                    return Err("--boot-id is given twice".into());
+                }
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    let clock = match (file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some((file, boot)),
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
+    Ok(Args { root, clock })
+}
+
+/// `(monotonic_us, wall_ms)` from a scene's clock file: two numbers.
+fn read_clock(file: &std::path::Path) -> Option<(u64, u64)> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let mut words = text.split_whitespace();
+    Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+}
+
+/// The scene's clock file, read at each use, its last good reading kept: a
+/// file gone or half there mid-run holds the time where it was.
+struct Reading {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    fn now(&self) -> (u64, u64) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = read_clock(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+/// The clock this process's loop runs on.
+type Now = Box<dyn Fn() -> u64>;
+
+/// The bus on `root` (or the environment's), on the scene's clock when one
+/// is given; the same bus on the host's clock, for the asks; and the clock
+/// the loop runs on.
+fn open_bus(args: &Args) -> std::io::Result<(Bus, Bus, Now)> {
+    let bus = match &args.root {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    let Some((file, boot)) = &args.clock else {
+        return Ok((bus.clone(), bus, Box::new(pai_ipc::monotonic_us)));
+    };
+    let first = read_clock(file).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                file.display()
+            ),
+        )
+    })?;
+    let reading = Arc::new(Reading {
+        file: file.clone(),
+        last: Mutex::new(first),
+    });
+    let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+    let asks = bus.clone();
+    let bus = bus
+        .clocks(move || wall.now().1, move || monotonic.now().0)
+        .boot_id(Some(boot));
+    Ok((bus, asks, Box::new(move || reading.now().0)))
+}
+
+fn main() -> ExitCode {
+    let args = match parse(std::env::args().skip(1)) {
+        Ok(args) => args,
+        Err(why) => {
+            eprintln!("pai-act: {why}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        if let Err(error) = signal_hook::flag::register(signal, Arc::clone(&stop)) {
+            eprintln!("pai-act: signal {signal} not taken: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
+    eprintln!("pai-act: started, one turn per device by rank");
+    while !stop.load(Ordering::Relaxed) {
+        let opened = open_bus(&args).and_then(|(bus, asks, now)| {
+            Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}")))
+                .map(|act| (act, now))
+        });
+        let (mut act, now) = match opened {
+            Ok((mut act, now)) => {
+                if args.clock.is_some() {
+                    act.stamp_on_scene_clock();
+                }
+                (act, now)
+            }
+            Err(error) => {
+                eprintln!("pai-act: the bus didn't open: {error}; again in 5 s");
+                thread::sleep(AGAIN_AFTER);
+                continue;
+            }
+        };
+        while !stop.load(Ordering::Relaxed) {
+            act.poll(now());
+            thread::sleep(TICK);
+        }
+    }
+    eprintln!("pai-act: stopped on purpose");
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_command_line_takes_the_bus_root_and_a_scenes_clock() {
+        let args = |list: &[&str]| parse(list.iter().map(|arg| arg.to_string()));
+        assert_eq!(args(&[]), Ok(Args::default()));
+        assert_eq!(
+            args(&["--bus-root", "/run/pai-bus"]).map(|args| args.root),
+            Ok(Some(PathBuf::from("/run/pai-bus")))
+        );
+        assert!(args(&["--bus-root", "relative"]).is_err());
+        assert!(args(&["--bus-root", "/a", "--bus-root", "/b"]).is_err());
+        assert!(args(&["--bus-root"]).is_err());
+        assert!(args(&["--other"]).is_err());
+        assert_eq!(
+            args(&["--clock-file", "/s/clock", "--boot-id", "pai-sim-scene"])
+                .map(|args| args.clock),
+            Ok(Some((
+                PathBuf::from("/s/clock"),
+                "pai-sim-scene".to_owned()
+            )))
+        );
+        assert!(
+            args(&["--clock-file", "/s/clock"]).is_err(),
+            "a clock needs its boot"
+        );
+        assert!(args(&["--boot-id", "x"]).is_err(), "a boot needs its clock");
+    }
+
+    /// The clock file's two numbers, and nothing for a file that isn't one.
+    #[test]
+    fn a_scenes_clock_is_two_numbers() {
+        let dir = std::env::temp_dir().join(format!("pact-clock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("clock");
+        std::fs::write(&file, "1500000 1700000000000\n").unwrap();
+        assert_eq!(read_clock(&file), Some((1_500_000, 1_700_000_000_000)));
+        std::fs::write(&file, "half").unwrap();
+        assert_eq!(read_clock(&file), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1,0 +1,41 @@
+# lampOS call (Brain v3, the Dec 22 build; docs/call.md): was the lamp called? One verdict for each
+# line a person begins on call/verdict, by the voice's own simple rule: its name, a tap, or the
+# conversation's window (begun while the lamp speaks or within 20 s of its words, or within 15 s of a
+# call); any other line when the brain says it is for the lamp (thought/listening, from
+# pai-thought alone). It also says a stop or a pause said while the lamp speaks, from stop/heard or
+# the line's words (hearing/line). It keeps and logs no words. pai-choice takes call/verdict from this
+# unit alone, as user pai (pai_msgs::CallVerdict::WRITERS): the unit's name and user are the contract.
+# A product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
+[Unit]
+Description=lampOS call (pai-call)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/call/current/pai-call --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-call
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+# The bus alone: no network.
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=pai.target
