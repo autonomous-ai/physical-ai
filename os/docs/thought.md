@@ -158,6 +158,12 @@ A `note` written `- note: about them: <one fact>` (any case) goes out typed: `wh
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
 action with nothing to do. On any other kind the words stay as written.
 
+A `body` action is one of the opening's five moves (`record::MOVES`: nod, glance, lean, look, turn
+away), in any case, with `turn_away` taken as `turn away`. What follows the move goes in `args.at`
+("look at the door" gives `what: look`, `at: "at the door"`), unless the model gave its own `at`.
+A body action that starts with no move, or runs one into a word ("nodding"), refuses the record, so
+`thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
+
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
 `pai-call` took that line as for the lamp:
 - the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this

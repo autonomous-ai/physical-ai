@@ -122,6 +122,34 @@ fn a_note_about_them_goes_out_typed_for_the_owners_page() {
 }
 
 #[test]
+fn a_body_move_is_one_of_the_five_and_its_aim_goes_in_at() {
+    let record = record::parse(
+        "thought: x\nactions:\n- body: Look at the door\n- body: turn_away\n- body: glance, at him {\"at\": \"face\"}",
+    )
+    .unwrap();
+    let [look, away, glance] = &record.actions[..] else {
+        panic!("three moves: {:?}", record.actions);
+    };
+    assert_eq!(look.what, "look");
+    assert_eq!(look.args.get("at"), Some(&json!("at the door")));
+    assert_eq!(away.what, "turn away");
+    assert!(away.args.is_empty());
+    // An `at` the model gave itself is kept.
+    assert_eq!(glance.what, "glance");
+    assert_eq!(glance.args.get("at"), Some(&json!("face")));
+    for refused in ["- body: nodding", "- body: shrug", "- body: a small nod"] {
+        assert_eq!(
+            record::parse(&format!("thought: x\nactions:\n{refused}")).unwrap_err(),
+            Refused("a body move not one of the five"),
+            "{refused}"
+        );
+    }
+    // Only a body's `what` is held to the moves.
+    let light = record::parse("thought: x\nactions:\n- light: warm and low").unwrap();
+    assert_eq!(light.actions[0].what, "warm and low");
+}
+
+#[test]
 fn about_them_is_only_a_notes_and_needs_a_fact() {
     let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
     assert_eq!(record.actions[0].what, "about them: ask later");

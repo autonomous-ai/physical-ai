@@ -91,6 +91,19 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
+    // A body action is one of the opening's five moves, and where it aims goes in `at`, so the
+    // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
+    let what = match kind {
+        Kind::Body => {
+            let (step, at) = body_move(&what).ok_or(Refused("a body move not one of the five"))?;
+            if !at.is_empty() {
+                args.entry("at".to_owned())
+                    .or_insert_with(|| Value::from(at));
+            }
+            step.to_owned()
+        }
+        _ => what,
+    };
     let action = Action {
         kind,
         what,
@@ -101,6 +114,32 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         .check()
         .map_err(|_| Refused("an action the contract refuses"))?;
     Ok(Some(action))
+}
+
+/// The body's moves, as the opening names them (`record.md`).
+pub const MOVES: [&str; 5] = ["nod", "glance", "lean", "look", "turn away"];
+
+/// The move `text` starts with, in any case, and the rest after it: `look at the door` gives
+/// `("look", "at the door")`. `None` when it starts with no move, or runs a move into a word
+/// (`nodding`). `turn_away` and `turn-away` are taken as `turn away`.
+fn body_move(text: &str) -> Option<(&'static str, &str)> {
+    let lower = text.to_ascii_lowercase();
+    let lower = lower
+        .replacen("turn_away", "turn away", 1)
+        .replacen("turn-away", "turn away", 1);
+    MOVES.iter().find_map(|&step| {
+        let rest = lower.strip_prefix(step)?;
+        let next = rest.chars().next();
+        if next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // The rest from the original text: the same length after the move (the lowering and the
+        // `turn away` spellings keep every byte where it was).
+        let at = text
+            .get(step.len()..)?
+            .trim_start_matches([' ', ',', '.', ':', ';']);
+        Some((step, at.trim()))
+    })
 }
 
 /// How the opening asks for a note about the person: `- note: about them: <one fact>`.
