@@ -30,10 +30,8 @@
 //!   sitting's, not one read's: the reads of the last seconds judged together
 //!   against this sitting's calm face (`crate::friend`).
 //! - **`kind` stays one read's:** happy is `positive`, sad and stressed are
-//!   `negative`, tired, focused and none are `unsure`, so pai-mood's runs of
-//!   reads (two
-//!   positives for a smile, three negatives for someone low) are the hold
-//!   before the lamp acts, and nothing else reads `humans/seems`.
+//!   `negative`, tired, focused and none are `unsure`. Nothing reads
+//!   `humans/seems` since `pai-mood` went (23 Dec 2026).
 //!
 //! Offline, on the face exactly as the eyes cut it at desk size (lamp-vision-
 //! evals `data/mood-activity-20261215`; its score files in the pre-release
@@ -283,7 +281,7 @@ pub fn named(shares: &[f32; 8]) -> (SeemsMood, f32) {
     }
 }
 
-/// The `kind` a mood keeps for pai-mood: happy `positive`, sad and
+/// The `kind` a mood keeps: happy `positive`, sad and
 /// stressed `negative`, tired, focused and none `unsure`.
 pub fn kind_of(mood: SeemsMood) -> SeemsKind {
     match mood {
