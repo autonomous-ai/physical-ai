@@ -3,7 +3,7 @@ use crate::record::{self, Kind, Refused};
 use crate::route;
 use crate::stream::{
     CUT_WITHIN, Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, PACE_ALONE, PACE_EMPTY,
-    PACE_TALKING, Stream, View, awake as awake_for, pace, picture,
+    PACE_TALKING, Stream, View, awake as awake_for, pace, picture, time_told,
 };
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
@@ -241,6 +241,7 @@ fn awake() -> View {
         people: 1,
         conversation_open: false,
         picture: "{\"people_in_view\":1}".into(),
+        time: "09:32 on Tuesday".into(),
     }
 }
 
@@ -292,7 +293,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("The picture: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nThe picture: {\"people_in_view\":1}")
     );
     // The history holds the moment as a line, without the picture.
     let next = stream.conversation().ask("now");
@@ -900,4 +901,22 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b"Bad\r\n  Request\x01"), "Bad Request");
     assert_eq!(refusal(&[b'x'; 1000]).len(), REFUSAL_MOST);
     assert_eq!(refusal(b""), "");
+}
+
+#[test]
+fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+    use pai_local_time::LocalTime;
+    // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
+    let at = 1_797_906_720_000;
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(7 * 60)),
+        "09:32 on Tuesday"
+    );
+    // Across midnight the weekday follows the local day.
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(-3 * 60)),
+        "23:32 on Monday"
+    );
+    // A clock never set says nothing rather than a wrong time.
+    assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
 }

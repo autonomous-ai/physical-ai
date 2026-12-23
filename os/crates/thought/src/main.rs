@@ -444,6 +444,15 @@ fn run(args: Args) -> Result<(), String> {
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
         let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        // The lamp's zone, followed as setup changes it (`/etc/localtime`), so each moment says
+        // the time. No zone, no time told: the stream thinks on without it.
+        let zone = match pai_local_time::LocalTime::zone("system") {
+            Ok(zone) => Some(zone),
+            Err(error) => {
+                eprintln!("pai-thought: no local time for the moments: {error}");
+                None
+            }
+        };
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -541,6 +550,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             let mut view = view(&bus);
             view.awake &= stepping;
+            if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
+                view.time = pai_thought::stream::time_told(wall, zone);
+            }
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {

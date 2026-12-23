@@ -73,6 +73,11 @@ skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
+- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+  zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
+  lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
+  is never told a wrong hour. It lets the `habits` line see a routine's moment ("coffee around 9:30
+  on weekdays");
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
 - the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)

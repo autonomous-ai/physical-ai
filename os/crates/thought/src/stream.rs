@@ -94,6 +94,35 @@ pub struct View {
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact).
     pub picture: String,
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    pub time: String,
+}
+
+/// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
+/// never set (a lamp up before the network), and a time told would be wrong.
+const CLOCK_SET_MS: u64 = 1_735_689_600_000;
+
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
+/// otherwise, and a routine "around 9:30 on weekdays" needs both.
+pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
+    if unix_ms < CLOCK_SET_MS {
+        return String::new();
+    }
+    let minute = zone.minute_of_day(unix_ms);
+    // 1970-01-01 was a Thursday.
+    let weekday = WEEKDAYS[(zone.day(unix_ms) + 3).rem_euclid(7) as usize];
+    format!("{:02}:{:02} on {weekday}", minute / 60, minute % 60)
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -127,6 +156,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<boo
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
+        time: String::new(),
     }
 }
 
@@ -462,11 +492,11 @@ impl Stream {
 
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View) -> String {
-        let mut text = format!(
-            "A new moment ({}).\nThe picture: {}\n",
-            cause_name(cause),
-            view.picture
-        );
+        let mut text = format!("A new moment ({}).\n", cause_name(cause));
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events));

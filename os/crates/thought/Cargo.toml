@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# The lamp's local time for each moment ("It is 09:32 on Tuesday."), as Mood reads it.
+pai-local-time = { path = "../local-time" }
 pai-mind = { path = "../mind" }
 serde.workspace = true
 serde_json.workspace = true
