@@ -1653,7 +1653,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // the parts (kit_parts.rs `act`), so the stream's acts reach the body, the light, the talker and the skills.
     match pai_sim::kit_parts::act(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn_part()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
