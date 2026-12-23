@@ -3618,8 +3618,11 @@ yet, and a later change joins it where the body takes a look.
   each joint's calibrated span, not degrees (Mood's table, c7981443745, and
   #12611's stops, which these match).
 - **The tipping:** a look is the lamp's own, so it leans back no farther
-  than 16 mm and sits no farther than 22 mm off the base's axis, with
-  0.25 mm to spare so the rounded counts stay inside.
+  than 16 mm and sits no farther than 18.7 mm off the base's axis (85% of
+  V1's 22 mm, as the body's own clips keep), with 0.25 mm to spare. Every
+  frame of a whole-arm look then stays clear of the 22 mm at which the body
+  refuses a move as it plays, from the real stood-up pose too: held to a
+  gesture's reach, the desk look once ended at 21.7 mm and was refused.
 - **The shape:** of the postures within 2° of the best, the one nearest
   V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
   `left` and `right` are left out, which V1 calls wrong) or the stand pose,
@@ -3658,6 +3661,24 @@ head's roll do the rest: with ±480 from 2,048, 60° and 90° to the left are
 reached within 0.1° and 0.5°, a look down to the side within 0.1°, and 150°
 to the left within 0.1°, leaning back over the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
+
+**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
+span of counts, the reach the body gives a move from its pose now, and starts
+from the grid's postures inside it. `aim_within` is `aim_inside` with only the
+base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
+presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
+side, level). `frames` makes one a move the body plays from `pose`: offsets
+from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
+at half each joint's fastest on average), held 3 s for the eyes to take a
+settled frame, then eased back. The way back may be taken over from its start.
+From the stand with every joint's stops, `aim_desk` takes 6.2 s, `aim_user`
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+move's bounds. Held to today's move reach (yaw 480, shoulder and elbow 350,
+roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
+60° to the side about 5° short: the reach the run gives decides the desk. The
+names reach `body/move` with the run's side (the live span and the hold).
 
 ## Running it
 

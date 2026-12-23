@@ -4,6 +4,8 @@ name: Development lamps' feed grant
 # push run's dev-feed job did not reach. Stable and its grants are untouched.
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     paths:
       - '.github/workflows/lampos-dev-feed.yml'
       - '.github/workflows/lampos-arm64.yml'
