@@ -1,0 +1,366 @@
+{
+ "v1 used": {
+  "behind (no gate)": {
+   "el": 38,
+   "az": -180,
+   "head_mm": [
+    -234,
+    -66,
+    229
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 2.5,
+   "pose": {
+    "base_yaw": -15.6,
+    "base_pitch": 25.7,
+    "elbow_pitch": 129.6,
+    "wrist_pitch": -59.3,
+    "wrist_roll": -8.4
+   }
+  },
+  "behind": {
+   "el": -42,
+   "az": 180,
+   "head_mm": [
+    94,
+    -94,
+    90
+   ],
+   "axis_to_desk_mm": 135,
+   "feet_margin_mm": 43.9,
+   "pose": {
+    "base_yaw": 44.8,
+    "base_pitch": 102.0,
+    "elbow_pitch": 9.3,
+    "wrist_pitch": 21.9,
+    "wrist_roll": 53.3
+   }
+  },
+  "down (no gate)": {
+   "el": -87,
+   "az": -45,
+   "head_mm": [
+    81,
+    84,
+    197
+   ],
+   "axis_to_desk_mm": 198,
+   "feet_margin_mm": 62.1,
+   "pose": {
+    "base_yaw": -45.9,
+    "base_pitch": 63.9,
+    "elbow_pitch": 19.3,
+    "wrist_pitch": 21.9,
+    "wrist_roll": 12.1
+   }
+  },
+  "down": {
+   "el": -87,
+   "az": -45,
+   "head_mm": [
+    81,
+    84,
+    197
+   ],
+   "axis_to_desk_mm": 198,
+   "feet_margin_mm": 62.1,
+   "pose": {
+    "base_yaw": -45.9,
+    "base_pitch": 63.9,
+    "elbow_pitch": 19.3,
+    "wrist_pitch": 21.9,
+    "wrist_roll": 12.1
+   }
+  },
+  "left (no gate)": {
+   "el": -42,
+   "az": 180,
+   "head_mm": [
+    94,
+    -94,
+    90
+   ],
+   "axis_to_desk_mm": 135,
+   "feet_margin_mm": 43.9,
+   "pose": {
+    "base_yaw": 44.8,
+    "base_pitch": 102.0,
+    "elbow_pitch": 9.3,
+    "wrist_pitch": 21.9,
+    "wrist_roll": 53.3
+   }
+  },
+  "left": {
+   "el": -42,
+   "az": 180,
+   "head_mm": [
+    94,
+    -94,
+    90
+   ],
+   "axis_to_desk_mm": 135,
+   "feet_margin_mm": 43.9,
+   "pose": {
+    "base_yaw": 44.8,
+    "base_pitch": 102.0,
+    "elbow_pitch": 9.3,
+    "wrist_pitch": 21.9,
+    "wrist_roll": 53.3
+   }
+  },
+  "right (no gate)": {
+   "el": 38,
+   "az": -180,
+   "head_mm": [
+    -234,
+    -66,
+    229
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 2.5,
+   "pose": {
+    "base_yaw": -15.6,
+    "base_pitch": 25.7,
+    "elbow_pitch": 129.6,
+    "wrist_pitch": -59.3,
+    "wrist_roll": -8.4
+   }
+  },
+  "right": {
+   "el": -42,
+   "az": -180,
+   "head_mm": [
+    85,
+    -84,
+    79
+   ],
+   "axis_to_desk_mm": 119,
+   "feet_margin_mm": 46.3,
+   "pose": {
+    "base_yaw": 44.8,
+    "base_pitch": 102.0,
+    "elbow_pitch": -0.8,
+    "wrist_pitch": 11.7,
+    "wrist_roll": 53.3
+   }
+  },
+  "up (no gate)": {
+   "el": 87,
+   "az": -44,
+   "head_mm": [
+    -101,
+    -104,
+    338
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 42.2,
+   "pose": {
+    "base_yaw": -45.9,
+    "base_pitch": 35.3,
+    "elbow_pitch": 89.5,
+    "wrist_pitch": -59.3,
+    "wrist_roll": 12.1
+   }
+  },
+  "up": {
+   "el": 87,
+   "az": -44,
+   "head_mm": [
+    -101,
+    -104,
+    338
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 42.2,
+   "pose": {
+    "base_yaw": -45.9,
+    "base_pitch": 35.3,
+    "elbow_pitch": 89.5,
+    "wrist_pitch": -59.3,
+    "wrist_roll": 12.1
+   }
+  }
+ },
+ "v1 clamp": {
+  "behind (no gate)": {
+   "el": -43,
+   "az": -180,
+   "head_mm": [
+    16,
+    113,
+    106
+   ],
+   "axis_to_desk_mm": 154,
+   "feet_margin_mm": 41.8,
+   "pose": {
+    "base_yaw": -82.2,
+    "base_pitch": 89.5,
+    "elbow_pitch": 0.0,
+    "wrist_pitch": 19.6,
+    "wrist_roll": -69.4
+   }
+  },
+  "behind": {
+   "el": -43,
+   "az": -180,
+   "head_mm": [
+    16,
+    113,
+    106
+   ],
+   "axis_to_desk_mm": 154,
+   "feet_margin_mm": 41.8,
+   "pose": {
+    "base_yaw": -82.2,
+    "base_pitch": 89.5,
+    "elbow_pitch": 0.0,
+    "wrist_pitch": 19.6,
+    "wrist_roll": -69.4
+   }
+  },
+  "down (no gate)": {
+   "el": -89,
+   "az": 5,
+   "head_mm": [
+    -3,
+    7,
+    146
+   ],
+   "axis_to_desk_mm": 146,
+   "feet_margin_mm": 50.7,
+   "pose": {
+    "base_yaw": -112.0,
+    "base_pitch": 6.7,
+    "elbow_pitch": -19.8,
+    "wrist_pitch": 40.3,
+    "wrist_roll": 9.9
+   }
+  },
+  "down": {
+   "el": -89,
+   "az": 5,
+   "head_mm": [
+    -3,
+    7,
+    146
+   ],
+   "axis_to_desk_mm": 146,
+   "feet_margin_mm": 50.7,
+   "pose": {
+    "base_yaw": -112.0,
+    "base_pitch": 6.7,
+    "elbow_pitch": -19.8,
+    "wrist_pitch": 40.3,
+    "wrist_roll": 9.9
+   }
+  },
+  "left (no gate)": {
+   "el": 58,
+   "az": 180,
+   "head_mm": [
+    62,
+    153,
+    335
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 26.4,
+   "pose": {
+    "base_yaw": 112.0,
+    "base_pitch": 37.8,
+    "elbow_pitch": 118.8,
+    "wrist_pitch": -11.3,
+    "wrist_roll": 49.6
+   }
+  },
+  "left": {
+   "el": 58,
+   "az": 180,
+   "head_mm": [
+    62,
+    153,
+    335
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 26.4,
+   "pose": {
+    "base_yaw": 112.0,
+    "base_pitch": 37.8,
+    "elbow_pitch": 118.8,
+    "wrist_pitch": -11.3,
+    "wrist_roll": 49.6
+   }
+  },
+  "right (no gate)": {
+   "el": -43,
+   "az": -180,
+   "head_mm": [
+    16,
+    113,
+    106
+   ],
+   "axis_to_desk_mm": 154,
+   "feet_margin_mm": 41.8,
+   "pose": {
+    "base_yaw": -82.2,
+    "base_pitch": 89.5,
+    "elbow_pitch": 0.0,
+    "wrist_pitch": 19.6,
+    "wrist_roll": -69.4
+   }
+  },
+  "right": {
+   "el": -43,
+   "az": -180,
+   "head_mm": [
+    16,
+    113,
+    106
+   ],
+   "axis_to_desk_mm": 154,
+   "feet_margin_mm": 41.8,
+   "pose": {
+    "base_yaw": -82.2,
+    "base_pitch": 89.5,
+    "elbow_pitch": 0.0,
+    "wrist_pitch": 19.6,
+    "wrist_roll": -69.4
+   }
+  },
+  "up (no gate)": {
+   "el": 89,
+   "az": 17,
+   "head_mm": [
+    43,
+    -105,
+    355
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 45.1,
+   "pose": {
+    "base_yaw": -112.0,
+    "base_pitch": 48.1,
+    "elbow_pitch": 99.0,
+    "wrist_pitch": -62.9,
+    "wrist_roll": 9.9
+   }
+  },
+  "up": {
+   "el": 89,
+   "az": 17,
+   "head_mm": [
+    43,
+    -105,
+    355
+   ],
+   "axis_to_desk_mm": null,
+   "feet_margin_mm": 45.1,
+   "pose": {
+    "base_yaw": -112.0,
+    "base_pitch": 48.1,
+    "elbow_pitch": 99.0,
+    "wrist_pitch": -62.9,
+    "wrist_roll": 9.9
+   }
+  }
+ }
+}

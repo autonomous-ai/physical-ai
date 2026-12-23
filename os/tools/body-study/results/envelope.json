@@ -1,0 +1,110 @@
+{
+ "carriers aluminium": {
+  "poses": 24990,
+  "base_pitch_over_rated": 10138,
+  "over_rated_spans": {
+   "base_pitch": [
+    -4,
+    121
+   ],
+   "elbow_pitch": [
+    -20,
+    139
+   ],
+   "wrist_pitch": [
+    -63,
+    40
+   ],
+   "wrist_roll": [
+    -69,
+    69
+   ]
+  },
+  "feet_check_refuses": 3904,
+  "refused_spans": {
+   "base_pitch": [
+    -4,
+    121
+   ],
+   "elbow_pitch": [
+    20,
+    139
+   ],
+   "wrist_pitch": [
+    -63,
+    40
+   ],
+   "wrist_roll": [
+    -69,
+    69
+   ]
+  },
+  "refused_examples": [
+   {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 44,
+    "wrist_pitch": -63,
+    "wrist_roll": -69
+   },
+   {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 51,
+    "wrist_pitch": -63,
+    "wrist_roll": -69
+   },
+   {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 51,
+    "wrist_pitch": -63,
+    "wrist_roll": -35
+   },
+   {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 51,
+    "wrist_pitch": -63,
+    "wrist_roll": 0
+   },
+   {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 51,
+    "wrist_pitch": -63,
+    "wrist_roll": 35
+   }
+  ]
+ },
+ "with the 1.0 kg plate": {
+  "poses": 24990,
+  "base_pitch_over_rated": 10138,
+  "over_rated_spans": {
+   "base_pitch": [
+    -4,
+    121
+   ],
+   "elbow_pitch": [
+    -20,
+    139
+   ],
+   "wrist_pitch": [
+    -63,
+    40
+   ],
+   "wrist_roll": [
+    -69,
+    69
+   ]
+  },
+  "feet_check_refuses": 0,
+  "refused_spans": {
+   "base_pitch": null,
+   "elbow_pitch": null,
+   "wrist_pitch": null,
+   "wrist_roll": null
+  },
+  "refused_examples": []
+ }
+}
