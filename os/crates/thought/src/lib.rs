@@ -8,6 +8,7 @@ pub mod glimpse;
 pub mod record;
 pub mod rest;
 pub mod route;
+pub mod seen;
 pub mod stream;
 
 /// Why the program can't go on, in words for its journal.
