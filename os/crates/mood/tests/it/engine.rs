@@ -570,7 +570,7 @@ fn a_sleep_asked_for_by_day_is_not_ended_by_the_clock() {
 /// sensed comes before it; a sleeping lamp takes none and none wakes it.
 #[test]
 fn a_feeling_the_stream_named_is_held_a_short_while() {
-    use pai_mood::engine::FELT_HOLD_US;
+    use pai_mood::engine::{FELT_HOLD_US, NAMED_STAYS_US};
     use pai_msgs::FeltKind::{Glad, Lively, Low};
     let mut mood = engine(DAY);
     let mut plain = mood.clone();
@@ -579,16 +579,18 @@ fn a_feeling_the_stream_named_is_held_a_short_while() {
     assert_eq!(state(&mood).felt, felt(Low, 1 + FELT_HOLD_US));
     plain.advance(1, DAY).unwrap();
     same_values(&mood, &plain);
-    // The next step's name takes its place.
-    send(&mut mood, 2, EventKind::Named(Lively));
-    assert_eq!(state(&mood).felt, felt(Lively, 2 + FELT_HOLD_US));
+    // Another name takes its place once it has stayed its while.
+    let next = 1 + NAMED_STAYS_US;
+    send(&mut mood, next, EventKind::Named(Lively));
+    assert_eq!(state(&mood).felt, felt(Lively, next + FELT_HOLD_US));
     // A kindly touch is felt first, and the stream can't talk over it.
-    send(&mut mood, 3, EventKind::Touch { kind: true });
-    assert_eq!(state(&mood).felt, felt(Glad, 3 + FELT_HOLD_US));
-    let later = 40 * SECOND_US;
+    let touched = next + 1;
+    send(&mut mood, touched, EventKind::Touch { kind: true });
+    assert_eq!(state(&mood).felt, felt(Glad, touched + FELT_HOLD_US));
+    let later = next + NAMED_STAYS_US;
     send(&mut mood, later, EventKind::Named(Low));
-    assert_eq!(state(&mood).felt, felt(Glad, 3 + FELT_HOLD_US));
-    mood.advance(3 + FELT_HOLD_US, DAY).unwrap();
+    assert_eq!(state(&mood).felt, felt(Glad, touched + FELT_HOLD_US));
+    mood.advance(touched + FELT_HOLD_US, DAY).unwrap();
     assert_eq!(state(&mood).felt, felt(Low, later + FELT_HOLD_US));
     mood.advance(later + FELT_HOLD_US, DAY).unwrap();
     assert_eq!(state(&mood).felt, None);
@@ -603,6 +605,44 @@ fn a_feeling_the_stream_named_is_held_a_short_while() {
         assert_eq!(state(&night).asleep, at >= SLEEPS_AGAIN_US, "step {step}");
     }
     assert_eq!(state(&night).felt, None);
+}
+
+/// The stream may think once a second, and name another feeling each time:
+/// the lamp's own changes no oftener than every [`NAMED_STAYS_US`], so the
+/// head comes to it and rests there, and a name said again only renews it.
+#[test]
+fn a_feeling_named_each_second_stays_its_while() {
+    use pai_mood::engine::{FELT_HOLD_US, NAMED_STAYS_US};
+    use pai_msgs::FeltKind::{Glad, Low};
+    let mut mood = engine(DAY);
+    let (mut shown, mut changes) = (None, Vec::new());
+    for step in 1..=120 {
+        let at = step * SECOND_US;
+        let kind = if step % 2 == 0 { Low } else { Glad };
+        send(&mut mood, at, EventKind::Named(kind));
+        let now = state(&mood).felt.map(|felt| felt.kind);
+        assert!(now.is_some(), "step {step}");
+        if now != shown {
+            changes.push(at);
+            shown = now;
+        }
+    }
+    assert!((2..=5).contains(&changes.len()), "{changes:?}");
+    assert!(
+        changes
+            .windows(2)
+            .all(|two| two[1] - two[0] >= NAMED_STAYS_US),
+        "{changes:?}"
+    );
+
+    // The same name renews it, and a hold that ran out keeps nobody waiting.
+    let mut mood = engine(DAY);
+    send(&mut mood, SECOND_US, EventKind::Named(Glad));
+    send(&mut mood, 20 * SECOND_US, EventKind::Named(Glad));
+    assert_eq!(state(&mood).felt, felt(Glad, 20 * SECOND_US + FELT_HOLD_US));
+    let after = 20 * SECOND_US + FELT_HOLD_US;
+    send(&mut mood, after, EventKind::Named(Low));
+    assert_eq!(state(&mood).felt, felt(Low, after + FELT_HOLD_US));
 }
 
 #[test]

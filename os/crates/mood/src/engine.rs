@@ -47,6 +47,11 @@ const QUIET_REDUCTION: f64 = 0.10;
 /// How long a smile or kindly touch is reported as glad on `mood/state`
 /// (#3691). Low lasts for the quiet spell ([`QUIET_US`]).
 pub const FELT_HOLD_US: u64 = 90 * SECOND_US;
+/// The least a feeling the stream named stays before another it names takes
+/// its place. The stream may name one a second, and the head comes in to a
+/// feeling and goes from it over about two seconds each: names that change
+/// each step would leave it bobbing, never settled.
+pub const NAMED_STAYS_US: u64 = 30 * SECOND_US;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FaceTarget {
@@ -241,8 +246,9 @@ pub struct Engine {
     /// The newest feeling (#3691), replaced by the next; none in sleep.
     felt: Option<Felt>,
     /// The feeling the stream last named, shown only while nothing sensed
-    /// ([`Self::felt`]) holds; none in sleep.
-    named: Option<Felt>,
+    /// ([`Self::felt`]) holds; none in sleep. With when it was first named,
+    /// kept while the same name renews it ([`NAMED_STAYS_US`]).
+    named: Option<(Felt, u64)>,
 }
 
 impl Engine {
@@ -400,7 +406,12 @@ impl Engine {
             .filter(|felt| {
                 at_us < felt.until_us && (felt.kind != FeltKind::Low || self.quiet_at(at_us))
             })
-            .or_else(|| self.named.filter(|felt| at_us < felt.until_us))
+            .or_else(|| self.named_at(at_us).map(|(felt, _)| felt))
+    }
+
+    /// The feeling the stream named, while it holds, and since when.
+    fn named_at(&self, at_us: u64) -> Option<(Felt, u64)> {
+        self.named.filter(|(felt, _)| at_us < felt.until_us)
     }
 
     /// A feeling seen at `observed`, replacing any older one.
@@ -587,12 +598,19 @@ impl Engine {
             EventKind::Seems(kind) => self.seems(now_us, observed, kind),
             // A name only: it moves no number, wakes nothing and is no
             // activity, so the stream can't keep the lamp up at night.
+            // Another name than the one held is passed over until that one has
+            // stayed [`NAMED_STAYS_US`].
             EventKind::Named(kind) => {
-                if !self.asleep {
-                    self.named = Some(Felt {
-                        kind,
-                        until_us: observed.saturating_add(FELT_HOLD_US),
-                    });
+                let held = self.named_at(observed);
+                let stays = held.is_some_and(|(felt, since)| {
+                    felt.kind != kind && observed.saturating_sub(since) < NAMED_STAYS_US
+                });
+                if !self.asleep && !stays {
+                    let since = held
+                        .filter(|(felt, _)| felt.kind == kind)
+                        .map_or(observed, |(_, since)| since);
+                    let until_us = observed.saturating_add(FELT_HOLD_US);
+                    self.named = Some((Felt { kind, until_us }, since));
                 }
             }
             EventKind::Air(co2) => {
