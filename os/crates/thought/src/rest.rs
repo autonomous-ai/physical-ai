@@ -249,7 +249,7 @@ impl Senses {
                 rest.heard(now_us);
             }
         }
-        for message in waiting(&mut self.events, "world") {
+        for message in waiting(&mut self.events, WorldState::SOURCE) {
             if message
                 .parse::<WorldEvent>()
                 .is_ok_and(|event| event.kind == WorldEventKind::Touch)
@@ -273,7 +273,7 @@ impl Senses {
             rest.wake(now_us);
         }
         if self
-            .newest(WorldState::TOPIC, "world")
+            .newest(WorldState::TOPIC, WorldState::SOURCE)
             .and_then(|message| message.json().ok())
             .and_then(|world| world["people_in_view"].as_u64())
             .is_some_and(|people| people > 0)

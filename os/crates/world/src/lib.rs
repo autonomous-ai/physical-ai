@@ -19,7 +19,7 @@ pub use view::{
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
 /// `pai-world` stopped it at its start (#9161).
-pub const PUBLISHER: &str = "lamp_world";
+pub const PUBLISHER: &str = pai_msgs::WorldState::SOURCE;
 /// The bus name it reads every sense's topic under.
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a

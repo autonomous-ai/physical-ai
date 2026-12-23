@@ -98,13 +98,21 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut events = bus
-        .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), "world")
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     // The world's event for a line: a call, its ref the line.
     let mut call = |line: &str| {
@@ -341,7 +349,11 @@ fn nonstop_steps_back_to_back() {
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
     let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
@@ -461,10 +473,18 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut events = bus
-        .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), "world")
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     let mut due = bus
         .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")

@@ -94,6 +94,9 @@ impl WorldState {
     pub const TYPE: &str = "pai_msgs/WorldState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "world/state";
+    /// The bus name `pai-world` says it under, and its events, for the readers
+    /// that take them from it alone.
+    pub const SOURCE: &str = "lamp_world";
     /// Said at once when anything in it changes, and once a second.
     pub const EVERY: Duration = Duration::from_secs(1);
     /// A snapshot means nothing this long after it was made: three periods.
