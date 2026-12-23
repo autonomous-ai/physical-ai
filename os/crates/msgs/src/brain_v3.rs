@@ -164,7 +164,7 @@ pub enum LeaseState {
 /// Whether a paired computer holds the body (`body/lease`, contract 0.59),
 /// written by `pai-body` alone from the lease `pai-control` takes by its
 /// socket (`docs/body.md`, the lease): on change, and once a second. Read by
-/// the action layer (not yet), which gives the brain's moves no turn on the
+/// the action layer (`pai-act`), which gives the brain's moves no turn on the
 /// body while it is held. A person's and safety's asks are the door's to
 /// weigh, as before. Only `pai-control` takes this lease: an SDK app through
 /// `pai-bridge` moves the body by `body/mood` and `body/gaze` and takes none,
