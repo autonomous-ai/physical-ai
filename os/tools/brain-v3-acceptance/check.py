@@ -29,7 +29,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1803,6 +1803,19 @@ def scene_thought_mood(messages, report, args, requests):
     repeats = sum(1 for a, b in zip(said, said[1:]) if a == b)
     report.check(not repeats, "said-on-change", f"{len(said)} `thought/mood` message(s), each a change" if not repeats
                  else f"{repeats} `thought/mood` message(s) said the same feeling again")
+
+
+def scene_first_stop_word(messages, report, args, requests):
+    """Stop stops, as "stop" alone (the product owner's 11:24 session): the same as `first-stop`, and a second "stop" a few
+    seconds on isn't answered either."""
+    scene_first_stop(messages, report, args, requests)
+    stops = [m for m in heard_lines(messages) if re.fullmatch(r"\W*stop\W*", m.payload["text"].lower())]
+    if len(stops) < 2:
+        report.check(False, "second-stop", f"{len(stops)} heard \"stop\" alone; the scene says two")
+        return
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and stops[0].at_us <= m.at_us]
+    report.check(not decided, "stops-not-answered", "neither stop was handed to the talker as a line" if not decided
+                 else f"a stop was answered as a line: `mind/decision` at {ns(decided)}")
 
 
 def main(argv):
