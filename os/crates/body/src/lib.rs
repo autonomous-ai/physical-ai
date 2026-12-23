@@ -18,6 +18,7 @@ extern crate self as pai_body;
 pub mod ask;
 #[cfg(any(unix, test))]
 pub mod body;
+pub mod breath;
 #[cfg(any(unix, test))]
 pub mod bus_out;
 #[cfg(any(unix, test))]
@@ -27,6 +28,7 @@ pub mod energy_in;
 pub mod exit_report;
 #[cfg(any(unix, test))]
 pub mod expression_in;
+pub mod felt_in;
 pub mod hold_in;
 #[cfg(any(unix, test))]
 pub mod inspection;

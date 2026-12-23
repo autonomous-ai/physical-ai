@@ -1189,6 +1189,9 @@ pub struct Asked {
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// (said `conversation`, the word it knows). Never why: the word is only "quiet".
     pub quiet: bool,
+    /// The one gentle motion at rest (`crate::breath`). None: the lamp
+    /// stands as asked and does not breathe, as under an app's hold.
+    pub breath: Option<crate::breath::Asked>,
     /// A person's stop came this step (`gate/stop`, contract 0.57,
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
@@ -1244,6 +1247,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -1283,6 +1287,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -6133,6 +6138,7 @@ pub(crate) fn run_looking(
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        breath: None,
         held: false,
         aim: None,
         limp: false,
@@ -8215,6 +8221,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // What the lean is toward, counts of the shoulder and the elbow: `LEAN`
     // speaking, the energy level's listening (`mood_lean`).
     let mut lean_by = LEAN;
+    let mut breath = crate::breath::Breath::default();
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -10760,6 +10767,49 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     arm_led = [0.0; 2];
                 }
             }
+        }
+        // At rest it breathes with its arm (`crate::breath`): a little down its own way to the fold and up again, never above the
+        // height asked for. It goes on under the small shifts at rest. In a talk, or under a move of the head alone, it stops swaying
+        // and only the height follows what is felt: good news shows, and no motor starts because someone talks. It goes for a move of
+        // the arm, a sit-down or an app's hold, so each of those plays from the height asked for. It stays where it is with a hand on
+        // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
+        // than a head held far down has room for.
+        if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
+            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            let may = limits.rest_glance
+                && upright
+                && !asked_now.held
+                && (shifts
+                    || playing.is_some_and(|(clip, _)| {
+                        clip.frames.iter().all(|frame| frame[3..] == [0, 0])
+                    }));
+            let head_far =
+                commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
+            let look = asked_now.breath.filter(|_| may && !head_far);
+            // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
+            let kept = blind
+                || in_hand_now
+                || app_plays
+                || stalls[3..].iter().any(|stall| stall.hold.is_some())
+                || look.is_some_and(|asked| asked.still);
+            if !kept || leaving.is_some() {
+                breath.step(
+                    look.map(|asked| asked.look),
+                    shifts && mood == Mood::Resting,
+                    step,
+                );
+            }
+            let under = breath.under();
+            for (index, goal) in arm_goals.iter_mut().enumerate() {
+                let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
+                let now_at = f32::from(*goal);
+                let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
+                *goal = (now_at + (folded - stood) * under)
+                    .round()
+                    .clamp(least, most) as u16;
+            }
+        } else {
+            breath = crate::breath::Breath::default();
         }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand

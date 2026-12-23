@@ -2001,6 +2001,17 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
+    // What the lamp feels (`mood/state`), for its breath.
+    let mut felt_in = match pai_bus::Bus::from_environment() {
+        Ok(bus) => {
+            eprintln!("pai-body: what the lamp feels is read, for its breath");
+            Some(pai_body::felt_in::FeltIn::on(bus))
+        }
+        Err(error) => {
+            eprintln!("pai-body: no bus: the lamp does not breathe: {error}");
+            None
+        }
+    };
     // Whether anyone is at the lamp (`room/presence`, #7301).
     let mut presence_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
@@ -2969,6 +2980,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                // Someone working under the lamp does not stop it: the lamp
+                // is never frozen but by a stop or a hold (c7999568700).
+                breath: felt_in.as_mut().map(|felt| pai_body::breath::Asked {
+                    look: pai_body::breath::look(felt.felt(now_us)),
+                    still: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)) || quiet_now(),
+                }),
                 held: false,
                 aim: None,
                 pose: None,
@@ -3086,6 +3103,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         pai_body::body::Asked {
                             still: true,
                             expression: None,
+                            breath: None,
                             held: true,
                             aim: door.aim(now),
                             pose: door.pose(now),
