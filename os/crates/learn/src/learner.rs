@@ -15,13 +15,19 @@ pub const EVERY_US: u64 = 300_000_000;
 pub const PAGE_LIMIT: u64 = 100;
 /// The most asks for exchanges in one list.
 pub const MOST_PAGES: usize = 64;
-/// The most lines of talk one list reads after the first: all that's new, in batches of
-/// [`crate::list::MOST_NEW`], each batch asked with the list the one before made (Reviewer 4 on
+/// The most lines of talk one list reads after the first: all that's new, a conversation
+/// at a time ([`Talk::batches`]), each asked with the list the one before made (Reviewer 4 on
 /// #12783: a busy day must not lose its oldest lines).
 pub const MOST_LINES: usize = MOST_PAGES * PAGE_LIMIT as usize;
 /// The most lines of talk the first list after a start reads: the newest. What came before was
 /// read by the lists made before the start, which the `learned` page holds.
 pub const FIRST_LINES: usize = crate::list::MOST_NEW;
+/// Two lines further apart than this are two conversations.
+pub const TALK_GAP_MS: u64 = 300_000;
+/// The most lines of one batch: a longer conversation goes in several. Small ones are learned
+/// better: in batches of about 60 lines the same evening gave 15 to 16 right answers of 23,
+/// against 19 to 20 with one conversation each (core-loop-m2 on #12464, 24 Dec, 01:0x).
+pub const MOST_BATCH: usize = 40;
 
 /// Whether to make the list now: quiet for [`QUIET_US`] since the last line heard (or none heard
 /// since the start), and [`EVERY_US`] since the last try (or none yet).
@@ -97,13 +103,22 @@ impl Talk {
         }
     }
 
-    /// The lines in batches the engine takes whole, oldest first.
+    /// The lines in batches, oldest first: one conversation each ([`TALK_GAP_MS`]), of at most
+    /// [`MOST_BATCH`] lines.
     pub fn batches(&self) -> Vec<Vec<Value>> {
-        let lines: Vec<Value> = self.lines.iter().cloned().collect();
-        lines
-            .chunks(crate::list::MOST_NEW)
-            .map(<[Value]>::to_vec)
-            .collect()
+        let mut batches: Vec<Vec<Value>> = Vec::new();
+        let mut before = None;
+        for line in &self.lines {
+            let at = line["at_unix_ms"].as_u64();
+            let apart =
+                matches!((before, at), (Some(before), Some(at)) if at > before + TALK_GAP_MS);
+            before = at.or(before);
+            match batches.last_mut() {
+                Some(batch) if !apart && batch.len() < MOST_BATCH => batch.push(line.clone()),
+                _ => batches.push(vec![line.clone()]),
+            }
+        }
+        batches
     }
 
     /// Takes one answer of `exchanges_after`: its exchanges, and whether there are more.
@@ -219,10 +234,23 @@ mod tests {
         let batches = talk.batches();
         assert_eq!(
             batches.iter().map(Vec::len).collect::<Vec<_>>(),
-            [200, 200, 50]
+            [[40; 11].as_slice(), &[10]].concat()
         );
         assert_eq!(batches[0][0]["id"], 1);
-        assert_eq!(batches[2][49]["id"], 450);
+        assert_eq!(batches[11][9]["id"], 450);
+    }
+
+    #[test]
+    fn each_conversation_is_a_batch_of_its_own() {
+        let mut talk = Talk::after(0, MOST_LINES);
+        // Three lines, a pause of exactly the gap, one more; then two over a minute past it.
+        let minutes = [0, 1, 2, 7, 13, 14];
+        let page = json!({"more": false, "exchanges": minutes.iter().enumerate()
+            .map(|(n, at)| json!({"id": n + 1, "at_unix_ms": at * 60_000, "heard": "h"}))
+            .collect::<Vec<_>>()});
+        talk.take(&page).unwrap();
+        let sizes: Vec<usize> = talk.batches().iter().map(Vec::len).collect();
+        assert_eq!(sizes, [4, 2]);
     }
 
     #[test]
