@@ -41,6 +41,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/wake-test.py
       - name: the live test's played cases
         run: python3 -B -I os/tools/brain-v3-bench/room-sound-test.py
+      - name: the stop words' played lines and their counts
+        run: python3 -B -I os/tools/brain-v3-bench/stop-run-test.py
       - name: desk trial 6's speech to text tools (scoring, the clock, Deepgram's stream on a stand-in)
         run: python3 -B -I os/tools/brain-v3-bench/stt-test.py
       - name: desk trial 6's speech to text server (the voice's socket, on a stand-in decoder)
