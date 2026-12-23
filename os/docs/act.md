@@ -18,6 +18,13 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   lamp's user `pai`, on the bus alone (`crates/act/pai-act.service`, beside
   its crate until it joins the product build; the trial arm adds it). The
   parts take its asks from this unit and user.
+- **On the virtual lamp's scenes** it runs on the scene's clock
+  (`--clock-file FILE --boot-id ID`, which `pai-sim` gives every part in its
+  `SCENE_CLOCK_PARTS`), so the bus takes the scene's messages as this boot's.
+  Without it, every scene message is another boot's, expired and passed over
+  with no line, and the layer hears nothing. Its claims on the body and the
+  light stay on the host's clock, as every claim on a scene does. A lamp has
+  one clock and never passes the flag.
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
@@ -28,7 +35,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
-  `talk` and `skills/run`, plus `act/turns`, what became of each request.
+  `talk` and `skills/run`, plus `act/turns`, what became of each request, and,
+  until 10 January 2027, `policy/decisions` for the SDK's apps.
 
 ## `act/request`
 
@@ -138,6 +146,24 @@ them into the parts' names. That is translation, not meaning:
 - **light:** `warm` (level 3), `dim` and `lift` (one level from the light last
   asked), `settle` (given back with no id, ending the light it gives back),
   `off`, or one of the ring's ten colours at `args.level`.
+
+## `policy/decisions`, until 10 January 2027
+
+The rc12 SDK's apps read `policy/decisions`, which `pai-choice` wrote. Until 10
+January 2027, `pai-act` writes it in its whole shape (contract 0.81, the PM's
+18:23 on #12464): one `ImpulseDecision` for each turn it tells on `act/turns`,
+never one for a heard line.
+
+- given is `go`, `to` `mind` for a talk and `skill` for the rest, with
+  `deadline_ms` the claim's length; `follows` and `waits` are `wait`; passed
+  is `dropped`, its `why` the turn's code;
+- `impulse` is the request's id, so no words go in it; `about` `impulse`,
+  `choice` the verdict, `probability` 1 for a go and 0 otherwise, `answers`
+  empty, `by` `rule`, `took_ms` 0, `shadow` false;
+- `opening` is the world view's, read from `world/state`'s facts as
+  `pai-choice` read it (`opening::from_world`). It is kept for the record and
+  decides nothing. With no fresh world view, no record is written, never a
+  made-up opening.
 
 ## `act/turns`
 

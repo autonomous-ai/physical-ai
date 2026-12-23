@@ -4,7 +4,7 @@
 //! - `pai-mind` takes a heard line and answers it. Both voices hand it over on the bus, by `mind/hear` and `mind/words`: the
 //!   real one (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear`), and the stand-in.
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
-//!   `pai-posture` (#11807), and, with `--brain`, the choice (`pai-choice`).
+//!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
@@ -48,12 +48,14 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-mood",
     "pai-gate",
     "pai-mind",
-    "pai-choice",
     "pai-body",
     "pai-light",
     "pai-memory",
     "pai-thought",
     "pai-expression",
+    // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
+    // nothing (Stop's find, 23 Dec); its claims stay on the host's.
+    "pai-act",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -869,7 +871,6 @@ mod tests {
             ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
-            ("pai-choice", include_str!("../../choice/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
@@ -878,6 +879,7 @@ mod tests {
                 "pai-expression",
                 include_str!("../../expression/src/main.rs"),
             ),
+            ("pai-act", include_str!("../../act/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

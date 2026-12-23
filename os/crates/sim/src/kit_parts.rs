@@ -39,8 +39,8 @@ pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, Pa
         .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. The choice, `pai-choice`, isn't one of them: every
-/// virtual lamp starts it (`choice`, #11992), and `pai-policy`, the old decision model, is gone (#11999).
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. `pai-policy`, the old decision model, is gone
+/// (#11999), and so is the choice, `pai-choice` (23 Dec 2026: each part takes its own action from the stream's step).
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
     let name = "pai-memory";
     let program = bin.join(name);
@@ -211,33 +211,6 @@ pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
-/// The real pai-choice's program name: which impulse goes, when and by which way (`docs/policy.md`).
-pub const CHOICE_PROGRAM: &str = "pai-choice";
-
-/// The real pai-choice on the lamp's bus, as the product unit starts it (`--zone system --bus-root`), when its binary is in
-/// `bin`; otherwise the line that says the lamp runs without it. It reads the impulses the skills and the mood raise and the
-/// world view, says `policy/decisions`, and asks pai-mind or pai-skills for what it lets through. With no impulse raised it
-/// only listens, so it runs on every virtual lamp, as on every lamp.
-pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
-    let program = bin.join(CHOICE_PROGRAM);
-    if !program.is_file() {
-        return Err(format!(
-            "no {CHOICE_PROGRAM} beside pai-sim: no impulse is let through, so the lamp starts nothing by itself"
-        ));
-    }
-    Ok(Part {
-        name: CHOICE_PROGRAM,
-        program,
-        args: words(&[
-            "--zone",
-            "system",
-            "--bus-root",
-            &bus_root.display().to_string(),
-        ]),
-        env: &[],
-    })
-}
-
 /// The real pai-learn's program name: what happened next (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
@@ -254,6 +227,28 @@ pub fn learn(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     }
     Ok(Part {
         name: LEARN_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
+/// The real pai-act's program name: the shared action layer (`docs/act.md`).
+pub const ACT_PROGRAM: &str = "pai-act";
+
+/// The real pai-act on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin`; otherwise
+/// the line that says the lamp runs without it. It reads `act/request` from the lamp's minds and writes what they ask
+/// of the parts (`body/move`, `light/request`, the talker's `mind/moment`, `skills/run`), so without it the stream's
+/// acts reach nobody. It asks private services by name, so its unit has a row in the parts' table.
+pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(ACT_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {ACT_PROGRAM} beside pai-sim: the stream's acts reach no part"
+        ));
+    }
+    Ok(Part {
+        name: ACT_PROGRAM,
         program,
         args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
@@ -642,37 +637,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The choice starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
-    #[test]
-    fn the_choice_starts_as_its_unit_does_when_its_binary_is_there() {
-        let dir = folder("choice");
-        let missing = choice(&dir, &dir.join("bus")).unwrap_err();
-        assert!(
-            missing.contains("no pai-choice beside pai-sim"),
-            "{missing}"
-        );
-        std::fs::write(dir.join(CHOICE_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = choice(&dir, &dir.join("bus")).unwrap();
-        assert_eq!(part.program, dir.join("pai-choice"));
-        let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--zone", "system", "--bus-root", bus.as_str()]);
-        assert!(part.env.is_empty());
-        let unit = include_str!("../../../deploy/product/pai-choice.service");
-        let start = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
-        assert!(
-            start.ends_with("pai-choice --zone system --bus-root /run/pai-bus"),
-            "the unit starts pai-choice otherwise now: {start}"
-        );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-choice's unit has a switch now: give it to the part"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     /// The learning starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_learning_starts_as_its_unit_does_when_its_binary_is_there() {
@@ -697,6 +661,34 @@ mod tests {
         assert!(
             switches(unit).is_empty(),
             "pai-learn's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The action layer starts as its unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_action_layer_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("act");
+        let missing = act(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-act beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(ACT_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = act(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-act"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../act/pai-act.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-act --bus-root /run/pai-bus"),
+            "the unit starts pai-act otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-act's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
