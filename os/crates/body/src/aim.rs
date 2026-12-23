@@ -19,7 +19,9 @@
 //!   joint's calibrated span, not degrees.
 //! - **The tipping**: a look is the lamp's own, so it leans back no farther
 //!   than [`crate::cog::LOOK_MM`] and sits off the base's axis no farther
-//!   than [`crate::cog::CLIP_MM`].
+//!   than 85% of [`crate::cog::CLIP_MM`] ([`crate::cog::WARN_SHARE`]), as
+//!   the body's own clips keep, so the stood-up pose and the counts' rounding
+//!   never take a whole-arm look to the 22 mm at which the body refuses it.
 //! - **The shape**: of the postures that point the camera within 2° of the
 //!   best, the one nearest V1's aim presets or the stand pose, with the base
 //!   turned toward where it looks and the head square to it. A close look
@@ -249,7 +251,7 @@ fn allowed(counts: [f64; JOINT_COUNT], spans: Spans) -> bool {
     let counts = f32s(counts);
     within_stops(counts, spans)
         && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
-        && cog::off_axis_mm(counts) <= cog::CLIP_MM - TIP_SPARE_MM
+        && cog::off_axis_mm(counts) <= cog::CLIP_MM * cog::WARN_SHARE - TIP_SPARE_MM
 }
 
 fn pointing(counts: [f64; JOINT_COUNT]) -> Vec3 {

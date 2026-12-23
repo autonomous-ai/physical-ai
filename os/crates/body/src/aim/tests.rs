@@ -316,3 +316,28 @@ fn the_whole_arm_looks_are_named() {
     assert!(named("aim_left").is_some_and(|look| look.across_deg > 0.0));
     assert_eq!(named("nod"), None);
 }
+
+/// Every frame of a whole-arm look, laid over the pose as the body lays it
+/// ([`cog::worst_frame`]), keeps the centre of gravity under 85% of the
+/// body's 22 mm, from the stand with every joint's stops and within a
+/// gesture's reach (where the desk look leans farthest): the body never
+/// refuses one as "it would tip".
+#[test]
+fn no_frame_of_a_whole_arm_look_comes_near_the_bodys_tipping_limit() {
+    let gesture: [[u16; 2]; JOINT_COUNT] = std::array::from_fn(|j| {
+        let reach = [480, 350, 350, 200, 200][j];
+        [STAND_COUNTS[j] - reach, STAND_COUNTS[j] + reach]
+    });
+    let order = [4, 3, 0, 1, 2];
+    let pose = order.map(|j| STAND_COUNTS[j]);
+    for spans in [STOPS, gesture] {
+        for (name, look) in MOVES {
+            let drawn = frames(look, STAND_COUNTS, spans);
+            let (at, mm) = cog::worst_frame(pose, &drawn.frames);
+            assert!(
+                mm <= cog::CLIP_MM * cog::WARN_SHARE,
+                "{name} in {spans:?}: frame {at} is {mm:.1} mm off the axis"
+            );
+        }
+    }
+}
