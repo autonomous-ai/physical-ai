@@ -1,4 +1,6 @@
-//! Spoken app starts go through the model, even for an exact trigger.
+//! The model's own `start_app`, on an engine with no apps to start by words
+//! ([`Engine::starting_apps_by_words`], tested in `agent_reply` and
+//! `held_forget`).
 use super::*;
 
 /// What the app was told: the request, the app and the trigger.
@@ -122,9 +124,9 @@ fn went_starting_an_app_with(
     (asked, outputs, told, ran)
 }
 
-/// Only an explicit model call can start the app.
+/// The model's call starts the app, whatever the words.
 #[test]
-fn even_a_bare_trigger_reaches_chat_before_the_app() {
+fn the_models_start_app_reaches_the_app_with_its_own_trigger() {
     for heard in [
         "start english practice",
         "can you start english practice please",

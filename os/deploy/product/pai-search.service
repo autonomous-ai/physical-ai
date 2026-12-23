@@ -1,0 +1,39 @@
+[Unit]
+Description=Private search for the mind and the voice (pai-search)
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-cloud.service
+StartLimitIntervalSec=600
+# With RestartSec=10s, about 5 minutes of tries: pai-cloud makes the token below as it starts, and at a first boot
+# five quick starts could be spent before it is there, leaving web search off until the next boot.
+StartLimitBurst=30
+
+[Service]
+User=pai
+Group=pai
+Slice=pai-parts.slice
+LoadCredential=search-token:/var/lib/pai-cloud/search-token
+# Only the owner of a private service's request folder may bind it (docs/bus.md), and a caller makes the folder
+# when it asks first: pai-mind (root) asks search/ask lazily, on its first web search, so a weather line while
+# pai-search was down left the folder root's for good (/run is kept until a reboot), and pai-search was refused
+# at every start (PermissionDenied, 5 restarts, the main test lamp on 23 Dec). As root, before the program: the
+# folder, if it is there and is the folder itself by its real path (no link followed), is given to pai, the
+# same inode, so a caller's open client keeps sending to it. Nothing else changes, and a missing folder is left
+# for pai-search to make.
+ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; r="$$b/search/ask/request"; test -d "$$r" || exit 0; test "$$(/usr/bin/realpath -e "$$r")" = "$$r" || exit 0; exec /bin/chown -h pai:pai "$$r"'
+ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+InaccessiblePaths=-/var/lib/pai-cloud
+InaccessiblePaths=-/run/pai-eyes-image
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+
+[Install]
+WantedBy=pai.target
