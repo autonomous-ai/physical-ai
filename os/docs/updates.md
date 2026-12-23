@@ -2048,6 +2048,13 @@ on lamp-e82d on 11 Nov.
    `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
    20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
    voice holds the walk's beginning while it is there.
+   On a lamp not yet renamed (no `pai.target`), the old product's setup
+   writes it under its own name, `/var/lib/lampos-setup/first-update`, and
+   the new updater, which runs on that product until the migration job
+   moves it, reads it there (`first_update::file`, as `setup_lifecycle`
+   finds the done marker). Before, it looked only at the renamed name, so
+   on such a lamp the first update was never owed and the walk held the
+   migration job for up to 8 rounds (#12192, lamp-bde1 on 18890).
 2. A `serve` with `--apply on` looks for the file at each second of its
    wait between rounds (`first_update.rs`, the same looks as the app's
    Check for update), and once as each round begins. Owed, a round starts
