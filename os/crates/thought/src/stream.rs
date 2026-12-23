@@ -155,8 +155,151 @@ pub struct View {
     pub awake: bool,
     pub people: u8,
     pub conversation_open: bool,
-    /// The picture of now, as text (the world view, compact).
+    /// The picture of now, as text (the world view, compact), its times left out: they are told
+    /// in words ([`Now`]).
     pub picture: String,
+    /// How long things have been as they are, from the same `world/state`.
+    pub now: Now,
+}
+
+/// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
+/// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
+/// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
+/// moment says these in words ("with you for 40 min"), so the stream doesn't greet someone who
+/// has been there all along, nor ask again for what it is already doing (the PM's 17:34 plan on
+/// #12464, B1 and C1).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Now {
+    /// Someone here, and since when.
+    pub here: Option<(bool, u64)>,
+    /// The person's line to the lamp, its state, and since when.
+    pub turn: Option<(String, u64)>,
+    /// The lamp's acts under way: whose (body, light...), what, and since when.
+    pub doing: Vec<(String, String, u64)>,
+    /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
+    /// says it, #12703), and the share a person asked it to hold, if any.
+    pub posture: Option<Posture>,
+    /// A hand pushing the body (`self.hand`), and since when.
+    pub hand: Option<u64>,
+}
+
+/// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Posture {
+    /// `folded`, `rising`, `standing` or `folding`.
+    pub stand: String,
+    /// From folded (0) to standing (100), in percent.
+    pub share: u64,
+    pub since_us: Option<u64>,
+    /// The share a person asked the body to hold in place of its own.
+    pub asked: Option<u64>,
+}
+
+impl Now {
+    /// From a `world/state` as `pai-world` says it.
+    pub fn of(world: &Value) -> Self {
+        let since = |value: &Value| value["since_us"].as_u64();
+        let here = world["here"]["someone"]
+            .as_bool()
+            .zip(since(&world["here"]));
+        let turn = world["turn"]["state"]
+            .as_str()
+            .map(str::to_owned)
+            .zip(since(&world["turn"]));
+        let doing = world["self"]["doing"]
+            .as_array()
+            .map(|acts| {
+                acts.iter()
+                    .filter_map(|act| {
+                        Some((
+                            act["who"].as_str()?.to_owned(),
+                            act["what"].as_str()?.to_owned(),
+                            since(act)?,
+                        ))
+                    })
+                    .take(MOST_PER_MOMENT)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let lamp = &world["self"];
+        let posture = lamp["posture"]["stand"].as_str().map(|stand| Posture {
+            stand: stand.to_owned(),
+            share: lamp["posture"]["share"].as_u64().unwrap_or(0).min(100),
+            since_us: since(&lamp["posture"]),
+            asked: lamp["posture"]["asked"]["share"].as_u64(),
+        });
+        let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
+            .then(|| since(&lamp["hand"]))
+            .flatten();
+        Self {
+            here,
+            turn,
+            doing,
+            posture,
+            hand,
+        }
+    }
+
+    /// In words, at `now_us`: a line for each that is known.
+    pub fn words(&self, now_us: u64) -> String {
+        let long = |since: u64| for_how_long(now_us.saturating_sub(since));
+        let mut text = String::new();
+        match self.here {
+            Some((true, since)) => text.push_str(&format!(
+                "Someone has been here with you for {}.\n",
+                long(since)
+            )),
+            Some((false, since)) => {
+                text.push_str(&format!("Nobody has been here for {}.\n", long(since)))
+            }
+            None => {}
+        }
+        if let Some((state, since)) = &self.turn {
+            text.push_str(&format!(
+                "Their line to you: {state}, for {}.\n",
+                long(*since)
+            ));
+        }
+        if let Some(posture) = &self.posture {
+            text.push_str(&format!(
+                "Your body: {}, {}% up",
+                posture.stand, posture.share
+            ));
+            if let Some(since) = posture.since_us {
+                text.push_str(&format!(", for {}", long(since)));
+            }
+            if let Some(asked) = posture.asked {
+                text.push_str(&format!(" (holding the {asked}% a person asked for)"));
+            }
+            text.push_str(".\n");
+        }
+        if let Some(since) = self.hand {
+            text.push_str(&format!(
+                "A hand is pushing your body, for {}.\n",
+                long(since)
+            ));
+        }
+        if !self.doing.is_empty() {
+            let acts: Vec<String> = self
+                .doing
+                .iter()
+                .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
+                .collect();
+            text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
+        }
+        text
+    }
+}
+
+/// A span in words: `4 s`, `12 min`, `2 h 5 min`.
+pub fn for_how_long(us: u64) -> String {
+    let s = us / 1_000_000;
+    match s {
+        0..60 => format!("{s} s"),
+        60..3_600 => format!("{} min", s / 60),
+        _ if (s % 3_600) / 60 == 0 => format!("{} h", s / 3_600),
+        _ => format!("{} h {} min", s / 3_600, (s % 3_600) / 60),
+    }
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -176,6 +319,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
+        now: Now::of(state),
     }
 }
 
@@ -985,6 +1129,7 @@ impl Stream {
             cause_name(cause),
             view.picture
         );
+        text.push_str(&view.now.words(now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events));
@@ -1613,8 +1758,12 @@ pub fn picture(world: &Value) -> String {
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
         picture.insert("mood".to_owned(), mood.clone());
     }
-    if let Some(doing) = world.get("self").and_then(|lamp| lamp.get("doing")) {
-        picture.insert("doing".to_owned(), doing.clone());
+    // What the lamp is doing, and the times of `here` and `turn`, are told in words ([`Now`]):
+    // a monotonic time means nothing to the model.
+    for field in ["here", "turn"] {
+        if let Some(Value::Object(kept)) = picture.get_mut(field) {
+            kept.remove("since_us");
+        }
     }
     Value::Object(picture).to_string()
 }

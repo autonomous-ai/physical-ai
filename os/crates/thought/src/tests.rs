@@ -369,6 +369,7 @@ fn awake() -> View {
         people: 1,
         conversation_open: false,
         picture: "{\"people_in_view\":1}".into(),
+        now: Default::default(),
     }
 }
 
@@ -2304,4 +2305,110 @@ async fn a_forget_drops_what_it_saw_before() {
         "{words}"
     );
     assert!(!words.contains("What you saw before"), "{words}");
+}
+
+/// A span in words, as the moment says how long something has been so.
+#[test]
+fn spans_are_said_in_seconds_minutes_and_hours() {
+    use crate::stream::for_how_long;
+    let s = |secs: u64| for_how_long(secs * 1_000_000);
+    assert_eq!(s(0), "0 s");
+    assert_eq!(s(59), "59 s");
+    assert_eq!(s(60), "1 min");
+    assert_eq!(s(40 * 60 + 30), "40 min");
+    assert_eq!(s(2 * 3_600), "2 h");
+    assert_eq!(s(2 * 3_600 + 5 * 60), "2 h 5 min");
+}
+
+/// How long things have been so, from `world/state`, in words; the picture keeps no raw time
+/// (the PM's 17:34 plan on #12464, B1 and C1: no "you're back" to someone there all along, no
+/// asking again for what it already does).
+#[test]
+fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
+    use crate::stream::{Now, view};
+    let now = 3_000_000_000u64;
+    let world = json!({
+        "people_in_view": 1,
+        "here": {"someone": true, "since_us": now - 40 * 60 * 1_000_000},
+        "turn": {"state": "speaking", "since_us": now - 2_000_000},
+        "self": {"doing": [
+            {"who": "body", "what": "move.look_at_face", "since_us": now - 4_000_000},
+            {"who": "light", "what": "light.warm", "since_us": now - 120_000_000},
+        ]},
+    });
+    let told = Now::of(&world).words(now);
+    assert_eq!(
+        told,
+        "Someone has been here with you for 40 min.\n\
+         Their line to you: speaking, for 2 s.\n\
+         What you are doing now: move.look_at_face (body, for 4 s); light.warm (light, for 2 min).\n"
+    );
+    let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000}});
+    assert_eq!(
+        Now::of(&away).words(now),
+        "Nobody has been here for 12 min.\n"
+    );
+    assert_eq!(Now::of(&json!({"people_in_view": 0})).words(now), "");
+    // The picture keeps whether someone is here and the line's state, never their times.
+    let seen = view(Some(&world), Some(true), Some(false));
+    let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();
+    assert_eq!(picture["here"], json!({"someone": true}));
+    assert_eq!(picture["turn"], json!({"state": "speaking"}));
+    assert!(picture.get("doing").is_none(), "{picture}");
+    assert!(!seen.picture.contains("since_us"), "{}", seen.picture);
+}
+
+/// Each moment carries those words under its picture.
+#[tokio::test]
+async fn each_moment_carries_how_long_in_words() {
+    use crate::stream::Now;
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let here = View {
+        now: Now {
+            here: Some((true, 1_000_000)),
+            ..Now::default()
+        },
+        ..awake()
+    };
+    stream.poll(61_000_000, &here, Fresh::default());
+    until_said(&mut stream, 61_000_001, &here).await;
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains(
+            "The picture: {\"people_in_view\":1}\nSomeone has been here with you for 1 min.\n"
+        ),
+        "{words}"
+    );
+}
+
+/// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,
+/// item 2): its stand, how far up, since when once `pai-body` says it (#12703), the share a person
+/// asked for, and a hand pushing it.
+#[test]
+fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
+    use crate::stream::Now;
+    let now = 20_000_000_000u64;
+    let held = json!({"self": {"posture": {
+        "stand": "standing", "share": 30,
+        "since_us": now - (3 * 3_600 + 5 * 60) * 1_000_000,
+        "asked": {"share": 30, "at_unix_ms": 1},
+    }}});
+    assert_eq!(
+        Now::of(&held).words(now),
+        "Your body: standing, 30% up, for 3 h 5 min (holding the 30% a person asked for).\n"
+    );
+    // As `world/state` says it before #12703: no since, nothing asked.
+    let today = json!({"self": {"posture": {"stand": "folded", "share": 0}}});
+    assert_eq!(Now::of(&today).words(now), "Your body: folded, 0% up.\n");
+    let pushed = json!({"self": {
+        "posture": {"stand": "folding", "share": 60},
+        "hand": {"pushed": true, "since_us": now - 4_000_000},
+    }});
+    assert_eq!(
+        Now::of(&pushed).words(now),
+        "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
+    );
+    let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
+    assert_eq!(Now::of(&let_go).words(now), "");
 }
