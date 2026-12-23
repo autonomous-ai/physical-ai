@@ -2,9 +2,14 @@
 # On a lamp, as root: read-only check, then power off only if everything is ok.
 bash /tmp/lamp-check.sh
 bad=""
-for id in 01da:5875 0d8c:0014 1a86:55d3 4c4a:4155; do lsusb | grep -q $id || bad="$bad missing-$id"; done
+# HAT v2: the ReSpeaker Lite is the speaker and voice mic, the onboard codec sndi2s4 the room mic; no C-Media
+V2=; grep -q '^HAT=v2' /var/lib/lamp-test/factory.env 2>/dev/null && V2=1
+if [ "$V2" ]; then U="01da:5875 1a86:55d3 2886:0019"; else U="01da:5875 0d8c:0014 1a86:55d3 4c4a:4155"; fi
+for id in $U; do lsusb | grep -q $id || bad="$bad missing-$id"; done
+[ -z "$V2" ] || { grep -q '^HATV2_SETUP=PASS' /var/lib/lamp-test/factory.env || bad="$bad hatv2-setup-not-passed"
+  arecord -l 2>/dev/null | grep -q sndi2s4 || bad="$bad no-room-mic-sndi2s4"; }
 grep -q "^PASS" /var/lib/lamp-test/factory-run.status 2>/dev/null || bad="$bad factory-not-passed"
 test -e /var/lib/lampos-setup/done && bad="$bad still-set-up"
-grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
-grep -qs "device_cmedia ] && exit 0" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-boot-wait"
+[ "$V2" ] || grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
+[ "$V2" ] || grep -qs "device_cmedia ] && exit 0" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-boot-wait"
 if [ -z "$bad" ]; then echo "VERDICT: all ok (left on)"; else echo "VERDICT: NOT ok:$bad"; fi
