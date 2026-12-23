@@ -2878,8 +2878,6 @@ fn second_route_worker_environment(
         crate::second_config::AGENT_URL_ENV,
         crate::second_config::SPEECH_BASE_URL_ENV,
         crate::second_config::LISTENING_BASE_URL_ENV,
-        // The relay's speech-to-text model: Nova or Parakeet (#12464).
-        crate::second_config::LISTENING_MODEL_ENV,
         // A test lamp's address for the person's own ElevenLabs voice (#8394).
         pai_msgs::own_voice::ENVIRONMENT,
         // A desktop-only switch (never in a product unit): plain loopback
@@ -4304,8 +4302,6 @@ mod tests {
                     "on"
                 } else if name == crate::second_config::SPEECH_MODEL_ENV {
                     "gemini-3.8-flash-lite-tts"
-                } else if name == crate::second_config::LISTENING_MODEL_ENV {
-                    "parakeet"
                 } else if name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
@@ -4596,7 +4592,6 @@ mod tests {
                     "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SECOND_AGENT_URL=bus:mind/hear",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
-                    "PAI_SECOND_LISTENING_MODEL=parakeet",
                     "PAI_SECOND_MEMORY_HITS=on",
                     "PAI_SECOND_NAME_CARRIES=on",
                     "PAI_SECOND_OWN_ECHO=on",
