@@ -733,7 +733,7 @@ def first_minute_test():
             moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def curious_scene(dropped=None, overlap=False):
+    def curious_scene(dropped=None, overlap=False, past=False):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {**ANSWERS, "selection": "perk up and have a look"}})
@@ -744,6 +744,15 @@ def first_minute_test():
             r.outcome(start + took / 1000, f"s1-{k + 1}", "s1", who="body", what=f"move.{name}",
                       outcome="dropped" if name == dropped else "did", took_ms=took)
             t = start + took / 1000 + 0.1
+        lim = [{"name": n, "min": lo, "max": hi, "home": 2048, "folded": None, "stand": None}
+               for n, lo, hi in (("base_yaw", 1000, 3000), ("shoulder", 1800, 2900), ("elbow", 1800, 2900),
+                                 ("head_roll", 1900, 2200), ("head_pitch", 1700, 2400))]
+        r.add(4.5, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
+        for k in range(8):
+            pitch = 2600 if (past and k == 4) else 2000 + 40 * k
+            r.add(6.0 + k, "body/joint_states", {"name": [j["name"] for j in lim],
+                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (2048, 2600, 2600, 2048, pitch)],
+                  "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5})
         r.world(40.0)
         return r.run("thought-curious")
     def reply_scene(over=False, why="window", answered=True):
@@ -777,6 +786,8 @@ def first_minute_test():
     expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
+    expect("thought-curious: the head inside its limits passes", curious_scene(), 0, "PASS within-limits")
+    expect("thought-curious: the head pitched past its limit fails", curious_scene(past=True), 1, "FAIL within-limits")
 
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")

@@ -1891,6 +1891,30 @@ def scene_thought_said(messages, report, args, requests):
 
 
 CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
+LIMIT_SLACK = 8   # counts past `body/limits` a servo may settle by, about 0.7°
+
+
+def within_limits(messages, report, since_us=0):
+    """Every joint, in every `body/joint_states` since `since_us`, inside `body/limits`' min and max (counts: radians
+    from the middle of the turn, 4,096 a turn). Says the widest each joint went, in counts."""
+    limits = on(messages, "body/limits")
+    states = [m for m in on(messages, "body/joint_states") if m.at_us >= since_us]
+    if not report.check(bool(limits and states), "joints-said", f"{len(states)} joint state(s), limits said"
+                        if limits and states else "no `body/joint_states` or `body/limits` in the recording"):
+        return
+    bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
+    widest, out = {}, []
+    for m in states:
+        for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
+            if name not in bounds:
+                continue
+            count = round(rad * 4096 / (2 * math.pi) + 2048)
+            lo, hi = widest.get(name, (count, count))
+            widest[name] = (min(lo, count), max(hi, count))
+            if not bounds[name][0] - LIMIT_SLACK <= count <= bounds[name][1] + LIMIT_SLACK:
+                out.append(f"{name} {count} at n={m.n} (limits {bounds[name][0]}–{bounds[name][1]})")
+    report.check(not out, "within-limits", "every joint inside its limits; went " + ", ".join(
+        f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
 
 
 def scene_thought_curious(messages, report, args, requests):
@@ -1910,6 +1934,7 @@ def scene_thought_curious(messages, report, args, requests):
     overlap = sum(1 for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US)
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
                  else f"{overlap} move(s) began before the last ended")
+    within_limits(messages, report)
 
 
 REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i saw that too"}
