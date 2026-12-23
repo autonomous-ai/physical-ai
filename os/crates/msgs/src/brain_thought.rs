@@ -292,6 +292,9 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// `pai-act`'s name on the bus: the one reader that acts on a request. Any other (the Stream
+    /// screen) only watches.
+    pub const READER: &str = "act";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),

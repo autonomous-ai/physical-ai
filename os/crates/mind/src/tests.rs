@@ -4609,6 +4609,15 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         },
     )
     .unwrap();
+    // `pai-act` doesn't run: the Stream screen watching its topic, and the socket a dead `pai-act`
+    // left there, take none of the words (Reviewer 4's HOLD on #12603).
+    let asks = pai_msgs::ActRequest::TOPIC;
+    let mut watcher = bus
+        .subscribe_typed(asks, "dash", pai_msgs::ActRequest::TYPE)
+        .unwrap();
+    let dead = root.path().join(asks).join("subs/act.1.0.sock");
+    drop(std::os::unix::net::UnixDatagram::bind(&dead).unwrap());
+    assert_eq!(bus.subscribers(asks).unwrap().len(), 2);
     let actors = acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
         actors.say(
@@ -4619,11 +4628,10 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             Duration::from_secs(3),
         )
     });
-    let goal = loop {
-        if let Some(goal) = voice.recv_goal(Duration::from_millis(100)).unwrap() {
-            break goal;
-        }
-    };
+    let goal = voice
+        .recv_goal(Duration::from_secs(5))
+        .unwrap()
+        .expect("the words reach the voice");
     let body = goal.body.clone();
     assert_eq!(goal.call_id, "d-1.ab-1-s1");
     assert_eq!(body["cause"], "d-1.ab-1");
@@ -4645,6 +4653,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert_eq!(body["answers"], true);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
+    assert!(watcher.recv(Duration::ZERO).unwrap().is_none());
 }
 
 /// With the action layer listening, the talker's words are its `act/request`, one of them for each

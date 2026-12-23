@@ -440,6 +440,18 @@ fn parts_of(text: &str, most: usize) -> Vec<&str> {
 }
 
 impl BusActors {
+    /// Whether `pai-act` itself is reading `act/request` now: a watcher of the topic (the Stream
+    /// screen's `dash`) gives no turn, and a socket a stopped `pai-act` left reads nothing.
+    fn the_layer_runs(&self) -> bool {
+        self.bus
+            .subscribers(ActRequest::TOPIC)
+            .is_ok_and(|readers| {
+                readers.iter().any(|reader| {
+                    reader.listening && reader.socket.split('.').next() == Some(ActRequest::READER)
+                })
+            })
+    }
+
     /// The words as an `act/request` from `talk` (`docs/act.md`): the action layer gives them the
     /// voice's turn, and answers once the voice took them. Its first part's id is the goal's.
     fn say_by_the_layer(
@@ -579,11 +591,7 @@ impl Actors for BusActors {
         within: Duration,
     ) -> Result<String, String> {
         // Until `pai-act` runs on every lamp, one without it says the words as before.
-        if self
-            .bus
-            .subscribers(ActRequest::TOPIC)
-            .is_ok_and(|readers| !readers.is_empty())
-        {
+        if self.the_layer_runs() {
             return self.say_by_the_layer(call_id, cause, answers, text, within);
         }
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
