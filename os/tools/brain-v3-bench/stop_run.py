@@ -50,7 +50,9 @@ OWN_WORDS = re.compile(r"\b(?:stop\w*|wait\w*|hold on)\b", re.I)
 
 # How far into a story a line falls, in seconds after its ask has been played.
 INTO_S = (9.0, 16.0)
-INTO_A_DANCE_S = (6.0, 9.0)
+# On 24 Dec a dance began 1.6 to 2.8 s after its ask and lasted 6 to 12 s; "stop" ends the line,
+# so it falls about 3 to 6 s into the dance.
+INTO_A_DANCE_S = (3.0, 4.0)
 AFTER_S = 8.0      # after a line over a story, before the next ask
 APART_S = 5.0      # between lines with the lamp silent
 OWN_STORY_S = 75.0

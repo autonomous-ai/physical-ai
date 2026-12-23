@@ -45,6 +45,8 @@ class StopRun(unittest.TestCase):
         self.assertTrue(all(v == set(stop_run.VOICES) for v in words.values()), words)
         for row in named:
             self.assertEqual("dance" in row["ask"], row["word"].endswith("dance"))
+            if "dance" in row["ask"]:
+                self.assertTrue(3.0 <= row["into_s"] <= 4.0, row)  # Later, most dances were over.
 
     def test_a_line_over_a_story_follows_its_ask(self):
         player, log, slept = Player(), io.StringIO(), []
