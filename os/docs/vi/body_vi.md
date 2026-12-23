@@ -89,6 +89,12 @@ của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Bo
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
+**Cái nhìn do luồng suy nghĩ yêu cầu, và việc dõi theo** (piece Q, PM lúc 12:25 trên #12464):
+- **Cái nhìn bắt đầu việc dõi theo.** `look_at_face` khi có khuôn mặt trong khung hình khiến ánh nhìn dõi theo khuôn mặt đó từ lúc ấy, bất kể tâm trạng, bằng những điều chỉnh nhỏ xen giữa các lúc đứng yên (`Gaze::look_asked`), như khi dõi theo người đang nói.
+- **Khi nào kết thúc:** khi không thấy khuôn mặt nào trong 1,5 giây (`FRESH_US`; một lần không thấy, như attention báo sau mỗi lần nhìn trượt, chưa tính là đã đi), hoặc khi có yêu cầu nhìn sang chỗ khác (một hướng, hay `peek`: `Gaze::look_away`). Sau đó đầu buông ra như sau khi nói chuyện.
+- **Nhìn vào khuôn mặt mà đầu đã hướng tới thì không phải động tác mới.** Trong `ALREADY_LOOKING` (40 đơn vị yaw và 30 đơn vị pitch, khoảng 3,5° và 2,6°), cái nhìn chạy đứng yên và được báo xong như một cái nhìn, thay vì quay ra rồi quay về. Khuôn mặt ở xa hơn thì vẫn quay tới như trước.
+- Kiểm thử: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` và `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`.
+
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
 quyền điều khiển. Khi luồng báo không có mặt, Body không bỏ ngay vị trí đã lưu:
@@ -195,3 +201,14 @@ nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và 
 chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
 `only_the_voices_own_fill_is_held_while_it_answers`).
 Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+
+## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
+
+`pai_body::aim::aim` cho biết năm số đếm khớp nào hướng camera về một hướng: `across_deg` tính vòng từ phía trước đèn (dương là bên trái, như `look_left` xoay) và `up_deg` tính từ mặt phẳng ngang lên. Nó dùng mọi khớp, không chỉ khớp xoay đế và khớp gật đầu như cái nhìn hiện nay (PM 12:55 trên #12464). Đây là một hàm thuần: trong thân đèn chưa có gì gọi nó, một thay đổi sau sẽ nối nó vào chỗ thân đèn nhìn.
+
+- **Động học** là mô hình của luật chống đổ (`deploy/lamp-4ace/lean-first-software.json`): mỗi số đếm là một góc quanh điểm giữa của servo.
+- **Trục camera** là trục +x của đầu (động học của Brain Loop, c7981887047). Ở tư thế đứng, camera nhìn lên 15°, nên mặt người ngồi nằm trong khung hình cao 62,5°, như bộ nhìn vẫn tìm thấy mặt ở đó. Chỉ xoay khớp lăn thì khung hình lia ngang, độ cao thay đổi không quá 3°, như bài thử trên máy đã thấy. Tư thế `desk` của V1 nhìn xuống 41°.
+- **Giới hạn khớp** là của V1, bằng số đếm theo ID servo 1..5 (`aim::STOPS`): đế 847 đến 3.275, vai 2.007 đến 3.419, khuỷu 1.823 đến 3.624, lăn 1.148 đến 2.727, gật 1.553 đến 2.725. Số của V1 là phần trăm của dải đã hiệu chỉnh, không phải độ (bảng của Mood, c7981443745, khớp với #12611).
+- **Chống đổ:** cái nhìn là của chính đèn, nên ngả ra sau không quá 16 mm và lệch khỏi trục đế không quá 22 mm, chừa 0,25 mm để số đếm sau khi làm tròn vẫn ở trong.
+- **Dáng:** trong các tư thế cách hướng tốt nhất không quá 2°, chọn tư thế gần nhất với các tư thế ngắm của V1 hoặc tư thế đứng, đế quay về hướng nhìn và đầu thẳng với nó. `close: true` chọn camera thấp nhất, để đọc một trang giấy, đế vẫn giữ gần thẳng.
+- **Đạt được:** nhìn thẳng xuống bàn (88°, camera cao 23 cm; với `close` là 16 cm), ngang phía trước, 90° trái hoặc phải, 150° trái và 143° phải, 30°, 60° và thẳng lên trần: đều trong 0,2°. Phía sau 28° hướng lên: trong 2°, vì đế dừng ở dải đã hiệu chỉnh của V1. Các con số milimét là của luật chống đổ V1 trên khối lượng ước tính của V1; nghiên cứu an toàn lúc 16:00 sẽ thay chúng.
