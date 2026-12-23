@@ -26,6 +26,10 @@ pub enum Piece {
     UsageLimit(Option<i64>),
 }
 
+/// What a journal says of [`Piece::UsageLimit`], as any other status is told in
+/// [`Piece::Failed`].
+pub const USAGE_LIMIT_WHY: &str = "status 429: code=usage_limit";
+
 /// One function call the model asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {

@@ -329,6 +329,9 @@ async fn first_chat(chat: &ChatModel) -> Result<(), String> {
             match piece {
                 pai_mind::model::Piece::Done => return Ok(()),
                 pai_mind::model::Piece::Failed(why) => return Err(why),
+                pai_mind::model::Piece::UsageLimit(_) => {
+                    return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
+                }
                 _ => {}
             }
         }

@@ -660,6 +660,7 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
         Turn::says(&["seeing: x"]).ending(End::Failed),
+        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(0, &awake(), Fresh::default());
@@ -668,6 +669,14 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     stream.poll(10_000_000, &awake(), Fresh::default());
     let out = until_said(&mut stream, 10_000_001, &awake()).await;
     assert!(matches!(out.as_slice(), [Out::Failed(2, _)]), "{out:?}");
+    // The service's usage limit is told as the status it came with, and refuses no request.
+    stream.poll(40_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 40_000_001, &awake()).await;
+    let [Out::Failed(3, why)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(why, "status 429: code=usage_limit");
+    assert!(!crate::stream::refused(why));
 }
 
 #[test]

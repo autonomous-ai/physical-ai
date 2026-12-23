@@ -817,6 +817,7 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
+            Piece::UsageLimit(_) => return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned()),
         }
     }
     Err("cut".to_owned())
