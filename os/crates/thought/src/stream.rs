@@ -3,14 +3,19 @@
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
 //! and the skills). Each step appends the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
-//! After its step, the moment is kept in the history as one short line, so the history grows by
-//! a line and a record a step, never by a whole picture.
+//! After a step that did something, the moment is kept in the history as one short line, so the
+//! history grows by a line and a record a step, never by a whole picture. A step that ends in
+//! rest (no action) leaves only a count, which the next kept line carries ("(12 quiet steps
+//! since)"): the history grows with what happens, not with the clock.
 //!
-//! When to step: at once on one of eight events of the world (`world/events`, the kinds that
-//! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a face comes
-//! into view, a touch, its name, a laugh, a line said by someone turned to the lamp),
-//! otherwise on the clock while awake ([`pace`]). Any other line heard is part of the moment,
-//! like a frame, and waits for the next step. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
+//! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
+//! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
+//! waits [`failed_wait`]. A step is a change when one of eight events of the world started it
+//! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone
+//! turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
+//! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
+//! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
 //! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
@@ -29,13 +34,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-/// The clock's step with someone in view and no conversation open: the stream is busiest when
-/// the person is alone with the lamp.
-pub const PACE_ALONE: Duration = Duration::from_secs(5);
-/// While a conversation is open: the talker has the person; the stream keeps up.
-pub const PACE_TALKING: Duration = Duration::from_secs(10);
-/// With nobody in view.
-pub const PACE_EMPTY: Duration = Duration::from_secs(15);
 /// The most one step may take, request to its last word: past it, the stuck step is let go
 /// and the next starts. Qwen 4's whole record takes about 1 s (0.63 s median in desk trial 3).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
@@ -80,16 +78,44 @@ pub fn cause_name(cause: Cause) -> &'static str {
     }
 }
 
-/// The clock's step for what is in view.
-pub fn pace(view: &View) -> Duration {
-    if view.people == 0 {
-        PACE_EMPTY
-    } else if view.conversation_open {
-        PACE_TALKING
-    } else {
-        PACE_ALONE
+/// A failed step's wait before the next, doubling while failures run, so a relay that refuses
+/// or is down isn't asked once a second.
+pub const FAILED_WAIT: Duration = Duration::from_secs(5);
+/// The longest wait after failures in a row.
+pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
+
+/// The wait after `failures` failed steps in a row (1 or more).
+pub fn failed_wait(failures: u32) -> Duration {
+    FAILED_WAIT
+        .saturating_mul(1 << failures.saturating_sub(1).min(4))
+        .min(FAILED_WAIT_MOST)
+}
+
+/// The lamp's wakes, from the mood's own word: a wake is `mood/state` saying `asleep: false`
+/// after it last said `true`. A gap (offline, a state run out, `pai-mood` or `pai-world`
+/// restarting) changes nothing remembered, so a Wi-Fi drop with someone at the desk is no wake
+/// and keeps the conversation (Mood's HOLD on #12525). The first word after the start is no wake
+/// either: the conversation is fresh already.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Waking {
+    said_asleep: Option<bool>,
+}
+
+impl Waking {
+    /// The mood's newest `asleep`, or none when it said nothing fresh: whether the lamp woke.
+    pub fn saw(&mut self, asleep: Option<bool>) -> bool {
+        let Some(asleep) = asleep else {
+            return false;
+        };
+        let woke = self.said_asleep == Some(true) && !asleep;
+        self.said_asleep = Some(asleep);
+        woke
     }
 }
+
+/// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
+/// it is told in the first step, even when it came just before the mood said so.
+pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
 /// The lamp as the newest `world/state`, `mood/state` and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -108,19 +134,7 @@ pub struct View {
 /// acts (`own`, held while it sleeps), online, and the mood fresh and awake. No fresh world or
 /// mood is asleep.
 pub fn awake(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> bool {
-    let Some(world) = world else {
-        return false;
-    };
-    let flag = |field: &str| world[field].as_bool().unwrap_or(false);
-    let own_held = world["hold"]
-        .as_array()
-        .is_some_and(|holds| holds.iter().any(|hold| hold["scope"] == "own"));
-    !flag("muted")
-        && !flag("quiet_hours")
-        && world["privacy"] == "open"
-        && !own_held
-        && online != Some(false)
-        && mood_asleep == Some(false)
+    world.is_some() && online != Some(false) && mood_asleep == Some(false)
 }
 
 /// The view from the newest fresh `world/state`, `robot/online` and `mood/state`'s `asleep`.
@@ -364,6 +378,15 @@ pub struct Stream {
     due_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
+    /// Failed steps in a row, for [`failed_wait`].
+    failures: u32,
+    /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
+    quiet: usize,
+    /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
+    /// are told at the wake. A fresh conversation keeps them.
+    before_waking: Vec<(u64, String)>,
+    /// The newest of those events' ref, with when, for the first step's `cause_id`.
+    before_waking_cause: Option<(u64, String)>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step.
@@ -411,6 +434,10 @@ impl Stream {
             run: String::new(),
             due_us: None,
             pending: false,
+            failures: 0,
+            quiet: 0,
+            before_waking: Vec::new(),
+            before_waking_cause: None,
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -464,6 +491,7 @@ impl Stream {
         self.frames.clear();
         self.let_go = 0;
         self.cause_id = None;
+        self.quiet = 0;
         self.conversation = Conversation::new(opening);
         cut
     }
@@ -503,6 +531,11 @@ impl Stream {
     /// The moment as it stays in the history: one line, the picture left out.
     fn line(&self, cause: Cause) -> String {
         let mut parts = vec![format!("A moment ({})", cause_name(cause))];
+        // The calm since the last kept exchange, as one count (the PM's 08:01, #12464
+        // c7974271836): the history grows with what happens, not with the clock.
+        if self.quiet > 0 {
+            parts.insert(0, format!("({} quiet steps since)", self.quiet));
+        }
         if !self.events.is_empty() {
             parts.push(format!("events: {}", self.events.join("; ")));
         }
@@ -546,11 +579,41 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
             }
-            // Falling asleep (a mute, the slide shut) forgets what was waiting too: nothing
+            // Falling asleep (the mood's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
             self.forget();
             self.due_us = None;
+            // The world's events, never a line or a frame, are kept a moment for the wake.
+            let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
+            self.before_waking.retain(|(at, _)| *at >= keep_from);
+            if !fresh.events.is_empty()
+                && let Some(cause) = fresh.cause_id
+            {
+                self.before_waking_cause = Some((now_us, cause));
+            }
+            self.before_waking
+                .extend(fresh.events.into_iter().map(|event| (now_us, event)));
+            let over = self.before_waking.len().saturating_sub(MOST_PER_MOMENT);
+            self.before_waking.drain(..over);
             return out;
+        }
+        // Awake: what the world said in the moment before is told now, and starts the step.
+        let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
+        let mut fresh = fresh;
+        let mut before: Vec<String> = std::mem::take(&mut self.before_waking)
+            .into_iter()
+            .filter(|(at, _)| *at >= keep_from)
+            .map(|(_, event)| event)
+            .collect();
+        if !before.is_empty() {
+            before.append(&mut fresh.events);
+            fresh.events = before;
+        }
+        if let Some((at, cause)) = self.before_waking_cause.take()
+            && at >= keep_from
+            && fresh.cause_id.is_none()
+        {
+            fresh.cause_id = Some(cause);
         }
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
@@ -601,6 +664,7 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
+                            let rest = step.actions.is_empty();
                             match step.check() {
                                 Ok(()) => out.push(Out::Step(Box::new(step), took)),
                                 Err(_) => out.push(Out::Refused(
@@ -608,7 +672,14 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            self.conversation.keep(running.line, text);
+                            // A rest leaves only its count; a step that did something keeps its
+                            // line and record, the count of the calm before it on its line.
+                            if rest {
+                                self.quiet += 1;
+                            } else {
+                                self.conversation.keep(running.line, text);
+                                self.quiet = 0;
+                            }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),
@@ -624,8 +695,21 @@ impl Stream {
                     out.push(Out::Failed(running.id, why));
                 }
             }
-            self.due_us = Some(now_us + pace(view).as_micros() as u64);
+            let failed = matches!(out.last(), Some(Out::Failed(..)));
+            self.failures = if failed { self.failures + 1 } else { 0 };
+            self.due_us = Some(
+                now_us
+                    + if failed {
+                        failed_wait(self.failures)
+                    } else {
+                        Duration::ZERO
+                    }
+                    .as_micros() as u64,
+            );
         }
+        // A summary waiting is swapped in between two steps, before the next starts: a stream
+        // that never stops has no other quiet moment.
+        self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
@@ -634,7 +718,6 @@ impl Stream {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
-        self.summarise(changed, &mut out);
         out
     }
 
@@ -775,6 +858,9 @@ pub fn picture(world: &Value) -> String {
         "focus",
         "touch",
         "air",
+        // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
+        // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        "heard",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()
