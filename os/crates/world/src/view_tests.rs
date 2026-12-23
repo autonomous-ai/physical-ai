@@ -2204,3 +2204,84 @@ fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
     assert!(run.world.view(again + 60 * S, false).heard.is_some());
     assert!(run.world.view(again + 60 * S + MS, false).heard.is_none());
 }
+
+/// The PM's 22:30, 23 Dec: how long since anyone spoke, to the lamp or not, however long the quiet
+/// is. A line of the room's noise, with no words in it, is nobody speaking.
+#[test]
+fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
+    let mut run = Replay::new();
+    let line = |at: u64, words: Value| {
+        json!({"line": "l-1", "final": true, "called": {"by": "none"},
+               "start_us": at - S, "words": words})
+    };
+    run.feed(Input::HearingLine, "voice", T0, line(T0, Value::Null));
+    assert!(run.world.view(T0, false).heard.is_none(), "noise");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(T0 + S, json!("dear Anna")),
+    );
+    let ago = |run: &mut Replay, at: u64| run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+    assert_eq!(ago(&mut run, T0 + 3 * S), Some(2_000));
+    assert_eq!(ago(&mut run, T0 + 1_801 * S), Some(1_800_000));
+    // Its age alone isn't a new moment, and none of the words are in the picture.
+    assert!(same_view(
+        &run.world.view(T0 + 1_801 * S, false),
+        &run.world.view(T0 + 1_802 * S, false)
+    ));
+    let told = serde_json::to_string(&run.world.view(T0 + 2 * S, false)).unwrap();
+    assert!(!told.contains("Anna"), "{told}");
+    // Noise after it doesn't start the count again, and neither does `voice/heard` alone: it still
+    // carries the lamp's own voice heard back, which `hearing/line` takes out of the words.
+    let later = T0 + 1_810 * S;
+    run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
+    assert_eq!(ago(&mut run, later), Some(1_809_000));
+    let heard = json!({"request": 1, "text": "hello", "finished": false});
+    run.feed(Input::Heard, "voice", later, heard);
+    assert_eq!(ago(&mut run, later + S), Some(1_810_000));
+}
+
+/// What changed in the last half minute, in one line, each kind once with its age; the lamp's own
+/// acts aren't news.
+#[test]
+fn the_news_is_one_short_line_of_what_changed_lately() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).news, None);
+    run.world.grown.event(WorldEventKind::Laughed, T0, None);
+    run.world.grown.event(WorldEventKind::Outcome, T0, None);
+    run.world.grown.event(WorldEventKind::Facing, T0 + S, None);
+    run.world
+        .grown
+        .event(WorldEventKind::Laughed, T0 + 5 * S, None);
+    let view = run.world.view(T0 + 5 * S, false);
+    assert_eq!(
+        view.news.as_deref(),
+        Some("someone turned to you 4 s ago, someone laughed just now")
+    );
+    view.check().unwrap();
+    assert_eq!(
+        run.world.view(T0 + 32 * S, false).news.as_deref(),
+        Some("someone laughed 27 s ago")
+    );
+    assert_eq!(run.world.view(T0 + 36 * S, false).news, None);
+}
+
+/// The four longest changes there are fit the line's bound.
+#[test]
+fn the_longest_news_fits() {
+    let mut run = Replay::new();
+    for kind in [
+        WorldEventKind::FaceGone,
+        WorldEventKind::ConversationOver,
+        WorldEventKind::SlideOpen,
+        WorldEventKind::Known,
+        WorldEventKind::HandOn,
+        WorldEventKind::SlideShut,
+    ] {
+        run.world.grown.event(kind, T0, None);
+    }
+    let view = run.world.view(T0 + 29 * S, false);
+    assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
+    view.check().unwrap();
+}
