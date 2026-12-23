@@ -17,11 +17,15 @@ office lamps asks. Each line is PASS, FAIL or SHOW (a number for a person to jud
 - **Moves (piece Q):** each kind of body move, how long it took (median, fastest, slowest), and the warmest servo's
   reading at the start, at most and at the end (from the body's `diagnostics`). Run it before and after the moves are
   opened up, on the same lamp, and compare.
+- **The done bar (the PM's 14:47), first, as Builder 3's strip counts it (#12644):** "Hey Lamp" answered within 3 s, a
+  stop held within 1 s, rest at 90% or more, steps cut under 10%, awake or asleep, restarts, and `pai-act`'s turns given,
+  cut and passed by rank. `--bar` prints only this table, for Pipeline after every switch.
 - **Robotic (the PM's 12:49):** the lamp's own lines said again within 10 min (by a hash, never the words), looks at the
   same target in a row, body moves a minute by kind, and the share of steps that end in rest.
 """
 import argparse
 import hashlib
+import json
 import os
 import sys
 from collections import Counter
@@ -220,12 +224,146 @@ def robotic(messages, steps):
         if steps else "no `thought/step`")
 
 
+CALL_PIECES_US = 4_000_000      # name/heard pieces this close are one call (Builder 3's strip, #12644)
+ANSWER_LOOK_US = 10_000_000     # no answer in 10 s: unanswered
+STOP_PIECES_US = 2_000_000
+REST_SHARE_LEAST = 0.90
+STEP_CUT_MOST = 0.10
+RANKS = {"app": 2, "attention": 3, "talk": 4, "thought": 5, "expression": 6}
+
+
+def groups(times, apart):
+    out = []
+    for t in sorted(times):
+        if not out or t - out[-1] >= apart:
+            out.append(t)
+    return out
+
+
+def step_numbers(steps):
+    """{run: [n]} from `thought/step` ids, `{run}-{n}`: a step is numbered when it begins, and a cut step's number never
+    reaches the bus, so the numbers missing within a run are the steps cut (or failed) before they ended."""
+    runs = {}
+    for m in steps:
+        run, _, n = str(m.payload.get("id", "")).rpartition("-")
+        if n.isdigit():
+            runs.setdefault(run, []).append(int(n))
+    return runs
+
+
+def done_bar(messages, steps, rows):
+    """The done bar as one table (the PM's 14:47 on #12464), from the recording and on the recorder's clock (`recv_us`),
+    each line the same as Builder 3's strip on Inside the lamp (#12644): "Hey Lamp" to the first answer, stop to the hold,
+    the rest share, the cut share, restarts, and `pai-act`'s turns given and cut by rank."""
+    print("--- the done bar")
+    t = lambda m: m.recv_us
+
+    # "Hey Lamp" answered within 3 s: from each call (name/heard, pieces within 4 s one call) to the first answer:
+    # `pai-talk`'s turn given, the voice's outcome less its time, or the voice speaking.
+    calls = groups([t(m) for m in check.on(messages, "name/heard")], CALL_PIECES_US)
+    answers = sorted([t(m) for m in check.on(messages, "act/turns") if m.payload.get("from") == "talk" and m.payload.get("turn") == "given"]
+                     + [t(m) - 1000 * int(m.payload.get("took_ms") or 0) for m in check.on(messages, "robot/outcome")
+                        if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
+                     + [at for at, s in [(t(m), m.payload.get("state")) for m in check.on(messages, "voice/state")] if s == "speaking"])
+    waits = []
+    for c in calls:
+        first = next((a for a in answers if c <= a <= c + ANSWER_LOOK_US), None)
+        waits.append(None if first is None else first - c)
+    quick = [w for w in waits if w is not None and w <= ANSWER_WITHIN_US]
+    said = sorted(f"{w / 1e6:.1f}" for w in waits if w is not None)
+    say("PASS" if calls and len(quick) == len(calls) else "FAIL" if calls else "SHOW", "bar-hey-lamp-3s",
+        f"{len(quick)} of {len(calls)} call(s) answered within 3 s (s: {', '.join(said) or 'none'}; "
+        f"{sum(w is None for w in waits)} unanswered in 10 s)" if calls else "no `name/heard` in the recording")
+
+    # Stop within 1 s: from each stop/heard (pieces within 2 s one stop) to the gate's hold with a scope or a cut.
+    stops = groups([t(m) for m in check.on(messages, "stop/heard")], STOP_PIECES_US)
+    held = sorted([t(m) for m in check.on(messages, "gate/hold") if m.payload.get("scopes")]
+                  + [t(m) for m in check.on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"])
+    took = []
+    for st in stops:
+        first = next((h for h in held if st <= h <= st + ANSWER_LOOK_US), None)
+        took.append(None if first is None else first - st)
+    inside = [w for w in took if w is not None and w <= STOP_WITHIN_US]
+    ms = sorted(w // 1000 for w in took if w is not None)
+    say("PASS" if stops and len(inside) == len(stops) else "FAIL" if stops else "SHOW", "bar-stop-1s",
+        f"{len(inside)} of {len(stops)} stop(s) held or cut within 1 s (median {ms[len(ms) // 2] if ms else '-'} ms; "
+        f"{sum(w is None for w in took)} with neither in 10 s)" if stops else "no `stop/heard` in the recording")
+
+    # Rest at 90% or more.
+    rest = [m for m in steps if not (m.payload.get("actions") or [])]
+    share = len(rest) / len(steps) if steps else None
+    say("PASS" if share is not None and share >= REST_SHARE_LEAST else "FAIL" if steps else "SHOW", "bar-rest-90",
+        f"{len(rest)} of {len(steps)} step(s) ended with no action ({100 * share:.0f}%)" if steps else "no `thought/step`")
+
+    # Steps cut under 10%: the numbers each run began that never reached the bus.
+    runs = step_numbers(steps)
+    begun = sum(max(ns) - min(ns) + 1 for ns in runs.values())
+    missing = sum(max(ns) - min(ns) + 1 - len(set(ns)) for ns in runs.values())
+    say("PASS" if begun and missing <= STEP_CUT_MOST * begun else "FAIL" if begun else "SHOW", "bar-steps-cut-10",
+        f"{missing} of {begun} step(s) begun never ended ({100 * missing / begun:.0f}%: cut or failed, from the step "
+        f"numbers missing within each run)" if begun else "no numbered `thought/step`")
+
+    # Awake or asleep.
+    states = [bool(m.payload.get("asleep")) for m in check.on(messages, "mood/state") or check.on(messages, "thought/state")]
+    say("SHOW", "bar-awake", f"asleep in {sum(states)} of {len(states)} state message(s), now {'asleep' if states[-1] else 'awake'}"
+        if states else "no `mood/state` or `thought/state`")
+
+    # Restarts: the recorder marks a message whose publisher began again (`restarted`), and a new boot id is a reboot.
+    again = Counter(r["header"].get("source") or r["header"].get("topic") for r in rows if r.get("restarted"))
+    boots = {r["header"].get("boot") for r in rows if r["header"].get("boot")}
+    say("PASS" if not again and len(boots) <= 1 else "FAIL", "bar-restarts",
+        f"{sum(again.values())} publisher restart(s)" + (f" ({', '.join(f'{k} {v}' for k, v in again.most_common())})" if again else "")
+        + f"; {max(0, len(boots) - 1)} reboot(s)")
+
+    # pai-act's turns by rank: given, follows, waits, passed (and why), and the given ones that ended cut.
+    turns = check.on(messages, "act/turns")
+    if not turns:
+        say("SHOW", "bar-turns", "no `act/turns`: the build has no `pai-act`, or it gave no turn")
+        return
+    outcome = {}
+    for m in check.on(messages, "robot/outcome"):
+        for key in (m.payload.get("ask"), m.payload.get("cause")):
+            if key:
+                outcome.setdefault(str(key), m.payload.get("outcome"))
+    by = {}
+    for m in turns:
+        p = m.payload
+        row = by.setdefault(p.get("from") or "?", Counter())
+        row[p.get("turn") or "?"] += 1
+        if p.get("turn") == "passed":
+            row["why " + str(p.get("why"))] += 1
+        if p.get("turn") == "given" and outcome.get(str(p.get("id"))) == "cut":
+            row["given, cut"] += 1
+    for who, row in sorted(by.items(), key=lambda kv: RANKS.get(kv[0], 9)):
+        say("SHOW", "bar-turns", f"rank {RANKS.get(who, '?')} {who}: given {row['given']} (cut {row['given, cut']}), "
+            f"follows {row['follows']}, waits {row['waits']}, passed {row['passed']}"
+            + "".join(f", {k} {v}" for k, v in sorted(row.items()) if k.startswith("why ")))
+
+
+def raw_rows(path):
+    out = []
+    with open(path) as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and isinstance(row.get("header"), dict):
+                out.append(row)
+    return out
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("recording")
+    parser.add_argument("--bar", action="store_true", help="only the done bar's table")
     args = parser.parse_args(argv)
     messages = check.read(args.recording)
     steps = check.on(messages, "thought/step")
+    done_bar(messages, steps, raw_rows(args.recording))
+    if args.bar:
+        return 0
+    print("--- the rest")
     talk(messages)
     sees(messages, steps)
     thinks(messages, steps)
