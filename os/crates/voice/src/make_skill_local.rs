@@ -4963,6 +4963,12 @@ struct Lines {
 /// a person's, so nothing is said over it.
 const MOST_OPEN: usize = 64;
 
+impl Default for LinesSince {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LinesSince {
     pub const fn new() -> Self {
         Self(std::sync::Mutex::new(Lines {
