@@ -8079,6 +8079,48 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
+        // the pose the lamp is in, held to the reach it has now: the base inside the body's own
+        // span around home, the head inside its bounds, the arm inside its window, none farther
+        // than a gesture may take it.
+        if let Some((name, look)) = asked_now.gesture.and_then(crate::aim_run::marked) {
+            let around = |at: f32, less: f32, more: f32, (least, most): (f32, f32)| -> [u16; 2] {
+                [
+                    (at - less).max(least).clamp(0.0, 4_095.0) as u16,
+                    (at + more).min(most).clamp(0.0, 4_095.0) as u16,
+                ]
+            };
+            let arm = arm_written.map(f32::from);
+            let window = |index: usize| {
+                let (least, most) = bus.arm_windows[index];
+                (f32::from(least), f32::from(most))
+            };
+            let pose = [commanded[2], arm[0], arm[1], commanded[1], commanded[0]]
+                .map(|at| at.round().clamp(0.0, 4_095.0) as u16);
+            let spans = [
+                around(
+                    commanded[2],
+                    own_yaw_low,
+                    own_yaw_high,
+                    (home_now[2] - own_yaw_low, home_now[2] + own_yaw_high),
+                ),
+                around(arm[0], gesture_low[3], gesture_high[3], window(0)),
+                around(arm[1], gesture_low[4], gesture_high[4], window(1)),
+                around(
+                    commanded[1],
+                    gesture_low[1],
+                    gesture_high[1],
+                    (low[1], high[1]),
+                ),
+                around(
+                    commanded[0],
+                    gesture_low[0],
+                    gesture_high[0],
+                    (low[0], high[0]),
+                ),
+            ];
+            asked_now.gesture = Some(crate::aim_run::played(name, look, pose, spans));
+        }
         // A look asked elsewhere (a direction, a peek) ends the gaze's
         // following of the stream's look.
         if asked_now.gesture.is_some_and(|clip| {

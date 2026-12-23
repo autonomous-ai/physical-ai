@@ -489,7 +489,7 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
-    pub const NAMED: [&str; 27] = [
+    pub const NAMED: [&str; 32] = [
         "nod",
         "headshake",
         "look_left",
@@ -519,6 +519,13 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
+        // Whole-arm looks shaped like v1's aim presets (contract 0.71, piece Q; `pai-body`'s `aim`):
+        // down at a page on the desk, at the person, up at the wall ahead, and to either side.
+        "aim_desk",
+        "aim_user",
+        "aim_wall",
+        "aim_left",
+        "aim_right",
     ];
 
     pub fn declaration() -> Declaration {

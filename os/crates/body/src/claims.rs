@@ -196,6 +196,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -660,6 +661,8 @@ impl Door {
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
+        // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
+        crate::aim_run::warm();
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
