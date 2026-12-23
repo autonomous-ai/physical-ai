@@ -178,19 +178,19 @@ What the lamp feels (`mood/state`, [thought.md](thought.md#awake-asleep-and-the-
 shows in both at once, from one planner (Brain v3's amygdala,
 [brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
 
-| Felt | The body | The ring, over a white or warm light |
+| Felt | The head | The ring, over a white or warm light |
 |---|---|---|
-| Curious | Head cocked to one side | Cyan, their level, a 5 s breath |
-| Excited | Up and straight, after a large quick wiggle | Yellow, two levels up, a deep 4 s breath |
-| Happy | Up and tilted, after a small wiggle | Warm, one level up, a 6 s breath |
-| Playful | Tilted, after a quick wag | Orange, one level up, a deep 4.5 s breath |
-| Bored | Sunk and turned away | Warm, one level down, still |
-| Surprised | Up fast, then still | White, two levels up, still |
-| Caring | Bent toward them, a little to one side | Pink, their level, an 8 s breath |
-| Shy | Down and turned to the other side | Pink, one level down, still |
-| Sad | Sinks slowly | Blue, one level down, a 10 s breath |
-| Tired | Sinks as far as it goes, slower still | Orange, one level down, a 12 s breath |
-| Confused | Cocked and drawn down, after one slow look each way | Purple, their level, a 7 s breath |
+| Curious | Its own height | Cyan, their level, a 5 s breath |
+| Excited | Tallest | Yellow, two levels up, a deep 4 s breath |
+| Happy | Taller | Warm, one level up, a 6 s breath |
+| Amused | Taller | Yellow, one level up, a 5 s breath |
+| Playful | Taller | Orange, one level up, a deep 4.5 s breath |
+| Surprised | Tallest, at once | White, two levels up, still |
+| Scared | Low, at once | White, one level down, a 4 s breath |
+| Shy | Lower | Pink, one level down, still |
+| Sad | Lower, sinking slowly | Blue, one level down, a 10 s breath |
+| Sleepy | Lowest, slower still | Orange, one level down, a 12 s breath |
+| Confused | Its own height | Purple, their level, a 7 s breath |
 
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.

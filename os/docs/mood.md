@@ -9,16 +9,16 @@ and every second, good for 2.5 s. It needs no model and no network.
 |---|---:|---:|---:|---:|
 | No feeling | 1 | 0.30 | 0.60 | 1 |
 | `curious` | 1 | 0.45 | 0.55 | 1.09 |
-| `happy` | 1 | 0.40 | 0.63 | 1.06 |
+| `happy`, `amused` | 1 | 0.40 | 0.63 | 1.06 |
 | `excited` | 1 | 0.70 | 0.60 | 1.25 |
 | `playful` | 1 | 0.60 | 0.63 | 1.19 |
 | `surprised` | 1 | 0.55 | 0.60 | 1.16 |
-| The other six | 1 | 0.30 | 0.60 | 1 |
+| The other five | 1 | 0.30 | 0.60 | 1 |
 | Asleep | 0 | 0.30 | 0.60 | 0.7 |
 
 The numbers are authored, not fitted to a lamp. `felt` carries the feeling's
 name and when it ends. It never leaves the lamp, and the numbers do, so `sad`,
-`caring`, `shy`, `tired`, `bored` and `confused` have the numbers of no feeling: no program can read from them that someone
+`scared`, `shy`, `sleepy` and `confused` have the numbers of no feeling: no program can read from them that someone
 is low.
 
 **Who reads it:** the head and the ring (sleep, the feeling and the one breath,

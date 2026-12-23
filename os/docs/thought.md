@@ -404,7 +404,7 @@ again.
 one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change, once sleep is back.
 
 **The feeling** is the one a step's `mood` answer names, the whole answer: `curious`, `excited`,
-`happy`, `playful`, `bored`, `surprised`, `caring`, `shy`, `sad`, `tired` or `confused`
+`happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`
 (`pai_msgs::FeltKind::NAMED`). It is held for 90 s after a step last named it (`FELT_HOLD_US`), and
 another takes its place only once it has stayed 5 s (`FELT_STAYS_US`). `calm`, the twelfth, is no
 feeling held: it ends the one there is once that has stayed 20 s (`CALM_WAITS_US`), since most steps

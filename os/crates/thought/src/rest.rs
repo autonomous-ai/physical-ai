@@ -30,7 +30,7 @@ pub const FELT_STAYS_US: u64 = 5_000_000;
 pub const CALM_WAITS_US: u64 = 20_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
 /// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
-/// caring, shy, tired, bored and confused have calm's: no number may tell a program that someone
+/// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
 /// here is low.
 const CALM: (f32, f32) = (0.30, 0.60);
 const HAPPY: (f32, f32) = (0.40, 0.63);
@@ -155,17 +155,16 @@ impl Rest {
             return (0.0, CALM.0, CALM.1);
         }
         let (energy, warmth) = match self.felt() {
-            Some(FeltKind::Happy) => HAPPY,
+            Some(FeltKind::Happy | FeltKind::Amused) => HAPPY,
             Some(FeltKind::Excited) => EXCITED,
             Some(FeltKind::Playful) => PLAYFUL,
             Some(FeltKind::Surprised) => SURPRISED,
             Some(FeltKind::Curious) => CURIOUS,
             Some(
-                FeltKind::Bored
-                | FeltKind::Caring
+                FeltKind::Scared
                 | FeltKind::Shy
                 | FeltKind::Sad
-                | FeltKind::Tired
+                | FeltKind::Sleepy
                 | FeltKind::Confused,
             )
             | None => CALM,

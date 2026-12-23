@@ -784,12 +784,12 @@ impl Face {
             Some(FeltKind::Excited | FeltKind::Playful) => BREATH_DEEP,
             Some(
                 FeltKind::Sad
-                | FeltKind::Tired
-                | FeltKind::Bored
+                | FeltKind::Sleepy
+                | FeltKind::Scared
                 | FeltKind::Shy
                 | FeltKind::Surprised,
             ) => BREATH_SMALL,
-            Some(FeltKind::Happy | FeltKind::Curious | FeltKind::Caring | FeltKind::Confused)
+            Some(FeltKind::Happy | FeltKind::Amused | FeltKind::Curious | FeltKind::Confused)
             | None => 1.0,
         };
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
