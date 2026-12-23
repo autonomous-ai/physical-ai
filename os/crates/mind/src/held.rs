@@ -159,6 +159,15 @@ impl Held {
         })
     }
 
+    /// What the model is asked when a sound cut the last answer and no words came of it: what was
+    /// heard, what was not, and the choice, which is the model's. The answer stays held after a
+    /// quiet, for the next such sound. None when that answer is not the one held.
+    pub fn for_no_words(&self, cut: &CutHeard) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref().filter(|told| told.line == cut.line)?;
+        Some(no_words(&told.words, cut.heard))
+    }
+
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
     /// line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
@@ -187,7 +196,27 @@ fn split(words: &str, heard: u32) -> (&str, &str) {
 
 /// What the model is told beside the line that follows a pause.
 fn note(words: &str, heard: Option<u32>) -> String {
-    let was = match heard.map(|heard| split(words, heard)) {
+    let was = was(words, heard);
+    format!(
+        "(For you to know: the person asked you to wait while you were speaking, so you paused. \
+{was} What they say now may ask for the rest, or be about something new.)"
+    )
+}
+
+/// What stands in the person's place when no words came of the sound that cut the answer.
+fn no_words(words: &str, heard: u32) -> String {
+    let was = was(words, Some(heard));
+    format!(
+        "(Nobody's words: a sound cut in while you were speaking, and you stopped. It may have been \
+a person, too short or unclear to make out, or only a noise in the room. {was} Choose as a person \
+would. Go on from where you were, with the words they did not hear and nothing before them. Or ask \
+in a few words whether they said something. Or, if you had said enough, write only [quiet].)"
+    )
+}
+
+/// What was heard of `words`, and what was not.
+fn was(words: &str, heard: Option<u32>) -> String {
+    match heard.map(|heard| split(words, heard)) {
         None => format!(
             "You were saying: \"{}\" They may not have heard all of it.",
             words.trim()
@@ -199,11 +228,7 @@ fn note(words: &str, heard: Option<u32>) -> String {
         Some((said, rest)) => {
             format!("They heard: \"{said}\" They did not yet hear: \"{rest}\"")
         }
-    };
-    format!(
-        "(For you to know: the person asked you to wait while you were speaking, so you paused. \
-{was} What they say now may ask for the rest, or be about something new.)"
-    )
+    }
 }
 
 #[cfg(test)]

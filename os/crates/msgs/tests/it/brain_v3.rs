@@ -1208,6 +1208,12 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         &["line", "words", "called", "start_us"],
     );
     assert_eq!(after.check(), Ok(()));
+    // No words, of a sound that cut an answer (contract 0.110).
+    let wordless = MindHearRequest {
+        words: String::new(),
+        ..after
+    };
+    assert_eq!(wordless.check(), Ok(()));
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
     let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);

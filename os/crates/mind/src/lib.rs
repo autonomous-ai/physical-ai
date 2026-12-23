@@ -735,10 +735,14 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
         };
-        let ended = if line.words.trim().is_empty() {
+        // No words, of a sound that cut an answer: the model says what is said now.
+        let wordless = line.words.trim().is_empty();
+        let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let Some(asked) = self.asks_for_quiet(&line).await {
             asked
+        } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
+            self.answer_no_words(turn, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -780,6 +784,7 @@ impl Mind {
         };
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
+            && !wordless
             && matches!(
                 quiet,
                 Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
@@ -978,6 +983,30 @@ impl Mind {
             ask.tools.clear();
         }
         ended::WHOLE
+    }
+
+    /// The model's choice when a sound cut the answer `cut` names and no words came of it: go on
+    /// with it, ask, or stay quiet. It gets no functions: nobody asked for anything. A model that
+    /// fails says nothing, as does an answer no longer held.
+    async fn answer_no_words(
+        &self,
+        turn: u64,
+        cut: &pai_msgs::CutHeard,
+        answer: &mut Answer,
+    ) -> &'static str {
+        let Some(asked) = self.held.for_no_words(cut) else {
+            return quiet::NO_WORDS;
+        };
+        let (world, own) = tokio::join!(self.world(), self.last_lines(None));
+        let mut system = prompt(world.as_ref(), None, &[]);
+        system.push_str(&own_lines_note(&own));
+        match self
+            .round(turn, Ask::line(&system, &asked, Vec::new()), answer)
+            .await
+        {
+            Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
+            Err(code) => code,
+        }
     }
 
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
