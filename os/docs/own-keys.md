@@ -145,6 +145,14 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   endpoint that isn't https) is passed over for the relay, said by its
   error's kind.
 
+**The answers are the mind's.** With the voice's `PAI_SECOND_CHAT=agent` (the
+product), the voice leaves the person's model key unused, and `pai-mind` asks
+the person's model itself, from the same folder (`--own-keys`, its unit;
+[mind.md](mind.md), "The model"). The lamp's own model answers when the
+person's gives no first word. Deepgram's and the voices' keys stay the voice's.
+Not yet: the app's warning for a refused model key, which the voice's
+`voice-keys` report gave. The mind's journal says it.
+
 After a change the helper restarts the voice (`systemctl try-restart`) once
 the voice has rested 1 s with nobody heard and nothing said
 (`change::KEY_CHANGE_QUIET`, the lead's call on #8710: not an update's
