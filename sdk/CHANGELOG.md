@@ -30,7 +30,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 - Tell a bedtime story with real shadows: `pai env open shadow-story`.
 
-## 0.1.113rc13 · not released
+## 0.1.113rc13 · release candidate 13
 
 - `pai env submit` sends The Low Ceiling (`comedy-club`) for an official score, with the lamp or Reachy Mini. `pai env test` still reports the practice goals.
 
