@@ -37,6 +37,31 @@ class Hops(unittest.TestCase):
         (got,), _ = hops.turns(turn(1000.0, first=2100, piece=2200, audio=2600))
         self.assertEqual([round(got[h]) for h in hops.HOPS], [250, 20, 90, 810, 1200, 80, 400])
 
+    def test_the_minds_answer_is_timed_by_when_its_first_piece_was_sent(self):
+        said = "first piece to the voice 1000 ms after the words were heard, 5 words"
+        sent = ("ElevenLabs piece %d: 21 chars, sent %d ms after the words were heard on a reused connection; "
+                "its first audio byte 390 ms after it went")
+        lines = turn(1000.0)
+        self.assertIn(said, lines[1])
+        second = lines[1].replace(said, sent % (2, 1300))
+        lines[1] = lines[1].replace(said, sent % (1, 1000))
+        (got,), left = hops.turns([second] + lines)
+        self.assertEqual([round(got[h]) for h in hops.HOPS], [250, 20, 90, 810, 0, 80, 400])
+        self.assertEqual(left, 0)
+
+    def test_a_copy_reads_the_same_in_each_form(self):
+        now = datetime.datetime(2026, 12, 23, 7, 0)
+        at = datetime.datetime(2026, 12, 23, 6, 45).timestamp()
+        for form in ("%b %d %H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S.%f+07:00"):
+            lines = []
+            for line in turn(at):
+                stamp, _, rest = line.partition(" ")
+                lines.append(datetime.datetime.fromtimestamp(float(stamp)).strftime(form) + " " + rest)
+            got, left = hops.turns(hops.copied(lines, now))
+            self.assertEqual(([t["all"] for t in got], left), ([1650], 0))
+            self.assertAlmostEqual(got[0]["at"], at * 1000, delta=1)
+        self.assertEqual(list(hops.copied(turn(at), now)), turn(at))
+
     def test_a_request_number_used_again_after_a_restart_is_its_own_turn(self):
         got, _ = hops.turns(turn(1000.0) + turn(5000.0, audio=3400))
         self.assertEqual([t["all"] for t in got], [1650, 3650])
@@ -69,6 +94,8 @@ class Hops(unittest.TestCase):
             voice = f.read()
         with open(os.path.join(crates, "mind", "src", "lib.rs")) as f:
             mind = f.read()
+        with open(os.path.join(crates, "voice", "src", "second_provider", "net", "tts.rs")) as f:
+            self.assertIn("request {} {} piece {}: {} chars, sent {} ms after the words were heard on", f.read())
         for said in ("heard {} words, the last {} ms after the line ended",
                      "first piece to the voice {} ms after the words were heard",
                      "first answer audio {first_ms} ms after the words were heard",

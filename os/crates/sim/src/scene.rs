@@ -43,6 +43,9 @@
 //!   then on, its pose with each look. No pose is said before the first.
 //!   A scene with neither word passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
+//! - `mute`, `unmute`: the voice's mute, as a long press of the button
+//!   does it: `voice/mute`, at once and every second. A `say` while muted is
+//!   heard by nobody
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -73,9 +76,9 @@
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
-    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
-    SpeakingFrom, SpeakingState, Speech, StoodUp,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy, NameHeard,
+    OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow,
+    Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -272,6 +275,8 @@ pub enum Act {
     LampStands(bool),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
+    /// The voice muted (true), as a long press of the button does it, or open again.
+    Mute(bool),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -326,6 +331,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("look", "back") => Act::LookAway(false),
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
+            ("mute", "") => Act::Mute(true),
+            ("unmute", "") => Act::Mute(false),
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -333,7 +340,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -410,6 +417,8 @@ struct Out {
     body: Option<(Publisher, Publisher)>,
     /// The ears' room sound, said while someone talks.
     ears: Publisher,
+    /// `voice/mute`, made at the first `mute` or `unmute`.
+    mute: Option<Publisher>,
 }
 
 impl Out {
@@ -449,6 +458,7 @@ impl Out {
                 "name",
             ))?,
             body: None,
+            mute: None,
             ears: stamped(bus.publisher_declared(
                 SoundClasses::TOPIC,
                 &SoundClasses::declaration(),
@@ -822,6 +832,9 @@ pub fn play_with(
     let mut activity_said: Option<(u64, Activity)> = None;
     let mut stands: Option<bool> = None;
     let mut limits_said: Option<u64> = None;
+    // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
+    let mut muted: Option<bool> = None;
+    let mut mute_said: Option<(u64, bool)> = None;
     let mut elapsed = Duration::ZERO;
     loop {
         let now_us = start_us + elapsed.as_micros() as u64;
@@ -835,6 +848,8 @@ pub fn play_with(
                     person.arrived_us = Some(now_us);
                 }
                 Act::Sit => person.sat_us = Some(now_us),
+                // As the voice: a muted lamp hears no line.
+                Act::Say(_) if muted == Some(true) => {}
                 Act::Say(text) => {
                     if calls_the_lamp(text) {
                         let heard = NameHeard {
@@ -915,6 +930,16 @@ pub fn play_with(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
+                Act::Mute(on) => {
+                    if out.mute.is_none() {
+                        out.mute = Some(stamped(bus.publisher_declared(
+                            VoiceMute::TOPIC,
+                            &VoiceMute::declaration(),
+                            "voice",
+                        ))?);
+                    }
+                    muted = Some(*on);
+                }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -923,6 +948,19 @@ pub fn play_with(
                 }
                 Act::End => {}
             }
+        }
+        if let (Some(on), Some(mute)) = (muted, out.mute.as_mut())
+            && mute_said.is_none_or(|(at, was)| was != on || now_us.saturating_sub(at) >= 1_000_000)
+        {
+            let said = VoiceMute {
+                muted: on,
+                reason: None,
+                muted_by: on.then_some(MutedBy::Button),
+                control: false,
+                hears_name: false,
+            };
+            mute.publish_json(now_us, &said)?;
+            mute_said = Some((now_us, on));
         }
         // The look: the face while in view, an empty list while not.
         if person.in_view {
@@ -1404,6 +1442,52 @@ mod tests {
             lines += 1;
         }
         assert_eq!(lines, 2, "voice/heard said all the same");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `mute` puts the voice's mute on `voice/mute`, as the button's long press does, said at once and each second; a line said
+    /// then is on no topic, and one after `unmute` is.
+    #[test]
+    fn a_muted_scene_says_so_each_second_and_hears_no_line() {
+        let dir = folder("mute");
+        let events = parse(
+            "0 arrive\n0:01 mute\n0:02 say hello there\n0:04 unmute\n0:05 say thanks\n0:06 end\n",
+        )
+        .unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut mutes = bus
+            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
+            .unwrap();
+        let mut heard = bus
+            .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
+            .unwrap();
+        let (mut told, mut lines) = (Vec::new(), Vec::new());
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            while let Some(said) = mutes.recv(Duration::ZERO).unwrap() {
+                let mute: VoiceMute = said.parse().unwrap();
+                assert!(mute.check().is_ok());
+                assert_eq!(mute.muted_by, mute.muted.then_some(MutedBy::Button));
+                told.push((said.header.at_us / 1_000_000 - 1, mute.muted));
+            }
+            while let Some(said) = heard.recv(Duration::ZERO).unwrap() {
+                lines.push(said.parse::<Speech>().unwrap().text);
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            told,
+            [
+                (1, true),
+                (2, true),
+                (3, true),
+                (4, false),
+                (5, false),
+                (6, false)
+            ]
+        );
+        assert_eq!(lines, ["thanks"]);
         let _ = fs::remove_dir_all(&dir);
     }
 
