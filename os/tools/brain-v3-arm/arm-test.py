@@ -638,7 +638,8 @@ class TheRepo(unittest.TestCase):
                     with open(os.path.join(top, file), encoding="utf-8") as f:
                         code = f.read()
                     for part in ("pai-mind", "pai-thought"):
-                        if part != "pai-" + crate and '"%s.service"' % part in code:
+                        # pai-cloud's reports name every product unit and take no ask (the docstring).
+                        if crate != "cloud" and part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
         self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
 
