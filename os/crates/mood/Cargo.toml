@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 pai-bus = { path = "../bus" }
-pai-local-time = { path = "../local-time" }
 pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true

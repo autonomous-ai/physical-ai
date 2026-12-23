@@ -33,7 +33,7 @@ fn reducer_first_use_repeated_actions_and_long_gap() {
     let mut fresh = Vec::new();
     let mut repeated = Vec::new();
     let mut long_gap = Vec::new();
-    let mut engine = Engine::new("timing-host".into(), 1, Some(540)).unwrap();
+    let mut engine = Engine::new("timing-host".into(), 1).unwrap();
     for n in 1..=2000u64 {
         let now = n * 1000 + 1;
         let event = Event {
@@ -46,7 +46,7 @@ fn reducer_first_use_repeated_actions_and_long_gap() {
             },
         };
         let started = Instant::now();
-        let mut first = Engine::new("timing-host".into(), now - 1, Some(540)).unwrap();
+        let mut first = Engine::new("timing-host".into(), now - 1).unwrap();
         first.apply(now, event.clone()).unwrap();
         black_box(first.snapshot(now, 1, "1234567890abcdef").unwrap());
         fresh.push(started.elapsed().as_nanos());
@@ -57,7 +57,7 @@ fn reducer_first_use_repeated_actions_and_long_gap() {
         repeated.push(started.elapsed().as_nanos());
 
         let started = Instant::now();
-        first.advance(now + 86_400_000_000, Some(540)).unwrap();
+        first.advance(now + 86_400_000_000).unwrap();
         black_box(
             first
                 .snapshot(now + 86_400_000_000, 2, "1234567890abcdef")
@@ -93,7 +93,7 @@ fn authored_bus_cues_to_observed_state_first_and_repeated() {
         .tempdir_in("/tmp")
         .unwrap();
     let bus = Bus::new(root.path()).unwrap();
-    let clock = SystemClock::new("UTC", Some("mood-timing-host")).unwrap();
+    let clock = SystemClock::new(Some("mood-timing-host")).unwrap();
     let mut states = bus
         .subscribe_typed(MoodState::TOPIC, "timing", MoodState::TYPE)
         .unwrap();

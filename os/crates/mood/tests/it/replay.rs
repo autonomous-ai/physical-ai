@@ -53,40 +53,33 @@ fn complete_day_is_bounded_and_explicitly_synthetic() {
 }
 
 #[test]
-fn the_morning_wakes_it_slowly_and_the_night_puts_it_to_sleep() {
+fn it_sleeps_when_nobody_is_around_and_wakes_when_someone_is() {
     let replay = run_authored_day().unwrap();
-    // 22:00 to 07:00, and no other minute of the day.
+    // Asleep from fifteen minutes after the last one goes until the next
+    // comes, and no other minute: no clock in it.
+    let asleep = [
+        (at(0, 15), at(7, 0)),
+        (at(10, 15), at(11, 15)),
+        (at(12, 15), at(13, 30)),
+        (at(14, 30), at(16, 0)),
+        (at(19, 45), at(24, 1)),
+    ];
     for (minute, sample) in replay.samples.iter().enumerate() {
-        let night = !(7 * 60..22 * 60).contains(&(minute % 1_440));
-        assert_eq!(sample.state.asleep, night, "minute {minute}");
+        let sleeps = asleep
+            .iter()
+            .any(|(from, to)| (*from..*to).contains(&minute));
+        assert_eq!(sample.state.asleep, sleeps, "minute {minute}");
     }
-    for sample in &replay.samples[..7 * 60] {
-        close(sample.state.energy, 0.30);
-        close(sample.state.warmth, 0.60);
-    }
-    assert!(state(&replay, 7, 0).awake < 0.01);
-    assert!((0.2..0.5).contains(&state(&replay, 7, 2).awake));
-    assert!(state(&replay, 7, 30).awake > 0.84);
-    let named = state(&replay, 8, 0);
-    assert!(named.awake >= 0.84);
+    let come = state(&replay, 7, 0);
+    close(come.awake, 0.85);
+    assert!(matches!(come.attention, Some(AttentionTarget::Face { .. })));
     assert!(matches!(
-        named.attention,
+        state(&replay, 8, 0).attention,
         Some(AttentionTarget::Face { .. })
     ));
     assert_eq!(state(&replay, 8, 1).attention, None);
-    close(state(&replay, 9, 30).awake, 0.85);
-}
-
-#[test]
-fn a_long_quiet_by_day_slows_it_and_a_direct_cause_rouses_it() {
-    let replay = run_authored_day().unwrap();
-    // Quiet for an hour or more: slow, through the bangs, and awake.
-    for (hour, minute) in [(11, 5), (13, 5), (15, 55), (21, 0)] {
-        let value = state(&replay, hour, minute);
-        assert!(!value.asleep, "{hour}:{minute}");
-        assert!(value.awake < 0.25, "{hour}:{minute}: {}", value.awake);
-    }
-    for (hour, minute) in [(11, 15), (13, 30), (16, 0)] {
+    // As awake with company in the evening as in the morning.
+    for (hour, minute) in [(9, 30), (11, 15), (13, 30), (16, 0), (19, 20)] {
         close(state(&replay, hour, minute).awake, 0.85);
     }
     assert_eq!(
@@ -94,8 +87,10 @@ fn a_long_quiet_by_day_slows_it_and_a_direct_cause_rouses_it() {
         Some(AttentionTarget::Touch)
     );
     assert_eq!(state(&replay, 13, 30).attention, None);
-    assert!(state(&replay, 19, 20).awake < state(&replay, 18, 50).awake - 0.25);
-    assert!(state(&replay, 10, 45).awake < state(&replay, 10, 15).awake);
+}
+
+const fn at(hour: usize, minute: usize) -> usize {
+    hour * 60 + minute
 }
 
 #[test]

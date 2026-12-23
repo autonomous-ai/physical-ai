@@ -42,16 +42,6 @@ fn invalid_startup_preserves_an_existing_bus_byte_for_byte() {
 }
 
 #[test]
-fn binary_requires_an_explicit_local_zone() {
-    let output = command()
-        .args(["--clock-id", "test-host"])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("--zone is required"));
-}
-
-#[test]
 fn a_live_owner_is_exclusive_and_publishes_no_actuator_topics() {
     let root = tempfile::Builder::new()
         .prefix("mop")
@@ -273,11 +263,12 @@ fn on_a_scene_clock_company_builds_over_the_scenes_hours() {
     let _ = owner.0.kill();
 }
 
-/// The whole program over a night, on the scene's clock: up at 21:59 in an
-/// empty room, asleep once it is 22:00, awake again at 07:00, its needs in
-/// every state. `pai-thought` steps only while `asleep` is false.
+/// The whole program on the scene's clock, in an empty room from 20:30:
+/// awake for fifteen minutes, asleep from then, and still asleep at 07:00 and
+/// at noon, its needs in every state. `pai-thought` steps only while `asleep`
+/// is false.
 #[test]
-fn it_sleeps_and_wakes_by_the_scenes_clock_and_always_says_its_needs() {
+fn it_sleeps_after_fifteen_minutes_alone_and_always_says_its_needs() {
     let root = tempfile::Builder::new()
         .prefix("mow")
         .tempdir_in("/tmp")
@@ -293,7 +284,6 @@ fn it_sleeps_and_wakes_by_the_scenes_clock_and_always_says_its_needs() {
         fs::rename(&next, &clock).unwrap();
         noon_us + us
     };
-    // 20:30, so the room has been quiet for an hour and a half by 22:00.
     set(8 * 60 + 30);
     let bus_root = root.path().join("bus");
     let _owner = Owner(
@@ -330,10 +320,10 @@ fn it_sleeps_and_wakes_by_the_scenes_clock_and_always_says_its_needs() {
     };
     state_at(noon_us);
     for (minutes, asleep) in [
-        (9 * 60 + 59, false),
-        (10 * 60, true),
-        (18 * 60 + 59, true),
-        (19 * 60, false),
+        (8 * 60 + 44, false),
+        (8 * 60 + 45, true),
+        (19 * 60, true),
+        (24 * 60, true),
     ] {
         let state = state_at(set(minutes));
         assert_eq!(state["asleep"], asleep, "{minutes} min past noon");

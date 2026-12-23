@@ -18,7 +18,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("duplicate option".into());
         }
         match arg.as_str() {
-            "--zone" => config.zone = Some(args.next().ok_or("--zone needs an IANA name")?),
+            // Taken and not used: the lamp's unit passes it, and sleep is no
+            // longer by the clock, so nothing here reads the local time.
+            "--zone" => drop(args.next().ok_or("--zone needs a value")?),
             "--bus-root" => {
                 config.bus_root =
                     PathBuf::from(args.next().ok_or("--bus-root needs an absolute path")?)

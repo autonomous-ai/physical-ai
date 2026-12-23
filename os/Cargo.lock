@@ -3464,7 +3464,6 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "pai-bus",
- "pai-local-time",
  "pai-msgs",
  "rustix",
  "serde",

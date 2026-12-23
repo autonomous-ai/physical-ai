@@ -1,19 +1,25 @@
 use pai_mood::engine::{
     AIR_QUALIFY_US, DIRECT_ATTENTION_US, ENERGY_HALF_LIFE_US, Engine, Event, EventKind,
-    FACE_ATTENTION_US, FaceTarget, MAX_EVENT_LEASE_US, MINUTE_US, QUIET_BEGIN_US, QUIET_FULL_US,
-    Reject, SECOND_US, SUDDEN_COOLDOWN_US, WARMTH_COOLDOWN_US, WARMTH_HALF_LIFE_US,
+    FACE_ATTENTION_US, FaceTarget, MAX_EVENT_LEASE_US, MINUTE_US, Reject, SECOND_US,
+    SLEEP_AFTER_US, SUDDEN_COOLDOWN_US, WARMTH_COOLDOWN_US, WARMTH_HALF_LIFE_US,
 };
 use pai_msgs::{
     AttentionTarget, Familiarity, MOOD_STATE_PERIOD_US, MOOD_STATE_TTL_US, MoodState, mood_topics,
 };
 
-const DAY: Option<u16> = Some(12 * 60);
-const NIGHT: Option<u16> = Some(23 * 60);
 const BOOT: &str = "0123456789abcdef";
 const NEXT_BOOT: &str = "fedcba9876543210";
 
-fn engine(minute: Option<u16>) -> Engine {
-    Engine::new("host-boot".into(), 0, minute).unwrap()
+fn engine() -> Engine {
+    Engine::new("host-boot".into(), 0).unwrap()
+}
+
+/// Asleep since the start, in an empty room.
+fn sleeping() -> Engine {
+    let mut mood = engine();
+    send(&mut mood, 0, EventKind::Sleep);
+    assert!(state(&mood).asleep);
+    mood
 }
 
 fn leased(observed_us: u64, duration_us: u64, kind: EventKind) -> Event {
@@ -60,49 +66,26 @@ fn same_values(left: &Engine, right: &Engine) {
 }
 
 #[test]
-fn startup_has_explicit_civil_time_boundaries_and_no_personal_state() {
-    for (minute, awake, asleep) in [
-        (None, 0.40, false),
-        (Some(0), 0.0, true),
-        (Some(419), 0.0, true),
-        (Some(420), 0.70, false),
-        (Some(1_139), 0.70, false),
-        (Some(1_140), 0.40, false),
-        (Some(1_319), 0.40, false),
-        (Some(1_320), 0.0, true),
-        (Some(1_439), 0.0, true),
-    ] {
-        let value = state(&engine(minute));
-        close(value.awake, awake);
-        close(value.energy, 0.30);
-        close(value.warmth, 0.60);
-        assert_eq!(value.asleep, asleep);
-        assert_eq!(value.attention, None);
-        assert_eq!(value.familiarity, Familiarity::Unknown);
-    }
+fn startup_is_awake_at_any_hour_with_no_personal_state() {
+    let value = state(&engine());
+    close(value.awake, 0.70);
+    close(value.energy, 0.30);
+    close(value.warmth, 0.60);
+    assert!(!value.asleep);
+    assert_eq!(value.attention, None);
+    assert_eq!(value.familiarity, Familiarity::Unknown);
 }
 
 #[test]
-fn invalid_initial_identity_and_civil_minute_are_rejected() {
-    for id in ["", "white space", "new\nline"] {
-        assert_eq!(
-            Engine::new(id.into(), 0, DAY).unwrap_err(),
-            Reject::InvalidClock
-        );
+fn an_invalid_initial_identity_is_rejected() {
+    for id in ["", "white space", "new\nline", &"x".repeat(129)] {
+        assert_eq!(Engine::new(id.into(), 0).unwrap_err(), Reject::InvalidClock);
     }
-    assert_eq!(
-        Engine::new("x".repeat(129), 0, DAY).unwrap_err(),
-        Reject::InvalidClock
-    );
-    assert_eq!(
-        Engine::new("host".into(), 0, Some(1_440)).unwrap_err(),
-        Reject::InvalidLocalMinute
-    );
 }
 
 #[test]
 fn snapshots_are_pure_and_require_an_advanced_clock_and_valid_identity() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 100, EventKind::Name);
     let before = mood.clone();
     assert_eq!(mood.snapshot(99, 1, "run"), Err(Reject::SnapshotClock));
@@ -114,7 +97,7 @@ fn snapshots_are_pure_and_require_an_advanced_clock_and_valid_identity() {
 
 #[test]
 fn observation_leases_are_half_open_bounded_and_not_refreshed_by_receipt() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     let before = mood.clone();
     for (now, value, why) in [
         (0, event(1, EventKind::Name), Reject::FutureEvent),
@@ -141,7 +124,7 @@ fn observation_leases_are_half_open_bounded_and_not_refreshed_by_receipt() {
 
 #[test]
 fn malformed_face_identity_is_rejected_without_retaining_it() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     let before = mood.clone();
     for face in [
         face("", "f1"),
@@ -160,27 +143,20 @@ fn malformed_face_identity_is_rejected_without_retaining_it() {
 
 #[test]
 fn backward_monotonic_time_or_invalid_clock_sample_never_mutates_state() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::Touch { kind: true });
     let before = mood.clone();
-    assert_eq!(
-        mood.advance(SECOND_US - 1, DAY),
-        Err(Reject::ClockRegression)
-    );
+    assert_eq!(mood.advance(SECOND_US - 1), Err(Reject::ClockRegression));
     assert_eq!(
         mood.apply(SECOND_US - 1, event(SECOND_US - 1, EventKind::Name)),
         Err(Reject::ClockRegression)
-    );
-    assert_eq!(
-        mood.advance(SECOND_US + 1, Some(1_440)),
-        Err(Reject::InvalidLocalMinute)
     );
     assert_eq!(mood, before);
 }
 
 #[test]
 fn equal_or_older_observation_on_one_stream_is_not_another_event() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 100, EventKind::Touch { kind: true });
     let before = mood.clone();
     for observed in [99, 100] {
@@ -196,41 +172,41 @@ fn equal_or_older_observation_on_one_stream_is_not_another_event() {
 
 #[test]
 fn a_sudden_sound_has_bounded_energy_and_an_exact_half_life() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::SuddenSound);
     close(state(&mood).energy, 0.55);
     assert_eq!(state(&mood).attention, Some(AttentionTarget::Sound));
-    mood.advance(1 + ENERGY_HALF_LIFE_US, DAY).unwrap();
+    mood.advance(1 + ENERGY_HALF_LIFE_US).unwrap();
     close(state(&mood).energy, 0.425);
     assert_eq!(state(&mood).attention, None);
-    mood.advance(1 + 2 * ENERGY_HALF_LIFE_US, DAY).unwrap();
+    mood.advance(1 + 2 * ENERGY_HALF_LIFE_US).unwrap();
     close(state(&mood).energy, 0.3625);
 }
 
 #[test]
 fn repeated_noise_cannot_renew_a_startle_or_keep_the_lamp_awake() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::SuddenSound);
     let mut expected = mood.clone();
     let inside = SUDDEN_COOLDOWN_US;
-    expected.advance(inside, DAY).unwrap();
+    expected.advance(inside).unwrap();
     send(&mut mood, inside, EventKind::SuddenSound);
     same_values(&mood, &expected);
     send(&mut mood, 1 + SUDDEN_COOLDOWN_US, EventKind::SuddenSound);
     assert!(state(&mood).energy > 0.55);
     assert!(state(&mood).energy <= 0.70);
-    // An hour of noise is still an hour of quiet: the night finds it asleep.
-    mood.advance(QUIET_FULL_US, NIGHT).unwrap();
+    // Noise is nobody: fifteen minutes of it are fifteen quiet minutes.
+    mood.advance(SLEEP_AFTER_US).unwrap();
     assert!(state(&mood).asleep);
 }
 
 #[test]
 fn transport_age_is_applied_to_energy_and_warmth_impulses() {
     for kind in [EventKind::SuddenSound, EventKind::Thanks] {
-        let mut timely = engine(DAY);
-        let mut delayed = engine(DAY);
+        let mut timely = engine();
+        let mut delayed = engine();
         send(&mut timely, 1, kind.clone());
-        timely.advance(10 * SECOND_US + 1, DAY).unwrap();
+        timely.advance(10 * SECOND_US + 1).unwrap();
         delayed
             .apply(10 * SECOND_US + 1, leased(1, MAX_EVENT_LEASE_US, kind))
             .unwrap();
@@ -242,12 +218,12 @@ fn transport_age_is_applied_to_energy_and_warmth_impulses() {
 
 #[test]
 fn an_attending_tap_wakes_but_only_kind_touch_warms() {
-    let mut tap = engine(NIGHT);
+    let mut tap = sleeping();
     send(&mut tap, 1, EventKind::Touch { kind: false });
     assert!(!state(&tap).asleep);
     close(state(&tap).awake, 0.85);
     close(state(&tap).warmth, 0.60);
-    let mut kind = engine(NIGHT);
+    let mut kind = sleeping();
     send(&mut kind, 1, EventKind::Touch { kind: true });
     close(state(&kind).warmth, 0.65);
     assert_eq!(state(&kind).attention, Some(AttentionTarget::Touch));
@@ -255,11 +231,11 @@ fn an_attending_tap_wakes_but_only_kind_touch_warms() {
 
 #[test]
 fn kind_touch_thanks_and_laughter_share_a_cooldown_and_a_warmth_cap() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Thanks);
     close(state(&mood).warmth, 0.64);
     let mut expected = mood.clone();
-    expected.advance(2, DAY).unwrap();
+    expected.advance(2).unwrap();
     send(&mut mood, 2, EventKind::Laughter);
     close(state(&mood).warmth, state(&expected).warmth);
     send(&mut mood, 1 + WARMTH_COOLDOWN_US, EventKind::Laughter);
@@ -277,20 +253,19 @@ fn kind_touch_thanks_and_laughter_share_a_cooldown_and_a_warmth_cap() {
 
 #[test]
 fn ignored_warmth_returns_to_neutral_and_never_becomes_resentment() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Thanks);
-    mood.advance(1 + WARMTH_HALF_LIFE_US, DAY).unwrap();
+    mood.advance(1 + WARMTH_HALF_LIFE_US).unwrap();
     close(state(&mood).warmth, 0.62);
-    mood.advance(u64::MAX, DAY).unwrap();
+    mood.advance(u64::MAX).unwrap();
     close(state(&mood).warmth, 0.60);
     close(state(&mood).energy, 0.30);
-    assert!(!state(&mood).asleep, "by day it is only slow");
 }
 
 #[test]
 fn company_sources_are_presence_leases_without_additive_personality_gain() {
-    let mut one = engine(DAY);
-    let mut three = engine(DAY);
+    let mut one = engine();
+    let mut three = engine();
     one.apply(1, leased(1, MAX_EVENT_LEASE_US, EventKind::Voice(true)))
         .unwrap();
     for kind in [
@@ -300,8 +275,8 @@ fn company_sources_are_presence_leases_without_additive_personality_gain() {
     ] {
         three.apply(1, leased(1, MAX_EVENT_LEASE_US, kind)).unwrap();
     }
-    one.advance(14 * SECOND_US, DAY).unwrap();
-    three.advance(14 * SECOND_US, DAY).unwrap();
+    one.advance(14 * SECOND_US).unwrap();
+    three.advance(14 * SECOND_US).unwrap();
     close(state(&one).awake, state(&three).awake);
     close(state(&three).energy, 0.30);
     close(state(&three).warmth, 0.60);
@@ -309,8 +284,8 @@ fn company_sources_are_presence_leases_without_additive_personality_gain() {
 
 #[test]
 fn one_company_source_becoming_inactive_does_not_clear_the_others() {
-    let mut both = engine(DAY);
-    let mut voice = engine(DAY);
+    let mut both = engine();
+    let mut voice = engine();
     for mood in [&mut both, &mut voice] {
         mood.apply(1, leased(1, MAX_EVENT_LEASE_US, EventKind::Voice(true)))
             .unwrap();
@@ -319,23 +294,23 @@ fn one_company_source_becoming_inactive_does_not_clear_the_others() {
         .unwrap();
     for mood in [&mut both, &mut voice] {
         send(mood, SECOND_US, EventKind::Voice(false));
-        mood.advance(14 * SECOND_US, DAY).unwrap();
+        mood.advance(14 * SECOND_US).unwrap();
     }
     assert!(state(&both).awake > state(&voice).awake);
 }
 
 #[test]
 fn a_missing_company_source_expires_and_does_not_prevent_sleep() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     mood.apply(1, leased(1, MAX_EVENT_LEASE_US, EventKind::Voice(true)))
         .unwrap();
-    mood.advance(1 + QUIET_FULL_US, NIGHT).unwrap();
+    mood.advance(SLEEP_AFTER_US).unwrap();
     assert!(state(&mood).asleep);
 }
 
 #[test]
 fn continuous_company_prevents_auto_sleep_without_unbounded_awake_boost() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     for step in 0..=720 {
         let at = 1 + step * 5 * SECOND_US;
         mood.apply(at, leased(at, MAX_EVENT_LEASE_US, EventKind::Voice(true)))
@@ -349,15 +324,15 @@ fn continuous_company_prevents_auto_sleep_without_unbounded_awake_boost() {
 }
 
 #[test]
-fn ordinary_company_and_semantics_do_not_wake_a_sleeping_lamp() {
-    let mut mood = engine(NIGHT);
+fn sounds_and_semantics_do_not_wake_a_sleeping_lamp() {
+    let mut mood = sleeping();
     for (index, kind) in [
         EventKind::SuddenSound,
         EventKind::Thanks,
         EventKind::Laughter,
         EventKind::Voice(true),
         EventKind::Heard,
-        EventKind::Faces(Some(face(BOOT, "f1"))),
+        EventKind::Faces(None),
         EventKind::Air(Some(2_000)),
     ]
     .into_iter()
@@ -371,18 +346,19 @@ fn ordinary_company_and_semantics_do_not_wake_a_sleeping_lamp() {
         close(value.warmth, 0.60);
         assert_eq!(value.attention, None);
     }
-    mood.advance(8 * 60 * MINUTE_US, NIGHT).unwrap();
+    mood.advance(8 * 60 * MINUTE_US).unwrap();
     assert!(state(&mood).asleep);
 }
 
 #[test]
-fn only_name_touch_or_a_user_reminder_clear_sleep() {
+fn someone_coming_a_name_a_touch_or_a_reminder_wakes_it() {
     for kind in [
+        EventKind::Faces(Some(face(BOOT, "f1"))),
         EventKind::Name,
         EventKind::Touch { kind: false },
         EventKind::UserReminder,
     ] {
-        let mut mood = engine(NIGHT);
+        let mut mood = sleeping();
         send(&mut mood, 1, kind.clone());
         let value = state(&mood);
         assert!(!value.asleep);
@@ -390,6 +366,10 @@ fn only_name_touch_or_a_user_reminder_clear_sleep() {
         assert_eq!(
             value.attention,
             match kind {
+                EventKind::Faces(Some(face)) => Some(AttentionTarget::Face {
+                    publisher_boot: face.publisher_boot,
+                    id: face.id,
+                }),
                 EventKind::Name => Some(AttentionTarget::Sound),
                 EventKind::Touch { .. } => Some(AttentionTarget::Touch),
                 _ => None,
@@ -400,7 +380,7 @@ fn only_name_touch_or_a_user_reminder_clear_sleep() {
 
 #[test]
 fn a_reminder_does_not_invent_a_direction_or_keep_an_old_target() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Touch { kind: false });
     send(&mut mood, 2, EventKind::UserReminder);
     assert_eq!(state(&mood).attention, None);
@@ -410,7 +390,7 @@ fn a_reminder_does_not_invent_a_direction_or_keep_an_old_target() {
 
 #[test]
 fn queued_pre_sleep_observations_cannot_wake_or_affect_a_new_awake_period() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 10 * SECOND_US, EventKind::Sleep);
     for kind in [
         EventKind::Name,
@@ -447,12 +427,12 @@ fn queued_pre_sleep_observations_cannot_wake_or_affect_a_new_awake_period() {
     assert!(!state(&mood).asleep);
 }
 
-/// Awake in the night, woken by its name at 1 us: it sleeps again after
+/// Woken by its name at 1 us in an empty room: it sleeps again after
 /// fifteen quiet minutes, at this moment exactly.
-const SLEEPS_AGAIN_US: u64 = 1 + QUIET_BEGIN_US;
+const SLEEPS_US: u64 = 1 + SLEEP_AFTER_US;
 
-fn up_at_night() -> Engine {
-    let mut mood = engine(NIGHT);
+fn woken() -> Engine {
+    let mut mood = sleeping();
     send(&mut mood, 1, EventKind::Name);
     assert!(!state(&mood).asleep);
     mood
@@ -460,110 +440,93 @@ fn up_at_night() -> Engine {
 
 #[test]
 fn automatic_sleep_also_fences_a_delayed_wake_observation_atomically() {
-    let mut mood = up_at_night();
+    let mut mood = woken();
     let before = mood.clone();
-    let now = SLEEPS_AGAIN_US + SECOND_US;
+    let now = SLEEPS_US + SECOND_US;
     assert_eq!(
         mood.apply(
             now,
-            leased(SLEEPS_AGAIN_US - 1, MAX_EVENT_LEASE_US, EventKind::Name)
+            leased(SLEEPS_US - 1, MAX_EVENT_LEASE_US, EventKind::Name)
         ),
         Err(Reject::BeforeSleep)
     );
     assert_eq!(mood, before);
-    mood.advance(now, NIGHT).unwrap();
+    mood.advance(now).unwrap();
     assert!(state(&mood).asleep);
     mood.apply(
         now,
-        leased(SLEEPS_AGAIN_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
+        leased(SLEEPS_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
     )
     .unwrap();
     assert!(!state(&mood).asleep);
 }
 
-/// By day no quiet puts it to sleep, however long; nor does it with the
-/// local time unknown. In the night fifteen quiet minutes do, exactly.
+/// The product owner's rule: nobody around for fifteen minutes and it
+/// sleeps, exactly then and however awake it was, at any hour: the engine is
+/// told none. It stays asleep until something wakes it.
 #[test]
-fn quiet_puts_it_to_sleep_only_in_the_night() {
-    for minute in [DAY, None] {
-        let mut mood = engine(minute);
-        for hours in 1..=14 {
-            mood.advance(hours * QUIET_FULL_US, minute).unwrap();
-            assert!(!state(&mood).asleep, "{minute:?}, {hours} h");
+fn fifteen_minutes_with_nobody_around_put_it_to_sleep() {
+    let mut mood = engine();
+    mood.advance(SLEEP_AFTER_US - 1).unwrap();
+    assert!(!state(&mood).asleep);
+    close(state(&mood).awake, 0.70);
+    mood.advance(SLEEP_AFTER_US).unwrap();
+    assert!(state(&mood).asleep);
+    for hours in 1..=24 {
+        mood.advance(hours * 60 * MINUTE_US).unwrap();
+        assert!(state(&mood).asleep, "{hours} h");
+    }
+}
+
+/// Someone in view keeps it up, however still; fifteen minutes after they go
+/// it sleeps, and as they come back it wakes. So it goes with someone heard.
+#[test]
+fn someone_seen_or_heard_keeps_it_up() {
+    for around in [EventKind::Faces(Some(face(BOOT, "f1"))), EventKind::Heard] {
+        let mut mood = engine();
+        let mut at = 1;
+        for step in 0..240 {
+            at = 1 + step * 15 * SECOND_US;
+            mood.apply(at, leased(at, MAX_EVENT_LEASE_US, around.clone()))
+                .unwrap();
+            assert!(!state(&mood).asleep, "step {step}");
         }
-        assert!(state(&mood).awake <= 0.15 + 0.000_002, "slow, not asleep");
-    }
-    let mut night = up_at_night();
-    night.advance(SLEEPS_AGAIN_US - 1, NIGHT).unwrap();
-    assert!(!state(&night).asleep);
-    night.advance(SLEEPS_AGAIN_US, NIGHT).unwrap();
-    assert!(state(&night).asleep);
-}
-
-/// 22:00 and 07:00 to the minute. A room quiet since the evening is asleep
-/// at the hour; the morning wakes it, and it comes to over some minutes.
-#[test]
-fn the_clock_puts_it_to_sleep_and_the_morning_wakes_it() {
-    let mut mood = engine(Some(20 * 60));
-    let at = QUIET_FULL_US;
-    mood.advance(at, Some(21 * 60 + 59)).unwrap();
-    assert!(!state(&mood).asleep);
-    mood.advance(at + 1, Some(22 * 60)).unwrap();
-    assert!(state(&mood).asleep);
-    mood.advance(at + 2, Some(6 * 60 + 59)).unwrap();
-    assert!(state(&mood).asleep);
-    // An unknown time is no morning, and doesn't lose the one that comes.
-    mood.advance(at + 3, None).unwrap();
-    assert!(state(&mood).asleep);
-    mood.advance(at + 4, Some(7 * 60)).unwrap();
-    let woken = state(&mood);
-    assert!(!woken.asleep);
-    assert!(woken.awake < 0.01, "it doesn't start: {}", woken.awake);
-    assert_eq!(woken.attention, None);
-    mood.advance(at + 4 + 2 * MINUTE_US, DAY).unwrap();
-    close(state(&mood).awake, 0.35);
-    mood.advance(at + 4 + 14 * MINUTE_US, DAY).unwrap();
-    assert!(state(&mood).awake > 0.69);
-}
-
-/// Company at the sleep hour keeps it up; fifteen minutes after they go it
-/// sleeps.
-#[test]
-fn company_at_the_sleep_hour_keeps_it_up() {
-    let mut mood = engine(Some(21 * 60));
-    let mut at = 1;
-    for step in 0..240 {
-        at = 1 + step * 15 * SECOND_US;
-        mood.advance(at, if step < 120 { Some(21 * 60) } else { NIGHT })
-            .unwrap();
-        mood.apply(
-            at,
-            leased(
-                at,
-                MAX_EVENT_LEASE_US,
-                EventKind::Faces(Some(face(BOOT, "f1"))),
-            ),
-        )
-        .unwrap();
-        assert!(!state(&mood).asleep, "step {step}");
-    }
-    mood.advance(at + QUIET_BEGIN_US - 1, NIGHT).unwrap();
-    assert!(!state(&mood).asleep);
-    mood.advance(at + QUIET_BEGIN_US, NIGHT).unwrap();
-    assert!(state(&mood).asleep);
-}
-
-/// A sleep asked for by day is not the night's: no clock ends it.
-#[test]
-fn a_sleep_asked_for_by_day_is_not_ended_by_the_clock() {
-    let mut mood = engine(DAY);
-    send(&mut mood, 1, EventKind::Sleep);
-    for (now, minute) in [(2, DAY), (3, NIGHT), (4, DAY)] {
-        mood.advance(now, minute).unwrap();
+        mood.advance(at + SLEEP_AFTER_US - 1).unwrap();
+        assert!(!state(&mood).asleep);
+        mood.advance(at + SLEEP_AFTER_US).unwrap();
         assert!(state(&mood).asleep);
+        let back = at + SLEEP_AFTER_US + MINUTE_US;
+        send(
+            &mut mood,
+            back,
+            EventKind::Faces(Some(face(NEXT_BOOT, "f9"))),
+        );
+        assert!(!state(&mood).asleep);
+        close(state(&mood).awake, 0.85);
     }
-    send(&mut mood, 5, EventKind::Name);
-    assert!(!state(&mood).asleep);
+}
+
+/// The lamp's own voice is nobody: a stream that talks to itself in an empty
+/// room sleeps all the same, only never in the middle of its words.
+#[test]
+fn its_own_voice_does_not_keep_it_up() {
+    let mut mood = engine();
+    for step in 0..6 {
+        let at = 1 + step * 2 * MINUTE_US;
+        send(&mut mood, at, EventKind::Voice(true));
+        send(&mut mood, at + 1, EventKind::Voice(false));
+    }
+    let speaks = SLEEP_AFTER_US - SECOND_US;
+    let until = speaks + 5 * SECOND_US;
+    mood.apply(
+        speaks,
+        leased(speaks, 5 * SECOND_US, EventKind::Voice(true)),
+    )
+    .unwrap();
+    mood.advance(until - 1).unwrap();
+    assert!(!state(&mood).asleep, "in the middle of its words");
+    mood.advance(until).unwrap();
+    assert!(state(&mood).asleep);
 }
 
 /// The stream's feeling: held a short while, moving no number; what was
@@ -572,12 +535,12 @@ fn a_sleep_asked_for_by_day_is_not_ended_by_the_clock() {
 fn a_feeling_the_stream_named_is_held_a_short_while() {
     use pai_mood::engine::{FELT_HOLD_US, NAMED_STAYS_US};
     use pai_msgs::FeltKind::{Glad, Lively, Low};
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     let mut plain = mood.clone();
     // Low with nobody near: the lamp's own, so no spell beside anyone.
     send(&mut mood, 1, EventKind::Named(Low));
     assert_eq!(state(&mood).felt, felt(Low, 1 + FELT_HOLD_US));
-    plain.advance(1, DAY).unwrap();
+    plain.advance(1).unwrap();
     same_values(&mood, &plain);
     // Another name takes its place once it has stayed its while.
     let next = 1 + NAMED_STAYS_US;
@@ -590,21 +553,21 @@ fn a_feeling_the_stream_named_is_held_a_short_while() {
     let later = next + NAMED_STAYS_US;
     send(&mut mood, later, EventKind::Named(Low));
     assert_eq!(state(&mood).felt, felt(Glad, touched + FELT_HOLD_US));
-    mood.advance(touched + FELT_HOLD_US, DAY).unwrap();
+    mood.advance(touched + FELT_HOLD_US).unwrap();
     assert_eq!(state(&mood).felt, felt(Low, later + FELT_HOLD_US));
-    mood.advance(later + FELT_HOLD_US, DAY).unwrap();
+    mood.advance(later + FELT_HOLD_US).unwrap();
     assert_eq!(state(&mood).felt, None);
 
     // It is no activity: named every 15 s all through, the lamp still
     // sleeps at its moment, and asleep it takes none.
-    let mut night = up_at_night();
+    let mut alone = woken();
     for step in 1..=80 {
         let at = 1 + step * 15 * SECOND_US;
-        night.advance(at, NIGHT).unwrap();
-        let _ = night.apply(at, event(at, EventKind::Named(Glad)));
-        assert_eq!(state(&night).asleep, at >= SLEEPS_AGAIN_US, "step {step}");
+        alone.advance(at).unwrap();
+        let _ = alone.apply(at, event(at, EventKind::Named(Glad)));
+        assert_eq!(state(&alone).asleep, at >= SLEEPS_US, "step {step}");
     }
-    assert_eq!(state(&night).felt, None);
+    assert_eq!(state(&alone).felt, None);
 }
 
 /// The stream may think once a second, and name another feeling each time:
@@ -614,7 +577,7 @@ fn a_feeling_the_stream_named_is_held_a_short_while() {
 fn a_feeling_named_each_second_stays_its_while() {
     use pai_mood::engine::{FELT_HOLD_US, NAMED_STAYS_US};
     use pai_msgs::FeltKind::{Glad, Low};
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     let (mut shown, mut changes) = (None, Vec::new());
     for step in 1..=120 {
         let at = step * SECOND_US;
@@ -636,7 +599,7 @@ fn a_feeling_named_each_second_stays_its_while() {
     );
 
     // The same name renews it, and a hold that ran out keeps nobody waiting.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::Named(Glad));
     send(&mut mood, 20 * SECOND_US, EventKind::Named(Glad));
     assert_eq!(state(&mood).felt, felt(Glad, 20 * SECOND_US + FELT_HOLD_US));
@@ -647,7 +610,7 @@ fn a_feeling_named_each_second_stays_its_while() {
 
 #[test]
 fn face_arrival_attention_is_not_extended_forever_by_frame_heartbeats() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     for frame in 0..=8 {
         let at = 1 + frame * SECOND_US / 2;
         send(&mut mood, at, EventKind::Faces(Some(face(BOOT, "f1"))));
@@ -674,7 +637,7 @@ fn face_arrival_attention_is_not_extended_forever_by_frame_heartbeats() {
 
 #[test]
 fn name_uses_only_a_current_scoped_face_and_a_stale_face_is_cleared() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Faces(Some(face(BOOT, "f1"))));
     send(&mut mood, 2, EventKind::Name);
     assert_eq!(
@@ -684,7 +647,7 @@ fn name_uses_only_a_current_scoped_face_and_a_stale_face_is_cleared() {
             id: "f1".into()
         })
     );
-    mood.advance(SECOND_US + 1, DAY).unwrap();
+    mood.advance(SECOND_US + 1).unwrap();
     assert_eq!(state(&mood).attention, None);
     send(&mut mood, SECOND_US + 2, EventKind::Name);
     assert_eq!(state(&mood).attention, Some(AttentionTarget::Sound));
@@ -692,7 +655,7 @@ fn name_uses_only_a_current_scoped_face_and_a_stale_face_is_cleared() {
 
 #[test]
 fn new_face_publisher_identity_never_inherits_the_previous_direct_focus() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Faces(Some(face(BOOT, "f1"))));
     send(&mut mood, 2, EventKind::Name);
     send(&mut mood, 3, EventKind::Faces(Some(face(NEXT_BOOT, "f1"))));
@@ -717,7 +680,7 @@ fn new_face_publisher_identity_never_inherits_the_previous_direct_focus() {
 
 #[test]
 fn direct_attention_wins_over_company_and_noise_then_expires_without_resurrection() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Faces(Some(face(BOOT, "f1"))));
     send(&mut mood, 2, EventKind::Touch { kind: false });
     send(&mut mood, 3, EventKind::SuddenSound);
@@ -736,7 +699,7 @@ fn direct_attention_wins_over_company_and_noise_then_expires_without_resurrectio
 
 #[test]
 fn face_attention_wins_over_incidental_sound_but_not_a_direct_name() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Faces(Some(face(BOOT, "f1"))));
     send(&mut mood, 2, EventKind::SuddenSound);
     assert!(matches!(
@@ -770,7 +733,7 @@ fn fresh_air_until(mood: &mut Engine, from_us: u64, through_us: u64, co2: u16) {
 
 #[test]
 fn stuffy_air_needs_ten_fresh_minutes_then_approaches_the_bounded_reduction() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     fresh_air_until(&mut mood, 1, 1 + AIR_QUALIFY_US, 1_200);
     close(state(&mood).energy, 0.30);
     fresh_air_until(
@@ -793,7 +756,7 @@ fn stuffy_air_needs_ten_fresh_minutes_then_approaches_the_bounded_reduction() {
 
 #[test]
 fn a_stale_air_gap_or_explicit_unknown_breaks_the_qualification_streak() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     fresh_air_until(&mut mood, 1, 1 + 9 * MINUTE_US, 1_900);
     let after_gap = 1 + 10 * MINUTE_US;
     fresh_air_until(&mut mood, after_gap, after_gap + 9 * MINUTE_US, 1_900);
@@ -811,24 +774,24 @@ fn a_stale_air_gap_or_explicit_unknown_breaks_the_qualification_streak() {
 
 #[test]
 fn fresh_air_below_threshold_does_not_qualify_and_stale_reduction_fades() {
-    let mut low = engine(DAY);
+    let mut low = engine();
     fresh_air_until(&mut low, 1, 1 + 15 * MINUTE_US, 1_199);
     close(state(&low).energy, 0.30);
-    let mut high = engine(DAY);
+    let mut high = engine();
     fresh_air_until(&mut high, 1, 1 + 15 * MINUTE_US, 1_900);
     let reduced = state(&high).energy;
-    high.advance(1 + 15 * MINUTE_US + MAX_EVENT_LEASE_US, DAY)
+    high.advance(1 + 15 * MINUTE_US + MAX_EVENT_LEASE_US)
         .unwrap();
     let at_expiry = state(&high).energy;
     assert!(at_expiry < reduced);
-    high.advance(1 + 20 * MINUTE_US + MAX_EVENT_LEASE_US, DAY)
+    high.advance(1 + 20 * MINUTE_US + MAX_EVENT_LEASE_US)
         .unwrap();
     close(state(&high).energy, 0.30 - (0.30 - at_expiry) / 2.0);
 }
 
 #[test]
 fn air_can_change_style_while_asleep_but_cannot_wake_or_claim_attention() {
-    let mut mood = engine(NIGHT);
+    let mut mood = sleeping();
     fresh_air_until(&mut mood, 1, 1 + 15 * MINUTE_US, 1_900);
     let value = state(&mood);
     assert!(value.asleep);
@@ -838,27 +801,27 @@ fn air_can_change_style_while_asleep_but_cannot_wake_or_claim_attention() {
 }
 
 #[test]
-fn awake_quiet_ramp_and_event_decay_are_tick_rate_independent() {
+fn sleep_and_event_decay_are_tick_rate_independent() {
     let end = 45 * MINUTE_US;
-    let mut coarse = engine(DAY);
-    let mut fine = engine(DAY);
+    let mut coarse = engine();
+    let mut fine = engine();
     for mood in [&mut coarse, &mut fine] {
         send(mood, 1, EventKind::SuddenSound);
         send(mood, 2, EventKind::Thanks);
     }
-    coarse.advance(end, DAY).unwrap();
+    coarse.advance(end).unwrap();
     for now in (SECOND_US..end).step_by(SECOND_US as usize) {
-        fine.advance(now, DAY).unwrap();
+        fine.advance(now).unwrap();
     }
-    fine.advance(end, DAY).unwrap();
+    fine.advance(end).unwrap();
     same_values(&coarse, &fine);
-    assert!(!state(&coarse).asleep);
+    assert!(state(&coarse).asleep);
 }
 
 #[test]
 fn source_lease_expiry_inside_a_long_step_matches_frequent_steps() {
-    let mut coarse = engine(DAY);
-    let mut fine = engine(DAY);
+    let mut coarse = engine();
+    let mut fine = engine();
     for mood in [&mut coarse, &mut fine] {
         mood.apply(
             1,
@@ -871,22 +834,22 @@ fn source_lease_expiry_inside_a_long_step_matches_frequent_steps() {
         .unwrap();
         send(mood, 2, EventKind::Name);
     }
-    coarse.advance(45 * MINUTE_US, DAY).unwrap();
+    coarse.advance(45 * MINUTE_US).unwrap();
     for now in (SECOND_US..=45 * MINUTE_US).step_by(SECOND_US as usize) {
-        fine.advance(now, DAY).unwrap();
+        fine.advance(now).unwrap();
     }
     same_values(&coarse, &fine);
 }
 
 #[test]
 fn continuous_air_qualification_and_stale_decay_are_tick_rate_independent() {
-    let mut coarse = engine(DAY);
-    let mut fine = engine(DAY);
+    let mut coarse = engine();
+    let mut fine = engine();
     for step in 0..=144 {
         let at = 1 + step * 5 * SECOND_US;
         if step > 0 {
             for second in 1..5 {
-                fine.advance(at - (5 - second) * SECOND_US, DAY).unwrap();
+                fine.advance(at - (5 - second) * SECOND_US).unwrap();
             }
         }
         for mood in [&mut coarse, &mut fine] {
@@ -901,32 +864,17 @@ fn continuous_air_qualification_and_stale_decay_are_tick_rate_independent() {
     assert!(state(&coarse).energy < 0.30);
     let from = coarse.now_us();
     let end = from + 10 * MINUTE_US;
-    coarse.advance(end, DAY).unwrap();
+    coarse.advance(end).unwrap();
     for now in ((from + SECOND_US)..=end).step_by(SECOND_US as usize) {
-        fine.advance(now, DAY).unwrap();
+        fine.advance(now).unwrap();
     }
     same_values(&coarse, &fine);
-}
-
-#[test]
-fn an_evening_target_crossing_zero_remains_tick_rate_independent() {
-    let evening = Some(20 * 60);
-    let mut coarse = engine(evening);
-    let mut fine = engine(evening);
-    let end = 55 * MINUTE_US;
-    coarse.advance(end, evening).unwrap();
-    for now in (SECOND_US..=end).step_by(SECOND_US as usize) {
-        fine.advance(now, evening).unwrap();
-    }
-    same_values(&coarse, &fine);
-    assert!(!state(&coarse).asleep);
-    assert!(state(&coarse).awake < 0.01);
 }
 
 #[test]
 fn deadlines_near_the_monotonic_limit_saturate_without_extending_attention() {
     let began = u64::MAX - 10;
-    let mut mood = Engine::new("host".into(), began, DAY).unwrap();
+    let mut mood = Engine::new("host".into(), began).unwrap();
     mood.apply(
         began + 1,
         Event {
@@ -937,7 +885,7 @@ fn deadlines_near_the_monotonic_limit_saturate_without_extending_attention() {
     )
     .unwrap();
     assert_eq!(state(&mood).attention, Some(AttentionTarget::Touch));
-    mood.advance(u64::MAX, DAY).unwrap();
+    mood.advance(u64::MAX).unwrap();
     assert_eq!(state(&mood).attention, None);
     assert!(state(&mood).check().is_ok());
     let before = mood.clone();
@@ -957,89 +905,43 @@ fn deadlines_near_the_monotonic_limit_saturate_without_extending_attention() {
 
 #[test]
 fn sleep_entry_is_independent_of_long_tick_and_accepts_only_later_events() {
-    let end = SLEEPS_AGAIN_US + SECOND_US;
-    let mut coarse = up_at_night();
-    let mut fine = up_at_night();
-    coarse.advance(end, NIGHT).unwrap();
+    let end = SLEEPS_US + SECOND_US;
+    let mut coarse = woken();
+    let mut fine = woken();
+    coarse.advance(end).unwrap();
     for now in (SECOND_US..=end).step_by(SECOND_US as usize) {
-        fine.advance(now, NIGHT).unwrap();
+        fine.advance(now).unwrap();
     }
-    fine.advance(end, NIGHT).unwrap();
+    fine.advance(end).unwrap();
     same_values(&coarse, &fine);
     for mood in [&mut coarse, &mut fine] {
         mood.apply(
             end,
-            leased(SLEEPS_AGAIN_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
+            leased(SLEEPS_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
         )
         .unwrap();
         assert!(!state(mood).asleep);
     }
 }
 
-/// Twenty quiet minutes into the evening when the night begins: still too
-/// awake to sleep, it settles and sleeps between two ticks, at one moment
-/// however long the tick.
-#[test]
-fn settling_to_sleep_inside_a_long_step_matches_frequent_steps() {
-    let begins = 20 * MINUTE_US;
-    let mut fine = engine(Some(21 * 60 + 40));
-    fine.advance(begins, NIGHT).unwrap();
-    assert!(!state(&fine).asleep);
-    let mut coarse = fine.clone();
-    let mut slept = None;
-    for now in (begins..=begins + 10 * MINUTE_US).step_by(SECOND_US as usize) {
-        fine.advance(now, NIGHT).unwrap();
-        if state(&fine).asleep {
-            slept.get_or_insert(now);
-        }
-    }
-    let slept = slept.expect("asleep within ten minutes");
-    assert!(slept > begins);
-    coarse.advance(begins + 10 * MINUTE_US, NIGHT).unwrap();
-    same_values(&coarse, &fine);
-    for (observed, taken) in [(slept - SECOND_US, false), (slept + SECOND_US, true)] {
-        let mut mood = engine(Some(21 * 60 + 40));
-        mood.advance(begins, NIGHT).unwrap();
-        let name = leased(observed, MAX_EVENT_LEASE_US, EventKind::Name);
-        let result = mood.apply(slept + 2 * SECOND_US, name);
-        assert_eq!(result.is_ok(), taken, "{result:?}");
-    }
-}
-
 #[test]
 fn long_jump_ends_at_neutral_with_no_catch_up_pulses() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, 1, EventKind::Touch { kind: true });
     send(&mut mood, 2, EventKind::SuddenSound);
-    mood.advance(u64::MAX, None).unwrap();
+    mood.advance(u64::MAX).unwrap();
     let value = state(&mood);
-    assert!(!value.asleep);
-    close(value.awake, 0.15);
+    assert!(value.asleep);
+    close(value.awake, 0.0);
     close(value.energy, 0.30);
     close(value.warmth, 0.60);
     assert_eq!(value.attention, None);
     assert_eq!(value.check(), Ok(()));
 }
 
-/// A corrected clock is the clock: a lamp that began on a wrong night wakes
-/// once the day is known. It is no activity, so a corrected night still finds
-/// the quiet the room has had.
-#[test]
-fn a_corrected_wall_clock_decides_sleep_without_counting_as_activity() {
-    let mut mood = engine(NIGHT);
-    mood.advance(1, DAY).unwrap();
-    assert!(!state(&mood).asleep);
-    let mut quiet = engine(DAY);
-    for (now, minute) in [(MINUTE_US, Some(19 * 60)), (2 * MINUTE_US, None)] {
-        quiet.advance(now, minute).unwrap();
-    }
-    quiet.advance(QUIET_FULL_US, NIGHT).unwrap();
-    assert!(state(&quiet).asleep);
-}
-
 #[test]
 fn changed_reports_attention_edges_without_treating_a_face_heartbeat_as_an_edge() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     assert!(
         mood.apply(1, event(1, EventKind::Faces(Some(face(BOOT, "f1")))))
             .unwrap()
@@ -1054,10 +956,10 @@ fn changed_reports_attention_edges_without_treating_a_face_heartbeat_as_an_edge(
 
 #[test]
 fn a_new_process_starts_neutral_without_recovering_person_or_mood_history() {
-    let mut old = engine(DAY);
+    let mut old = engine();
     send(&mut old, 1, EventKind::Touch { kind: true });
     send(&mut old, 2, EventKind::SuddenSound);
-    let new = Engine::new("new-boot".into(), 1_000_000, DAY).unwrap();
+    let new = Engine::new("new-boot".into(), 1_000_000).unwrap();
     let value = state(&new);
     close(value.energy, 0.30);
     close(value.warmth, 0.60);
@@ -1077,7 +979,7 @@ fn mood_output_contract_has_one_expiring_topic_and_explicit_unknown_familiarity(
     assert_eq!(declaration.kind, pai_bus::Kind::Latest);
     assert_eq!(declaration.period_ms, Some(MOOD_STATE_PERIOD_US / 1_000));
     assert_eq!(declaration.lifespan_ms, Some(MOOD_STATE_TTL_US / 1_000));
-    let original = state(&engine(DAY));
+    let original = state(&engine());
     let json = serde_json::to_value(&original).unwrap();
     assert_eq!(json["familiarity"], "unknown");
     for absent in [
@@ -1095,7 +997,7 @@ fn mood_output_contract_has_one_expiring_topic_and_explicit_unknown_familiarity(
 
 #[test]
 fn mood_output_validation_rejects_invalid_units_or_sleep_attention() {
-    let good = state(&engine(DAY));
+    let good = state(&engine());
     for invalid in [f32::NAN, f32::INFINITY, -0.001, 1.001] {
         for field in 0..3 {
             let mut bad = good.clone();
@@ -1133,7 +1035,7 @@ fn metadata_event_round_trip_carries_no_speech_or_face_history() {
 #[test]
 fn the_familiar_level_is_held_only_for_its_lease() {
     use pai_msgs::FamiliarLevel;
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     assert_eq!(state(&mood).familiar, None);
     let at = 10 * SECOND_US;
     let changed = mood
@@ -1149,9 +1051,9 @@ fn the_familiar_level_is_held_only_for_its_lease() {
     assert!(changed);
     assert_eq!(state(&mood).familiar, Some(FamiliarLevel::Regular));
     // Gone at the end of its lease, with nothing newer.
-    mood.advance(at + 5 * SECOND_US - 1, DAY).unwrap();
+    mood.advance(at + 5 * SECOND_US - 1).unwrap();
     assert_eq!(state(&mood).familiar, Some(FamiliarLevel::Regular));
-    assert!(mood.advance(at + 5 * SECOND_US, DAY).unwrap());
+    assert!(mood.advance(at + 5 * SECOND_US).unwrap());
     assert_eq!(state(&mood).familiar, None);
     // Said again, then nobody remembered: dropped at once.
     let again = at + 6 * SECOND_US;
@@ -1182,12 +1084,12 @@ fn the_breath_goes_on_at_the_pace_and_never_jumps() {
     use pai_msgs::{MOOD_BREATH_US, MOOD_PACE_SLOWEST, plain_breath_phase};
     let phase = |engine: &Engine| f64::from(state(engine).breath.unwrap().phase);
     let pace = |engine: &Engine| state(engine).breath.unwrap().pace;
-    let mut mood = Engine::new("host-boot".into(), 7 * SECOND_US, DAY).unwrap();
+    let mut mood = Engine::new("host-boot".into(), 7 * SECOND_US).unwrap();
     assert!((phase(&mood) - plain_breath_phase(7 * SECOND_US)).abs() < 1e-6);
     assert_eq!(pace(&mood), 1.0);
     // Calm by day: a second is a 5.2th of a breath.
     let before = state(&mood);
-    mood.advance(8 * SECOND_US, DAY).unwrap();
+    mood.advance(8 * SECOND_US).unwrap();
     let step = SECOND_US as f64 / MOOD_BREATH_US as f64;
     let moved = (phase(&mood) - f64::from(before.breath.unwrap().phase)).rem_euclid(1.0);
     assert!((moved - step).abs() < 1e-5, "{moved}");
@@ -1200,12 +1102,11 @@ fn the_breath_goes_on_at_the_pace_and_never_jumps() {
     assert!((phase(&mood) - at_bang).abs() < 1e-6);
     let quick = pace(&mood);
     assert!(quick > 1.1, "{quick}");
-    mood.advance(9 * SECOND_US, DAY).unwrap();
+    mood.advance(9 * SECOND_US).unwrap();
     let moved = (phase(&mood) - at_bang).rem_euclid(1.0);
     assert!((moved - step * f64::from(quick)).abs() < 1e-5, "{moved}");
-    // Asleep at night: the slowest.
-    let night = Engine::new("host-boot".into(), 0, NIGHT).unwrap();
-    assert_eq!(pace(&night), MOOD_PACE_SLOWEST);
+    // Asleep: the slowest.
+    assert_eq!(pace(&sleeping()), MOOD_PACE_SLOWEST);
 }
 
 /// #1671: two `positive` reads in a row from the near face are a smile. The
@@ -1215,7 +1116,7 @@ fn the_breath_goes_on_at_the_pace_and_never_jumps() {
 fn a_smile_brightens_the_lamp_a_little_once_in_its_cooldown() {
     use pai_mood::engine::SMILE_COOLDOWN_US;
     use pai_msgs::SeemsKind::{Positive, Unsure};
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(
         &mut mood,
         SECOND_US,
@@ -1257,7 +1158,7 @@ fn a_smile_brightens_the_lamp_a_little_once_in_its_cooldown() {
 #[test]
 fn one_read_or_a_broken_run_is_no_smile() {
     use pai_msgs::SeemsKind::{Negative, Positive};
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(
         &mut mood,
         SECOND_US,
@@ -1298,7 +1199,7 @@ fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
             );
         }
     };
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     near(&mut mood, SECOND_US);
     send(&mut mood, 2 * SECOND_US, EventKind::SuddenSound);
     assert!(state(&mood).energy > 0.50);
@@ -1310,13 +1211,13 @@ fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
         near(&mut mood, at);
         at += 10 * SECOND_US;
     }
-    mood.advance(set + QUIET_US - 1, DAY).unwrap();
+    mood.advance(set + QUIET_US - 1).unwrap();
     close(state(&mood).energy, 0.20);
-    mood.advance(set + QUIET_US, DAY).unwrap();
+    mood.advance(set + QUIET_US).unwrap();
     close(state(&mood).energy, 0.30);
 
     // A smile ends it.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     near(&mut mood, SECOND_US);
     low(&mut mood, 2 * SECOND_US);
     close(state(&mood).energy, 0.20);
@@ -1326,17 +1227,17 @@ fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
 
     // Nobody near ends it, said or by the face's lease ending, and their
     // face coming back doesn't bring it back.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     near(&mut mood, SECOND_US);
     low(&mut mood, 2 * SECOND_US);
     send(&mut mood, 8 * SECOND_US, EventKind::Faces(None));
     close(state(&mood).energy, 0.30);
     near(&mut mood, 9 * SECOND_US);
     close(state(&mood).energy, 0.30);
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     near(&mut mood, SECOND_US);
     low(&mut mood, 2 * SECOND_US);
-    mood.advance(SECOND_US + MAX_EVENT_LEASE_US, DAY).unwrap();
+    mood.advance(SECOND_US + MAX_EVENT_LEASE_US).unwrap();
     near(&mut mood, 20 * SECOND_US);
     close(state(&mood).energy, 0.30);
 }
@@ -1345,7 +1246,7 @@ fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
 #[test]
 fn a_sleeping_lamp_takes_nothing_from_how_a_face_seems() {
     use pai_msgs::SeemsKind::{Negative, Positive};
-    let mut mood = engine(NIGHT);
+    let mut mood = sleeping();
     assert!(state(&mood).asleep);
     // Checked after the smiles and again after the low reads: the low
     // reads end any pulse, so a smile taken would be gone by then (the
@@ -1394,7 +1295,7 @@ fn each_evidence_says_what_the_lamp_felt() {
     );
 
     // A smile: on its second positive read, not its first.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     felt_near(&mut mood, SECOND_US);
     send(&mut mood, 2 * SECOND_US, EventKind::Seems(Some(Positive)));
     assert_eq!(state(&mood).felt, None);
@@ -1402,14 +1303,14 @@ fn each_evidence_says_what_the_lamp_felt() {
     assert_eq!(state(&mood).felt, felt(Glad, 4 * SECOND_US + FELT_HOLD_US));
 
     // A kindly touch is glad; an attending tap is nothing.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::Touch { kind: false });
     assert_eq!(state(&mood).felt, None);
     send(&mut mood, 2 * SECOND_US, EventKind::Touch { kind: true });
     assert_eq!(state(&mood).felt, felt(Glad, 2 * SECOND_US + FELT_HOLD_US));
 
     // Low by the face’s three reads.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     felt_near(&mut mood, SECOND_US);
     for at in [2, 4] {
         send(&mut mood, at * SECOND_US, EventKind::Seems(Some(Negative)));
@@ -1422,12 +1323,12 @@ fn each_evidence_says_what_the_lamp_felt() {
 /// A bang or stuffy air moves energy but is no feeling (#3691).
 #[test]
 fn a_bang_or_stuffy_air_is_no_feeling() {
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::SuddenSound);
     assert!(state(&mood).energy > 0.50);
     assert_eq!(state(&mood).felt, None);
 
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     let mut at = 0;
     while at <= AIR_QUALIFY_US + 2 * MINUTE_US {
         mood.apply(
@@ -1448,17 +1349,17 @@ fn a_feeling_runs_out_with_its_hold() {
     use pai_mood::engine::{FELT_HOLD_US, QUIET_US};
     use pai_msgs::FeltKind::{Glad, Low};
 
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::Touch { kind: true });
     let until = SECOND_US + FELT_HOLD_US;
-    assert!(mood.advance(until - 1, DAY).is_ok());
+    assert!(mood.advance(until - 1).is_ok());
     assert_eq!(state(&mood).felt, felt(Glad, until));
     // Its end is a change, so Mood says it at once.
-    assert!(mood.advance(until, DAY).unwrap());
+    assert!(mood.advance(until).unwrap());
     assert_eq!(state(&mood).felt, None);
 
     // Low lasts its two minutes while the face stays...
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     felt_near(&mut mood, SECOND_US);
     for at in 0..3 {
         send(
@@ -1473,13 +1374,13 @@ fn a_feeling_runs_out_with_its_hold() {
         felt_near(&mut mood, at);
         at += 10 * SECOND_US;
     }
-    mood.advance(until - 1, DAY).unwrap();
+    mood.advance(until - 1).unwrap();
     assert_eq!(state(&mood).felt, felt(Low, until));
-    mood.advance(until, DAY).unwrap();
+    mood.advance(until).unwrap();
     assert_eq!(state(&mood).felt, None);
 
     // ...and ends when nobody is near, and doesn't come back with the face.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     felt_near(&mut mood, SECOND_US);
     for at in 0..3 {
         send(
@@ -1494,7 +1395,7 @@ fn a_feeling_runs_out_with_its_hold() {
     assert_eq!(state(&mood).felt, None);
 
     // Sleep ends any feeling.
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     send(&mut mood, SECOND_US, EventKind::Touch { kind: true });
     send(&mut mood, 2 * SECOND_US, EventKind::Sleep);
     assert!(state(&mood).asleep);
@@ -1510,7 +1411,7 @@ fn a_kindly_touch_keeps_low_company() {
     use pai_msgs::FeltKind::Low;
     use pai_msgs::SeemsKind::Negative;
 
-    let mut mood = engine(DAY);
+    let mut mood = engine();
     felt_near(&mut mood, 0);
     for at in 0..3 {
         send(&mut mood, at, EventKind::Seems(Some(Negative)));
@@ -1524,7 +1425,7 @@ fn a_kindly_touch_keeps_low_company() {
             send(&mut mood, at, EventKind::Touch { kind: true });
             assert!(state(&mood).warmth > warmth, "its warmth still lifts");
         }
-        mood.advance(at, DAY).unwrap();
+        mood.advance(at).unwrap();
         assert_eq!(state(&mood).felt, felt(Low, until), "at {at}");
     }
 }

@@ -113,7 +113,7 @@ const EVENTS: &[ScheduledEvent] = &[
     ScheduledEvent {
         elapsed_s: at(11, 5),
         cue: EventKind::SuddenSound,
-        purpose: "a bang in a long quiet is no activity",
+        purpose: "a bang wakes nothing",
     },
     ScheduledEvent {
         elapsed_s: at(11, 15),
@@ -190,13 +190,13 @@ const PHASES: &[Phase] = &[
         id: "midnight_rest",
         start_s: 0,
         end_s: at(7, 0),
-        purpose: "night startup asleep; incidental noise ignored",
+        purpose: "an empty room: asleep after fifteen minutes, noise ignored",
     },
     Phase {
         id: "dawn_company",
         start_s: at(7, 0),
         end_s: at(8, 0),
-        purpose: "the morning ends the night's sleep, and awake rises over minutes",
+        purpose: "someone comes and it wakes, whatever the hour",
     },
     Phase {
         id: "morning_company",
@@ -208,7 +208,7 @@ const PHASES: &[Phase] = &[
         id: "morning_quiet",
         start_s: at(10, 0),
         end_s: at(11, 15),
-        purpose: "company leaves and awake falls; by day it never sleeps",
+        purpose: "company leaves; fifteen minutes later it sleeps, by day too",
     },
     Phase {
         id: "touch_company",
@@ -220,7 +220,7 @@ const PHASES: &[Phase] = &[
         id: "midday_quiet",
         start_s: at(12, 0),
         end_s: at(13, 30),
-        purpose: "long quiet, slow and awake",
+        purpose: "nobody around: asleep until the reminder",
     },
     Phase {
         id: "reminder_and_feedback",
@@ -244,7 +244,7 @@ const PHASES: &[Phase] = &[
         id: "afternoon_quiet",
         start_s: at(14, 45),
         end_s: at(16, 0),
-        purpose: "missing air, warmth decay and quiet",
+        purpose: "missing air, warmth decay and sleep",
     },
     Phase {
         id: "afternoon_company",
@@ -256,19 +256,19 @@ const PHASES: &[Phase] = &[
         id: "evening_company",
         start_s: at(19, 0),
         end_s: at(19, 30),
-        purpose: "evening target lowers awake despite company",
+        purpose: "company in the evening keeps it as awake as by day",
     },
     Phase {
         id: "evening_quiet",
         start_s: at(19, 30),
         end_s: at(22, 0),
-        purpose: "quiet settling, awake until the sleep hour",
+        purpose: "nobody around: asleep after fifteen minutes",
     },
     Phase {
         id: "night_rest",
         start_s: at(22, 0),
         end_s: DAY_SECONDS,
-        purpose: "the clock's sleep, through noise and midnight",
+        purpose: "still asleep, through noise and midnight",
     },
 ];
 
@@ -360,11 +360,11 @@ impl From<Reject> for ReplayError {
     }
 }
 
-/// Run exactly one authored local day. Every elapsed second supplies a local
-/// minute observation; this preserves day transitions without wall-clock I/O.
+/// Run exactly one authored local day. No clock decides anything: the local
+/// minute only names each sample.
 /// Sampling happens after that second's observations, including at 24:00.
 pub fn run_authored_day() -> Result<Replay, ReplayError> {
-    let mut engine = Engine::new(CLOCK_ID.into(), SECOND_US, Some(0))?;
+    let mut engine = Engine::new(CLOCK_ID.into(), SECOND_US)?;
     let mut samples = Vec::with_capacity(SAMPLE_COUNT);
     let mut summary = ReplaySummary {
         provenance: PROVENANCE,
@@ -379,7 +379,7 @@ pub fn run_authored_day() -> Result<Replay, ReplayError> {
     for elapsed_s in 0..=DAY_SECONDS {
         let now_us = SECOND_US + elapsed_s * SECOND_US;
         let local_minute = ((elapsed_s / 60) % 1_440) as u16;
-        engine.advance(now_us, Some(local_minute))?;
+        engine.advance(now_us)?;
 
         if COMPANY
             .iter()

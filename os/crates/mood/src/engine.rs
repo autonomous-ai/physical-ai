@@ -16,18 +16,21 @@ pub const SOUND_ATTENTION_US: u64 = SECOND_US;
 pub const SUDDEN_COOLDOWN_US: u64 = 120 * SECOND_US;
 pub const WARMTH_COOLDOWN_US: u64 = 10 * SECOND_US;
 pub const AIR_QUALIFY_US: u64 = 10 * MINUTE_US;
-pub const QUIET_BEGIN_US: u64 = 15 * MINUTE_US;
-pub const QUIET_FULL_US: u64 = 60 * MINUTE_US;
+/// The one rule for sleep (the product owner's, 23 Dec 2026): nobody seen or
+/// heard for this long and the lamp sleeps, at any hour.
+pub const SLEEP_AFTER_US: u64 = 15 * MINUTE_US;
 pub const AWAKE_HALF_LIFE_US: u64 = 2 * MINUTE_US;
 pub const ENERGY_HALF_LIFE_US: u64 = 15 * SECOND_US;
 pub const WARMTH_HALF_LIFE_US: u64 = 20 * MINUTE_US;
 pub const AIR_HALF_LIFE_US: u64 = 5 * MINUTE_US;
+/// How awake it is on its own, and how much more in company, at any hour.
+const BASE_AWAKE: f64 = 0.70;
+const COMPANY_AWAKE: f64 = 0.15;
 const BASE_ENERGY: f64 = 0.30;
 const BASE_WARMTH: f64 = 0.60;
 const ENERGY_CAP: f64 = 0.70;
 const WARMTH_CAP: f64 = 0.85;
 const AIR_REDUCTION: f64 = 0.08;
-const SLEEP_THRESHOLD: f64 = 0.25;
 const CHANGE_DELTA: f64 = 0.01;
 const EVENT_STREAMS: usize = 14;
 /// How someone near seems (#1671): small, like a pet's,
@@ -160,7 +163,6 @@ impl Event {
 pub enum Reject {
     ClockRegression,
     InvalidClock,
-    InvalidLocalMinute,
     InvalidLease,
     InvalidFace,
     FutureEvent,
@@ -176,7 +178,6 @@ impl fmt::Display for Reject {
         out.write_str(match self {
             Self::ClockRegression => "mood monotonic time moved backwards",
             Self::InvalidClock => "mood clock identity is invalid",
-            Self::InvalidLocalMinute => "local minute must be absent or within 0..1440",
             Self::InvalidLease => "mood observation needs a positive lease of at most 15 seconds",
             Self::InvalidFace => "mood face identity is invalid",
             Self::FutureEvent => "mood observation is from the future",
@@ -215,14 +216,11 @@ struct Air {
 pub struct Engine {
     clock_id: String,
     now_us: u64,
-    local_minute: Option<u16>,
     awake: f64,
     energy_pulse: f64,
     warmth_pulse: f64,
     air_reduction: f64,
     asleep: bool,
-    /// The sleep began in the night, so the morning ends it.
-    night_sleep: bool,
     sleep_entry_us: Option<u64>,
     last_activity_us: u64,
     company: [Option<Lease>; 3],
@@ -252,8 +250,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(clock_id: String, now_us: u64, local_minute: Option<u16>) -> Result<Self, Reject> {
-        validate_minute(local_minute)?;
+    pub fn new(clock_id: String, now_us: u64) -> Result<Self, Reject> {
         if clock_id.is_empty()
             || clock_id.len() > 128
             || !clock_id
@@ -262,18 +259,15 @@ impl Engine {
         {
             return Err(Reject::InvalidClock);
         }
-        let asleep = night(local_minute);
         Ok(Self {
             clock_id,
             now_us,
-            local_minute,
-            awake: if asleep { 0.0 } else { baseline(local_minute) },
+            awake: BASE_AWAKE,
             energy_pulse: 0.0,
             warmth_pulse: 0.0,
             air_reduction: 0.0,
-            asleep,
-            night_sleep: asleep,
-            sleep_entry_us: asleep.then_some(now_us),
+            asleep: false,
+            sleep_entry_us: None,
             last_activity_us: now_us,
             company: [None; 3],
             face: None,
@@ -326,18 +320,10 @@ impl Engine {
         Ok(changed)
     }
 
-    /// The supplied local minute is an observation effective at now_us.
-    /// Intervening evolution uses the previous clock observation; this does
-    /// not invent intermediate wall-clock transitions after clock jumps.
-    /// Callers replay local clock changes at their recorded observation times.
-    pub fn advance(&mut self, now_us: u64, local_minute: Option<u16>) -> Result<bool, Reject> {
+    pub fn advance(&mut self, now_us: u64) -> Result<bool, Reject> {
         self.check_clock(now_us)?;
-        validate_minute(local_minute)?;
         let before = self.clone();
         self.advance_inner(now_us);
-        self.local_minute = local_minute;
-        self.maybe_wake(now_us);
-        self.maybe_sleep(now_us);
         Ok(before.changed(self))
     }
 
@@ -568,6 +554,10 @@ impl Engine {
                     self.seems_run = None;
                     self.quiet_until_us = None;
                 }
+                // Someone comes: it wakes. One face for another is nobody new.
+                if self.asleep && self.face.is_none() && face.is_some() {
+                    self.wake(observed);
+                }
                 let arrival = self.face != face;
                 if arrival {
                     self.clear_face_focus();
@@ -582,11 +572,11 @@ impl Engine {
                     }
                 }
             }
+            // The lamp's own thinking or speaking: company while it lasts, so
+            // it never sleeps in the middle of a talk, but nobody heard.
+            // Talking to itself in an empty room doesn't keep it up.
             EventKind::Voice(active) => {
                 self.company[1] = active.then_some(lease).flatten();
-                if active {
-                    self.activity(observed);
-                }
             }
             EventKind::Heard => {
                 self.company[2] = lease;
@@ -597,7 +587,7 @@ impl Engine {
             }
             EventKind::Seems(kind) => self.seems(now_us, observed, kind),
             // A name only: it moves no number, wakes nothing and is no
-            // activity, so the stream can't keep the lamp up at night.
+            // activity, so the stream can't keep the lamp awake.
             // Another name than the one held is passed over until that one has
             // stayed [`NAMED_STAYS_US`].
             EventKind::Named(kind) => {
@@ -682,27 +672,14 @@ impl Engine {
             .any(|lease| at_us < lease.until_us)
     }
 
-    fn target(&self, at_us: u64, company: bool) -> f64 {
-        let quiet = at_us.saturating_sub(self.last_activity_us);
-        let fraction =
-            quiet.saturating_sub(QUIET_BEGIN_US) as f64 / (QUIET_FULL_US - QUIET_BEGIN_US) as f64;
-        (baseline(self.local_minute) + if company { 0.15 } else { 0.0 }
-            - 0.55 * fraction.clamp(0.0, 1.0))
-        .clamp(0.0, 1.0)
-    }
-
-    /// Sleep is by the clock: only in the night, once nobody keeps the lamp
-    /// company and it has been quiet for [`QUIET_BEGIN_US`]. By day, or with
-    /// the local time unknown, quiet only slows it.
+    /// Nobody seen or heard, touching or calling it for [`SLEEP_AFTER_US`],
+    /// and it isn't in the middle of a talk. No clock: any hour is the same.
     fn eligible_at(&self, at_us: u64) -> bool {
-        night(self.local_minute)
-            && !self.company_at(at_us)
-            && at_us.saturating_sub(self.last_activity_us) >= QUIET_BEGIN_US
+        !self.company_at(at_us) && at_us.saturating_sub(self.last_activity_us) >= SLEEP_AFTER_US
     }
 
     fn enter_sleep(&mut self, at_us: u64) {
         self.asleep = true;
-        self.night_sleep = night(self.local_minute);
         self.sleep_entry_us = Some(at_us);
         self.awake = 0.0;
         self.attention = None;
@@ -714,23 +691,8 @@ impl Engine {
         self.named = None;
     }
 
-    /// The morning ends the night's sleep. Awake is left where it is, at
-    /// nothing, and rises to the day's level over some minutes: the lamp
-    /// comes to slowly, it doesn't start. An unknown local time is no
-    /// morning, and a sleep asked for by day is not the night's.
-    fn maybe_wake(&mut self, now_us: u64) {
-        if self.asleep
-            && self.night_sleep
-            && self.local_minute.is_some()
-            && !night(self.local_minute)
-        {
-            self.asleep = false;
-            self.activity(now_us);
-        }
-    }
-
     fn maybe_sleep(&mut self, at_us: u64) {
-        if !self.asleep && self.awake <= SLEEP_THRESHOLD && self.eligible_at(at_us) {
+        if !self.asleep && self.eligible_at(at_us) {
             self.enter_sleep(at_us);
         }
     }
@@ -777,10 +739,10 @@ impl Engine {
         let elapsed = now_us.saturating_sub(self.now_us) as f64;
         self.breath_phase =
             (self.breath_phase + elapsed / MOOD_BREATH_US as f64 * f64::from(self.pace())).fract();
-        // At most eleven boundaries, independent of elapsed time. These are
-        // changes in a finite lease or in the piecewise-linear awake target,
-        // never one iteration per missed tick.
-        let mut edges = [now_us; 16];
+        // At most eight boundaries, independent of elapsed time: the ends of
+        // finite leases and the moment it sleeps, never one iteration per
+        // missed tick.
+        let mut edges = [now_us; 8];
         edges[0] = self.now_us;
         edges[1] = now_us;
         let mut count = 2;
@@ -800,19 +762,7 @@ impl Engine {
                     add(since.saturating_add(AIR_QUALIFY_US));
                 }
             }
-            add(self.last_activity_us.saturating_add(QUIET_BEGIN_US));
-            add(self.last_activity_us.saturating_add(QUIET_FULL_US));
-            for company in [false, true] {
-                let positive = baseline(self.local_minute) + if company { 0.15 } else { 0.0 };
-                if positive < 0.55 {
-                    let crossing =
-                        (positive / 0.55 * (QUIET_FULL_US - QUIET_BEGIN_US) as f64).ceil() as u64;
-                    add(self
-                        .last_activity_us
-                        .saturating_add(QUIET_BEGIN_US)
-                        .saturating_add(crossing));
-                }
-            }
+            add(self.last_activity_us.saturating_add(SLEEP_AFTER_US));
         }
         edges[..count].sort_unstable();
         let mut from = self.now_us;
@@ -850,50 +800,13 @@ impl Engine {
         if self.asleep {
             return;
         }
-        let company = self.company_at(from);
-        let start_target = self.target(from, company);
-        let end_target = self.target(to, company);
-        let slope = (end_target - start_target) / elapsed as f64;
-        let end = follow_linear(self.awake, start_target, slope, elapsed);
-        if self.eligible_at(from) && end <= SLEEP_THRESHOLD {
-            // The target is non-increasing within this segment. A fixed
-            // integer bisection finds the first crossing without catch-up.
-            let (mut low, mut high) = (0, elapsed);
-            for _ in 0..64 {
-                if low >= high {
-                    break;
-                }
-                let middle = low + (high - low) / 2;
-                if follow_linear(self.awake, start_target, slope, middle) <= SLEEP_THRESHOLD {
-                    high = middle;
-                } else {
-                    low = middle + 1;
-                }
-            }
-            self.enter_sleep(from.saturating_add(high));
-        } else {
-            self.awake = end.clamp(0.0, 1.0);
-        }
-    }
-}
-
-fn validate_minute(minute: Option<u16>) -> Result<(), Reject> {
-    if minute.is_some_and(|minute| minute >= 1_440) {
-        Err(Reject::InvalidLocalMinute)
-    } else {
-        Ok(())
-    }
-}
-
-fn night(minute: Option<u16>) -> bool {
-    minute.is_some_and(|minute| !(420..1_320).contains(&minute))
-}
-
-fn baseline(minute: Option<u16>) -> f64 {
-    match minute {
-        Some(420..1_140) => 0.70,
-        Some(1_140..1_320) | None => 0.40,
-        Some(_) => 0.15,
+        let target = BASE_AWAKE
+            + if self.company_at(from) {
+                COMPANY_AWAKE
+            } else {
+                0.0
+            };
+        self.awake = target + (self.awake - target) * decay(elapsed, AWAKE_HALF_LIFE_US);
     }
 }
 
@@ -901,15 +814,4 @@ fn decay(elapsed_us: u64, half_life_us: u64) -> f64 {
     // More than 64 half-lives is already below any observable f32 change.
     // Bounding the exponent also keeps extreme injected clocks harmless.
     (-(elapsed_us as f64 / half_life_us as f64).min(64.0)).exp2()
-}
-
-fn follow_linear(initial: f64, target: f64, slope_per_us: f64, elapsed_us: u64) -> f64 {
-    if elapsed_us == 0 {
-        return initial;
-    }
-    let rate = std::f64::consts::LN_2 / AWAKE_HALF_LIFE_US as f64;
-    let retained = decay(elapsed_us, AWAKE_HALF_LIFE_US);
-    initial * retained
-        + target * (1.0 - retained)
-        + slope_per_us * (elapsed_us as f64 - (1.0 - retained) / rate)
 }

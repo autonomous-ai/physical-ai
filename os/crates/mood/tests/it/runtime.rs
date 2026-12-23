@@ -24,7 +24,7 @@ struct TestClock {
 impl TestClock {
     fn new() -> Arc<Self> {
         Arc::new(Self {
-            system: SystemClock::new("UTC", Some("mood-test-host")).unwrap(),
+            system: SystemClock::new(Some("mood-test-host")).unwrap(),
             samples: AtomicU64::new(0),
         })
     }
@@ -36,9 +36,7 @@ impl Clock for TestClock {
     }
     fn sample(&self) -> io::Result<Sample> {
         self.samples.fetch_add(1, Ordering::Relaxed);
-        let mut sample = self.system.sample()?;
-        sample.local_minute = Some(9 * 60);
-        Ok(sample)
+        self.system.sample()
     }
 }
 
@@ -103,13 +101,12 @@ fn transport(
 }
 
 #[test]
-fn invalid_clock_or_zone_fails_before_creating_bus_files() {
+fn an_invalid_clock_fails_before_creating_bus_files() {
     let root = tempfile::tempdir().unwrap();
     let bus_root = root.path().join("must-not-exist");
     let error = serve(
         Config {
             bus_root: bus_root.clone(),
-            zone: Some("invalid/zone".into()),
             clock_id: Some("".into()),
             ..Config::default()
         },
@@ -354,7 +351,6 @@ impl Clock for DelayedWorkerClock {
         Ok(Sample {
             now_us: 10_000_000 + if delayed { 250_001 } else { 0 },
             unix_ms: 1_791_974_400_000,
-            local_minute: Some(540),
         })
     }
 }

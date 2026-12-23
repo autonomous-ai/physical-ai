@@ -7,7 +7,6 @@ use crate::{
 };
 use jiff::Timestamp;
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_local_time::LocalTime;
 use pai_msgs::{ClockStamp, Diagnostic, Level, MoodState, ThoughtStep};
 use serde::Serialize;
 use std::{
@@ -46,7 +45,6 @@ fn invalid(message: impl Into<String>) -> io::Error {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub bus_root: PathBuf,
-    pub zone: Option<String>,
     pub clock_id: Option<String>,
     pub run_for: Option<Duration>,
     /// The virtual lamp's scene clock (`pai-sim scene-clock`): its file
@@ -59,7 +57,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             bus_root: PathBuf::from(pai_bus::DEFAULT_ROOT),
-            zone: None,
             clock_id: None,
             run_for: None,
             scene_clock: None,
@@ -71,7 +68,6 @@ impl Default for Config {
 pub struct Sample {
     pub now_us: u64,
     pub unix_ms: u64,
-    pub local_minute: Option<u16>,
 }
 
 pub trait Clock: Send + Sync + 'static {
@@ -98,7 +94,6 @@ pub trait Clock: Send + Sync + 'static {
 pub struct SceneClock {
     id: String,
     boot: String,
-    zone: LocalTime,
     reading: Arc<SceneReading>,
 }
 
@@ -137,7 +132,7 @@ impl SceneReading {
 }
 
 impl SceneClock {
-    pub fn new(path: &Path, boot: &str, zone: &str, given_id: Option<&str>) -> io::Result<Self> {
+    pub fn new(path: &Path, boot: &str, given_id: Option<&str>) -> io::Result<Self> {
         let id = given_id.unwrap_or(boot).to_owned();
         ClockStamp {
             clock_id: id.clone(),
@@ -150,7 +145,6 @@ impl SceneClock {
         Ok(Self {
             id,
             boot: boot.to_owned(),
-            zone: LocalTime::zone(zone)?,
             reading: Arc::new(SceneReading {
                 path: path.to_owned(),
                 last: Mutex::new(first),
@@ -166,11 +160,7 @@ impl Clock for SceneClock {
 
     fn sample(&self) -> io::Result<Sample> {
         let (now_us, unix_ms) = self.reading.now();
-        Ok(Sample {
-            now_us,
-            unix_ms,
-            local_minute: Some(self.zone.minute_of_day(unix_ms)),
-        })
+        Ok(Sample { now_us, unix_ms })
     }
 
     fn bus(&self, root: &Path) -> io::Result<Bus> {
@@ -187,11 +177,10 @@ impl Clock for SceneClock {
 
 pub struct SystemClock {
     id: String,
-    zone: LocalTime,
 }
 
 impl SystemClock {
-    pub fn new(zone: &str, given_id: Option<&str>) -> io::Result<Self> {
+    pub fn new(given_id: Option<&str>) -> io::Result<Self> {
         let id = match given_id {
             Some(id) => id.to_owned(),
             None if cfg!(target_os = "linux") => {
@@ -208,10 +197,7 @@ impl SystemClock {
         }
         .check()
         .map_err(io::Error::other)?;
-        // An IANA name, or `system`: the lamp's own zone, followed as it
-        // changes (#1670, as Schedule and Skills take it).
-        let zone = LocalTime::zone(zone)?;
-        Ok(Self { id, zone })
+        Ok(Self { id })
     }
 }
 
@@ -232,11 +218,7 @@ impl Clock for SystemClock {
         let wall = Timestamp::now();
         let unix_ms =
             u64::try_from(wall.as_millisecond()).map_err(|_| invalid("wall clock before 1970"))?;
-        Ok(Sample {
-            now_us,
-            unix_ms,
-            local_minute: Some(self.zone.minute_of_day(unix_ms)),
-        })
+        Ok(Sample { now_us, unix_ms })
     }
 }
 
@@ -635,12 +617,8 @@ pub fn run<C: Clock, T: Transport>(
     let _stop_on_drop = StopOnDrop(stop.clone());
     let started = Instant::now();
     let sample = clock.sample()?;
-    let mut engine = Engine::new(
-        clock.clock_id().to_owned(),
-        sample.now_us,
-        sample.local_minute,
-    )
-    .map_err(io::Error::other)?;
+    let mut engine =
+        Engine::new(clock.clock_id().to_owned(), sample.now_us).map_err(io::Error::other)?;
     let session = transport.session_id().to_owned();
     let mut needs = NeedsState::new(&session, sample.now_us);
     let latest = Arc::new(Mutex::new(None::<Output>));
@@ -704,9 +682,7 @@ pub fn run<C: Clock, T: Transport>(
             }
             for input in receiver.try_iter().take(INPUT_QUEUE) {
                 let now = clock.sample()?;
-                engine
-                    .advance(now.now_us, now.local_minute)
-                    .map_err(io::Error::other)?;
+                engine.advance(now.now_us).map_err(io::Error::other)?;
                 needs.advance(now.now_us, engine.asleep());
                 match input {
                     Input::Mood(event) => match engine.apply(now.now_us, event) {
@@ -718,9 +694,7 @@ pub fn run<C: Clock, T: Transport>(
                 }
             }
             let now = clock.sample()?;
-            engine
-                .advance(now.now_us, now.local_minute)
-                .map_err(io::Error::other)?;
+            engine.advance(now.now_us).map_err(io::Error::other)?;
             needs.advance(now.now_us, engine.asleep());
             needs.decide();
             let impulses = needs.impulses();
@@ -774,24 +748,15 @@ pub fn run<C: Clock, T: Transport>(
 }
 
 /// The mood owner publishes metadata and has no actuator handles.
-/// Clock/zone and bus attachment perform synchronous startup I/O; the worker
+/// Clock and bus attachment perform synchronous startup I/O; the worker
 /// shutdown bound begins after attachment, not during those startup syscalls.
 pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
-    let zone = config
-        .zone
-        .as_deref()
-        .ok_or_else(|| invalid("--zone is required"))?;
     if let Some((file, boot)) = &config.scene_clock {
-        let clock = Arc::new(SceneClock::new(
-            file,
-            boot,
-            zone,
-            config.clock_id.as_deref(),
-        )?);
+        let clock = Arc::new(SceneClock::new(file, boot, config.clock_id.as_deref())?);
         let transport = BusTransport::new(&config.bus_root, clock.clone())?;
         return run(&config, clock, transport, stop);
     }
-    let clock = Arc::new(SystemClock::new(zone, config.clock_id.as_deref())?);
+    let clock = Arc::new(SystemClock::new(config.clock_id.as_deref())?);
     let transport = BusTransport::new(&config.bus_root, clock.clone())?;
     run(&config, clock, transport, stop)
 }
@@ -807,7 +772,7 @@ mod tests {
             .prefix("mod")
             .tempdir_in("/tmp")
             .unwrap();
-        let clock = Arc::new(SystemClock::new("UTC", Some("diagnostic-test")).unwrap());
+        let clock = Arc::new(SystemClock::new(Some("diagnostic-test")).unwrap());
         let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
         let obstruction = root.path().join(Diagnostic::TOPIC).join("subs");
         if obstruction.is_dir() {
@@ -815,7 +780,7 @@ mod tests {
         }
         fs::write(obstruction, b"authored non-directory obstruction").unwrap();
         let now = clock.sample().unwrap();
-        let engine = Engine::new(clock.clock_id().into(), now.now_us, now.local_minute).unwrap();
+        let engine = Engine::new(clock.clock_id().into(), now.now_us).unwrap();
         let state = engine
             .snapshot(now.now_us, 1, transport.session_id())
             .unwrap();
@@ -840,7 +805,7 @@ mod tests {
             .unwrap();
         let file = root.path().join("scene-clock");
         fs::write(&file, "7000000 1766232000000\n").unwrap();
-        let clock = SceneClock::new(&file, "pai-sim-scene", "UTC", None).unwrap();
+        let clock = SceneClock::new(&file, "pai-sim-scene", None).unwrap();
         assert_eq!(clock.sample().unwrap().now_us, 7_000_000);
         fs::write(&file, "9000000 1766232002000\n").unwrap();
         assert_eq!(clock.sample().unwrap().now_us, 9_000_000);
@@ -863,12 +828,12 @@ mod tests {
             .unwrap();
         let file = root.path().join("scene-clock");
         fs::write(&file, "7000000 1766232000000\n").unwrap();
-        let scene = Arc::new(SceneClock::new(&file, "pai-sim-scene", "UTC", None).unwrap());
+        let scene = Arc::new(SceneClock::new(&file, "pai-sim-scene", None).unwrap());
         let bus_root = root.path().join("bus");
         fs::create_dir(&bus_root).unwrap();
         let mut transport = BusTransport::new(&bus_root, scene.clone()).unwrap();
         let now = scene.sample().unwrap();
-        let engine = Engine::new(scene.clock_id().into(), now.now_us, now.local_minute).unwrap();
+        let engine = Engine::new(scene.clock_id().into(), now.now_us).unwrap();
         let state = engine
             .snapshot(now.now_us, 1, transport.session_id())
             .unwrap();
@@ -882,7 +847,7 @@ mod tests {
         assert_eq!(said.header.clock.as_deref(), Some("pai-sim-scene"));
         assert_eq!(said.header.at_us, 7_000_000);
         assert!(
-            !SystemClock::new("UTC", Some("host-test"))
+            !SystemClock::new(Some("host-test"))
                 .unwrap()
                 .stamps_its_clock()
         );
@@ -894,7 +859,7 @@ mod tests {
             .prefix("mod")
             .tempdir_in("/tmp")
             .unwrap();
-        let clock = Arc::new(SystemClock::new("UTC", Some("needs-test")).unwrap());
+        let clock = Arc::new(SystemClock::new(Some("needs-test")).unwrap());
         let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
         let bus = Bus::new(root.path()).unwrap();
         let now = clock.sample().unwrap();
@@ -930,7 +895,7 @@ mod tests {
             vec!["body-2".to_owned(), "company-x-1-lean".to_owned()]
         );
 
-        let engine = Engine::new(clock.clock_id().into(), now.now_us, now.local_minute).unwrap();
+        let engine = Engine::new(clock.clock_id().into(), now.now_us).unwrap();
         let mut needs =
             NeedsState::new(transport.session_id(), now.now_us).with_levels(0.9, 0.2, 0.1);
         needs.world(seen.clone());
@@ -970,7 +935,7 @@ mod tests {
             .prefix("mot")
             .tempdir_in("/tmp")
             .unwrap();
-        let clock = Arc::new(SystemClock::new("UTC", Some("step-test")).unwrap());
+        let clock = Arc::new(SystemClock::new(Some("step-test")).unwrap());
         let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
         let bus = Bus::new(root.path()).unwrap();
         let mut thought = bus

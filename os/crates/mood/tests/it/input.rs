@@ -765,7 +765,7 @@ fn delayed_pet_cannot_cross_sleep_using_its_new_publication_time() {
         .unwrap()
         .remove(0);
     for (slept_us, can_wake) in [(NOW - 1_500_000, true), (NOW - 1_000_000, false)] {
-        let mut engine = Engine::new(CLOCK.into(), NOW - 2_000_000, Some(720)).unwrap();
+        let mut engine = Engine::new(CLOCK.into(), NOW - 2_000_000).unwrap();
         engine
             .apply(
                 slept_us,
@@ -782,7 +782,7 @@ fn delayed_pet_cannot_cross_sleep_using_its_new_publication_time() {
         } else {
             assert_eq!(result, Err(Reject::BeforeSleep));
         }
-        engine.advance(NOW, Some(720)).unwrap();
+        engine.advance(NOW).unwrap();
         assert_eq!(engine.snapshot(NOW, 1, BOOT).unwrap().asleep, !can_wake);
     }
 }
@@ -1198,7 +1198,7 @@ fn a_voice_tone_is_ignored_alongside_a_heard_name() {
     let mut states = Vec::new();
     for messages in [[&heard, &tone], [&tone, &heard]] {
         let mut input = adapter();
-        let mut mood = Engine::new(CLOCK.into(), NOW, Some(12 * 60)).unwrap();
+        let mut mood = Engine::new(CLOCK.into(), NOW).unwrap();
         for message in messages {
             for event in input.ingest(message, NOW, WALL).unwrap() {
                 mood.apply(NOW, event).unwrap();

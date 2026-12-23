@@ -51,10 +51,9 @@ no history of anyone.
 
 | Quantity | Rule |
 |---|---|
-| Awake day target | 0.70 from 07:00 to 19:00 local time; 0.40 from 19:00 to 22:00; 0.15 otherwise. |
+| Awake | 0.70 on its own, the same at every hour. |
 | Company | Fresh company evidence adds 0.15 to the awake target, without accumulating per frame, word or heartbeat. |
-| Long quiet | No inactivity penalty for 15 minutes, then a rise to a maximum penalty of 0.55 at 60 minutes. Clamp the resulting target. By day this slows the lamp and never puts it to sleep. |
-| Awake settling | Approach the target with a two-minute half-life. Name and attending touch raise awake to at least 0.85. |
+| Awake settling | Approach the target with a two-minute half-life. Someone coming to a sleeping lamp, its name, an attending touch and a waking reminder raise awake to at least 0.85. |
 | Calm energy | Baseline 0.30. An accepted bang adds 0.25 to a transient component with a 15-second half-life and 120-second cooldown. Total energy is capped at 0.70, including the air offset. |
 | Warmth | Baseline 0.60. Kindly touch adds 0.05 to an excess capped at 0.25; the excess has a 20-minute half-life and a 10-second cooldown. |
 | Future explicit feedback | While awake, typed thanks adds 0.04 and laughter 0.03, within the same warmth bound and cooldown. These are not inferred from words or available as live semantic observations. |
@@ -68,44 +67,39 @@ These values are authored starting values, not thresholds fitted to this
 lamp, a health standard or a claim about human feelings. Quiet returns warmth
 to 0.60; there is no resentment, attention debt or penalty for being ignored.
 Air affects energy quietly and selects no attention target.
-Quiet means time since qualified social activity: current company, active
-Voice, nonblank speech, name, touch, reminder or awake explicit feedback.
+Quiet means time since qualified social activity: a face in view,
+nonblank speech, name, touch, reminder or awake explicit feedback.
 A bang or air reading does not reset this inactivity clock.
 
 ## Sleep and wake
 
 Sleep is an explicit latch, not merely an awake value near zero. While it is
-latched, published awake is zero and attention is empty. Sleep is by the clock
-(the Dec 22 build): the night is 22:00 to 07:00 local time. In the night the
-lamp falls asleep once there is no fresh company or active Voice lease, awake
-is at or below 0.25 and it has been quiet for 15 minutes, so never in the
-middle of a talk. A room already quiet at 22:00 finds it asleep within a few
-minutes. By day, or with the local time unknown, no quiet puts it to sleep,
-however long: it only slows, and the stream goes on thinking alone. There is
-no additional 120-second dwell. A fresh explicit sleep request in the core can latch sleep
-without waiting for decay; no live producer supplies it yet. Startup at a
-night target below the threshold starts asleep. Day startup is 0.70; evening
-or unknown local time starts at 0.40. There is no saved mood or sleep file to
-restore after restart.
+latched, published awake is zero and attention is empty. One rule decides it
+(the product owner's, 23 Dec 2026), and no clock is in it:
 
-07:00 ends the night's sleep. Awake is left at zero and rises to the day's
-level with its two-minute half-life, so the lamp comes to slowly. An unknown
-local time is no morning. A sleep asked for by day is not the night's, and the
-clock doesn't end it.
+1. **Someone around, seen or heard: awake.**
+2. **Nobody around for 15 minutes (`SLEEP_AFTER_US`): asleep,** at that moment,
+   at any hour.
+3. **Someone comes, calls it or touches it: it wakes.** So does a user-set
+   reminder explicitly permitted to wake.
 
-Besides the morning, three qualified causes can clear a running instance's
-sleep latch. Woken so in the night, it sleeps again after 15 quiet minutes:
+"Around" is a face in view, words heard, its name, an attending touch, or
+awake explicit feedback. The lamp's own voice (`voice/state` thinking or
+speaking) is nobody: a stream that talks to itself in an empty room still falls
+asleep. It only puts sleep off to the end of its words, so the lamp never
+sleeps in the middle of a talk. "Comes" is a face where there was none; one
+face in place of another is nobody new.
 
-- A fresh name event.
-- A fresh attending or waking touch.
-- A user-set reminder explicitly permitted to wake.
+Startup is awake at 0.70. There is no saved mood or sleep file to restore after
+restart, so a restart in an empty room is awake for 15 minutes. A fresh
+explicit sleep request in the core can latch sleep at once; no live producer
+supplies it yet.
 
-The event must have been observed after the sleep boundary. An old queued
+A waking event must have been observed after the sleep boundary. An old queued
 name or touch cannot undo a later sleep, and the gesture that requested sleep
-cannot also wake it. Company, generic speech, a bang, air, thanks/laughter and
-the stream's feeling do not clear sleep. A corrected wall clock is the clock:
-a lamp that started on a wrong night wakes once the day is known. A bang while
-asleep does not add energy.
+cannot also wake it. Words heard with nobody in view, a bang, air,
+thanks/laughter and the stream's feeling keep or change nothing in a sleeping
+lamp: they do not clear sleep. A bang while asleep does not add energy.
 
 **What stops while it sleeps, and what doesn't.** `mood/state`'s `asleep` is
 the one word for it. `pai-thought` takes no step while it is true, or while no
@@ -113,8 +107,7 @@ fresh state is heard, and `pai-gate` holds the lamp's own acts (`own`). The
 reflexes still answer: "Hey Lamp" and a tap go to `pai-mind`, not the stream,
 and wake Mood here.
 
-This follows Creature's final sleep rule: its earlier morning-company example
-does not create a fourth wake cause. A name event is possible only if the
+A name event is possible only if the
 independent input owner permits its detection. Waking Mood cannot unmute a
 microphone, override a physical privacy control or advertise listening
 readiness. A Controls software-mute request is not a confirmed sleep outcome.
@@ -286,19 +279,14 @@ observation watermark. Future, expired, duplicate, out-of-order and pre-sleep
 observations are rejected atomically.
 
 Elapsed decay, expiry, inactivity and cooldowns use the injected monotonic
-clock. Local civil time supplies only the day target. Midnight, daylight
+clock. Mood reads no local time. Midnight, daylight
 saving changes and corrected wall time cannot manufacture elapsed time,
 replay a morning event or deliver a reminder. Reminder scheduling remains
 with Schedule. Decreasing monotonic time is rejected rather than moving a
 lease or cooldown backward.
 
-On `advance`, the previous local-minute observation governs the elapsed gap;
-the supplied minute becomes effective at the current instant. The engine
-does not invent skipped wall-clock transitions. A replay that needs the full
-day shape must supply clock observations across those transitions.
-
 Long gaps remain bounded work: settle decay and expire old leases without
-replaying each missed tick. Unknown local time does not invent night. A new
+replaying each missed tick. A new
 process starts a new instance with no attention and neutral energy/warmth.
 It does not claim continuity with a previous instance's sleep preference.
 Durable privacy preferences remain
@@ -408,10 +396,8 @@ The process has this explicit opt-in interface:
 pai-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/pai-bus
 ```
 
-`--zone` is required and resolves an IANA timezone through Jiff's
-bundled rules, or `system`: the lamp's own zone (`/etc/localtime`), followed
-as it changes ([local-time](../crates/local-time/src/lib.rs), as Schedule and
-Skills take it). `--run-for-ms N` bounds an observational run from 1 to 86,400,000 ms.
+`--zone` is still taken, as the unit passes it, and not used: nothing in Mood
+reads the local time. `--run-for-ms N` bounds an observational run from 1 to 86,400,000 ms.
 `--clock-id ID` is a test-only clock identity override. Duplicate and unknown
 options are rejected.
 
@@ -603,10 +589,9 @@ it.
 
 ## Replays and the future lamp trial
 
-The authored 24-hour fixture covers the night's sleep through noise, the
-morning's slow waking, name and touch, warmth rising and decaying, long quiet
-by day, a reminder, repeated bangs, sustained/cleared/stale air and target competition.
-Publisher restart and clock corrections are separate engine/adapter tests;
+The authored 24-hour fixture covers sleep after 15 minutes alone, by day and
+by night, through noise, waking as someone comes, name and touch, warmth rising and decaying, a reminder, repeated bangs, sustained/cleared/stale air and target competition.
+Publisher restarts are separate engine/adapter tests;
 they are not claimed as events in this day curve. Its event provenance must explicitly say
 **synthetic**. Accelerating its clock does not make it a recorded day or a
 real-time latency test.
@@ -615,8 +600,8 @@ The retained [trace and curve](verification/mood-host-20261014/README.md)
 contain 1,441 minute samples and 29,364 authored inputs. Rebuilding and
 repeating the generator reproduced the trace byte for byte. The SVG labels
 its data synthetic and uses the same zero-to-one axes for all three scalars.
-They are from before sleep was by the clock, so they show the old daytime
-sleeps; `run_authored_day` gives the day as it is now.
+They are from an earlier sleep rule; `run_authored_day` gives the day as it is
+now.
 
 First accepted the authored 24-hour replay for handoff and reports a real
 sanitized-day recording beginning at 18:23 ICT on 2026-10-14, to be offered
@@ -652,15 +637,15 @@ Existing `pai-bus record` stores message send timestamps, not receipt times,
 so it cannot establish accepted-event-to-publication latency by itself. Do
 not record audio, voice words or raw face topic history to fill this gap.
 
-For a longer trial, increase `--run-for-ms` up to `86400000`. Check the three explicit wake causes
-after sleep, repeat incidental noise without waking, observe night/day and
-long-quiet settling, interrupt the air stream and restart optional publishers.
+For a longer trial, increase `--run-for-ms` up to `86400000`. Check each wake cause
+after sleep, repeat incidental noise without waking, observe sleep after 15
+minutes alone, interrupt the air stream and restart optional publishers.
 Measure accepted-event to observed `mood/state` separately from physical
 touch/name detection, using the same clock and exact boundaries as the host
 measurement. No output consumer is added just to make the trial visible.
 
 Most likely wrong on the lamp: a busy office's repeated face/Voice leases may
-hold awake too steadily, the 15/60-minute quiet thresholds may feel early or
+hold awake too steadily, 15 minutes to sleep may feel early or
 late, and a 0.05 warmth nudge with 20-minute decay may look flat once an eye
 consumer exists. Check current Controls heartbeat and delayed-Pet admission
 first if touch fails; the metadata path does not include recognizer latency.
