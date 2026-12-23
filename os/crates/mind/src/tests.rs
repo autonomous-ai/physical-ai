@@ -70,6 +70,7 @@ struct Stage {
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
+    said_answers: Mutex<Vec<bool>>,
     /// The voice refuses, with this code.
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
@@ -149,6 +150,7 @@ impl acts::Actors for Stage {
         call_id: &str,
         cause: &str,
         text: &str,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -165,6 +167,7 @@ impl acts::Actors for Stage {
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
+        self.said_answers.lock().unwrap().push(answers);
         Ok(format!("goal-{call_id}"))
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
@@ -4816,6 +4819,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1-s1",
             "d-1.ab-1",
             "Nice to see you.",
+            true,
             Duration::from_secs(3),
         )
     });
@@ -4842,6 +4846,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (body["skill"].as_str(), body["exact"].as_bool()),
         (Some(acts::SAY_SKILL), Some(true))
     );
+    assert_eq!(body["answers"], true);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
 }
@@ -5637,6 +5642,11 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         .map(|(_, t)| t.clone())
         .collect();
     assert_eq!(said, ["Your package came.", "It's by the door."]);
+    assert_eq!(
+        *stage.said_answers.lock().unwrap(),
+        [false, false],
+        "its own line answers nobody"
+    );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].tools.is_empty());
@@ -5679,13 +5689,14 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
 /// the line, so `pai-world` links the reply to it as for a line answered by `mind/hear`.
 #[tokio::test]
 async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
+    let stage = Arc::new(Stage::default());
     let model = Scripted::new(vec![Turn::says(&["It's on the shelf."])]);
     let kept = Arc::new(Kept::default());
     let mind = Mind::new(
         model.clone(),
         Arc::new(Aware(None)),
         kept.clone(),
-        Arc::new(Stage::default()),
+        stage.clone(),
     );
     let talk = moment::Talk {
         id: "s-9-2".into(),
@@ -5699,6 +5710,8 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     let decision = mind.talk_by(talk, by, |_| {}).await;
     let asked = model.asked();
     assert!(asked[0].words.contains("tell her where the keys are"));
+    // The voice is told so: the conversation the line is in doesn't hold its answer.
+    assert_eq!(*stage.said_answers.lock().unwrap(), [true]);
     assert!(asked[0].words.ends_with("\"have you seen my keys?\""));
     assert!(
         !asked[0].system.contains("stream of thought"),

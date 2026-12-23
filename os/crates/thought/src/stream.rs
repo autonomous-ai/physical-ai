@@ -163,8 +163,39 @@ pub struct Fresh {
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
     pub frames: Vec<String>,
+    /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
+    /// cut short: told in every moment for [`SAID_KEEPS`], never a change.
+    pub said: Vec<Said>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+}
+
+/// One line the lamp said, as `voice/line` gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    pub at_us: u64,
+    pub text: String,
+    /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
+    pub cut: bool,
+}
+
+/// How long the lamp's own lines are told in each moment, with how long ago each was said, so
+/// the stream knows what it already said and never says it again (the product owner at the desk,
+/// the PM's 11:53 on #12464, c7979927878).
+pub const SAID_KEEPS: Duration = Duration::from_secs(600);
+/// The most of the lamp's own lines told in one moment: the newest.
+pub const SAID_MOST: usize = 12;
+/// The most characters of one of them told.
+pub const SAID_CHARS: usize = 300;
+
+/// How long ago, said simply.
+fn ago(us: u64) -> String {
+    let s = us / 1_000_000;
+    if s < 60 {
+        format!("{s} s ago")
+    } else {
+        format!("{} min ago", s / 60)
+    }
 }
 
 impl Fresh {
@@ -380,6 +411,8 @@ pub struct Stream {
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
     quiet: usize,
+    /// The lamp's own lines of the last [`SAID_KEEPS`], oldest first.
+    said: std::collections::VecDeque<Said>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -434,6 +467,7 @@ impl Stream {
             pending: false,
             failures: 0,
             quiet: 0,
+            said: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -494,12 +528,19 @@ impl Stream {
         cut
     }
 
+    /// Lets go of what the lamp said, after a forget: a reply may hold what was forgotten. A wake
+    /// keeps it, so a fresh conversation still knows what it said a minute ago and doesn't say
+    /// it again (the PM's 12:23 on #12464).
+    pub fn forget_said(&mut self) {
+        self.said.clear();
+    }
+
     pub fn stepping(&self) -> bool {
         self.running.is_some()
     }
 
     /// The whole moment the model is told.
-    fn moment(&self, cause: Cause, view: &View) -> String {
+    fn moment(&self, cause: Cause, view: &View, now_us: u64) -> String {
         let mut text = format!(
             "A new moment ({}).\nThe picture: {}\n",
             cause_name(cause),
@@ -522,6 +563,18 @@ impl Stream {
                 "({} more since the last moment, not kept)\n",
                 self.let_go
             ));
+        }
+        if !self.said.is_empty() {
+            text.push_str("What you said in the last 10 minutes, oldest first:\n");
+            for said in &self.said {
+                let words: String = said.text.chars().take(SAID_CHARS).collect();
+                text.push_str(&format!(
+                    "  - {}: \"{}\"{}\n",
+                    ago(now_us.saturating_sub(said.at_us)),
+                    words.replace('"', "'").replace(['\n', '\r'], " "),
+                    if said.cut { " (cut short)" } else { "" }
+                ));
+            }
         }
         text
     }
@@ -547,7 +600,7 @@ impl Stream {
     }
 
     fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
-        let ask = self.conversation.ask(&self.moment(cause, view));
+        let ask = self.conversation.ask(&self.moment(cause, view, now_us));
         let id = self.next_id;
         self.next_id += 1;
         let cause_id = match cause {
@@ -572,6 +625,17 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         let mut out = Vec::new();
+        // The lamp's own lines are kept awake or not (it answers its name asleep too), and go
+        // after their 10 minutes.
+        let mut fresh = fresh;
+        self.said.extend(std::mem::take(&mut fresh.said));
+        let keep_from = now_us.saturating_sub(SAID_KEEPS.as_micros() as u64);
+        while self.said.front().is_some_and(|said| said.at_us < keep_from) {
+            self.said.pop_front();
+        }
+        while self.said.len() > SAID_MOST {
+            self.said.pop_front();
+        }
         if !view.awake {
             // Asleep or offline: no step, and what arrives now is never told, not even later.
             if let Some(running) = self.running.take() {
@@ -597,7 +661,6 @@ impl Stream {
         }
         // Awake: what the world said in the moment before is told now, and starts the step.
         let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
-        let mut fresh = fresh;
         let mut before: Vec<String> = std::mem::take(&mut self.before_waking)
             .into_iter()
             .filter(|(at, _)| *at >= keep_from)
