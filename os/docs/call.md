@@ -92,7 +92,12 @@ The product owner's design (the PM on #12464, 23 Dec 09:34): each is heard
 by a model, with the words as backup, and `pai-call` decides.
 
 - **Only while the lamp speaks**, and a stop also while it is paused. At any
-  other time "stop" and "wait" are ordinary words.
+  other time "stop" and "wait" are ordinary words. **"While it speaks" means the
+  line began over its words,** not only that it speaks when the model hears the
+  word: the voice cuts its words at the person's first sound, so by the end of
+  "stop" it is listening already (the owner's first stop, 23 Dec 11:24).
+  A line that is only "stop", begun within 20 s of its last words, counts
+  too: it asks nothing (the owner's third).
 - **By the model** (`stop/heard`): said at once, even before the voice is
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.

@@ -119,6 +119,11 @@ const PARTS: &[(&str, &str)] = &[
     ("pai-mind", include_str!("../../mind/pai-mind.service")),
     // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
     ("pai-call", include_str!("../../call/pai-call.service")),
+    // The stream (Dec 22): its unit kept beside its crate, as the mind's; `thought/step` has that unit as its one writer.
+    (
+        "pai-thought",
+        include_str!("../../thought/pai-thought.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -249,6 +254,12 @@ mod tests {
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-thought", "root")), "{users:?}");
+        // The stream's row is what the bus names as `thought/step`'s writer.
+        assert_eq!(
+            part_of(&Command::new("/opt/bin/pai-thought")),
+            Some(("pai-thought.service".into(), "root"))
+        );
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");
         watched.args([

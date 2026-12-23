@@ -416,6 +416,78 @@ fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     }
 }
 
+/// The voice cuts its words at the person's first sound, so the model hears
+/// the stop's whole word only after `voice/state` has left speaking (the
+/// owner's first stop, 23 Dec 11:24): the line begun over the words is
+/// still a stop, or a pause, by the model.
+#[test]
+fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
+    for kind in [CallKind::Stop, CallKind::Pause] {
+        let mut call = over_its_words();
+        call.voice(Voice::Listening, 100 * S + 100 * MS);
+        call.stop_heard(kind, 100 * S + 600 * MS);
+        let at_us = 100 * S + 600 * MS;
+        assert_eq!(said(&mut call, at_us), [("l-1".into(), false, Some(kind))]);
+        // Its words, written right, say it no second time.
+        let text = if kind == CallKind::Stop {
+            "Stop."
+        } else {
+            "Hold on."
+        };
+        words(&mut call, "l-1", text, 102 * S);
+        assert_eq!(said(&mut call, 102 * S), []);
+    }
+    // A line begun with the lamp silent is still ordinary words.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.voice(Voice::Listening, 100 * S + 100 * MS);
+    call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+    assert_eq!(said(&mut call, 101 * S), []);
+}
+
+/// The owner's first stop, 23 Dec: one word over the lamp's, answered as a
+/// line. Speech to text's one other word, or none, doesn't undo the stop the
+/// model heard; a line with more in it does.
+#[test]
+fn a_stop_written_as_one_other_word_is_still_a_stop() {
+    for text in ["Top.", ""] {
+        let mut call = over_its_words();
+        call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+        assert_eq!(
+            said(&mut call, 100 * S + 600 * MS),
+            [("l-1".into(), false, Some(CallKind::Stop))]
+        );
+        words(&mut call, "l-1", text, 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [], "{text:?}");
+    }
+}
+
+/// The owner's third stop, 23 Dec: 11 s after the lamp went quiet, answered
+/// as a follow-up. Only a stop, and only within the window.
+#[test]
+fn a_stop_alone_just_after_the_lamps_words_is_never_answered() {
+    for (gone_s, text, stop) in [
+        (11, "Stop.", true),
+        (11, "Stop, what time is it?", false),
+        (11, "Hold on.", false),
+        (30, "Stop.", false),
+    ] {
+        let mut call = Call::new();
+        call.said(Went::Did, 100 * S);
+        let start_us = (100 + gone_s) * S;
+        begun(&mut call, "l-1", start_us);
+        let _ = said(&mut call, start_us);
+        words(&mut call, "l-1", text, start_us + S);
+        let after = said(&mut call, start_us + S);
+        let expected: Vec<(String, bool, Option<CallKind>)> = if stop {
+            vec![("l-1".into(), false, Some(CallKind::Stop))]
+        } else {
+            vec![]
+        };
+        assert_eq!(after, expected, "{gone_s} s: {text}");
+    }
+}
+
 #[test]
 fn a_stop_the_model_missed_is_taken_from_the_words() {
     let mut call = over_its_words();
