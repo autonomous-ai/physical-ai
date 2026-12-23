@@ -803,6 +803,7 @@ fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
                 footsteps: 0.0,
             },
             own_voice,
+            styles: Vec::new(),
         };
         serde_json::to_value(scored).unwrap()
     };
@@ -1981,6 +1982,7 @@ fn sound(at: u64, laughter: f32, own_voice: pai_msgs::OwnVoiceEvidence) -> Value
             footsteps: 0.0,
         },
         own_voice,
+        styles: Vec::new(),
     })
     .unwrap()
 }
@@ -2017,6 +2019,188 @@ fn a_laugh_not_known_clear_of_the_lamp_counts_only_while_the_lamp_was_quiet() {
     let late = T0 + 20 * S;
     laugh(&mut run, late);
     assert_eq!(laughs(&mut run), 0);
+}
+
+/// A window every half second from `from` to `to`, all with this music
+/// score.
+fn music(run: &mut Replay, from: u64, to: u64, score: f32, own_voice: pai_msgs::OwnVoiceEvidence) {
+    let mut at = from;
+    while at <= to {
+        let mut window = sound(at, 0.0, own_voice);
+        window["scores"]["music"] = json!(score);
+        run.feed(Input::Sound, "ears", at, window);
+        at += 500 * MS;
+    }
+}
+
+/// How long music has played, as the picture tells it.
+fn playing(run: &mut Replay, at: u64) -> Option<u64> {
+    run.world.view(at, false).heard?.music_playing_s
+}
+
+/// Contract 0.102: music in the room reaches the picture as
+/// `heard.music_playing_s` once it has played ten seconds, and goes when it
+/// ends.
+#[test]
+fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    // At the bar is no music, and a ringtone is over too soon to be told.
+    music(&mut run, T0, T0 + 20 * S, 0.6, Clear);
+    assert_eq!(playing(&mut run, T0 + 20 * S), None);
+    let ring = T0 + 21 * S;
+    music(&mut run, ring, ring + 9 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, ring + 9 * S), None);
+    music(&mut run, ring + 10 * S, ring + 16 * S, 0.0, Clear);
+    // Music that goes on is told from ten seconds in, with its age.
+    let song = ring + 20 * S;
+    music(&mut run, song, song + 9 * S + 500 * MS, 0.9, Clear);
+    assert_eq!(playing(&mut run, song + 9 * S + 500 * MS), None);
+    let before = run.world.view(song + 9 * S + 500 * MS, false);
+    music(&mut run, song + 10 * S, song + 10 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, song + 10 * S), Some(10));
+    // Its start is a new moment, said at once. Its age alone isn't.
+    let told = run.world.view(song + 10 * S, false);
+    assert!(!same_view(&before, &told));
+    assert!(same_view(&told, &run.world.view(song + 11 * S, false)));
+    // A quiet bar doesn't end it, nor start its age again.
+    music(
+        &mut run,
+        song + 10 * S + 500 * MS,
+        song + 15 * S,
+        0.1,
+        Clear,
+    );
+    music(
+        &mut run,
+        song + 15 * S + 500 * MS,
+        song + 30 * S,
+        0.9,
+        Clear,
+    );
+    assert_eq!(playing(&mut run, song + 30 * S), Some(30));
+    // Five seconds without it do.
+    music(
+        &mut run,
+        song + 30 * S + 500 * MS,
+        song + 35 * S,
+        0.1,
+        Clear,
+    );
+    assert!(playing(&mut run, song + 35 * S).is_some());
+    music(
+        &mut run,
+        song + 35 * S + 500 * MS,
+        song + 35 * S + 500 * MS,
+        0.1,
+        Clear,
+    );
+    assert_eq!(playing(&mut run, song + 35 * S + 500 * MS), None);
+    // No event comes of any of it: the next step sees it in the picture.
+    assert!(run.world.take_events().is_empty());
+}
+
+/// The lamp's own sound, a recording it was asked to play among it
+/// (`voice/state` says `speaking` then), is never music in the room. The
+/// room's music plays on under the lamp's words.
+#[test]
+fn the_lamps_own_sound_is_no_music_and_does_not_end_the_rooms() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present, Unknown};
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 15 * S, 0.9, Present);
+    assert_eq!(playing(&mut run, T0 + 15 * S), None);
+    // Not known clear of it, and the voice not known quiet.
+    music(&mut run, T0 + 16 * S, T0 + 30 * S, 0.9, Unknown);
+    assert_eq!(playing(&mut run, T0 + 30 * S), None);
+    // The voice resting: the room's.
+    let song = T0 + 40 * S;
+    for n in 0..13 {
+        run.voice(song + n * S, "resting");
+        music(
+            &mut run,
+            song + n * S + 100 * MS,
+            song + n * S + 600 * MS,
+            0.9,
+            Unknown,
+        );
+    }
+    assert_eq!(playing(&mut run, song + 12 * S + 600 * MS), Some(12));
+    // The lamp talks over it for 8 s: the ears hear mostly its words.
+    let words = song + 13 * S;
+    run.voice(words, "speaking");
+    music(&mut run, words, words + 8 * S, 0.1, Present);
+    assert_eq!(playing(&mut run, words + 8 * S), Some(20));
+    // A quiet bar on both sides of its words doesn't end the music either.
+    let quiet = words + 9 * S;
+    music(&mut run, quiet, quiet + S, 0.1, Clear);
+    music(&mut run, quiet + 2 * S, quiet + 8 * S, 0.1, Present);
+    music(&mut run, quiet + 9 * S, quiet + 10 * S, 0.1, Clear);
+    assert!(playing(&mut run, quiet + 10 * S).is_some());
+    // Not heard for over a minute, every window perhaps the lamp's own: not
+    // known to play, and never told on and on.
+    let heard = quiet + 11 * S;
+    music(&mut run, heard, heard, 0.9, Clear);
+    music(&mut run, heard + S, heard + 60 * S, 0.9, Unknown);
+    assert!(playing(&mut run, heard + 60 * S).is_some());
+    music(&mut run, heard + 61 * S, heard + 61 * S, 0.9, Unknown);
+    assert_eq!(playing(&mut run, heard + 61 * S), None);
+}
+
+/// The music's likeliest styles come with it, as the ears order them: only
+/// once music is told, the newest order kept through a window that has none,
+/// and gone with the music.
+#[test]
+fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    let song = |run: &mut Replay, from: u64, to: u64, styles: Value| {
+        let mut at = from;
+        while at <= to {
+            let mut window = sound(at, 0.0, Clear);
+            window["scores"]["music"] = json!(0.9);
+            window["styles"] = styles.clone();
+            run.feed(Input::Sound, "ears", at, window);
+            at += 500 * MS;
+        }
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = serde_json::to_value(run.world.view(at, false)).unwrap();
+        view["heard"]["music_style_guess_best_first"].clone()
+    };
+    let first = json!(["jazz", "classical", "rock", "hip_hop"]);
+    song(&mut run, T0, T0 + 5 * S, json!([]));
+    song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());
+    assert!(told(&mut run, T0 + 9 * S).is_null(), "no music told yet");
+    song(&mut run, T0 + 9 * S + 500 * MS, T0 + 12 * S, json!([]));
+    assert_eq!(told(&mut run, T0 + 12 * S), first);
+    // Another order is told, and isn't a new moment by itself.
+    let before = run.world.view(T0 + 12 * S, false);
+    let next = json!(["rock", "jazz", "classical", "hip_hop"]);
+    song(&mut run, T0 + 12 * S + 500 * MS, T0 + 13 * S, next.clone());
+    assert_eq!(told(&mut run, T0 + 13 * S), next);
+    assert!(same_view(&before, &run.world.view(T0 + 13 * S, false)));
+    // Over with the music, and the next music doesn't start with it.
+    music(&mut run, T0 + 14 * S, T0 + 20 * S, 0.0, Clear);
+    assert!(run.world.view(T0 + 20 * S, false).heard.is_none());
+    music(&mut run, T0 + 21 * S, T0 + 32 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, T0 + 32 * S), Some(11));
+    assert!(told(&mut run, T0 + 32 * S).is_null());
+}
+
+/// With no window of the room's sound (a mute, the slide, no `pai-ears`)
+/// music isn't known to play, and what comes after begins its age again.
+#[test]
+fn music_is_not_known_with_the_ears_shut() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 20 * S, 0.9, Clear);
+    assert!(playing(&mut run, T0 + 23 * S).is_some());
+    assert_eq!(playing(&mut run, T0 + 23 * S + MS), None);
+    let open = T0 + 60 * S;
+    music(&mut run, open, open + 5 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, open + 5 * S), None);
+    music(&mut run, open + 5 * S + 500 * MS, open + 12 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, open + 12 * S), Some(12));
 }
 
 /// The `laughed` events said since the last look.

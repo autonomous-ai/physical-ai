@@ -412,10 +412,17 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
 }
 
 #[test]
-fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
+fn the_picture_keeps_a_laugh_heard_in_the_last_minute_and_the_music_playing() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
+    // Music playing in the room (contract 0.102) comes the same way.
+    let world = json!({"people_in_view": 1, "heard": {
+        "music_playing_s": 34,
+        "music_style_guess_best_first": ["jazz", "classical", "rock", "hip_hop"],
+    }});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["heard"], world["heard"]);
     // How long since anyone spoke, and what is new, are in the moment too (contract 0.90).
     let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
     let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();

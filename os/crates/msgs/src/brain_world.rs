@@ -10,7 +10,9 @@
 use crate::brain_v3::{
     Actor, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
-use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
+use crate::{
+    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -263,7 +265,7 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
-    /// The room's voices lately.
+    /// The room lately: its voices and its music.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<WorldHeard>,
     /// What someone near showed the lamp lately, from `pai-eyes`.
@@ -275,15 +277,26 @@ pub struct WorldView {
     pub news: Option<String>,
 }
 
-/// The room's voices lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh,
-/// from `pai-ears`, is a hint beside the words and the frames, never alone (the Dec 22 build,
-/// piece 16).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
+/// from `pai-ears`, are hints beside the words and the frames, never alone (the Dec 22 build,
+/// piece 16; contract 0.102).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHeard {
     /// How long ago a laugh was last heard in the room (`ears/classes`),
     /// at most [`WorldHeard::LAUGH_KEPT_MS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laughed_ms_ago: Option<u64>,
+    /// How long music has been playing in the room, in whole seconds
+    /// (`ears/classes`): only while it plays, once it has for
+    /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_playing_s: Option<u64>,
+    /// Which styles that music sounds most like, likeliest first
+    /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
+    /// for music that is none of the four too. Its name says so, since a model
+    /// reads it as it is. Only while music is told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music_style_guess_best_first: Vec<MusicStyle>,
     /// How long ago a person's words were last heard in the room, said to the lamp or not
     /// (contract 0.90). Kept however long the quiet is; absent until someone has spoken since
     /// `pai-world` began.
@@ -294,6 +307,9 @@ pub struct WorldHeard {
 impl WorldHeard {
     /// A laugh is told this long after it.
     pub const LAUGH_KEPT_MS: u64 = 60_000;
+    /// Music is told once it has played this long: not a ringtone, nor a
+    /// moment of talk that sounded like it.
+    pub const MUSIC_HELD_S: u64 = 10;
 }
 
 /// What someone near the lamp showed it lately (`world/state`'s `seen`),
