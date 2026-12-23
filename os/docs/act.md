@@ -195,7 +195,7 @@ them into the parts' names. That is translation, not meaning:
   `perk_up`, `bob`, #12592) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
-  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`).
+  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in
   the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
   `settle` (given back with no id, ending the light it gives back),

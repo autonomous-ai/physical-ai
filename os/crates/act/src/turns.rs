@@ -228,6 +228,8 @@ pub struct Turns {
 #[derive(Debug, Clone)]
 struct Shown {
     id: String,
+    /// False for the lamp's own `off`.
+    on: bool,
     colour: String,
     level: u8,
     until_us: u64,
@@ -653,7 +655,7 @@ impl Turns {
         let again = ours.is_some_and(|shown| shown.id == request.id);
         let person = self.person.as_ref();
         let (lit, colour, level) = match (ours, person) {
-            (Some(ours), _) => (true, ours.colour.clone(), ours.level),
+            (Some(ours), _) => (ours.on, ours.colour.clone(), ours.level),
             (None, Some(own)) => (own.on, own.colour.clone(), own.level),
             (None, None) => (true, "warm".to_owned(), LEVEL),
         };
@@ -662,7 +664,9 @@ impl Turns {
             "off" => (false, colour, level, false),
             "settle" => (true, colour, level, true),
             "dim" | "lift" if again => (true, colour, level, false),
-            "dim" => (lit, colour, level.saturating_sub(DIM_BY).max(1), false),
+            // Nothing is lit to dim. An `off` asked here would stand over the person's light, put on while it held.
+            "dim" if !lit => return None,
+            "dim" => (true, colour, level.saturating_sub(DIM_BY).max(1), false),
             "lift" => (true, colour, (level + 1).min(brightest), false),
             named if pai_msgs::Light::COLOURS.contains(&named) => {
                 let level = match action.args.get("level") {
@@ -678,8 +682,9 @@ impl Turns {
             }
             _ => return None,
         };
-        self.shown = (on && !back).then(|| Shown {
+        self.shown = (!back).then(|| Shown {
             id: request.id.clone(),
+            on,
             colour: colour.clone(),
             level,
             until_us: now_us.saturating_add(lasts_us(request)),
@@ -1691,10 +1696,17 @@ mod tests {
         assert_eq!(ask(&mut turns, "a1", "warm", 0), (true, 5));
         turns.person_light(own(true, 1));
         assert_eq!(ask(&mut turns, "a2", "warm", 1), (true, 3));
-        // A light the person put off stays off.
+        // A light that is off, by the person or by the lamp itself, stays off, and nothing is asked over it.
+        let dim = req("a2", "l", "talk", "light", "dim");
         let mut turns = Turns::new();
         turns.person_light(own(false, 4));
-        assert!(!ask(&mut turns, "a1", "dim", 0).0);
+        let taken = turns.request(&dim, &open(), &unjudged, 0);
+        assert_eq!(taken, Taken::Passed("empty"));
+        let mut turns = Turns::new();
+        turns.person_light(own(true, 4));
+        assert!(!ask(&mut turns, "a1", "off", 0).0);
+        let taken = turns.request(&dim, &open(), &unjudged, 1);
+        assert_eq!(taken, Taken::Passed("empty"));
     }
 
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
