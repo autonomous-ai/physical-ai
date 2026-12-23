@@ -229,3 +229,19 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
 - Cài đặt cần `pai-actions` nhận bộ óc.
 - Người của câu trong nhật ký và trong phần gợi lại: cả hai thuộc về căn phòng cho đến khi bộ óc nêu ai đã nói.
+
+## Tra cứu nhanh trên web
+
+Để lấy thông tin mới, chỉ `pai-mind.service` và `pai-voice.service` (đều chạy với quyền root) được phép hỏi `pai-search.service` (pai) qua
+dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
+`pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
+relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi
+câu hỏi hay kết quả vào nhật ký.
+
+Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Tra cứu có tối đa 1,4 giây
+trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
+gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
+
+Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
+bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
+và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho cả hai bên gọi.
