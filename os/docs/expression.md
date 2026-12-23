@@ -229,13 +229,17 @@ lamp-4ace's own inputs from 2026-10-14 16:44 (a sound published by hand
 while the lamp was thinking in a busy office) gives the whole glance, from
 19 ms after the sound to 1.62 s.
 
-The skill's move is the one lamp-4ace's and the product's catalogues had
-until #2822, frame for frame: the head up 0.07 rad in 250 ms, a slight tilt
-(0.03 rad) while it holds, back at rest by 1.6 s, then nothing for 30 s,
-so a run of knocks gets one glance, as a person glances at the first and
-lets the rest go (rule 8). Tests: `tests/it/sudden_engine.rs` (the skill's
-file equals the old clip, the product with it glances exactly as before, a
-catalogue's own sudden clip is never played, and a file without a bounded
+The skill's move is a flinch: the head down 0.09 rad (5 degrees) in 250 ms,
+held there with a slight tilt (0.03 rad) until 0.9 s, back at rest by 1.9 s,
+then nothing for 30 s, so a run of knocks gets one flinch, as a person starts
+at the first and lets the rest go (rule 8). Until 24 Dec it was the
+catalogues' old lift of 0.07 rad, which could hardly be seen: a head that
+stands has no room above it, and the head's servos stop short of a move under
+0.0785 rad (`feeling::SEEN`). At rest the body takes at most 50 counts of it,
+4.4 degrees ([body.md](body.md#a-glance-from-rest)). Tests:
+`tests/it/sudden_engine.rs` (the head ducks by `SEEN` or more and comes back,
+with the product's catalogue too, a catalogue's own sudden clip is never
+played, and a file without a bounded
 `[startle]` is refused).
 
 ## The glance at a remark (#4175)
