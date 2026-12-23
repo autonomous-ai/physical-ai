@@ -372,6 +372,21 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         .collect()
 }
 
+/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
+/// told comes before what was asked, so a question asked often doesn't find only itself.
+pub fn recall_ask(words: &str) -> Value {
+    json!({
+        "op": "recall",
+        "query": words,
+        "limit": RECALL_ENTRIES,
+        "max_bytes": RECALL_BYTES,
+        "recall_v2": true,
+        "stem": true,
+        "told_first": true,
+    })
+}
+
 /// The `learned` page's sentences, one a line.
 pub fn learned_lines(reply: &Value) -> Vec<String> {
     reply["text"]
@@ -663,12 +678,7 @@ impl Senses for BusSenses {
             lines = ahead_lines(&reply, now);
         }
         let id = crate::new_id("recall");
-        let ask = json!({
-            "op": "recall",
-            "query": words,
-            "limit": RECALL_ENTRIES,
-            "max_bytes": RECALL_BYTES,
-        });
+        let ask = recall_ask(words);
         // Refused, away or late: answered without it.
         lines.extend(
             client
