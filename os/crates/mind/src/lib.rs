@@ -520,6 +520,11 @@ pub trait Senses: Send + Sync + 'static {
     fn stopped_us(&self) -> u64 {
         0
     }
+    /// When the senses last shut, by a person's mute or the slide ([`held::Calls::shut_us`]): 0 by
+    /// default.
+    fn shut_us(&self) -> u64 {
+        0
+    }
 }
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still

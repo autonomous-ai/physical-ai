@@ -11,10 +11,10 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, StopBy};
+use pai_msgs::{CallKind, CallVerdict, CutHeard, GateSenses, GateStop, StopBy};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -32,6 +32,10 @@ pub struct Calls {
     last: Mutex<Option<Judged>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
+    /// Whether `gate/senses` last said open.
+    senses_open: AtomicBool,
+    /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
+    shut_us: AtomicU64,
 }
 
 impl Calls {
@@ -82,6 +86,21 @@ impl Calls {
     /// one before its words are read.
     pub fn stopped_us(&self) -> u64 {
         self.stopped_us.load(Ordering::SeqCst)
+    }
+
+    /// `senses`, as the gate says them on each change and once a second. Timed as it is read, as the
+    /// gate times what it reads. Shut from the start, they never went shut.
+    pub fn keep_senses(&self, senses: &GateSenses) {
+        if self.senses_open.swap(senses.open, Ordering::SeqCst) && !senses.open {
+            self.shut_us
+                .fetch_max(crate::clock::now_us(), Ordering::SeqCst);
+        }
+    }
+
+    /// When the microphones last shut, by a person's mute, the slide or anything else the gate goes
+    /// by, on the lamp's one clock: 0 before any.
+    pub fn shut_us(&self) -> u64 {
+        self.shut_us.load(Ordering::SeqCst)
     }
 }
 

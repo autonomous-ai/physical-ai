@@ -38,6 +38,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
 | `controls/touch` | – | `pai-controls` |
+| `gate/senses` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -100,7 +101,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 - **Code:** `os/crates/mind`
 - **On a lamp:** `os/deploy/product/pai-mind.service`
-- **Tests:** beside the code and in `os/crates/mind/tests/asked.rs`, `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
 - **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 

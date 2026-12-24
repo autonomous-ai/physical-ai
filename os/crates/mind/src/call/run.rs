@@ -8,7 +8,7 @@ use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard};
 use crate::model::Model;
-use crate::{Mind, aloud};
+use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
@@ -117,13 +117,15 @@ pub struct Asking {
 impl Asking {
     /// Asks whom `line`, over by `now_us`, was said to; the answer goes to `told`. False when there
     /// is nothing to ask with: no words, or no world view. The journal has the answer's code, never
-    /// a word of the line.
+    /// a word of the line. `talk`: the line as it is answered, whose stop or mute ends the question
+    /// and the talk begun beside it.
     fn ask(
         &self,
         bus: &Bus,
         line: &HearingLine,
         now_us: u64,
         told: &mpsc::Sender<(String, Answer)>,
+        talk: Option<Line>,
     ) -> bool {
         let world = bus
             .latest(WorldState::TOPIC)
@@ -135,9 +137,26 @@ impl Asking {
             return false;
         };
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let answer = for_me::ask(&*model, &heard).await;
+            let over = async {
+                match &talk {
+                    Some((mind, talk)) => {
+                        mind.until_ended(talk).await;
+                        mind.drop_begun(&talk.line, "ended");
+                    }
+                    None => std::future::pending().await,
+                }
+            };
+            let answer = tokio::select! {
+                answer = for_me::ask(&*model, &heard) => answer,
+                () = over => {
+                    eprintln!("pai-call: line {line}: a stop or a mute ended the question");
+                    let _ = told.send((line, Answer::NobodyKnows));
+                    return;
+                }
+            };
             let after = began.elapsed().as_millis();
             let answer = match answer {
                 Ok(to) => {
@@ -381,13 +400,13 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         let verdicts = call.take(now_us);
         for id in call.to_ask() {
             let line = over.iter().find(|line| line.r#final && line.line == id);
+            let talk = line
+                .zip(call.if_for_me(&id, now_us))
+                .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
             let asked = asking
                 .zip(line)
-                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told));
-            if let Some((asking, line)) = asked {
-                let talk = call
-                    .if_for_me(&id, now_us)
-                    .and_then(|yes| aloud::line_of(line.clone(), &yes));
+                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
                     mind.begin(talk, &asking.runtime);
                 }
@@ -454,3 +473,6 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     eprintln!("pai-call: stopped on purpose");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

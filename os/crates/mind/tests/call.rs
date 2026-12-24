@@ -1,8 +1,9 @@
 //! The judge as `pai-mind` runs it, on a bus, with no model: it hears a stop, and calls no line
-//! that only a model can tell the listener of (`tests/asked.rs` has one). Off Linux only: there the
+//! that only a model can tell the listener of (`src/call/run/tests.rs` has one). Off Linux only: there the
 //! program takes `stop/heard` from `pai-stop`'s unit, which no test is.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
+use pai_mind::call::SUBSCRIBER;
 use pai_msgs::{
     BodyNow, BodyPosture, CallKind, CallVerdict, HearingLine, HearingTurn, StopHeard, VoiceState,
 };
@@ -37,8 +38,14 @@ fn judge(bus: &Bus, root: &Path, more: &[&str]) -> Running {
             .unwrap(),
     );
     let up_by = Instant::now() + Duration::from_secs(10);
-    // The last topic it subscribes to.
-    while bus.subscribers(HearingLine::TOPIC).unwrap().is_empty() {
+    // The last topic the judge subscribes to, by its name: the mind reads the lines too.
+    let judges = || {
+        let lines = bus.subscribers(HearingLine::TOPIC).unwrap();
+        lines
+            .iter()
+            .any(|one| one.socket.starts_with(&format!("{SUBSCRIBER}.")))
+    };
+    while !judges() {
         assert!(running.0.try_wait().unwrap().is_none(), "pai-mind ended");
         assert!(Instant::now() < up_by, "the judge never listened");
         sleep(Duration::from_millis(10));

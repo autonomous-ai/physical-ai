@@ -21,6 +21,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | The words of a line only the stream could tell was for the lamp (`hearing/line`, event) | the voice | each line settled `for_me`, and a `talk` with `answers` when `mind/hear` gave no words for that line | yes: as the person's line |
 | That such a line is for the lamp (`call/verdict`, kept) | `pai-mind` | each settled verdict; one with `why: for_me` starts the answer | no |
 | That the person wants it to stop (`call/verdict`'s sure `stop` and `pause`, `gate/stop`, kept) | `pai-mind`; `pai-gate` | as it comes | no: an answer said through `voice/say` to a line asked before it (`said_us`, 0.122) ends, or is never begun (`aloud.rs`) |
+| That the microphones shut (`gate/senses` going from open to shut, kept): a person's mute, the slide, sleep | `pai-gate` | as it comes | no: it ends every such answer to a line that began before it, and the question whom a line was said to, with the talk begun beside it. Nothing more of them is said, done or kept (`aloud.rs`) |
 | What `pai-learn` has learned about the people | `memory/page` `{page: "learned"}` (private, contract 0.100) | each line, moment and talk, beside the recall and inside the same wait, asked anew so a forget is gone from the next line | yes, at most 40 sentences, after what memory recalled, said to be the newer: where an older memory says otherwise, the list is right, and someone who gives another name is a guest |
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: the feeling it holds and since when (`felt`: "You feel curious, since 40 s ago."; its `mood` alone when calm), its `awareness` answer with how long ago that step was ("4 s ago: ..."), then its `seeing` by when its picture was taken (`seen_at_us`, contract 0.116: "What you saw 5 s ago, and all you saw (the rest you haven't seen yet): ...", for a step shown no picture the last sight and its own age (`last_saw`, contract 0.123), or "What you see now: nothing clearly yet." with none, or for a line with no such step), at most 650 characters together, as the lamp's own stream of thought. The camera's pictures go to the stream alone, so `seeing` is how the talker answers "what's on my desk?" at once |
 | What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked. The lines said to the lamp in those 10 minutes are told among them, in order (the newest 16 it answered, kept in the program, let go by the same forget), but for the line being answered. The voice tells a line only once it is over, so a moment or a `talk` worded while an answer is still being said is told that answer too, from the program's own copy, as what it is still saying |
@@ -336,12 +337,16 @@ said, done, kept or written in the day's record, and work that waits for a yes s
 the model has written by then.
 
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
-`not_called` (the answer was no, or there was none), `ended` (a stop, a forget, or it was answered along with a newer
+`not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
 meanwhile). After the last three the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
+
+A stop, a "wait" or a mute after the line ends both calls within 100 ms, and the line isn't called:
+
+    pai-call: line h-1.2-3: a stop or a mute ended the question
 
 ## The day's record
 
