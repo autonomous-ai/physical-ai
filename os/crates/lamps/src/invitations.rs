@@ -100,6 +100,8 @@ struct Heard {
     start_us: u64,
     late: Option<f64>,
     why_not: Option<&'static str>,
+    /// Its place in the order heard.
+    n: u64,
 }
 
 /// The one plan being made or agreed.
@@ -137,6 +139,7 @@ pub struct Invitations {
     mine: Option<Mine>,
     /// This lamp's own codes and until when a yes to one is still answered.
     invited: Vec<(String, u64)>,
+    heard_count: u64,
     /// The latest time passed in, for what is said on the bus.
     at_us: u64,
 }
@@ -148,6 +151,7 @@ impl Invitations {
             heard: BTreeMap::new(),
             mine: None,
             invited: Vec::new(),
+            heard_count: 0,
             at_us: 1,
         }
     }
@@ -355,7 +359,7 @@ impl Invitations {
     ) -> Vec<Out> {
         let known =
             self.heard.contains_key(code) || self.mine.as_ref().is_some_and(|m| m.code == code);
-        if known || self.heard.len() >= MOST_OPEN {
+        if known {
             return Vec::new();
         }
         let Some(start_s) = data["start"].as_f64() else {
@@ -410,6 +414,8 @@ impl Invitations {
             why_not: why_not.map(String::from),
             at_us: self.at_us,
         }));
+        self.make_room(from);
+        self.heard_count += 1;
         self.heard.insert(
             code.into(),
             Heard {
@@ -418,9 +424,26 @@ impl Invitations {
                 start_us,
                 late,
                 why_not,
+                n: self.heard_count,
             },
         );
         out
+    }
+
+    /// A sender has one invitation open, its newest. When full, the one that
+    /// starts furthest ahead goes (at a tie the oldest), and a new one is
+    /// always taken. One said yes to is no longer here.
+    fn make_room(&mut self, from: &str) {
+        self.heard.retain(|_, h| h.from != from);
+        while self.heard.len() >= MOST_OPEN {
+            let furthest = self
+                .heard
+                .iter()
+                .max_by_key(|(_, h)| (h.start_us, std::cmp::Reverse(h.n)))
+                .map(|(code, _)| code.clone());
+            let Some(code) = furthest else { break };
+            self.heard.remove(&code);
+        }
     }
 
     fn yes(&mut self, from: &str, code: &str, late: Option<f64>, data: &Value) -> Vec<Out> {

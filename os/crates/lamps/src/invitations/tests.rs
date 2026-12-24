@@ -324,15 +324,45 @@ fn strangers_cannot_stop_or_count_and_invitations_are_bounded() {
                 .is_empty()
         );
     }
+}
+
+/// An invitation from `from` to lamp b, starting `start` seconds of the wall.
+fn told(b: &mut Lamp, from: &str, code: &str, start: f64) -> usize {
+    let data = json!({"act": "invite", "code": code, "version": "v1", "start": start,
+        "actions": [{"kind": "body", "what": "nod"}]});
+    b.inv.hear(from, true, Some(0.0), &data, at(0.0), &V1).len()
+}
+
+#[test]
+fn strangers_never_shut_out_the_next_invitation() {
     let mut b = lamp("b");
-    let told = (0..50)
-        .map(|n| {
-            let data = json!({"act": "invite", "code": format!("c{n}"), "version": "v1",
-                "start": 1012.0, "actions": [{"kind": "body", "what": "nod"}]});
-            b.inv.hear("a", true, Some(0.0), &data, at(0.0), &V1).len()
-        })
-        .sum::<usize>();
-    assert_eq!(told, MOST_OPEN);
+    let heard: usize = (0..300)
+        .map(|n| told(&mut b, &format!("s{n}"), &format!("c{n}"), 4000.0))
+        .sum();
+    assert_eq!(heard, 300);
+    assert_eq!(b.inv.heard.len(), MOST_OPEN);
+    assert_eq!(told(&mut b, "a", "real", 1012.0), 1);
+    b.inv.join("j", "real", at(2.0)).unwrap();
+}
+
+#[test]
+fn when_full_the_one_furthest_ahead_goes_and_a_sender_has_one() {
+    let mut b = lamp("b");
+    told(&mut b, "soon", "soon", 1012.0);
+    for n in 0..20 {
+        told(
+            &mut b,
+            &format!("s{n}"),
+            &format!("c{n}"),
+            2000.0 + f64::from(n),
+        );
+    }
+    // The nearest ones stay, however many came after.
+    assert!(b.inv.heard.contains_key("soon") && b.inv.heard.contains_key("c0"));
+    // A sender's newer one takes the place of its older one.
+    told(&mut b, "soon", "newer", 1013.0);
+    assert!(b.inv.heard.contains_key("newer") && !b.inv.heard.contains_key("soon"));
+    assert_eq!(b.inv.heard.len(), MOST_OPEN);
 }
 
 fn late_yes(code: &str) -> Value {
