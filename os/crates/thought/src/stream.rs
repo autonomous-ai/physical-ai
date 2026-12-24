@@ -545,8 +545,34 @@ pub struct Said {
     pub text: String,
     /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
     pub cut: bool,
-    /// Whose words they were: the lamp's own, or ones a skill or a computer had it say.
-    pub by: pai_msgs::LineBy,
+    /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
+    pub own: bool,
+}
+
+impl Learned {
+    /// Whether they did something. `went_on` says that they did none of what is watched for: that is
+    /// how the act ended, and not a thing that happened.
+    fn is_news(&self) -> bool {
+        self.what != "went_on"
+    }
+}
+
+impl Said {
+    /// `line` of `voice/line`, said at `at_us`. What a step asks to say goes through `pai-mind`, whose
+    /// ask the voice tells as a skill's.
+    pub fn told(line: &pai_msgs::SaidLine, at_us: u64) -> Self {
+        let by_mind = line.app.as_deref() == Some(pai_mind::acts::SAY_SKILL);
+        Self {
+            at_us,
+            text: line.text.trim().to_owned(),
+            cut: line.cut,
+            own: match line.by {
+                pai_msgs::LineBy::Lamp => true,
+                pai_msgs::LineBy::Skill => by_mind,
+                pai_msgs::LineBy::Computer => false,
+            },
+        }
+    }
 }
 
 /// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
@@ -645,9 +671,10 @@ impl Happening {
     /// of its own asked for are what that step came to, and no news.
     fn is_news(&self) -> bool {
         match &self.what {
-            What::Said(said) => said.by != pai_msgs::LineBy::Lamp,
+            What::Said(said) => !said.own,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
-            What::World(_) | What::Heard(_) | What::After(_) => true,
+            What::After(learned) => learned.is_news(),
+            What::World(_) | What::Heard(_) => true,
         }
     }
 
@@ -1615,7 +1642,7 @@ impl Stream {
                             && learned.after == act.did.ask
                         {
                             told = line(format!("{}; {}", told.words(), after(learned)));
-                            news = true;
+                            news |= learned.is_news();
                         }
                     }
                     told
@@ -1630,7 +1657,10 @@ impl Stream {
                     }
                     let its =
                         act.map_or_else(|| "one of your acts".to_owned(), |(_, act)| act.words());
-                    line(format!("{} {its}", after(learned)))
+                    Line {
+                        came_to: vec![(String::new(), 1)],
+                        ..line(format!("{} {its}", after(learned)))
+                    }
                 }
             };
             all.push((news, told));

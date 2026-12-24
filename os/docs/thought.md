@@ -287,7 +287,9 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **What its own acts came to is the end of those acts, and no news** (`Happening::is_news`): the lamp's own
   words, and how an ask of its own ended. They used to count as news, so a lamp that repeated its question
   made two entries for each repeat, and its history was that question again and again (core-loop-m2's count,
-  #12831 c8031143203). Words that a skill or a computer had it say are news.
+  #12831 c8031143203). The voice tells what a step asks to say as a line of the skill `mind`, and that is the
+  lamp's own (`Said::told`); words another skill or a computer had it say are news. `went_on` in `learn/notes`
+  is no news either: it says that nobody did any of what is watched for.
 - **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
   `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.

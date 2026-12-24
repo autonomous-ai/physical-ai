@@ -804,14 +804,9 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
-                    && !line.answers.is_some_and(|of| lines_forgotten.contains(&of))
+                    && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
-                    fresh.said.push(stream::Said {
-                        at_us: now,
-                        text: line.text.trim().to_owned(),
-                        cut: line.cut,
-                        by: line.by,
-                    });
+                    fresh.said.push(stream::Said::told(&line, now));
                 }
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
