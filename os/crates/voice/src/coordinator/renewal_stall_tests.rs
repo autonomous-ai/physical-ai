@@ -26,6 +26,28 @@ fn second_only(directory: &SessionDirectory) -> (Rig, Peers, WorkerChannels) {
     (rig, peers, second_peer)
 }
 
+/// The second worker's end closed, for good. A program another test starts at
+/// that moment holds a copy of it until its own code runs, and a send still
+/// goes through meanwhile. So its control socket is asked, under a second
+/// name that outlives the first, until nobody is behind it.
+fn close(directory: &SessionDirectory, second: WorkerChannels) {
+    let still = directory.path.join("still-there");
+    std::fs::hard_link(directory.path.join("second.c.w"), &still).unwrap();
+    drop(second);
+    let asks = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    let started = Instant::now();
+    // Refused is the one answer that says so: one still open but connected to
+    // the voice is told apart by another error.
+    while asks.connect(&still).map_err(|error| error.kind()) != Err(io::ErrorKind::ConnectionRefused)
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "somebody still holds the closed socket"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// Renewals published until the second worker's full socket has refused
 /// some, as the 20 ms ticks do while it does not read: each is `Ok`.
 fn fill(rig: &mut Rig, controller: &mut Controller) {
@@ -70,7 +92,7 @@ fn a_closed_control_socket_still_ends_the_voice() {
     let directory = SessionDirectory::create().unwrap();
     let (mut rig, _peers, second) = second_only(&directory);
     let (mut controller, _, _) = super::tests::active_reply();
-    drop(second);
+    close(&directory, second);
     let error = rig
         .publish(controller.snapshot(now()).unwrap())
         .expect_err("a peer gone is no skipped renewal");
@@ -154,7 +176,7 @@ fn a_link_check_on_a_full_control_socket_waits_for_room_and_is_asked_once() {
 fn a_link_check_on_a_closed_control_socket_still_ends_the_voice() {
     let directory = SessionDirectory::create().unwrap();
     let (mut rig, _peers, second) = second_only(&directory);
-    drop(second);
+    close(&directory, second);
     let mut asked = None;
     let error = ask_link_check(&mut rig.provider, (4, 1), &mut asked)
         .expect_err("a peer gone is no full socket");
