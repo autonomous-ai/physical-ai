@@ -7,7 +7,7 @@
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
 //! or held the head since. No time is counted here.
 
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Opening, StepAction, ThoughtNow};
+use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Opening, Stand, StepAction, ThoughtNow};
 use serde_json::Value;
 
 /// The move, one of the body's own (`pai_msgs::BodyMoveRequest::FOLD`).
@@ -46,6 +46,11 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
     }
 }
 
+/// Whether nobody is there by `world/state`'s own word. Not known counts as nobody.
+pub fn nobody(world: &Value) -> bool {
+    crate::opening::from_world(world).is_none_or(|open| open == Opening::Away)
+}
+
 impl Folds {
     /// `thought/now`, read at `now_us`.
     pub fn thinks(&mut self, said: &ThoughtNow, now_us: u64) {
@@ -72,24 +77,20 @@ impl Folds {
         }
     }
 
-    /// Whether to ask the fold of a lamp nobody can think for, with the head free, from the newest
-    /// fresh `world/state` (`world`) and `act/now` (`act`).
-    pub fn due(&mut self, world: Option<&Value>, act: &ActNow) -> bool {
-        // With no fresh world nobody knows how it stands, and the body folds by its own.
-        let Some(world) = world else {
-            return false;
-        };
-        let stand = world["self"]["posture"]["stand"].as_str().unwrap_or("");
-        if stand == "folded" {
+    /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is the
+    /// body's own word, `nobody` whether nobody is there, each none when nothing fresh says it, and
+    /// `act` is `act/now`. With either unknown nothing is asked: `pai-world` starting again with the
+    /// camera closed would fold the lamp in front of someone.
+    pub fn due(&mut self, stand: Option<Stand>, nobody: Option<bool>, act: &ActNow) -> bool {
+        if stand == Some(Stand::Folded) {
             self.asked = None;
         }
-        let up = stand == "standing" || stand == "rising";
-        // Not known counts as nobody.
-        let nobody = crate::opening::from_world(world).is_none_or(|open| open == Opening::Away);
-        let theirs = act
-            .why_so(stand)
-            .is_some_and(|last| last.asked_by.is_some());
-        up && nobody && !theirs && self.asked.is_none()
+        let up = matches!(stand, Some(Stand::Standing | Stand::Rising));
+        let theirs = stand == Some(Stand::Standing)
+            && act
+                .why_so("standing")
+                .is_some_and(|last| last.asked_by.is_some());
+        up && nobody == Some(true) && !theirs && self.asked.is_none()
     }
 
     /// The fold went out as `id`: not again for this stand, unless [`Folds::over`].
@@ -104,11 +105,6 @@ mod tests {
     use serde_json::json;
 
     const S: u64 = 1_000_000;
-
-    fn world(someone: Value, stand: &str, since_us: u64) -> Value {
-        json!({"here": {"someone": someone}, "people_in_view": 0,
-            "self": {"posture": {"stand": stand, "share": 100, "since_us": since_us}}})
-    }
 
     fn said(thinking: bool) -> ThoughtNow {
         ThoughtNow {
@@ -125,22 +121,21 @@ mod tests {
         let act = ActNow::default();
         let mut folds = Folds::default();
         folds.thinks(&said(false), S);
-        let there = world(json!(true), "standing", 5);
-        assert!(!folds.due(Some(&there), &act));
-        let gone = world(json!(false), "standing", 5);
-        assert!(folds.due(Some(&gone), &act));
+        let up = Some(Stand::Standing);
+        assert!(!folds.due(up, Some(false), &act), "someone is there");
+        assert!(folds.due(up, Some(true), &act));
         let fold = ask(folds.why(S).unwrap(), S);
         assert_eq!(fold.check(), Ok(()));
         assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-unanswered"));
         folds.went(&fold.id);
-        assert!(folds.is(&fold.id) && !folds.due(Some(&gone), &act));
-        let settled = world(json!(false), "standing", 8);
-        assert!(!folds.due(Some(&settled), &act), "the same stand, lower");
-        assert!(!folds.due(Some(&world(json!(false), "folded", 9)), &act));
-        assert!(folds.due(Some(&world(json!(false), "standing", 12)), &act));
+        assert!(folds.is(&fold.id) && !folds.due(up, Some(true), &act));
+        assert!(!folds.due(Some(Stand::Folding), Some(true), &act));
+        assert!(!folds.due(up, Some(true), &act), "the same stand, lower");
+        assert!(!folds.due(Some(Stand::Folded), Some(true), &act));
+        assert!(folds.due(up, Some(true), &act));
         // A stop, or another's move, came between: asked again after it.
         folds.over();
-        assert!(folds.due(Some(&gone), &act));
+        assert!(folds.due(up, Some(true), &act));
     }
 
     /// A stream that thinks chooses for itself. One gone says nothing, and is as one that can't.
@@ -153,8 +148,13 @@ mod tests {
         assert_eq!(folds.why(S), None);
         assert_eq!(folds.why(4 * S), None);
         assert_eq!(folds.why(4 * S + 1), Some(GONE));
-        // No fresh world: nothing is asked.
-        assert!(!folds.due(None, &act));
+        // How it stands, or who is there, isn't known: nothing is asked.
+        assert!(!folds.due(None, Some(true), &act));
+        assert!(!folds.due(Some(Stand::Standing), None, &act));
+        let world = |here: Value| json!({"here": here, "people_in_view": 0});
+        assert!(nobody(&world(json!({"someone": false}))));
+        assert!(!nobody(&world(json!({"someone": true}))));
+        assert!(nobody(&json!({})), "a world that doesn't know");
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, however the arm settles.
@@ -168,11 +168,10 @@ mod tests {
             .unwrap()
         };
         let mut folds = Folds::default();
-        let up = |since_us| world(json!(false), "standing", since_us);
-        assert!(!folds.due(Some(&up(15)), &stood(json!("line-3"))));
-        assert!(!folds.due(Some(&up(30)), &stood(json!("line-3"))));
+        let up = Some(Stand::Standing);
+        assert!(!folds.due(up, Some(true), &stood(json!("line-3"))));
         assert!(
-            folds.due(Some(&up(15)), &stood(json!(null))),
+            folds.due(up, Some(true), &stood(json!(null))),
             "its own idea"
         );
     }
