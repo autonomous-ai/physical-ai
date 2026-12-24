@@ -85,6 +85,8 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
 - **No name.** The eyes give `pai-world` none, and it keeps none.
 - **It stays on the lamp** (`FIELDS_STAY_ON_THE_LAMP`), no skill is given it (`WorldView::for_skills`), and
   `pai-mind` and `pai-thought` don't tell their models it.
+- **Who said a line** is `person` on its `heard` entry in `happened`, by the line's own `face`. A line with no face, or
+  one whose face the eyes don't know, has none: nobody can tell who said it, whoever else is in view.
 - **One person at a time.** The eyes match the nearest face only, so of two people they know, one has an id.
 
 A replay of a recording leaves it out of the comparison, as it isn't on the topics recorded.
@@ -144,14 +146,14 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `camera` | whether the camera may be open now: false unless the voice says so | `voice/camera_permit`, from `pai-voice` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
 | `sits_since_us` | since when the body sits at rest the way it sits now; absent while it is folded, moving or held | `body/now` |
-| `desk` | `{state, since_us}`: what the person at the lamp's face shows (`leaning_in`, `head_down`, `at_desk`, `away`) and since when | `room/activity` |
+| `desk` | `{state, since_us, sitting_since_us}`: what the person at the lamp's face shows (`leaning_in`, `head_down`, `at_desk`, `away`) and since when; and since when they have sat there, a look away under 2 minutes forgiven, absent while nobody sits (contract 0.170). The eyes begin it again when somebody else sits down | `room/activity` |
 | `stood_up` | somebody stood up and left: how long they had sat, and the side of the picture they left by; for 5 s | `room/stood_up` |
 | `pat` | `{contact_id, began_us, resting}`: a hand is patting the head now; absent once it is let go | `controls/pet` |
 | `mind` | `{at_us, thinking, why, since_us, attends}`: whether the mind can think and what it attends to, passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; also when it hasn't spoken since pai-world began. Absent only for the first 3 s of pai-world, until the mind has spoken: not known yet. No words: which thing it attends to is not told | `mind/state` |
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 
-**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-call`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. `at_us` is when it was over, and `since_us` when it began: a line's first word, an act's start. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`.
+**What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-call`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
 
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
 - **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.

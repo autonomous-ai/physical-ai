@@ -104,8 +104,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.158 | `words` on a `hearing/line` not final yet: what speech to text has settled of the line so far, so that the mind can begin on it while the person is still finishing | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads them | the voice's half and the world's (`signals.line`) built | no |
 | 0.159 | `person` on `world/state`'s `people[]`: memory's id for the person whose face it is, asked of the eyes, never a name; absent is not known | who somebody is (#12831) | World | built, not yet tested on a lamp | no |
 | 0.165 | `words_unknown` on a final `hearing/line` and in `happened`: speech to text failed, so what was said is not known | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads it | the voice's half and the world's built | no |
+| 0.170 | `sitting_since_us` on `world/state`'s `signals.desk`: since when the person at the lamp has sat there, as the eyes count it; absent while nobody sits | the time at the desk is a fact for the talk (#12831) | World | built, not yet tested on a lamp | no |
 
-The next free number is 0.166 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154, 0.156, 0.157 and 0.160 to 0.164 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.179 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154, 0.156, 0.157, 0.160 to 0.164, 0.166 to 0.169 and 0.171 to 0.178 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
