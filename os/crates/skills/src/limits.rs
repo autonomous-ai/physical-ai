@@ -5,7 +5,7 @@
 use crate::{Skill, daily::Moment, routine::Limits};
 use pai_ipc::{
     private_call,
-    volume_call::{SERVER, SERVICE, TYPE},
+    volume_call::{SERVER, TYPE, VOLUME_CALL},
 };
 use pai_local_time::LocalTime;
 use pai_msgs::OutputCap;
@@ -281,7 +281,13 @@ fn reconcile(root: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
 fn exchange(root: &Path, request: &Value, deadline: Instant) -> io::Result<Value> {
     let left = deadline.saturating_duration_since(Instant::now());
     accepted(private_call::ask(
-        root, SERVICE, TYPE, SERVER, SOURCE, request, left,
+        root,
+        VOLUME_CALL,
+        TYPE,
+        SERVER,
+        SOURCE,
+        request,
+        left,
     )?)
 }
 
@@ -325,7 +331,7 @@ mod tests {
         mut answer: impl FnMut(&Value) -> Value + Send + 'static,
     ) -> std::thread::JoinHandle<Vec<Value>> {
         let unit = "pai-skills.service";
-        private_call::fake_server(root, (SERVICE, TYPE), unit, calls, move |body| {
+        private_call::fake_server(root, (VOLUME_CALL, TYPE), unit, calls, move |body| {
             Some(answer(body))
         })
     }

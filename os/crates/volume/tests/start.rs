@@ -5,7 +5,7 @@ use pai_bus::{
     Bus,
     service::{Caller, Client, Server, Writer},
 };
-use pai_ipc::volume_call::{SERVICE, TYPE};
+use pai_ipc::volume_call::{TYPE, VOLUME_CALL};
 use pai_msgs::{Actor, RobotOutcome, SpeakerVolume, Went};
 use pai_volume::service::{Place, Speaker, serve};
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ fn serves_when_started_by_another_test() {
     };
     let callers = &[Writer::new("pai-act.service", "root")];
     let mut server =
-        Server::bind_private_for_test(&bus, SERVICE, TYPE, "volume", callers, caller).unwrap();
+        Server::bind_private_for_test(&bus, VOLUME_CALL, TYPE, "volume", callers, caller).unwrap();
     serve(&mut server, speaker, &AtomicBool::new(false), &Instant::now).unwrap();
 }
 
@@ -112,7 +112,7 @@ fn said(bus: &Bus) -> Option<SpeakerVolume> {
 }
 
 fn ask(bus: &Bus, id: &str, body: Value) -> Value {
-    Client::new_private(bus, SERVICE, TYPE, "act")
+    Client::new_private(bus, VOLUME_CALL, TYPE, "act")
         .unwrap()
         .call(id, &body, Duration::from_secs(5))
         .unwrap()

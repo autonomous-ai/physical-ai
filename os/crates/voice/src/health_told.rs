@@ -458,10 +458,7 @@ mod tests {
     /// (#1681): with more than one, it is told to name each of them.
     #[test]
     fn two_parts_are_each_to_be_named_and_one_reads_as_before() {
-        let two = note(&[
-            "voice's connection".into(),
-            "volume and light commands".into(),
-        ]);
+        let two = note(&["voice's connection".into(), "light commands".into()]);
         assert!(two.contains("name each of them"), "{two}");
         assert!(two.contains("never bring it up yourself"), "{two}");
         let one = note(&["camera".to_owned()]);
@@ -495,7 +492,7 @@ mod tests {
         told.seen(Some(&failed), 30 * SEC);
         let note = told.now().unwrap();
         assert!(
-            note.contains("in you now: the voice's connection, volume and light commands."),
+            note.contains("in you now: the voice's connection, light commands."),
             "{note}"
         );
         assert!(note.contains("name each of them"), "{note}");

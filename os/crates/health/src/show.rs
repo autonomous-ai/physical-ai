@@ -507,7 +507,7 @@ mod tests {
              \x20 warn   arm and head       yaw is hot\n\
              \x20 quiet  camera             not heard from for 7 s\n\
              \x20 ok     what it remembers\n\
-             \x20 not running: volume and light commands, ring\n\
+             \x20 not running: light commands, ring\n\
              \n\
              computer  hottest 66 °C  memory 44% used  disk 13% free  up 2 d 10 h"
         );
@@ -568,9 +568,9 @@ mod tests {
         assert_eq!(status(&look), STATUS_STALE);
         assert!(
             text(&look, Path::new(ROOT)).starts_with(
-                "Not all of the lamp is reporting: volume and light commands: not running\n\n\
+                "Not all of the lamp is reporting: light commands: not running\n\n\
                  \x20 ok     computer\n\
-                 \x20 not running: volume and light commands\n"
+                 \x20 not running: light commands\n"
             ),
             "{}",
             text(&look, Path::new(ROOT))
@@ -695,7 +695,7 @@ mod tests {
         assert!(
             shown.starts_with(
                 "The lamp is not well: computer: the processor is at 96 °C: past 90, the second point at which the board slows itself down\n\n\
-                 \x20 error  computer                   the processor is at 96 °C"
+                 \x20 error  computer        the processor is at 96 °C"
             ),
             "{shown}"
         );

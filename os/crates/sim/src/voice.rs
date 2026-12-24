@@ -1806,9 +1806,9 @@ mod tests {
         assert_eq!(said(), Some((50, false)));
         let mut volume = pai_bus::service::Client::new_private(
             &bus,
-            pai_ipc::volume_call::SERVICE,
+            pai_ipc::volume_call::VOLUME_CALL,
             pai_ipc::volume_call::TYPE,
-            "volume-test",
+            "volume_test",
         )
         .unwrap();
         let mut call = |name: &str, args: Value| {

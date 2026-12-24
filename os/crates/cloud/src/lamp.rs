@@ -726,7 +726,7 @@ impl Lamp for Real {
         let bus = self.bus.as_ref().ok_or(NO_VOICE)?;
         let answer = pai_ipc::private_call::ask(
             bus.root(),
-            volume_call::SERVICE,
+            volume_call::VOLUME_CALL,
             volume_call::TYPE,
             volume_call::SERVER,
             SOURCE,
@@ -1467,7 +1467,7 @@ mod tests {
         let answer = json!({"ok": true, "result": {"level": level}});
         let voice = pai_ipc::private_call::fake_server(
             &bus_root,
-            (volume_call::SERVICE, volume_call::TYPE),
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
             "pai-cloud.service",
             1,
             move |_| Some(answer.clone()),

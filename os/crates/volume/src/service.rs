@@ -13,7 +13,7 @@ use pai_bus::{
     Bus,
     service::{Caller, Request, Server, Writer},
 };
-use pai_ipc::volume_call::{SERVICE, TYPE};
+use pai_ipc::volume_call::{TYPE, VOLUME_CALL};
 use pai_msgs::{Diagnostic, Went};
 use serde_json::{Value, json};
 use std::{
@@ -52,7 +52,7 @@ const CALLERS: &[Writer] = &[
 
 /// The service on `bus`, its callers named by the kernel.
 pub fn bind(bus: &Bus) -> io::Result<Server> {
-    Server::bind_private(bus, SERVICE, TYPE, PART, CALLERS)
+    Server::bind_private(bus, VOLUME_CALL, TYPE, PART, CALLERS)
 }
 
 /// Whether `caller` may ask for a change: `pai-act`, and a caller no unit names, which
@@ -187,7 +187,7 @@ pub fn serve<M: Mixer>(
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!("pai-voice: {SERVICE} not read: {error}");
+                    eprintln!("pai-voice: {VOLUME_CALL} not read: {error}");
                     std::thread::sleep(IDLE);
                 }
             }
@@ -356,7 +356,7 @@ impl<M: Mixer> Speaker<M> {
             );
         }
         if let Err(error) = server.reply(request, Ok(reply)) {
-            eprintln!("pai-voice: {SERVICE}: a caller not answered: {error}");
+            eprintln!("pai-voice: {VOLUME_CALL}: a caller not answered: {error}");
         }
         self.say();
     }

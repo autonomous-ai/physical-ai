@@ -1957,8 +1957,8 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
 
 /// `volume/call` is private: on a lamp only the voice's answer is taken.
 fn volume_client(bus: &Bus) -> io::Result<Client> {
-    use pai_ipc::volume_call::{SERVER, SERVICE, TYPE};
-    pai_ipc::private_call::client(bus, SERVICE, TYPE, BUS_NAME, SERVER)
+    use pai_ipc::volume_call::{SERVER, TYPE, VOLUME_CALL};
+    pai_ipc::private_call::client(bus, VOLUME_CALL, TYPE, BUS_NAME, SERVER)
 }
 
 /// `actions/call` is private: on a lamp only pai-actions' answer is taken.

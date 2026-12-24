@@ -142,7 +142,7 @@ fn volume(
     [
         fake_server(
             bus_root,
-            (volume_call::SERVICE, volume_call::TYPE),
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
             cloud,
             reads,
             move |_| Some(read.clone()),

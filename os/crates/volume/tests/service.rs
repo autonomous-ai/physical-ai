@@ -3,7 +3,7 @@ use pai_bus::{
     Bus, Subscriber,
     service::{Caller, Client, Server, Writer},
 };
-use pai_ipc::volume_call::{SERVICE, TYPE};
+use pai_ipc::volume_call::{TYPE, VOLUME_CALL};
 use pai_msgs::{Diagnostic, OutputCaps, SpeakerState};
 use pai_volume::{
     caps,
@@ -154,7 +154,7 @@ fn ask(bus: &Bus, name: &str, args: Value) -> Value {
 fn exchange(bus: &Bus, request: Value) -> Value {
     static ASKED: AtomicUsize = AtomicUsize::new(0);
     let id = format!("ask{}", ASKED.fetch_add(1, Ordering::Relaxed));
-    Client::new_private(bus, SERVICE, TYPE, "act")
+    Client::new_private(bus, VOLUME_CALL, TYPE, "act")
         .unwrap()
         .call(&id, &request, Duration::from_secs(5))
         .unwrap()
@@ -168,7 +168,7 @@ fn server(bus: &Bus) -> Server {
         unit: Some("pai-act.service".into()),
     };
     let callers = &[Writer::new("pai-act.service", "root")];
-    Server::bind_private_for_test(bus, SERVICE, TYPE, "volume", callers, caller).unwrap()
+    Server::bind_private_for_test(bus, VOLUME_CALL, TYPE, "volume", callers, caller).unwrap()
 }
 
 fn health(bus: &Bus) -> pai_bus::Publisher {
@@ -1069,7 +1069,7 @@ fn a_change_that_did_not_come_through_the_action_layer_is_refused() {
     };
     let callers = &[Writer::new(app, "root")];
     let mut server =
-        Server::bind_private_for_test(&bus, SERVICE, TYPE, "volume", callers, caller).unwrap();
+        Server::bind_private_for_test(&bus, VOLUME_CALL, TYPE, "volume", callers, caller).unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let serving = {
         let stop = stop.clone();
