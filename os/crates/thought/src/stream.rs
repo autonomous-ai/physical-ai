@@ -1142,6 +1142,18 @@ impl Stream {
                 for_how_long(now_us.saturating_sub(words))
             ));
         }
+        // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
+        // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
+        // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        if self.lines.is_empty()
+            && let Some(said) = self.said.iter().map(|said| said.at_us).max()
+            && self.words_us == Some(said)
+        {
+            text.push_str(&format!(
+                "You spoke last, {}, and nobody has answered yet.\n",
+                ago(now_us.saturating_sub(said))
+            ));
+        }
         if let Some((lit, since_us)) = &self.lit {
             text.push_str(&format!(
                 "Your light now: {}, {}, since {}.\n",
