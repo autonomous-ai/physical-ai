@@ -1765,32 +1765,28 @@ where
                         replies.count(&replies.other);
                     }
                 }
-                Some(Ok(Message::Close(frame))) => {
-                    replies.end(frame.map_or_else(
-                        || "was closed by the service, with no code".to_owned(),
-                        |frame| {
-                            format!(
-                                "was closed by the service, code {} {:?}",
-                                u16::from(frame.code),
-                                frame.reason.as_str()
-                            )
-                        },
-                    ));
-                    return if finalize_by.is_some() {
-                        let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
-                        Ok(ending(&transcript, &at_end, Some(answered), from))
-                    } else {
-                        Err(Error::Transport("speech-to-text stream"))
-                    };
-                }
-                None => {
-                    replies.end("ended with no close".to_owned());
-                    return if finalize_by.is_some() {
-                        let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
-                        Ok(ending(&transcript, &at_end, Some(answered), from))
-                    } else {
-                        Err(Error::Transport("speech-to-text stream"))
-                    };
+                ended @ (None | Some(Ok(Message::Close(_)))) => {
+                    replies.end(match ended {
+                        Some(Ok(Message::Close(Some(frame)))) => format!(
+                            "was closed by the service, code {} {:?}",
+                            u16::from(frame.code),
+                            frame.reason.as_str()
+                        ),
+                        Some(_) => "was closed by the service, with no code".to_owned(),
+                        None => "ended with no close".to_owned(),
+                    });
+                    if finalize_by.is_none() {
+                        return Err(Error::Transport("speech-to-text stream"));
+                    }
+                    let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
+                    let (words, told) = ending(&transcript, &at_end, Some(answered), from);
+                    // Closed before it answered, with no words told: what was said is not known,
+                    // which is no silence (hear-m2 on #12831, 24 Dec: 4 lines got no sign from
+                    // the lamp).
+                    if !closing && words.trim().is_empty() {
+                        return Err(Error::Transport("speech-to-text stream"));
+                    }
+                    return Ok((words, told));
                 }
                 Some(Ok(Message::Binary(_))) => replies.count(&replies.other),
                 Some(Ok(_)) => {}
@@ -3375,6 +3371,34 @@ mod tests {
             !at_end.contains("hey") && !at_end.contains("lamp"),
             "{at_end}"
         );
+    }
+
+    /// hear-m2 on #12831, 24 Dec: the service accepted a stream and closed it with 1011 just after
+    /// the line's end, before any answer. The words are not known, so the line fails as one whose
+    /// stream breaks while it is open does; it is not a line with none.
+    #[tokio::test(start_paused = true)]
+    async fn a_close_before_any_answer_is_a_failure_and_not_silence() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let server = tokio::spawn(async move {
+            let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            while let Some(Ok(message)) = socket.next().await {
+                if matches!(&message, Message::Text(text) if text.contains("Finalize")) {
+                    let _ = socket.close(None).await;
+                    break;
+                }
+            }
+        });
+        let stream =
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        for _ in 0..50 {
+            stream.send(&[0; 320]).unwrap();
+        }
+        assert!(matches!(
+            stream.finish_told(true).await,
+            Err(Error::Transport(_))
+        ));
+        server.abort();
     }
 
     /// #1712: a line whose only words came in an interim result, its
