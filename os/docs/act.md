@@ -118,9 +118,14 @@ light and a paired computer's moves go as before.
   own new idea is passed over as `busy`.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
-  the lamp's own remark is let go as `busy`, and an answer the stream asks for
-  waits. `act/now` shows it under the line's id. A voice that is gone answers
+  an answer the stream asks for waits, and so does the lamp's own remark. `act/now` shows it under the line's id. A voice that is gone answers
   nobody.
+- **The lamp's own remark waits for the voice** (`waits`), behind everything a
+  person asked for: it finishes its sentence, then says what it noticed. One
+  waits. A newer one is what the lamp would say now, so it takes the older one's
+  place, which is told `withdrawn`. A hold there as its turn comes passes it over,
+  told with its code, so the mind knows it wasn't said and may ask again. A stop
+  ends it.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. The body checks that against what really plays and
