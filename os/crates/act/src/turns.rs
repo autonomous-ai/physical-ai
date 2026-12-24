@@ -409,6 +409,13 @@ impl Turns {
         self.agreed.as_deref() == Some(request.id.as_str())
     }
 
+    /// The light `id` asked is given back: `dim` and `lift` no longer go from it.
+    pub(crate) fn given_back(&mut self, id: &str) {
+        if self.shown.as_ref().is_some_and(|shown| shown.id == id) {
+            self.shown = None;
+        }
+    }
+
     /// One request at `now_us`, under `gate`. `verdict` is `pai-call`'s on a
     /// line: `Some(called)` once it said, `None` before.
     pub fn request(

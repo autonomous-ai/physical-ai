@@ -311,6 +311,10 @@ pub struct Act {
     /// The newest light asked at each claim, and when that claim ends: what a
     /// stop gives back.
     lit: Vec<Lit>,
+    /// The ask behind the light last sent under [`SOURCE`], with its claim, while it isn't given
+    /// back. The ring keeps one light for each asker, the newest, so this alone is what it can show
+    /// of this layer's. The mood's has a name of its own.
+    last_light: Option<(String, Lit)>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
     /// The talks said as they are written, open now.
@@ -467,6 +471,7 @@ impl Act {
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
+            last_light: None,
             talks: talks::Talks::default(),
             pieces: pieces::Pieces::default(),
             together: lamps::Together::default(),
@@ -917,6 +922,15 @@ impl Act {
                 let mood = from == pai_msgs::ActFrom::Expression;
                 // What a stop gives back: the mood's own light it leaves.
                 if !mood {
+                    self.last_light = (!back).then(|| {
+                        let lit = Lit {
+                            priority,
+                            light: light.clone(),
+                            asked_us: None,
+                            until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
+                        };
+                        (id.clone(), lit)
+                    });
                     lit(
                         &mut self.lit,
                         priority,
@@ -967,6 +981,33 @@ impl Act {
                 }
                 self.parts.send(ask);
             }
+        }
+    }
+
+    /// Gives back the light `ask` asked, if the ring can still show it: nothing when this layer
+    /// has asked another since, or gave it back, or its claim ended.
+    fn give_back(&mut self, ask: &str) {
+        let now_us = pai_ipc::monotonic_us();
+        let holds = |(of, lit): &(String, Lit)| of == ask && lit.until_us > now_us;
+        if !self.last_light.as_ref().is_some_and(holds) {
+            return;
+        }
+        let Some((_, gone)) = self.last_light.take() else {
+            return;
+        };
+        self.lit.retain(|kept| kept.priority != gone.priority);
+        self.turns.given_back(ask);
+        let shown = Shown {
+            light: gone.light,
+            pattern: None,
+            fade_ms: None,
+            lasts_us: 0,
+            back: true,
+        };
+        if let Err(error) = light_request(ask, None, shown, gone.priority)
+            .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+        {
+            (self.note)(format!("act/request {ask}: light not given back: {error}"));
         }
     }
 
