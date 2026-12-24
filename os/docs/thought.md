@@ -358,6 +358,10 @@ Looking is most of what it does, and the big moves are for big moments (his 23:0
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
+**What it feels is told back with since when** (`You feel happy, since 40 s ago.`, contract 0.116): from
+the first of the steps that named it one after another. Another feeling takes its place, `calm` ends it,
+and an answer that names none leaves it. `thought/step` says it as `felt`.
+
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives
 them back (`Your own notes, from your step 2 s ago: "…"`). A step that writes no such line leaves them

@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{Invalid, invalid};
+use crate::{FeltKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -169,6 +169,15 @@ impl StepAction {
     }
 }
 
+/// The feeling the stream holds, and since when (0.116).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepFelt {
+    pub kind: FeltKind,
+    /// When the first of the steps that named it, one after another, began: on the host's
+    /// monotonic clock.
+    pub since_us: u64,
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -180,6 +189,10 @@ pub struct ThoughtStep {
     /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
+    /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
+    /// step whose `mood` names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<StepFelt>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -224,6 +237,9 @@ impl ThoughtStep {
         }
         if self.seen_at_us == Some(0) {
             return invalid("seen_at_us is 0".into());
+        }
+        if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
+            return invalid("felt began at 0, or after its step".into());
         }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,

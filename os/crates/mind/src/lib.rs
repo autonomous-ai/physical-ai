@@ -221,6 +221,16 @@ pub fn ago(since: Duration) -> String {
     }
 }
 
+/// The feeling the lamp holds, and since when, as both models are told it.
+pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
+    let name = pai_msgs::FeltKind::NAMED
+        .iter()
+        .find(|(kind, _)| *kind == felt.kind)
+        .map_or("something", |(_, name)| name);
+    let since = ago(Duration::from_micros(now_us.saturating_sub(felt.since_us)));
+    format!("You feel {name}, since {since}.")
+}
+
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
@@ -562,7 +572,10 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
         .answers
         .mood
         .trim_matches(|c: char| !c.is_alphanumeric());
-    let feels = (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase()));
+    let feels = match &step.felt {
+        Some(felt) => Some(feeling(felt, now_us)),
+        None => (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase())),
+    };
     let parts: Vec<String> = feels
         .into_iter()
         .chain((!aware.is_empty()).then(|| format!("{}: {aware}", since(step.at_us))))

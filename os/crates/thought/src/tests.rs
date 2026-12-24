@@ -1433,6 +1433,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         id: "r1-7".into(),
         at_us: 5,
         seen_at_us: None,
+        felt: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -1675,6 +1676,42 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("What was said"), "{words}");
+}
+
+/// The feeling its steps name is told in every moment and said with every step, since the first
+/// of them (seam 4): named again it goes on, an answer that names none leaves it, another takes
+/// its place, and calm ends it.
+#[tokio::test]
+async fn a_feeling_is_told_and_said_since_when_it_began() {
+    let moods = ["happy", "Happy", "", "curious", "calm", "calm"];
+    let records = moods.map(|mood| RECORD.replace("calm", mood));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut said = Vec::new();
+    for at in 1..=6 {
+        let out = stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        said.extend(out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => Some(step.felt.map(|felt| (felt.kind, felt.since_us))),
+            _ => None,
+        }));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    use pai_msgs::FeltKind::{Curious, Happy};
+    let happy = Some((Happy, 1_000_000));
+    let curious = Some((Curious, 4_000_000));
+    assert_eq!(said, [happy, happy, happy, curious, None]);
+    let told: Vec<Option<String>> = (model.asked().iter())
+        .map(|asked| {
+            let mut lines = asked.words.lines();
+            let line = lines.find(|line| line.starts_with("You feel"));
+            line.map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(told[0], None);
+    assert_eq!(told[1].as_deref(), Some("You feel happy, since 1 s ago."));
+    assert_eq!(told[3].as_deref(), Some("You feel happy, since 3 s ago."));
+    assert_eq!(told[4].as_deref(), Some("You feel curious, since 1 s ago."));
+    assert_eq!(told[5], None);
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so

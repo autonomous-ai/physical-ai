@@ -898,6 +898,9 @@ pub struct Stream {
     /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1). With when
     /// that step began.
     last_seeing: Option<(u64, String)>,
+    /// The feeling its steps name, and when the first of them began: told in every moment and said
+    /// with every step (contract 0.116). None while calm.
+    felt: Option<pai_msgs::StepFelt>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
     /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
     /// when that step began.
@@ -992,6 +995,7 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             running_notes: None,
+            felt: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
             heard_us: None,
@@ -1335,6 +1339,10 @@ impl Stream {
                 ));
             }
         }
+        if let Some(felt) = &self.felt {
+            text.push_str(&pai_mind::feeling(felt, now_us));
+            text.push('\n');
+        }
         if let Some((at_us, notes)) = &self.running_notes {
             text.push_str(&format!(
                 "Your own notes, from your step {}: \"{}\"\n",
@@ -1613,10 +1621,25 @@ impl Stream {
                             if record.dropped > 0 {
                                 out.push(Out::Dropped(running.id, record.dropped));
                             }
+                            // The same feeling named again goes on; an answer that names none
+                            // leaves it.
+                            match crate::rest::named(&record.answers.mood) {
+                                Some(Some(kind))
+                                    if self.felt.is_none_or(|felt| felt.kind != kind) =>
+                                {
+                                    self.felt = Some(pai_msgs::StepFelt {
+                                        kind,
+                                        since_us: running.at_us,
+                                    });
+                                }
+                                Some(None) => self.felt = None,
+                                _ => {}
+                            }
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
                                 seen_at_us: running.seen_at_us,
+                                felt: self.felt,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,

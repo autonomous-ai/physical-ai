@@ -2447,6 +2447,17 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
 rest you haven't seen yet): A vase of flowers on the desk."
         )
     );
+    // A feeling held says since when.
+    let mut felt = step("Sam is back.");
+    felt.felt = Some(pai_msgs::StepFelt {
+        kind: pai_msgs::FeltKind::Happy,
+        since_us: 4_000_000,
+    });
+    let words = told(&felt, 14_000_000).unwrap();
+    assert!(
+        words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
+        "{words}"
+    );
     // A step shown no picture says what it last saw, with no age it can't know.
     saw.answers.awareness.clear();
     saw.seen_at_us = None;

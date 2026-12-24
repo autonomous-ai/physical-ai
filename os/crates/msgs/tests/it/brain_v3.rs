@@ -2257,6 +2257,17 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         ..seen
     };
     assert!(no_time.check().is_err());
+    // The feeling it holds, and since when (0.116): never after the step.
+    let mut felt = step();
+    felt["felt"] = json!({"kind": "happy", "since_us": 1_000_000});
+    let felt: ThoughtStep = serde_json::from_value(felt).unwrap();
+    assert_eq!(felt.felt.unwrap().kind, pai_msgs::FeltKind::Happy);
+    assert!(felt.check().is_ok());
+    for since_us in [0, felt.at_us + 1] {
+        let mut wrong = felt.clone();
+        wrong.felt.as_mut().unwrap().since_us = since_us;
+        assert!(wrong.check().is_err(), "{since_us}");
+    }
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
     assert_eq!(read.actions[2].kind, ActionKind::Talk);
