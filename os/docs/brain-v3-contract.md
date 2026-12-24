@@ -202,6 +202,36 @@ What a line asks beyond a bare stop or pause ("never mind", "stop that task") is
 
 **Until this is built,** the voice also calls a line with "Hey Lamp" in its words, and judges a stop from the words itself. While `pai-call` runs, the voice answers what it calls (the PM's 13:35 on #12464, 23 Dec 2026); while it doesn't, the voice's own copy of the rule does.
 
+### A stop in the words is the talker's to judge (0.122, proposed, not built)
+
+Stage 2, the first rule to go in `pai-call` (#12831). It builds on "One judge" (0.114) and on `pai-act`'s turns (0.113). Today a list of words (`asked.rs`) says whether a line was a stop, also when `pai-stop` heard one in it: "Be quiet." and "You can stop now." are on none of it, and "A quiet moment." is. The talker's model reads the same words and knows what they mean, but it has nothing to say "they asked me to stop" with. Whatever it answers, a dance or a skill goes on.
+
+**The reflex stays as it is.** What `pai-stop` hears as a stop in the sound makes the lamp still at once, voice and body: `pai-call` says a pause it is `unsure` of, as today's model gives one score and can't tell "stop" from "wait". It asks no model. **What changes is who says, once the words are in, what it was.** If no words come, the pause stands. A press stops the lamp, as now.
+
+**What is added:**
+
+1. **An action for the talker's model: `stop`.** It means: the person asked the lamp to stop what it is saying or doing. The answer it comes in says no words, and none are asked for. The model says `stop` for all of it, not for one thing: "stop the timer" stays a call of the timer's own function.
+2. **`mind/stop`** (new; an event, `pai-mind` writes, `pai-gate` alone reads and takes it from that unit only): `{line, at_us}`, the line it was asked in. No words. `pai-gate` says `gate/stop` for it, `by: "said"`, with the line's id. So there is still one stop for every program, and none of them learns a new message. **A line that has stopped the lamp once stops it no more.**
+3. **Two facts on the settled `call/verdict`,** and with the line on `mind/hear`:
+   - **`over`**: what the lamp was at as the line began, any of `"words"` and `"move"`. `pai-call` keeps both today and tells neither.
+   - **`stop_sound`**: `true` when `pai-stop` heard what may be a stop in the line, or just before it began.
+
+   The model is told them in plain words beside the line ("You were telling a story when they said this. It sounded as if it might be a stop."). What it was saying it knows already.
+4. **A "wait" needs no action.** The model says nothing (`[quiet]`), and what was cut stays kept for the next line, as after a pause today.
+
+**What it does not do**
+- **It never undoes a stop.** A press stands, whatever is said after it. A pause by the sound is no stop yet: if the model says it was none, the lamp goes on or answers, as it does today when the words say so.
+- **A line overtaken by a newer one** is given to the model beside it (0.117), so the model knows both when it says `stop`.
+- **With no model to answer** (no internet, the usage limit), a stop by the sound stays a pause, and only a press stops the lamp for good.
+
+**What can then go, in `pai-call`:** the stop words, the pause words, the words said with them, the four-word limit (`SHORT`), the words that turn a stop round (`NOT`), and the rule that takes a one-word line for the stop it was heard as. None goes before a lamp shows the model does better on the same phrases over a story, with both ways running. Each goes in a commit of its own, filmed before and after.
+
+**What it costs:** the stop comes when the model answers, about 1 s after the words (hear-m2's count of 24 December, for an answer). The lamp's voice is silent by then, since it gives way at a person's first sound. Its body is still only if `pai-stop` heard the word.
+
+**Not settled:**
+- **A stop said to a silent lamp that moves,** with no name and outside the 20 s: that line is the stream's, not the talker's. The stream needs the same action, or the sound alone stops a dance there.
+- **What stops the lamp with no internet:** whether the bare "stop" stays in the words for that case alone.
+
 ## A person's mute, and what the senses may take
 
 The gate is the one place that says whether the lamp may take anything in. It only closes (rules R6, R7 and R9 in [brain-v3-rules-in-code.md](brain-v3-rules-in-code.md)).
