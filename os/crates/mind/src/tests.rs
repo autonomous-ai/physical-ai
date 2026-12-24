@@ -589,6 +589,7 @@ fn only_a_computers_line_is_a_note() {
             line: "l-1".into(),
             words: "hello".into(),
             who: None,
+            face: None,
             called: pai_msgs::Called {
                 open: true,
                 why: Some(why),
@@ -734,6 +735,7 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         why: None,
         who: None,
+        face: None,
         start_us: 1,
         cut: None,
         earlier: Vec::new(),
@@ -2962,8 +2964,9 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::offered())
     );
-    // A move the body mostly can't make isn't offered, in the function or for a mark.
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1);
+    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest.
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2);
+    assert!(!acts::offered().contains(&"shift"));
     assert!(!crate::marks::note().contains("perk_up"));
 }
 
@@ -4838,6 +4841,7 @@ fn tasked(turns: Vec<Turn>, handed: &Arc<Handed>) -> (Arc<Mind>, Arc<Scripted>, 
 fn said_by(id: &str, words: &str, who: Option<u8>) -> Line {
     Line {
         who,
+        face: who.map(|at| format!("f{}", at + 1)),
         ..line(id, words)
     }
 }
@@ -7794,6 +7798,34 @@ async fn a_line_begun_after_a_stop_is_answered_though_the_stop_is_known_later() 
     }
 }
 
+/// A stop said between two lines, and known only while one answer to both is made, ends that answer.
+/// The line said after the stop still has its own (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_stop_between_two_lines_answered_together_leaves_the_newer_one_its_answer() {
+    let turns = vec![
+        Turn::says(&["Never heard."]),
+        Turn::says(&["On the shelf, "]).every(Duration::from_secs(2)),
+        Turn::says(&["It's three."]),
+    ];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
+        .await;
+    let stopping = async {
+        while model.asked().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        room.judged.keep(&stop_said("h-1.2-4", 3_000));
+    };
+    let time = said_ago("h-1.2-5", "and what time is it?", 1);
+    let (heard, ()) = tokio::join!(mind.hear_aloud(time), stopping);
+    let decision = heard.expect("answered").decision;
+    assert_eq!(decision.cause_id, "h-1.2-5");
+    assert_eq!(decision.also, Vec::<String>::new());
+    assert_eq!(model.asked().len(), 3);
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.last().unwrap().1, "It's three.");
+}
+
 /// The voice knows only of the lines it asks. One that went along with such a line whose answer
 /// nobody heard goes along with the next too, and with none after an answer that was heard
 /// (Reviewer 4 on #12831).
@@ -7823,6 +7855,7 @@ async fn a_line_gone_along_with_one_nobody_heard_the_answer_to_goes_with_the_nex
         },
         start_us: time.start_us,
         early: time.early,
+        face: time.face,
     }];
     let (third, _) = hear(&mind, third).await;
     assert_eq!(third.also, ["h-1.2-3", "h-1.2-4"]);
@@ -8446,6 +8479,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
             line: "l-1".into(),
             words: "what's the weather?".into(),
             who: Some(0),
+            face: Some("f1".into()),
             called: pai_msgs::Called {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
@@ -8459,11 +8493,62 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "another person: \"what's the weather?\" (as first heard: some words may be wrong or \
+    let told = "ago, someone: \"what's the weather?\" (as first heard: some words may be wrong or \
                 missing)";
     assert!(asked[0].system.contains(told), "{}", asked[0].system);
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
+/// world has under one person, is the same person wherever they stand by now; two it has under two
+/// people in view are two; and of anything else nothing is said.
+#[tokio::test]
+async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
+    let another = "ago, another person, not the one speaking to you now: ";
+    for (theirs, now, told) in [
+        (Some("f1"), Some("f1"), "ago, the same person: "),
+        (Some("f1"), Some("f4"), "ago, the same person: "),
+        (Some("f1"), Some("f2"), another),
+        // Out of view by now, or their id let go: it may be the same one, come back.
+        (Some("f1"), Some("f9"), "ago, someone: "),
+        (None, Some("f1"), "ago, someone: "),
+        (None, None, "ago, someone: "),
+    ] {
+        let mut world = standing();
+        world["people"] =
+            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        let model = Scripted::new(vec![Turn::says(&["Eight degrees."])]);
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
+        let line = Line {
+            // The same place all along.
+            who: Some(0),
+            face: now.map(str::to_owned),
+            earlier: vec![pai_msgs::EarlierLine {
+                line: "l-1".into(),
+                words: "what's the weather?".into(),
+                who: Some(0),
+                face: theirs.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..line("l-2", "and tomorrow?")
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        let system = &asked[0].system;
+        assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
+    }
 }

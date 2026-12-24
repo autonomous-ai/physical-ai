@@ -1102,7 +1102,7 @@ the shoulder (servo 2) and the elbow (servo 3):
   a lamp: whether a folded lamp-4ace's camera sees a person at the desk at
   all.
 - With presence (#7301, "Someone at the lamp" below) a
-  standing lamp also stays up while `room/presence` says someone is there,
+  standing lamp also stays up while `world/state`'s `here` says someone is there,
   for at most 15 quiet minutes. It never stands a folded lamp for them.
 - The way is one number from 0, folded, to 1, stood up. It moves at most the
   whole way in `--stand-seconds` (5 without it; 2 to 20), reaching that speed
@@ -1482,14 +1482,13 @@ reached it by moving all five joints together over five seconds.
 
 Without it a lamp folds 90 s after the last talk and then only breathes,
 which reads as switched off with a person still at the desk. So
-the body reads `room/presence` ([presence.md](presence.md)) at most ten
-times a second (`presence_in.rs`; once a second until the Dec 22 build,
+the body reads `world/state`'s `here` ([world.md](world.md); `room/presence` itself until
+24 December) at most ten times a second (`presence_in.rs`; once a second until the Dec 22 build,
 when an arrival came to turn the head within a second of it):
 
 - **Someone there.** A fresh value (said within its 3 s) that says
-  someone, or nobody for under 120 s (`presence_in::GRACE_S`, someone
-  reading face down). Anything else is nobody: an old value, the camera
-  closed (nothing is said), a pause or a hand's sleep (`Asked::PAUSED`,
+  someone, a face lost for a minute among it (`pai-world`'s `STAY_US`). Anything else is nobody: an old value,
+  no `pai-world`, a pause or a hand's sleep (`Asked::PAUSED`,
   `Asked::ASLEEP`). Off: nobody, always.
 - **It stays up for them.** A lamp that is up keeps its `--awake-seconds`
   window open while someone is there, as the lease does. It never stands a
@@ -1505,7 +1504,7 @@ when an arrival came to turn the head within a second of it):
     stand again when that rest is over (Sixth's P1 on #7313). A window from
     talk, a call or a gesture is kept as without the switch.
 
-  Someone who leaves: folded about 120 s + 90 s after the last face or
+  Someone who leaves: folded about 80 s + 90 s after the last face or
   voice.
 - **Alive while it stands.** Shifts at rest come every 20 to 60 s (`idle::
   ALIVE_GAP_LEAST`, `ALIVE_GAP_MOST`) instead of 40 s to 3 min, and a sixth
@@ -2106,12 +2105,11 @@ between them:
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
 - Someone arriving is turned to at rest too (the Dec 22 design: the first
-  second belongs to the body). An arrival is `room/presence`'s own
-  `someone` going from a fresh `false` to `true` (`Asked::someone`,
-  `presence_in::someone_in`), the same rule as Expression's light; not
-  known (stale, missing, the camera closed) is no arrival. Presence holds
-  a reader whose face drops, so a person at the desk who looks down and up
-  is not met again. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
+  second belongs to the body). An arrival is `world/state`'s
+  `here` going from a fresh nobody to someone (`Asked::someone`,
+  `presence_in::someone_in`); not known (stale, no `pai-world`) is no arrival. A face lost for
+  under a minute is no leaving there, so a person at the desk who looks down and up
+  is not met again. Expression's light still goes by `room/presence`, which lets go after 20 s. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
   turns as it does for someone talking, once its three sights agree. With
   the eyes looking every 250 ms at a face the turn begins about 0.5 s
   after they come into view, after the light has lifted (tests
@@ -3044,7 +3042,11 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. Which one is drawn by the energy in
+never the one it left, in 4 s. The lamp's own thinking can ask for another too:
+`shift` on `body/move` (contract 0.148) takes it out the same way. Asked in a
+talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
+dropped as `not_standing`
+(`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). Which one is drawn by the energy in
 `mood/state`: lively it sits taller, tired lower. A talk and a move of the head
 alone leave it as it sits. With no fresh `mood/state` it stands as asked. V1's
 tip rule judges a move of the arm frame by frame from where the arm will be by
@@ -5294,6 +5296,8 @@ someone who called it, said on a change and each second. A reflex has no ask, so
 id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
 came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
+`sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
+way into another posture or held, and kept through a talk or a nod.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after

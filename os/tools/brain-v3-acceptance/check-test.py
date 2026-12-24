@@ -1518,6 +1518,39 @@ def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
     return r
 
 
+def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True):
+    """He is followed from 10 s, the stream takes to the mug at 20 s and its place comes at 21 s. `there` and `later`: the head's
+    counts round soon after, and two steps on; on him it is 110."""
+    r = Recording().world(5.0)
+    for t in range(20, 45):
+        at = {"at": {"x": 0.25, "y": 0.5}, "seen_at_us": 19 * S} if place and t > 20 else {}
+        r.add(float(t), "thought/attends", {"step": "s5", "to": "thing", "since_us": 20 * S, **at}, source="thought")
+        thing = {"thing": {"x": -0.5, "y": 0.0, "age_ms": 1000, "look": min(looks, 1 + (t > 28))}} if at else {}
+        r.add(t + 0.1, "body/gaze_command", {"face": None, **thing}, source="attention")
+    for tick in range(20, 450):
+        t = tick / 10
+        off = 0 if t < 10 else 110 if t < 21.5 else there if t < 32 else later
+        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
+                                       "position": [0.0, 0.0, off * math.pi / 2048]}, recv_us=int(t * S))
+    seen = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+    asked = [{"role": "user", "content": [{"type": "text", "text": "Where is the mug? Answer only"}, seen]}]
+    before = [] if alone else [{"role": "system", "content": "You are the lamp."}]
+    r.files = {"thought.jsonl": stream_asked([{"scene_us": 20 * S, "body": {"messages": before + asked}}])}
+    return r
+
+
+def finds_thing_test():
+    run = lambda r: r.run("thought-finds-thing", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-finds-thing: passes", run(finds_thing_scene()), 0, "PASS head-stays")
+    expect("thought-finds-thing: a head that stays on him fails", run(finds_thing_scene(there=110, later=110)), 1, "FAIL head-at-thing")
+    expect("thought-finds-thing: a head that only goes home fails", run(finds_thing_scene(there=0, later=0)), 1, "FAIL head-at-thing")
+    expect("thought-finds-thing: a head that walks past it fails", run(finds_thing_scene(later=-230)), 1, "FAIL head-stays")
+    expect("thought-finds-thing: a head that goes home from it fails", run(finds_thing_scene(later=0)), 1, "FAIL head-stays")
+    expect("thought-finds-thing: a thing never found fails", run(finds_thing_scene(place=False)), 1, "FAIL found")
+    expect("thought-finds-thing: asked where it is only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL asked-again")
+    expect("thought-finds-thing: asked with the conversation fails", run(finds_thing_scene(alone=False)), 1, "FAIL asked-alone")
+
+
 def lets_go_test():
     run = lambda r: r.run("thought-lets-go")
     expect("thought-lets-go: passes", run(lets_go_scene()), 0, "PASS head-back")
@@ -2102,6 +2135,7 @@ def main():
     first_joke_test()
     look_stays_test()
     lets_go_test()
+    finds_thing_test()
     looks_alone_test()
     giver_test()
     ends_test()

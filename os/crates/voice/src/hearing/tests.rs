@@ -579,26 +579,29 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
 #[test]
 fn the_minds_ask_reads_the_lines_last_placement() {
     let tag = format!("placed{}", std::process::id());
-    let said = |line: &str, who: Option<PersonSlot>| HearingLine {
-        line: line.to_owned(),
-        r#final: false,
-        called: not_called(),
-        who,
-        face: None,
-        faced: false,
-        start_us: 1,
-        words: None,
-        sound: None,
-        opened: None,
-        care: false,
+    let said = |line: &str, who: Option<Speaker>| {
+        let (who, face) = apart(who);
+        HearingLine {
+            line: line.to_owned(),
+            r#final: false,
+            called: not_called(),
+            who,
+            face,
+            faced: false,
+            start_us: 1,
+            words: None,
+            sound: None,
+            opened: None,
+            care: false,
+        }
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
-    keep_placed(&said(&one, Some(0)));
-    keep_placed(&said(&two, Some(1)));
+    keep_placed(&said(&one, by(0, "f1")));
+    keep_placed(&said(&two, by(1, "f2")));
     keep_placed(&said(&one, None));
-    keep_placed(&said(&one, Some(2)));
-    assert_eq!(placed(&one), Some(2));
-    assert_eq!(placed(&two), Some(1));
+    keep_placed(&said(&one, by(2, "f1")));
+    assert_eq!(placed(&one), by(2, "f1"));
+    assert_eq!(placed(&two), by(1, "f2"));
     keep_placed(&said(&two, None));
     assert_eq!(placed(&two), None, "taken back");
     assert_eq!(placed(&format!("{tag}-line-3")), None);
@@ -690,7 +693,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
         assert_eq!(last.face.is_some(), who.is_some(), "{lines:?}");
-        assert_eq!(placed(&last.line), who);
+        assert_eq!(placed(&last.line).map(|who| who.at), who);
         match who {
             // Placed while open: said again, not final, before the end.
             // And kept: the thread looks more often than the eyes do, and a

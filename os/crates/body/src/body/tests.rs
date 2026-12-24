@@ -4887,7 +4887,6 @@ fn gesture_run_full(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -5059,7 +5058,6 @@ fn expression_stream(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
@@ -5076,6 +5074,9 @@ fn expression_stream(
 /// and whether an app holds the body.
 type Breathing = (Mood, Option<crate::breath::Asked>, bool);
 
+/// What was seen at each step, and when.
+type At<T> = Vec<(Duration, T)>;
+
 /// The shoulder's goal at each step of a lamp left at rest for `seconds`,
 /// found standing (`found_up`) or folded, asked to stand at `share`.
 fn breathing_run(
@@ -5084,6 +5085,19 @@ fn breathing_run(
     found_up: bool,
     share: Option<f32>,
 ) -> (BodyReport, Vec<(Duration, u16)>) {
+    let (report, seen, _) = shifting_run(told, seconds, found_up, share, None);
+    (report, seen)
+}
+
+/// The same, asked for a `shift` once, at `shift` seconds; and whether it
+/// sat in a posture of its own at each step.
+fn shifting_run(
+    told: impl Fn(Duration) -> Breathing + 'static,
+    seconds: u64,
+    found_up: bool,
+    share: Option<f32>,
+    shift: Option<u64>,
+) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -5110,6 +5124,8 @@ fn breathing_run(
     let told = Rc::new(told);
     let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
     let (mood_told, seen_at) = (told.clone(), clock.time.clone());
+    let mut shift = shift.map(Duration::from_secs);
+    let mut sits = Vec::new();
     let mut seen = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -5123,7 +5139,9 @@ fn breathing_run(
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
             let (_, breath, held) = told(asked_at.get());
+            let shifts = shift.take_if(|at| *at <= asked_at.get()).is_some();
             Asked {
+                gesture: shifts.then_some(&crate::clips::SHIFT),
                 still: false,
                 paused: false,
                 seen: None,
@@ -5133,9 +5151,12 @@ fn breathing_run(
                 ..Asked::PAUSED
             }
         },
-        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0])),
+        |glimpse| {
+            seen.push((seen_at.get(), glimpse.arm_goals[0]));
+            sits.push((seen_at.get(), glimpse.sits));
+        },
     );
-    (report, seen)
+    (report, seen, sits)
 }
 
 /// How the lamp breathes with `felt`, not kept still.
@@ -5176,6 +5197,66 @@ fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
     );
     let on = arm_between(&seen, 108, 128);
     assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
+}
+
+/// #12872: the lamp's own thinking can have it sit another way (`shift`,
+/// contract 0.148). It leaves its posture, settles into another and keeps
+/// that one. Asked as it listens to someone, it waits until that is over, so
+/// that no motor starts under their words. Folded, it stays folded.
+#[test]
+fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
+    let same = |a: (u16, u16), b: (u16, u16)| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2;
+    let calm = || {
+        breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        })
+    };
+    let quiet = move |_| (Mood::Resting, calm(), false);
+    let (report, seen, sits) = shifting_run(quiet, 110, true, None, Some(40));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.stalls, [0; 5], "{report:?}");
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
+    assert!(!same(before, after), "the same posture: {before:?}");
+    let on = arm_between(&seen, 85, 105);
+    assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
+    // It says it sits so until the shift, and again from the new posture on.
+    let sat = |from: u64, until: u64| {
+        let within = sits
+            .iter()
+            .filter(|(at, _)| (from..until).contains(&at.as_secs()));
+        within.map(|(_, sits)| *sits).collect::<Vec<_>>()
+    };
+    assert!(sat(20, 40).iter().all(|sits| *sits));
+    assert!(sat(42, 44).iter().all(|sits| !*sits));
+    assert!(sat(50, 105).iter().all(|sits| *sits));
+
+    let talk = move |at: Duration| {
+        let listens = (40..60).contains(&at.as_secs());
+        let mood = if listens {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        };
+        (mood, calm(), false)
+    };
+    let (report, seen, _) = shifting_run(talk, 110, true, None, Some(45));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (lowest, highest) = arm_between(&seen, 44, 59);
+    assert!(
+        highest - lowest <= 2,
+        "it moved under their words: {lowest} to {highest}"
+    );
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
+    assert!(!same(before, after), "it forgot the shift: {before:?}");
+
+    let (_, seen, sits) = shifting_run(quiet, 60, false, None, Some(30));
+    let (lowest, highest) = arm_between(&seen, 20, 59);
+    assert_eq!(lowest, highest, "folded, it stood up for a shift");
+    assert!(
+        sits.iter().all(|(_, sits)| !*sits),
+        "folded, it said it sits so"
+    );
 }
 
 /// The lowest and the highest the shoulder was asked to be in `from..until` seconds.
@@ -6100,7 +6181,6 @@ fn speaking_run_with(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -6951,7 +7031,6 @@ fn rest_glances_watched(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -7156,7 +7235,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -8813,7 +8891,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -8901,7 +8978,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -9007,7 +9083,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -9334,8 +9409,7 @@ fn at_rest_with(
 
 fn someone_there(_: Duration) -> Asked {
     Asked {
-        present: true,
-        someone: None,
+        someone: Some(true),
         quiet: false,
         ..Asked::default()
     }
@@ -9380,7 +9454,7 @@ fn someone_there_keeps_it_standing_for_fifteen_quiet_minutes() {
 }
 
 /// Someone who leaves: it folds 90 s after the last step they were there
-/// (the eyes' own two minutes of grace come before, `presence_in`).
+/// (`pai-world` holds a lost face for a while before that).
 #[test]
 fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
     let (_, _, folding, _, _) = at_rest_with(
@@ -9388,7 +9462,7 @@ fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
         false,
         8,
         |at| Asked {
-            present: at < Duration::from_secs(4 * 60),
+            someone: Some(at < Duration::from_secs(4 * 60)),
             ..Asked::default()
         },
         None,
@@ -9501,8 +9575,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
         true,
         8,
         |_| Asked {
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             energy: 5,
             ..Asked::default()
@@ -9550,8 +9623,7 @@ fn held_by_a_lease_it_does_not_shift_only_with_presence_on() {
         10,
         |_| Asked {
             held: true,
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             ..Asked::default()
         },
@@ -9792,7 +9864,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     lively: false,
                     app: false,
                     energy: 0,
-                    present: false,
                     someone: None,
                     quiet: false,
                     heard: false,
@@ -9893,7 +9964,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -9999,7 +10069,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -12672,7 +12741,6 @@ fn called_run_by(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: heard_by(now),
@@ -12791,7 +12859,6 @@ fn called_standing_run(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -25904,8 +25971,7 @@ fn a_new_energy_level_ends_a_shift_at_rest_and_is_taken_within_five_seconds() {
         true,
         8,
         |at| Asked {
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             energy: level_every_seven(at),
             ..Asked::default()

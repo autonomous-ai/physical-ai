@@ -61,6 +61,8 @@ câu mở ra sớm hơn không có cú liếc và không có tư thế lắng ng
 nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
 Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
+**Đổi cách ngồi khi nghỉ** (`shift`, hợp đồng 0.148, #12872): khi nghỉ, đèn đứng ngồi yên trong một trong bốn dáng. Luồng suy nghĩ của đèn có thể xin `shift` trên `body/move`: đèn rời dáng đang ngồi trong 2 giây, rồi ngồi sang một dáng khác trong khoảng 4 giây và giữ dáng đó. Dáng nào là do Body chọn, không bao giờ là dáng vừa rời. Xin trong lúc trò chuyện thì chờ tới khi đèn nghỉ lại; đèn đang gập thì bỏ qua (`not_standing`), không đứng lên vì việc này. Không có đồng hồ nào tự gọi nó.
+
 **Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
 
 | động tác | ở mức 1 | |
@@ -197,7 +199,7 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
 được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
 người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động

@@ -1186,14 +1186,10 @@ pub struct Asked {
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
-    /// Someone is at the lamp, or was within `presence_in::GRACE_S`
-    /// (`room/presence`, `crate::presence_in`, #7301). Only with
-    /// presence; taken only under [`Limits::presence`].
-    pub present: bool,
-    /// `room/presence`'s own `someone` while fresh, `None` when not known
-    /// (stale, missing, the camera closed; `presence_in::someone_in`). A
+    /// Whether someone is at the lamp, by `world/state`'s `here` (#7301), `None` when not known
+    /// (stale, missing, no `pai-world`; `presence_in::someone_in`). A
     /// fresh `false` becoming `true` is an arrival: the head turns to them
-    /// (`gaze::ARRIVAL_US`), unless kept quiet or still.
+    /// (`gaze::ARRIVAL_US`), unless kept quiet or still. Only with presence.
     pub someone: Option<bool>,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
@@ -1296,7 +1292,6 @@ impl Asked {
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -1340,7 +1335,6 @@ impl Asked {
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -2083,6 +2077,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// It has settled into one of its postures at rest (`crate::rest`) and
+    /// still sits in it.
+    pub sits: bool,
     /// Fresh physical folded evidence, only after this step passed safety checks.
     pub unplug_safe: bool,
     /// Why this step is not folded evidence: an index into
@@ -6200,7 +6197,6 @@ pub(crate) fn run_looking(
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -7942,7 +7938,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // hold has stopped it where the head was (`Asked::held_still`).
     let mut gaze_look_from = [0.0f32; 2];
     let mut look_stopped = false;
-    // `room/presence`'s `someone` on the last step, for an arrival: a fresh
+    // `world/state`'s `here` on the last step, for an arrival: a fresh
     // false becoming true.
     let mut someone_was: Option<bool> = None;
     // The lease holder's look as last taken, to wake the head only when it
@@ -8432,6 +8428,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         {
             gaze.look_away();
         }
+        // A folded lamp has no way of sitting to change, and it doesn't stand up for one.
+        if stand <= 0.0
+            && let Some(clip) = asked_now
+                .gesture
+                .take_if(|clip| std::ptr::eq(*clip, &clips::SHIFT))
+        {
+            gesture_fates.push_told(
+                (clip.name, crate::moves::FOLDED),
+                Told {
+                    source: asked_source.take(),
+                    by: None,
+                },
+            );
+        }
         if asked_now
             .gesture
             .is_some_and(|clip| std::ptr::eq(clip, &clips::FACE_LOOK))
@@ -8775,7 +8785,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         };
         // Talk, a call, or someone arriving (#7301): the lively minutes and
         // the quiet ones count from the last of them.
-        let present = limits.presence && asked_now.present;
+        let present = limits.presence && asked_now.someone == Some(true);
         if mood != Mood::Resting || (present && !was_present) {
             stirred_at = Some(now);
         }
@@ -11142,7 +11152,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
         // than a head held far down has room for.
         if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
-            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            // A shift asked for is the posture's own: it leaves the one it is in as the shift begins.
+            let asked_shift = playing.filter(|(clip, _)| std::ptr::eq(*clip, &clips::SHIFT));
+            if asked_shift.is_some_and(|(_, since)| since == now) {
+                rest.leave();
+            }
+            let shifts =
+                playing.is_none_or(|(clip, _)| idle::is_move(clip)) || asked_shift.is_some();
             let may = limits.rest_glance
                 && upright
                 && !asked_now.held
@@ -11181,8 +11197,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
                 // Its posture is its own while nothing has hold of it. A
                 // feeling, a move of the arm or an app takes it out, and it
-                // settles into another once that is over. A talk and a move
-                // of the head alone leave it as it sits.
+                // settles into another once that is over. So does a shift
+                // asked for. A talk and a move of the head alone leave it as
+                // it sits.
                 match look.map(|asked| asked.rest) {
                     None | Some(None) => rest.step(None, step),
                     Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
@@ -11334,7 +11351,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             None
         };
         // Someone arriving (the Dec 22 design's first second, the same rule
-        // as Expression's light): `room/presence`'s `someone` from a fresh
+        // as Expression's light): `world/state`'s `here` from a fresh
         // false to true. Not known is no arrival. The head turns to them only
         // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
         // keeps the lamp quiet or Expression keeps it still for someone
@@ -12609,6 +12626,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,
             arm_positions: ARM.map(|joint| samples[joint.index()].position),

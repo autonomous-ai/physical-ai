@@ -644,7 +644,7 @@ impl Hearing {
 }
 
 /// Who said a line, as `hearing/line` has it: `who` and `face`.
-fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
+pub fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
     who.map(|who| (who.at, who.face)).unzip()
 }
 
@@ -717,23 +717,23 @@ const PLACED_MOST: usize = 16;
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
 
 /// A line said: its id, who it was placed on, when it began and whether its words are early ones.
-type Placed = (String, Option<PersonSlot>, u64, bool);
+type Placed = (String, Option<Speaker>, u64, bool);
 
 /// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
-/// slots.
+/// places.
 static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
 
 /// Who `hearing/line` last placed the line `line` on: what the voice's ask
 /// of the mind (`mind/hear`) says of the same line. None for a line not
 /// said here, or placed on nobody.
-pub fn placed(line: &str) -> Option<PersonSlot> {
+pub fn placed(line: &str) -> Option<Speaker> {
     let kept = PLACED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.iter()
         .rev()
         .find(|(said, ..)| said == line)
-        .and_then(|(_, who, ..)| *who)
+        .and_then(|(_, who, ..)| who.clone())
 }
 
 /// When the line `line` began, as `hearing/line` last said it.
@@ -780,7 +780,9 @@ fn keep_placed(line: &HearingLine) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.retain(|(said, ..)| *said != line.line);
     let early = line.sound.is_some_and(|sound| sound.early);
-    kept.push_back((line.line.clone(), line.who, line.start_us, early));
+    let who = line.who.zip(line.face.clone());
+    let who = who.map(|(at, face)| Speaker { at, face });
+    kept.push_back((line.line.clone(), who, line.start_us, early));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
