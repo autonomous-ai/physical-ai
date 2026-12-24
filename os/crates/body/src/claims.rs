@@ -95,7 +95,7 @@ impl Playing {
         } else {
             match (glimpse.gesture, tag(glimpse.gesture_source)) {
                 (Some(_), Some(tag)) => tag.ticket,
-                (Some(name), None) if !crate::idle::is_move_name(name) => Self::OTHER,
+                (Some(_), None) if glimpse.gesture_asked => Self::OTHER,
                 _ => 0,
             }
         };

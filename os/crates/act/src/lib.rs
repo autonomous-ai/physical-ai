@@ -217,6 +217,8 @@ pub struct Act {
     /// `body/now`, when last read: whether something plays that asked no
     /// turn: a reflex of the body's, or a move that came another way.
     reflex_at: Option<(u64, bool)>,
+    /// `body/now`, when last read: the ask whose move plays.
+    plays_at: Option<(u64, Option<String>)>,
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
     stopped: Option<String>,
@@ -339,6 +341,7 @@ impl Act {
             opening_at: None,
             lease_at: None,
             reflex_at: None,
+            plays_at: None,
             stopped: None,
             lit: Vec::new(),
             lines: VecDeque::new(),
@@ -793,6 +796,11 @@ impl Act {
                 .as_ref()
                 .is_some_and(|(at, held)| fresh(*at) && *held),
             head_reflex: self.reflex_at.is_some_and(|(at, plays)| fresh(at) && plays),
+            head_plays: self
+                .plays_at
+                .as_ref()
+                .filter(|(at, _)| fresh(*at))
+                .and_then(|(_, ask)| ask.clone()),
         }
     }
 
@@ -825,6 +833,7 @@ impl Act {
         }
         if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
             self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+            self.plays_at = Some((now_us, plays.ask));
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
@@ -1322,6 +1331,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
             drawn,
             asked_at_us,
+            instead,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
@@ -1332,6 +1342,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
             if let Some(drawn) = drawn {
                 asked["drawn"] = json!(drawn);
+            }
+            if let Some(instead) = instead {
+                asked["instead"] = json!(instead);
             }
             let reply = held(clients.body, || {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)

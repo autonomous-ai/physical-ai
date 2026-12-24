@@ -115,6 +115,9 @@ pub struct Gate {
     /// (`body/now`): it refuses every ask until that ends, so the head isn't
     /// free. The same while a move plays that came another way than here (the voice's nod, an app's).
     pub head_reflex: bool,
+    /// The ask whose move plays now, as the body says it (`body/now`): one of
+    /// these turns, or one of a sender that still asks the body itself.
+    pub head_plays: Option<String>,
 }
 
 /// An ask for one part, with the request's id and cause.
@@ -133,6 +136,10 @@ pub enum Ask {
         drawn: Option<DrawnMove>,
         /// When it was asked: the body plays none asked before a stop.
         asked_at_us: u64,
+        /// The move it takes the place of, `Some(None)` for none
+        /// ([`Turns::instead_of`]). None says nothing of it, and the body
+        /// ranks the two by their claims.
+        instead: Option<Option<String>>,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -252,6 +259,9 @@ struct Turn {
 #[derive(Debug, Default)]
 pub struct Turns {
     held: HashMap<Device, Turn>,
+    /// The last move sent to the body whose end isn't told yet: it may outlast
+    /// its turn here.
+    sent: Option<String>,
     /// A step's later moves, in order, behind the move holding the head.
     following: VecDeque<ActRequest>,
     /// What a person asked for, waiting for its device, in the order it came.
@@ -463,9 +473,11 @@ impl Turns {
                 self.pass_asked(cut.as_deref(), "busy");
             }
         }
-        let Some(ask) = self.ask(request, now_us) else {
+        let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed("empty");
         };
+        // Attention's turn to a caller cuts whatever plays, by its claim.
+        self.say_instead(&mut ask, !reflex(request), gate);
         self.held.insert(
             device,
             Turn {
@@ -476,6 +488,27 @@ impl Turns {
             },
         );
         Taken::Given(ask)
+    }
+
+    /// Which move a new one takes the place of, for the body to check against what really plays:
+    /// the last one sent whose end isn't told, else the one the body says plays, else none
+    /// (`Some(None)`). None at all while a move plays that a sender asked of the body itself, as the
+    /// talker and the skills still do: no turn was given for it, so the claims rank the two.
+    fn instead_of(&self, gate: &Gate) -> Option<Option<String>> {
+        let plays = gate.head_plays.as_ref();
+        if plays.is_some_and(|id| !self.seen.contains(id)) {
+            return None;
+        }
+        Some(self.sent.as_ref().or(plays).cloned())
+    }
+
+    /// Says in a move's ask what it takes the place of, for one that has a `turn` of its own, and
+    /// remembers it as the last one sent.
+    fn say_instead(&mut self, ask: &mut Ask, turn: bool, gate: &Gate) {
+        if let Ask::Move { id, instead, .. } = ask {
+            *instead = turn.then(|| self.instead_of(gate)).flatten();
+            self.sent = Some(id.clone());
+        }
     }
 
     /// A request whose device isn't free for it: what a person asked for waits
@@ -580,6 +613,7 @@ impl Turns {
     /// passed over; one that did lets the next go. Returns the next move to
     /// send, if any.
     pub fn outcome(&mut self, id: &str, went: &Went, gate: &Gate, now_us: u64) -> Option<Ask> {
+        self.sent.take_if(|sent| *sent == id);
         let device = self
             .held
             .iter()
@@ -781,7 +815,8 @@ impl Turns {
                 self.pass_following(why);
                 return None;
             }
-            if let Some(ask) = self.ask(&request, now_us) {
+            if let Some(mut ask) = self.ask(&request, now_us) {
+                self.say_instead(&mut ask, true, gate);
                 self.held.insert(
                     Device::Head,
                     Turn {
@@ -814,6 +849,7 @@ impl Turns {
                 priority,
                 drawn: request.drawn.clone(),
                 asked_at_us: request.at_us,
+                instead: None,
             }),
             ActionKind::Body => {
                 let word = body_word(what)?;
@@ -834,6 +870,7 @@ impl Turns {
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
+                    instead: None,
                 })
             }
             ActionKind::Light => {
@@ -1184,6 +1221,7 @@ mod tests {
             world_holds: vec![],
             head_leased: false,
             head_reflex: false,
+            head_plays: None,
         }
     }
 
@@ -1231,6 +1269,7 @@ mod tests {
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
+                instead: Some(None),
             }
         );
         // The head is its own until it ends.
@@ -1427,6 +1466,41 @@ mod tests {
             matches!(&done[..], [(None, Taken::Given(ask))] if ask.id() == "s2-1"),
             "{done:?}"
         );
+    }
+
+    /// Each move says which one it takes the place of: none on a free head, the lamp's own that a
+    /// person's ask cuts, the one the body still plays past its turn here. Beside a move asked of the
+    /// body by another it says nothing, and the claims rank the two.
+    #[test]
+    fn a_move_says_which_one_it_takes_the_place_of() {
+        let instead = |taken: &Taken| match taken {
+            Taken::Given(Ask::Move { instead, .. }) => instead.clone(),
+            other => panic!("{other:?}"),
+        };
+        let playing = |id: &str| Gate {
+            head_plays: Some(id.into()),
+            ..open()
+        };
+        let own = |id: &str| req(id, id, "thought", "body", "nod");
+        let mut turns = Turns::new();
+        let first = turns.request(&own("s1-0"), &open(), &unjudged, 1);
+        assert_eq!(instead(&first), Some(None));
+        let mut dance = req("a1", "line-1", "talk", "body", "happy_wiggle");
+        dance.asked_by = Some("line-1".into());
+        let cuts = turns.request(&dance, &playing("s1-0"), &unjudged, 2);
+        assert_eq!(instead(&cuts), Some(Some("s1-0".into())));
+        // The end of the one it cut isn't the dance's.
+        assert_eq!(turns.outcome("s1-0", &Went::Cut, &open(), 3), None);
+        let later = 3 + MOVE_HOLDS_US;
+        let after = turns.request(&own("s2-0"), &playing("a1"), &unjudged, later);
+        assert_eq!(instead(&after), Some(Some("a1".into())));
+        // Refused, so the body still plays the one before it.
+        assert_eq!(turns.outcome("s2-0", &Went::Dropped, &open(), later), None);
+        let again = turns.request(&own("s3-0"), &playing("a1"), &unjudged, later);
+        assert_eq!(instead(&again), Some(Some("a1".into())));
+        assert_eq!(turns.outcome("s3-0", &Went::Did, &open(), later), None);
+        let beside = turns.request(&own("s4-0"), &playing("run-7-0"), &unjudged, later);
+        assert_eq!(instead(&beside), None);
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a
