@@ -10,7 +10,8 @@ no() { echo "no steps.sh for this lamp: $*. STEPS=<file> gives another" >&2; exi
 D=${STATE:-$HOME/.factory-lamp}/kit/steps/${C:0:12}
 if [ ! -s "$D/steps.sh" ]; then
   t=$(git -C "$HERE" show "$C:os/deploy/factory/steps.sh" 2>/dev/null) && [ -n "$t" ] || no "this clone has no os/deploy/factory/steps.sh at ${C:0:12} (git fetch origin, then again)"
-  mkdir -p "$D" && printf '%s\n' "$t" > "$D/steps.sh.new" && chmod 755 "$D/steps.sh.new" && mv "$D/steps.sh.new" "$D/steps.sh" || no "$D could not be written"
+  # a name of its own: two lamps of one build, started together, wrote the same one
+  mkdir -p "$D" && n=$(mktemp "$D/new.XXXXXX") && printf '%s\n' "$t" > "$n" && chmod 755 "$n" && mv "$n" "$D/steps.sh" || no "$D could not be written"
 fi
 grep -q /opt/pai/ "$D/steps.sh" || no "the one of ${C:0:12} is for lampOS's old names"
 echo "$D/steps.sh"

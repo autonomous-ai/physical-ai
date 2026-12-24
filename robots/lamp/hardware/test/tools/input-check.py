@@ -58,9 +58,12 @@
 # longer than lamp-controls bridges (0.15 s, HEAD_GAP_US) is recorded as
 # HEAD_PAD_DROPOUT: hold and sleep will be weak on it. Hold one pad still for
 # 3 s in the touch window so the dropout shows. Pass: two or more pads, the button and the reset each
-# pressed, nothing stuck. The privacy switch is recorded, moved or not. On v2
-# both pads, BT_2 and BT_3 must pass; the slide switch is recorded (SLIDE_SWITCH)
-# and fails only with both ends low at once (a short).
+# pressed, the privacy switch moved, nothing stuck; v1's pins file has to name
+# all three. On v2 both pads, BT_2 and BT_3 must pass, and the slide switch
+# (SLIDE_SWITCH) must change at both its ends, and never have both low at once
+# (a short). A slide nobody moved is a check not made (24 Dec): with its line
+# shorted to ground it would read open for good, the microphones on in privacy,
+# and nothing else in a run looks at it.
 #
 # lamp-controls is stopped while the lines are read (lamp-voice and lamp-ears
 # before it, as steps.sh does), so a reset held here resets nothing; all are
@@ -467,9 +470,9 @@ def main():
             started = False
         else:
             started = True
-            voice.say("factory_inputs_touch")
+            voice.say("factory_inputs_touch_all")
             print(f"touch: {args.touch_seconds:g} s from the first touch, touch each head pad, press the button "
-                  f"and the reset briefly, any order", flush=True)
+                  f"and the reset briefly, move the privacy slide to its other end and back, any order", flush=True)
         if started is None:
             pass
         elif started:
@@ -498,7 +501,9 @@ def main():
         glitches = {k: (l.glitches, l.glitch_max_ms) for k, (l, _) in held.items() if isinstance(l, Filtered)}
         for l, _ in held.values():
             l.close()
+        # Started and stopped by several steps of a run, a part can reach its start limit (5 in 10 min) and stay down: cleared first.
         for u in reversed(stopped):
+            subprocess.run([SYSTEMCTL, "reset-failed", u], check=False)
             subprocess.run([SYSTEMCTL, "start", u], check=False)
 
     path = f"/var/tmp/factory-input-check-{stamp}.json"
@@ -528,6 +533,9 @@ def main():
                              "reads": reads})
                 if reads == "level" and dropout > HEAD_GAP_S:
                     dropouts.append(f"{n}:{dropout:.2f}s")
+    if hat == "v1":                             # what the pins file does not name, nobody was asked for
+        problems += [f"the pins file names no {what}: not tested" for what, key in
+                     (("button", "buttons"), ("reset button", "reset"), ("privacy switch", "privacy")) if not profile.get(key)]
     slide = {}                                  # v2: each end's changes, by name
     for key, _, line, _, idle in switches:
         t, q = touch[key], quiet[key]
@@ -535,8 +543,10 @@ def main():
         if key.startswith("SLIDE_"):
             slide[key[len("SLIDE_"):]] = t["changes"]
             continue
-        if idle is None:                        # v1's privacy slide: recorded, moved or not
+        if idle is None:                        # v1's privacy slide
             state = f"moved {t['changes']}x" if t["changes"] else "not moved"
+            if not t["changes"]:
+                problems.append("the privacy switch was not moved")
         else:
             state = "STUCK" if stuck else (f"ok ({t['pulses']} presses)" if t["pulses"] else "NOT PRESSED")
             if stuck or not t["pulses"]:
@@ -556,12 +566,14 @@ def main():
             problems.append(f"slide switch: PL9 and PL4 both low in the {window} window, a short")
         elif not moved:
             state = f"not moved ({slide_start})"
+            problems.append("the slide switch was not moved")
         elif len(moved) == len(slide):
             state = f"moved {max(moved.values())}x, both ends (from {slide_start})"
         else:
             still = ", ".join(end for end in slide if end not in moved)
             state = (", ".join(f"{end} moved {n}x" for end, n in moved.items())
                      + f", {still} not: one end not wired (from {slide_start})")
+            problems.append(f"slide switch: {still} never changed, one end not wired")
         print(f"slide_switch (PL9, PL4): {state}")
         record.append(f"SLIDE_SWITCH={state}")
     if restless:
@@ -609,6 +621,7 @@ def main():
     keep = f"{args.pins}.before-input-check-{stamp}"
     subprocess.run(["cp", "-p", args.pins, keep], check=True)
     os.replace(tmp, args.pins)
+    subprocess.run([SYSTEMCTL, "reset-failed", f"{part}-controls"], check=False)
     subprocess.run([SYSTEMCTL, "restart", f"{part}-controls"], check=False)
     print(f"head pads in {args.pins}; the profile's kept as {keep} (report: {path})")
     voice.say("factory_inputs_done", wait=True)

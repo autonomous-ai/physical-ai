@@ -73,7 +73,7 @@ factory_resetting|Resetting now. Remove me from the factory account, then pack m
 factory_failed|A step failed. Please check the laptop.
 factory_all_done|All steps done. Thank you.
 factory_inputs_wait|Input test. Touch any head pad or press my button to begin.
-factory_inputs_touch|Thirty seconds. Touch each head pad, press my button, and press the reset button briefly. Any order, as many times as you like.
+factory_inputs_touch_all|Thirty seconds. Touch each head pad, press my button, press the reset button briefly, and slide the privacy switch to its other end and back. Any order, as many times as you like.
 factory_padcheck_10|Ten seconds left.
 factory_number_1|[[slnc 120]]One.
 factory_number_2|[[slnc 120]]Two.

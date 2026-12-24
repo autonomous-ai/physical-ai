@@ -5,9 +5,11 @@
 # unknown); that v2 reads only its own lines (pads 99/98 with a pull-up, BT_2,
 # BT_3 and the slide's two ends on chip 1) and never 37, 96, 97, 100 or PK24;
 # that a touched pad says its number; that a v2 run passes with both pads, BT_2 and BT_3 and leaves the pins file
-# as it is, fails on a BT_3 never pressed and on a shorted slide, and names a
-# slide end that never moved; that a v1 run still writes the head pads; and
-# that servo-calibrate.py ends a v2 calibration on BT_3.
+# as it is, fails on a BT_3 never pressed, on a shorted slide, on one nobody
+# moved and on a slide end that never changed; that a v1 run still writes the
+# head pads, and fails on a privacy switch not moved and on a pins file that
+# names no button, reset or privacy switch; and that servo-calibrate.py ends a
+# v2 calibration on BT_3.
 #
 #   python3 input-check-test.py
 import argparse, ast, contextlib, errno, importlib.util, io, json, os, sys, tempfile
@@ -167,8 +169,11 @@ def main():
     ok &= check("v2 slide short in the quiet window fails", rc == 1 and records(out).get("SLIDE_SWITCH", "")
                 .startswith("SHORT (both ends low) in the quiet window"), records(out).get("SLIDE_SWITCH", ""))
     rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "SLIDE_PL4": pressed(0)})
-    ok &= check("v2 slide end not wired is named", rc == 0 and "PL4 not: one end not wired"
-                in records(out).get("SLIDE_SWITCH", ""), records(out).get("SLIDE_SWITCH", ""))
+    ok &= check("v2 slide end not wired fails, and is named", rc == 1 and "PL4 not: one end not wired"
+                in records(out).get("SLIDE_SWITCH", "") and "PL4 never changed" in records(out).get("INPUTS", ""), records(out).get("INPUTS", ""))
+    rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "SLIDE_PL9": pressed(0), "SLIDE_PL4": pressed(0)})
+    ok &= check("v2 slide nobody moved fails", rc == 1 and records(out).get("INPUTS") == "FAIL: the slide switch was not moved",
+                records(out).get("INPUTS", ""))
     rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "pad98": pressed(0)})
     ok &= check("v2 one pad only fails", rc == 1 and "head pads on [99]" in records(out).get("INPUTS", ""),
                 records(out).get("INPUTS", ""))
@@ -182,6 +187,13 @@ def main():
                 and all(not p["active_low"] for p in written["head_pads"]), out)
     ok &= check("v1 privacy recorded as before", records(out).get("PRIVACY_SWITCH") == "moved 2x"
                 and "SLIDE_SWITCH" not in records(out))
+    rc, out, written = run(Board(V1_REST), V1_PINS, {**v1_touched, "PRIVACY_SWITCH": pressed(0)})
+    ok &= check("v1 privacy switch nobody moved fails, nothing written", rc == 1 and written is None
+                and records(out).get("INPUTS") == "FAIL: the privacy switch was not moved", records(out).get("INPUTS", ""))
+    rc, out, written = run(Board(V1_REST), {**{k: v for k, v in V1_PINS.items() if k != "reset"}, "buttons": []}, v1_touched)
+    ok &= check("v1 pins that name no button and no reset fail", rc == 1 and written is None and
+                "names no button: not tested; the pins file names no reset button: not tested" in records(out).get("INPUTS", ""),
+                records(out).get("INPUTS", ""))
 
     # HAT v2's filter (the hardware team's handoff of 8 Dec): the lit ring's
     # blinks are dropped and counted, a touch counts after 80 ms, a release
@@ -270,12 +282,12 @@ def main():
 
     popen = ic.subprocess.Popen
     with tempfile.TemporaryDirectory() as d:
-        for k in ("factory_inputs_touch", "factory_padcheck_rest", "factory_number_1", "factory_number_2"):
+        for k in ("factory_inputs_touch_all", "factory_padcheck_rest", "factory_number_1", "factory_number_2"):
             open(os.path.join(d, k + ".wav"), "w").close()
         voice = ic.Voice(argparse.Namespace(prompts=d, speaker="x", no_voice=False))
         ic.subprocess.Popen = Player
         try:
-            voice.say("factory_inputs_touch")
+            voice.say("factory_inputs_touch_all")
             voice.pad(1); voice.pad(1); voice.pad(2)
             voice.say("factory_padcheck_rest")
             voice.player.wait(); voice.pad(2)
@@ -283,7 +295,7 @@ def main():
         finally:
             ic.subprocess.Popen = popen
     ok &= check("a pad's number cuts a prompt short and never itself; a prompt cuts a number short", Player.log == [
-        "factory_inputs_touch", "cut factory_inputs_touch", "factory_number_1", "cut factory_number_1",
+        "factory_inputs_touch_all", "cut factory_inputs_touch_all", "factory_number_1", "cut factory_number_1",
         "factory_number_2", "cut factory_number_2", "factory_padcheck_rest", "factory_number_2", "factory_number_2"],
         " ".join(Player.log))
 

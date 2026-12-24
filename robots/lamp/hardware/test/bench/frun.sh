@@ -7,10 +7,11 @@
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR"; H=orangepi@$2
-[ -f $K/prompts/factory_id_lamp.wav ] || bash $T/make-prompts.sh $K/prompts >/dev/null   # older prompts: no spoken lamp ID in them
+# Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: made again.
+[ -f $K/prompts/factory_inputs_touch_all.wav ] || bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
 # the hostname first, before anything is written: a wrong IP must never reach another lamp
 G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
-KIT=$(bash $T/kit-id.sh)
+KIT=$(bash $T/kit-id.sh); [ "$KIT" != unknown ] || { echo "this kit is a copy outside git: no reset would take a PASS of it, as nothing says which kit it is. Run it from the repository; nothing copied"; exit 1; }
 e=$(cat $T/lamp-names.sh $D/remote/start.sh | sshpass -p orangepi ssh $O $H "bash -s -- $ID" 2>&1) || { echo "$e"; exit 1; }
 read -r names build <<<"$(sed -n 's/^lampos //p' <<<"$e")"
 case ${STEPS:+given}$names in moved|born) STEPS=$(bash $T/steps-for.sh "$build") || { echo "lamp-$ID: nothing copied"; exit 1; } ;; esac
@@ -19,14 +20,23 @@ e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WA
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
 sshpass -p orangepi scp -q $O ${STEPS:-$K/steps.sh} $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
-sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; cd /tmp/fkit && cp steps.sh factory-run.sh lamp-names.sh lamp-updates.sh lamp-guard.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && P rm -rf /home/orangepi/hatv2 && cp -r hatv2 /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/; P rm -f /var/lib/lamp-test/factory-run.status || exit 1; P systemctl reset-failed factory-run 2>/dev/null; P systemd-run --unit=factory-run --collect --setenv=SET_UP_OK=yes --setenv=GAZE=755,555 --setenv=NUDGE_TARGET=2010 --setenv=CALIBRATE='${CALIBRATE:-no}' --setenv=SPEAKER_LEVEL='${SPEAKER_LEVEL:-100%}' --setenv=LAMP_VOLUME='${LAMP_VOLUME:-70}' --setenv=BODY_V2='${BODY_V2:-no}' --setenv=LAMP_COLOR='$LC' --setenv=SERVO_STRESS_MIN='${SERVO_STRESS_MIN:-}' --setenv=SERVO_STRESS_CPU='${SERVO_STRESS_CPU:-1}' --setenv=KIT='$KIT' --setenv=END0='$END0' --setenv=END0_OTHERS='$OTHERS' /home/orangepi/factory-run.sh unset '$ID' || { echo "factory-run did not start"; exit 1; }; sleep 5; P cat /var/lib/lamp-test/factory-run.status || { P tail -n 2 /var/lib/lamp-test/factory-run.log; exit 1; }' || exit 1
+sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; cd /tmp/fkit && cp steps.sh factory-run.sh lamp-names.sh lamp-updates.sh lamp-guard.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && P rm -rf /home/orangepi/hatv2 && cp -r hatv2 /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/; P rm -f /var/lib/lamp-test/factory-run.status || exit 1; P systemctl reset-failed factory-run 2>/dev/null; P systemd-run --unit=factory-run --collect --setenv=SET_UP_OK=yes --setenv=GAZE=755,555 --setenv=NUDGE_TARGET=2010 --setenv=CALIBRATE='${CALIBRATE:-no}' --setenv=SPEAKER_LEVEL='${SPEAKER_LEVEL:-100%}' --setenv=LAMP_VOLUME='${LAMP_VOLUME:-70}' --setenv=BODY_V2='${BODY_V2:-no}' --setenv=LAMP_COLOR='$LC' --setenv=SERVO_STRESS_MIN='${SERVO_STRESS_MIN:-}' --setenv=SERVO_STRESS_CPU='${SERVO_STRESS_CPU:-1}' --setenv=KIT='$KIT' --setenv=END0='$END0' --setenv=END0_OTHERS='$OTHERS' /home/orangepi/factory-run.sh unset '$ID' || { echo "factory-run did not start"; exit 1; }; sleep 5; P cat /var/lib/lamp-test/factory-run.status || { P tail -n 2 /var/lib/lamp-test/factory-run.log; exit 1; }' || {
+  # The connection can break right after the start, and the arm moves all the same: the lamp says whether its run is on.
+  on=; for i in $(seq 12); do on=$(bash $D/run-look.sh $ID $2); [ -z "$on" ] || break; sleep 5; done
+  case $on in on\|*) echo "the connection broke, and lamp-$ID's run is on: ${on#on|}" ;; *) exit 1 ;; esac; }
 # HAT v2 with pwm5 not live: the run writes the fan's overlay and the lamp reboots (the lead, 23 Dec:
 # "Reboot it, why ask me to do?"); follow the reboot and start the run again, once.
 [ -n "$FRUN_AFTER_REBOOT" ] && exit 0
-# The run's first step can wait up to 15 min for an update of the lamp's own: not counted in the 12 looks.
-st=; n=0; while [ $n -lt 12 ]; do
-  st=$(sshpass -p orangepi ssh -n $O -o ConnectTimeout=6 $H 'cat /var/lib/lamp-test/factory-run.status' 2>/dev/null)
-  case $st in *"REBOOTING for the fan"*) break;; *"speaker level"*|PASS*|FAIL*) exit 0;; *"hold lampOS"*) ;; *) n=$((n+1));; esac
+# The run's first step can wait up to 15 min for an update of the lamp's own: not counted in the 12 looks, but only while the
+# run is there, and 17 min at most.
+st=; n=0; off=0; end=$(( $(date +%s) + ${HOLD_WAIT_S:-1020} )); while [ $n -lt 12 ]; do
+  st=$(bash $D/run-look.sh $ID $2)
+  case $st in
+    *"REBOOTING for the fan"*) break;; *"speaker level"*|*"|PASS"*|*"|FAIL"*) exit 0;;
+    off\|*) off=$((off+1)); [ $off -lt 3 ] || { echo "lamp-$ID's factory run is gone, its last word: ${st#off|} (the plug pulled, or a stop). Start it again"; exit 1; };;
+    *"hold lampOS"*) off=0; [ "$(date +%s)" -lt $end ] || { echo "lamp-$ID still waits for an update of its own after 17 min: look at it (systemctl status lamp-update), its run is on"; exit 1; };;
+    on\|*) off=0; n=$((n+1));; *) n=$((n+1));;
+  esac
   sleep 5
 done
 case $st in *"REBOOTING for the fan"*) ;; *) exit 0;; esac
