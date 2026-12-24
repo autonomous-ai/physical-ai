@@ -334,6 +334,8 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
+  /** What the lamp attends to when nothing asks for its head (contract 0.140), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`… */
+  readonly thought_attends: Topic<"thought/attends", ThoughtAttends>;
   /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
   readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
@@ -553,6 +555,9 @@ export type AskedStand = { share: number; at_unix_ms: number };
 
 /** Where an attachment from the app is and what it is. */
 export type AttachRef = { path: string; id: string; kind: string; mime: string; bytes: number; sent_at: number };
+
+/** What the lamp attends to when nothing asks for its head (0.140). */
+export type AttendsTo = "person" | "thing" | "nothing";
 
 /** A single, temporary focus. */
 export type AttentionTarget = { kind: "face" } & { publisher_boot: string; id: string } | { kind: "sound" } | { kind: "touch" };
@@ -1312,6 +1317,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
+
+/** What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.140), from `pai-thought` alone: kept until a step names another, said on a change and once a second. */
+export type ThoughtAttends = { step: string; to: AttendsTo; since_us: number; seen_at_us?: number | null };
 
 /** Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on a change, and once a second. */
 export type ThoughtNow = { thinking: boolean; why?: string | null; since_us: number };
