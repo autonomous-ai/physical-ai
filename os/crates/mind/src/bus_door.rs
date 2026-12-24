@@ -149,6 +149,11 @@ struct SaidLately {
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words: when, its id, and its words.
     heard_kept: VecDeque<(u64, String, String)>,
+    /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so every line heard
+    /// is let go. What the lamp said stays: the talk goes on.
+    forgets_one: Option<pai_bus::Subscriber>,
+    /// The newest forget of either kind.
+    heard_forgot_us: u64,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
     /// When the newest forget came: 0 before any.
@@ -161,28 +166,33 @@ impl SaidLately {
     fn new(bus: &Bus) -> Self {
         use pai_msgs::{HearingLine, SaidLine};
         let forgets = subscribe_forgets(bus).ok();
+        let forgets_one = subscribe_forgets_one(bus).ok();
         Self {
             lines: forgets.as_ref().and_then(|_| {
                 bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
                     .ok()
             }),
-            heard: forgets.as_ref().and_then(|_| {
+            heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
                 bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
                     .ok()
             }),
             heard_kept: VecDeque::new(),
+            forgets_one,
+            heard_forgot_us: 0,
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
         }
     }
 
-    /// Takes in what waits on the three topics.
+    /// Takes in what waits on the topics.
     fn read(&mut self) {
         let Self {
             lines,
             heard,
             heard_kept,
+            forgets_one,
+            heard_forgot_us,
             forgets,
             kept,
             forgot_us,
@@ -212,9 +222,15 @@ impl SaidLately {
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
         }
+        if let Some(forgets) = forgets_one {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *heard_forgot_us = message.header.at_us.max(*heard_forgot_us);
+            }
+        }
+        *heard_forgot_us = (*heard_forgot_us).max(*forgot_us);
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
-        heard_kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
+        heard_kept.retain(|(at_us, _, _)| *at_us > *heard_forgot_us);
         while heard_kept.len() > crate::LINES_KEPT {
             heard_kept.pop_front();
         }
@@ -258,6 +274,20 @@ fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgot;
     bus.subscribe_typed(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE)
+}
+
+/// `memory/forgot_one`, from memory alone, as [`subscribe_forgets`].
+#[cfg(target_os = "linux")]
+fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgotOne;
+    let (topic, kind) = (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE);
+    bus.subscribe_from(topic, "mind", kind, &[MEMORY])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgotOne;
+    bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
 /// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
