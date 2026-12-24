@@ -417,6 +417,10 @@ pub struct RobotOutcome {
     /// the actor doesn't know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_ask: Option<String>,
+    /// For an act nobody asked for by an id of their own, so that `ask` is only the actor's: what it
+    /// came from. Absent when `ask` is an ask's, or when the actor doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<OutcomeFrom>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
@@ -456,6 +460,18 @@ impl Undone {
         }
         Ok(())
     }
+}
+
+/// What an act with no ask of its own came from ([`RobotOutcome::from`]), in the words of
+/// `body/now`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutcomeFrom {
+    /// The body's own: the look to someone who calls it, giving way to a hand.
+    Reflex,
+    /// A program that asked with no id: by the mood socket or `body/request`, as the voice's nod or
+    /// an app's move.
+    Other,
 }
 
 impl RobotOutcome {

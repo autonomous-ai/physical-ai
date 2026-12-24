@@ -249,6 +249,7 @@ mod tests {
             why: why.map(Into::into),
             by: None,
             by_ask: None,
+            from: None,
             at_us: 1,
             took_ms: 900,
             undone: Vec::new(),

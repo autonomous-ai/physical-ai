@@ -296,6 +296,7 @@ impl Act {
                 .filter(|by| went != Went::Did && is_code(by))
                 .map(str::to_owned),
             by_ask: None,
+            from: None,
             at_us,
             took_ms: at_us.saturating_sub(self.began_us) / 1_000,
             undone: Vec::new(),
@@ -333,6 +334,7 @@ mod tests {
             why: None,
             by: None,
             by_ask: None,
+            from: None,
             at_us: 5,
             took_ms: 46,
             undone: Vec::new(),

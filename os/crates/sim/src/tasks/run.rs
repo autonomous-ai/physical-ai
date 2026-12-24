@@ -151,6 +151,7 @@ impl Door {
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,
+            from: None,
             at_us,
             took_ms: at_us.saturating_sub(ask.began_us) / 1_000,
             undone: Vec::new(),

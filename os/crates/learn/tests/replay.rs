@@ -78,6 +78,7 @@ fn act(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         why: (went == Went::Failed).then(|| "refused".into()),
         by: (went != Went::Did).then(|| "voice".into()),
         by_ask: None,
+        from: None,
         at_us,
         took_ms,
         undone: Vec::new(),
