@@ -2709,33 +2709,45 @@ def scene_first_hold_stop(messages, report, args, requests):
                  else f"speaking at {ns(spoke)}")
 
 
-SAW_BLOCK = "what you saw when you last looked"   # #12612's block in the moment
-SAW_WITHIN_US = 10_000_000   # the head settles, a frame, the vision model's few lines
+SEES_WITHIN_MS = 5_000       # a picture is asked for three times a second, and a step's ask takes the newest
+CAMERA_SHUTS_US = 500_000    # an ask already on its way as the camera shuts
+
+
+def has_picture(request):
+    """Whether an ask of the stream's model carries a picture. The picture itself is never read or printed."""
+    parts = [p for m in request.get("body", request).get("messages") or [] if isinstance(m.get("content"), list) for p in m["content"]]
+    return any(p.get("type") == "image_url" and str((p.get("image_url") or {}).get("url", "")).startswith("data:image/jpeg;base64,")
+               for p in parts)
 
 
 def scene_thought_saw(messages, report, args, requests):
-    """What a look sees reaches the stream (#12612): the step's look is `did`, `eyes/saw` follows for that look's ask, and
-    the stream's next ask carries its words under "What you saw when you last looked", with how long ago. Prints no words."""
+    """What the camera sees reaches the stream while it is open, and nothing does once it is shut: the step's look is `did`; an
+    ask carries a picture within 5 s of `voice/camera_permit`'s yes; none does before it, nor from half a second after its no,
+    though the stream goes on."""
     steps_well_made(messages, report)
     ids = {m.payload.get("id") for m in steps(messages)}
     looks = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
              and str(m.payload.get("what", "")).startswith("move.look") and m.payload.get("cause") in ids]
-    if not need(report, looks, "looked", "a look of the stream's step `did`"):
+    need(report, looks, "looked", "a look of the stream's step `did`")
+    permits = on(messages, "voice/camera_permit")
+    opened = next((m.at_us for m in permits if m.payload.get("allowed") is True), None)
+    shut = next((m.at_us for m in permits if opened is not None and m.at_us > opened and m.payload.get("allowed") is False), None)
+    if not report.check(opened is not None and shut is not None, "camera", "the camera opened, then shut"
+                        if shut is not None else "the camera didn't open and then shut: the scene doesn't make the case"):
         return
-    look = looks[0]
-    saw = [m for m in on(messages, "eyes/saw") if look.at_us <= m.at_us <= look.at_us + SAW_WITHIN_US]
-    if not report.check(bool(saw), "saw", f"`eyes/saw` {(saw[0].at_us - look.at_us) / 1000:.0f} ms after the look" if saw
-                        else f"no `eyes/saw` within {SAW_WITHIN_US // 1_000_000} s of the look"):
-        return
-    seen = saw[0]
-    report.check(seen.payload.get("ask") == look.payload.get("ask"), "saw-that-look",
-                 "for the look's own ask" if seen.payload.get("ask") == look.payload.get("ask")
-                 else "for another ask than the look's")
-    words = " ".join(str(seen.payload.get("text", "")).lower().split())[:60]
-    asks = [r for r in (args.thought_requests or []) if r.get("scene_us") is not None and r["scene_us"] > seen.at_us]
-    told = [r for r in asks if SAW_BLOCK in request_text(r) and words and words in " ".join(request_text(r).split())]
-    report.check(bool(told), "saw-in-moment", f"{len(told)} of {len(asks)} ask(s) after it carry what it saw" if told
-                 else f"none of {len(asks)} ask(s) after it carries what it saw under the block")
+    asks = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    before = [r for r in asks if r["scene_us"] < opened]
+    during = [r for r in asks if opened <= r["scene_us"] <= shut]
+    after = [r for r in asks if r["scene_us"] > shut + CAMERA_SHUTS_US]
+    seeing = [r for r in during if has_picture(r)]
+    first_ms = (seeing[0]["scene_us"] - opened) / 1000 if seeing else None
+    report.check(first_ms is not None and first_ms <= SEES_WITHIN_MS, "sees",
+                 f"{len(seeing)} of {len(during)} ask(s) carry a picture, the first {first_ms:.0f} ms after the camera opened" if seeing
+                 else f"none of {len(during)} ask(s) with the camera open carries a picture")
+    blind = [r for r in before + after if has_picture(r)]
+    report.check(bool(after) and not blind, "sees-nothing-shut",
+                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if after and not blind
+                 else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
 
 
 FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles

@@ -1,8 +1,10 @@
-# What a look sees reaches the stream (the PM's 13:07; core-loop-m2's #12612, `eyes/saw`, contract 0.66): someone sits
-# and writes; the stream's step asks the head to look down at the desk; the body's look is `did`; the eyes say what they
-# saw there, in words, on `eyes/saw` for that look's ask; the stream's next ask carries it under "What you saw when you
-# last looked", with how long ago. Needs a sender of `eyes/saw` on the virtual lamp (it has no vision model's key).
-# Run it with `pai-sim run DIR --brain --thought-script thought-saw.thought.json`.
+# What the lamp sees reaches the stream, and nothing does once the camera is shut (the product owner: "stream images directly to
+# Qwen 4"; `camera/glimpse`, contract 0.73, in place of `eyes/saw`, dropped with it). Someone sits and writes; the stream asks the
+# head to look down; the camera opens at 9 s, with the kit's test picture as its newest frame, and shuts at 30 s, as a mute or the
+# slide does it. The stream's asks between carry a picture; none before or after does.
+# Run it with `pai-sim run DIR --brain --thought-script thought-saw.thought.json`, at real time.
 0:05 arrive
 0:08 sit
-0:40 end
+0:09 camera open
+0:30 camera shut
+0:45 end
