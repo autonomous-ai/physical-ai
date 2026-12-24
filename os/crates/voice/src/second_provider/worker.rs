@@ -5249,15 +5249,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
             }));
         }
-        // Whether it called the lamp itself, for the usage limit's line.
-        {
-            let heeding = heeding.clone();
-            engine = engine.knowing_what_called(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.called_itself(request))
-            }));
-        }
         // And as it began, for the look's force alone
         // (`PAI_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
@@ -7025,8 +7016,6 @@ pub(crate) struct Heeding {
     /// The request last let out because its words or the lamp's name heard
     /// in its sound called the lamp.
     by_name: Option<u64>,
-    /// The request last let out as a call ([`Self::called_itself`]).
-    called_itself: Option<u64>,
     /// The rule's session, as a Live session is one (#1712, the first
     /// builder at 16:43): the route's turns are judged as one session's, so
     /// one past its first [`crate::attention::FRESH_REQUESTS`] is trusted as
@@ -8319,7 +8308,6 @@ impl Heeding {
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             by_name: None,
-            called_itself: None,
             session: 1,
             session_for: None,
             held_run: 0,
@@ -9973,13 +9961,6 @@ impl Heeding {
         self.led == Some(request)
     }
 
-    /// Whether `request`'s line, let out, called the lamp itself: by its
-    /// name, a tap or a computer, as the rule or `pai-call` judged it, not
-    /// only by coming in the window after the lamp's words.
-    pub(crate) fn called_itself(&self, request: u64) -> bool {
-        self.called_itself == Some(request)
-    }
-
     /// The note `request` earned when it was judged, if any.
     pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
         self.noted
@@ -11603,10 +11584,6 @@ impl Heeding {
         // Its words or the name heard called the lamp, not a face alone.
         self.by_name =
             (played && (attention.called_for_itself() || seen.named_faced)).then_some(request);
-        // And with `PAI_SIMPLE_CALL`, whatever its rule or `pai-call` took
-        // as a call ([`crate::call_in::settled`]).
-        let called_simply = verdict == Some(crate::attention::Verdict::Play(SIMPLE_CALLED));
-        self.called_itself = (self.by_name == Some(request) || called_simply).then_some(request);
         // The diagnostic shadow never changes the call verdict.
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
             self.called(request);
@@ -29430,9 +29407,7 @@ mod tests {
             let mut heeding = super::Heeding::new(true, true, None, None);
             heeding.as_the_only_voice(true, false);
             assert_eq!(heeding.judge(9, line, heard, signs), None, "{heard}");
-            let note = heeding.call_note_for(9);
-            assert_eq!(heeding.called_itself(9), note == super::BY_NAME_NOTE);
-            note
+            heeding.call_note_for(9)
         };
         assert_eq!(
             note("Lamp, what time is it?", signs(None, Vec::new())),

@@ -1812,17 +1812,5 @@ fn simple_call_follows_pai_calls_verdict() {
             why,
             "{ended_ago_s} s"
         );
-        assert!(!heeding.called_itself(9), "a follow-up is no call");
     }
-    // Its name in its words is one, until the next line.
-    let none = || signs(None, Room::Unknown, vec![]);
-    let mut heeding = heeding(true, None);
-    let now = monotonic_us();
-    assert_eq!(
-        judged(&mut heeding, 9, now, "Hey Lamp, what time is it?", none()),
-        None
-    );
-    assert!(heeding.called_itself(9) && !heeding.called_itself(8));
-    judged(&mut heeding, 10, now + 60 * S, "What time is it?", none());
-    assert!(!heeding.called_itself(9) && !heeding.called_itself(10));
 }

@@ -652,12 +652,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   the bus (`PAI_SECOND_AGENT_URL=bus:mind/hear`), `pai-mind` reads that word
   and gives it on `mind/words` (`why: "usage_limit"` and `back_at`, contract
   0.93), and the voice says the same line (`agent_reply::say_the_limit`): to
-  every spoken line that calls the lamp itself (its name in the words or the
-  sound, a tap, a computer: `Heeding::called_itself`), and to one let in only
-  as the conversation going on when it is the first of a run, which the
-  mind's next answer ends. In every language each line still goes to the mind,
-  never held for 429s alone, and no light, volume or timer is done without
-  it. A written line has no such line, as before. Without that
+  every spoken line let in, each time. In every language each line still goes
+  to the mind, never held for 429s alone, and no light, volume or timer is
+  done without it. A written line has no such line, as before. Without that
   word (an older relay, another service, a body that isn't JSON), the
   fallback is persistence: the route keeps when the first 429 before any
   word came, and a 429 that comes `LIMIT_AFTER` (2 min) or more after it,

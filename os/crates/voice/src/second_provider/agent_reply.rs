@@ -211,7 +211,7 @@ async fn say_kept_pieces(
             // The room's sound cut its line before the usage limit was told.
             Some(Err(net::Error::UsageLimit(reset))) => {
                 let told = said == 0
-                    && say_the_limit(shared, (request, true, false), reset)
+                    && say_the_limit(shared, (request, true), reset)
                         .await
                         .unwrap_or(false);
                 if told {
@@ -291,23 +291,14 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
-/// The mind answered: its model's usage limit, if it was at one, has passed.
-fn limit_over(shared: &Shared) {
-    if let Some(down) = &shared.down {
-        down.answered();
-    }
-}
-
 /// The mind's model is at its usage limit, and nothing of this line was
 /// answered: a person who spoke (`heard`) hears so, and when it comes back
-/// ([`say_limit`]), not that their line was lost. A line that `called` the
-/// lamp itself always hears it; one let in only as the conversation going on
-/// hears the first of a run alone, so talk near the lamp is not told it again
-/// and again. Nothing is done here without the mind: it may have acted before
-/// its model was refused. True when the line was said.
+/// ([`say_limit`]), not that their line was lost. Every line let in hears it.
+/// Nothing is done here without the mind: it may have acted before its model
+/// was refused. True when the line was said.
 async fn say_the_limit(
     shared: &Shared,
-    (request, heard, called): (u64, bool, bool),
+    (request, heard): (u64, bool),
     reset: Option<i64>,
 ) -> Result<bool, Stop> {
     let Some(lasted) = shared
@@ -317,7 +308,7 @@ async fn say_the_limit(
     else {
         return Ok(false);
     };
-    say_limit(shared, (request, heard, called), called, lasted, reset).await
+    say_limit(shared, (request, heard, true), true, lasted, reset).await
 }
 
 async fn stream_reply(
@@ -364,13 +355,13 @@ async fn stream_reply(
         let text = match event {
             Some(Ok(ChatEvent::Text(text))) => {
                 reached(times, |t| &mut t.chat);
-                limit_over(shared);
+                // Its model answers: the usage limit, if any, has passed.
+                if let Some(down) = &shared.down {
+                    down.answered();
+                }
                 Some(text)
             }
-            Some(Ok(ChatEvent::Done)) => {
-                limit_over(shared);
-                None
-            }
+            Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
             Some(Ok(ChatEvent::Mark(line, mark))) => {
                 shared.phrases.mark(request, &line, mark);
@@ -378,13 +369,8 @@ async fn stream_reply(
             }
             Some(Err(e)) => {
                 if let net::Error::UsageLimit(reset) = e {
-                    let called = why == pai_msgs::CalledWhy::Name
-                        || shared
-                            .called_itself
-                            .as_ref()
-                            .is_some_and(|called| called(request));
                     let heard = playback.asked == Asker::Spoken;
-                    say_the_limit(shared, (request, heard, called), reset).await?;
+                    say_the_limit(shared, (request, heard), reset).await?;
                 }
                 return Err(Stop::Failed(fault(&e)));
             }

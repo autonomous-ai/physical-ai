@@ -2225,9 +2225,6 @@ struct Shared {
     /// Whether pai-name heard the name as a request's line began
     /// ([`Engine::knowing_the_name_led`]).
     name_led: Option<NameFired>,
-    /// Whether a request's line called the lamp itself
-    /// ([`Engine::knowing_what_called`]).
-    called_itself: Option<NameFired>,
     /// With the tasks part: the note that a prepared task waits for a yes.
     task_waiting: Option<WaitingNote>,
     /// With the tasks part: a heard plain no drops the task waiting (#6582).
@@ -5468,7 +5465,6 @@ impl Engine {
                 name_sounded: None,
                 name_fired: None,
                 name_led: None,
-                called_itself: None,
                 task_waiting: None,
                 task_declined: None,
                 task_yes: None,
@@ -8010,18 +8006,6 @@ impl Engine {
     pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_led = Some(led);
-        }
-        self
-    }
-
-    /// `called` says whether a request's line called the lamp itself: by its
-    /// name, in the words or the sound, by a tap, or by a computer, and not
-    /// only by coming while a conversation went on. Such a line always hears
-    /// that the mind is at its usage limit (`agent_reply`). Before any turn
-    /// only.
-    pub fn knowing_what_called(mut self, called: NameFired) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.called_itself = Some(called);
         }
         self
     }
