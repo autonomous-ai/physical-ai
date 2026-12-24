@@ -3531,6 +3531,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if let Some(worker) = gaze_worker.as_ref() {
                                 bus.gazed(&worker.reads());
                             }
+                            bus.set_taken(frame_us);
                             bus.saw(&faces, &opens, picture.filled, now);
                             if gaze_on
                                 && let Some(index) = pai_eyes::mesh::largest_face(&heights)

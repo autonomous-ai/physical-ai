@@ -66,6 +66,7 @@ pub mod idle;
 pub mod lead;
 pub mod lease;
 pub mod moves;
+pub mod placed;
 #[cfg(any(unix, test))]
 pub mod poses;
 pub mod protocol;

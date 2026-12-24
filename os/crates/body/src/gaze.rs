@@ -145,8 +145,10 @@ impl Looking {
 /// searches.
 pub const PRODUCT_TURN: [i16; 2] = [760, 555];
 
-/// A picture counts only if the head has been still this long: one taken
-/// while it moved, or just after, shows where the face was.
+/// A picture whose age isn't known counts only if the head has been still this
+/// long: one taken while it moved, or just after, shows where the face was. One
+/// whose age is known is placed from the pose it was taken in (`crate::placed`)
+/// and waits for nothing.
 const STILL_US: u64 = 400_000;
 /// Sights in a row, all with a face, before anything is corrected. Their
 /// middle value is what counts: on lamp-4ace one look in sixty put a face
@@ -253,6 +255,8 @@ pub struct Gaze {
     /// The arrival whose base was turned as the lamp rose: until it stands
     /// still that turn is held, not let go.
     rise_turned: Option<u64>,
+    /// The newest look was placed ([`Gaze::step_placed`]).
+    placed: bool,
 }
 
 impl Gaze {
@@ -277,6 +281,7 @@ impl Gaze {
             folded_next: 0,
             folded_at: None,
             rise_turned: None,
+            placed: false,
         }
     }
 
@@ -292,12 +297,36 @@ impl Gaze {
         still_us: u64,
         now_us: u64,
     ) -> [f32; 2] {
+        self.step_placed(seen, mood, awake, still_us, now_us, false, false)
+    }
+
+    /// As [`Gaze::step`]. `placed`: `seen` is where the face stands for a head
+    /// that is where it is asked to be (`crate::placed`), so it counts however
+    /// the lamp moves. `upright`: the lamp has risen to where it stands, so a turn owed to someone
+    /// who came while it was folded needn't wait for it to stand still.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_placed(
+        &mut self,
+        seen: Option<Seen>,
+        mood: Mood,
+        awake: bool,
+        still_us: u64,
+        now_us: u64,
+        placed: bool,
+        upright: bool,
+    ) -> [f32; 2] {
         let before = self.offset;
         let step = self.last_us.map_or(0.0, |last| {
             now_us.saturating_sub(last).min(100_000) as f32 / 1e6
         });
         self.last_us = Some(now_us);
         let still = still_us >= STILL_US;
+        if seen.is_some() {
+            self.placed = placed;
+        }
+        // Whether a sight counts now, and whether a turn can be made on one.
+        let sees = still || self.placed;
+        let turns = still || (self.placed && upright);
         match seen {
             Some(Seen { face: Some(sight) }) => {
                 self.face_at = Some(now_us);
@@ -308,7 +337,7 @@ impl Gaze {
                     self.folded_sights = (self.folded_sights + 1).min(SIGHTS);
                     self.folded_at = Some(now_us);
                 }
-                if still && sight.x.is_finite() && sight.y.is_finite() {
+                if sees && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
                         [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
                     self.sights += 1;
@@ -354,7 +383,7 @@ impl Gaze {
                 self.judged = Some((at, looks + 1));
                 if looks == 0 && awake && !self.was_awake {
                     self.owed = Some((at, false));
-                } else if awake && !still && (looks == 0 || !self.turned) {
+                } else if awake && !turns && (looks == 0 || !self.turned) {
                     self.owed = Some((at, true));
                 }
             }
@@ -363,9 +392,9 @@ impl Gaze {
         if let Some((at, rose)) = self.owed {
             if now_us.saturating_sub(at) > OWED_US {
                 self.owed = None;
-            } else if awake && !still {
+            } else if awake && !still && !(rose && turns) {
                 self.owed = Some((at, true));
-            } else if awake && still && rose {
+            } else if awake && turns && rose {
                 self.arrived_at = Some(now_us);
                 self.judged = Some((now_us, 2));
                 self.owed = None;
@@ -422,7 +451,7 @@ impl Gaze {
         // the turn to somebody who begins to talk is made at once and not
         // after the listening pose and three new looks. Nothing moves until
         // the lamp listens or speaks.
-        if !still || !awake || stale {
+        if !sees || !awake || stale {
             self.forget();
         }
         if awake && attending && self.sights >= SIGHTS {
@@ -493,6 +522,12 @@ impl Gaze {
     /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
     pub fn arriving(&self, now_us: u64) -> bool {
         self.arrived_within(now_us, ARRIVAL_US)
+    }
+
+    /// Whether the turn to someone arriving waits for the lamp to be still:
+    /// the newest look came with no picture's age.
+    pub fn needs_stillness(&self) -> bool {
+        !self.placed
     }
 
     /// Whether a turn to someone arriving is being made or still owed.
