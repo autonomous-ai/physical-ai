@@ -515,6 +515,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
+        system.push_str(&self.asked_here(world.as_ref()).await.note(false));
         system.push_str(&crate::own_lines_note(&own));
         system.push_str(&self.saying_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
@@ -642,6 +643,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
+        system.push_str(&self.asked_here(world.as_ref()).await.note(false));
         system.push_str(&crate::own_lines_note(&own));
         let saying = self.saying_note(&own);
         system.push_str(&saying);

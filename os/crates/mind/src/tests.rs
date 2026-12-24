@@ -73,6 +73,213 @@ async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
     assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
 }
 
+/// Senses with somebody memory knows in view, and what they and the room asked of the lamp.
+struct AskedOf;
+
+const ADA: &str = "p-0123456789abcdef";
+
+impl Senses for AskedOf {
+    fn world(&self) -> Option<Value> {
+        Some(json!({"people": [
+            {"person": null, "ids": ["face-1"]},
+            {"person": ADA, "ids": ["face-2", "face-3"]}]}))
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn asked(&self, person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
+        let list = match person {
+            Some(ADA) => json!([{"id": 4, "text": "Never tell me the weather."},
+                                {"id": 9, "text": "Be a pirate."}]),
+            None => json!([{"id": 2, "text": "Keep answers short."}]),
+            _ => json!([]),
+        };
+        serde_json::from_value(list).unwrap()
+    }
+}
+
+/// Who said a line is the person whose face the eyes had at it, and nobody where that isn't known.
+#[test]
+fn a_lines_person_is_the_one_with_its_face() {
+    let world = AskedOf.world();
+    let of = |face: Option<&str>| Line {
+        face: face.map(str::to_owned),
+        ..line("l-1", "hi")
+    };
+    assert_eq!(
+        of(Some("face-3")).person(world.as_ref()).as_deref(),
+        Some(ADA)
+    );
+    for nobody in [Some("face-1"), Some("face-9"), None] {
+        assert_eq!(of(nobody).person(world.as_ref()), None);
+    }
+    assert_eq!(of(Some("face-3")).person(None), None);
+}
+
+/// What a person asked of the lamp is told at their lines, with the room's; at a line nobody can be
+/// told by, the room's alone; at a remark of the lamp's own, everybody's in view, and no function.
+#[tokio::test]
+async fn what_they_asked_of_the_lamp_is_told_at_every_line_and_remark() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Arr."]),
+        Turn::says(&["Hello."]),
+        Turn::says(&["Arr, tea?"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(AskedOf),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let theirs = Line {
+        face: Some("face-2".into()),
+        ..line("l-1", "hi")
+    };
+    hear(&mind, theirs).await;
+    hear(&mind, line("l-2", "hi")).await;
+    let remark: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    for (ask, told) in asked.iter().zip([
+        "\n- (1) Never tell me the weather.\n- (2) Be a pirate.\n- (3) Keep answers short.",
+        "never say it.\n- (1) Keep answers short.",
+        "can do.\n- Never tell me the weather.\n- Be a pirate.\n- Keep answers short.",
+    ]) {
+        assert!(ask.system.contains(told), "{}", ask.system);
+    }
+    assert!(!asked[1].system.contains("pirate"));
+    assert!(asked[0].tools.contains(&asked::FROM_NOW_ON.to_owned()));
+    assert!(!asked[2].tools.contains(&asked::FROM_NOW_ON.to_owned()));
+    assert_eq!(asked::Told::default().note(true), "");
+}
+
+/// The model's two functions change the list of the person who said the line, or the room's; the
+/// model is told it was kept only once memory says so.
+#[tokio::test]
+async fn a_person_adds_to_what_they_asked_and_takes_it_back() {
+    let keep = |text: &str| (asked::FROM_NOW_ON, json!({"text": text}));
+    let back = |number: u64| (asked::NOT_ANY_MORE, json!({"number": number}));
+    let kept = || Ok(json!({"ok": true, "id": 11}));
+    let removed = |n: u64| Ok(json!({"ok": true, "removed": n}));
+    let away = || Err("not_there".to_owned());
+    let no = |why: &str| json!({"ok": false, "why": why});
+    let ok = json!({"ok": true});
+    let known = Some("face-2");
+    for (face, (name, args), reply, service, body, told) in [
+        (
+            known,
+            keep("Never sing."),
+            kept(),
+            Some("memory/remember"),
+            json!({"op": "asked", "text": "Never sing.", "person": ADA}),
+            ok.clone(),
+        ),
+        (
+            None,
+            keep("Never sing."),
+            kept(),
+            Some("memory/remember"),
+            json!({"op": "asked", "text": "Never sing."}),
+            ok.clone(),
+        ),
+        (
+            known,
+            keep("Never sing."),
+            away(),
+            Some("memory/remember"),
+            json!({"op": "asked", "text": "Never sing.", "person": ADA}),
+            no("not_there"),
+        ),
+        (
+            known,
+            keep(" "),
+            kept(),
+            None,
+            json!(null),
+            no("nothing_to_keep"),
+        ),
+        (
+            known,
+            back(2),
+            removed(1),
+            Some("memory/forget"),
+            json!({"op": "asked_back", "id": 9, "person": ADA}),
+            ok.clone(),
+        ),
+        (
+            known,
+            back(3),
+            removed(1),
+            Some("memory/forget"),
+            json!({"op": "asked_back", "id": 2}),
+            ok,
+        ),
+        (
+            known,
+            back(1),
+            removed(0),
+            Some("memory/forget"),
+            json!({"op": "asked_back", "id": 4, "person": ADA}),
+            no("not_there_any_more"),
+        ),
+        (
+            known,
+            back(0),
+            removed(1),
+            None,
+            json!(null),
+            no("no_such_number"),
+        ),
+        (
+            known,
+            back(4),
+            removed(1),
+            None,
+            json!(null),
+            no("no_such_number"),
+        ),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(name, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Arc::new(
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, reply.clone())
+                .answering(acts::MEMORY_FORGET, reply),
+        );
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(AskedOf),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let said = Line {
+            face: face.map(str::to_owned),
+            ..line("l-1", "from now on")
+        };
+        hear(&mind, said).await;
+        assert_eq!(told_of(&model)[0], told);
+        // Each line is journalled too, on a road of its own.
+        let mut asks = stage.asked();
+        asks.retain(|(_, _, body)| {
+            let op = body["op"].as_str().unwrap_or_default();
+            op == "asked" || op == "asked_back"
+        });
+        assert_eq!(asks.len(), usize::from(service.is_some()), "{asks:?}");
+        if let Some((name, _, mut asked)) = asks.pop() {
+            assert_eq!(Some(name), service);
+            if let Some(fields) = asked.as_object_mut() {
+                fields.remove("at_unix_ms");
+            }
+            assert_eq!(asked, body);
+        }
+    }
+}
+
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
 struct Changing(Mutex<Vec<Value>>);
 
@@ -2141,6 +2348,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "watching",
             "reports",
             "volume_down",
+            asked::FROM_NOW_ON,
+            asked::NOT_ANY_MORE,
             search::NAME
         ]
     );
@@ -3346,6 +3555,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "volume_down",
             "light_off",
             "set_timer",
+            asked::FROM_NOW_ON,
+            asked::NOT_ANY_MORE,
             search::NAME
         ]
     );
@@ -3509,6 +3720,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marked: 0,
         sent_chars: 0,
         marks_out: None,
+        person: None,
+        asked: asked::Told::default(),
         forgot: false,
         telling: crate::record::Telling::default(),
     };

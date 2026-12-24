@@ -5,7 +5,7 @@
 The lamp's words, and what it does because a person asked.
 
 - **Every line the lamp says in its own words:** the answer to a person (`mind/hear`, `mind/words`), and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
-- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget. The code decides what is on that list.
+- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget, and what they ask of the lamp from now on. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
 - **What it decided for each line,** on `mind/decision`: codes and times, never words.
@@ -32,6 +32,7 @@ The lamp's words, and what it does because a person asked.
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/today` | – | – |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |

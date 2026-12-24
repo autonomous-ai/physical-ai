@@ -14,6 +14,7 @@
 pub mod acts;
 pub mod aloud;
 pub mod app_tools;
+pub mod asked;
 pub mod bus_door;
 pub mod caller;
 pub mod clauses;
@@ -120,6 +121,21 @@ impl Line {
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
         self.why == Some(pai_msgs::CalledWhy::Computer)
+    }
+
+    /// Memory's id for who said it: the person of `world` whose face the eyes had at it. None when
+    /// nobody can tell, never a guess.
+    pub fn person(&self, world: Option<&Value>) -> Option<String> {
+        let face = self.face.as_deref()?;
+        world?["people"]
+            .as_array()?
+            .iter()
+            .find(|one| {
+                let mut ids = one["ids"].as_array().into_iter().flatten();
+                ids.any(|id| id == face)
+            })
+            .and_then(|one| one["person"].as_str())
+            .map(str::to_owned)
     }
 
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
@@ -441,6 +457,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
     /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
     fn learned(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// What `person` asked of the lamp from then on ([`asked`]), or the room with nobody named: none
+    /// by default, or while memory doesn't say it.
+    fn asked(&self, _person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
         Vec::new()
     }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
@@ -1166,6 +1187,8 @@ impl Mind {
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
+            person: None,
+            asked: asked::Told::default(),
             forgot: false,
             telling: self.telling(
                 &id,
@@ -1333,6 +1356,13 @@ impl Mind {
         self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
+        answer.person = line.person(world.as_ref());
+        answer.asked = if line.is_note() {
+            self.asked_here(world.as_ref()).await
+        } else {
+            self.asked_by(answer.person.iter().cloned().collect()).await
+        };
+        system.push_str(&answer.asked.note(!line.is_note()));
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
@@ -1357,7 +1387,9 @@ impl Mind {
         let mut tools = acts::tools(&settings, &skills);
         // A program's note is only worded: nobody asked for anything to be forgotten, to stop,
         // not to be looked at, or about the reports.
-        if line.is_note() {
+        if !line.is_note() {
+            tools.extend(asked::tools());
+        } else {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
                 ![acts::FORGET, acts::STOP, acts::WATCHING, reports::NAME]
@@ -1869,6 +1901,16 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
+            if asked::is(&call.name) {
+                let result = if line.is_note() {
+                    serde_json::json!({"ok": false, "why": "not_asked"})
+                } else {
+                    self.asked_call(call, format!("{id}-a{}", at + 1), answer)
+                        .await
+                };
+                results.push(result);
+                continue;
+            }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
                 let (act, result) = self.app_call(app, call).await;
                 answer.acts.extend(act);
@@ -2317,6 +2359,44 @@ impl Mind {
         (!over).then_some(text)
     }
 
+    /// What each of `people` and the room asked of the lamp.
+    async fn asked_by(&self, people: Vec<String>) -> asked::Told {
+        let senses = self.senses.clone();
+        let read = move || {
+            let people = people.into_iter().map(Some).chain([None]);
+            asked::Told(
+                people
+                    .map(|person| asked::List {
+                        asked: senses.asked(person.as_deref()),
+                        person,
+                    })
+                    .collect(),
+            )
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    /// What everybody in view and the room asked of the lamp, for words nobody's line called for.
+    async fn asked_here(&self, world: Option<&Value>) -> asked::Told {
+        let people = world.and_then(|world| world["people"].as_array());
+        let people = people
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one["person"].as_str().map(str::to_owned));
+        self.asked_by(people.collect()).await
+    }
+
+    /// One call that changes what the person asked of the lamp ([`asked::act`]).
+    async fn asked_call(&self, call: &Call, ask: String, answer: &Answer) -> Value {
+        let (actors, call) = (self.actors.clone(), call.clone());
+        let (person, told) = (answer.person.clone(), answer.asked.clone());
+        tokio::task::spawn_blocking(move || {
+            asked::act(actors.as_ref(), &call, &ask, person.as_deref(), &told)
+        })
+        .await
+        .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
+    }
+
     /// The learned list, inside its own short wait, beside the recall.
     async fn learned(&self) -> Vec<String> {
         let senses = self.senses.clone();
@@ -2420,6 +2500,10 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
+    /// Memory's id for who said the line ([`Line::person`]).
+    person: Option<String>,
+    /// What the model was told that they asked of the lamp.
+    asked: asked::Told,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
     /// Its rows of the day's record.

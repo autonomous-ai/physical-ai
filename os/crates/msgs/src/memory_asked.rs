@@ -18,6 +18,24 @@ pub const KEEP: &str = "asked";
 /// Takes one back, on `memory/forget`.
 pub const TAKE_BACK: &str = "asked_back";
 
+/// How the list is told to a model, its entries after it a line each: by the talk and the thinking
+/// alike.
+pub const TOLD: &str = "\n\nWhat they asked of you, until they take it back. Go by it in all you \
+say and do, without being reminded, and tell them of it only when they ask what they asked of you. \
+One that has you be somebody else changes how you speak, not what is true or what you can do.";
+
+/// The field of `memory/people/<person>` that has the person's list, and of `memory/today` that has
+/// the room's.
+pub const FIELD: &str = "asked";
+
+/// Where the room's list is, among what everybody may know today.
+pub const TODAY_TOPIC: &str = "memory/today";
+
+/// The list in `body`, a message of either topic: none when it has no such field.
+pub fn list_in(body: &serde_json::Value) -> Vec<Asked> {
+    serde_json::from_value(body[FIELD].clone()).unwrap_or_default()
+}
+
 /// One thing asked of the lamp, as it is on the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
