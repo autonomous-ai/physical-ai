@@ -323,8 +323,8 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 quiet and means it. After the published step and before its other acts, `pai-thought` asks
 `pai-gate` (`gate/ask_stop`, `Stream::stop_asked`) with the line the step is about and when it was
 asked: its end as `pai-call` settled it, or its start where nobody said its end. An ask with no
-answer in 1 s is asked once more under the same id; the journal says how it went, and the step's
-other acts go either way, so none of them is ended by the stop. With no line told, nobody asked: the
+answer in 1 s is asked once more under the same id. If that gets none either, the next moment says so
+(`failed, no_answer`), as the lamp may still go on. The step's other acts go either way, so none of them is ended by the stop. With no line told, nobody asked: the
 stop is left out, and the next moment says so (`nobody_asked`). To judge by, a line that `pai-call`
 settled says what it was said over (`over_your`: `words`, `move`) and `sounded_like_a_stop`.
 

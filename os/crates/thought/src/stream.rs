@@ -1200,6 +1200,16 @@ impl Stream {
         Some(pai_msgs::GateAskStopRequest { line, said_us })
     }
 
+    /// The gate gave no answer to the stop `step` asked for, so the lamp may still go on: the next
+    /// moment says so, as it does of any ask that came to nothing.
+    pub fn stop_unanswered(&mut self, step: &ThoughtStep, now_us: u64) {
+        let stops = |act: &&record::Action| act.kind == ActionKind::Stop;
+        if let Some(stop) = step.actions.iter().find(stops) {
+            let told = format!("your ask: stop {} (failed, no_answer)", stop.what);
+            self.events.push((now_us, told));
+        }
+    }
+
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
         self.heard.clear();

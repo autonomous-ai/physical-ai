@@ -184,6 +184,9 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
     }
 }
 
+/// How long the gate has to answer one try of [`stop_asked`]: it answers in a few ms while it runs.
+const STOP_ANSWER_WAIT: Duration = Duration::from_secs(1);
+
 /// Asks `pai-gate` for the stop a person asked for (contract 0.122), under one id, so an ask whose
 /// answer was lost is asked again and says no second stop.
 fn stop_asked(bus: &Bus, id: &str, stop: &pai_msgs::GateAskStopRequest) -> Result<(), String> {
@@ -196,7 +199,7 @@ fn stop_asked(bus: &Bus, id: &str, stop: &pai_msgs::GateAskStopRequest) -> Resul
             pai_msgs::GateAskStopRequest::STEM,
             SOURCE,
         )
-        .and_then(|mut client| client.call(id, &body, Duration::from_secs(1)))
+        .and_then(|mut client| client.call(id, &body, STOP_ANSWER_WAIT))
         .map(drop)
         .map_err(|why| why.to_string())
     };
@@ -1069,10 +1072,13 @@ fn run(args: Args) -> Result<(), String> {
                                 tokio::task::spawn_blocking(move || stop_asked(&on, &id, &stop));
                             match asked.await.map_err(|why| why.to_string()).and_then(|a| a) {
                                 Ok(()) => eprintln!("pai-thought: step {}: stop asked", step.id),
-                                Err(why) => eprintln!(
-                                    "pai-thought: step {}: stop not said: {why}",
-                                    step.id
-                                ),
+                                Err(why) => {
+                                    eprintln!(
+                                        "pai-thought: step {}: stop not said: {why}",
+                                        step.id
+                                    );
+                                    stream.stop_unanswered(&step, now);
+                                }
                             }
                             now = pai_mind::clock::now_us();
                         }

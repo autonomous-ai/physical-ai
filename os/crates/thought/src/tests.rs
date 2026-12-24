@@ -3162,6 +3162,27 @@ async fn a_stop_asked_in_a_line_goes_to_the_gate_with_when_it_was_asked() {
     }
 }
 
+/// A gate that gives no answer leaves the lamp going on: the next moment to begin says so.
+#[tokio::test]
+async fn a_stop_the_gate_never_answered_is_told_in_the_next_moment() {
+    let stop = Turn::says(&["listening: for me: quiet\nactions:\n- stop: the dance\n"]);
+    let model = Scripted::new(vec![stop, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), called("that's enough"));
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let Some(Out::Step(step, _)) = outs.first() else {
+        panic!("a step: {outs:?}");
+    };
+    stream.stop_unanswered(step, 1_000_002);
+    // The step after it began as it ended, so the news is in the one after that.
+    until_said(&mut stream, 1_000_003, &awake()).await;
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    let asked = format!("{:?}", model.asked().last());
+    let told = "your ask: stop the dance (failed, no_answer)";
+    assert!(asked.contains(told), "{asked}");
+}
+
 /// With no line told, nobody asked for a stop: it is left out, the rest of the step goes on, and
 /// the model is told.
 #[tokio::test]
