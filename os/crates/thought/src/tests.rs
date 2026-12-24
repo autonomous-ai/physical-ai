@@ -1911,6 +1911,57 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
     }
 }
 
+/// A thing named again in the same words has its place in the newest picture, with that picture's
+/// time: it may have been moved, or the head called off it since. `still`, and a line with no
+/// place, leave the old place with its own picture (Reviewer 1's HOLD on #12887).
+#[tokio::test]
+async fn a_thing_named_again_has_its_newest_place() {
+    let lines = [
+        "thing, the mug",
+        "the mug, 400 500",
+        "still",
+        "thing, the mug",
+        "the mug, 700 500",
+        "still",
+    ];
+    let records =
+        lines.map(|line| RECORD.replace("actions:", &format!("attending: {line}\nactions:")));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut held = Vec::new();
+    for at in 1..=6u64 {
+        let fresh = Fresh {
+            frames: vec![Frame {
+                at_us: at * 1_000_000 - 100_000,
+                jpeg: vec![at as u8],
+                changed_pct: None,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(at * 1_000_000, &awake(), fresh);
+        held.extend(stream.attends().cloned());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let of: Vec<_> = (held.iter())
+        .map(|held| {
+            held.check().unwrap();
+            let x = held.at.map(|at| (at.x * 1_000.0).round() as u32);
+            (x, held.seen_at_us.unwrap() / 100_000, held.since_us)
+        })
+        .collect();
+    let since = 1_000_000;
+    assert_eq!(
+        of,
+        [
+            (None, 9, since),
+            (Some(400), 19, since),
+            (Some(400), 19, since),
+            (Some(400), 19, since),
+            (Some(700), 49, since),
+        ]
+    );
+}
+
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
 /// a talk reads as a talk and never stands only beside the stream's own old answers (seam 4). A
 /// line a moment tells for the first time isn't told twice in it. A forget lets it go, and so

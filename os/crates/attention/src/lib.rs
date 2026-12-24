@@ -371,6 +371,9 @@ struct Attends {
     /// Where the thing is, when the picture that shows it was taken, and which
     /// look at a thing it is.
     at: Option<(Place, u64, u32)>,
+    /// That picture's time as the stream says it, on its clock: another one is
+    /// another look.
+    picture: Option<u64>,
 }
 
 impl Attention {
@@ -513,8 +516,9 @@ impl Attention {
     }
 
     /// As [`Self::attends`], with how old its picture was as it was said: a
-    /// place in a picture is of use only with the moment it was taken. The
-    /// first word of a turn's place counts, so it stays the same place.
+    /// place in a picture is of use only with the moment it was taken. Said
+    /// again it is the same look, until the stream gives a place in a newer
+    /// picture.
     /// `chosen_age_us` is how long ago the newest step that said it began: that
     /// step knew who was there by then, and nobody who came later.
     pub fn attends_aged(
@@ -537,12 +541,17 @@ impl Attention {
                 (None, None) => now_us,
             },
             last_us: now_us,
-            at: was.and_then(|was| was.at).or_else(|| {
-                said.at.zip(age_us).map(|(at, age)| {
-                    self.things = self.things.wrapping_add(1);
-                    (at, now_us.saturating_sub(age), self.things)
-                })
-            }),
+            at: match said.at.zip(age_us) {
+                Some((at, age)) => was
+                    .filter(|was| was.picture == said.seen_at_us)
+                    .and_then(|was| was.at)
+                    .or_else(|| {
+                        self.things = self.things.wrapping_add(1);
+                        Some((at, now_us.saturating_sub(age), self.things))
+                    }),
+                None => None,
+            },
+            picture: said.seen_at_us,
         });
     }
 

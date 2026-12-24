@@ -1089,8 +1089,8 @@ fn while_the_stream_attends_to_a_thing_the_head_does_not_follow_who_is_there() {
 }
 
 /// Where the thing is goes with the aim, from the picture's middle and with
-/// that picture's age, for as long as nothing calls the head back (0.134). The
-/// place first said is the turn's own.
+/// that picture's age, for as long as nothing calls the head back (0.134). It is
+/// one look until the stream gives a place in a newer picture.
 #[test]
 fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     let mut attention = Attention::new();
@@ -1127,6 +1127,32 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     look(&mut attention, T0 + 10 * S, vec![there()]);
     let aim = attention.aim(T0 + 10 * S);
     assert_eq!((aim.thing, aim.let_go), (thing(-0.5, 1_000, 2), true));
+    // Someone speaks for ten seconds, and the stream names the same thing
+    // again, in a picture of now: a new look, at that picture's own age.
+    let spoken = T0 + 20 * S;
+    for at in 0..10 {
+        let at = T0 + (11 + at) * S;
+        attention.attends_aged(&said("s-2", 0.25), Some(at - T0 - 9 * S), None, at);
+        look(&mut attention, at, vec![speaking(there())]);
+        assert_eq!(attention.aim(at).thing, None);
+    }
+    for at in 1..=6 {
+        let at = spoken + at * S;
+        attention.attends_aged(&said("s-2", 0.25), Some(at - T0 - 9 * S), None, at);
+        look(&mut attention, at, vec![there()]);
+        let _ = attention.aim(at);
+    }
+    let newer = ThoughtAttends {
+        seen_at_us: Some(2),
+        said_at_us: Some(3),
+        ..said("s-2", 0.5)
+    };
+    let at = spoken + 8 * S;
+    attention.attends_aged(&newer, Some(S), Some(S), at);
+    look(&mut attention, at, vec![there()]);
+    assert_eq!(attention.aim(at).thing, thing(0.0, 1_000, 3));
+    attention.attends_aged(&newer, Some(2 * S), Some(2 * S), at + S);
+    assert_eq!(attention.aim(at + S).thing, thing(0.0, 2_000, 3));
 }
 
 /// Someone who comes is looked at: the stream chose the mug before it knew of

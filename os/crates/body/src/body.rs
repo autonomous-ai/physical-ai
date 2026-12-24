@@ -11432,7 +11432,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && let Some(there) = there.face
                 {
                     thing_looked = Some(thing.look);
-                    gaze.look_at_thing([there.x * lens.turn[0], there.y * lens.turn[1]], now_us);
+                    // One the head is already on turns nothing, as a face:
+                    // the stream may place it anew at every step.
+                    let turn = [there.x * lens.turn[0], there.y * lens.turn[1]];
+                    let on_it = turn
+                        .iter()
+                        .zip(ALREADY_LOOKING)
+                        .all(|(turn, near)| turn.abs() <= near);
+                    gaze.look_at_thing(if on_it { [0.0; 2] } else { turn }, now_us);
                 }
                 look = gaze.step_placed(
                     seen,
