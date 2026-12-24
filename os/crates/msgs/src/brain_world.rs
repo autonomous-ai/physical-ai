@@ -34,6 +34,12 @@ pub struct WorldPerson {
     pub familiar: Option<FamiliarLevel>,
     /// Within reach of the lamp.
     pub near: bool,
+    /// How tall their face is, in percent of the picture's height (contract
+    /// 0.129): the smaller, the farther away they are. It says what the eyes
+    /// measured and judges nothing. Absent for a voice not seen, and from an
+    /// older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_height_pct: Option<u8>,
     /// Turned to the lamp.
     pub facing: bool,
     /// Talking now.
@@ -511,6 +517,9 @@ impl WorldView {
         }
         for (at, person) in self.people.iter().enumerate() {
             check_id("people.track", &person.track)?;
+            if person.face_height_pct.is_some_and(|pct| pct > 100) {
+                return invalid("people.face_height_pct is over 100".into());
+            }
             if self.people[..at]
                 .iter()
                 .any(|before| before.track == person.track)

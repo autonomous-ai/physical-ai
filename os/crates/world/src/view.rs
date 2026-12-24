@@ -1150,6 +1150,7 @@ impl World {
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
+                    face_height_pct: Some((face.height * 100.0).round() as u8),
                     facing: face.facing,
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
@@ -1200,7 +1201,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch, a laugh or a word was, and how long each person has been there.
+/// the touch, a laugh or a word was, how long each person has been there and
+/// how tall their face is.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
@@ -1257,15 +1259,18 @@ fn lamps_own(own_voice: pai_msgs::OwnVoiceEvidence, lamp_quiet: bool) -> bool {
     }
 }
 
-/// The same people: everything but how long each has been there.
+/// The same people: everything but how long each has been there, and how
+/// tall the face is, which every look reads a little otherwise.
 fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|(a, b)| {
             WorldPerson {
                 here_s: 0,
+                face_height_pct: None,
                 ..a.clone()
             } == WorldPerson {
                 here_s: 0,
+                face_height_pct: None,
                 ..b.clone()
             }
         })
