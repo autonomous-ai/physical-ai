@@ -102,6 +102,7 @@ fn world(kind: WorldEventKind, at_us: u64) -> WorldEvent {
         kind,
         at_us,
         r#ref: None,
+        since_us: None,
     }
 }
 
