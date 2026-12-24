@@ -854,7 +854,18 @@ fn run(args: Args) -> Result<(), String> {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
-            for said in stream.poll(now, &view, fresh) {
+            let said = stream.poll(now, &view, fresh);
+            // Before the record, so a line's answer is there when its talk is weighed.
+            for heard in stream.lines_answered() {
+                if let Err(error) = listening.publish_json(now, &heard) {
+                    eprintln!(
+                        "pai-thought: step {}: {} not published: {error}",
+                        heard.step.as_deref().unwrap_or("none"),
+                        ThoughtListening::TOPIC
+                    );
+                }
+            }
+            for said in said {
                 match said {
                     Out::Step(step, took) => {
                         eprintln!(
@@ -864,16 +875,6 @@ fn run(args: Args) -> Result<(), String> {
                             step.actions.len(),
                             took.as_millis()
                         );
-                        // Before the record, so its verdict is there when the talk is weighed.
-                        for heard in stream::listening(&step, now) {
-                            if let Err(error) = listening.publish_json(now, &heard) {
-                                eprintln!(
-                                    "pai-thought: step {}: {} not published: {error}",
-                                    step.id,
-                                    ThoughtListening::TOPIC
-                                );
-                            }
-                        }
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
@@ -912,6 +913,10 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
+                    ),
+                    Out::EarlyYesUnanswered(id) => eprintln!(
+                        "pai-thought: step {id}: its early \"for me\" went out, and it ended with no \
+                         talk: the line is called and unanswered"
                     ),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
