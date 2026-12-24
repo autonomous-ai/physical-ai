@@ -4,8 +4,9 @@ until shoulder or elbow reads TARGET C, or MAX_MIN minutes pass. Then fold slowl
 torque off, read clean temps. Run as root with lamp-body stopped (holdsim-run.sh holds it off).
   hold-sim.py ID [MAX_MIN=90] [TARGET=62]      refuses any lamp but lamp-ID; ../tools/lamp-names.sh beside it
 Safety: stops at SAFE C on any servo, load > 500 for 1 s, supply < 10.5 V,
-3 missed reads, or the arm sagging > 120 counts from its stand goal."""
-import os, re, select, socket, subprocess, sys, termios, time, statistics
+3 missed reads, the arm sagging > 120 counts from its stand goal, or on
+systemctl stop, Ctrl-C or a dropped ssh: each time the arm folds and is let go."""
+import os, re, select, signal, socket, subprocess, sys, termios, time, statistics
 
 # the hostname first, before the arm moves: a wrong lamp is never touched
 ID = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -76,6 +77,10 @@ def wait(goals, secs):
         time.sleep(0.2)
     return False
 
+told = [None]
+for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(sig, lambda n, _f: told.__setitem__(0, f"stopped ({signal.Signals(n).name})"))
+
 # clean start temps: arm folded, torque off
 for s in range(1, 6): write(s, 40, [0])
 time.sleep(1.5); t0c, v0 = temps()
@@ -88,7 +93,7 @@ reason = None if wait(STAND, 15) else "stand not reached"
 t0 = time.time(); over = {s: 0 for s in range(1, 6)}; nxt = 0
 # consecutive missed reads per servo (position/load, temperature); a good read resets
 miss = {s: 0 for s in range(1, 6)}; tmiss = {s: 0 for s in range(1, 6)}
-while not reason:
+while not (reason or told[0]):
     el = time.time() - t0
     if el > MAX_MIN * 60: reason = f"time limit {MAX_MIN:g} min"; break
     for s in range(1, 6):
@@ -116,7 +121,7 @@ while not reason:
         reached = [s for s in (2, 3) if tm[s][0] is not None and tm[s][0] >= TARGET]
         if reached and not reason: reason = f"REACHED: servo {reached[0]} at {tm[reached[0]][0]} C after {el/60:.1f} min"
     time.sleep(0.5)
-say(f"stop: {reason}; folding slowly")
+say(f"stop: {told[0] or reason}; folding slowly")
 for s in FOLD: goal(s, FOLD[s])
 if not wait(FOLD, 15):
     say("NOT folded: torque left on"); sys.exit(1)

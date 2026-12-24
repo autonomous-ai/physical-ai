@@ -5,7 +5,8 @@
 #   ... bash -s -- ID --restart-body   (start lamp-body again afterwards; only with hands off)
 # It plays no sound and moves nothing. The servo read stops lamp-body (the bus has one owner),
 # held off meanwhile by a drop-in on a hold file in /run, the only thing it writes; the file goes
-# when the read is done, and lamp-body is left stopped unless --restart-body is given. The drop-in
+# when the read is done (one that a benchmark or the wire test put there stays), and lamp-body is left
+# stopped, the servos let go, unless --restart-body is given. The drop-in
 # stays till the next boot: a reload to be rid of it has systemd start every stopped part of a
 # set-up lamp, lamp-body too, with the arm in someone's hands.
 # Exit 0 only when every check is OK; a FAIL line exits 1.
@@ -70,19 +71,22 @@ echo "-- Servos"
 BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
 hold_body(){ mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
   systemctl daemon-reload && systemctl show -p DropInPaths --value $B | grep -q zz-bench-hold; }
-free_body(){ rm -f "$BF"; }
+had=; [ -e "$BF" ] && had=1
+free_body(){ [ -n "$had" ] || rm -f "$BF"; }
 was=$(systemctl is-active $B)
+# lamp-body folds the arm as it stops and leaves all five holding, until the plug is pulled: let go when it is not started again here
+off=; [ "$was" = active ] && [ -z "$RESTART" ] && off=off
 if [ ! -e /dev/ttyACM0 ]; then bad servo-bus "no /dev/ttyACM0"
 elif ! hold_body; then free_body; bad servo-bus "$B could not be held off: servos not read"
 else
   systemctl stop $B 2>/dev/null
-  SV=$(python3 - <<'P'
-import os, select, termios, time
+  SV=$(python3 - "$off" <<'P'
+import os, select, sys, termios, time
 fd=os.open("/dev/ttyACM0",os.O_RDWR|os.O_NOCTTY); t=termios.tcgetattr(fd)
 t[0]=0;t[1]=0;t[2]=termios.CS8|termios.CREAD|termios.CLOCAL;t[3]=0;t[4]=t[5]=termios.B1000000
 termios.tcsetattr(fd,termios.TCSANOW,t)
-def rd(i,a,n):
-    p=[0xFF,0xFF,i,4,2,a,n]; p.append((~sum(p[2:]))&0xFF)
+def rd(i,a,n,ins=2):
+    p=[0xFF,0xFF,i,4,ins,a,n]; p.append((~sum(p[2:]))&0xFF); n=n if ins==2 else 0
     termios.tcflush(fd,termios.TCIOFLUSH); os.write(fd,bytes(p)); b=b""; e=time.time()+0.1
     while len(b)<6+n and time.time()<e:
         if select.select([fd],[],[],0.02)[0]: b+=os.read(fd,64)
@@ -108,6 +112,12 @@ for i in range(1,6):
     if tc>=55: flag.append(f"hot {tc}C")
     if not 10.5<=v<=13.0: flag.append(f"voltage {v}V")
     print(f"  servo {i} {names[i]:<10} {'FAIL ' if flag else 'OK   '} pos {pos} off {o} lim {lo}-{hi} load {ld} {v}V {tc}C torque {tq} acc {acc} reg85 {mx} {' '.join(flag)}")
+if sys.argv[1]=="off":
+    for _ in range(3):
+        for i in range(1,6): rd(i,40,0,3)
+        left=[i for i in range(1,6) if rd(i,40,1)!=b"\0"]
+        if not left: break
+    print("  servos let go: torque off on all five" if not left else f"  servos STILL HOLDING: {left}, torque not read off")
 P
 ); rc=$?
   # a crashed reader or a missing servo line is a FAIL, never a quiet OK
@@ -116,6 +126,7 @@ P
   elif echo "$SV" | grep -q " FAIL "; then FAILS="$FAILS servos"; fi
   free_body
   if [ -n "$RESTART" ] && [ "$was" = active ]; then systemctl start $B; echo "  $B started again"
+  elif [ -n "$had" ]; then echo "  $B left held off, as a benchmark or the wire test left it: hands off, then switch the lamp off and on"
   else echo "  $B left stopped (was $was); start it with hands off: systemctl start $B"; fi
 fi
 

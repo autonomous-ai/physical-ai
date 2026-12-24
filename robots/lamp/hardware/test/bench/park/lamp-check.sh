@@ -16,7 +16,8 @@ echo "temp: $(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))C"
 # The drop-in stays, till the next boot empties /run: a reload to be rid of it has systemd start
 # every stopped part of a set-up lamp, lamp-body too, with the arm in someone's hands
 BH=/run/systemd/system/$PRE-body.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
-free_body(){ rm -f "$BF"; }
+had=; [ -e "$BF" ] && had=1   # a benchmark's or the wire test's, for hands on the arm: not this check's to take away
+free_body(){ [ -n "$had" ] || rm -f "$BF"; }
 if [ ! -e /dev/ttyACM0 ]; then echo "NO /dev/ttyACM0"
 elif ! { mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
          systemctl daemon-reload && systemctl show -p DropInPaths --value $PRE-body | grep -q zz-bench-hold; }; then
