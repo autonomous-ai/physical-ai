@@ -215,6 +215,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         words,
         why: None,
         who: None,
+        face: None,
         start_us: crate::clock::now_us(),
         cut: None,
         earlier: Vec::new(),

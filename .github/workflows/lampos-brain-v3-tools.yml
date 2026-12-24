@@ -14,6 +14,7 @@ on:
       - 'monitor/**'
       - 'os/tools/program-pages/**'
       - 'os/tools/living-score/**'
+      - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -69,3 +70,5 @@ jobs:
         run: python3 -B -I monitor/media-test.py
       - name: Robot Monitor's moments (what a step had, made and did)
         run: node monitor/moments-test.js
+      - name: what each posture costs the motors, from a recording
+        run: python3 -B -I os/tools/motor-heat/heat-test.py

@@ -188,6 +188,7 @@ mod tests {
             reflex: reflex.map(str::to_owned),
             other,
             since_us: 1,
+            sits_since_us: None,
         }
     }
 

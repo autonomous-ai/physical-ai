@@ -54,9 +54,10 @@ const DIM_BY: u8 = 2;
 /// in [`HOLDS_US`] it was gone before anyone saw it. Under the longest a claim may be (`Claim::MOST_US`).
 pub const SAID_LIGHT_US: u64 = 25_000_000;
 /// Why attention turns to someone: a person who called, arrived, or newly
-/// spoke (the PM's 14:50 on #12464). `facing`, someone simply sitting there,
+/// spoke (the PM's 14:50 on #12464), or whose line the lamp begins to hear
+/// (contract 0.142). `facing`, someone simply sitting there,
 /// is no turn, so a nod while a person talks still goes.
-pub const ATTENTION_TURNS: [&str; 3] = ["called", "arrived", "speaking"];
+pub const ATTENTION_TURNS: [&str; 4] = ["called", "heard", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
 pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
 /// Request ids remembered, so one said again after its turn is taken once.
@@ -1734,7 +1735,7 @@ mod tests {
     }
 
     /// Attention asks the head only to turn to someone who called, arrived
-    /// or newly spoke: `facing`, or no reason, is no turn. A computer's lease
+    /// or newly spoke, or whose line it hears: `facing`, or no reason, is no turn. A computer's lease
     /// keeps the head from it too.
     #[test]
     fn attention_asks_the_head_only_to_turn_to_someone() {
@@ -1746,7 +1747,12 @@ mod tests {
                 Taken::Passed("not_a_turn")
             );
         }
-        for (id, why) in [("a3", "called"), ("a4", "arrived"), ("a5", "speaking")] {
+        for (id, why) in [
+            ("a3", "called"),
+            ("a4", "arrived"),
+            ("a5", "speaking"),
+            ("a7", "heard"),
+        ] {
             let mut turns = Turns::new();
             assert!(matches!(
                 turns.request(&turn_to(id, Some(why)), &gate, no, 0),

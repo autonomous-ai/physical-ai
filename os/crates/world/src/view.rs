@@ -1170,6 +1170,13 @@ impl World {
                     .map_or(now_us, |(_, _, since)| *since);
                 WorldPerson {
                     track: face.track.clone(),
+                    ids: self
+                        .grown
+                        .tracks
+                        .iter()
+                        .filter(|(_, track, _)| *track == face.track)
+                        .map(|(id, ..)| id.clone())
+                        .collect(),
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
