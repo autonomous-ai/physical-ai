@@ -364,6 +364,15 @@ pub(crate) static FOLD: Clip = Clip {
     ..STAND
 };
 
+/// `body/move`'s `shift` (contract 0.148): not a move of its own joints. As it begins, the lamp
+/// leaves the posture it sits in and then settles into another ([`crate::rest::Rest::leave`]). It is
+/// over once the old one is left, so the head is free while the lamp settles.
+pub(crate) static SHIFT: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::SHIFT,
+    step_ms: 100,
+    frames: &[[0; 5]; 22],
+};
+
 /// The one of [`STAND`] and [`FOLD`] with this name.
 pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
     [&STAND, &FOLD].into_iter().find(|clip| clip.name == name)

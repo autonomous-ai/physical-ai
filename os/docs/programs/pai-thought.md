@@ -24,6 +24,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
+| `body/now` | – | `pai-body` |
 | `call/verdict` | kept | `pai-call` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
 | `hearing/line` | event | `pai-voice` |
@@ -70,7 +71,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
 
 <!-- /facts -->
 

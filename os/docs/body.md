@@ -3044,7 +3044,11 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. Which one is drawn by the energy in
+never the one it left, in 4 s. The lamp's own thinking can ask for another too:
+`shift` on `body/move` (contract 0.148) takes it out the same way. Asked in a
+talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
+dropped as `not_standing`
+(`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). Which one is drawn by the energy in
 `mood/state`: lively it sits taller, tired lower. A talk and a move of the head
 alone leave it as it sits. With no fresh `mood/state` it stands as asked. V1's
 tip rule judges a move of the arm frame by frame from where the arm will be by
@@ -5294,6 +5298,8 @@ someone who called it, said on a change and each second. A reflex has no ask, so
 id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
 came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
+`sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
+way into another posture or held, and kept through a talk or a nod.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after

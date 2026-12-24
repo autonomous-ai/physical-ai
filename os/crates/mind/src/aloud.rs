@@ -42,6 +42,7 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
+        face: heard.face,
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
@@ -177,10 +178,10 @@ impl Mind {
                 tokio::time::sleep(LOOK_EVERY).await;
                 continue;
             }
-            let (heard, newest) = self.answer_aloud(self.all_waiting()).await?;
+            let (heard, whole) = self.answer_aloud(self.all_waiting()).await?;
             // Ended by a newer line with none of it heard: still to be answered, with that one if it
-            // took it along, or after it.
-            if newest || !self.waits(&id) {
+            // took it along, or after it. Or by a stop said before this line, for an older one.
+            if whole || !self.waits(&id) {
                 return Some(heard);
             }
         }
@@ -292,8 +293,8 @@ impl Mind {
         self.still_saying(&own.unwrap_or_default()).is_some()
     }
 
-    /// One answer to `lines`, the oldest first, made and said: and whether it was the newest to its
-    /// end. None for no line.
+    /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
+    /// a stop ended it. None for no line.
     async fn answer_aloud(&self, lines: Vec<Line>) -> Option<(Heard, bool)> {
         let (newest, older) = lines.split_last()?;
         let mut line = newest.clone();
@@ -313,9 +314,9 @@ impl Mind {
                 let on = || newest() && !self.stopped_since(begun_us);
                 let mut taken = Vec::new();
                 let said = self.say_aloud(&id, &ids, on, words, &mut taken).await;
-                if said == Some(false) {
+                if said == Some(false) || self.stopped_since(begun_us) {
                     // The voice refused its words, or never began them: the lines still wait, and the
-                    // next one is told so.
+                    // next one is told so. So does one begun after the stop that ended the answer.
                     self.wait_for_an_answer(taken);
                 } else if newest() {
                     self.answered(&ids);
@@ -324,7 +325,7 @@ impl Mind {
                 let _ = told.send(said == Some(true));
             }
         );
-        Some((heard, newest()))
+        Some((heard, newest() && !self.stopped_since(begun_us)))
     }
 
     /// Says an answer's words as they are written: what comes with the first clause, then each part
@@ -480,6 +481,7 @@ fn earlier(line: &Line) -> EarlierLine {
         },
         start_us: line.start_us,
         early: line.early,
+        face: line.face.clone(),
     }
 }
 

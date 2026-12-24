@@ -365,6 +365,10 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if name == Request::SHIFT {
+            // Every other move stands this folded lamp up first.
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("not_standing"));
         } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.
@@ -1397,6 +1401,52 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
         f.door.borrow_mut().step(&playing("idle", None), &[]);
         assert_eq!(next(true).0, (None, None));
     }
+}
+
+/// #12872, contract 0.148: `body/now` says since when it sits as it sits, whatever its head plays
+/// meanwhile, and anew once it has changed how it sits.
+#[test]
+fn how_long_it_has_sat_so_is_said_beside_what_plays() {
+    use pai_msgs::BodyNow;
+    let f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "thought", BodyNow::TYPE)
+        .unwrap();
+    // The first said that is as wanted; each change is said at once and again each second.
+    let mut until = |sits: bool, plays: bool| {
+        for _ in 0..4 {
+            let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+            let said: BodyNow = message.parse().unwrap();
+            said.check().unwrap();
+            if (said.sits_since_us.is_some(), said.other) == (sits, plays) {
+                return said.sits_since_us;
+            }
+        }
+        panic!("never said: sits {sits}, plays {plays}");
+    };
+    let sits = |sits, nods: bool| Glimpse {
+        sits,
+        gesture: nods.then_some("nod"),
+        gesture_asked: nods,
+        ..Default::default()
+    };
+    assert_eq!(until(false, false), None);
+    let before = pai_bus::monotonic_us();
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    let since = until(true, false).unwrap();
+    assert!((before..=pai_bus::monotonic_us()).contains(&since));
+    f.door.borrow_mut().step(&sits(true, true), &[]);
+    assert_eq!(
+        until(true, true),
+        Some(since),
+        "a nod is no other way of sitting"
+    );
+    f.door.borrow_mut().step(&sits(false, true), &[]);
+    assert_eq!(until(false, true), None);
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    assert!(until(true, false).unwrap() > since);
 }
 
 #[test]
