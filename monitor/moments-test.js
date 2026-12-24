@@ -103,6 +103,12 @@ test("the one list of what happened: each thing once, and each step has what it 
   assert.deepEqual([told.exact, told.entries.map(y => y.n)], [true, [12, 13]]);
   assert.deepEqual([tell(line).quote, tell(line).words, tell(line).open], ["I need to focus.", ["turned to it", "for it: conversation"], { open: "line", id: "h-9" }]);
   assert.deepEqual([tell(said).quote, tell(went).words, tell({ n: 1, kind: "sudden_sound", ref: null, loud: 3 }).words], ["Okay.", ["body: move.nod", "did"], ["sudden sound", "loud 3"]]);
+  // as pai_msgs::WorldHappened writes them (contract 0.145)
+  const none = { n: 1, kind: "heard", ref: "h-1", heard: { faced: false, opened: "touch", sound: { for_ms: 1240, over_room_db: 9 } } };
+  assert.deepEqual([tell(none).quote, tell(none).words], [null, ["no words came: a sound of 1.2 s, 9 dB over the room", "not turned to it", "not judged yet", "opened by touch"]]);
+  const care = { n: 2, kind: "said", said: { text: "", by: "lamp", own: "care", care: true } }, app = { n: 3, kind: "said", ref: "a-1", said: { text: "Tea is ready.", by: "skill", app: "kitchen_timer" } };
+  assert.deepEqual([tell(care).quote, tell(care).words, tell(care).open], [null, ["words it keeps to itself", "its own care line", "care"], null]);
+  assert.deepEqual(tell(app).words, ["by a skill", "for kitchen timer"]);
   assert.equal(made([step(1, T)]).open("step", made([step(1, T)]).steps()[0].id, []).had.happened, null);      // a build without it
   x.clear(); assert.equal(x.happened.length, 0);
 });

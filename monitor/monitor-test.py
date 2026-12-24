@@ -140,7 +140,7 @@ class TenMinutes(unittest.TestCase):
     def test_each_entry_of_the_one_list_goes_to_the_page_once(self):
         h, less = lamp_loop.Happened(), -1000000                  # this robot began at 1,000,000 ms
         entry = lambda n, at_ms: {"n": n, "kind": "near", "at_us": (at_ms - 1000000) * 1000}
-        a_list = lambda ms, *entries: ["world/happened", ms, {"entries": list(entries)}, 7]
+        a_list = lambda ms, *entries, n=None: ["world/happened", ms, {"n": n or max(e["n"] for e in entries), "entries": list(entries)}, 7]
         numbers = lambda *batch: [[e["n"] for e in w[2]["entries"]] for w in h.once(list(batch), less) if w[0] == "world/happened"]
         e = [entry(n, 1001000 + n) for n in range(6)]
         self.assertEqual(numbers(a_list(1002000, e[1], e[2]), ["x/y", 1, {}, 7]), [[1, 2]])
@@ -149,7 +149,10 @@ class TenMinutes(unittest.TestCase):
         # a list sent after a forget that still holds a line from before it, in the batch before the forget's own message
         late = entry(5, 1004200)
         self.assertEqual(numbers(a_list(1004050, e[3], entry(4, 1003900), late), ["memory/forgot", 1004000, {}, 7]), [[5]])
-        self.assertEqual(numbers(a_list(1005000, entry(1, 1004900))), [[1]])          # pai-world numbers from the start again
+        # a forget took the newest out: the count is where it was, so nothing left comes twice
+        self.assertEqual(numbers(a_list(1004500, entry(2, 1004100), n=5)), [])
+        self.assertEqual(numbers(["world/happened", 1004600, {"n": 5, "entries": []}, 7]), [])
+        self.assertEqual(numbers(a_list(1005000, entry(1, 1004900))), [[1]])          # the robot started again, and its count
 
     def test_nothing_is_kept_while_a_forget_would_not_be_heard(self):
         old, serve.KEPT = serve.KEPT, kept.Kept()

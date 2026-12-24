@@ -952,9 +952,10 @@ class Happened:
         for topic, ms, body, pid in wholes:
             if topic == self.TOPIC:
                 all_ = [e for e in body.get("entries") or [] if isinstance(e, dict) and type(e.get("n")) is int]
-                newest = max((e["n"] for e in all_), default=self.last)
+                # the list's own number is the last one given: the newest entry's falls when a forget takes entries out
+                newest = body["n"] if type(body.get("n")) is int else max((e["n"] for e in all_), default=self.last)
                 if newest < self.last:
-                    self.last = 0               # numbered from the start again
+                    self.last = 0               # the robot started again, and its count with it
                 new = [e for e in all_ if e["n"] > self.last and not (type(e.get("at_us")) is int and e["at_us"] <= self.forgot_us)]
                 self.last = newest
                 if not new:

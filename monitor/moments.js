@@ -44,10 +44,10 @@
     const call = c => c ? (c.open ? "for it" + (c.why ? ": " + plain(c.why) : "") : "not for it" + (c.why ? ": " + plain(c.why) : "")) : "not judged yet";
     if (e.heard) {
       const x = e.heard, whose = x.who || (x.face ? "face " + x.face : null);
-      return { by: "heard", quote: x.words || null, open: line, words: [x.words ? null : "no words came" + (x.sound ? ": " + plain(x.sound) : ""), whose, x.faced ? "turned to it" : "not turned to it", call(x.called), x.care ? "care" : null].filter(Boolean) };
+      return { by: "heard", quote: x.words || null, open: line, words: [x.words ? null : "no words came" + (x.sound ? ": a sound of " + (x.sound.for_ms / 1000).toFixed(1) + " s" + (x.sound.over_room_db != null ? ", " + x.sound.over_room_db + " dB over the room" : "") : ""), whose, x.faced ? "turned to it" : "not turned to it", call(x.called), x.opened ? "opened by " + plain(x.opened) : null, x.care ? "care" : null].filter(Boolean) };
     }
     if (e.judged) return { by: "judged", quote: null, open: line, words: [(e.ref || "a line") + " was " + call(e.judged)] };
-    if (e.said) return { by: "said", quote: e.said.text, open: act, words: [e.said.answers ? "answers " + e.said.answers : null, e.said.app ? "for " + plain(e.said.app) : null, e.said.cut ? "cut short" : null, e.said.care ? "care" : null].filter(Boolean) };
+    if (e.said) return { by: "said", quote: e.said.text || null, open: act, words: [e.said.text ? null : "words it keeps to itself", e.said.own ? "its own " + plain(e.said.own) + " line" : null, e.said.answers ? "answers " + e.said.answers : null, e.said.by && e.said.by !== "lamp" ? "by a " + plain(e.said.by) : null, e.said.app ? "for " + plain(e.said.app) : null, e.said.cut ? "cut short" : null, e.said.care ? "care" : null].filter(Boolean) };
     if (e.went) return { by: "did", quote: null, open: act, words: [[e.went.who, plain(e.went.what)].filter(Boolean).join(": "), plain(e.went.outcome), e.went.why ? plain(e.went.why) : null, e.went.by ? "by " + e.went.by : null,
       ...(e.went.undone || []).map(u => "not done: " + plain(u.what))].filter(Boolean) };
     const rest = Object.entries(e).filter(([k, v]) => !["n", "kind", "at_us", "since_us", "ref", "at", "came"].includes(k) && v != null);
