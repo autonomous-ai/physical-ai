@@ -419,6 +419,57 @@ def unended(asks):
     return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
 
 
+# `pai-world` tells an entry on its next look; what came nearer the recording's end than this may not be told yet.
+HAPPENED_WITHIN_US = 2_000_000
+
+
+def happened_once(messages, report):
+    """The one list of what happened (`world/happened`, contract 0.145): every line heard, every line the lamp said and every act's
+    end is on it once, with the words it had, and an entry keeps its number and what it says."""
+    lists = on(messages, "world/happened")
+    if not lists:
+        return
+    told, changed, unordered = {}, set(), []
+    for m in lists:
+        entries = m.payload.get("entries") or []
+        numbers = [e.get("n", 0) for e in entries]
+        if numbers != sorted(set(numbers)) or (numbers and m.payload.get("n", 0) < numbers[-1]):
+            unordered.append(m)
+        for e in entries:
+            if told.setdefault(e.get("n"), e) != e:
+                changed.add(e.get("n"))
+    report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
+                 if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
+    def of(kind, part):
+        return [(e.get("ref"), e[part]) for e in told.values() if e.get("kind") == kind and e.get(part)]
+    began, until = lists[0].at_us, max(m.at_us for m in lists) - HAPPENED_WITHIN_US
+    came = lambda topic: [m for m in on(messages, topic) if began <= m.at_us <= until]
+    wrong = []
+    heard = of("heard", "heard")
+    for line in {m.payload.get("line"): m for m in came("hearing/line")}.values():
+        its = [h for ref, h in heard if ref == line.payload.get("line")]
+        if len(its) != 1 or (its[0].get("words") or "") != (line.payload.get("words") or ""):
+            wrong.append(f"a line heard is there {len(its)} time(s)")
+    said, spoken = of("said", "said"), {}
+    for m in came("voice/line"):
+        if (m.payload.get("text") or "").strip() and m.payload.get("own") != "care":
+            key = (m.payload.get("ask"), m.payload["text"].strip())
+            spoken[key] = spoken.get(key, 0) + 1
+    for (ask, text), times in spoken.items():
+        there = sum(1 for ref, s in said if ref == ask and s.get("text") == text)
+        if there != times:
+            wrong.append(f"what the lamp said {times} time(s) is there {there}")
+    went = [ref for ref, _ in of("outcome", "went")]
+    for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
+        p, there = ask.payload, went.count(ask.payload.get("ask"))
+        by_words = str(p.get("what", "")).split(".")[0] == "say" and p.get("outcome") in ("did", "cut") and any(ref == p.get("ask") for ref, _ in said)
+        if there + by_words != 1:
+            wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
+    counts = {w: wrong.count(w) for w in wrong}
+    report.check(not wrong, "happened-once", f"{len(heard)} line(s) heard, {len(said)} said and {len(went)} act(s) ended, each on the list once"
+                 if not wrong else "; ".join(f"{w}{f', {n} such' if n > 1 else ''}" for w, n in sorted(counts.items())))
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -451,6 +502,7 @@ def common(messages, report, speed=1.0):
         asked = asks_ended(messages, speed)
         if any(not ends for _, ends, _ in asked):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
+    happened_once(messages, report)
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
