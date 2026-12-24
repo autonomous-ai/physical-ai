@@ -342,6 +342,51 @@ fn no_note_is_written_before_the_clock_is_set() {
     );
 }
 
+/// Each known person's list is a page of its own. A forget of one person takes theirs and the
+/// room's, which may tell of them, and leaves another's; one of a thing takes every list.
+#[test]
+fn each_persons_list_is_their_own_and_goes_with_them() {
+    const SAM: &str = "p-0123456789abcdef";
+    const ANA: &str = "p-fedcba9876543210";
+    let scratch = Scratch::new("learned-each");
+    let pages = scratch.pages();
+    let write = || {
+        for (who, entry) in [
+            (None, "Has a cat."),
+            (Some(SAM), "Has a dog."),
+            (Some(ANA), "Plays chess."),
+        ] {
+            assert_eq!(pages.learned(who, &[entry.to_owned()]).unwrap(), 1);
+        }
+    };
+    let has = || {
+        [
+            Page::Learned,
+            Page::LearnedOf(SAM.to_owned()),
+            Page::LearnedOf(ANA.to_owned()),
+        ]
+        .map(|page| {
+            let answer = pages.answer(&page, MORNING).unwrap();
+            assert_eq!(answer.page, "learned");
+            answer.text.lines().skip(2).collect::<String>()
+        })
+    };
+    write();
+    assert_eq!(has(), ["- Has a cat.", "- Has a dog.", "- Plays chess."]);
+    let mark = pages.list_mark();
+    pages.forget_person(SAM).unwrap();
+    assert_eq!(has(), ["", "", "- Plays chess."]);
+    assert_ne!(pages.list_mark(), mark);
+    write();
+    let chess = [vec!["chess".to_owned()]];
+    assert_eq!(pages.forget_about(&chess).unwrap(), 1);
+    assert_eq!(has(), ["", "", ""]);
+    write();
+    pages.forget_all().unwrap();
+    assert_eq!(has(), ["", "", ""]);
+    assert!(pages.learned(Some("../a"), &[]).is_err());
+}
+
 /// `pai-learn`'s list (contract 0.100) is the whole `learned` page, replaced each time, read
 /// back as written, and gone with a forget of everything or of one person.
 #[test]
@@ -354,7 +399,7 @@ fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
         "  ".to_owned(),
         "Has a dog called\nBiscuit.".to_owned(),
     ];
-    assert_eq!(pages.learned(&list).unwrap(), 2);
+    assert_eq!(pages.learned(None, &list).unwrap(), 2);
     let file = scratch.0.join(DIR).join(LEARNED_FILE);
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
@@ -371,7 +416,7 @@ fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
     let long: Vec<String> = (0..MOST_LEARNED_ENTRIES + 2)
         .map(|n| format!("{n} {}", "z".repeat(300)))
         .collect();
-    assert_eq!(pages.learned(&long).unwrap(), MOST_LEARNED_ENTRIES);
+    assert_eq!(pages.learned(None, &long).unwrap(), MOST_LEARNED_ENTRIES);
     let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
     assert!(!text.contains("Sam"));
     assert!(
@@ -380,12 +425,12 @@ fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
             .all(|line| line.chars().count() == 2 + MOST_LEARNED_ENTRY_CHARS)
     );
     // An empty list removes the page; so does either forget.
-    assert_eq!(pages.learned(&[]).unwrap(), 0);
+    assert_eq!(pages.learned(None, &[]).unwrap(), 0);
     assert!(!file.exists());
-    pages.learned(&list).unwrap();
+    pages.learned(None, &list).unwrap();
     pages.forget_person("p-0123456789abcdef").unwrap();
     assert!(!file.exists());
-    pages.learned(&list).unwrap();
+    pages.learned(None, &list).unwrap();
     pages.forget_all().unwrap();
     assert!(!file.exists());
 }
@@ -494,7 +539,7 @@ fn the_learned_list_keeps_the_owners_name() {
     let pages = scratch.pages().owner_file(Some(name));
     assert_eq!(pages.without_name("Sam is in"), "the person is in");
     let said = "The person is called Sam, not Dan.";
-    pages.learned(&[said.to_owned()]).unwrap();
+    pages.learned(None, &[said.to_owned()]).unwrap();
     let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
     assert!(text.ends_with(&format!("- {said}\n")), "{text}");
 }
@@ -746,7 +791,7 @@ fn a_count_moves_with_each_write_of_its_page_and_never_with_a_read() {
     assert_eq!(pages.counts().person, start.person);
     assert!(pages.note_about("owner", at, "Likes tea.").unwrap());
     assert_eq!(pages.counts().person, start.person + 1);
-    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    pages.learned(None, &["Has a dog.".to_owned()]).unwrap();
     assert_eq!(pages.counts().learned, start.learned + 1);
     let before = pages.counts();
     pages.answer(&Page::Today, at).unwrap();
@@ -766,7 +811,7 @@ fn a_change_ends_the_wait_for_one() {
     let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
     let told = pages.counts();
     let writer = Arc::clone(&pages);
-    let writes = thread::spawn(move || writer.learned(&["Has a dog.".to_owned()]).unwrap());
+    let writes = thread::spawn(move || writer.learned(None, &["Has a dog.".to_owned()]).unwrap());
     let now = pages.counts_after(&told, Duration::from_secs(3_600));
     assert_eq!(now.learned, told.learned + 1);
     writes.join().unwrap();
@@ -780,7 +825,7 @@ fn each_forget_has_its_own_mark_and_a_restart_keeps_it() {
     let open = || Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
     let pages = open();
     let mut last = pages.forgot();
-    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    pages.learned(None, &["Has a dog.".to_owned()]).unwrap();
     assert_eq!(pages.forgot(), last, "nothing was forgotten");
     let forgets: [&dyn Fn(&Pages); 4] = [
         &|p| p.forget_list().unwrap(),
@@ -846,7 +891,7 @@ fn a_changed_page_is_told_on_the_bus() {
             .unwrap()
     };
     let first = next(&mut heard);
-    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    pages.learned(None, &["Has a dog.".to_owned()]).unwrap();
     let told = loop {
         let told = next(&mut heard);
         if told != first {

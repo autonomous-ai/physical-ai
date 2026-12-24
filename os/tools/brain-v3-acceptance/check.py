@@ -56,7 +56,7 @@ WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "mind/state", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
+    "world/events", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
 # The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
@@ -2949,10 +2949,10 @@ def scene_thought_looks_alone(messages, report, args, requests):
 
 
 def scene_thought_learned(messages, report, args, requests):
-    """What he does after the lamp's moves is noted once for each on `learn/notes`, and the stream is told: his call that cuts
-    the lean is `cut_in`, and the nod he stays after is `went_on`."""
+    """What he does after the lamp's moves reaches the stream with how each ended: the lean his call cuts, and then his call;
+    and the nod he stays after."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
-    for word, after, went, what in (("lean", "laughed", "cut", "cut_in"), ("nod", "facing_away", "did", "went_on")):
+    for word, after, went, then in (("lean", "laughed", "cut", "what's that"), ("nod", "facing_away", "did", None)):
         began = events(messages, after)
         if not need(report, began, f"{word}-case", f"`world/events` {after}"):
             return
@@ -2965,21 +2965,16 @@ def scene_thought_learned(messages, report, args, requests):
                             f"the {word} ended `{ends[0].payload.get('outcome')}` (want `{went}`, else the scene doesn't make the case)"
                             if ends else f"no `robot/outcome` of the {word}"):
             return
-        noted = [m for m in on(messages, "learn/notes") if m.payload.get("after") == ident]
-        report.check([m.payload.get("what") for m in noted] == [what], f"{word}-noted", f"`learn/notes` for the {word}: "
-                     f"{[m.payload.get('what') for m in noted] or 'none'} (want `{what}`, once)")
         if args.thought_requests is None:
             report.say("WARN", f"{word}-told", "no --thought-asked: the stream's requests were not given")
-        elif noted:
-            later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
-            # As the stream's one list tells it, on the act's own line or by the act's name: "your act: body lean (cut);
-            # they: cut in, 0.6 s after", "they: went on, 10.0 s after your act: body nod". Two moments may go in one
-            # request, so any of its messages counts, not the last alone.
-            words = what.replace("_", " ")
-            line = re.compile(rf"\b{word}\b.*\bthey: {words}, \d|\bthey: {words}, \d.*\b{word}\b")
-            told = [r for r in later if any(line.search(part) for m in r.get("body", r).get("messages") or []
-                                            for part in str(m.get("content")).splitlines())]
-            report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{words}`")
+            continue
+        later = [r for r in args.thought_requests if request_us(r) >= ends[0].at_us]
+        # Two moments may go in one request, so any of its messages counts, not the last alone.
+        told = [r for r in later if any(re.search(rf"your act: [^\n]*{word}[^\n]*{went}", part) for part in texts(r))]
+        report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the {word} tell how it ended")
+        if then:
+            heard = [r for r in later if any(then in part for part in texts(r))]
+            report.check(bool(heard), f"{word}-then", f"{len(heard)} of them tell what he said over it")
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
@@ -3382,9 +3377,9 @@ def scene_seam_need_focus(messages, report, args, requests):
 
 
 def happened(messages, start_us, end_us):
-    """What an entry of the stream's history may be for: a thing that happened in the room, a line, the lamp's own words, an act's
-    end, and what a person did after an act."""
-    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome", "learn/notes", "call/verdict")
+    """What an entry of the stream's history may be for: a thing that happened in the room, a line, the lamp's own words, or an act's
+    end."""
+    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome", "call/verdict")
             for m in on(messages, topic) if start_us <= m.at_us <= end_us]
 
 

@@ -17,7 +17,7 @@
 # and pai-tasks an agent; their pages say how. Works where Rust builds: macOS or Linux.
 set -eu
 
-BRAIN="pai-act pai-attention pai-body pai-call pai-expression pai-gate pai-learn pai-light pai-mind pai-posture pai-thought pai-world"
+BRAIN="pai-act pai-attention pai-body pai-call pai-expression pai-gate pai-light pai-mind pai-posture pai-thought pai-world"
 KIT="pai-actions pai-controls pai-memory pai-schedule pai-skills"
 BY_ITSELF="pai-search"
 

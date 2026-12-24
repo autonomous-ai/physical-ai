@@ -231,28 +231,6 @@ pub fn call(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
-/// The real pai-learn's program name: what happened next (`docs/learn.md`).
-pub const LEARN_PROGRAM: &str = "pai-learn";
-
-/// The real pai-learn on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
-/// otherwise the line that says the lamp runs without it. It reads `robot/outcome`, `hearing/line` and `world/events`
-/// and says `learn/notes`. Like the gate it takes no private service and names no caller, so it needs no row in the
-/// parts' table.
-pub fn learn(bin: &Path, bus_root: &Path) -> Result<Part, String> {
-    let program = bin.join(LEARN_PROGRAM);
-    if !program.is_file() {
-        return Err(format!(
-            "no {LEARN_PROGRAM} beside pai-sim: no learn/notes, the lamp goes on without them"
-        ));
-    }
-    Ok(Part {
-        name: LEARN_PROGRAM,
-        program,
-        args: words(&["--bus-root", &bus_root.display().to_string()]),
-        env: &[],
-    })
-}
-
 /// The real pai-act's program name: the shared action layer (`docs/act.md`).
 pub const ACT_PROGRAM: &str = "pai-act";
 
@@ -670,39 +648,6 @@ mod tests {
         assert_eq!(part.args, ["--bus-root", bus.as_str()]);
         let unit = include_str!("../../../deploy/product/pai-call.service");
         assert!(unit.contains("/pai-call --bus-root /run/pai-bus\n"));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The learning starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
-    #[test]
-    fn the_learning_starts_as_its_unit_does_when_its_binary_is_there() {
-        let dir = folder("learn");
-        let missing = learn(&dir, &dir.join("bus")).unwrap_err();
-        assert!(missing.contains("no pai-learn beside pai-sim"), "{missing}");
-        std::fs::write(dir.join(LEARN_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = learn(&dir, &dir.join("bus")).unwrap();
-        assert_eq!(part.program, dir.join("pai-learn"));
-        let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
-        assert!(part.env.is_empty());
-        let unit = include_str!("../../../deploy/product/pai-learn.service");
-        let start = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
-        // The virtual lamp passes no `--second-config`: no list is made there yet (contract 0.100).
-        assert!(
-            // In two pieces: no source here holds that file's name whole.
-            start.ends_with(concat!(
-                "pai-learn --bus-root /run/pai-bus --second-config /etc/pai/voice",
-                "/second.json"
-            )),
-            "the unit starts pai-learn otherwise now: {start}"
-        );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-learn's unit has a switch now: give it to the part"
-        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
