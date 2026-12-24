@@ -1332,6 +1332,86 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
     }
 }
 
+/// #10162: news does not begin while a line is pending, a sound not yet
+/// admitted, as a due reminder does not: it would cut the news before any
+/// of it played. Once that line is let go, it may.
+#[test]
+fn news_does_not_begin_over_a_pending_line() {
+    // The lamp's audio sent with no word yet that it was written: a sound
+    // heard now waits, pending, for that evidence.
+    let mut h = Harness::new(TurnTaking::V1Baseline);
+    let queue = VecDeque::new();
+    assert!(open_for_news(&None, &queue, &h.admission, false));
+    h.dispatch(10_000);
+    let pending_at = (2..=20u64).find_map(|n| {
+        assert!(h.feed(n * 10_000, 0.99).unwrap().is_none());
+        (!h.admission.idle_for_reminder() && !h.admission.owns_stream())
+            .then_some(h.base + n * 10_000)
+    });
+    let at = pending_at.expect("a line pending before it is admitted");
+    assert!(!open_for_news(&None, &queue, &h.admission, false));
+    h.admission.release_prospective(at).unwrap();
+    assert!(open_for_news(&None, &queue, &h.admission, false));
+}
+
+/// #10162: news none of which played, cut by the person's line as it was
+/// admitted, is offered once more; when that line's words come back with
+/// none in them, the cut is not counted (`Wake::RetryKept`). Words leave it
+/// counted.
+#[test]
+fn news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words() {
+    use crate::task_news::{NotHeard, Wake};
+    for (words, kept) in [("", true), ("What time is it?", false)] {
+        let mut h = Harness::duplex(1_000_000);
+        let (tx, cuts) = std::sync::mpsc::channel::<Wake>();
+        {
+            let reply = h.reply.as_mut().unwrap();
+            reply.news = vec!["s1:2:3".to_owned()];
+            reply.news_not_heard = Some(NotHeard(tx));
+        }
+        for n in 1..=50 {
+            assert!(h.feed(n * 10_000, 0.0).unwrap().is_none());
+        }
+        let accepted = (1..=15)
+            .find_map(|n| h.feed(500_000 + n * 10_000, 0.99).unwrap())
+            .expect("the line admitted");
+        h.commit(accepted);
+        assert_eq!(
+            cuts.try_iter().collect::<Vec<_>>(),
+            [Wake::Unplayed("s1:2:3".into())]
+        );
+        // Neither the lamp's own words nor a piece not finished is the line's.
+        for not_its in [
+            ProviderOutput::Transcript {
+                request: Some(h.old().turn()),
+                text: String::new(),
+                finished: true,
+            },
+            ProviderOutput::Transcript {
+                request: None,
+                text: String::new(),
+                finished: false,
+            },
+        ] {
+            line_words_back(&not_its, &h.reply);
+        }
+        line_words_back(
+            &ProviderOutput::Transcript {
+                request: None,
+                text: words.into(),
+                finished: true,
+            },
+            &h.reply,
+        );
+        let expected: Vec<Wake> = if kept {
+            vec![Wake::RetryKept("s1:2:3".into())]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{words:?}");
+    }
+}
+
 /// A quick correction takes the turn before the first answer arrives.
 #[test]
 fn a_short_correction_does_not_wait_for_the_first_answer() {

@@ -8149,6 +8149,7 @@ fn conversation_with_gate_inner(
             if words_heard(&event) {
                 last_turn_us = monotonic_us();
             }
+            line_words_back(&event, reply);
             if let (
                 Some(hold),
                 ProviderOutput::Transcript {
@@ -13671,7 +13672,7 @@ fn conversation_with_gate_inner(
                         room_busy: !past && room_busy,
                         replying: reply.is_some(),
                         turn_open: !provider_queue.is_empty()
-                            || admission.owns_stream()
+                            || !admission.idle_for_reminder()
                             || submission_draining,
                         not_ready: !snapshot.listening_ready(now())
                             || unasked_session(&cloud, unasked_paused).is_none(),
@@ -13686,10 +13687,7 @@ fn conversation_with_gate_inner(
             && let Some(news) = task_news.as_mut()
             && !reminder_waiting
             && overdue_pause
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
+            && open_for_news(reply, &provider_queue, &admission, submission_draining)
             && snapshot.listening_ready(now())
             && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
         {
@@ -13746,10 +13744,7 @@ fn conversation_with_gate_inner(
             && !news.short_unanswered(overdue_answered)
             && overdue_there
             && (overdue_whole || !room_busy)
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
+            && open_for_news(reply, &provider_queue, &admission, submission_draining)
             && snapshot.listening_ready(now())
             && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             && let Some(ticket) = news_for_skill(news, says.as_mut(), news_by_skill, &mut news_held)
@@ -13852,6 +13847,38 @@ fn conversation_with_gate_inner(
             std::thread::sleep(wait);
         }
     }
+}
+
+/// A line's finished words back (`output`), joined to the turn of the reply
+/// in hand as they come (the words carry no request; the turn ledger joins
+/// them to the last admitted turn instead): when that line cut news none of which
+/// played and has no words, the news keeps its offer once more
+/// ([`crate::task_news::line_words`], #10162).
+fn line_words_back(output: &ProviderOutput, reply: &Option<Reply>) {
+    if let ProviderOutput::Transcript {
+        request: None,
+        text,
+        finished: true,
+    } = output
+    {
+        crate::task_news::line_words(reply.as_ref().map(|current| current.owner.turn()), text);
+    }
+}
+
+/// Whether the lamp may begin its news now: no reply, nothing for the
+/// provider, nothing draining, and no line admitted or still pending
+/// ([`InputAdmission::idle_for_reminder`], as a due reminder waits): a sound
+/// pending as news began cut it before any of it played (#10162).
+fn open_for_news(
+    reply: &Option<Reply>,
+    provider_queue: &VecDeque<ProviderInput>,
+    admission: &InputAdmission,
+    submission_draining: bool,
+) -> bool {
+    reply.is_none()
+        && provider_queue.is_empty()
+        && admission.idle_for_reminder()
+        && !submission_draining
 }
 
 /// Close the one coordinator withholding interval. This never changes input,
@@ -16711,6 +16738,15 @@ fn commit_admitted_input(
     let replacing = reply.is_some();
     let over_the_lamps_voice = lamps_voice_heard(reply.as_ref());
     let mut interrupted = take_interrupted_reminder(reply);
+    // News none of which played, cut by this line: offered once more, and
+    // that cut not counted if the line ends with no words (#10162).
+    let cut_news = reply.as_ref().and_then(|current| {
+        current
+            .news_not_heard
+            .clone()
+            .filter(|_| !current.news_begun())
+            .map(|not_heard| (not_heard, current.news.clone()))
+    });
     cancel_reply(owner, reply, trace, "user_interrupted")?;
     let input = if replacing {
         AdmittedInput::Interruption
@@ -16720,6 +16756,9 @@ fn commit_admitted_input(
     *speaker_pending = None;
     provider_queue.clear();
     let turn = owner.admit(now(), input)?;
+    if let Some((not_heard, keys)) = cut_news {
+        crate::task_news::cut_unplayed_by(turn.turn(), not_heard, keys);
+    }
     let plan = owner.plan_output(now(), turn, OutputKind::Speech, None)?;
     let mut snapshot = owner.snapshot(now())?;
     publish(snapshot)?;
