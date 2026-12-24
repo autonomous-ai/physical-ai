@@ -66,7 +66,8 @@ parts it holds, never their words (`src/day.rs`).
 
 **Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
 `pai-world` only, and memory opens its store first). So memory is asked again in the background:
-every 30 s until it has answered, then every hour. When the pages it gives differ from the
+1 s after a miss, then after twice as long each time, to every 30 s at most, until it has
+answered, then every hour. When the pages it gives differ from the
 opening's, they take the opening's place, and the conversation, its history and the day so far
 stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
 answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).

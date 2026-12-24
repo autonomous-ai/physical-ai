@@ -193,8 +193,11 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     }
 }
 
-/// Memory is asked again this often while it hasn't answered yet: at boot `pai-thought` may start
-/// before `pai-memory` answers, and the opening should not go a whole day without its pages.
+/// While memory hasn't answered yet, it is asked again this soon, then each time after twice as
+/// long, up to [`RETRY_EVERY`]: at a switch or a boot `pai-thought` may start a second before
+/// `pai-memory` answers, and the person's page should not be missing for the first half minute.
+pub const RETRY_FIRST: Duration = Duration::from_secs(1);
+/// The longest wait between two asks of a memory that hasn't answered yet.
 pub const RETRY_EVERY: Duration = Duration::from_secs(30);
 /// Once it has answered, memory is asked again this often, so yesterday's page follows the day's
 /// turn and a page memory changed reaches the opening.
@@ -205,6 +208,8 @@ pub const REFRESH_EVERY: Duration = Duration::from_secs(60 * 60);
 pub struct Refresh {
     asked_at: std::time::Instant,
     answered: bool,
+    /// How long after the last ask the next comes, while memory hasn't answered.
+    retry: Duration,
     told: Option<String>,
 }
 
@@ -214,6 +219,7 @@ impl Refresh {
         Self {
             asked_at: now,
             answered: day.answered,
+            retry: RETRY_FIRST,
             told: day.told(),
         }
     }
@@ -223,7 +229,7 @@ impl Refresh {
         let every = if self.answered {
             REFRESH_EVERY
         } else {
-            RETRY_EVERY
+            self.retry
         };
         now.saturating_duration_since(self.asked_at) >= every
     }
@@ -239,6 +245,7 @@ impl Refresh {
     pub fn took(&mut self, day: &Day, now: std::time::Instant) -> Option<Option<String>> {
         self.asked_at = now;
         if !day.answered {
+            self.retry = (self.retry * 2).min(RETRY_EVERY);
             return None;
         }
         self.answered = true;
@@ -254,6 +261,7 @@ impl Refresh {
     pub fn forgot(&mut self, day: &Day, now: std::time::Instant) {
         self.asked_at = now;
         self.answered = day.answered;
+        self.retry = RETRY_FIRST;
         self.told = day.told();
     }
 }
@@ -386,13 +394,16 @@ mod tests {
         let start = std::time::Instant::now();
         let none = Day::default();
         let mut refresh = Refresh::new(&none, start);
-        // Not answered at start: asked again after 30 s, not before.
-        assert!(!refresh.due(start + RETRY_EVERY - Duration::from_secs(1)));
-        assert!(refresh.due(start + RETRY_EVERY));
-        // Still no answer: nothing changes, and the next try is 30 s on.
-        let later = start + RETRY_EVERY;
-        assert_eq!(refresh.took(&none, later), None);
-        assert!(refresh.due(later + RETRY_EVERY));
+        // Not answered at start: asked again after 1 s, then twice as long each time, to 30 s at
+        // most. No answer changes nothing.
+        let mut later = start;
+        for wait in [1, 2, 4, 8, 16, 30, 30] {
+            let wait = Duration::from_secs(wait);
+            assert!(!refresh.due(later + wait - Duration::from_millis(1)));
+            later += wait;
+            assert!(refresh.due(later), "{wait:?}");
+            assert_eq!(refresh.took(&none, later), None);
+        }
         assert!(!refresh.answered());
         // Memory answers with pages: the opening takes them, then asks only each hour.
         let pages = Day {
@@ -419,6 +430,7 @@ mod tests {
         );
         // After a forget the opening holds what memory gave then, even no answer at all.
         refresh.forgot(&none, at + 4 * REFRESH_EVERY);
+        assert!(refresh.due(at + 4 * REFRESH_EVERY + RETRY_FIRST));
         assert_eq!(
             refresh.took(&next, at + 5 * REFRESH_EVERY),
             Some(next.told())
