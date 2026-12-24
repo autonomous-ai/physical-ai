@@ -392,7 +392,7 @@ features that carry the vision sockets onto topics, F1):
   uid, up to 16 senders, is said once on standard error, a unit's name and
   numbers only:
 
-      pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: only pai-voice.service as root may write it (1 refused so far)
+      pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)
 
   A datagram longer than any message is consumed whole and counted as
   malformed. One refused shows in the next message taken as a gap, as any
