@@ -1023,6 +1023,9 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// A rest glance waits this long after the last talk, call or arrival: the head has come back from the listening
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
+/// The gaze let go and gone back, the head has this long to come to rest before a rest glance may begin: it follows what it
+/// is asked in well under a second ([`FOLLOW`]).
+const GAZE_SETTLES: Duration = Duration::from_secs(2);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
 /// Under `Limits::look_at_name`: a line the voice opens from rest is taken
 /// as a call too, when the name's own hearing (`name/heard`) missed it, as
@@ -7927,6 +7930,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
+    // When the gaze last had the head turned, until the head has come to rest from it (`GAZE_SETTLES`).
+    let mut gaze_had_it: Option<Duration> = None;
     // Where the gaze looked before its last turn, and whether the gate's
     // hold has stopped it where the head was (`Asked::held_still`).
     let mut gaze_look_from = [0.0f32; 2];
@@ -8061,6 +8066,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut drifted_at: Option<Duration> = None;
     // Expression's rest offsets as a shift began, while one plays.
     let mut shift_from: Option<[f32; 3]> = None;
+    // What Expression asked of the head as a turn to someone fell due: held until the turn is made.
+    let mut held_for_turn: Option<[f32; 3]> = None;
     let step = TICK.as_secs_f32();
     // A look away begins with a glance of GLANCE counts of the base's
     // turn: within the folded reach that is all of it, as it always was.
@@ -8756,6 +8763,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             0
         };
+        // A turn to someone at rest is due: the gaze makes it only once no joint has been asked to move for
+        // `gaze::STILL_US`, so the head's breath and drift, a glance and the arm's breath all wait for it.
+        let turn_due = limits.rest_glance
+            && mood == Mood::Resting
+            && leaving.is_none()
+            && !asked_now.quiet
+            && !asked_now.held
+            && gaze
+                .as_ref()
+                .is_some_and(|gaze| gaze.turn_due(now.as_micros().try_into().unwrap_or(u64::MAX)));
+        // The gaze has the head turned to someone, or on its way back: a glance now would take that as where the head rests
+        // and leave the base and the pitch there once the gaze lets go. Gone back, the head comes to rest first, with nothing
+        // of Expression's on it: a glance takes its rest only from a still head, and one begun while it moves never does, so
+        // its lift goes unled and the head rests low (Peter-actor, c8017002186).
+        if gaze_look_was != [0.0; 2] {
+            gaze_had_it = Some(now);
+        } else if gaze_had_it.is_some_and(|at| {
+            relaxed
+                || now.saturating_sub(at) >= GAZE_SETTLES
+                || [0, 2].into_iter().all(|joint| {
+                    velocity[joint].abs() < 3.0 && (wanted_of[joint] - commanded[joint]).abs() < 1.0
+                })
+        }) {
+            gaze_had_it = None;
+        }
+        let gaze_has_it = gaze_had_it.is_some();
+        let gaze_settles = limits.rest_glance
+            && mood == Mood::Resting
+            && !asked_now.held
+            && gaze_has_it
+            && gaze_look_was == [0.0; 2];
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -8779,6 +8817,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some())
+            // Nor while a turn to someone is due, or made and not yet gone back.
+            && !turn_due
+            && !gaze_has_it
             // Nor just after a move it was asked for: it holds there.
             && asked_moved_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_MOVE_REST);
         if glance {
@@ -8804,6 +8845,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || leaving.is_some()
             || (asked_now.held && asked_now.aim.is_some())
             || far_fold_since.is_some()
+            // While it is kept, the base isn't turned.
+            || turn_due
+            || gaze_has_it
         {
             glance_from = None;
         }
@@ -10935,13 +10979,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
-            // Nor does it breathe in an arrival's moment: the gaze turns to them only once no joint has been asked to move for
-            // `gaze::STILL_US`, and a breath asks the arm on nearly every step.
-            let turns_to_them = may
-                && shifts
-                && gaze.as_ref().is_some_and(|gaze| {
-                    gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
-                });
+            // Nor does it breathe while a turn to someone is due.
+            let turns_to_them = may && shifts && turn_due;
             let kept = blind
                 || in_hand_now
                 || app_plays
@@ -11253,12 +11292,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     std::array::from_fn(|index| {
                         from[index] + (full[index] - from[index]) * SHIFT_BREATH
                     })
+                } else if turn_due {
+                    *held_for_turn.get_or_insert(full)
+                } else if gaze_settles {
+                    [0.0; 3]
                 } else {
                     full
                 }
             }
             _ => [0.0; 3],
         };
+        if !turn_due {
+            held_for_turn = None;
+        }
         // Reading, the head looks down at the desk in front of the lamp as
         // far as its bounds let it (stood up, as far as it may look up),
         // and holds there: not lifted to a face, not nodded.
