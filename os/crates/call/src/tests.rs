@@ -1302,3 +1302,23 @@ fn a_name_in_the_window_carries_to_the_next_line() {
     assert!(next(true, false), "by the words");
     assert!(!next(true, true), "a stop since ends the call");
 }
+
+/// An older line's words show the name only after a newer call: the carry
+/// still runs from the newer one's end.
+#[test]
+fn a_late_name_never_shortens_a_newer_calls_carry() {
+    let mut call = Call::new();
+    call.said(Went::Did, 80 * S);
+    begun(&mut call, "l-1", 99 * S);
+    call.turn("l-1", TurnState::Ended, 100 * S);
+    take(&mut call, 100 * S);
+    begun(&mut call, "l-2", 104 * S);
+    call.heard(0.95, 104 * S);
+    take(&mut call, 104 * S);
+    call.turn("l-2", TurnState::Ended, 106 * S);
+    words(&mut call, "l-1", "Hey Lamp.", 107 * S);
+    take(&mut call, 107 * S);
+    // 14 s after the newer call, 20 s after the older line.
+    begun(&mut call, "l-3", 120 * S);
+    assert_eq!(why(&mut call, 120 * S), Some(CalledWhy::Window));
+}
