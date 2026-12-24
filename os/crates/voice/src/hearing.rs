@@ -32,8 +32,7 @@
 //!   as the number is somebody else's once people move. A line placed, or whose placement changes or is
 //!   taken back, while it is open is said again, not final, so memory
 //!   recalls ahead of the turn (`memory/ahead`); the final line keeps the
-//!   last placement. The voice's own ask of the mind (`mind/hear`) carries
-//!   the same `who` ([`placed`]).
+//!   last placement.
 //!
 //! - **Whether someone was turned to the lamp as it was said** (`faced`, on the
 //!   final line): a fact of the same looks, whoever it was
@@ -715,76 +714,6 @@ const PLACED_MOST: usize = 16;
 /// one table and run side by side, so there it is larger: with 16, others'
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
-
-/// A line said: its id, who it was placed on, when it began and whether its words are early ones.
-type Placed = (String, Option<PersonSlot>, u64, bool);
-
-/// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
-/// slots.
-static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
-
-/// Who `hearing/line` last placed the line `line` on: what the voice's ask
-/// of the mind (`mind/hear`) says of the same line. None for a line not
-/// said here, or placed on nobody.
-pub fn placed(line: &str) -> Option<PersonSlot> {
-    let kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .and_then(|(_, who, ..)| *who)
-}
-
-/// When the line `line` began, as `hearing/line` last said it.
-pub fn began(line: &str) -> Option<u64> {
-    let kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .map(|(_, _, start_us, _)| *start_us)
-}
-
-/// Whether the line `line`'s words are those speech to text had while it was
-/// being said, as `hearing/line` last said it.
-pub fn is_early(line: &str) -> bool {
-    let kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .is_some_and(|(.., early)| *early)
-}
-
-/// `request`'s line was read again, whole: what the mind is asked is no early
-/// reading.
-pub fn read_whole(request: u64) {
-    let Some(line) = line_of(request) else {
-        return;
-    };
-    let mut kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    for (.., early) in kept.iter_mut().filter(|(said, ..)| *said == line) {
-        *early = false;
-    }
-}
-
-/// Keeps `line`'s newest placement for [`placed`].
-fn keep_placed(line: &HearingLine) {
-    let mut kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.retain(|(said, ..)| *said != line.line);
-    let early = line.sound.is_some_and(|sound| sound.early);
-    kept.push_back((line.line.clone(), line.who, line.start_us, early));
-    while kept.len() > PLACED_MOST {
-        kept.pop_front();
-    }
-}
 
 /// The most of [`SttUses`] kept, were the thread held up.
 const STT_USES_MOST: usize = 64;
@@ -1471,7 +1400,6 @@ pub fn run(
             let _ = lines.publish_json(now, &line);
         }
         for line in said_lines {
-            keep_placed(&line);
             // Kept before it is said: its verdict may be back at once.
             if line.r#final {
                 told.said(&line);

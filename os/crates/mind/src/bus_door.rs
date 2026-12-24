@@ -15,6 +15,8 @@ use std::time::Duration;
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
+/// The voice, the one caller of `mind/hear` on a lamp.
+pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// Memory's word that what it knows of the line's speaker is kept, recalled

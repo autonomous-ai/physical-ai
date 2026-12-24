@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/now`](#topic-act-now), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`gate/stop`](#topic-gate-stop), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`learn/notes`](#topic-learn-notes), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/words/reply`](#topic-mind-words-reply), [`mind/words/request`](#topic-mind-words-request), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`setup/language`](#topic-setup-language), [`thought/listening`](#topic-thought-listening), [`thought/now`](#topic-thought-now), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/now`](#topic-act-now), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`gate/stop`](#topic-gate-stop), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`learn/notes`](#topic-learn-notes), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`setup/language`](#topic-setup-language), [`thought/listening`](#topic-thought-listening), [`thought/now`](#topic-thought-now), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -2497,9 +2497,9 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/line`](#topic-voice-line) | `pai_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… |
 | [`voice/link`](#topic-voice-link) | `pai_msgs/VoiceLink` | latest | at least every 1 s | 1.2 a second | Ready, or unavailable with one of seven kinds of reason |
 | [`voice/mute`](#topic-voice-mute) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | 1 a second | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
-| [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s | not seen on the lamp read | Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. |
+| [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s | not seen on the lamp read | Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. |
 | [`voice/permission`](#topic-voice-permission) | `json` | unknown | — | none in 4 s | — |
-| [`voice/phrase`](#topic-voice-phrase) | `pai_msgs/VoicePhrase` | event | as it happens | not seen on the lamp read | When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… |
+| [`voice/phrase`](#topic-voice-phrase) | `pai_msgs/VoicePhrase` | event | as it happens | not seen on the lamp read | When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… |
 | [`voice/playout`](#topic-voice-playout) | `pai_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
 | [`voice/privacy`](#topic-voice-privacy) | `pai_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
 | [`voice/progress`](#topic-voice-progress) | `pai_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`… |
@@ -3026,7 +3026,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceNow` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. From when the mind is asked until the answer is over or cut, also for one with no words or that failed. No words (brain-v3-contract.md, 0.120)
+Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the voice waits for the mind's talk until the answer is over or cut, also for one with no words or that failed. No words (brain-v3-contract.md, 0.120)
 
 - **Published by:** the voice: the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
 - **Listened to by:** pai-act
@@ -3061,7 +3061,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoicePhrase` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`), never both, and `at_us`, the speaker's time, told at most 250 ms ahead. No words. The voice says it with `PAI_BUS=on`, only for words with a mark; `pai-act` is to read it (brain-v3-contract.md)
+When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`), never both, and `at_us`, the speaker's time, told at most 250 ms ahead. No words. The voice says it with `PAI_BUS=on`, only for words with a mark; `pai-act` is to read it (brain-v3-contract.md)
 
 - **Published by:** the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words (brain-v3-contract.md)
 - **Listened to by:** pai-act
@@ -6265,12 +6265,10 @@ Topics no group above takes.
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
 | [`learn/notes`](#topic-learn-notes) | `pai_msgs/LearnNote` | event | as it happens | not seen on the lamp read | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
-| [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` `busy` |
-| [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.1… |
+| [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` |
+| [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: a note the lamp or one of its programs wrote for the talker to word, on no `hearing/line` as nobody said it: `line` (… |
 | [`mind/moment/reply`](#topic-mind-moment-reply) | `pai_msgs/MindMomentReply` | event | as it happens | not seen on the lamp read | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;… |
 | [`mind/moment/request`](#topic-mind-moment-request) | `pai_msgs/MindMomentRequest` | event | as it happens | not seen on the lamp read | The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… |
-| [`mind/words/reply`](#topic-mind-words-reply) | `pai_msgs/MindWordsReply` | event | as it happens | not seen on the lamp read | `words` (the pieces after `from`, as the model wrote them, its marks taken out), `marks` (`WordMark`: `id`, `at` in characters of the whole answer; the phrases in these words that a move or a light… |
-| [`mind/words/request`](#topic-mind-words-request) | `pai_msgs/MindWordsRequest` | event | as it happens | not seen on the lamp read | The ask `mind/words` (stem `pai_msgs/MindWords`), from `pai-voice` to `pai-mind`, for the answer to a line it took: `line`, `from` (how many pieces the caller has), `stop`. |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
@@ -7042,7 +7040,7 @@ Fields of `HearingTurn` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `line` | string | — | The line's id, as `hearing/line` and `mind/hear` carry it. |
+| `line` | string | — | The line's id, as `hearing/line` carries it. |
 | `state` | one of `speaking`, `pausing`, `ended`, `resumed` | — | — |
 | `since_us` | integer | µs | When this state began. |
 | `request` | integer (may be absent) | — | The voice's own number for the line, as `voice/heard` and `voice/turn` carry it: by it the voice knows which line it is answering. |
@@ -7101,7 +7099,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `id` | string | — | — |
 | `cause` | one of `line`, `moment`, `repair` | — | — |
 | `cause_id` | string | — | The line's, the moment's or the outcome's id. |
-| `also` | list of string (may be absent) | — | The earlier lines it answers too (`crate::MindHearRequest::earlier`, contract 0.117). |
+| `also` | list of string (may be absent) | — | The earlier lines it answers too (contract 0.117). |
 | `acts` | list of object, see [`MindAct`](#type-mindact) (may be absent) | — | — |
 | `said` | boolean | — | It said something. |
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
@@ -7138,7 +7136,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindHearReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`accepted`, or not with `why` `busy`
+`accepted`, or not with `why`
 
 Fields of `MindHearReply` (`crates/msgs/src/brain_asks.rs`):
 
@@ -7162,21 +7160,15 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindHearRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, `cut` (`CutHeard`: `line`, `heard`, and `unheard: true` when none of it was played, 0.131) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117), and `care: true` on a care turn, which the mind doesn't journal (0.121), and `early: true` when the words are early ones, on the line and on each in `earlier` (0.133). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
+The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: a note the lamp or one of its programs wrote for the talker to word, on no `hearing/line` as nobody said it: `line` (an id of the voice's own), `words` (1 to 4,000 bytes), and `care: true` on a care turn, which the mind doesn't journal (0.121). A person's line never comes by it (0.153). Private, so no observer sees it. Answered within 100 ms
 
 Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `line` | string | — | The line's id, as `hearing/line` carries it. |
-| `words` | string | — | What the person said. |
-| `who` | integer (may be absent) | — | — |
-| `called` | object, see [`Called`](#type-called) | — | — |
-| `start_us` | integer | µs | — |
-| `cut` | object, see [`CutHeard`](#type-cutheard) (may be absent) | — | The mind's answer that was cut last, and how much of it was heard, so the mind can go on with it. |
-| `earlier` | list of object, see [`EarlierLine`](#type-earlierline) (may be absent) | — | The lines called before this one and never asked, as this one began over them, oldest first: each a line of its own (contract 0.117). |
-| `care` | boolean (may be absent) | — | The voice makes this a care turn: this line or one in `earlier` says a person might harm themselves, or asks who to call after one. |
-| `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said, as `hearing/line`'s `sound.early` has it (contract 0.133). |
+| `line` | string | — | The note's id, the voice's own. |
+| `words` | string | — | — |
+| `care` | boolean (may be absent) | — | It belongs to a care turn: the mind journals neither it nor its answer (contract 0.121). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7184,32 +7176,7 @@ Example values (made up from the type, not from a lamp):
 {
   "line": "example",
   "words": "example",
-  "who": 1,
-  "called": {
-    "open": true,
-    "why": "name"
-  },
-  "start_us": 1,
-  "cut": {
-    "line": "example",
-    "heard": 1,
-    "unheard": true
-  },
-  "earlier": [
-    {
-      "line": "example",
-      "words": "example",
-      "who": 1,
-      "called": {
-        "open": true,
-        "why": "name"
-      },
-      "start_us": 1,
-      "early": true
-    }
-  ],
-  "care": true,
-  "early": true
+  "care": true
 }
 ```
 
@@ -7278,69 +7245,6 @@ Example values (made up from the type, not from a lamp):
     },
     "task": "example"
   }
-}
-```
-
-<a id="topic-mind-words-reply"></a>
-
-### `mind/words/reply`
-
-**Type** `pai_msgs/MindWordsReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-`words` (the pieces after `from`, as the model wrote them, its marks taken out), `marks` (`WordMark`: `id`, `at` in characters of the whole answer; the phrases in these words that a move or a light goes with; contract 0.94), `ended` (`whole`, `cut`, `failed`), given with the last of them; with `failed` on the model's usage limit, `why` (`usage_limit`) and `back_at` (seconds since 1970 UTC, if the service said; contract 0.93)
-
-Fields of `MindWordsReply` (`crates/msgs/src/brain_asks.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `words` | list of string | — | — |
-| `marks` | list of object, see [`WordMark`](#type-wordmark) (may be absent) | — | The phrases something goes with, apart from the words: never in them, so the voice can't say one. |
-| `ended` | one of `whole`, `cut`, `failed` (may be absent) | — | Given with the last of the words, and not before. |
-| `why` | string (may be absent) | — | Why it `failed`, when the caller can say something of it (`MindWordsReply::USAGE_LIMIT`); absent for any other failure. |
-| `back_at` | integer (may be absent) | s since 1970 | When the model answers again, in seconds since 1970 UTC, if its service said. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "words": [
-    "example"
-  ],
-  "marks": [
-    {
-      "id": "example",
-      "at": 1
-    }
-  ],
-  "ended": "whole",
-  "why": "example",
-  "back_at": 1
-}
-```
-
-<a id="topic-mind-words-request"></a>
-
-### `mind/words/request`
-
-**Type** `pai_msgs/MindWordsRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-The ask `mind/words` (stem `pai_msgs/MindWords`), from `pai-voice` to `pai-mind`, for the answer to a line it took: `line`, `from` (how many pieces the caller has), `stop`. Private. Held at most 500 ms
-
-Fields of `MindWordsRequest` (`crates/msgs/src/brain_asks.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `line` | string | — | The line's id, as its `mind/hear` had it. |
-| `from` | integer | — | How many pieces the caller has: an ask made again gives the same ones. |
-| `stop` | boolean (may be absent) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "line": "example",
-  "from": 1,
-  "stop": true
 }
 ```
 
@@ -7867,18 +7771,6 @@ Source edge duration is separate from publication time.
 | `released_us` | integer | µs | — |
 | `enabled` | boolean | — | False in shadow. |
 
-<a id="type-cutheard"></a>
-
-### `CutHeard`
-
-How much of a cut answer was heard (`MindHearRequest::cut`).
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `line` | string | — | The line it answered. |
-| `heard` | integer | — | The characters of it played to their end, spaces left out. |
-| `unheard` | boolean (may be absent) | — | None of it was played at all, as the line came first (0.131). |
-
 <a id="type-deviceanswer"></a>
 
 ### `DeviceAnswer`
@@ -7941,21 +7833,6 @@ A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's po
 | `step_ms` | integer | ms | Between two frames. |
 | `frames` | list of list of 5 integer | — | — |
 | `hand_over_at_ms` | integer (may be absent) | ms | From here on, in ms, the move is on its way home and a newer one may take over. |
-
-<a id="type-earlierline"></a>
-
-### `EarlierLine`
-
-A line asked beside a newer one (`MindHearRequest::earlier`).
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `line` | string | — | — |
-| `words` | string | — | — |
-| `who` | integer (may be absent) | — | — |
-| `called` | object, see [`Called`](#type-called) | — | — |
-| `start_us` | integer | µs | — |
-| `early` | boolean (may be absent) | — | As `MindHearRequest::early`. |
 
 <a id="type-engineinstall"></a>
 
@@ -8880,17 +8757,6 @@ Level of an interval committed to the physical playout clock.
 | `accepting_input` | boolean | — | True only after the input owner can retain speech, not after a wake word. |
 | `event` | one of `state`, `scheduled`, `interrupted`, `cancelled`, `finished` | — | — |
 | `first_audio_us` | integer (may be absent) | µs | The committed first sample's playout time, required only for Scheduled. |
-
-<a id="type-wordmark"></a>
-
-### `WordMark`
-
-A phrase of the lamp's words that something goes with.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `id` | string | — | The writer's own, one of a kind in its answer. |
-| `at` | integer | — | How many characters of the whole answer's words come before the phrase, spaces and speech tags counted. |
 
 <a id="type-worldeventkind"></a>
 

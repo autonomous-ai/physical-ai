@@ -58,7 +58,6 @@ The lamp's words, and what it does because a person asked.
 |---|---|
 | `mind/hear` | `pai-voice` |
 | `mind/moment` | `pai-act` |
-| `mind/words` | `pai-voice` |
 
 | It asks | Answered by |
 |---|---|

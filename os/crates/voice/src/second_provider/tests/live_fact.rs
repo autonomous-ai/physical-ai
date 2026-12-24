@@ -171,7 +171,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: true,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
                 Input::Look => engine.submit(ProviderInput::Written {
@@ -185,7 +185,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 }),
             }
             turn_within(&mut engine, Duration::from_secs(10)).await

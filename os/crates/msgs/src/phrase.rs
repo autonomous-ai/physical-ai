@@ -84,8 +84,8 @@ impl VoicePhrase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceNow {
     /// The line, from when its answer is asked until that answer is over or
-    /// cut; none while the voice answers nobody. The id is the one
-    /// `mind/hear` had the line under.
+    /// cut; none while the voice answers nobody. The id is
+    /// `hearing/line`'s.
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,

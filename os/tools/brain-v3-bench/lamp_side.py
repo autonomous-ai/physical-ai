@@ -384,9 +384,8 @@ def line_of(messages, end_ms):
 def decisions_on(messages, line, start_ms, end_ms):
     """The ids of the mind's decisions on this line.
 
-    By id, when the mind was handed the line's hearing/line id (mind/hear). The chat door the voice uses on the
-    B lamp makes a line id of its own (mind/src/http.rs, new_id("h")) that no topic joins to hearing/line, so
-    there it's by time: a decision on a line published in this line's window. One whose cause_id is another
+    By id, as the mind hears the line on hearing/line. Its chat door makes a line id of its own
+    (mind/src/http.rs, new_id("h")) that no topic joins to hearing/line, so there it's by time: a decision on a line published in this line's window. One whose cause_id is another
     line on hearing/line is that line's, whenever it came."""
     known = {pl.get("line") for _, t, pl in messages if t == "hearing/line"}
     return {pl["id"] for ms, t, pl in messages if t == "mind/decision" and pl.get("cause") == "line" and pl.get("id")

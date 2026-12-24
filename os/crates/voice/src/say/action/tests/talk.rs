@@ -16,7 +16,7 @@ const TURN: u64 = 41;
 const SECOND: usize = pai_audio::RENDER_RATE as usize;
 
 fn first(text: &str) -> Value {
-    json!({"talk": "t-1", "n": 1, "text": text, "answers_line": LINE, "cause": LINE,
+    json!({"talk": "t-1", "n": 1, "text": text, "answers_line": LINE, "cause": LINE, "start_before_us": soon(),
         "claim": claimed(None, "talker", Priority::Conversation, soon())["claim"]})
 }
 
@@ -168,6 +168,13 @@ fn a_piece_missing_or_from_another_part_is_refused() {
     let gap = lamp.client.goal("e-3", &next(3, "Three.", None), WAIT);
     assert_eq!(gap.unwrap().unwrap_err(), "piece_missing");
 
+    // With no time to begin by, nothing would end one no turn takes.
+    let mut endless = first("One.");
+    endless["talk"] = json!("t-2");
+    endless.as_object_mut().unwrap().remove("start_before_us");
+    let refused = lamp.client.goal("e-4", &endless, WAIT);
+    assert_eq!(refused.unwrap().unwrap_err(), "invalid_piece");
+
     let mut other = Fixture::new();
     let refused = other.client.goal("f-1", &first("One."), WAIT);
     assert_eq!(refused.unwrap().unwrap_err(), "not allowed");
@@ -189,14 +196,16 @@ impl Fixture {
     }
 
     fn settled(&self, line: &str, why: pai_msgs::CalledWhy) {
-        let verdict = json!({"line": line, "called": {"open": true, "why": why}, "settled": true, "waited_ms": 0, "at_us": 1});
-        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        settle(&mut self.call(), line, why);
+    }
+
+    /// `pai-call`'s own end of its topic.
+    fn call(&self) -> pai_bus::Publisher {
         let told = CallVerdict::declaration();
         let call = self
             .bus
             .publisher_declared(CallVerdict::TOPIC, &told, "call");
-        let now_us = pai_ipc::monotonic_us();
-        call.unwrap().publish_json(now_us, &verdict).unwrap();
+        call.unwrap()
     }
 }
 
@@ -227,6 +236,31 @@ fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
     });
     assert_eq!(lamp.phrases.answering(Some(TURN)), None);
     assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
+}
+
+fn settle(call: &mut pai_bus::Publisher, line: &str, why: pai_msgs::CalledWhy) {
+    let verdict = json!({"line": line, "called": {"open": true, "why": why}, "settled": true, "waited_ms": 0, "at_us": 1});
+    let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+    call.publish_json(pai_ipc::monotonic_us(), &verdict)
+        .unwrap();
+}
+
+/// A television talks for hours, and then somebody says a line only the
+/// stream calls: its verdict must not be the one a full queue lost.
+#[test]
+fn a_line_only_the_stream_called_after_a_thousand_others_has_its_turn_opened() {
+    let (mut lamp, _talks) = lamp();
+    let mut call = lamp.call();
+    for n in 0..3_000 {
+        settle(&mut call, &format!("tv-{n}"), pai_msgs::CalledWhy::Window);
+        if n % 25 == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    settle(&mut call, LINE, pai_msgs::CalledWhy::ForMe);
+    let goal = lamp.client.goal("j-1", &first("Oh, hello."), WAIT);
+    goal.unwrap().unwrap();
+    assert_eq!(lamp.turn_asked(LINE), Some(true));
 }
 
 #[test]

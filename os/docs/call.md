@@ -107,7 +107,7 @@ A line is called, in this order:
 A line with no word in it that none of the first three calls is settled at once
 as not called: there is nothing to judge. Its name heard in it, or a tap, still
 calls it. A sound that cut the lamp's answer is asked about all the same
-(`mind/hear`'s `cut`), for that asks no call, only no stop.
+(the mind starts on its verdict), for that asks no call, only no stop.
 
 Any other line none of the first three calls waits for the stream's answer. With none,
 it is not called 14 s after its end: its words come up to 3 s after its end, and the
@@ -137,7 +137,7 @@ soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 
 A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
-beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
+beside it as a line of its own (the mind's `earlier`), or alone when that one
 isn't called or had none. It is asked while the newer sound is still open, and
 said over it once the answer can begin, if that sound has no word of its own so
 far. A line in a care turn waits for the newer line's end. A stop, a pause or a

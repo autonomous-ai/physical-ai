@@ -311,7 +311,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
         "product/pai-mind.service" => {
-            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
+            Some("84dad22f738b84e179686ea73ec258140401497d1a6e8e5982f932bc1e46a691")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
@@ -357,11 +357,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
         // Ruling 1 of 23 Dec 2026 sets `PAI_SECOND_CHAT=agent` and
-        // `PAI_SECOND_AGENT_URL=bus:mind/hear` with their comment, product only:
+        // `PAI_SECOND_AGENT_URL=bus:voice/say` with their comment, product only:
         // the mind answers every line.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "4947abc4ec2a0fc36c249537ac2f870ff9472bac45cb3fde880ae1d626800cde",
+            "73576490aea600a82425455776b133824fc7a09724d9fa9ad5ffaed172db40a9",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

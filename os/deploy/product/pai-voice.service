@@ -114,10 +114,10 @@ Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
 Environment=PAI_VOICE_ROUTE=second
 Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
-# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md): the voice hands it
-# over the bus's private ask `mind/hear` and speaks the mind's words. It has no answer of its own.
+# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md), which hears it on
+# the bus: the voice speaks the mind's words as they come on `voice/say`. It has no answer of its own.
 Environment=PAI_SECOND_CHAT=agent
-Environment=PAI_SECOND_AGENT_URL=bus:mind/hear
+Environment=PAI_SECOND_AGENT_URL=bus:voice/say
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (PAI_OWN_KEYS) (#2978, #1934); no PAI_SECOND_DEEPSEEK_BASE_URL here (#2882).

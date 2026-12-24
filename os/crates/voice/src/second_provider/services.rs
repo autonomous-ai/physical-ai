@@ -1,13 +1,13 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
 use super::ChatTold;
-use super::mind_ask::{self, AgentLine, MindAsk};
+use super::agent_line::{AgentLine, Notes, line_heard};
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, PcmTts, SttStream, Tts,
     routes::{self, Routes},
 };
 use super::talks::Talks;
-use crate::second_config::{AgentUrl, OwnChat, SecondConfig, Stt};
+use crate::second_config::{OwnChat, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
     future::BoxFuture,
@@ -225,15 +225,10 @@ impl Listener for SttStream {
     }
 }
 
-/// How this lamp's mind is reached (`PAI_SECOND_AGENT_URL`).
+/// The mind's talks as they come, and the bus its lines are named on, once
+/// [`Net::asking_the_mind_on`] has said where it is (`PAI_SECOND_AGENT_URL`).
 #[derive(Clone)]
-enum Agent {
-    /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
-    Mind(MindAsk),
-    /// The mind's talks as they come, and the bus its lines are named on,
-    /// once [`Net::asking_the_mind_on`] has said where it is.
-    Talks(Talks, Option<pai_bus::Bus>),
-}
+struct Agent(Talks, Option<pai_bus::Bus>, Notes);
 
 /// The real services, from the route's configuration.
 pub struct Net {
@@ -570,16 +565,11 @@ impl Net {
             config.hosted.own_chat = None;
             config.hosted.own_deepseek = None;
         }
-        let url = config
-            .agent_url
-            .as_ref()
-            .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
-        let agent = match url {
-            AgentUrl::Mind => Agent::Mind(MindAsk::default()),
-            AgentUrl::Talks => Agent::Talks(Talks::default(), None),
-        };
+        if config.agent_url.is_none() {
+            return Err(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"));
+        }
         let mut net = Self::new(config, Arc::new(Vec::new))?;
-        net.agent = Some(agent);
+        net.agent = Some(Agent(Talks::default(), None, Notes::default()));
         Ok(net)
     }
 
@@ -589,21 +579,16 @@ impl Net {
         mut self,
         root: Option<&std::path::Path>,
     ) -> std::io::Result<Self> {
-        if let Some(agent) = self.agent.take() {
+        if let Some(Agent(talks, _, notes)) = self.agent.take() {
             let root = root.ok_or_else(|| {
                 std::io::Error::other(format!(
                     "{} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
                     crate::second_config::AGENT_URL_ENV
                 ))
             })?;
-            self.agent = Some(match agent {
-                Agent::Mind(_) => Agent::Mind(MindAsk::on(root)?),
-                Agent::Talks(talks, _) => {
-                    let bus = pai_bus::Bus::new(root)?;
-                    talks.serve(&bus)?;
-                    Agent::Talks(talks, Some(bus))
-                }
-            });
+            let bus = pai_bus::Bus::new(root)?;
+            talks.serve(&bus)?;
+            self.agent = Some(Agent(talks, Some(bus), notes));
         }
         Ok(self)
     }
@@ -1726,21 +1711,32 @@ impl Services for Net {
 
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         match self.agent.clone() {
-            Some(Agent::Mind(mind)) => mind.send(line),
-            Some(Agent::Talks(talks, bus)) => {
-                match bus.and_then(|bus| mind_ask::line_heard(&bus, line.request)) {
-                    Some(line) => talks.answer(&line),
-                    // No mind heard it, so none will answer it.
-                    None => handed_on(Err(net::Error::Protocol("line on no topic"))),
+            Some(Agent(talks, Some(bus), notes)) => {
+                if let Some(heard) = line_heard(&bus, line.request) {
+                    return talks.answer(&heard);
                 }
+                // Nobody said a note of the lamp's own. A person's line is
+                // never handed over as one.
+                if line.why != pai_msgs::CalledWhy::Computer {
+                    return handed_on(Err(net::Error::Protocol("line on no topic")));
+                }
+                stream::once(async move {
+                    let given = tokio::task::spawn_blocking(move || notes.give(&bus, &line)).await;
+                    match given {
+                        Ok(Ok(id)) => talks.answer(&id),
+                        _ => handed_on(Err(net::Error::Transport("mind ask"))),
+                    }
+                })
+                .flatten()
+                .boxed()
             }
-            None => handed_on(Err(net::Error::Protocol("no agent route"))),
+            _ => handed_on(Err(net::Error::Protocol("no agent route"))),
         }
     }
 
     fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
         match &self.agent {
-            Some(Agent::Talks(talks, _)) => talks.answer(name),
+            Some(Agent(talks, ..)) => talks.answer(name),
             _ => handed_on(Err(net::Error::Protocol("no talks route"))),
         }
     }
@@ -4421,7 +4417,7 @@ pub(crate) mod tests {
         let mut own = route
             .with_environment(|key| {
                 (key == crate::second_config::AGENT_URL_ENV)
-                    .then(|| crate::second_config::MIND_ON_THE_BUS.into())
+                    .then(|| crate::second_config::TALKS_ON_THE_BUS.into())
             })
             .unwrap();
         // A person's own model key never stops the voice: the mind answers, and the key is

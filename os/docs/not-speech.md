@@ -655,9 +655,9 @@ one is chosen) and kept in the thread as the lamp's:
   is the mind's to go on with, whether or not it is still being written or
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
-  said). The voice asks the mind with no words and how much of the answer
-  was heard (`mind/hear`'s `cut`, contract 0.110; `kept_round::cut_in_part`),
-  and its model chooses: the rest of it, a short question, or nothing
+  said). The sound's line goes out final with no words, and the talk's
+  `robot/outcome` has how much of the answer was heard (contract 0.153);
+  the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
   (mind.md). What it writes is an answer as any: cut in its turn by a line
   with no words, the mind is asked again, told of that one. The journal: "a
   line with no words cut request N's answer from the agent: the agent is

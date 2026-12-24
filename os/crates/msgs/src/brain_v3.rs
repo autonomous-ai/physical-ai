@@ -569,7 +569,7 @@ pub enum TurnState {
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingTurn {
-    /// The line's id, as `hearing/line` and `mind/hear` carry it.
+    /// The line's id, as `hearing/line` carries it.
     pub line: String,
     pub state: TurnState,
     /// When this state began.
@@ -800,8 +800,8 @@ pub enum OpenedBy {
 }
 
 impl HearingLine {
-    /// The most bytes of words, as `mind/hear` takes them.
-    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
+    /// The most bytes of words.
+    pub const WORDS_MOST: usize = 4_000;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -1336,7 +1336,7 @@ impl ImpulseDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MindCause {
-    /// A person's line, by `mind/hear`.
+    /// A person's line, settled as said to the lamp.
     Line,
     /// An opening with impulses, by `mind/moment`.
     Moment,
@@ -1384,7 +1384,7 @@ pub struct MindDecision {
     pub cause: MindCause,
     /// The line's, the moment's or the outcome's id.
     pub cause_id: String,
-    /// The earlier lines it answers too ([`crate::MindHearRequest::earlier`], contract 0.117).
+    /// The earlier lines it answers too (contract 0.117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<String>,
     #[serde(default)]

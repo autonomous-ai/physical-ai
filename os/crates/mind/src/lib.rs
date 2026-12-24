@@ -1,8 +1,7 @@
 //! Brain v3's mind, first version (`docs/brain-v3.md`, piece 6; `docs/brain-v3-contract.md`).
 //!
-//! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
-//! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
-//! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
+//! Each line `call/verdict` settles as said to the lamp is answered by a talk, `voice/say` in pieces
+//! ([`aloud`]); one handler, [`Mind::hear`], also serves the eval's loopback chat door ([`http`]). For each line it reads the kept
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
 //! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
@@ -63,6 +62,30 @@ pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
 pub const MOST_AWARE_CHARS: usize = 650;
 
+/// A line asked beside a newer one ([`Line::earlier`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlierLine {
+    pub line: String,
+    pub words: String,
+    pub who: Option<pai_msgs::PersonSlot>,
+    pub called: pai_msgs::Called,
+    pub start_us: u64,
+    /// As [`Line::early`].
+    pub early: bool,
+}
+
+/// How much of a cut answer was heard ([`Line::cut`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CutHeard {
+    /// The line it answered.
+    pub line: String,
+    /// The characters of it played to their end, spaces left out.
+    pub heard: u32,
+    /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
+    /// answer cut in its first words.
+    pub unheard: bool,
+}
+
 /// A line as the handler takes it: heard and settled as said to the lamp ([`aloud`]), or the chat
 /// door's one user message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,9 +100,9 @@ pub struct Line {
     pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
     /// The mind's answer the voice cut last, and how much of it was heard.
-    pub cut: Option<pai_msgs::CutHeard>,
+    pub cut: Option<CutHeard>,
     /// The lines said to the lamp before this one and not answered, oldest first.
-    pub earlier: Vec<pai_msgs::EarlierLine>,
+    pub earlier: Vec<EarlierLine>,
     /// A care turn, as the voice says: not journalled.
     pub care: bool,
     /// Its words are those speech to text had while it was being said.
@@ -236,7 +259,7 @@ pub mod quiet {
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
     /// The model's service has given all it gives for now ([`Heard::back_at`]).
-    pub const USAGE_LIMIT: &str = pai_msgs::MindWordsReply::USAGE_LIMIT;
+    pub const USAGE_LIMIT: &str = pai_msgs::TalkPiece::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
     /// The caller stopped reading the answer.
@@ -530,7 +553,7 @@ pub struct Mind {
     /// The words the mind's own asks last gave the voice.
     last_say: std::sync::Mutex<Option<aloud::Asked>>,
     /// The answer said last, if the person cut it or heard none of it.
-    last_cut: std::sync::Mutex<Option<pai_msgs::CutHeard>>,
+    last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
     turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
@@ -1345,7 +1368,7 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
-        cut: &pai_msgs::CutHeard,
+        cut: &CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.

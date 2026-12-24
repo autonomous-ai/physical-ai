@@ -62,9 +62,9 @@ TOOLS = ["pai-bus"]
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 # pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
-# How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
-# ask mind/hear (#12011), the only way since the chat door went.
-HEAR = "bus:mind/hear"
+# How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
+# voice/say, the only way.
+HEAR = "bus:voice/say"
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "

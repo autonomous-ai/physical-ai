@@ -923,10 +923,10 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         news: bool,
         /// A person's line typed on the lamp itself (`crate::typed_line`): the person's words,
-        /// not the lamp's note, answered as a line said to it, called for `typed`. Sent only
-        /// when true.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        typed: bool,
+        /// not the lamp's note, answered as a line said to it. Its `hearing/line` id, by which
+        /// the mind's talk for it is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        typed: Option<String>,
     },
     /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
     /// by the name its words are kept under. The second route's alone.
@@ -6427,7 +6427,7 @@ pub(crate) mod tests {
                             quoted: false,
                             news: false,
                             look_of: None,
-                            typed: false,
+                            typed: None,
                         },
                         NOW,
                         &sink,

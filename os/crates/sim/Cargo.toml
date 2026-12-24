@@ -66,7 +66,7 @@ pai-tasks = { path = "../tasks" }
 # The tasks stand-in's run, played against Brain v3's mind's own client (`tasks/run/tests.rs`): tested
 # against, never linked into pai-sim.
 pai-mind = { path = "../mind", features = ["test-seam"] }
-# A stand-in mind on a test bus: `mind/hear` is private, and only a test names its caller.
+# A stand-in on a test bus: a private service's caller is named only by a test.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # body_entrances.rs: who sent a SIGTERM to a test (the origin's pid), which the runner's orphan cleanup cannot say.
 signal-hook = { version = "=0.4.4", default-features = false, features = ["iterator", "extended-siginfo"] }

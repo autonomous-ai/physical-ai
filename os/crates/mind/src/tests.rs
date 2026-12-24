@@ -5673,7 +5673,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         );
         hear(&mind, line("l-1", "tell me a story")).await;
         senses.0.keep(&judged_as("l-2", kind));
-        let cut = Some(pai_msgs::CutHeard {
+        let cut = Some(CutHeard {
             line: "l-1".into(),
             heard: 14,
             unheard: false,
@@ -5710,7 +5710,7 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
     );
     hear(&mind, line("l-1", "tell me a story")).await;
     let sound = |id: &str| Line {
-        cut: Some(pai_msgs::CutHeard {
+        cut: Some(CutHeard {
             line: "l-1".into(),
             heard: 14,
             unheard: false,
@@ -5752,7 +5752,7 @@ async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
         );
         hear(&mind, line("l-1", "tell me a story")).await;
         let sound = Line {
-            cut: Some(pai_msgs::CutHeard {
+            cut: Some(CutHeard {
                 line: "l-1".into(),
                 heard: 14,
                 unheard: false,
@@ -5785,7 +5785,7 @@ async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
             .outcomes
             .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
         let sound = Line {
-            cut: Some(pai_msgs::CutHeard {
+            cut: Some(CutHeard {
                 line: "l-1".into(),
                 heard: 14,
                 unheard: false,
@@ -6224,7 +6224,7 @@ async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
         hearing.newer(pai_msgs::TurnState::Ended);
         hearing.judged(pai_msgs::TurnVerdict::Answered);
         let next = Line {
-            cut: Some(pai_msgs::CutHeard {
+            cut: Some(CutHeard {
                 line: "l-196".into(),
                 heard: 0,
                 unheard: true,
@@ -7271,6 +7271,72 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
     assert_eq!(stage.said.lock().unwrap().len(), 1);
 }
 
+/// A note nobody said comes by the private ask: taken at once, and worded by a talk under its own
+/// id, told as no person's. A bad one is refused, and nothing is said for it.
+#[test]
+fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
+    use pai_bus::service::{Caller, Client, Server};
+    use pai_msgs::MindHearRequest;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
+    let voice = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-voice.service".into()),
+    };
+    let allowed = [bus_door::VOICE];
+    let server = Server::bind_private_for_test(&bus, name, stem, "mind", &allowed, voice).unwrap();
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&["Your poem is ready."])]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(Aware(None)), kept, stage.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (handle, stopping) = (runtime.handle().clone(), stop.clone());
+    let served = std::thread::spawn(move || aloud::take_notes(server, mind, handle, &stopping));
+
+    let within = Duration::from_secs(5);
+    let asking = std::thread::spawn(move || {
+        let mut asks = Client::new_private(&bus, name, stem, "voice").unwrap();
+        let empty = json!({"line": "voice-1.2-0", "words": " "});
+        assert!(asks.call("voice-1.2-0", &empty, within).is_err());
+        let note = json!({"line": "voice-1.2-3", "words": "Tell them the poem is ready."});
+        let taken = asks.call("voice-1.2-3", &note, within).unwrap();
+        assert_eq!(taken["accepted"], json!(true));
+    });
+    let by = std::time::Instant::now() + within;
+    runtime.block_on(async {
+        while stage.said.lock().unwrap().is_empty() && std::time::Instant::now() < by {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    asking.join().unwrap();
+    let said: Vec<String> = stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.1.clone())
+        .collect();
+    assert_eq!(said, ["Your poem is ready."]);
+    let answers = Some("voice-1.2-3".to_owned());
+    assert_eq!(*stage.said_answers.lock().unwrap(), [answers]);
+    let asked = model.asked();
+    assert_eq!(
+        (asked.len(), asked[0].words.contains("poem is ready")),
+        (1, true)
+    );
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    served.join().unwrap().unwrap();
+}
+
 /// A story is said whole, in pieces the voice takes, its end with the last; one the person cut ends
 /// there, and the next line is told how much of it was heard.
 #[tokio::test]
@@ -7321,8 +7387,10 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
         "the model writes no more once it is cut: {:?}",
         begun.elapsed()
     );
-    // A sound with no words did that: the model says what is said now, and no line asks for it.
-    let went_on = mind.hear_no_words(crate::clock::now_us()).await;
+    // A sound with no words did that: the model says what is said now, in the turn the voice keeps
+    // open for that sound.
+    let sound = "h-1.2-4".to_owned();
+    let went_on = mind.hear_no_words(sound, crate::clock::now_us()).await;
     assert!(went_on.expect("asked").decision.said);
     assert!(
         model.asked()[1]
@@ -7330,7 +7398,10 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
             .contains("They heard: \"On night 1 the")
     );
     let said = stage.said_answers.lock().unwrap().clone();
-    assert_eq!(said, [Some("h-1.2-3".to_owned()), None]);
+    assert_eq!(
+        said,
+        [Some("h-1.2-3".to_owned()), Some("h-1.2-4".to_owned())]
+    );
 }
 
 /// Contract 0.93: a model that fails, or is past its limit, is told with the talk's end, so the voice
@@ -8247,7 +8318,7 @@ async fn a_line_of_early_words_is_told_as_one() {
 async fn a_line_with_an_earlier_one_answers_both() {
     let (mind, model, kept) = lamp(vec![Turn::says(&["Eight degrees, and Lan's at three."])]);
     let line = Line {
-        earlier: vec![pai_msgs::EarlierLine {
+        earlier: vec![EarlierLine {
             line: "l-1".into(),
             words: "what's the weather?".into(),
             who: Some(0),

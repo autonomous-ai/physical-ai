@@ -8,7 +8,7 @@
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
 use pai_mind::acts::BusActors;
-use pai_mind::bus_door::{self, BusDecisions, BusSenses};
+use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
 use pai_mind::{Mind, http};
@@ -214,6 +214,18 @@ fn run(args: Args) -> Result<(), String> {
                 }
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
+    {
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
+        std::thread::Builder::new()
+            .name("mind-notes".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::aloud::serve_notes(&asks, mind, handle, &stop) {
+                    eprintln!("pai-mind: mind/hear stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("mind/hear thread: {error}"))?;
     }
     let hear = {
         let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());

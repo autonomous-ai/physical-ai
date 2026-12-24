@@ -560,7 +560,7 @@ class LivePass(unittest.TestCase):
             self.assertFalse(self.task_pass(self.OFFER, o)["act_done"], o)
 
     def test_a_task_is_tied_by_the_yes_s_own_line_once_the_mind_hears_hearing_line(self):
-        # mind/hear gives the mind hearing/line's id: the yes is another line than the one that asked.
+        # The mind has hearing/line's id: the yes is another line than the one that asked.
         lines = [(1004200, "hearing/line", {"line": "w-line-1", "final": True}), (1020200, "hearing/line", {"line": "w-line-2", "final": True})]
         offer = (1006000, "mind/decision", dict(self.OFFER[2], cause_id="w-line-1"))
         run = (1022000, "mind/decision", dict(self.RUN[2], cause_id="w-line-2"))

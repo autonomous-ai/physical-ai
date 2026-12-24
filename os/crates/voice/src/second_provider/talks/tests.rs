@@ -126,7 +126,7 @@ async fn a_talk_no_turn_took_in_time_is_let_go() {
 #[tokio::test]
 async fn a_talk_that_breaks_off_is_a_failed_answer() {
     let limited = TalkPiece {
-        why: Some(MindWordsReply::USAGE_LIMIT.into()),
+        why: Some(TalkPiece::USAGE_LIMIT.into()),
         back_at: Some(1_790_000_000),
         ..last(1, "", AnswerEnd::Failed)
     };
@@ -169,4 +169,36 @@ async fn an_answer_that_never_comes_or_stops_coming_has_failed() {
     let said: Vec<Event> = answer(&talks).collect().await;
     assert_eq!(said, [text("One. "), Err(net::Error::Timeout("mind"))]);
     assert_eq!(begun.elapsed(), net::STALL);
+}
+
+/// A line typed on the lamp comes from the voice's other process, and is said on `hearing/line` by
+/// this one, which hears: its id goes back, beside a talk's pieces from another of its threads.
+#[test]
+fn a_typed_line_is_said_by_the_process_that_hears() {
+    let dir = std::env::temp_dir().join(format!("pai-typed-talk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bus = Bus::new(dir.join("b")).unwrap();
+    Talks::default().serve_for_test(&bus);
+    let mut lines = bus
+        .subscribe_typed(
+            pai_msgs::HearingLine::TOPIC,
+            "test",
+            pai_msgs::HearingLine::TYPE,
+        )
+        .unwrap();
+    crate::hearing::start(&dir.join("b"));
+    let mut talking = Hand::on(&bus).unwrap();
+    let mut typing = Hand::on(&bus).unwrap();
+    let stop = Handed::Stop {
+        talk: "none".into(),
+    };
+    talking.give("a-1", &stop, Duration::from_secs(5)).unwrap();
+    let said = typing
+        .typed("a-2", "do a happy wiggle", pai_ipc::monotonic_us())
+        .expect("said on hearing/line");
+    let line = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
+    let line: pai_msgs::HearingLine = line.parse().unwrap();
+    assert_eq!((line.line, line.r#final), (said, true));
+    assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
+    let _ = std::fs::remove_dir_all(dir);
 }

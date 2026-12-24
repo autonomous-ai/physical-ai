@@ -275,7 +275,7 @@ impl Mind {
     }
 }
 
-/// How a line the talker heard by `mind/hear` came out.
+/// How a line the talker heard as it was settled came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineEnd {
     /// The talker is at it, and has said nothing yet.
@@ -583,7 +583,7 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
-        // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
+        // Said once by its id, and a line the talker heard as it was settled was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
         // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
         // is said. A line it heard and was left silent on is still to be answered, by this talk.

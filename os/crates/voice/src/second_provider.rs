@@ -62,6 +62,7 @@ use tokio::{
 };
 
 mod after_forget;
+mod agent_line;
 mod agent_reply;
 mod ahead;
 
@@ -79,7 +80,6 @@ mod held_rename;
 mod kept_round;
 pub mod limit_local;
 pub mod link;
-mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
@@ -103,7 +103,7 @@ pub enum ChatTold {
     Only(&'static [&'static str]),
     Without(&'static [&'static str]),
 }
-pub use mind_ask::AgentLine;
+pub use agent_line::AgentLine;
 #[cfg(test)]
 pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Routable, Services};
@@ -9979,7 +9979,11 @@ impl Engine {
                     // A line typed on the lamp itself (`crate::typed_line`): its words are what
                     // the person said, whole, so they go on `voice/heard` with this request, as
                     // a spoken line's final words do.
-                    if typed
+                    let typed = typed.map(|line| {
+                        // The mind answers it by its line's id, and this turn waits for that.
+                        crate::hearing::line_is(request, Some(&line));
+                    });
+                    if typed.is_some()
                         && !shared
                             .emit(ProviderOutput::Transcript {
                                 request: None,
@@ -10006,7 +10010,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
-                            typed,
+                            typed: typed.is_some(),
                         },
                         None,
                         picture,
@@ -11871,10 +11875,9 @@ async fn spoken(
     // An answer older than this line, asked while it is open.
     let mut answer_waits = false;
     let mut told_ready = None;
-    let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
     let ahead = async {
         if settles_here {
-            agent_reply::asked_ahead(&shared, request, wordless).await;
+            agent_reply::asked_ahead(&shared, request).await;
         } else {
             std::future::pending::<()>().await;
         }
@@ -11898,7 +11901,7 @@ async fn spoken(
             if told_ready.is_none() {
                 kept_round::answer_ready(&shared, request);
                 eprintln!(
-                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said once all its speech is listened to"
+                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready or goes on: the sound ends once all its speech is listened to"
                 );
             }
             told_ready = Some(listened_us);
@@ -11914,7 +11917,6 @@ async fn spoken(
             () = &mut ahead, if !answer_waits => answer_waits = true,
             Some(result) = next_listened(&mut listened) => {
                 words_heard.listened(result);
-                tell_wordless.send_replace(words_heard.none_so_far());
             }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
@@ -14283,13 +14285,12 @@ async fn spoken(
         let says_kept = if empty {
             heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            // Its words end an answer it cut in its middle.
-            !asked_quiet(&text) && !kept_round::is_the_rest(&shared, request)
+            !asked_quiet(&text)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
             // is the agent's to answer: it is told how much was heard, and
-            // goes on, asks, or stays quiet (`mind/hear`, contract 0.110).
+            // goes on, asks, or stays quiet (contract 0.110).
             if empty
                 && line_words.is_none()
                 && let Some(of) = kept_round::cut_in_part(&shared, request)
@@ -14695,9 +14696,6 @@ async fn spoken(
             true => reread(&shared, request, &kept_sound, kept_from_us).await,
             false => None,
         };
-        if again.is_some() {
-            crate::hearing::read_whole(request);
-        }
         let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
         let harm = care_caught || harm_said(&shared, &words);
@@ -28645,7 +28643,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 });
             } else {
                 engine.submit(ProviderInput::Start {
@@ -28850,7 +28848,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
-                    typed: false,
+                    typed: None,
                 });
             } else {
                 engine.submit(ProviderInput::Start {

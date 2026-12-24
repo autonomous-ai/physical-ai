@@ -1,28 +1,23 @@
 # pai-mind
 
 Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
-[the contract](../../docs/brain-v3-contract.md), `mind/hear` and `mind/decision`).
+[the contract](../../docs/brain-v3-contract.md), `voice/say` in pieces and `mind/decision`).
 The page for readers is [docs/mind.md](../../docs/mind.md): what it reads, asks, answers, its rules
 and its times.
 
-One handler, `Mind::hear`, serves two doors:
+One handler, `Mind::hear`, has two ways in:
 
-- **The voice's hand-over** ([second-voice.md](../../docs/second-voice.md), "Local agent as the
-  mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
-  (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
-  `lamp-mind`, streaming on, and speaks the answer as it streams back. The voice itself no longer
-  uses it: it hands every line by `mind/hear` (`PAI_SECOND_AGENT_URL=bus:mind/hear`, its only way);
-  the eval (`pai-mind-eval`) and the virtual lamp's stand-in voice still do. It takes a line from
-  the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
+- **Every line settled as said to the lamp** (`src/aloud.rs`, contract 0.153): `call/verdict` says
+  so, and `hearing/line` has the words. The answer goes out as a talk, `voice/say` in pieces, as the
+  model writes it, until the voice says it was cut.
+- **A loopback chat-completions endpoint** for the eval (`pai-mind-eval`),
+  `POST /v1/chat/completions` on `--listen` (default `127.0.0.1:18454`): one user message with model
+  `lamp-mind`, streaming on. It takes a line from
+  the voice's unit alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
   systemd runs (the simulator's container, off Linux) or with `--login-callers` (a test's).
-- **The bus ask `mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked and
-  answered at once. The answer's words are then asked for by `mind/words` (private too), again after
-  each reply, as they are written: `{words: [..], ended}`. A stop there, or a voice that began to ask
-  and went silent for 3 s, is the hang-up of this door. Point the voice at it with
-  `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 
 Every id the mind makes (a decision `d-…`, an act `d-…-a<n>`, a chat line `h-…`, a recall's call
 id) carries a tag of the process's start (contract 0.2), so after a restart no actor answers a new
@@ -32,13 +27,13 @@ For each line it reads the kept `world/state` and the lamp's local time and date
 today's voice tells its second route), asks `memory/recall` (at most 400 ms, answered without it
 after that), and asks the fast model with a small list of acts. On the chat door it sends
 the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
-first sound waits for a few words, not a clause; the bus door gives the same pieces. It asks each act
+first sound waits for a few words, not a clause; a talk has the same pieces. It asks each act
 of the actor that owns it, asks the model once more, with no functions, to word what the acts came
 to, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
 said, quiet}`: names and closed settings, no words; `quiet` only when nothing was said, as the
 contract has it). The decision is said as the first words go, because pai-world gives a reply to the
 decision said before it began; if the mind acts after those words, it is said again, whole, under
-the same id. A line that says nothing is decided at its end. A newer line from either door stops an
+the same id. A line that says nothing is decided at its end. A newer line stops an
 older answer at its next piece; the voice hanging up cuts it, and no act is asked after that. On the
 chat door, an answer that ends whole ends with `[DONE]` (one that only acted, with no words, too); a
 cut one doesn't, and a line with nothing said and nothing done gets a 502, so the voice knows. Each
@@ -107,7 +102,7 @@ The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the
 `robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
 `reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
 
-A cut that no words came of (`mind/hear` with empty `words` and a `cut`, contract 0.110) is the
+A cut that no words came of (a last `hearing/line` with none, contract 0.110) is the
 model's too (`Held::for_no_words`): told what was heard and what was not, it goes on with the rest,
 asks whether they said something, or stays quiet. It gets no functions, and a failure says nothing.
 

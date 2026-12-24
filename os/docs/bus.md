@@ -661,8 +661,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 | Service | Stem | Served by | Called by |
 |---|---|---|---|
-| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` (merged on the branch) | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. The voice asks it with `PAI_SECOND_AGENT_URL=bus:mind/hear`; until that is proven on a lamp its set hand-over is the local endpoint, which `pai-mind` serves with the same handler and takes from `pai-voice.service` alone |
-| `mind/words` | `pai_msgs/MindWords` | `pai-mind` | `pai-voice`. Private: the answer's words, asked for again after each reply until it ends, so they come as they are written and no topic carries them. `stop` ends the answer |
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
 | `voice/talk` | `pai_msgs/VoiceTalk` | `pai-voice`'s second route | `pai-voice`'s say door. Private, inside the voice: one piece of a talk asked on `voice/say` (contract 0.153), or its stop, handed to the process that makes the words sound. Served only with `PAI_SECOND_AGENT_URL=bus:voice/say` |
 | `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-act` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-act`, `pai-mind` |
@@ -944,10 +943,9 @@ unit file). `pai-sim` writes the parts it starts; the container's entry
 script (`tools/virtual-lamp/entrypoint.sh`) writes the ones it starts itself
 (pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
 pai-memory) with `pai-sim units started BUS PID PROGRAM`, which takes the
-unit and user from the same product unit file. A pai-sim that hands lines to
-the mind as the voice does (the stand-in voice's hand-over, a scene's
-`--mind`), or sets a reminder in the schedule as the voice does (a scene's
-`remind`), writes itself as pai-voice the same way. Each change reads the table,
+unit and user from the same product unit file. A pai-sim that sets a reminder in
+the schedule as the voice does (a scene's `remind`) writes itself as
+pai-voice the same way. Each change reads the table,
 changes it and writes it back holding a lock (`sim-units.lock` beside it),
 so no launcher's row is lost to another's. Every part finds it by the bus
 root it is given already, so nobody is told where it is (no setting). A row

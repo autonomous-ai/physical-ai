@@ -118,6 +118,7 @@ impl Endpoint {
                         pending.cancel.store(true, Ordering::Release);
                     }
                     active.retain_mut(|pending| !pending.finished(&mut server, &teller));
+                    talks.read_verdicts();
                     let wait = if active.is_empty() {
                         Duration::from_millis(100)
                     } else {

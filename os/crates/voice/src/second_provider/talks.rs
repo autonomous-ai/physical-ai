@@ -1,7 +1,6 @@
 //! The talks being said, a piece at a time (`voice/say`'s `talk` and `n`,
 //! `docs/brain-v3-contract.md`): each piece's words go on as [`ChatEvent`]s
-//! the moment they come, so an answer is made into sound as it is written,
-//! as one asked of `pai-mind` by `mind/words` is.
+//! the moment they come, so an answer is made into sound as it is written.
 //!
 //! A talk that answers a heard line waits here for the turn that says it
 //! ([`Talks::answer`]), whichever of the two comes first. Dropping that
@@ -16,7 +15,7 @@ use pai_bus::{
     Bus,
     service::{Client, Server, Writer},
 };
-use pai_msgs::{AnswerEnd, MindWordsReply, TalkPiece};
+use pai_msgs::{AnswerEnd, TalkPiece};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -49,7 +48,8 @@ const NAME: &str = "voice/talk";
 const STEM: &str = "pai_msgs/VoiceTalk";
 const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 
-/// One piece handed on, or a talk stopped.
+/// One piece handed on, a talk stopped, or a line typed on the lamp itself
+/// (`crate::typed_line`), which the process that hears says on `hearing/line`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Handed {
@@ -61,6 +61,10 @@ pub(crate) enum Handed {
     },
     Stop {
         talk: String,
+    },
+    Typed {
+        words: String,
+        start_us: u64,
     },
 }
 
@@ -80,9 +84,22 @@ impl Hand {
     /// Hands it on under `id`, within `limit`: or the refusal's code, and
     /// `unavailable` when nobody took it.
     pub(crate) fn give(&mut self, id: &str, what: &Handed, limit: Duration) -> Result<(), String> {
+        self.ask(id, what, limit).map(drop)
+    }
+
+    /// The `hearing/line` id of a line typed on the lamp, said there by now;
+    /// none when it was not: muted, or no process that hears.
+    pub(crate) fn typed(&mut self, id: &str, words: &str, start_us: u64) -> Option<String> {
+        const WITHIN: Duration = Duration::from_secs(1);
+        let words = words.to_owned();
+        let said = self.ask(id, &Handed::Typed { words, start_us }, WITHIN);
+        Some(said.ok()?["line"].as_str()?.to_owned())
+    }
+
+    fn ask(&mut self, id: &str, what: &Handed, limit: Duration) -> Result<Value, String> {
         let body = serde_json::to_value(what).map_err(|_| "unavailable".to_owned())?;
         match self.0.call(id, &body, limit) {
-            Ok(_) => Ok(()),
+            Ok(said) => Ok(said),
             Err(error) if error.kind() == io::ErrorKind::Other => Err(error.to_string()),
             Err(_) => Err("unavailable".to_owned()),
         }
@@ -156,7 +173,7 @@ impl Talks {
                     match server.recv(READ_EVERY) {
                         Ok(Some(request)) => {
                             let taken = talks.handed(&request.body);
-                            let reply = taken.map(|()| json!({})).map_err(str::to_owned);
+                            let reply = taken.map_err(str::to_owned);
                             if let Err(error) = server.reply(request, reply) {
                                 eprintln!("pai-voice second: a talk's piece not answered: {error}");
                             }
@@ -172,23 +189,23 @@ impl Talks {
             .map(drop)
     }
 
-    fn handed(&self, body: &Value) -> Result<(), &'static str> {
+    fn handed(&self, body: &Value) -> Result<Value, &'static str> {
         match Handed::deserialize(body).map_err(|_| "invalid_piece")? {
             Handed::Piece {
                 piece,
                 line,
                 begins_before_us,
-            } => self.take(
-                piece,
-                line.as_deref(),
-                begins_before_us,
-                pai_ipc::monotonic_us(),
-            ),
-            Handed::Stop { talk } => {
-                self.stop(&talk);
-                Ok(())
+            } => {
+                let now_us = pai_ipc::monotonic_us();
+                self.take(piece, line.as_deref(), begins_before_us, now_us)?;
+            }
+            Handed::Stop { talk } => self.stop(&talk),
+            Handed::Typed { words, start_us } => {
+                let line = crate::hearing::typed_line(start_us, &words);
+                return Ok(json!({ "line": line }));
             }
         }
+        Ok(json!({}))
     }
 
     fn open(&self) -> std::sync::MutexGuard<'_, Vec<Talk>> {
@@ -254,7 +271,7 @@ impl Talks {
                 let _ = talk.out.send(Ok(ChatEvent::Done));
             }
             Some(AnswerEnd::Cut | AnswerEnd::Failed) => {
-                let limit = piece.why.as_deref() == Some(MindWordsReply::USAGE_LIMIT);
+                let limit = piece.why.as_deref() == Some(TalkPiece::USAGE_LIMIT);
                 talk.broke_off(limit.then_some(piece.back_at));
             }
         }
@@ -352,8 +369,7 @@ impl Talks {
 }
 
 impl Talk {
-    /// It ended before its end, as an answer of `mind/words` that fails
-    /// does: with none of its words out, the line has no answer at all.
+    /// It ended before its end: with none of its words out, the line has no answer at all.
     /// `limit`: the model's service has given all it gives, and when it
     /// answers again, if it said.
     fn broke_off(&self, limit: Option<Option<i64>>) {
