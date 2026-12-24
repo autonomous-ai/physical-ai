@@ -4,8 +4,9 @@
 # step on the lamp's speaker and keeps its results on the lamp, so the Mac
 # can leave for the next lamp at once.
 #
-#   factory-run.sh unset ID      lamp not set up: checks (r2, 4b, 4e–4g; 4i
-#                                the card, judged at the end), the
+#   factory-run.sh unset ID      a lamp set up from the app (from 18890 on its
+#                                body starts on no other): checks (r2, 4b,
+#                                4e–4g; 4i the card, judged at the end), the
 #                                servos calibrated when any is new or
 #                                replaced (servo-calibrate.py, spoken; the
 #                                reset button ends it, every press recorded),
@@ -88,7 +89,7 @@ names() {
 V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
 export V2_PRIVACY_FROM_BUILD   # hatv2-controls.sh's
 V2_FROM_BUILD=21233            # the oldest build a HAT v2 lamp passes on
-[[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 mkdir -p "$DIR"
 exec >>"$LOG" 2>&1
 cd "$HOME_DIR" || exit 2

@@ -6,7 +6,9 @@
 #
 #   factory-lamp.sh start ID...         lamps not set up, one after another:
 #                                       join lamp-ID's hotspot, copy the kit,
-#                                       start its run on the lamp, leave (~20 s)
+#                                       start its run on the lamp, leave (~20 s).
+#                                       From lampOS 18890 on the run stops at its
+#                                       first check there: bench/frun.sh, once set up
 #   factory-lamp.sh follow ID           stay on lamp-ID's hotspot and print its
 #                                       run as it goes, until PASS or FAIL, then
 #                                       save its results (results.py)
@@ -54,7 +56,7 @@ STATE=${STATE:-$HOME/.factory-lamp}
 mkdir -p "$STATE/records"
 say() { echo "factory-lamp: $*"; }
 die() { echo "factory-lamp: FAILED: $*" >&2; exit 1; }
-usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 [[ $MODE == jump-home || ( $MODE =~ ^(start|follow|selftest|collect)$ && $# -ge 1 ) ]] || usage
 JUMP=${JUMP:-}; JKH=$STATE/known_hosts_jump
 # Through the jump, sshpass answers its password and expect the lamp's;

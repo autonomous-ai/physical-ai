@@ -11,7 +11,10 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 ## The round
 
 - `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `LAMP_COLOR=dune frun.sh ID IP` records the lamp's colour (default charcoal). `frun.sh` clears the old
-  `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
+  `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's; when only the
+  connection broke it asks the lamp whether its run is on. A run that is gone without a PASS or FAIL (the plug, a stop) ends the wait
+  with exit 1 (`run-look.sh`, `run-watch.sh`), and an update of the lamp's own is waited for 17 minutes at most. It makes the spoken
+  prompts again when an older kit made them, and starts nothing from a copy of the kit outside git;
   `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
   gets `~/.factory-lamp/kit/steps.sh` and a renamed one its own build's, out of this clone (`../tools/steps-for.sh`; it says
   so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
@@ -20,7 +23,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
 - `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure
-- `burnsafe.sh ID IP` — lampOS stopped (`stoplampos.sh ID`), burn-in, then `rst.sh` only if memory and storage PASS
+- `burnsafe.sh ID IP` — lampOS stopped (`stoplampos.sh ID`, which stops nothing while an update is under way), burn-in, then `rst.sh` only if memory and storage PASS
 - `skipoff.sh ID IP` — burn-in recorded SKIPPED (internal-use lamp), then `rst.sh`
 - `rec-off.sh ID IP VERDICT PEAK` — a burn-in recorded by hand, then `rst.sh`
 - `env50off.sh ID IP` — factory env at acceleration 50 (`frun50.sh`, `steps-acc50.sh`; on a renamed lamp its own build's
@@ -35,18 +38,20 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   hotspot via opidev1 and powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS: the SEN63C gate,
   a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
-- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the results saved, the right
-  host, the record (`pass`, `ship` or `any`), nothing in the way (`../tools/lamp-guard.sh`, below), the path unit and
-  every lampOS part stopped first, and the reset unit's launch checked; if one fails, nothing is reset. A lamp with no
-  test record is never reset. A reset ends the factory run's hold on the lamp's updates
+- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the right host and the right board (the
+  one this Mac last saved results of under that name; `END0=<its end0 address>` in front says another one is meant), the
+  results saved, the record (`pass`, `ship` or `any`), nothing in the way (`../tools/lamp-guard.sh`, below), the updater, the path
+  unit and every lampOS part stopped first, the servos let go, and the reset unit's launch checked; if one fails, nothing is reset.
+  A lamp with no test record is never reset. A reset ends the factory run's hold on the lamp's updates
 - `rstoff.sh` (`off/`), `rstoff-ship.sh`, `rstoff-park.sh`, `rstoff-nf.sh` (`offnf/`: no factory PASS needed) — the hotspot
   check and power-off through opidev1. Each exits 1 when the lamp was not reached, its check said `VERDICT: NOT`,
   or it still answers; `rst*.sh` and `finish.sh` then report the failure
 - **`../tools/lamp-guard.sh` goes to the lamp with every one of them** (and `lamp-names.sh` with it), `hotchk.sh` and `offhot.sh` too, and no lamp is
-  reset or switched off without its `GUARD|ok`: not while an update or the rename is under way, not after lampOS refused
-  one for good or a rename left a mark, not with a real file at a moved old name, not with the privacy slide closed. A
-  pass also needs the whole factory record, by a kit that says which one it is. The lead's `ship` and `park` ways print
-  what a pass would miss, and go on. `~/.factory-lamp/kit` is no longer used for the power-off check
+  reset or switched off without its `GUARD|ok`: not while an update, the rename, a run, a benchmark or a burn-in is on, not after
+  lampOS refused an update for good or a rename left a mark, not with a real file at a moved old name, not with the privacy slide
+  closed or read backwards. The ship way (`SHIP_VERDICT`, noted after the last run) also needs the CPU stress, the inputs, the fan
+  and the board setup of that run, on this board. A pass needs the whole record, by a kit that says which one it is. What a
+  stricter way would refuse is printed. `~/.factory-lamp/kit` is no longer used for the power-off check
 - every lamp's results are saved on this Mac and in the backend (`../tools/results.py save ID IP`) by `fenv.sh`,
   `frun50.sh` and `burn.sh` as they end, and before every reset; `../tools/results.py` reads them back
 
@@ -62,7 +67,8 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 The `lamp-check.sh` these run (in `chk/`, `park/`, `ship/`, `offnf/`; `rstoff.sh` sends `chk/`'s) holds lamp-body
 off while it reads the servos: a drop-in `[Unit] ConditionPathExists=!/run/lamp-test/hold-body` in
 `/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf` (`pai-body.service.d` on a renamed lamp) plus the hold file (a runtime mask does not keep
-lamp-body stopped on these lamps), taken away when the read is done.
+lamp-body stopped on these lamps). The hold file goes when the read is done; the drop-in stays until the next boot, as the reload
+to be rid of it would start every stopped part of a set-up lamp, lamp-body too.
 
 ## Status
 
