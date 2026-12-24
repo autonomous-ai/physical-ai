@@ -3035,6 +3035,10 @@ What the body does with the request:
 - One any frame of which would take the lamp more than 22 mm off its
   base's axis is refused whole ("Not tipping over" below).
 
+**The product runs `--idle off` since 24 December (#12872): at rest a lamp
+breathes, and it moves when something makes it move, never by a clock.** The
+shifts below are kept until an idle film has shown that is right; then they go.
+
 With `--idle on` a lamp standing at rest shifts a little by itself now and
 then: anything alive that stands with nothing to do does. Not on a clock
 (until 2026-10-16 it was every 18 s, `idle` after `idle` all afternoon on
