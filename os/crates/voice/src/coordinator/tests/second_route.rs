@@ -5518,7 +5518,6 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
 fn a_request_still_being_said_is_not_ended_for_a_ready_answer() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         second_holds: true,
         speech_frames: 110,
