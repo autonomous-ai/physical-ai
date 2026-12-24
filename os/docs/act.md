@@ -111,6 +111,11 @@ light and a paired computer's moves go as before.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and the lamp's
   own new idea is passed over as `busy`.
+- **An answer the voice gives a person has the voice** from `voice/phrase`'s
+  `began` to its `ended` (contract 0.120). It is told, never asked. Meanwhile the
+  lamp's own remark is let go as `busy`, and an answer the stream asks for waits.
+  `act/now` shows it under the line's id. A voice that is gone (`voice/state`
+  silent for 3 s) or has started again ends it.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. The body checks that against what really plays and
