@@ -1499,6 +1499,37 @@ def look_stays_test():
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
 
+def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
+    """He is followed from 10 s, the stream takes to the mug at 20 s and he calls at 50 s. `let_go` and `back`: the head's
+    counts round while it attends to the mug, and after his call."""
+    r = Recording().world(5.0)
+    r.add(20.0, "thought/attends", {"step": "s5", "to": "thing", "since_us": 20 * S}, source="thought")
+    r.add(49.0, "hearing/turn", {"line": "l1", "state": "speaking"})
+    r.add(50.0, "call/verdict", {"line": "l1", "kind": "start"})
+    for tick in range(20, 580):
+        t = tick / 10
+        off = 0 if t < 10 else 110 if t < 24 else let_go if t < 50.5 else back
+        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
+                                       "position": [0.0, 0.0, off * math.pi / 2048]}, recv_us=int(t * S))
+        held = 20.1 < t < 49 or (not again and t >= 49)
+        face = {"x": 0.3, "y": 0.0, "size": 0.2, "turned": 0.0} if there or not held else None
+        r.add(t, "body/gaze_command", {"face": face, **({"let_go": True} if held and says and there else {})},
+              source="attention", recv_us=int(t * S))
+    return r
+
+
+def lets_go_test():
+    run = lambda r: r.run("thought-lets-go")
+    expect("thought-lets-go: passes", run(lets_go_scene()), 0, "PASS head-back")
+    expect("thought-lets-go: a head that stays on him fails", run(lets_go_scene(let_go=110)), 1, "FAIL head-lets-go")
+    expect("thought-lets-go: a head his call doesn't bring back fails", run(lets_go_scene(back=0)), 1, "FAIL head-back")
+    expect("thought-lets-go: aims that go on having it follow fail", run(lets_go_scene(says=False)), 1, "FAIL aims-let-go")
+    expect("thought-lets-go: aims that say nobody is there fail", run(lets_go_scene(there=False)), 1, "FAIL aims-let-go")
+    expect("thought-lets-go: aims that let go of him after his call fail", run(lets_go_scene(again=False)), 1, "FAIL aims-back")
+    expect("thought-lets-go: a stream that attends to no thing fails", run(lets_go_scene().without("thought/attends")), 1,
+           "FAIL attends")
+
+
 def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140)):
     """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
     doesn't move, `stuck` doesn't come back and `refused` isn't played."""
@@ -1778,10 +1809,69 @@ def need_focus_test():
         return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-need-focus: each step told both, passes", run(), 0, "PASS not-asked-again")
     expect("seam-need-focus: asked again is told as a count", run(again=(40.0, 60.0)), 0, "WARN asked-again")
+    def run_minute(grow):
+        r = Recording().world(4.0).add(12.0, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.add(22.0, "voice/heard", {"text": "I need to focus"})
+        r.add(23.0, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
+        rows = []
+        for k in range(50):
+            at = 29.0 + k
+            if k % 3 == 0:
+                r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+            row = ask(at, both.format(a=int(at - 22), b=int(at - 23)))
+            row["body"]["messages"] = [{"role": "user", "content": "x"}] * (2 * grow * (k // 3)) + row["body"]["messages"]
+            rows.append(row)
+        r.files = {"thought.jsonl": stream_asked(rows)}
+        return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-need-focus: the same ask again is one entry, passes", run_minute(0), 0, "PASS a-repeat-folds")
+    expect("seam-need-focus: an entry for each time it repeats itself fails", run_minute(1), 1, "FAIL a-repeat-folds")
     expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
+    expect("seam-need-focus: told by the time, not by an age, passes", run(told='at 10:00, they said to you: "i need to focus"\nat 10:00, you said: "okay, i\'ll let you work."'),
+           0, "PASS told-his-words")
     expect("seam-need-focus: its answer lost fails", run(told='{a} s ago, they said to you: "i need to focus"'), 1, "FAIL told-its-answer")
     expect("seam-need-focus: never answered fails", run(answered=False), 1, "FAIL answered")
     expect("seam-need-focus: no question first is no case", run(asked=False), 1, "FAIL case-asked-first")
+
+
+def repeat_test():
+    focus = ['you said: "Do you like the tea?"', 'they said to you: "I need to focus"', 'you said: "Okay, I\'ll let you work."']
+    def sent(at, texts):
+        return {"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": "You are a lamp."}]
+                                                 + [m for t in texts for m in ({"role": "user", "content": t}, {"role": "assistant", "content": "a record"})][:-1]}}
+    def run_focus(grow=0, twice=False, answers=1):
+        r = Recording().world(4.0)
+        r.add(12.0, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.add(22.0, "voice/heard", {"text": "I need to focus"})
+        for k in range(answers):
+            r.add(23.0 + k, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
+        told = focus + focus[1:2] * twice
+        r.files = {"thought.jsonl": stream_asked([sent(30.0 + k, told + ["nothing new"] * (1 + grow * k)) for k in range(50)])}
+        return r.world(88.0).run("repeat-focus", "--thought-asked", "{dir}/thought.jsonl")
+    expect("repeat-focus: an entry for each thing that happened, passes", run_focus(), 0, "PASS grows-by-events")
+    expect("repeat-focus: an entry for each step fails", run_focus(grow=1), 1, "FAIL grows-by-events")
+    expect("repeat-focus: his words told twice fails", run_focus(twice=True), 1, "FAIL his-words-once")
+    expect("repeat-focus: answered twice fails", run_focus(answers=2), 1, "FAIL answered-once")
+    def run_quiet(grow=0, stops=False, told=True):
+        r = Recording().add(5.0, "world/events", {"kind": "arrived"}).world(6.0).add(900.0, "world/events", {"kind": "sudden_sound"})
+        at = [40.0 + 20 * k for k in range(88)]
+        rows = [sent(t, ["he came"] + ["a sudden sound"] * (told and t > 900) + ["nothing new"] * (1 + grow * k)) for k, t in enumerate(at)
+                if not (stops and 500 < t < 700)]
+        r.files = {"thought.jsonl": stream_asked(rows)}
+        return r.world(1800.0).run("repeat-quiet", "--thought-asked", "{dir}/thought.jsonl")
+    expect("repeat-quiet: one knock and one entry more, passes", run_quiet(), 0, "PASS told-the-knock")
+    expect("repeat-quiet: growing by the clock fails", run_quiet(grow=1), 1, "FAIL grows-by-events")
+    expect("repeat-quiet: a stream that stops thinking fails", run_quiet(stops=True), 1, "FAIL keeps-thinking")
+    expect("repeat-quiet: a knock not told fails", run_quiet(told=False), 1, "FAIL told-the-knock")
+    def run_long(talker=True, stream=True):
+        r = Recording().world(4.0).add(20.0, "voice/heard", {"text": "Hey Lamp, my sister Nora is visiting on Friday"})
+        r.add(630.0, "voice/heard", {"text": "Hey Lamp, who is visiting me on Friday?"})
+        r.add(631.0, "voice/line", {"text": "Your sister Nora.", "by": "lamp", "source": "reply"}, source="voice")
+        r.files = {"thought.jsonl": stream_asked([sent(640.0, ["my sister Nora is visiting"] if stream else ["he asked"])]),
+                   "mind.jsonl": stream_asked([sent(630.1, ["my sister Nora is visiting"] if talker else ["who is visiting"])])}
+        return r.world(660.0).run("repeat-long", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/mind.jsonl")
+    expect("repeat-long: both models have it ten minutes later, passes", run_long(), 0, "PASS talker-has-it")
+    expect("repeat-long: lost to the talker fails", run_long(talker=False), 1, "FAIL talker-has-it")
+    expect("repeat-long: lost to the stream fails", run_long(stream=False), 1, "FAIL stream-has-it")
 
 
 def looks_line_test():
@@ -2011,6 +2101,7 @@ def main():
     thought_knock_test()
     first_joke_test()
     look_stays_test()
+    lets_go_test()
     looks_alone_test()
     giver_test()
     ends_test()
@@ -2023,6 +2114,7 @@ def main():
     forget_test()
     same_ask_test()
     need_focus_test()
+    repeat_test()
     looks_line_test()
     learned_test()
     note_test()

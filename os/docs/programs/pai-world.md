@@ -49,6 +49,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
 | `light/drawn` | – | `pai-voice` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | `pai-voice` |
@@ -67,7 +68,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `tasks/status` | – | `pai-tasks` |
-| `thought/now` | – | `pai-thought` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |

@@ -7,8 +7,8 @@
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, Level,
-    NameHeard, WorldState, WorldView,
+    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, HearingTurn,
+    Level, NameHeard, ThoughtAttends, TurnState, WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -151,7 +151,13 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // The lamp's name rising (`name/rising`, pai-name's first sign while the
     // name is still being said): the caller is glanced at before the line is.
     let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    // A line as it begins (`hearing/turn`), before any word of it is known: who
+    // says it is looked at, which shows them the lamp heard.
+    let mut lines = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
+    // What the stream attends to when nothing asks for its head (contract 0.143).
+    let mut attends =
+        bus.subscribe_typed(ThoughtAttends::TOPIC, SUBSCRIBER, ThoughtAttends::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     // The head's aim: pai-body takes it from pai-attention.service as pai
     // (`pai_body::targets::GAZE`), within its 250 ms.
@@ -213,6 +219,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     if verdict.kind == Some(CallKind::Start) {
                         attention.line_called(&verdict.line, now());
                     }
+                    if verdict.settled {
+                        attention.line_settled(&verdict.line);
+                    }
                     true
                 }
                 _ => false,
@@ -222,6 +231,20 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     attention.name_rising(heard.ago_ms, now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingTurn>() {
+                Ok(turn) if turn.check().is_ok() => {
+                    if turn.state != TurnState::Ended {
+                        attention.line_heard(&turn.line, now());
+                    } else if turn.words == Some(false) {
+                        // Room sound, no words: nobody said a line.
+                        attention.line_settled(&turn.line);
+                    }
                     true
                 }
                 _ => false,
@@ -241,6 +264,19 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
+        any |= take(&mut attends, &mut counts, |message| {
+            match message.parse::<ThoughtAttends>() {
+                Ok(said) if said.check().is_ok() => {
+                    // Both on the stream's own clock, so the age is right on
+                    // any other.
+                    let ago = |at: u64| message.header.at_us.saturating_sub(at);
+                    let chosen = ago(said.said_at_us.unwrap_or(said.since_us));
+                    attention.attends_aged(&said, said.seen_at_us.map(ago), Some(chosen), now());
+                    true
+                }
+                _ => false,
+            }
+        });
         let now_us = now();
         // The head is aimed once a look, from the newest look read, the focus
         // as it stands after it; and once more, at nobody, when the looks stop.
@@ -250,6 +286,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             attention.looks_stopped(now_us).then_some(Gaze {
                 face: None,
                 age_ms: None,
+                let_go: false,
+                thing: None,
             })
         };
         if gaze.is_some_and(|gaze| aim.publish_json(now_us, &gaze).is_ok()) {

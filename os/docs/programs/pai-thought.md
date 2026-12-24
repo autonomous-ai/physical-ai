@@ -48,8 +48,9 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|---|
 | `act/request` | event | `pai-act` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `thought/attends` | kept | `pai-attention` |
 | `thought/listening` | – | `pai-call` |
-| `thought/now` | – | `pai-act`, `pai-world` |
+| `thought/now` | – | `pai-act` |
 | `thought/step` | event | `pai-mind` |
 
 ## Asks
@@ -68,7 +69,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
 
 <!-- /facts -->
 

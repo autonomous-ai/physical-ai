@@ -340,6 +340,8 @@ pub struct WorldHold {
 #[serde(rename_all = "lowercase")]
 pub enum FocusWhy {
     Called,
+    /// They say the line the lamp hears now (contract 0.142).
+    Heard,
     Speaking,
     Facing,
     Arrived,

@@ -427,7 +427,10 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         scope: None,
         ask: ask.map(str::to_owned),
         own: None,
-        answers: None,
+        answers: asked["answers_line"]
+            .as_str()
+            .filter(|line| pai_msgs::is_id(line))
+            .map(str::to_owned),
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(at_us, &line);
