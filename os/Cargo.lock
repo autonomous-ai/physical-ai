@@ -2948,7 +2948,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
 ]
 
@@ -4078,6 +4077,7 @@ dependencies = [
  "pai-turn-end-wire",
  "pai-turn-owner",
  "pai-voice-processes",
+ "pai-volume",
  "pai-weather-skill",
  "reqwest",
  "rtrb",
@@ -4129,6 +4129,20 @@ dependencies = [
 [[package]]
 name = "pai-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "pai-volume"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-schedule",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "pai-weather-skill"

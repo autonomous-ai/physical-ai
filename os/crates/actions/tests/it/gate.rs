@@ -6,9 +6,8 @@ use pai_bus::Bus;
 use pai_msgs::{GateHold, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::{
-    fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::net::UnixStream,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -35,26 +34,9 @@ fn an_act_the_gate_holds_is_dropped_by_the_gate_and_not_started() {
         .prefix("agh-")
         .tempdir_in("/tmp")
         .unwrap();
-    let bin = root.path().join("bin");
     let runtime = root.path().join("run");
-    fs::create_dir(&bin).unwrap();
-    fs::write(root.path().join("raw"), "50\n").unwrap();
-    // A mixer of its own, as `volume_evidence.rs` has.
-    let script = bin.join("amixer");
-    fs::write(
-        &script,
-        r##"#!/bin/sh
-if [ "$3" = sget ]; then
-    read -r raw < "$MIXER_RAW"
-    printf '[%s%%]\n' "$raw"
-else
-    printf '%s\n' "${6%\%}" > "$MIXER_RAW"
-fi
-"##,
-    )
-    .unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     let bus = Bus::new(root.path().join("bus")).unwrap();
+    let _ring = super::Ring::on(&bus);
     let mut gate = bus
         .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
         .unwrap();
@@ -74,15 +56,7 @@ fi
                 runtime.to_str().unwrap(),
                 "--bus-root",
                 bus.root().to_str().unwrap(),
-                "--mixer-card",
-                "fixture",
-                "--mixer-control",
-                "Speaker",
             ])
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env("MIXER_RAW", root.path().join("raw"))
-            .env("PAI_OUTPUT_CAPS", "off")
-            .env("PAI_REQUESTED_AUDIO", "off")
             .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -96,22 +70,22 @@ fi
         std::thread::sleep(Duration::from_millis(5));
     }
     let socket = runtime.join("call.sock");
-    let raw = || fs::read_to_string(root.path().join("raw")).unwrap();
-    // Held: answered `held`, the volume untouched.
+    let asked = || bus.latest(pai_actions::light::WANTED).unwrap().is_some();
+    // Held: answered `held`, the light not asked.
     let reply = ask(
         &socket,
-        json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-1", "cause": "i.1"}),
+        json!({"op": "call", "name": "light_on", "args": {}, "id": "ask-1", "cause": "i.1"}),
     );
     assert_eq!(
         (reply["ok"].clone(), reply["code"].clone()),
         (json!(false), json!("held")),
         "{reply}"
     );
-    assert_eq!(raw().trim(), "50");
+    assert!(!asked());
     // A claim spares nothing by itself: this test is no part that may say
     // `person`, and not pai-skills, whose runs are weighed before they begin.
     let claimed = |id: &str, priority: &str| {
-        json!({"op": "call", "name": "volume_up", "args": {}, "id": id,
+        json!({"op": "call", "name": "light_on", "args": {}, "id": id,
         "claim": {"source": "skill:smoky-air", "priority": priority,
             "clock_id": pai_bus::kernel_boot_id().unwrap_or("no boot id"),
             "until_us": pai_ipc::monotonic_us() + 2_000_000}})
@@ -123,7 +97,7 @@ fi
     gate.publish_json(bus.now().monotonic_us, &hold(&["own"]))
         .unwrap();
     assert_eq!(ask(&socket, claimed("ask-2", "skill"))["code"], "held");
-    assert_eq!(raw().trim(), "50");
+    assert!(!asked());
     gate.publish_json(bus.now().monotonic_us, &hold(&["light"]))
         .unwrap();
     assert_eq!(ask(&socket, claimed("ask-3", "skill"))["ok"], true);
@@ -132,7 +106,7 @@ fi
         .unwrap();
     let reply = ask(
         &socket,
-        json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-4"}),
+        json!({"op": "call", "name": "light_on", "args": {}, "id": "ask-4"}),
     );
     assert_eq!(reply["ok"], true, "{reply}");
     let mut outcomes = Vec::new();

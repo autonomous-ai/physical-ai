@@ -21,7 +21,7 @@
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
 //! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
-//! (pai-actions' `actions/call`) and the ring's light requests
+//! (the action layer's `act/ask`) and the ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -268,13 +268,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
-    // The speaker's volume, asked of pai-actions on the bus's
-    // `actions/call`; a unit from before it still passes `--actions-socket`,
+    // The speaker's volume, asked on the bus's `act/ask`; a unit from before it still passes `--actions-socket`,
     // taken and ignored.
     if option(arguments, "--actions-socket").is_some() {
         eprintln!(
             "pai-control: --actions-socket is no longer used: the volume is asked on the bus's {}",
-            pai_control::parts::ACTIONS_SERVICE
+            pai_msgs::ActAskReply::SERVICE
         );
     }
     let bus = match option(arguments, "--bus-root") {
@@ -497,8 +496,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
-    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
-    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
+    // The `volume` op, asked on the bus's act/ask, only with a bus.
+    let volume = bus.as_ref().map(|bus| bus.root().to_owned());
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {

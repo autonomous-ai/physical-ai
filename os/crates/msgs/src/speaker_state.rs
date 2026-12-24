@@ -28,7 +28,7 @@ impl SpeakerState {
     pub const TYPE: &str = "pai_msgs/SpeakerState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/state";
-    pub const SOURCE: &str = "actions";
+    pub const SOURCE: &str = "volume";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -119,7 +119,7 @@ impl SpeakerVolume {
     pub const TYPE: &str = "pai_msgs/SpeakerVolume";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/volume";
-    pub const SOURCE: &str = "actions";
+    pub const SOURCE: &str = "volume";
 
     /// The volume now replaces the one before.
     pub fn declaration() -> Declaration {

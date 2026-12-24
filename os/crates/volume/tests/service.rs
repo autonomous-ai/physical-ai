@@ -1,19 +1,22 @@
-//! The real Actions socket and bus, with a mixer that can stop at its I/O edge.
-use pai_actions::{
-    Executive, caps,
+//! The real service and bus, with a mixer that can stop at its I/O edge.
+use pai_bus::{
+    Bus, Subscriber,
+    service::{Caller, Client, Server, Writer},
+};
+use pai_ipc::volume_call::{SERVICE, TYPE};
+use pai_msgs::{Diagnostic, OutputCaps, SpeakerState};
+use pai_volume::{
+    caps,
     caps_service::{Config, Moment, Service as CapsService},
-    light::Light,
-    server::{CALL_SOCKET, READY_FILE, serve_with_clock_and_outputs, serve_with_clock_and_speaker},
+    service::{Speaker, serve},
     sound::{Mixer, Volume},
     speaker_state::Service,
 };
-use pai_bus::Bus;
-use pai_msgs::{OutputCaps, SpeakerState};
 use serde_json::{Value, json};
 use std::{
-    io::{self, BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
-    path::{Path, PathBuf},
+    cell::RefCell,
+    io,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering},
@@ -33,33 +36,6 @@ fn restriction(token: &str, issued: u64, volume: Option<u8>, light: Option<u16>)
         valid_until_unix_ms: issued + 60_000,
         light_channel_max: light,
         volume_raw_max: volume,
-    }
-}
-
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        false
-    }
-}
-
-struct WorkingLight(Arc<Mutex<pai_msgs::Light>>);
-impl Light for WorkingLight {
-    fn there(&mut self) -> bool {
-        true
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        Some(self.0.lock().unwrap().clone())
-    }
-    fn ask(&mut self, light: &pai_msgs::Light) -> bool {
-        *self.0.lock().unwrap() = light.clone();
-        true
     }
 }
 
@@ -154,11 +130,11 @@ impl Mixer for Fake {
 
 struct Running {
     _home: tempfile::TempDir,
-    dir: PathBuf,
     bus: Bus,
     control: Arc<Control>,
     stop: Arc<AtomicBool>,
-    stop_on_readiness_loss: Arc<AtomicBool>,
+    /// Its health as last said, whether the limits stand: what it says, not what it holds.
+    health: RefCell<(Subscriber, Option<bool>)>,
     clock: Arc<AtomicU64>,
     join: Option<JoinHandle<io::Result<()>>>,
 }
@@ -171,26 +147,33 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-fn ask(dir: &Path, name: &str, args: Value) -> Value {
-    exchange(dir, json!({"op":"call","name":name,"args":args}))
+fn ask(bus: &Bus, name: &str, args: Value) -> Value {
+    exchange(bus, json!({"op":"call","name":name,"args":args}))
 }
 
-fn exchange(dir: &Path, request: Value) -> Value {
-    receive(queue(dir, request).unwrap()).unwrap()
+fn exchange(bus: &Bus, request: Value) -> Value {
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let id = format!("ask{}", ASKED.fetch_add(1, Ordering::Relaxed));
+    Client::new_private(bus, SERVICE, TYPE, "act")
+        .unwrap()
+        .call(&id, &request, Duration::from_secs(5))
+        .unwrap()
 }
 
-fn queue(dir: &Path, request: Value) -> io::Result<UnixStream> {
-    let mut socket = UnixStream::connect(dir.join(CALL_SOCKET))?;
-    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
-    socket.set_write_timeout(Some(Duration::from_secs(5)))?;
-    writeln!(socket, "{request}")?;
-    Ok(socket)
+/// The service on `bus`, every caller named as `pai-act`.
+fn server(bus: &Bus) -> Server {
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("pai-act.service".into()),
+    };
+    let callers = &[Writer::new("pai-act.service", "root")];
+    Server::bind_private_for_test(bus, SERVICE, TYPE, "volume", callers, caller).unwrap()
 }
 
-fn receive(socket: UnixStream) -> io::Result<Value> {
-    let mut line = String::new();
-    BufReader::new(socket).read_line(&mut line)?;
-    serde_json::from_str(&line).map_err(io::Error::other)
+fn health(bus: &Bus) -> pai_bus::Publisher {
+    bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "volume")
+        .unwrap()
 }
 
 impl Running {
@@ -205,15 +188,7 @@ impl Running {
         level: u8,
         block_initial: bool,
     ) -> (Self, Option<Block>) {
-        Self::prepared_outputs(
-            enabled,
-            caps_enabled,
-            restored,
-            level,
-            block_initial,
-            false,
-            None,
-        )
+        Self::prepared_outputs(enabled, caps_enabled, restored, level, block_initial, false)
     }
 
     fn prepared_outputs(
@@ -223,10 +198,8 @@ impl Running {
         level: u8,
         block_initial: bool,
         publication_failure: bool,
-        light: Option<WorkingLight>,
     ) -> (Self, Option<Block>) {
-        let home = tempfile::tempdir().unwrap();
-        let dir = home.path().join("actions");
+        let home = tempfile::tempdir_in("/tmp").unwrap();
         let root = home.path().join("bus");
         let bus = Bus::new(&root).unwrap();
         let speaker =
@@ -259,7 +232,6 @@ impl Running {
         });
         let barrier = block_initial.then(|| control.block(Edge::Read));
         let stop = Arc::new(AtomicBool::new(false));
-        let stop_on_readiness_loss = Arc::new(AtomicBool::new(false));
         let clock = Arc::new(AtomicU64::new(0));
         let caps = caps_enabled.then(|| {
             let clock = clock.clone();
@@ -269,52 +241,39 @@ impl Running {
             })
             .unwrap()
         });
+        let heard = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut serving = server(&bus);
         let join = {
-            let (dir, control, stop, clock) =
-                (dir.clone(), control.clone(), stop.clone(), clock.clone());
-            let boundary = stop_on_readiness_loss.clone();
+            let (control, stop, clock) = (control.clone(), stop.clone(), clock.clone());
+            let health = health(&bus);
             std::thread::spawn(move || {
                 let base = Instant::now();
-                let now = || {
-                    if boundary.load(Ordering::Acquire) && !dir.join(READY_FILE).exists() {
-                        boundary.store(false, Ordering::Release);
-                        stop.store(true, Ordering::Release);
-                    }
-                    base + Duration::from_micros(clock.load(Ordering::Acquire))
-                };
-                let mut executive = Executive {
+                let now = || base + Duration::from_micros(clock.load(Ordering::Acquire));
+                let speaker = Speaker {
                     sound: Some(Volume::new(Fake(control), 100)),
-                    light,
-                };
-                serve_with_clock_and_outputs(
-                    &dir,
-                    &mut executive,
-                    &stop,
-                    None,
-                    None,
-                    &now,
+                    owed: None,
                     caps,
-                    speaker,
-                )
+                    state: speaker,
+                    said: None,
+                    health: Some(health),
+                };
+                serve(&mut serving, speaker, &stop, &now)
             })
         };
         let running = Self {
             _home: home,
-            dir,
             bus,
             control,
             stop,
-            stop_on_readiness_loss,
+            health: RefCell::new((heard, None)),
             clock,
             join: Some(join),
         };
-        until("serving boundary", || {
-            if restored && block_initial {
-                running.dir.join(CALL_SOCKET).exists()
-            } else {
-                running.dir.join(READY_FILE).exists()
-            }
-        });
+        if !block_initial {
+            until("serving", || running.heard());
+        }
         if enabled && !block_initial && !publication_failure {
             until("first confirmed read", || {
                 running.latest().volume_raw == Some(if restored { level.min(40) } else { level })
@@ -326,6 +285,23 @@ impl Running {
     fn start(enabled: bool, level: u8) -> Self {
         Self::new(enabled, level, false).0
     }
+    /// Whether it has said how it is.
+    fn heard(&self) -> bool {
+        let mut health = self.health.borrow_mut();
+        let mut heard = false;
+        while let Some(said) = health.0.recv(Duration::from_millis(1)).unwrap() {
+            let said: Diagnostic = said.parse().unwrap();
+            let ready = said.values.iter().find(|v| v.key == "output_caps_ready");
+            health.1 = ready.map(|ready| ready.value == "true");
+            heard = true;
+        }
+        heard
+    }
+    /// Whether the limits stand, by its health.
+    fn ready(&self) -> bool {
+        self.heard();
+        self.health.borrow().1.unwrap_or(false)
+    }
     fn latest(&self) -> SpeakerState {
         self.bus
             .latest(SpeakerState::TOPIC)
@@ -335,18 +311,18 @@ impl Running {
             .unwrap()
     }
     fn ask(&self, name: &str, args: Value) -> Value {
-        ask(&self.dir, name, args)
+        ask(&self.bus, name, args)
     }
     fn private(&self, request: Value) -> Value {
-        exchange(&self.dir, request)
+        exchange(&self.bus, request)
     }
     fn begin_private(&self, request: Value) -> JoinHandle<Value> {
-        let dir = self.dir.clone();
-        std::thread::spawn(move || exchange(&dir, request))
+        let bus = self.bus.clone();
+        std::thread::spawn(move || exchange(&bus, request))
     }
     fn begin(&self, name: &'static str, args: Value) -> JoinHandle<Value> {
-        let dir = self.dir.clone();
-        std::thread::spawn(move || ask(&dir, name, args))
+        let bus = self.bus.clone();
+        std::thread::spawn(move || ask(&bus, name, args))
     }
     fn finish(&mut self) -> io::Result<()> {
         self.stop.store(true, Ordering::Release);
@@ -414,11 +390,9 @@ fn restored_volume_cap_is_confirmed_before_ready_without_a_second_speaker_read()
         .unwrap()
         .unwrap();
     assert_eq!(before.volume_raw, None);
-    assert!(!running.dir.join(READY_FILE).exists());
+    assert!(!running.ready());
     release.send(()).unwrap();
-    until("restored cap ready", || {
-        running.dir.join(READY_FILE).exists()
-    });
+    until("restored cap ready", || running.ready());
     assert_eq!(running.latest().volume_raw, Some(40));
     assert_eq!(running.control.reads.load(Ordering::Acquire), 2);
     assert_eq!(running.control.writes.load(Ordering::Acquire), 1);
@@ -459,20 +433,22 @@ fn failed_caps_never_authorize_positive_out_of_limit_readback_and_a_valid_read_r
     }));
     assert_eq!(reply["accepted"], true);
     assert_eq!(reply["volume"]["confirmed"], false);
-    until("failed cap removes ready", || {
-        !running.dir.join(READY_FILE).exists()
-    });
+    until("failed cap removes ready", || !running.ready());
     assert_eq!(running.control.level.load(Ordering::Acquire), 80);
     assert_eq!(running.latest().volume_raw, None);
-    assert_eq!(running.ask("volume_level", json!({}))["level"]["raw"], 80);
+    assert_eq!(
+        running.ask("volume_level", json!({}))["result"]["level"]["raw"],
+        80
+    );
     assert_eq!(running.latest().volume_raw, None);
     let writes = running.control.writes.load(Ordering::Acquire);
     running.control.stuck.store(false, Ordering::Release);
     running.control.level.store(35, Ordering::Release);
-    assert_eq!(running.ask("volume_level", json!({}))["level"]["raw"], 35);
-    until("actual compliant read restores ready", || {
-        running.dir.join(READY_FILE).exists()
-    });
+    assert_eq!(
+        running.ask("volume_level", json!({}))["result"]["level"]["raw"],
+        35
+    );
+    until("actual compliant read restores ready", || running.ready());
     assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
     let recovered = running.latest();
     assert_eq!(recovered.volume_raw, Some(35));
@@ -521,9 +497,7 @@ fn an_unrelated_light_publication_failure_does_not_withdraw_compliant_sound() {
     let reply = running.private(json!({"op":"caps_put","cap":light}));
     assert_eq!(reply["accepted"], true);
     assert_eq!(reply["ring"]["published"], false);
-    until("ring delivery removes readiness", || {
-        !running.dir.join(READY_FILE).exists()
-    });
+    until("ring delivery removes readiness", || !running.ready());
     assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
     assert_eq!(running.latest(), before);
     assert_eq!(running.ask("volume_level", json!({}))["ok"], true);
@@ -575,13 +549,9 @@ fn concurrent_stop_preserves_cap_failure_and_publishes_unknown_without_mixer_wor
         running._home.path().join("moved"),
     )
     .unwrap();
-    running
-        .stop_on_readiness_loss
-        .store(true, Ordering::Release);
     let reply = running.private(json!({"op":"caps_remove","source":"night","token":"one"}));
     assert_eq!(reply["code"], "storage_uncertain");
     assert!(running.finish().is_err());
-    assert!(!running.dir.join(READY_FILE).exists());
     assert_eq!(running.latest().volume_raw, None);
     assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
     assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
@@ -616,23 +586,17 @@ fn startup_is_unknown_before_the_first_mixer_read_and_restart_has_a_new_session(
     running.finish().unwrap();
     let second =
         Service::new(Bus::new(running.bus.root()).unwrap(), "fixture-host".into()).unwrap();
-    // A second fixture runs through the same serving boundary, with an
-    // independently acquired Actions socket but the same host and bus.
-    let second_dir = running._home.path().join("restarted");
-    let mut executive = Executive {
+    // A second run of the same service on the same host and bus.
+    let speaker = Speaker {
         sound: None::<Volume<Fake>>,
-        light: None::<NoLight>,
+        owed: None,
+        caps: None,
+        state: Some(second),
+        said: None,
+        health: None,
     };
-    serve_with_clock_and_speaker(
-        &second_dir,
-        &mut executive,
-        &AtomicBool::new(true),
-        None,
-        None,
-        Some(second),
-        &Instant::now,
-    )
-    .unwrap();
+    let mut serving = server(&running.bus);
+    serve(&mut serving, speaker, &AtomicBool::new(true), &Instant::now).unwrap();
     let new = running.latest();
     assert_eq!(new.stamp.clock_id, old.stamp.clock_id);
     assert_ne!(new.session_id, old.session_id);
@@ -773,7 +737,7 @@ fn invalid_volume_arguments_leave_confirmed_caps_and_the_audio_fence_unchanged()
             // A second socket reply proves the prior readiness update ran;
             // the frozen clock cannot mask a failure with an automatic retry.
             assert_eq!(running.private(json!({"op":"caps_get"}))["ok"], true);
-            assert!(running.dir.join(READY_FILE).exists());
+            assert!(running.ready());
             assert_eq!(speaker.then(|| running.latest()), before);
             assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
             assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
@@ -798,7 +762,7 @@ fn actual_mixer_failures_still_withdraw_confirmed_caps_and_audio_permission() {
             };
             assert_eq!(running.ask(name, args)["ok"], false);
             assert_eq!(running.private(json!({"op":"caps_get"}))["ok"], true);
-            assert!(!running.dir.join(READY_FILE).exists());
+            assert!(!running.ready());
             assert_eq!(
                 running.control.reads.load(Ordering::Acquire),
                 reads + usize::from(!write)
@@ -907,21 +871,8 @@ fn heartbeat_is_bounded_and_missing_readback_is_unknown() {
 }
 
 #[test]
-fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
-    let light = Arc::new(Mutex::new(pai_msgs::Light {
-        on: false,
-        colour: "white".into(),
-        level: 2,
-    }));
-    let (mut running, _) = Running::prepared_outputs(
-        true,
-        false,
-        false,
-        50,
-        false,
-        false,
-        Some(WorkingLight(light.clone())),
-    );
+fn heartbeat_publication_failure_keeps_mute_and_ordinary_calls_serving() {
+    let mut running = Running::start(true, 50);
     let (entered, release) = running.control.block(Edge::Read);
     running.clock.store(1_000_000, Ordering::Release);
     let previous = entered
@@ -937,30 +888,17 @@ fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
         .join(SpeakerState::TOPIC)
         .join(format!(".latest.{}.new", previous.session_id));
     std::fs::create_dir(&writing).unwrap();
-    let queued = queue(
-        &running.dir,
-        json!({"op":"call","name":"not_a_tool","args":{}}),
-    )
-    .unwrap();
+    let queued = running.begin("not_a_tool", json!({}));
     release.send(()).unwrap();
-    let reply = receive(queued);
-    assert!(
-        reply.is_ok(),
-        "Actions stopped after the heartbeat's speaker publication failure: {reply:?}"
-    );
-    assert_eq!(reply.unwrap()["ok"], false);
+    assert_eq!(queued.join().unwrap()["ok"], false);
     assert_eq!(running.control.reads.load(Ordering::Acquire), 2);
     // The heartbeat has completed and the server crossed a call boundary;
     // mute cannot win a race against the failing heartbeat in this test.
     assert_eq!(running.ask("volume_mute", json!({}))["ok"], true);
     assert_eq!(running.control.level.load(Ordering::Acquire), 0);
     assert_eq!(running.control.writes.load(Ordering::Acquire), 1);
-    assert!(running.dir.join(READY_FILE).exists());
-    assert!(running.dir.join(CALL_SOCKET).exists());
     assert_eq!(running.ask("volume_unmute", json!({}))["ok"], true);
     assert_eq!(running.control.level.load(Ordering::Acquire), 50);
-    assert_eq!(running.ask("light_on", json!({}))["ok"], true);
-    assert!(light.lock().unwrap().on);
 
     std::fs::remove_dir(&writing).unwrap();
     assert_eq!(running.ask("volume_to", json!({"volume":30}))["ok"], true);
@@ -973,15 +911,13 @@ fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
     assert_eq!(retained.parse::<SpeakerState>().unwrap(), previous);
     // Failed I/O cannot promise immediate remote revocation. Later commands
     // have not renewed the original stamp; Voice's virtual-time ticket tests
-    // pin expiry without requiring this real-socket test to finish before it.
+    // pin expiry without requiring this real-service test to finish before it.
     assert!(running.finish().is_ok());
-    assert!(!running.dir.join(READY_FILE).exists());
-    assert!(!running.dir.join(CALL_SOCKET).exists());
 }
 
 #[test]
 fn startup_publication_failure_keeps_serving_without_optional_mixer_work() {
-    let (mut running, _) = Running::prepared_outputs(true, false, false, 50, false, true, None);
+    let (mut running, _) = Running::prepared_outputs(true, false, false, 50, false, true);
     assert_eq!(running.control.reads.load(Ordering::Acquire), 0);
     let latest = running.bus.root().join(SpeakerState::TOPIC).join("latest");
     std::fs::remove_dir(&latest).unwrap();
@@ -994,26 +930,25 @@ fn startup_publication_failure_keeps_serving_without_optional_mixer_work() {
     running.ask("not_a_tool", json!({}));
     assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
     assert!(running.bus.latest(SpeakerState::TOPIC).unwrap().is_none());
-    assert!(running.dir.join(READY_FILE).exists());
     assert!(running.finish().is_ok());
     assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
 }
 
 #[test]
 fn failed_speaker_publication_keeps_cap_confirmation_and_storage_failure_authoritative() {
-    let (mut running, _) = Running::prepared_outputs(true, true, true, 80, false, true, None);
+    let (mut running, _) = Running::prepared_outputs(true, true, true, 80, false, true);
     assert_eq!(running.control.level.load(Ordering::Acquire), 40);
     assert_eq!(running.control.reads.load(Ordering::Acquire), 2);
     assert_eq!(running.control.writes.load(Ordering::Acquire), 1);
     running.control.fail_read.store(true, Ordering::Release);
     assert_eq!(running.ask("volume_level", json!({}))["ok"], false);
     running.ask("not_a_tool", json!({}));
-    assert!(!running.dir.join(READY_FILE).exists());
+    assert!(!running.ready());
     running.control.fail_read.store(false, Ordering::Release);
     running.control.level.store(35, Ordering::Release);
     assert_eq!(running.ask("volume_level", json!({}))["ok"], true);
     running.ask("not_a_tool", json!({}));
-    assert!(running.dir.join(READY_FILE).exists());
+    assert!(running.ready());
     running.clock.store(1_000, Ordering::Release);
     let tightened = running.private(json!({
         "op":"caps_put","cap":restriction("two", WALL + 1, Some(30), None)
@@ -1026,21 +961,16 @@ fn failed_speaker_publication_keeps_cap_confirmation_and_storage_failure_authori
         running._home.path().join("moved"),
     )
     .unwrap();
-    running
-        .stop_on_readiness_loss
-        .store(true, Ordering::Release);
     let reply = running.private(json!({"op":"caps_remove","source":"night","token":"two"}));
     assert_eq!(reply["code"], "storage_uncertain");
     assert!(
         running.finish().is_err(),
         "cap storage failure remains fatal"
     );
-    assert!(!running.dir.join(READY_FILE).exists());
-    assert!(!running.dir.join(CALL_SOCKET).exists());
 }
 
 #[test]
-fn shutdown_publication_failure_does_not_turn_graceful_stop_into_an_actions_failure() {
+fn shutdown_publication_failure_does_not_turn_graceful_stop_into_a_failure() {
     let mut running = Running::start(true, 50);
     let reads = running.control.reads.load(Ordering::Acquire);
     let writes = running.control.writes.load(Ordering::Acquire);
@@ -1050,8 +980,6 @@ fn shutdown_publication_failure_does_not_turn_graceful_stop_into_an_actions_fail
     assert!(running.finish().is_ok());
     assert_eq!(running.control.reads.load(Ordering::Acquire), reads);
     assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
-    assert!(!running.dir.join(READY_FILE).exists());
-    assert!(!running.dir.join(CALL_SOCKET).exists());
 }
 
 #[test]
@@ -1070,4 +998,220 @@ fn disabled_wrapper_keeps_original_mixer_counts_and_creates_no_speaker_topic() {
     assert_eq!(running.control.reads.load(Ordering::Acquire), 3);
     assert_eq!(running.control.writes.load(Ordering::Acquire), 2);
     assert!(!running.bus.root().join(SpeakerState::TOPIC).exists());
+}
+
+#[test]
+fn a_kept_limit_stands_from_the_start_and_its_release_leaves_the_persons_newer_volume() {
+    let (running, _) = Running::outputs(false, true, true, 80, false);
+    until("the kept limit", || running.ready());
+    assert_eq!(running.control.level.load(Ordering::Acquire), 40);
+    let caps = running.private(json!({"op":"caps_get"}));
+    assert_eq!(caps["snapshot"]["active"][0]["token"], "one");
+    let level = running.ask("volume_to", json!({"volume":25}));
+    assert_eq!(level["result"]["level"]["raw"], 10);
+    let writes = running.control.writes.load(Ordering::Acquire);
+    let release = running.private(json!({"op":"caps_remove","source":"night","token":"one"}));
+    assert_eq!(release["accepted"], true);
+    assert_eq!(running.control.level.load(Ordering::Acquire), 10);
+    assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
+    let again = restriction("one", WALL, Some(40), None);
+    let again = running.private(json!({"op":"caps_put","cap":again}));
+    assert_eq!(again["active"], false);
+    assert_eq!(running.ask("volume_up", json!({}))["ok"], true);
+    assert_eq!(running.control.level.load(Ordering::Acquire), 30);
+}
+
+#[test]
+fn a_limit_the_control_did_not_take_is_kept_and_tried_again_once_a_second() {
+    let (running, _) = Running::outputs(false, true, false, 80, false);
+    running.control.fail_write.store(true, Ordering::Release);
+    let reply = running.private(json!({
+        "op":"caps_put","cap":restriction("one", WALL, Some(40), None)
+    }));
+    assert_eq!(reply["accepted"], true);
+    assert_eq!(reply["volume"]["confirmed"], false);
+    until("said not to stand", || !running.ready());
+    let writes = running.control.writes.load(Ordering::Acquire);
+    for _ in 0..4 {
+        running.private(json!({"op":"caps_get"}));
+    }
+    assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
+    running.control.fail_write.store(false, Ordering::Release);
+    running.clock.store(1_000_000, Ordering::Release);
+    until("tried again", || running.ready());
+    assert_eq!(running.control.level.load(Ordering::Acquire), 40);
+}
+
+#[test]
+fn with_no_limits_store_the_volume_is_served_and_no_limit_is_taken() {
+    let (running, _) = Running::outputs(false, false, false, 80, false);
+    for ask in [
+        json!({"op":"caps_put","cap":restriction("one", WALL, Some(40), None)}),
+        json!({"op":"caps_get"}),
+    ] {
+        assert_eq!(running.private(ask)["code"], "unavailable");
+    }
+    assert!(!running._home.path().join("caps").exists());
+    assert_eq!(running.ask("volume_up", json!({}))["ok"], true);
+    assert_eq!(running.control.level.load(Ordering::Acquire), 100);
+}
+
+/// Only the action layer may ask a change; another caller reads.
+#[test]
+fn a_change_that_did_not_come_through_the_action_layer_is_refused() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(home.path()).unwrap();
+    let app = "pai-cloud.service";
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some(app.into()),
+    };
+    let callers = &[Writer::new(app, "root")];
+    let mut server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "volume", callers, caller).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let serving = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let speaker = Speaker {
+                sound: Some(Volume::new(Plain(50), 100)),
+                owed: None,
+                caps: None,
+                state: None,
+                said: None,
+                health: None,
+            };
+            serve(&mut server, speaker, &stop, &Instant::now)
+        })
+    };
+    assert_eq!(ask(&bus, "volume_up", json!({}))["code"], "not_allowed");
+    let level = ask(&bus, "volume_level", json!({}));
+    assert_eq!(level["result"]["level"]["raw"], 50);
+    stop.store(true, Ordering::Release);
+    serving.join().unwrap().unwrap();
+}
+
+struct Plain(u8);
+impl Mixer for Plain {
+    fn get(&mut self) -> io::Result<u8> {
+        Ok(self.0)
+    }
+    fn set(&mut self, level: u8) -> io::Result<()> {
+        self.0 = level;
+        Ok(())
+    }
+}
+
+/// The limits' store is from a later build: the volume is served, the limits are off and refused
+/// as `held_back`, and the part's health warns why.
+#[test]
+fn limits_held_back_leave_the_volume_served_with_a_warning() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let config = Config {
+        directory: home.path().join("caps"),
+        bus_root: home.path().join("bus"),
+    };
+    drop(caps::Controller::open(&config.directory, Some(WALL)).unwrap());
+    pai_schedule::store::Store::open(&config.directory)
+        .unwrap()
+        .commit(b"{\"schema\":2}")
+        .unwrap();
+    let bus = Bus::new(&config.bus_root).unwrap();
+    let limits = CapsService::with_clock(&config, "held-fixture", || Moment {
+        at_us: 1_000_000,
+        unix_ms: Some(WALL),
+    })
+    .unwrap();
+    let why = limits.held_back().unwrap().to_owned();
+    let mut heard = bus
+        .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+        .unwrap();
+    let mut serving = server(&bus);
+    let stop = Arc::new(AtomicBool::new(false));
+    let speaker = Speaker {
+        sound: Some(Volume::new(Plain(50), 100)),
+        owed: None,
+        caps: Some(limits),
+        state: None,
+        said: None,
+        health: Some(health(&bus)),
+    };
+    let served = {
+        let stop = stop.clone();
+        std::thread::spawn(move || serve(&mut serving, speaker, &stop, &Instant::now))
+    };
+    let said = heard.recv(Duration::from_secs(5)).unwrap().unwrap();
+    let said: Diagnostic = said.parse().unwrap();
+    assert_eq!((said.level, said.message), (pai_msgs::Level::Warn, why));
+    assert_eq!(ask(&bus, "volume_up", json!({}))["ok"], true);
+    assert_eq!(
+        exchange(&bus, json!({"op":"caps_get"}))["code"],
+        "held_back"
+    );
+    stop.store(true, Ordering::Release);
+    served.join().unwrap().unwrap();
+}
+
+/// What a person left is set back once the control is there, and a word of theirs meanwhile is
+/// what stands.
+#[test]
+fn what_the_person_left_is_set_back_when_the_control_comes_unless_they_said_otherwise() {
+    use pai_volume::kept_volume::Kept;
+    for (owed, said, after) in [
+        (Kept::Level(35), None, 35),
+        (Kept::Muted(35), None, 0),
+        (Kept::Muted(35), Some(60), 60),
+    ] {
+        let home = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(home.path()).unwrap();
+        let mut serving = server(&bus);
+        let control = Arc::new(Control {
+            level: AtomicU8::new(70),
+            reads: AtomicUsize::new(0),
+            writes: AtomicUsize::new(0),
+            fail_read: AtomicBool::new(true),
+            fail_write: AtomicBool::new(true),
+            fail_readback: AtomicBool::new(false),
+            stuck: AtomicBool::new(false),
+            barrier: Mutex::new(None),
+            bus_root: home.path().into(),
+        });
+        let speaker = Speaker {
+            sound: Some(Volume::new(Fake(control.clone()), 100)),
+            owed: Some(owed),
+            caps: None,
+            state: None,
+            said: None,
+            health: None,
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let clock = Arc::new(AtomicU64::new(0));
+        let served = {
+            let (stop, clock) = (stop.clone(), clock.clone());
+            std::thread::spawn(move || {
+                let base = Instant::now();
+                let now = || base + Duration::from_micros(clock.load(Ordering::Acquire));
+                serve(&mut serving, speaker, &stop, &now)
+            })
+        };
+        assert_eq!(ask(&bus, "volume_level", json!({}))["ok"], false);
+        control.fail_read.store(false, Ordering::Release);
+        control.fail_write.store(false, Ordering::Release);
+        if let Some(level) = said {
+            assert_eq!(ask(&bus, "volume_to", json!({"volume":level}))["ok"], true);
+        }
+        // Long past the start's own tries.
+        clock.store(60_000_000, Ordering::Release);
+        until("set back", || {
+            control.level.load(Ordering::Acquire) == after
+        });
+        ask(&bus, "volume_level", json!({}));
+        assert_eq!(control.level.load(Ordering::Acquire), after);
+        assert_eq!(ask(&bus, "volume_unmute", json!({}))["ok"], true);
+        let back = said.unwrap_or(35);
+        assert_eq!(control.level.load(Ordering::Acquire), back);
+        stop.store(true, Ordering::Release);
+        served.join().unwrap().unwrap();
+    }
 }

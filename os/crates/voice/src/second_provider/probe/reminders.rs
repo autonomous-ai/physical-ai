@@ -265,7 +265,7 @@ mod tests {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = pai_actions::catalog(true, true);
+        let mut offered = [pai_volume::catalog(), pai_actions::catalog(true)].concat();
         offered.extend(pai_actions::schedule::catalog());
         std::fs::write(
             dir.join(crate::tools::CATALOG_FILE),

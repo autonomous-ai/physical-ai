@@ -283,6 +283,7 @@ pub mod upload_agent;
 pub mod upload_skill;
 pub mod use_skill;
 pub mod visual_context;
+pub mod volume;
 pub mod wait_words;
 pub mod wire;
 pub mod without_a_tool;

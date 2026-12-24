@@ -1360,7 +1360,7 @@ mod tests {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = pai_actions::catalog(true, true);
+        let mut offered = lamps_own();
         offered.extend(pai_actions::schedule::catalog());
         std::fs::write(
             dir.join("tools.json"),
@@ -1372,6 +1372,11 @@ mod tests {
         tools
     }
 
+    /// The volume's functions and the light's.
+    fn lamps_own() -> Vec<pai_actions::Function> {
+        [pai_volume::catalog(), pai_actions::catalog(true)].concat()
+    }
+
     fn functions_here() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-tools-{}-{:?}",
@@ -1381,7 +1386,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("tools.json"),
-            serde_json::to_string(&json!({"tools": pai_actions::catalog(true, true)})).unwrap(),
+            serde_json::to_string(&json!({"tools": lamps_own()})).unwrap(),
         )
         .unwrap();
         let tools = functions(Some(dir.clone()));
@@ -1397,7 +1402,7 @@ mod tests {
             pai_actions::Outcome::Done("My light is a step dimmer.".into())
                 .line_for("light_dimmer")
         );
-        for function in pai_actions::catalog(true, true) {
+        for function in lamps_own() {
             assert_eq!(
                 short_say(function.name),
                 pai_actions::short_say(function.name),

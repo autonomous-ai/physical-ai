@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::net::UnixStream,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -34,26 +34,9 @@ fn each_act_ends_with_its_own_outcome_and_a_read_with_none() {
         .prefix("aro-")
         .tempdir_in("/tmp")
         .unwrap();
-    let bin = root.path().join("bin");
     let runtime = root.path().join("run");
-    fs::create_dir(&bin).unwrap();
-    fs::write(root.path().join("raw"), "50\n").unwrap();
-    // A mixer of its own, as `volume_evidence.rs` has.
-    let script = bin.join("amixer");
-    fs::write(
-        &script,
-        r##"#!/bin/sh
-if [ "$3" = sget ]; then
-    read -r raw < "$MIXER_RAW"
-    printf '[%s%%]\n' "$raw"
-else
-    printf '%s\n' "${6%\%}" > "$MIXER_RAW"
-fi
-"##,
-    )
-    .unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     let bus = Bus::new(root.path().join("bus")).unwrap();
+    let _ring = super::Ring::on(&bus);
     let mut told = bus
         .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
         .unwrap();
@@ -64,15 +47,7 @@ fi
                 runtime.to_str().unwrap(),
                 "--bus-root",
                 bus.root().to_str().unwrap(),
-                "--mixer-card",
-                "fixture",
-                "--mixer-control",
-                "Speaker",
             ])
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env("MIXER_RAW", root.path().join("raw"))
-            .env("PAI_OUTPUT_CAPS", "off")
-            .env("PAI_REQUESTED_AUDIO", "off")
             .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
             .stderr(fs::File::create(root.path().join("journal")).unwrap())
@@ -89,13 +64,13 @@ fi
     // An act, with the contract's ask id and cause.
     let reply = ask(
         &socket,
-        json!({"op": "call", "name": "volume_up", "args": {}, "id": "ask-7", "cause": "line.3"}),
+        json!({"op": "call", "name": "light_on", "args": {}, "id": "ask-7", "cause": "line.3"}),
     );
     assert_eq!(reply["ok"], true, "{reply}");
     // A read: no act.
     ask(
         &socket,
-        json!({"op": "call", "name": "volume_level", "args": {}}),
+        json!({"op": "call", "name": "list_reminders", "args": {}}),
     );
     // An act it doesn't know: dropped, with a new id of its own.
     ask(
@@ -126,7 +101,7 @@ fi
             "ask-7",
             Some("line.3"),
             Actor::Actions,
-            "volume_up",
+            "light_on",
             Went::Did
         )
     );
@@ -153,7 +128,7 @@ fi
     // PM's 12:00 data flow on build 10, item 4: an event leaves no publisher
     // in `pai-bus info` between acts).
     let journal_path = root.path().join("journal");
-    let wanted = "robot/outcome: the first said: actions volume_up did,";
+    let wanted = "robot/outcome: the first said: actions light_on did,";
     let until = Instant::now() + Duration::from_secs(2);
     let mut journal = fs::read_to_string(&journal_path).unwrap();
     while !journal.contains(wanted) && Instant::now() < until {

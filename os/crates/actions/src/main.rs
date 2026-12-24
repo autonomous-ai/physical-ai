@@ -7,42 +7,24 @@
 //! directory, which systemd removes, and with it the list of what the lamp
 //! can do: the voice then offers its model none of it.
 
-use pai_actions::{
-    Executive,
-    light::BusLight,
-    sound::{Amixer, Volume},
-};
+use pai_actions::{Executive, light::BusLight};
 use std::{path::PathBuf, process::ExitCode, sync::atomic::AtomicBool};
 
-const USAGE: &str = "usage: pai-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]";
+const USAGE: &str = "usage: pai-actions --dir ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]";
 const HELP: &str = "The lamp's executive: carries out what the voice's model asks the lamp to do to itself.\n\
-  --dir             where tools.json, call.sock and ready are kept (the unit's runtime directory)\n\
-  --mixer-card      the ALSA card of the speaker's volume control; with --mixer-control, the volume functions are offered\n\
-  --mixer-control   the control's name, as `amixer scontrols` prints it\n\
-  --volume-ceiling  the loudest the speaker is allowed, in points of 100 (default 100)\n\
-  --bus-root        the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows\n\
-  --caps-dir        private persistent storage for output caps; required with PAI_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
-  PAI_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
-  PAI_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
-  PAI_SCHEDULE_TOOLS=on enables six reminder tools, asked of Schedule on the bus's schedule/call with --bus-root, else on PAI_SCHEDULE_SOCKET, an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
-  The person's volume is kept in PAI_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
-  PAI_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
+  --dir        where tools.json, call.sock and ready are kept (the unit's runtime directory)\n\
+  --bus-root   the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows\n\
+  PAI_SCHEDULE_TOOLS=on enables six reminder tools, asked of Schedule on the bus's schedule/call with --bus-root, else on PAI_SCHEDULE_SOCKET, an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Arguments {
     dir: PathBuf,
-    mixer: Option<(String, String)>,
-    ceiling: u8,
     bus: Option<PathBuf>,
-    caps_dir: Option<PathBuf>,
 }
 
 fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
-    let mut parsed = Arguments {
-        ceiling: 100,
-        ..Arguments::default()
-    };
-    let (mut dir, mut card, mut control) = (None, None, None);
+    let mut parsed = Arguments::default();
+    let mut dir = None;
     let mut arguments = arguments;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
@@ -60,51 +42,20 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
         match option.as_str() {
             "--dir" => dir = Some(absolute(&value)?),
             "--bus-root" => parsed.bus = Some(absolute(&value)?),
-            "--caps-dir" => {
-                let path = PathBuf::from(value);
-                if !pai_actions::caps_service::safe_path(&path) {
-                    return Err("--caps-dir must be absolute without dot components".into());
-                }
-                parsed.caps_dir = Some(path);
-            }
-            "--mixer-card" => card = Some(value),
-            "--mixer-control" => control = Some(value),
-            "--volume-ceiling" => {
-                parsed.ceiling = value
-                    .parse()
-                    .ok()
-                    .filter(|ceiling| (1..=100).contains(ceiling))
-                    .ok_or("--volume-ceiling is 1 to 100")?;
-            }
+            // A unit from before the volume was the voice's still passes these: taken and ignored.
+            "--mixer-card" | "--mixer-control" | "--volume-ceiling" | "--caps-dir" => {}
             other => return Err(format!("unknown option {other}")),
         }
     }
     parsed.dir = dir.ok_or("--dir is required")?;
-    parsed.mixer = match (card, control) {
-        (Some(card), Some(control)) => Some((card, control)),
-        (None, None) => None,
-        _ => return Err("--mixer-card and --mixer-control go together".into()),
-    };
     Ok(Some(parsed))
-}
-
-/// `PAI_OUTPUT_CAPS_DIR`, held to `--caps-dir`'s rule; unset or empty is none.
-fn caps_dir_from(value: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, String> {
-    let Some(value) = value.filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    let path = PathBuf::from(value);
-    if !pai_actions::caps_service::safe_path(&path) {
-        return Err("PAI_OUTPUT_CAPS_DIR must be absolute without dot components".into());
-    }
-    Ok(Some(path))
 }
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
     // journal (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
-    let mut arguments = match parse(std::env::args().skip(1)) {
+    let arguments = match parse(std::env::args().skip(1)) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {
             println!("{USAGE}\n\n{HELP}");
@@ -115,16 +66,6 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if arguments.caps_dir.is_none() {
-        match caps_dir_from(pai_env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
-        {
-            Ok(directory) => arguments.caps_dir = directory,
-            Err(why) => {
-                eprintln!("pai-actions: {why}");
-                return ExitCode::from(2);
-            }
-        }
-    }
     let schedule = match pai_actions::schedule::Adapter::from_environment() {
         Ok(adapter) => adapter,
         Err(error) => {
@@ -146,67 +87,6 @@ fn main() -> ExitCode {
             }
         },
         (schedule, _) => schedule,
-    };
-    let caps = match pai_actions::caps_service::Config::configured(
-        pai_env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
-        arguments.caps_dir.as_deref(),
-        arguments.bus.as_deref(),
-    ) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("pai-actions: invalid output cap configuration: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    let mut sound = arguments.mixer.map(|(card, control)| {
-        let reporter = pai_ipc::action_evidence::Reporter::from_environment_at(
-            pai_msgs::ActionServer::Actions,
-            &[pai_msgs::ActionCapability::Volume],
-            arguments.bus.as_deref(),
-        );
-        Volume::new(Amixer { card, control }, arguments.ceiling).reporting(reporter)
-    });
-    // The person's level, kept across a power cut (#5551): set back before
-    // it serves, then each later change kept in the same durable folder.
-    match (sound.take(), arguments.caps_dir.as_ref()) {
-        (Some(mut volume), Some(directory)) => {
-            use pai_actions::kept_volume as kept;
-            if let Some(level) = kept::read(directory) {
-                match volume.restore_within(level, kept::RESTORE_START_BY, kept::RESTORE_EVERY) {
-                    Ok(now) => {
-                        eprintln!("pai-actions: the kept volume {level} is set back ({now})")
-                    }
-                    Err(why) => {
-                        eprintln!("pai-actions: the kept volume {level} is not set back: {why}")
-                    }
-                }
-            }
-            eprintln!("pai-actions: the person's volume is kept across a power cut ");
-            sound = Some(volume.keeping(Box::new(kept::Keeper::start(directory.clone()))));
-        }
-        (volume, _) => {
-            eprintln!(
-                "pai-actions: keeping the volume needs a mixer and PAI_OUTPUT_CAPS_DIR; it is not kept"
-            );
-            sound = volume;
-        }
-    }
-    let speaker =
-        match pai_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
-            Ok(speaker) => speaker,
-            Err(error) => {
-                eprintln!("pai-actions: invalid speaker observation configuration: {error}");
-                return ExitCode::from(2);
-            }
-        };
-    // The speaker's volume said on the bus after each change, for every
-    // reader (pai-control's `volume.changed`): with a bus and a mixer.
-    let volume_out = match (arguments.bus.as_ref(), sound.as_ref()) {
-        (Some(root), Some(_)) => pai_bus::Bus::new(root)
-            .and_then(|bus| pai_actions::volume_out::VolumeOut::on(&bus))
-            .inspect_err(|error| eprintln!("pai-actions: the volume is not said: {error}"))
-            .ok(),
-        _ => None,
     };
     // The lamp's health hears from this part on the same bus.
     let health = arguments.bus.as_ref().and_then(|root| {
@@ -256,16 +136,13 @@ fn main() -> ExitCode {
         }
         None => None,
     };
-    let mut executive = Executive { sound, light };
+    let mut executive = Executive { light };
     match pai_actions::server::serve_with_calls(
         &arguments.dir,
         &mut executive,
         &AtomicBool::new(false),
         health,
         schedule.as_ref(),
-        caps.as_ref(),
-        speaker,
-        volume_out,
         calls,
     ) {
         Ok(()) => ExitCode::SUCCESS,
@@ -286,64 +163,30 @@ mod tests {
 
     #[test]
     fn the_options_are_read_and_anything_else_is_refused_with_the_reason() {
-        let all = of("--dir /run/pai-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 80 --bus-root /run/pai-bus")
+        let all = of("--dir /run/pai-actions --bus-root /run/pai-bus")
             .unwrap()
             .unwrap();
         assert_eq!(
             all,
             Arguments {
                 dir: "/run/pai-actions".into(),
-                mixer: Some(("allwinnerhdmi".into(), "Speaker".into())),
-                ceiling: 80,
                 bus: Some("/run/pai-bus".into()),
-                caps_dir: None,
             }
         );
-        let least = of("--dir /run/x").unwrap().unwrap();
-        assert_eq!((least.mixer, least.ceiling, least.bus), (None, 100, None));
+        assert_eq!(of("--dir /run/x").unwrap().unwrap().bus, None);
+        let before = of(
+            "--dir /run/pai-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root /run/pai-bus",
+        );
+        assert_eq!(before.unwrap().unwrap(), all);
         assert_eq!(of("--help").unwrap(), None);
         for refused in [
             "",
             "--dir relative",
             "--dir /run/x --bus-root relative",
-            "--dir /run/x --mixer-card only",
-            "--dir /run/x --volume-ceiling 0",
-            "--dir /run/x --volume-ceiling 101",
-            "--dir /run/x --caps-dir relative",
-            "--dir /run/x --caps-dir /var/lib/../caps",
-            "--dir /run/x --caps-dir /var/lib/./caps",
             "--dir /run/x --loud yes",
             "--dir",
         ] {
             assert!(of(refused).is_err(), "{refused:?}");
-        }
-    }
-
-    #[test]
-    fn cap_storage_is_an_explicit_absolute_option() {
-        let parsed = of("--dir /run/x --caps-dir /var/lib/pai/output-caps")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            parsed.caps_dir.as_deref(),
-            Some(std::path::Path::new("/var/lib/pai/output-caps"))
-        );
-    }
-
-    #[test]
-    fn cap_storage_also_comes_by_environment_held_to_the_same_rule() {
-        use std::{ffi::OsStr, path::Path};
-        assert_eq!(caps_dir_from(None), Ok(None));
-        assert_eq!(caps_dir_from(Some(OsStr::new(""))), Ok(None));
-        assert_eq!(
-            caps_dir_from(Some(OsStr::new("/var/lib/pai-output-caps"))),
-            Ok(Some(Path::new("/var/lib/pai-output-caps").into()))
-        );
-        for refused in ["relative", "/var/lib/../caps", "/var/lib/./caps"] {
-            assert!(
-                caps_dir_from(Some(OsStr::new(refused))).is_err(),
-                "{refused}"
-            );
         }
     }
 }

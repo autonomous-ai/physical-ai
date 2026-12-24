@@ -76,6 +76,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{Claim, Light, LightPattern, LightRequest, PatternKind, Priority};
 use serde_json::{Value, json};
 
@@ -226,10 +227,9 @@ pub struct Lamp {
     /// told to it on the lease socket (`crate::body_lease`); none without
     /// one.
     follow: Option<crate::body_lease::Follower>,
-    /// pai-actions' `actions/call` on the bus ([`actions_calls`]), where the
-    /// speaker's volume is the person's own: the same as the voice and the
-    /// app set.
-    actions: Option<pai_bus::service::Calls>,
+    /// The bus the speaker's volume is asked on: a change is the person's own,
+    /// the same as the voice and the app set.
+    volume: Option<PathBuf>,
     /// The camera, read from `camera/image` (`--camera-image-folder`); none
     /// without it.
     camera: Option<crate::camera::Camera>,
@@ -363,7 +363,7 @@ impl Lamp {
             npu: None,
             clips: None,
             voice: Arc::default(),
-            actions: None,
+            volume: None,
             says: Says::default(),
             said: Arc::default(),
             next_say: 0,
@@ -565,26 +565,25 @@ impl Lamp {
         })))
     }
 
-    /// The `volume` op through pai-actions' `actions/call`, asked with
-    /// `calls` ([`actions_calls`]; a test's own names the server).
-    pub fn volume_through(mut self, calls: pai_bus::service::Calls) -> Self {
-        self.actions = Some(calls);
+    /// The `volume` op, asked of the action layer (`act/ask`) on the bus at `root`.
+    pub fn volume_through(mut self, root: PathBuf) -> Self {
+        self.volume = Some(root);
         self
     }
 
-    /// One `volume` op: pai-actions' app calls (`volume_to`, `volume_step`,
-    /// `volume_muted`), which answer in numbers and change the volume as the
-    /// voice and the app do, ceiling and floor included. The answer is the
+    /// One `volume` op: `volume_to`, `volume_step` or `volume_muted`, which
+    /// answer in numbers and change the volume as the voice and the app do,
+    /// ceiling and floor included. The answer is the
     /// level it left, `{level, muted}`; `volume.changed` follows from
     /// `speaker/volume`. A few tens of milliseconds on a lamp (one `amixer`
-    /// write and its readback), bounded by [`ACTIONS_WAIT`].
+    /// write and its readback), bounded by [`VOLUME_WAIT`].
     fn volume(
         &self,
         to: Option<u8>,
         step: Option<VolumeStep>,
         mute: Option<bool>,
     ) -> Result<Value, Error> {
-        let Some(calls) = self.actions.as_ref() else {
+        let Some(root) = self.volume.as_deref() else {
             return Err(not_here("the speaker's volume"));
         };
         let (name, args) = match (to, step, mute) {
@@ -594,7 +593,19 @@ impl Lamp {
             (_, _, Some(muted)) => ("volume_muted", json!({"muted": muted})),
             _ => return Err(Error::new(ErrorCode::BadRequest, "one of to, step or mute")),
         };
-        let answer = actions_call(calls, name, args).map_err(|why| {
+        let answer = act_ask::call(
+            root,
+            "control",
+            pai_msgs::ActFrom::App,
+            None,
+            (name, &args),
+            VOLUME_WAIT,
+        )
+        .map_err(|not| {
+            let why = match not {
+                NotDone::Said(why) | NotDone::NotAsked(why) => why,
+                NotDone::Unknown => "no answer says whether it changed".to_owned(),
+            };
             Error::new(ErrorCode::Refused, format!("the speaker's volume: {why}"))
         })?;
         volume_of(&answer).ok_or_else(|| {
@@ -1575,66 +1586,11 @@ fn source(client: &str) -> String {
     format!("control:{client}")
 }
 
-/// How long a call to pai-actions may take, asking and the answer: an
+/// How long a `volume` op may take, asking and the answer: an
 /// `amixer` write and its readback are tens of milliseconds.
-pub const ACTIONS_WAIT: Duration = Duration::from_millis(1_500);
+pub const VOLUME_WAIT: Duration = Duration::from_secs(2);
 
-/// `pai-actions`' private service on the bus, which admits
-/// `pai-control.service`: the same call and answer as its socket's line.
-pub const ACTIONS_SERVICE: &str = "actions/call";
-pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
-/// The only server `actions/call`'s answers are taken from: pai-actions'
-/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
-/// any part of the bus's group could answer otherwise.
-pub const ACTIONS_SERVER: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-actions.service", "pai")];
-
-/// The product's `actions/call` callers on `bus`: private, sending only to
-/// a service socket pai-actions' user owns and taking answers only from
-/// [`ACTIONS_SERVER`]. Nothing is made until the first call.
-pub fn actions_calls(bus: &pai_bus::Bus) -> pai_bus::service::Calls {
-    pai_bus::service::Calls::new_private_from(
-        bus,
-        ACTIONS_SERVICE,
-        ACTIONS_TYPE,
-        "control",
-        ACTIONS_SERVER,
-    )
-}
-
-/// One call on pai-actions' `actions/call`, its answer when `ok`, or why
-/// not. Each call has an id no other call has, this process's or an
-/// earlier one's with the same pid: pai-actions keeps its last answers by
-/// caller and id, and a reused id would be given the old answer.
-fn actions_call(calls: &pai_bus::service::Calls, name: &str, args: Value) -> Result<Value, String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
-    let started = STARTED.get_or_init(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    });
-    let id = format!(
-        "volume.{}.{started}.{}",
-        std::process::id(),
-        CALLS.fetch_add(1, Ordering::Relaxed)
-    );
-    let call = json!({"op": "call", "name": name, "args": args});
-    let (answer, _) = calls
-        .call_attached(&id, &call, None, 0, ACTIONS_WAIT)
-        .map_err(|error| match error.kind() {
-            std::io::ErrorKind::TimedOut => "pai-actions did not answer".to_owned(),
-            _ => "pai-actions is not running".to_owned(),
-        })?;
-    if answer["ok"] == true {
-        Ok(answer)
-    } else {
-        Err(answer["error"].as_str().unwrap_or("not done").to_owned())
-    }
-}
-
-/// `{level, muted}` from pai-actions' `{"level": {"volume", "raw", ...}}`:
+/// `{level, muted}` from a volume call's `{"level": {"volume", "raw", ...}}`:
 /// muted is a raw level of nothing.
 fn volume_of(answer: &Value) -> Option<Value> {
     let level = answer["level"]["volume"]
@@ -2466,70 +2422,29 @@ mod tests {
         );
     }
 
-    /// pai-actions' call socket answering `calls` the way it does: each
-    /// asked line is kept, and the level moves as the voice's own steps do.
-    /// A bus with a stand-in pai-actions answering `calls` calls on
-    /// `actions/call` from pai-control with `answer`, the callers that ask
-    /// it (each answer named as pai-actions' own in the kernel's place,
-    /// both units root's here: `pai` has no uid on a Mac), and the bodies
-    /// it took.
-    fn actions(
+    /// A bus with a stand-in action layer giving `calls` asks what `answer`
+    /// makes of their action, and the bodies it took.
+    fn acting(
         calls: usize,
         mut answer: impl FnMut(&Value) -> Value + Send + 'static,
-    ) -> (
-        crate::npu::tests::Dir,
-        pai_bus::service::Calls,
-        std::thread::JoinHandle<Vec<Value>>,
-    ) {
-        use pai_bus::service::{Caller, Server, Writer};
-        const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "root")];
-        const CONTROL: &[Writer] = &[Writer::new("pai-control.service", "root")];
-        let named = |unit: &str| Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some(unit.into()),
-        };
+    ) -> (crate::npu::tests::Dir, std::thread::JoinHandle<Vec<Value>>) {
         let dir = crate::npu::tests::Dir::new();
-        let bus = pai_bus::Bus::new(&dir.0).unwrap();
-        let mut server = Server::bind_private_for_test(
-            &bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
-            "actions",
-            CONTROL,
-            named("pai-control.service"),
-        )
-        .unwrap();
-        let serving = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for _ in 0..calls {
-                let call = loop {
-                    if let Some(call) = server.recv(Duration::from_secs(5)).unwrap() {
-                        break call;
-                    }
-                };
-                let said = answer(&call.body);
-                asked.push(call.body.clone());
-                server.reply(call, Ok(said)).unwrap();
-            }
-            asked
-        });
-        let calls = pai_bus::service::Calls::new_private_from_naming(
-            &bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
-            "control",
-            ACTIONS,
-            Arc::new(move || Box::new(move |_| Some(named("pai-actions.service")))),
+        pai_bus::Bus::new(&dir.0).unwrap();
+        let serving = pai_ipc::private_call::fake_server(
+            &dir.0,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-control.service",
+            calls,
+            move |body| Some(answer(&body["action"])),
         );
-        (dir, calls, serving)
+        (dir, serving)
     }
 
-    /// pai-actions' volume, as its executive answers the app's calls.
+    /// The volume, as the voice answers the app's calls.
     fn volume_level() -> impl FnMut(&Value) -> Value + Send + 'static {
         let (mut level, mut before) = (50u64, 50u64);
         move |call: &Value| {
-            match (call["name"].as_str().unwrap(), &call["args"]) {
+            match (call["what"].as_str().unwrap(), &call["args"]) {
                 ("volume_to", args) => level = args["volume"].as_u64().unwrap(),
                 ("volume_step", args) if args["step"] == "up" => level = (level + 20).min(100),
                 ("volume_step", _) => level = level.saturating_sub(20).max(10),
@@ -2537,7 +2452,8 @@ mod tests {
                 ("volume_muted", _) => level = before,
                 _ => {}
             }
-            json!({"ok": true, "level": {"volume": level, "raw": level, "max_volume": 100}})
+            json!({"turn": "given",
+                "result": {"level": {"volume": level, "raw": level, "max_volume": 100}}})
         }
     }
 
@@ -2596,9 +2512,10 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_op_sets_steps_and_mutes_through_lamp_actions_app_calls() {
-        let (_dir, calls, serving) = actions(4, volume_level());
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
+    fn the_volume_op_sets_steps_and_mutes_through_the_action_layer() {
+        let (dir, serving) = acting(4, volume_level());
+        let mut lamp =
+            Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(dir.0.clone());
         let mut ask = |frame: &str| lamp.act("c_1", 1, &op(frame), 0).unwrap();
         assert_eq!(
             ask(r#"{"id":1,"op":"volume","to":35}"#),
@@ -2620,7 +2537,7 @@ mod tests {
         assert_eq!(
             asked
                 .iter()
-                .map(|call| (call["name"].clone(), call["args"].clone()))
+                .map(|ask| (ask["action"]["what"].clone(), ask["action"]["args"].clone()))
                 .collect::<Vec<_>>(),
             [
                 (json!("volume_to"), json!({"volume": 35})),
@@ -2656,21 +2573,22 @@ mod tests {
     }
 
     #[test]
-    fn a_volume_without_lamp_actions_or_refused_by_it_says_why() {
+    fn a_volume_with_no_bus_or_refused_says_why() {
         let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","to":10}"#), 0)
             .unwrap_err();
         assert!(error.why.contains("not reachable"), "{}", error.why);
-        let (_dir, calls, actions) = actions(
-            1,
-            |_| json!({"ok": false, "error": "this lamp has no volume control"}),
-        );
-        let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(calls);
+        let (dir, acts) = acting(1, |_| {
+            json!({"turn": "refused", "why": "unavailable",
+                "result": {"error": "this lamp has no volume control"}})
+        });
+        let mut lamp =
+            Lamp::new(None, None, None, "boot".into(), quiet()).volume_through(dir.0.clone());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","step":"down"}"#), 0)
             .unwrap_err();
-        actions.join().unwrap();
+        acts.join().unwrap();
         assert_eq!(error.code, ErrorCode::Refused);
         assert!(error.why.contains("no volume control"), "{}", error.why);
     }

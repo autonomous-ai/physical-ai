@@ -9,7 +9,8 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `timer`, `call`: `actions/call`.
+//! - `call`: the speaker's volume by `volume/call` (the voice's), any other by `actions/call`,
+//!   as `timer` is ([`pai_msgs::Actor::of_call`]).
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -20,8 +21,8 @@
 //! comes on `robot/outcome` under the request's id, and `act/turns` says
 //! what became of each request, with codes and never words.
 //!
-//! A person's own paths (the app's light, a paired computer's moves) keep
-//! their own ways to the parts, above the rank.
+//! A person's app and paired computer ask the volume here too; their light and
+//! moves keep their own ways to the parts, above the rank.
 
 pub mod fold;
 pub mod opening;
@@ -193,7 +194,10 @@ impl Ended {
             ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
             ActionKind::Call => {
                 let name = RobotOutcome::act(what, None);
-                (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
+                (
+                    Actor::of_call(what),
+                    name.unwrap_or_else(|| "call".to_owned()),
+                )
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
             ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
@@ -1552,6 +1556,7 @@ struct Parts {
     skills: Sender<turns::Ask>,
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
+    volume: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
@@ -1565,6 +1570,7 @@ impl Parts {
             skills: part("act-skills"),
             mind: part("act-mind"),
             actions: part("act-actions"),
+            volume: part("act-volume"),
             memory: part("act-memory"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
@@ -1576,6 +1582,11 @@ impl Parts {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
+            turns::Ask::Call { name, .. }
+                if pai_msgs::Actor::of_call(name) == pai_msgs::Actor::Voice =>
+            {
+                &self.volume
+            }
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Task { .. } => &self.tasks,
@@ -1599,6 +1610,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
+        let mut volume = None::<Client>;
         let mut memory = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
@@ -1636,6 +1648,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
+                volume: &mut volume,
                 memory: &mut memory,
                 tasks: &mut tasks,
                 voice: &mut voice,
@@ -1663,6 +1676,7 @@ struct Clients<'a> {
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
+    volume: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
@@ -1823,9 +1837,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});
-            let reply = held(clients.actions, || actions_client(bus))
-                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.actions)
+            let volume = pai_msgs::Actor::of_call(&name) == pai_msgs::Actor::Voice;
+            let (slot, make): (_, fn(&Bus) -> io::Result<Client>) = if volume {
+                (clients.volume, volume_client)
+            } else {
+                (clients.actions, actions_client)
+            };
+            let reply =
+                held(slot, || make(bus)).and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, slot)
         }
         Ask::Note(note) => {
             let asked = json!(note);
@@ -1939,6 +1959,12 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
         BUS_NAME,
         MEMORY,
     )
+}
+
+/// `volume/call` is private: on a lamp only the voice's answer is taken.
+fn volume_client(bus: &Bus) -> io::Result<Client> {
+    use pai_ipc::volume_call::{SERVER, SERVICE, TYPE};
+    pai_ipc::private_call::client(bus, SERVICE, TYPE, BUS_NAME, SERVER)
 }
 
 /// `actions/call` is private: on a lamp only pai-actions' answer is taken.

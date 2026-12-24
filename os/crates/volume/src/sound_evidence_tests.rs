@@ -440,12 +440,8 @@ fn restore_retries_report_each_attempt_and_stuck_write_is_proven_no_change() {
         100,
     )
     .reporting(rig.volume.evidence.clone());
-    assert_eq!(
-        retry
-            .restore_within(40, Duration::from_millis(100), Duration::ZERO)
-            .unwrap(),
-        40
-    );
+    assert!(retry.restore(40).is_err());
+    assert_eq!(retry.restore(40), Ok(40));
     assert_eq!(retry.mixer.attempts, 2);
     rig.check(
         VolumeDirection::Unknown,

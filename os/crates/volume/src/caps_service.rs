@@ -322,7 +322,7 @@ impl Service {
         }
         // With no restriction at a fresh start, there is no hardware change
         // or confirmation to obtain. Avoid polling the ordinary mixer, unless
-        // a cap that ended while Actions was down left a level to give back.
+        // a cap that ended while the voice was down left a level to give back.
         if self.applied.is_none() && wanted.is_none() && !restored {
             self.applied = Some(None);
             return;
@@ -429,14 +429,14 @@ impl Service {
         if let (Some(controller), Some(volume)) = (self.controller.as_mut(), sound.as_ref())
             && let Err(error) = controller.keep_given_back(volume.lowered())
         {
-            eprintln!("pai-actions: the volume to give back was not kept: {error}");
+            eprintln!("pai-voice: the volume to give back was not kept: {error}");
             self.failed = true;
         }
         let was = self.published;
         self.published = self.publish(&snapshot).is_ok();
         if was != self.published {
             eprintln!(
-                "pai-actions: output cap snapshot {}",
+                "pai-voice: output cap snapshot {}",
                 if self.published {
                     "published"
                 } else {

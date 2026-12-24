@@ -733,7 +733,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     // the actions part's catalog its own.
     let catalogs = private.0.join("actions");
     std::fs::DirBuilder::new().mode(0o700).create(&catalogs)?;
-    let mut executive = pai_actions::catalog(true, true);
+    let mut executive = [pai_volume::catalog(), pai_actions::catalog(true)].concat();
     executive.extend(pai_actions::schedule::catalog());
     std::fs::write(
         catalogs.join(crate::tools::CATALOG_FILE),

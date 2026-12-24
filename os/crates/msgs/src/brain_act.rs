@@ -260,8 +260,14 @@ impl ActAskReply {
     pub const TOPIC: &str = "act/ask/reply";
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
-    /// Its askers, as the kernel names them: the talker.
-    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    /// Its askers, as the kernel names them: the talker, and for what a person asks another way the
+    /// voice's own tools, their app and their paired computer.
+    pub const CALLERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-voice.service", "root"),
+        pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-control.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

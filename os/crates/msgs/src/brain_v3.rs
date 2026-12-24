@@ -389,6 +389,29 @@ pub enum Actor {
     Tasks,
 }
 
+impl Actor {
+    /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
+    /// `pai-voice`: the talker's, then the app's and a paired computer's.
+    pub const VOLUME_CALLS: [&str; 7] = [
+        "volume_up",
+        "volume_down",
+        "volume_mute",
+        "volume_unmute",
+        "volume_to",
+        "volume_step",
+        "volume_muted",
+    ];
+
+    /// The part that does the function an ask's `call` names.
+    pub fn of_call(name: &str) -> Self {
+        if Self::VOLUME_CALLS.contains(&name) {
+            Self::Voice
+        } else {
+            Self::Actions
+        }
+    }
+}
+
 /// How an act ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -1220,12 +1220,16 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if let Some(directory) = &settings.exec {
         let room = bound.saturating_sub(tools.len());
         tools.extend(
-            catalog(&directory.join(CATALOG_FILE))
-                .into_iter()
-                .filter(|tool| {
-                    !voices_own(&tool.name)
-                        && (settings.schedule_tools || !is_schedule_tool(&tool.name))
-                })
+            volume_tools()
+                .chain(
+                    catalog(&directory.join(CATALOG_FILE))
+                        .into_iter()
+                        .filter(|tool| {
+                            !voices_own(&tool.name)
+                                && !is_volume_tool(&tool.name)
+                                && (settings.schedule_tools || !is_schedule_tool(&tool.name))
+                        }),
+                )
                 .take(room),
         );
     }
@@ -1233,6 +1237,21 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         crate::skill_recurring::tell_reminders(&mut tools, described);
     }
     tools
+}
+
+/// The volume's functions, the voice's own.
+fn volume_tools() -> impl Iterator<Item = Tool> {
+    pai_volume::catalog().into_iter().map(|function| Tool {
+        name: function.name.to_owned(),
+        description: function.description.to_owned(),
+        parameters: function.parameters,
+        silent: false,
+    })
+}
+
+/// Whether `name` is one of the volume's functions the model is given.
+fn is_volume_tool(name: &str) -> bool {
+    pai_volume::changes(name) && !APP_CALLS.contains(&name)
 }
 
 /// Where the skills' functions are read and called, in order: their own
@@ -1400,6 +1419,8 @@ pub enum Route {
     Decline,
     /// Ask the executive in this directory.
     Executive(PathBuf),
+    /// The speaker's volume, asked of the action layer ([`ask_volume`]).
+    Volume,
     /// A Schedule-only Actions exchange with bounded connect/read/write.
     Schedule(PathBuf),
     /// Ask the memory on this socket; with the eyes on the bus and switches,
@@ -1476,10 +1497,8 @@ pub enum Route {
     Nobody,
 }
 
-/// The executive's calls for the Autonomous app alone,
-/// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
-/// does not link `pai-actions`).
-pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
+/// The volume's calls for the Autonomous app and a paired computer alone.
+pub use pai_ipc::settled::VOLUME_NUMBERS as APP_CALLS;
 
 /// Whether `name` is one of the light's or the volume's functions, the
 /// executive's changes the model asks for: `pai_actions::is_short`, which
@@ -1534,11 +1553,16 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
 }
 
 pub fn route(settings: &Settings, name: &str) -> Route {
-    // The Autonomous app's two volume calls on the executive's socket
-    // (`pai-cloud`, #1396) are never the model's: one it names anyway is
+    // The Autonomous app's volume calls (`pai-cloud`, #1396) are never the model's: one it names anyway is
     // run by nobody, so it never sets the volume (the reviewer on #1418).
     if APP_CALLS.contains(&name) {
         return Route::Nobody;
+    }
+    if is_volume_tool(name) {
+        return settings
+            .exec
+            .as_ref()
+            .map_or(Route::Nobody, |_| Route::Volume);
     }
     if settings.use_skill && name == crate::use_skill::NAME {
         return Route::UseSkill(Box::new(settings.clone()));
@@ -2926,6 +2950,13 @@ pub(crate) fn run_call_routed(
             );
             ("the executive", (answer.told, answered))
         }
+        Route::Volume => {
+            let line = heard.then(|| format!("voice-{request}"));
+            (
+                "the action layer",
+                ask_volume(call, line.as_deref(), deadline),
+            )
+        }
         // A session of theirs, named, only for the lamp's owner, heard, as
         // the services hold it (#6274); a look stops with the request.
         Route::Tasks(place) => (
@@ -3389,6 +3420,41 @@ fn just_made_for(
             lease,
         )
     })
+}
+
+/// A change of the volume, asked of the action layer for the person who asked it on `line`: the
+/// volume's own answer, or that nobody knows whether it changed.
+fn ask_volume(call: &ToolCall, line: Option<&str>, within: Duration) -> (Value, bool) {
+    let Ok(bus) = pai_bus::Bus::from_environment() else {
+        return (unavailable(), false);
+    };
+    ask_volume_on(bus.root(), call, line, within)
+}
+
+fn ask_volume_on(
+    root: &Path,
+    call: &ToolCall,
+    line: Option<&str>,
+    within: Duration,
+) -> (Value, bool) {
+    use pai_ipc::act_ask::NotDone;
+    let asked = pai_ipc::act_ask::call(
+        root,
+        "voice",
+        pai_msgs::ActFrom::Talk,
+        line,
+        (&call.name, &call.args),
+        within,
+    );
+    match asked {
+        Ok(told) => (told, true),
+        Err(NotDone::Said(why)) => (json!({"error": why}), true),
+        Err(NotDone::NotAsked(_)) => (unavailable(), false),
+        Err(NotDone::Unknown) => (
+            json!({"error": "I could not confirm that my volume changed."}),
+            false,
+        ),
+    }
 }
 
 fn ask_with_context(
@@ -4465,7 +4531,7 @@ mod tests {
     /// functions of them that take none.
     #[test]
     fn the_light_and_volume_functions_are_the_executives() {
-        let catalog = pai_actions::catalog(true, true);
+        let catalog = [pai_volume::catalog(), pai_actions::catalog(true)].concat();
         let names = catalog
             .iter()
             .map(|function| function.name)
@@ -4624,20 +4690,12 @@ mod tests {
         }
         assert_eq!(route(&settings, "light_on"), Route::Executive(dir.clone()));
         // The app's two volume calls are never the model's: run by nobody,
-        // with the executive there (the reviewer on #1418). They are the
-        // executive's own list, both ways (the reviewer on #1458).
-        assert_eq!(pai_actions::APP_CALLS.as_slice(), APP_CALLS.as_slice());
-        for name in APP_CALLS {
-            assert!(pai_actions::is_app_call(name), "{name}");
-        }
-        for offered in pai_actions::catalog(true, true) {
-            assert!(!pai_actions::is_app_call(offered.name), "{}", offered.name);
-        }
+        // with the volume there (the reviewer on #1418).
         for name in APP_CALLS {
             assert_eq!(route(&settings, name), Route::Nobody, "{name}");
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
-        assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
+        assert_eq!(route(&settings, "volume_up"), Route::Volume);
         let eyes = PathBuf::from("/run/pai-bus");
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             assert_eq!(

@@ -1,7 +1,7 @@
 //! Real Voice routing and Actions server, with an isolated in-process Schedule
 //! engine behind a fixture socket. No provider, account, audio or lamp is used.
 use super::*;
-use pai_actions::{Executive, light::Light, schedule::Adapter, sound::Mixer};
+use pai_actions::{Executive, light::Light, schedule::Adapter};
 use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
@@ -164,15 +164,6 @@ impl Drop for Schedule {
         self.worker.take().unwrap().join().unwrap();
     }
 }
-struct NoMixer;
-impl Mixer for NoMixer {
-    fn get(&mut self) -> io::Result<u8> {
-        panic!("fixture has no mixer")
-    }
-    fn set(&mut self, _: u8) -> io::Result<()> {
-        panic!("fixture has no mixer")
-    }
-}
 struct NoLight;
 impl Light for NoLight {
     fn there(&mut self) -> bool {
@@ -198,7 +189,6 @@ impl Actions {
         let flag = stop.clone();
         let worker = thread::spawn(move || {
             let mut executive = Executive {
-                sound: None::<pai_actions::sound::Volume<NoMixer>>,
                 light: None::<NoLight>,
             };
             pai_actions::server::serve_reporting_with_schedule(

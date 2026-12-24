@@ -2,7 +2,7 @@
 //!
 //! On lamp-4ace the speaker is an ALSA software volume with one control
 //! (`Speaker` on the card `allwinnerhdmi`, a hundred points over 30 dB, so
-//! 0.3 dB a point). The executive is the only writer of it.
+//! 0.3 dB a point). `pai-voice` is the only writer of it.
 //!
 //! Louder and quieter are the same size, [`STEP`] points, about 6 dB: a
 //! change a person hears clearly without it being a jump, and one "louder"
@@ -10,10 +10,11 @@
 //! still be heard across a desk; silence is its own request, mute. V1 made
 //! louder a tenth of the range and quieter a halving, so that one "a bit
 //! quieter" took three or more "louder" to undo; that is not kept
-//! (docs/actions.md). The step is reasoned, not yet heard by a person.
+//! (docs/volume.md). The step is reasoned, not yet heard by a person.
 
-use crate::Outcome;
+use crate::kept_volume::Kept;
 use pai_ipc::action_evidence::Reporter;
+use pai_ipc::settled::Outcome;
 use pai_msgs::{
     ActionEffect, ActionEffectKind, ActionEffectResult, ActionOrigin, SpeakerMuteChange,
     VolumeDirection,
@@ -76,7 +77,7 @@ pub struct Volume<M> {
     observation_sequence: Option<u64>,
     /// The raw level last read from the mixer, as it is (`heard`).
     heard_raw: Option<u8>,
-    /// Told each level a person's change left (`kept_volume`, #5551).
+    /// Told each level a person's change left, and each mute (`kept_volume`, #5551).
     keeper: Option<Box<dyn crate::kept_volume::Keep + Send>>,
 }
 
@@ -177,8 +178,8 @@ impl<M: Mixer> Volume<M> {
         result
     }
 
-    /// Each level a person's change leaves is told to `keeper`; a mute and
-    /// a temporary limit are not (`kept_volume`, #5551).
+    /// Each level a person's change leaves is told to `keeper`, and each mute
+    /// and its end; a temporary limit is not (`kept_volume`, #5551).
     pub fn keeping(mut self, keeper: Box<dyn crate::kept_volume::Keep + Send>) -> Self {
         self.keeper = Some(keeper);
         self
@@ -195,6 +196,9 @@ impl<M: Mixer> Volume<M> {
     /// `asked` is the level written, so a control that reads back a point
     /// under it is still held at the ceiling (Reviewer-three's P2 3 on #9055).
     fn settle(&mut self, now: u8, asked: u8, want: u8) {
+        if now > 0 {
+            self.not_muted();
+        }
         let held = self.limit.is_some() && now > 0 && asked >= self.ceiling();
         if held && want > now {
             let want = want.min(self.product_ceiling);
@@ -220,6 +224,43 @@ impl<M: Mixer> Volume<M> {
         }
     }
 
+    /// The speaker is silent by a person's word: kept, with the level that is
+    /// theirs, the one their unmute gives back.
+    fn muted(&mut self) {
+        let own = match self.lowered {
+            Some((from, _)) => from,
+            None => self.before_mute.unwrap_or(self.product_ceiling / 2),
+        };
+        if let Some(keeper) = self.keeper.as_mut() {
+            keeper.mute(Some(own.max(1)));
+        }
+    }
+
+    fn not_muted(&mut self) {
+        if let Some(keeper) = self.keeper.as_mut() {
+            keeper.mute(None);
+        }
+    }
+
+    /// At a start, what the person left ([`crate::kept_volume::read`]) set back:
+    /// their level, or their mute with the level it goes back to.
+    pub fn restore_kept(&mut self, kept: Kept) -> Result<u8, String> {
+        match kept {
+            Kept::Level(level) => self.restore(level),
+            Kept::Muted(own) => self.observing(ActionOrigin::Automatic, true, |owner| {
+                let now = owner.write(0)?;
+                if now > 0 {
+                    owner.record_observation(None);
+                    return Err(UNCONFIRMED.to_owned());
+                }
+                let ceiling = owner.ceiling();
+                owner.lowered = (owner.limit.is_some() && own > ceiling).then_some((own, ceiling));
+                owner.before_mute = Some(own.min(ceiling));
+                Ok(now)
+            }),
+        }
+    }
+
     /// At a start, the level kept from before, set back: never past the
     /// ceiling and never silent. Read back, as any write, and the read-back
     /// itself must be in 1..=ceiling: a control that rounds a point down to
@@ -231,36 +272,16 @@ impl<M: Mixer> Volume<M> {
     }
 
     fn restore_inner(&mut self, kept: u8) -> Result<u8, String> {
-        self.lowered = None;
         let ceiling = self.ceiling();
         let now = self.write(kept.clamp(1, ceiling))?;
         if (1..=ceiling).contains(&now) {
+            // Under a limit that stands already, its release still gives it back.
+            self.lowered = (self.limit.is_some() && kept > ceiling)
+                .then_some((kept.min(self.product_ceiling), now));
             Ok(now)
         } else {
             self.record_observation(None);
             Err(UNCONFIRMED.to_owned())
-        }
-    }
-
-    /// [`Volume::restore`], tried again `every` while it fails, a new try
-    /// begun only before `start_by` has passed: so the whole wait, mixer
-    /// calls included, is at most `start_by` plus one try (a set and a read,
-    /// each at most [`AMIXER_WAIT`], plus the opt-in [`DIAGNOSTIC_WAIT`]
-    /// pre-read). Process scheduling, spawn and reap add their own overhead.
-    pub fn restore_within(
-        &mut self,
-        kept: u8,
-        start_by: Duration,
-        every: Duration,
-    ) -> Result<u8, String> {
-        let started = Instant::now();
-        loop {
-            let restored = self.restore(kept);
-            let elapsed = started.elapsed();
-            if restored.is_ok() || elapsed >= start_by {
-                return restored;
-            }
-            std::thread::sleep(every.min(start_by - elapsed));
         }
     }
 
@@ -514,6 +535,7 @@ impl<M: Mixer> Volume<M> {
             return Outcome::Failed(UNREAD.into());
         };
         if current == 0 {
+            self.muted();
             return Outcome::Already("My speaker is already muted.".into());
         }
         let outcome = self.change(current, 0, 0, |_| "My speaker is muted.".into());
@@ -523,6 +545,7 @@ impl<M: Mixer> Volume<M> {
             } else {
                 current
             });
+            self.muted();
         }
         outcome
     }
@@ -546,6 +569,7 @@ impl<M: Mixer> Volume<M> {
                     format!("My volume is now {now} out of {ceiling}; it was {current}.")
                 });
             }
+            self.not_muted();
             return Outcome::Already(format!(
                 "My speaker is not muted; its volume is {current} out of {ceiling}."
             ));
@@ -617,15 +641,22 @@ impl<M: Mixer> Volume<M> {
 
     fn set_share_inner(&mut self, volume: u8) -> Result<Level, String> {
         let raw = ((u16::from(volume.min(100)) * u16::from(self.ceiling()) + 50) / 100) as u8;
+        let before = self.heard_raw.filter(|raw| *raw > 0);
         let now = self.write(raw)?;
         if now > 0 {
             self.before_mute = None;
+        } else if before.is_some() {
+            // The slider at nothing is a mute: it goes back to where it was.
+            self.before_mute = before.map(|raw| raw.min(self.ceiling()));
         }
         // The share as the person meant it, of the product's range: at a
         // limit's ceiling it plays there and comes back whole (#9048).
         let want =
             ((u16::from(volume.min(100)) * u16::from(self.product_ceiling) + 50) / 100) as u8;
         self.settle(now, raw, want);
+        if now == 0 {
+            self.muted();
+        }
         Ok(self.level_at(now))
     }
 }
@@ -753,6 +784,7 @@ pub(crate) mod tests {
         fn keep(&mut self, level: u8) {
             self.0.lock().unwrap().push(level);
         }
+        fn mute(&mut self, _: Option<u8>) {}
     }
 
     #[test]
@@ -1026,41 +1058,6 @@ pub(crate) mod tests {
         assert_eq!(inside.restore(56), Ok(55));
         let mut top = Volume::new(Rounding { level: 100, by: -1 }, 40);
         assert_eq!(top.restore(90), Ok(39));
-    }
-
-    /// Takes `wait` over every call, then fails it: a control not made yet.
-    struct Slow {
-        wait: Duration,
-        calls: u32,
-    }
-    impl Mixer for Slow {
-        fn get(&mut self) -> io::Result<u8> {
-            self.calls += 1;
-            std::thread::sleep(self.wait);
-            Err(io::Error::other("no control yet"))
-        }
-        fn set(&mut self, _: u8) -> io::Result<()> {
-            self.calls += 1;
-            std::thread::sleep(self.wait);
-            Err(io::Error::other("no control yet"))
-        }
-    }
-
-    #[test]
-    fn a_slow_failing_control_holds_the_start_for_the_budget_and_one_try_at_most() {
-        let wait = Duration::from_millis(30);
-        let mut volume = Volume::new(Slow { wait, calls: 0 }, 100);
-        let started = Instant::now();
-        let start_by = Duration::from_millis(200);
-        assert!(
-            volume
-                .restore_within(60, start_by, Duration::from_millis(10))
-                .is_err()
-        );
-        let took = started.elapsed();
-        // One try is a failed set alone here: the budget plus that.
-        assert!(took < start_by + wait * 3, "{took:?}");
-        assert!(volume.mixer.calls >= 2, "tried again");
     }
 
     #[test]
@@ -1339,7 +1336,7 @@ pub(crate) mod tests {
             "My speaker is already as quiet as it goes without being muted."
         );
         assert_eq!(volume.to_share(0).unwrap().raw, 0);
-        assert_eq!(said(volume.unmute()), "My speaker is back, at 1 out of 3.");
+        assert_eq!(said(volume.unmute()), "My speaker is back, at 3 out of 3.");
         assert_eq!(volume.to_share(100).unwrap().raw, 3);
     }
 

@@ -5,7 +5,6 @@ use pai_actions::{
     light::Light,
     schedule::{Adapter, DEADLINE, HIDDEN, MAX_RESULT_BYTES, NAMES, catalog},
     server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
-    sound::Mixer,
 };
 use pai_schedule::{
     client,
@@ -34,15 +33,6 @@ use std::{
 const REAL_WAIT: Duration = Duration::from_secs(10);
 const STORE: &str = "0123456789abcdef0123456789abcdef";
 const WALL: i64 = 1_791_964_800_000;
-struct NoMixer;
-impl Mixer for NoMixer {
-    fn get(&mut self) -> io::Result<u8> {
-        panic!("no mixer is configured")
-    }
-    fn set(&mut self, _: u8) -> io::Result<()> {
-        panic!("no mixer is configured")
-    }
-}
 struct NoLight;
 impl Light for NoLight {
     fn there(&mut self) -> bool {
@@ -96,7 +86,6 @@ impl Actions {
         let flag = stop.clone();
         let worker = thread::spawn(move || {
             let mut executive = Executive {
-                sound: None::<pai_actions::sound::Volume<NoMixer>>,
                 light: None::<NoLight>,
             };
             server::serve_reporting_with_schedule(
@@ -360,7 +349,7 @@ fn disabled_switch_preserves_the_old_catalog_and_refuses_all_six_names() {
     let actions = Actions::new(None);
     assert_eq!(
         fs::read_to_string(actions.root.path().join(CATALOG_FILE)).unwrap(),
-        pai_actions::catalog_file(&pai_actions::catalog(false, false))
+        pai_actions::catalog_file(&pai_actions::catalog(false))
     );
     for name in NAMES {
         assert_eq!(

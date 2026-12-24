@@ -70,7 +70,7 @@ pub struct Service {
 
 impl Service {
     /// Construction declares the topic but does not publish a state or read a
-    /// mixer. Serving publishes unknown only after acquiring the Actions socket.
+    /// mixer. Serving publishes unknown only after acquiring its service.
     pub fn new(bus: Bus, clock_id: String) -> io::Result<Self> {
         let stamp = ClockStamp {
             clock_id,
@@ -142,7 +142,7 @@ impl Service {
             return;
         }
         let why = why.into();
-        eprintln!("pai-actions: requested audio unavailable until restart: {why}");
+        eprintln!("pai-voice: requested audio unavailable until restart: {why}");
         self.failed = Some(why);
         self.state.volume_raw = None;
         self.state.muted = self.logical_muted;

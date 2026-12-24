@@ -73,6 +73,7 @@ pub const ASKED: u64 = 1;
 pub const PARTS: &[&str] = &[
     "board",
     "voice",
+    "volume",
     "eyes",
     "body",
     "policy",

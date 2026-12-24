@@ -2931,6 +2931,11 @@ fn run_source(
     }
     // `voice/state` from the start, until a wait or a run says it (#9961).
     let _starting = crate::bus_out::StartingState::from_environment();
+    // The speaker's volume, served as long as the voice runs, a mute or a closed slide included.
+    let _volume = lifetime
+        .continuous()
+        .then(crate::volume::Volume::from_environment)
+        .flatten();
     let result = (|| {
         let diagnostic_directory = options
             .diagnostics

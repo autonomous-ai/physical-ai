@@ -661,7 +661,7 @@ fn light_acts() -> &'static [String] {
     static ACTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     ACTS.get_or_init(|| {
         let mut acts = Vec::new();
-        for function in pai_actions::catalog(false, true) {
+        for function in pai_actions::catalog(true) {
             let Some(act) = function.name.strip_prefix("light_") else {
                 continue;
             };
@@ -3698,7 +3698,7 @@ pub(crate) mod tests {
     /// name or a description ("brighten" as `light_brighter`'s "brighter").
     #[test]
     fn every_light_verb_is_in_the_light_catalog() {
-        let text: String = pai_actions::catalog(false, true)
+        let text: String = pai_actions::catalog(true)
             .iter()
             .map(|function| format!("{} {} ", function.name, function.description))
             .collect::<String>()

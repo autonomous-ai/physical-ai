@@ -268,7 +268,7 @@ pub struct Watch {
     held_pixels: Vec<HeldPixels>,
     mood: Value,
     /// The speaker's volume (`speaker/volume`): `{level, muted}`, none until
-    /// pai-actions says it.
+    /// the voice says it.
     volume: Option<Value>,
     /// The body's last `body/limits` and `body/joint_states`, for `get`
     /// `body`, and when each was heard: none once not heard for
@@ -512,7 +512,7 @@ impl Watch {
                 self.pet_told = told;
                 vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
             }
-            // Every change is said by pai-actions, the speaker's only
+            // Every change is said by the voice, the speaker's only
             // writer: told when it differs from the one before, so the first
             // heard (the one kept on the bus) is state, not news.
             "speaker/volume" => {
@@ -773,7 +773,7 @@ impl Watch {
     }
 
     /// Whether the person's volume mute is on (`speaker/volume`): false until
-    /// pai-actions says it, so a speaker stream asks the lamp, not a guess.
+    /// the voice says it, so a speaker stream asks the lamp, not a guess.
     pub fn muted(&self) -> bool {
         self.volume
             .as_ref()

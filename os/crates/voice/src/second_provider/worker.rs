@@ -6211,6 +6211,7 @@ async fn run_call(
             && matches!(
                 route,
                 Route::Executive(_)
+                    | Route::Volume
                     | Route::UseSkill(_)
                     | Route::Schedule(_)
                     | Route::Tasks(_)
