@@ -489,12 +489,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
             let loudest = loudness.take();
-            // Embeddings from the shared layers, and those a grid took from
-            // the whole model, its frames not the shared ones.
-            let (shared_in_all, whole_in_all) = hearer.models().shared_counts();
+            // The shared layers' rows worked out, and those a grid took that
+            // another had worked out.
+            let (rows_worked, rows_shared) = hearer.models().shared_counts();
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 shared_in_all={shared_in_all} whole_in_all={whole_in_all}{} behind_ms={}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 rows_worked_in_all={rows_worked} rows_shared_in_all={rows_shared}{} behind_ms={}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
@@ -695,9 +695,9 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
         println!("{file}\thighest\t{:.2}\t{highest:.4}", seconds(at_step));
     }
     if worked > 0 {
-        let (given, differed) = hearer.models().shared_counts();
+        let (rows, shared) = hearer.models().shared_counts();
         eprintln!(
-            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each; shared embeddings {given}, from the whole model {differed}",
+            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each; {rows} rows of the shared layers worked out, {shared} taken from another grid",
             busy.as_secs_f64() * 1e3 / worked as f64
         );
     }
