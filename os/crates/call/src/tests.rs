@@ -373,7 +373,7 @@ fn what_it_remembers_is_bounded() {
 /// What the stream says of `line`.
 fn heard(for_me: bool, line: &str) -> ThoughtListening {
     ThoughtListening {
-        step: "s-1".into(),
+        step: Some("s-1".into()),
         line: line.into(),
         for_me,
         at_us: 1,

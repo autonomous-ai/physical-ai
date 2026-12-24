@@ -6064,7 +6064,7 @@ Topics no group above takes.
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
-| [`thought/listening`](#topic-thought-listening) | `pai_msgs/ThoughtListening` | event | as it happens | not seen on the lamp read | Whether the stream took a line as said to the lamp, by `pai-thought` alone (the writers of `thought/step`), just before the step's record: `step` (its id), `line` (one a `talk` of the step answers)… |
+| [`thought/listening`](#topic-thought-listening) | `pai_msgs/ThoughtListening` | event | as it happens | not seen on the lamp read | Whether the stream took a line as said to the lamp, by `pai-thought` alone (the writers of `thought/step`): one answer, yes or no, for every line it was given, no later than just before the step's… |
 | [`thought/step`](#topic-thought-step) | `pai_msgs/ThoughtStep` | event | as it happens | not seen on the lamp read | One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's… |
 
 <a id="topic-act-request"></a>
@@ -7025,15 +7025,15 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ThoughtListening` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether the stream took a line as said to the lamp, by `pai-thought` alone (the writers of `thought/step`), just before the step's record: `step` (its id), `line` (one a `talk` of the step answers), `for_me`, `at_us`. No words
+Whether the stream took a line as said to the lamp, by `pai-thought` alone (the writers of `thought/step`): one answer, yes or no, for every line it was given, no later than just before the step's record. `step` (its id; none when no step judged the line, and `for_me` is then false), `line`, `for_me`, `at_us`. No words
 
 Fields of `ThoughtListening` (`crates/msgs/src/brain_thought.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `step` | string | — | The step that says so (`thought/step`'s `id`). |
-| `line` | string | — | The line (`hearing/line`'s `line`): one a `talk` of the step answers. |
-| `for_me` | boolean | — | The step's `listening` answer says it was said to the lamp. |
+| `step` | string (may be absent) | — | The step that says so (`thought/step`'s `id`). |
+| `line` | string | — | The line (`hearing/line`'s `line`). |
+| `for_me` | boolean | — | The step's `listening` answer says it was said to the lamp: the only line it was told, one it names, or one its `talk` answers. |
 | `at_us` | integer | µs | — |
 
 Example values (made up from the type, not from a lamp):
