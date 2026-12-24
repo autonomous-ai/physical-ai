@@ -215,6 +215,8 @@ async fn say_kept_pieces(
                         .await
                         .unwrap_or(false);
                 if told {
+                    // The lamp's own words: they end no refusal.
+                    shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
                     complete_fixed(shared, request).await;
                 }
                 return told || said > 0;
