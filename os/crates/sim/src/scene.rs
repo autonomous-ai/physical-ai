@@ -114,6 +114,9 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(200);
 const FACE_SIZE: f32 = 0.6;
 /// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
 const SIDE: f32 = 0.25;
+/// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
+/// so inside the 250 the gaze may take it, with room to go past them.
+const THERE: f32 = 0.09;
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -272,8 +275,10 @@ impl ComesIn {
     fn side(self) -> f32 {
         match self {
             Self::Middle => 0.0,
-            Self::Left | Self::StaysLeft | Self::ThereLeft => -SIDE,
-            Self::Right | Self::StaysRight | Self::ThereRight => SIDE,
+            Self::Left | Self::StaysLeft => -SIDE,
+            Self::Right | Self::StaysRight => SIDE,
+            Self::ThereLeft => -THERE,
+            Self::ThereRight => THERE,
         }
     }
 
@@ -2014,7 +2019,7 @@ mod tests {
             real_body: Some(host),
             ..Options::default()
         };
-        let to_them = f64::from(2.0 * SIDE)
+        let to_them = f64::from(2.0 * THERE)
             * f64::from(pai_msgs::head_settle::CAMERA_TURN[0])
             * std::f64::consts::TAU
             / 4_096.0;
@@ -2037,7 +2042,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(seen.len(), 3);
-        for (is, want) in seen.iter().zip([SIDE, 0.0, -SIDE / 2.0]) {
+        for (is, want) in seen.iter().zip([THERE, 0.0, -THERE / 2.0]) {
             assert!((is - want).abs() < 0.001, "{seen:?}");
         }
         let _ = fs::remove_dir_all(&dir);
