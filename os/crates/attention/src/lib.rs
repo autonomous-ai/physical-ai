@@ -124,7 +124,7 @@ pub const LEAST_GAP_US: u64 = 100_000;
 #[serde(rename_all = "lowercase")]
 pub enum Why {
     Called,
-    /// They say the line the lamp hears now (contract 0.137).
+    /// They say the line the lamp hears now (contract 0.142).
     Heard,
     Speaking,
     Facing,
@@ -153,7 +153,7 @@ pub struct Focus {
     pub aim: Option<Aim>,
     /// The line they say, as `hearing/turn` names it, while the lamp hears it
     /// and whatever the why: one who called is still heard at each line of the
-    /// talk (contract 0.137). Absent when they say none.
+    /// talk (contract 0.142). Absent when they say none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// When it was said, on the host's monotonic clock (on the scene's with

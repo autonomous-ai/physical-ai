@@ -13,7 +13,7 @@ no aim of their own.
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
-| `hearing/turn` | a line as it begins, before any word of it is known (contract 0.137) |
+| `hearing/turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
 

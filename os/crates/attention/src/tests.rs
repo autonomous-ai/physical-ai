@@ -986,7 +986,7 @@ fn a_restart_on_the_same_boot_makes_no_id_twice() {
     first_turn(u64::MAX).check().unwrap();
 }
 
-/// "I heard you" (the living lamp's piece 2, contract 0.137): someone who has
+/// "I heard you" (the living lamp's piece 2, contract 0.142): someone who has
 /// sat there facing the lamp begins a line, without its name. They are looked
 /// at from its first sound, once for the line, and again at their next.
 #[test]

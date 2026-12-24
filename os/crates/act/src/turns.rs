@@ -55,7 +55,7 @@ const DIM_BY: u8 = 2;
 pub const SAID_LIGHT_US: u64 = 25_000_000;
 /// Why attention turns to someone: a person who called, arrived, or newly
 /// spoke (the PM's 14:50 on #12464), or whose line the lamp begins to hear
-/// (contract 0.137). `facing`, someone simply sitting there,
+/// (contract 0.142). `facing`, someone simply sitting there,
 /// is no turn, so a nod while a person talks still goes.
 pub const ATTENTION_TURNS: [&str; 4] = ["called", "heard", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
