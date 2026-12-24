@@ -152,7 +152,7 @@ fn told_day(day: &pai_thought::day::Day) {
 }
 
 /// Hands a kept moment to memory, and says in the journal whether it was taken: never its words.
-fn hand_over(bus: &Bus, ready: &moment::Ready) {
+fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
     let handed = pai_bus::service::Client::new_private_from(
         bus,
         memory_moment::SERVICE,
@@ -163,10 +163,11 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) {
     .map_err(|error| format!("memory can't be asked: {}", error.kind()))
     .and_then(|mut client| moment::hand(&mut client, ready));
     let id = &ready.id;
-    match handed {
+    match &handed {
         Ok(()) => eprintln!("pai-thought: step {id}: its moment and picture are kept"),
         Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),
     }
+    handed
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -607,6 +608,7 @@ fn run(args: Args) -> Result<(), String> {
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
+        let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
@@ -728,7 +730,7 @@ fn run(args: Args) -> Result<(), String> {
             if all_forgotten || one_forgotten {
                 glimpses.forget();
                 describer.forget();
-                moments.let_go();
+                moments.forget();
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
                 } else if seen.is_some() {
@@ -851,11 +853,20 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
             }
+            while let Ok((id, came)) = came.try_recv() {
+                let id: String = id;
+                moments.came(&id, came);
+            }
+            view.kept = moments.told(now);
             if handing.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(ready) = moments.ready()
             {
                 let on = asks.clone();
-                handing = Some(tokio::task::spawn_blocking(move || hand_over(&on, &ready)));
+                let came_in = came_in.clone();
+                handing = Some(tokio::task::spawn_blocking(move || {
+                    let came = hand_over(&on, &ready);
+                    let _ = came_in.send((ready.id, came));
+                }));
             }
             let saw_now = view.awake;
             if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
