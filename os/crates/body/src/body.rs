@@ -8432,6 +8432,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         {
             gaze.look_away();
         }
+        // A folded lamp has no way of sitting to change, and it doesn't stand up for one.
+        if stand <= 0.0
+            && let Some(clip) = asked_now
+                .gesture
+                .take_if(|clip| std::ptr::eq(*clip, &clips::SHIFT))
+        {
+            gesture_fates.push_told(
+                (clip.name, crate::moves::FOLDED),
+                Told {
+                    source: asked_source.take(),
+                    by: None,
+                },
+            );
+        }
         if asked_now
             .gesture
             .is_some_and(|clip| std::ptr::eq(clip, &clips::FACE_LOOK))
@@ -11142,7 +11156,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
         // than a head held far down has room for.
         if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
-            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            // A shift asked for is the posture's own: it leaves the one it is in as the shift begins.
+            let asked_shift = playing.filter(|(clip, _)| std::ptr::eq(*clip, &clips::SHIFT));
+            if asked_shift.is_some_and(|(_, since)| since == now) {
+                rest.leave();
+            }
+            let shifts =
+                playing.is_none_or(|(clip, _)| idle::is_move(clip)) || asked_shift.is_some();
             let may = limits.rest_glance
                 && upright
                 && !asked_now.held
@@ -11181,8 +11201,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
                 // Its posture is its own while nothing has hold of it. A
                 // feeling, a move of the arm or an app takes it out, and it
-                // settles into another once that is over. A talk and a move
-                // of the head alone leave it as it sits.
+                // settles into another once that is over. So does a shift
+                // asked for. A talk and a move of the head alone leave it as
+                // it sits.
                 match look.map(|asked| asked.rest) {
                     None | Some(None) => rest.step(None, step),
                     Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),

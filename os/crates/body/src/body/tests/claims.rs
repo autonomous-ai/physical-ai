@@ -365,6 +365,10 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if name == Request::SHIFT {
+            // Every other move stands this folded lamp up first.
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("not_standing"));
         } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.

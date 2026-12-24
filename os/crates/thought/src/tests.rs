@@ -233,6 +233,9 @@ fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
     .unwrap();
     let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
     assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob"]);
+    // Another way of sitting (contract 0.146), with whatever it writes after it.
+    let shift = record::parse("thought: x\nactions:\n- body: Shift a little").unwrap();
+    assert_eq!(shift.actions[0].what, "shift");
     assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
     assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
     assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));

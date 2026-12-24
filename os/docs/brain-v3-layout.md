@@ -103,7 +103,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 
 | Kind | Names | Number | State |
 |---|---|---|---|
-| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob` | the four: 0.64 | on the branch |
+| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.146 | on the branch |
 | Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
 | Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |

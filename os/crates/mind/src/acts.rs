@@ -114,10 +114,11 @@ pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
 /// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
 /// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
-/// the list once the body can make it.
+/// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
+/// once it is done.
 pub fn offered() -> Vec<&'static str> {
     let mut moves = MOVES.to_vec();
-    moves.retain(|name| *name != "perk_up");
+    moves.retain(|name| !["perk_up", pai_msgs::BodyMoveRequest::SHIFT].contains(name));
     moves
 }
 
