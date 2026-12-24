@@ -3734,7 +3734,15 @@ fn the_choice_asks_the_moment_on_the_bus() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    let say = reply["say"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        say.starts_with("d-"),
+        "the words' own ask is named: {reply}"
+    );
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
     assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
@@ -3792,7 +3800,15 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    let say = reply["say"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        say.starts_with("d-"),
+        "the words' own ask is named: {reply}"
+    );
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
     assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
