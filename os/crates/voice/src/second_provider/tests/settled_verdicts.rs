@@ -250,3 +250,100 @@ async fn two_called_lines_overtaken_in_turn_are_both_asked() {
         ["Tell me a story."]
     );
 }
+
+/// An overtaken line whose words say a person might harm themselves is asked
+/// whatever its verdict, alone or beside a newer line, and the turn that asks
+/// it is a care turn.
+#[tokio::test(start_paused = true)]
+async fn an_overtaken_line_of_self_harm_is_a_care_turn() {
+    let harm = "honestly I want to kill myself";
+    for (at, (newer, called, asked)) in [
+        ("", None, harm),
+        ("A long one.", Some(CalledWhy::Window), "A long one."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _thread = thread_held();
+        let base = 9_521 + 10 * at as u64;
+        let script = Arc::new(Script {
+            agent_route: true,
+            finish_after: Some(Duration::from_millis(800)),
+            heard: Mutex::new([Ok(harm.to_owned()), Ok(newer.to_owned())].into()),
+            chats: Mutex::new([vec![text("I'm here."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let care = Arc::new(super::care_turn::care(Some("US")).unwrap());
+        let settled = Arc::new(Settled::default());
+        let told = settled.clone();
+        let mut engine = engine
+            .caring(Some(care.clone()))
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                // The line of self-harm is not called.
+                let why = called.filter(|_| request > base);
+                told.take(verdict(&line, why, None));
+            }))
+            .settling(settled);
+        long_line(&mut engine, base).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        engine.submit(start(base + 1));
+        engine.submit(audio(base + 1, 1));
+        engine.submit(end(base + 1));
+        turn_within(&mut engine, Duration::from_secs(5)).await;
+        assert_eq!(
+            *script.asked.lock().unwrap(),
+            [vec![Message::user(asked.to_owned())]]
+        );
+        let beside = engine.shared.overtaken.beside(base + 1);
+        assert_eq!(beside.iter().any(|line| line.words == harm), at == 1);
+        assert!(care.is_turn(base + 1), "{newer:?}");
+    }
+}
+
+/// A line overtaken with its words in and its verdict still out is asked once
+/// the verdict comes, in the newer line's turn, and its words are told once.
+#[tokio::test(start_paused = true)]
+async fn a_line_overtaken_as_it_waits_for_its_verdict_is_asked() {
+    let _thread = thread_held();
+    let base = 9_541;
+    let story = "Tell me a story.";
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok(story.to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("Once."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let settled = Arc::new(Settled::default());
+    let every: Arc<Mutex<Vec<(u64, String)>>> = Arc::default();
+    let (told, kept) = (settled.clone(), every.clone());
+    let mut engine = engine
+        .telling_every_line(Arc::new(move |request, words| {
+            kept.lock().unwrap().push((request, words.to_owned()));
+            let line = format!("settled-line-{request}");
+            crate::hearing::line_is(request, Some(&line));
+            let told = told.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let why = (request == base).then_some(CalledWhy::Window);
+                told.take(verdict(&line, why, None));
+            });
+        }))
+        .settling(settled);
+    long_line(&mut engine, base).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    engine.submit(start(base + 1));
+    engine.submit(audio(base + 1, 1));
+    engine.submit(end(base + 1));
+    turn_within(&mut engine, Duration::from_secs(5)).await;
+    assert_eq!(
+        *script.asked.lock().unwrap(),
+        [vec![Message::user(story.to_owned())]]
+    );
+    let every = every.lock().unwrap();
+    let first: Vec<_> = every.iter().filter(|(of, _)| *of == base).collect();
+    assert_eq!(first, [&(base, story.to_owned())]);
+}
