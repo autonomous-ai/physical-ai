@@ -640,6 +640,22 @@ impl WorldEventKind {
                 | Self::SuddenSound
         )
     }
+
+    /// Whether it says only that somebody is talking, which the lines heard (`hearing/line`) say
+    /// themselves, with the words: the stream tells it as it comes, and not again among what has
+    /// happened.
+    pub fn is_of_a_line(self) -> bool {
+        matches!(
+            self,
+            Self::Talking
+                | Self::TalkingOver
+                | Self::Paused
+                | Self::Conversation
+                | Self::ConversationOver
+                | Self::Called
+                | Self::FacedLine
+        )
+    }
 }
 
 /// Something that happened, or a change in the picture (`world/events`).
