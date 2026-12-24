@@ -305,6 +305,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-nobody-told --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the record: what the lamp did, and what it was given for it, is in one place (fails until 0.124 is built)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-record --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "alone: a look left, right, up and down is seen in the room"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-looks-alone --root "$HOME/.lampsim" --no-build
