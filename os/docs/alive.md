@@ -226,8 +226,9 @@ the light answers first (`crates/expression/src/notice.rs`).
 - **An arrival:** `room/presence`'s `someone` turns from a fresh `false` to
   `true` ([presence.md](presence.md)). Presence holds a person whose face
   drops while they read, so someone at the desk isn't met again each time
-  they look up. `pai-body`'s turn to the person keys on the same rule, so the
-  light and the head answer the same arrival. With presence not known (stale,
+  they look up. `pai-body`'s turn to the person goes by `world/state`'s `here`, which
+  holds a lost face a minute longer: until the light goes by it too, someone back after half a
+  minute is met by the light alone. With presence not known (stale,
   or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.

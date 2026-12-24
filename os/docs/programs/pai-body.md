@@ -41,12 +41,12 @@
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
-| `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/mute` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
+| `world/state` | kept | `pai-world` |
 
 From the hardware: the servos' own readings.
 
