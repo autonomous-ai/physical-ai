@@ -499,7 +499,11 @@ fn part(ready: &mut VecDeque<String>) -> Option<String> {
     let mut text = String::new();
     while let Some(clause) = ready.pop_front() {
         let clause = clause.split_whitespace().collect::<Vec<_>>().join(" ");
-        let room = MOST_SAY_BYTES - text.len() - usize::from(!text.is_empty());
+        if clause.is_empty() {
+            continue;
+        }
+        let taken = text.len() + usize::from(!text.is_empty());
+        let room = MOST_SAY_BYTES.saturating_sub(taken);
         if clause.len() > room {
             if !text.is_empty() {
                 ready.push_front(clause);
@@ -540,6 +544,11 @@ mod tests {
         let all = parts.join(" ");
         assert_eq!(all.split_whitespace().count(), 170 + 170 + 400);
         assert!(all.split_whitespace().all(|word| word == "caf\u{e9}"));
+        // One that fills a part to its last byte leaves no room for a space either.
+        let full = "a".repeat(MOST_SAY_BYTES);
+        let mut ready: VecDeque<String> = [full.clone(), "b".to_owned()].into();
+        assert_eq!(part(&mut ready), Some(full));
+        assert_eq!(part(&mut ready).as_deref(), Some("b"));
     }
 
     #[test]
