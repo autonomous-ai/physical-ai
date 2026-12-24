@@ -499,6 +499,7 @@ pub(crate) fn observed_round(
         envelope: Vec::new(),
         setting_writes: Vec::new(),
         pins_planned: Vec::new(),
+        hat_v2: false,
         image_writes: Vec::new(),
         applying: None,
         rollback_order: None,
@@ -751,6 +752,9 @@ struct Run<'r, 'w> {
     /// The pins files among them, each with the text written
     /// ([`Self::hatv2_aside`] reads what Controls will).
     pins_planned: Vec<(String, String)>,
+    /// The board is HAT v2 and the pins are to be wired for it: told to the
+    /// writer with the request ([`apply::Request::hat_v2`]).
+    hat_v2: bool,
     /// Those of them that are the image's own files (crate::image).
     image_writes: Vec<String>,
     applying: Option<u64>,
@@ -2012,6 +2016,7 @@ impl Run<'_, '_> {
     ) -> Result<(), Outcome> {
         self.setting_writes.clear();
         self.pins_planned.clear();
+        self.hat_v2 = false;
         self.image_writes.clear();
         let mut writes = Vec::new();
         let settings = self.config.settings || self.product_settings_of(manifest);
@@ -2113,6 +2118,9 @@ impl Run<'_, '_> {
                     )));
                 }
                 self.say_kept(&steps);
+                self.hat_v2 = steps
+                    .iter()
+                    .any(|step| step.act == apply::Act::Merge(apply::V2_WIRED.into()));
                 self.pins_planned = steps
                     .iter()
                     .filter(|step| {
@@ -2316,7 +2324,8 @@ impl Run<'_, '_> {
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
         let writer = apply::writer(&self.config.root, self.world.systemd)?;
-        apply::stage_journal(&records, op, sequence, envelope, image, journal)
+        let hat_v2 = op == apply::Op::Apply && self.hat_v2;
+        apply::stage_for(&records, op, sequence, envelope, image, journal, hat_v2)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd

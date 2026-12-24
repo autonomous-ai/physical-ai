@@ -999,6 +999,8 @@ như trước.
 
 **Máy HAT v2 đang đọc công tắc trượt bằng sơ đồ chân của v1 được nối lại theo
 đúng bo mạch của nó** (`apply::follow_board`, trong mỗi lần cập nhật thường).
+Vòng cập nhật hỏi bo mạch một lần rồi báo cho `lamp-update-apply` trong yêu cầu
+(`hat_v2`), nên tệp được ghi đúng là tệp mà vòng khởi động lại Controls để đọc.
 Máy HAT v2 mới được thiết lập từ ứng dụng không có tệp nào của bộ công cụ,
 nên trước khi bo mạch được hỏi, nó đã tự đổi tên với pin v1 của bản dựng
 (#12192): bật riêng tư lại bị đọc thành mở. Vì vậy, khi mục `privacy` trong

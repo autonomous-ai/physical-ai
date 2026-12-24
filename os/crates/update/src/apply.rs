@@ -152,6 +152,13 @@ pub struct Request {
     /// than this field ignores it and writes no image file.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub image_journal: bool,
+    /// The round asked the board and it is HAT v2, so the lamp's own pins
+    /// are wired for it ([`follow_board`]). Asked once, by the round, which
+    /// restarts Controls for what it planned: a writer that asked again could
+    /// hear another answer and leave Controls reading the old pins. A writer
+    /// older than this field ignores it and leaves the pins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hat_v2: bool,
 }
 
 /// One file as it was before an apply wrote it.
@@ -429,8 +436,9 @@ pub fn merge_own(root: &Path, steps: &mut [Step]) -> io::Result<()> {
 /// so no update ever put its slide right, and privacy ON read open. `board`
 /// ([`crate::hat_board`]) is asked only of pins that read the build's slide,
 /// and only a clear v2 changes them; one that cannot be told is asked again
-/// at the next update. Run after [`merge_own`] by the round and by
-/// `lamp-update-apply` alike.
+/// at the next update. Run after [`merge_own`] by the round, which asks the
+/// board, and by `lamp-update-apply`, which is told ([`Request::hat_v2`]).
+/// Whether the pins are wired is in the steps, as [`V2_WIRED`].
 pub fn follow_board(
     root: &Path,
     settings: &[Setting],
@@ -634,6 +642,20 @@ pub fn stage_journal(
     image: bool,
     journal: bool,
 ) -> io::Result<()> {
+    stage_for(records, op, sequence, envelope, image, journal, false)
+}
+
+/// [`stage_journal`], and with `hat_v2` the lamp's own pins are wired for a
+/// HAT v2 board ([`Request::hat_v2`]).
+pub fn stage_for(
+    records: &Path,
+    op: Op,
+    sequence: u64,
+    envelope: Option<&[u8]>,
+    image: bool,
+    journal: bool,
+    hat_v2: bool,
+) -> io::Result<()> {
     let folder = folder(records);
     fs::DirBuilder::new()
         .recursive(true)
@@ -651,6 +673,7 @@ pub fn stage_journal(
             sequence,
             image,
             image_journal: journal,
+            hat_v2,
         },
     )
 }
@@ -949,7 +972,12 @@ fn apply(
     )?;
     merge_own(root, &mut steps).map_err(|error| error.to_string())?;
     follow_board(root, &signed.settings, &mut steps, || {
-        crate::hat_board::board(root)
+        // The round's answer, never the writer's own.
+        if request.hat_v2 {
+            Board::V2
+        } else {
+            Board::NoChip
+        }
     })
     .map_err(|error| error.to_string())?;
     crate::head_touch::verify(
@@ -1317,6 +1345,8 @@ mod tests {
         image: bool,
         /// The request asks for the image's journal files alone.
         journal: bool,
+        /// The request says the board is HAT v2.
+        hat_v2: bool,
         /// A command that fails, by its start.
         failing: Option<String>,
     }
@@ -1338,6 +1368,7 @@ mod tests {
                 commands: Vec::new(),
                 image: false,
                 journal: false,
+                hat_v2: false,
                 failing: None,
             }
         }
@@ -1427,13 +1458,14 @@ mod tests {
         }
 
         fn run(&mut self, op: Op, sequence: u64, envelope: Option<&[u8]>) -> Result<(), String> {
-            stage_journal(
+            stage_for(
                 &self.records,
                 op,
                 sequence,
                 envelope,
                 self.image,
                 self.journal,
+                self.hat_v2,
             )
             .unwrap();
             let key: [u8; 32] = self.key.public_key().as_ref().try_into().unwrap();
@@ -1956,6 +1988,47 @@ mod tests {
         assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
     }
 
+    /// The writer wires the pins when the round says the board is HAT v2, and
+    /// only then: what the round planned, and restarts Controls for, is what
+    /// is written. A put-back restores the old file; the record stays the
+    /// build's, so the wired file is the lamp's own at the next build.
+    #[test]
+    fn the_writer_wires_the_pins_only_at_the_rounds_word() {
+        for hat_v2 in [true, false] {
+            let mut lamp = Lamp::new();
+            lamp.installed(&[(PINS, V1_PINS)]);
+            lamp.hat_v2 = hat_v2;
+            let envelope = lamp.envelope(2, vec![Setting::new(PINS, V1_PINS)]);
+            lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
+            let left = lamp.read(PINS).unwrap();
+            if !hat_v2 {
+                assert_eq!(left, V1_PINS);
+                continue;
+            }
+            assert!(crate::hatv2_buttons::reads_v2_slide(&left), "{left}");
+            assert!(crate::hatv2_buttons::reads_bt3(&left), "{left}");
+            assert!(
+                lamp.said.contains(&merged_line(PINS, V2_WIRED)),
+                "{:?}",
+                lamp.said
+            );
+            let builds = manifest::sha256_hex(V1_PINS.as_bytes());
+            assert_eq!(lamp.state().settings.get(PINS), Some(&builds));
+            // The next build, whatever its round hears of the board.
+            lamp.hat_v2 = false;
+            let envelope = lamp.envelope(3, vec![Setting::new(PINS, V1_PINS)]);
+            lamp.run(Op::Apply, 3, Some(&envelope)).unwrap();
+            assert_eq!(lamp.read(PINS).as_deref(), Some(left.as_str()));
+        }
+        let mut lamp = Lamp::new();
+        lamp.installed(&[(PINS, V1_PINS)]);
+        lamp.hat_v2 = true;
+        let envelope = lamp.envelope(2, vec![Setting::new(PINS, V1_PINS)]);
+        lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
+        lamp.run(Op::Back, 2, None).unwrap();
+        assert_eq!(lamp.read(PINS).as_deref(), Some(V1_PINS));
+    }
+
     /// v1's slide is never turned round: not on a v1 board, nor on one that
     /// cannot be told or isn't there; nor is a slide wired by hand on v2.
     #[test]
@@ -2415,12 +2488,13 @@ mod tests {
             sequence: 2,
             image: false,
             image_journal: true,
+            hat_v2: true,
         })
         .unwrap();
         assert!(!serde_json::from_slice::<Earlier>(&json).unwrap().image);
         let none: Request =
             serde_json::from_str(r#"{"version":1,"op":"apply","sequence":2}"#).unwrap();
-        assert!(!none.image_journal);
+        assert!(!none.image_journal && !none.hat_v2);
     }
 
     #[test]

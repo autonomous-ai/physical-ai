@@ -3469,8 +3469,9 @@ no kit drop-in, so its pins never gain it. A build before #11342 reads
 past the section (controls.md).
 
 **A HAT v2 lamp that reads its slide with v1's map is wired for its board**
-(`apply::follow_board`, after the merge, in both the round and
-`lamp-update-apply`). A new HAT v2 lamp set up from the app has no file of
+(`apply::follow_board`, after the merge). The round asks the board, once, and
+tells `lamp-update-apply` in its request (`hat_v2`), so what is written is
+what the round restarts Controls for. A new HAT v2 lamp set up from the app has no file of
 the kit, so before the board was asked it renamed itself with the build's v1
 pins (#12192), and nothing on it said v2: privacy ON read open. So when the
 pins' `privacy` is the build's own, exactly, and isn't v2's, the board is

@@ -5751,6 +5751,7 @@ fn the_round_rejects_a_done_matching_a_rewritten_request_instead_of_its_own_requ
                 sequence,
                 image: false,
                 image_journal: false,
+                hat_v2: false,
             };
             let done = apply::Done {
                 version: apply::VERSION,
