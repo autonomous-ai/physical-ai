@@ -558,7 +558,7 @@ as pending while the voice listens on `camera/image` by its look's name
 look waits (`full_look::look_listens`, read only when a try at the full
 size is due): a stream fallen back to 320 by 240 is not closed to try the
 full size (`full_look::Upgrade`) in the middle of a look. The voice's side,
-its checks on each frame and its timing are in
+its checks on each frame and its timing are
 no longer in the code. The virtual lamp's stand-in eyes say `camera/image`
 frames as the eyes do
 ([simulator-lamp.md](simulator-lamp.md), "The camera"). The sight file
