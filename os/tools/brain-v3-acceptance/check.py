@@ -54,7 +54,7 @@ WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down
 # The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
-    "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
+    "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "mind/state", "world/state",
     "world/events", "learn/notes", "gate/senses", "gate/hold", "gate/stop", "world/doing", "memory/ahead",
 )
 # The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
@@ -2717,11 +2717,16 @@ LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after ta
 CALLED_BACK_US = 5_000_000               # and is turned to him again this long after his call
 
 
+def attended_things(messages):
+    """Each `mind/state` that says the mind attends to a thing."""
+    return [m for m in on(messages, "mind/state") if (m.payload.get("attends") or {}).get("to") == "thing"]
+
+
 def scene_thought_lets_go(messages, report, args, requests):
     """While the stream attends to a thing, the head no longer follows him, though every aim still says he is there; his call
     brings it back. By receipt: joints are on the host's clock."""
-    things = [m for m in on(messages, "thought/attends") if m.payload.get("to") == "thing"]
-    if not need(report, things, "attends", "`thought/attends` to a thing"):
+    things = attended_things(messages)
+    if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
     since = things[0].recv_us
     calls = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "start" and m.recv_us > since]
@@ -2773,14 +2778,14 @@ THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more ste
 def scene_thought_finds_thing(messages, report, args, requests):
     """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
     again where it is. By receipt: joints are on the host's clock."""
-    things = [m for m in on(messages, "thought/attends") if m.payload.get("to") == "thing"]
-    if not need(report, things, "attends", "`thought/attends` to a thing"):
+    things = attended_things(messages)
+    if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
-    placed = [m for m in things if m.payload.get("at")]
-    if not need(report, placed, "found", "`thought/attends` with where the thing is"):
+    placed = [m for m in things if m.payload["attends"].get("at")]
+    if not need(report, placed, "found", "`mind/state` with where the thing is"):
         return
     said = [m for m in steps(messages) if (m.payload.get("attends") or {}).get("to") == "thing"]
-    report.check(all(m.payload.get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
+    report.check(all(m.payload["attends"].get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
     looks = {(m.payload.get("thing") or {}).get("look") for m in on(messages, "body/gaze_command") if m.payload.get("thing")}
     report.check(len(looks) >= 2, "asked-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
 
