@@ -173,6 +173,9 @@ for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+**What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
+for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
+idea, for 2 s).`, so it isn't asked again.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the

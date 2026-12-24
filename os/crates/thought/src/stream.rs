@@ -193,6 +193,18 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
+    pub waiting: Vec<Waiting>,
+}
+
+/// An act that waits for the body, the voice or a skill's turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// The move's or the skill's name; none for a talk, whose words `act/now` never has.
+    pub what: Option<String>,
+    /// Whether a person asked for it, not the lamp by itself.
+    pub asked: bool,
+    pub since_us: u64,
 }
 
 /// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
@@ -263,7 +275,22 @@ impl Now {
             posture,
             hand,
             light: pai_mind::light_of(world),
+            waiting: Vec::new(),
         }
+    }
+
+    /// What still waits for its turn, from `act/now`: the head's first, then the voice's and the
+    /// skills', the next first in each. What is under way is `self.doing`'s to tell.
+    pub fn waits(&mut self, act: &pai_msgs::ActNow) {
+        self.waiting = [&act.head, &act.voice, &act.skills]
+            .into_iter()
+            .flat_map(|queue| &queue.waiting)
+            .map(|held| Waiting {
+                what: held.what.clone(),
+                asked: held.asked_by.is_some(),
+                since_us: held.since_us,
+            })
+            .collect();
     }
 
     /// Who chose the posture, from `act/now`'s last `stand` or `fold` while that is still why the
@@ -335,6 +362,26 @@ impl Now {
                 .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
                 .collect();
             text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
+        }
+        if !self.waiting.is_empty() {
+            let acts: Vec<String> = (self.waiting.iter())
+                .map(|act| {
+                    format!(
+                        "{} ({}, for {})",
+                        act.what.as_deref().unwrap_or("something to say"),
+                        if act.asked {
+                            "a person asked for it"
+                        } else {
+                            "your own idea"
+                        },
+                        long(act.since_us)
+                    )
+                })
+                .collect();
+            text.push_str(&format!(
+                "Asked for and still waiting for its turn: {}.\n",
+                acts.join("; ")
+            ));
         }
         text
     }

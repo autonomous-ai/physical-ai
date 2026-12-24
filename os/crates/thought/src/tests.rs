@@ -2948,6 +2948,35 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&let_go).words(now), "");
 }
 
+/// What was asked and has no turn yet is told, with whose idea it was and for how long, so it isn't
+/// asked again. A talk's words are not on `act/now`, and what is under way is told beside it.
+#[test]
+fn the_moment_says_what_still_waits_for_its_turn() {
+    use crate::stream::Now;
+    let now = 20_000_000_000u64;
+    let act: pai_msgs::ActNow = serde_json::from_value(json!({
+        "head": {
+            "now": {"id": "r1-6-0", "from": "thought", "what": "look", "since_us": now},
+            "waiting": [{"id": "r1-7-0", "from": "thought", "asked_by": "line-3",
+                "what": "dance", "since_us": now - 4_000_000}],
+        },
+        "voice": {"now": null, "waiting": [
+            {"id": "r1-8-0", "from": "thought", "since_us": now - 2_000_000}]},
+        "skills": {"now": null, "waiting": []},
+    }))
+    .unwrap();
+    act.check().unwrap();
+    let mut told = Now::of(&json!({"self": {}}));
+    told.waits(&act);
+    assert_eq!(
+        told.words(now),
+        "Asked for and still waiting for its turn: dance (a person asked for it, for 4 s); \
+         something to say (your own idea, for 2 s).\n"
+    );
+    told.waits(&pai_msgs::ActNow::default());
+    assert_eq!(told.words(now), "");
+}
+
 /// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a
 /// person asked for not knowing it. The arm settling a little lower since is no other reason.
 #[test]
