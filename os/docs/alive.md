@@ -241,6 +241,14 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
+- **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
+  begins to speak to the lamp, `attention/focus` names their `line` (contract
+  0.142), before the head moves, and the ring lifts in the next tick. It stays
+  lifted for as long as the line is named, renewed under one `id`, and is back
+  within a second of its end: once `call/verdict` settles what it was, or it had
+  no words. It has no time of its own and no rest. While the lamp speaks no line
+  is named, so nothing lifts. It lifts the whole ring; the side they are on isn't
+  shown yet.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says

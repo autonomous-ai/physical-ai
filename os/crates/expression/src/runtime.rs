@@ -614,6 +614,9 @@ pub struct Service {
     /// `room/presence` for the notice's arrivals: the bus, when it was last
     /// read, and `someone` as then read (`None` not known).
     presence: Option<(Bus, Option<u64>, Option<bool>)>,
+    /// `attention/focus` for the line the lamp hears now, with when it was said
+    /// (`notice.rs`).
+    hears: Option<(Subscriber, Option<(u64, crate::notice::Hears)>)>,
     /// On a virtual lamp's scene, the host's monotonic clock: the service
     /// steps on the scene's time, but the light's claims stay on the host's
     /// clock and boot (the contract's "On a scene's clock"), so each ask's
@@ -699,6 +702,7 @@ impl Service {
             glow: None,
             notice: crate::notice::Notice::default(),
             presence: None,
+            hears: None,
             light_on_host: None,
             body_on_host: None,
             minute: None,
@@ -767,6 +771,11 @@ impl Service {
             Ok(asks) => {
                 self.glow = Some((asks, crate::glow::Glow::default()));
                 self.presence = Some((bus.clone(), None, None));
+                let (topic, kind) = (crate::notice::Hears::TOPIC, crate::notice::Hears::TYPE);
+                match bus.subscribe_typed(topic, "expression", kind) {
+                    Ok(focus) => self.hears = Some((focus, None)),
+                    Err(error) => eprintln!("pai-expression: no light for a line heard: {error}"),
+                }
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
@@ -1115,11 +1124,26 @@ impl Service {
                     .and_then(|message| crate::notice::someone_in(&message, at_us));
             }
             let someone = self.presence.as_ref().and_then(|(_, _, someone)| *someone);
+            // Each tick: the light answers before the head has moved.
+            if let Some((focus, said)) = self.hears.as_mut() {
+                while let Ok(Some(message)) = focus.recv(Duration::ZERO) {
+                    *said = message
+                        .parse()
+                        .ok()
+                        .map(|hears| (message.header.at_us, hears));
+                }
+            }
+            let line = self.hears.as_ref().and_then(|(_, said)| {
+                let (said_us, hears) = said.as_ref()?;
+                (at_us.saturating_sub(*said_us) <= crate::notice::Hears::LASTS_US)
+                    .then_some(hears.line.as_deref())?
+            });
             let may =
                 !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
+                line,
                 someone,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
@@ -1131,6 +1155,7 @@ impl Service {
                     match why {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
+                        crate::notice::Why::Heard => "a line heard",
                     },
                     ask.light.level
                 );
