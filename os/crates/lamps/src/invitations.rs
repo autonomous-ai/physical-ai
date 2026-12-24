@@ -27,6 +27,8 @@ const CLOSE_BEFORE_US: u64 = 1_000_000;
 /// Clocks further apart than this can't start together.
 const CLOCKS_S: f64 = 0.2;
 const FAR_US: u64 = 24 * 3600 * 1_000_000 + 60_000_000;
+/// A yes not yet counted is said again this often: the index back may be lost.
+const AGAIN_US: u64 = 1_500_000;
 /// A started plan whose end nobody told is forgotten after this.
 const FORGET_US: u64 = 600_000_000;
 /// Size limits.
@@ -116,6 +118,9 @@ struct Mine {
     start_us: u64,
     /// The inviter takes no more yeses; the joiner has its index.
     settled: bool,
+    /// Of a yes: how late the invitation came, and when the yes was last said.
+    late: Option<f64>,
+    said_us: u64,
 }
 
 impl Mine {
@@ -197,6 +202,8 @@ impl Invitations {
             actions,
             start_us: now.mono_us + in_us,
             settled: false,
+            late: None,
+            said_us: 0,
         });
         Ok(vec![send(to, "Who joins me?", data)])
     }
@@ -215,11 +222,7 @@ impl Invitations {
             return Err("too_late");
         }
         let h = self.heard.remove(code).ok_or("no_invitation")?;
-        let out = send(
-            &h.from,
-            "I'm in!",
-            json!({"act": "yes", "code": code, "late": h.late}),
-        );
+        let out = yes_to(&h.from, code, h.late);
         self.mine = Some(Mine {
             code: code.into(),
             by: h.from.clone(),
@@ -231,6 +234,8 @@ impl Invitations {
             actions: h.actions,
             start_us: h.start_us,
             settled: false,
+            late: h.late,
+            said_us: now.mono_us,
         });
         Ok(vec![out])
     }
@@ -330,6 +335,11 @@ impl Invitations {
             }
         } else if now.mono_us >= m.start_us {
             return self.off("not_counted", None);
+        } else if now.mono_us >= m.said_us + AGAIN_US
+            && let Some(m) = self.mine.as_mut()
+        {
+            m.said_us = now.mono_us;
+            return vec![yes_to(&m.by, &m.code, m.late)];
         }
         Vec::new()
     }
@@ -415,6 +425,15 @@ impl Invitations {
 
     fn yes(&mut self, from: &str, code: &str, late: Option<f64>, data: &Value) -> Vec<Out> {
         let me = self.me.clone();
+        // Said again by one already counted: its index was lost, so say it again.
+        if let Some(m) = self.mine.as_ref()
+            && m.code == code
+            && m.by == me
+            && from != me
+            && let Some(&index) = m.row.get(from)
+        {
+            return vec![index_of(code, from, index, &m.row)];
+        }
         let open = self
             .mine
             .as_ref()
@@ -440,10 +459,7 @@ impl Invitations {
         }
         let next = m.row.len();
         let index = *m.row.entry(from.into()).or_insert(next);
-        // All of the row each time: a lamp that joins late missed the others.
-        let row = &m.row;
-        let data = json!({"act": "index", "code": code, "who": from, "index": index, "row": row});
-        let mut out = vec![send("", &format!("{from}, you are number {index}."), data)];
+        let mut out = vec![index_of(code, from, index, &m.row)];
         let only = same_lamp(&m.to, from);
         if let Some(m) = self.mine.as_ref() {
             out.push(Out::Plan(self.plan(m, LampsPlanState::Agreed, None)));
@@ -455,11 +471,7 @@ impl Invitations {
     }
 
     fn late(&mut self, from: &str, code: &str) -> Vec<Out> {
-        let counted = self
-            .mine
-            .as_ref()
-            .is_some_and(|m| m.code == code && m.row.contains_key(from));
-        if counted || !self.invited.iter().any(|(c, _)| c == code) {
+        if !self.invited.iter().any(|(c, _)| c == code) {
             return Vec::new();
         }
         let data = json!({"act": "stop", "code": code, "why": "closed"});
@@ -644,6 +656,17 @@ fn tally(end: &mut Out, m: &Mine, me: &str) {
                 why: why.clone(),
             })
             .collect();
+}
+
+/// All of the row each time: a lamp that joins late missed the others.
+fn index_of(code: &str, who: &str, index: usize, row: &BTreeMap<String, usize>) -> Out {
+    let data = json!({"act": "index", "code": code, "who": who, "index": index, "row": row});
+    send("", &format!("{who}, you are number {index}."), data)
+}
+
+fn yes_to(by: &str, code: &str, late: Option<f64>) -> Out {
+    let data = json!({"act": "yes", "code": code, "late": late});
+    send(by, "I'm in!", data)
 }
 
 fn send(to: &str, text: &str, data: Value) -> Out {
