@@ -58,7 +58,8 @@ fn the_shared_layers_give_the_whole_models_scores() {
                 }
             }
         }
-        let (given, differed) = shared.models().shared_counts();
-        assert!(given > 0, "{given} shared, {differed} from the whole model");
+        let (worked, taken) = shared.models().shared_counts();
+        assert!(worked > 0 && (taken > 0 || step_ms == 80));
+        assert_eq!(whole.models().shared_counts(), (0, 0));
     }
 }
