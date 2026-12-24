@@ -1,11 +1,59 @@
 # Practice in a local environment
 
-Run `pai env ls` for the catalog that ships with your SDK. Choose a name, then
-run `pai env open photo-booth` from a directory where you want a new folder.
-Read `photo-booth/PROBLEM.md`, edit `main.py` there and run `pai env test`
-inside that folder. This runs your program with your local permissions.
-Use `--variation 1` to select the second scenario where available, or
-`--speed 4` for faster practice. Stop the simulator with `pai sim stop`.
+`pai env` has existed since 0.1.113rc9; the hackathon SDK is 0.1.113rc14.
+In a virtual environment with zsh or bash, refresh the shell’s command
+cache after installation.
+
+```sh
+python -m pip install -U "physical-ai-sdk>=0.1.113rc14"
+hash -r
+pai --version
+pai env ls
+```
+
+If `pai env` says `invalid choice: env`, run `type pai` to see which
+executable comes first on your PATH. Run `hash -r`, then check that
+`pai --version` reports 0.1.113rc14 or later. If it still points to an
+older installation you want to use, repeat the install command in that
+environment. If pip cannot find a matching release, check whether your
+package index offers 0.1.113rc14 or later.
+
+From a fresh project directory, pick a name from `pai robot ls` or create a
+virtual lamp named `my-lamp`. Run the first line only once. Opening an environment
+without a suitable robot can create a compatible virtual one for you.
+
+```sh
+pai robot new lamp my-lamp
+pai env ls
+pai env open dj-club --robot my-lamp
+cd dj-club
+pai env test --speed 4
+pai env replay
+```
+
+Enable sound in the viewer. Read `PROBLEM.md` for the challenge, `TOPICS.md`
+for messages and `AGENTS.md` for the programming loop. Edit `main.py` to change
+the opening track. Check the first `music/play` in `runs/last.json`, then rerun
+at normal speed with `pai env test`. Python runs with your permissions.
+For rooms with a second scenario, select it with `pai env test --variation 1`.
+
+**Submit a scored run.** Check the files with `pai env submit --dry-run`.
+Remove private data. Run `pai login`, then `pai env submit`. Official runs
+play in real time and are scored out of 100 by the site's AI judge. In an environment
+that someone submitted, meeting its goals earns part of the score.
+
+**Submit an environment you made.** Run `pai env submit environments/my-room`. The site
+checks it and that its room draws. Only you can see it, signed in, until the site's team approves
+it. Then anyone can open it, practise in it and submit programs for a score. Submit it again to update it. `pai env submit my-room --remove` takes it off. Open somebody else's with
+`pai env open their-room --trust`, after you decide to trust its code.
+
+**Switch robots.** [Install Reachy Mini support](../python/README.md#local-practice-with-reachy-mini). Run `cd ..` and `pai robot new reachy-mini pip`. Reopen with
+`pai env open dj-club --robot pip` to test the same program on Pip.
+Reachy Mini needs Python 3.11 to 3.13. The lamp works on 3.10 to 3.13,
+or 3.14 without physics. FILAMENT uses physics. Stop your virtual robots
+with `pai robot stop pip` and `pai robot stop my-lamp`.
+
+## Environment files
 
 Listing works offline. The first open fetches the selected starter, public
 practice data and room assets from the SDK's pinned Git revision. The SDK
@@ -15,8 +63,4 @@ Reopening preserves your program and edited guide. An editable checkout uses
 its own root `environments/`. Developers can set `PAI_ENVIRONMENTS` to an
 absolute directory to try another set of local folders.
 
-Each environment names a robot by its folder ID under `robots/`. Use
-`pai env ls --kind lamp` to filter the catalog. The SDK lists all robot
-types and currently simulates `lamp`. The JSON listing includes `robot`
-and `scored_by`. The latter identifies the scoring rule, currently `judge`
-for official scoring or `goals` for local practice.
+Use [Create an environment](create-environment.md) to make your own or fork FILAMENT.

@@ -840,8 +840,16 @@ export type HandTrack = { x: number; y: number; size: number; open: boolean; con
 /** Whether anyone wants a hand looked for (`humans/hands/wanted`): pai-control says `true` while a computer's `look` at `hand` stands, `false` when it ends. */
 export type HandsWanted = { wanted: boolean };
 
+/** Which hardware the lamp is, to be told (`system.info`, health reports) and nothing else: no update, hold or voice decision may read it. */
+export type Hardware = { hat: HardwareVersion; body: HardwareVersion; hat_from: HatFrom; sound_cards?: Array<SoundCard> | null };
+
+export type HardwareVersion = "v1" | "v2" | "unknown";
+
 /** Where Harness's install on the lamp is (#5197), as lamp-update's records keep it, in the app's snapshot form: `install` one of `HarnessInstall::INSTALL`, `error` (with `failed` only) one of `Harnes`… */
 export type HarnessInstall = { install: string; revision: number; at_unix_ms: number; version?: string | null; pinned?: boolean | null; error?: string | null; from_version?: string | null; message: string };
+
+/** What told the HAT's version: the board itself, or the factory's record. */
+export type HatFrom = "board" | "factory" | "none";
 
 /** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
@@ -1228,6 +1236,9 @@ export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";
 
+/** A sound card lampOS knows. */
+export type SoundCard = "c-media" | "respeaker-lite" | "basic-dac" | "usb-mic" | "unknown";
+
 export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle> };
 
 /** Independent model scores; their sum need not be one. */
@@ -1374,7 +1385,10 @@ export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through pai-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null; updater?: UpdaterBuild | null; hardware?: Hardware | null };
+
+/** Which lamp-update is running: its `level`, the one a release's `min_updater` is checked against, and `sha12`, the first 12 hex of its own file's SHA-256 (the name its folder under `update/` has), w… */
+export type UpdaterBuild = { level: number; sha12?: string | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";
