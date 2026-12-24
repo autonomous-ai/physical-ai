@@ -2679,9 +2679,11 @@ def scene_thought_look_stays(messages, report, args, requests):
         return
     out = max((y - before[0] for y in during), key=abs)
     stays = after[len(after) // 2] - before[0]
-    if abs(out) < LOOK_STAYS_COUNTS and any(abs(y - yaws[0][1]) >= LOOK_STAYS_COUNTS for y in before):
-        # Already on them from their arrival: a look at them is no new move, and the head has only to stay.
-        report.check(abs(stays) < LOOK_STAYS_COUNTS, "look-stays", f"already turned to them, and {stays:.0f} counts from there 2 to 4 s later")
+    if abs(before[0] - yaws[0][1]) >= LOOK_STAYS_COUNTS:
+        # Already on them from their arrival: the head has only to end there, or farther the way the look went. The virtual lamp's
+        # face keeps its place in the picture however the head turns, so there a look goes past them and comes back.
+        report.check(abs(stays) < LOOK_STAYS_COUNTS or stays * out > 0, "look-stays",
+                     f"already turned to them; the look went {out:.0f} counts, and the head is {stays:.0f} from there 2 to 4 s later")
         return
     if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
         report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
