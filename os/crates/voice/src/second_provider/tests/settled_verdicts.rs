@@ -64,3 +64,47 @@ async fn the_same_words_are_a_stop_or_a_request_as_pai_call_says() {
         );
     }
 }
+
+/// A line whose final words came back empty over the lamp's answer: the words
+/// on the way are told whatever they say, and it is a stop only as `pai-call`
+/// says.
+#[tokio::test]
+async fn words_on_the_way_are_told_and_not_judged_here() {
+    for (request, words, kind) in [
+        (9_331, "Stop Lamp.", Some(CallKind::Stop)),
+        (9_332, "Stop Lamp.", None),
+        (9_333, "Tell me", None),
+    ] {
+        let _thread = thread_held();
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(String::new())].into()),
+            said: Mutex::new([vec![words.to_owned()]].into()),
+            chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let judge = settled.clone();
+        let told: Arc<Mutex<Vec<String>>> = Arc::default();
+        let every = told.clone();
+        let mut engine = engine
+            .ending_spoken_stops(true)
+            .telling_every_line(Arc::new(move |request, words| {
+                every.lock().unwrap().push(words.to_owned());
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                judge.take(verdict(&line, Some(CalledWhy::Window), kind));
+            }))
+            .settling(settled);
+        engine.submit(start_over(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        let events = turn(&mut engine).await;
+        assert_eq!(*told.lock().unwrap(), [words]);
+        assert_eq!(
+            events.contains(&format!("stop:{request}")),
+            kind.is_some(),
+            "{words:?} {kind:?}: {events:?}"
+        );
+    }
+}
