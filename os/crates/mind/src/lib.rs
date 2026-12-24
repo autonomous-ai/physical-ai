@@ -366,9 +366,19 @@ pub struct Own {
     pub ago: Duration,
     /// The person's, said to the lamp; else the lamp's own.
     pub theirs: bool,
+    /// The face the eyes saw saying one of theirs, by its passing id.
+    pub face: Option<String>,
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
+}
+
+/// A line heard lately: its id, its words, the face the eyes saw saying it, and when it came.
+struct LineKept {
+    id: String,
+    words: String,
+    face: Option<String>,
+    at_us: u64,
 }
 
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
@@ -442,8 +452,9 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
-/// and from what it was answered. Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own]) -> String {
+/// and from what it was answered. A line of theirs is told as another person's than the one speaking
+/// `now` only when their faces say so ([`one_person`]). Nothing when nothing was said.
+pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -> String {
     if lines.is_empty() {
         return String::new();
     }
@@ -453,7 +464,11 @@ pub fn own_lines_note(lines: &[Own]) -> String {
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
-            if line.theirs { "they said" } else { "you said" },
+            match one_person(line.face.as_deref(), now, world) {
+                _ if !line.theirs => "you said",
+                Some(false) => "another person, not the one speaking to you now, said",
+                _ => "they said",
+            },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" }
         ));
@@ -660,9 +675,9 @@ pub struct Mind {
     held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
-    /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
+    /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
-    lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
@@ -1161,9 +1176,19 @@ impl Mind {
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
-                lines.push_back((earlier.line.clone(), earlier.words.clone(), clock::now_us()));
+                lines.push_back(LineKept {
+                    id: earlier.line.clone(),
+                    words: earlier.words.clone(),
+                    face: earlier.face.clone(),
+                    at_us: clock::now_us(),
+                });
             }
-            lines.push_back((line.line.clone(), line.words.clone(), clock::now_us()));
+            lines.push_back(LineKept {
+                id: line.line.clone(),
+                words: line.words.clone(),
+                face: line.face.clone(),
+                at_us: clock::now_us(),
+            });
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -1375,7 +1400,11 @@ impl Mind {
         self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
-        system.push_str(&own_lines_note(&own.0));
+        system.push_str(&own_lines_note(
+            &own.0,
+            line.face.as_deref(),
+            world.as_ref(),
+        ));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(
             &line.line,
@@ -1522,7 +1551,7 @@ impl Mind {
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(&own));
+        system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -2302,8 +2331,8 @@ impl Mind {
         let handed = self.lines.lock().ok().and_then(|lines| {
             let mut newest = lines.iter().rev();
             newest
-                .find(|(id, words, _)| id == line && !words.trim().is_empty())
-                .map(|(_, words, _)| words.clone())
+                .find(|kept| kept.id == line && !kept.words.trim().is_empty())
+                .map(|kept| kept.words.clone())
         });
         handed.or_else(|| self.senses.heard_words(line))
     }
@@ -2323,15 +2352,16 @@ impl Mind {
         }
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
-            lines.retain(|(_, _, at_us)| *at_us > forgot_us);
+            lines.retain(|kept| kept.at_us > forgot_us);
             said.extend(
                 lines
                     .iter()
-                    .filter(|(id, words, _)| !now.contains(id) && !words.trim().is_empty())
-                    .map(|(_, words, at_us)| Own {
-                        ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                    .filter(|kept| !now.contains(&kept.id) && !kept.words.trim().is_empty())
+                    .map(|kept| Own {
+                        ago: Duration::from_micros(now_us.saturating_sub(kept.at_us)),
                         theirs: true,
-                        text: words.trim().to_owned(),
+                        face: kept.face.clone(),
+                        text: kept.words.trim().to_owned(),
                         cut: false,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),

@@ -515,7 +515,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
-        system.push_str(&crate::own_lines_note(&own));
+        system.push_str(&crate::own_lines_note(&own, None, world.as_ref()));
         system.push_str(&self.saying_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
@@ -642,17 +642,20 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
-        system.push_str(&crate::own_lines_note(&own));
+        let told = match &talk.answers {
+            Some(answers) => self.line_told(&answers.line).await,
+            None => None,
+        };
+        let face = told.as_ref().and_then(|told| told.face.as_deref());
+        system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
-        if let Some(answers) = &talk.answers
-            && let Some(told) = self.line_told(&answers.line).await
-        {
-            let (face, why) = (told.face.as_deref(), told.called.why);
+        if let Some(told) = &told {
+            let why = told.called.why;
             system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
         }
         let wording = Wording {

@@ -2457,6 +2457,7 @@ impl Senses for Aware {
         vec![Own {
             ago: Duration::from_secs(5),
             theirs: false,
+            face: None,
             text: "What kind?".to_owned(),
             cut: false,
         }]
@@ -2498,7 +2499,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.own_lines(), []);
-    assert_eq!(own_lines_note(&[]), "");
+    assert_eq!(own_lines_note(&[], None, None), "");
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
@@ -2509,7 +2510,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     };
     say("What \"kind\"?", false, 130);
     say("Oh, a long one", true, 0);
-    let told = own_lines_note(&senses.own_lines());
+    let told = own_lines_note(&senses.own_lines(), None, None);
     assert_eq!(
         told,
         "\n\nWhat was said in the last 10 minutes, oldest first:\n\
@@ -2570,6 +2571,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             over.then(|| Own {
                 ago: Duration::ZERO,
                 theirs: false,
+                face: None,
                 text: "Once a fox found a lamp.".to_owned(),
                 cut: false,
             })
@@ -7529,6 +7531,7 @@ impl Senses for Room {
         let said = Own {
             ago: Duration::ZERO,
             theirs: false,
+            face: None,
             text: "Three o'clock.".to_owned(),
             cut: false,
         };
@@ -8657,6 +8660,47 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
             let by = std::time::Instant::now() + Duration::from_secs(3);
             mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
             check(&model, told, "a talk");
+        }
+    }
+}
+
+/// What was said before is told as another person's only when both faces are under two people the
+/// world has: with either unseen, or out of view, it is "they said", as nobody can tell.
+#[tokio::test]
+async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
+    let another = "another person, not the one speaking to you now, said: \"I have a cat\"";
+    let they = "they said: \"I have a cat\"";
+    for (theirs, now, told) in [
+        (Some("f1"), Some("f2"), another),
+        (Some("f1"), Some("f4"), they),
+        (Some("f1"), Some("f9"), they),
+        (Some("f1"), None, they),
+        (None, Some("f1"), they),
+    ] {
+        let mut world = standing();
+        world["people"] =
+            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        let model = Scripted::new(vec![Turn::says(&["Nice."]), Turn::says(&["Hello."])]);
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
+        for (id, words, face) in [("l-1", "I have a cat", theirs), ("l-2", "hi", now)] {
+            let mut said = line(id, words);
+            said.who = face.map(|_| 0);
+            said.face = face.map(str::to_owned);
+            hear(&mind, said).await;
+        }
+        let system = &model.asked()[1].system;
+        for note in [another, they] {
+            assert_eq!(
+                system.contains(note),
+                note == told,
+                "{theirs:?} {now:?}: {system}"
+            );
         }
     }
 }
