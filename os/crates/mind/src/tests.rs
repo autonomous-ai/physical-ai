@@ -1438,6 +1438,18 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
         told(),
         "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
+    // One that was told of words the record may not have says so, with nothing in its awareness too:
+    // the talk it asks comes after it (contract 0.124).
+    assert_eq!(senses.step_withheld(), None);
+    let mut told_care = step_aware("");
+    told_care["withheld"] = json!("care");
+    out.publish_json(pai_bus::monotonic_us(), &told_care)
+        .unwrap();
+    let _ = senses.aware();
+    assert_eq!(
+        senses.step_withheld().map(|(_, why)| why),
+        Some(pai_msgs::memory_record::Withheld::Care)
+    );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
     out.publish_json(
