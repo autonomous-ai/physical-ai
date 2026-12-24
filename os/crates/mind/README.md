@@ -65,7 +65,7 @@ skill plain. Past the deadline, or with the voice refusing, nothing is said and 
 choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with
 `cause: moment` and the first taken impulse as `cause_id`.
 
-`voice/say` takes the mind only once the voice names `pai-mind.service` (as root) among its callers:
+`voice/say` takes the mind only once the voice names `pai-mind.service` (as `pai`) among its callers:
 one line in pai-voice, asked of the Vision lead. What a person is doing (`world/doing`, contract 0.5)
 is not read yet: the choice holds an impulse while the person is busy, and it never reaches the
 model.
@@ -244,7 +244,7 @@ the voice warms its chat.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--clock-file FILE --boot-id ID]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]] [--clock-file FILE --boot-id ID]
 
 `--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
 scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
@@ -254,8 +254,9 @@ impulse's date) are its. What an actor judges stays on the host's clock, as the 
 claim's `until_us` and `clock_id` (the kernel's boot id), and `voice/say`'s `start_before_us`. `pai-sim run --brain` passes them when the run's scene
 clock was made ahead (#11949, Brain Loop's).
 
-`pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
-mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
+`deploy/product/pai-mind.service` is its unit. It runs the mind as `pai`, with the voice's settings and
+key, and the person's own model keys, as its credentials (`--second-config %d/second --key-file %d/key
+--own-keys %d`). `pai-sim run DIR` starts it when the binary is beside pai-sim, with
 `DIR/mind/second.json` as its settings when that file is there.
 
 ## Not yet

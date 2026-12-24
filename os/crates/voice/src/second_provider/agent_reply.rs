@@ -99,12 +99,10 @@ pub(super) async fn answer(
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     let (_, waiting) = tokio::sync::watch::channel(false);
-    // Every piece of the mind's answer written, for a spoken line: a line
-    // with no words that cuts it from here on has its rest said in that
-    // line's place (#11514, [`Shared::words_whole`]), as the voice's own
-    // route has it (the main test lamp, 22 Dec 00:09: request 538's answer
-    // stopped at word 9 of 22 for a line of no words, and the rest was
-    // never said).
+    // Every piece of the mind's answer written, for a spoken line
+    // ([`Shared::words_whole`]): its line was done with it, so a line with
+    // no words that cuts it from here on is still the mind's to answer
+    // ([`kept_round::cut_in_part`]).
     let writing = async {
         let written = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone()).await;
         if written.is_ok() && asked == Asker::Spoken {
@@ -125,61 +123,19 @@ pub(super) async fn answer(
 /// what its answer says). Kept in the thread as the lamp's words, as a fixed
 /// line is. An answer that sends nothing for [`kept_round::KEPT_FOR`] ends
 /// there. False when none of it could be said (it failed, came empty, or
-/// sent nothing in time): the line goes on as one not answered. One heard in
-/// part ([`kept_round::Kept::from`]) is said on from the sentence it was cut
-/// in; its marks are not told again, as their line was told cut.
+/// sent nothing in time): the line goes on as one not answered.
 pub(super) async fn say_kept(shared: &Shared, request: u64, kept: kept_round::Kept) -> bool {
-    let (of, from) = (kept.of, kept.from);
-    if from.is_some() {
-        // An offer in the rest is answered after it, as this line's.
-        crate::seen_yes::answered_in_place(kept.cut, request);
-    }
-    let said = say_kept_pieces(shared, (request, of), from, kept.events).await;
+    let said = say_kept_pieces(shared, (request, kept.of), kept.events).await;
     if !said {
         kept_round::said_done(shared, request);
     }
     said
 }
 
-/// What is left of an answer's words as they come, once its first `left`
-/// characters, spaces left out, are passed over.
-struct Rest {
-    left: usize,
-    /// The words go on from here: the space between is passed over too.
-    begun: bool,
-}
-
-impl Rest {
-    fn after(heard: Option<usize>) -> Self {
-        Self {
-            left: heard.unwrap_or(0),
-            begun: heard.unwrap_or(0) == 0,
-        }
-    }
-
-    fn of<'a>(&mut self, text: &'a str) -> &'a str {
-        if self.begun {
-            return text;
-        }
-        for (at, c) in text.char_indices() {
-            if c.is_whitespace() {
-                continue;
-            }
-            if self.left == 0 {
-                self.begun = true;
-                return &text[at..];
-            }
-            self.left -= 1;
-        }
-        ""
-    }
-}
-
 /// [`say_kept`]'s pieces, as they come.
 async fn say_kept_pieces(
     shared: &Shared,
     (request, of): (u64, u64),
-    from: Option<usize>,
     mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
 ) -> bool {
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
@@ -189,7 +145,6 @@ async fn say_kept_pieces(
         ..Pieces::default()
     };
     let mut said = 0usize;
-    let mut rest = Rest::after(from);
     loop {
         let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
             eprintln!(
@@ -207,7 +162,7 @@ async fn say_kept_pieces(
                     of: line,
                     mark,
                 };
-                if from.is_none() && !shared.emit(marked).await {
+                if !shared.emit(marked).await {
                     return said > 0;
                 }
                 continue;
@@ -216,21 +171,16 @@ async fn say_kept_pieces(
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
         };
-        let pieces: Vec<String> = rest
-            .of(text.as_deref().unwrap_or_default())
+        let pieces: Vec<String> = text
+            .as_deref()
+            .unwrap_or_default()
             .chars()
             .map(Some)
             .chain(text.is_none().then_some(None))
             .filter_map(|next| splitter.push(next).ok().flatten())
             .collect();
         for piece in pieces {
-            if said == 0
-                && let Some(from) = from
-            {
-                eprintln!(
-                    "pai-voice second: request {request}: a line with no words cut request {of}'s answer from the agent: the rest of it is said, after its first {from} characters (#11514)"
-                );
-            } else if said == 0 {
+            if said == 0 {
                 eprintln!(
                     "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
                 );
@@ -250,13 +200,6 @@ async fn say_kept_pieces(
             said += 1;
         }
         if text.is_none() {
-            // Said on to its end: the agent is no longer told it was cut.
-            if said > 0
-                && from.is_some()
-                && let Ok(mut cut) = shared.cut_heard.lock()
-            {
-                cut.take_if(|(cut, _)| *cut == of);
-            }
             break;
         }
     }
@@ -431,23 +374,6 @@ impl Pieces {
 mod tests {
     use super::*;
     use futures_util::stream::{self, BoxStream};
-
-    /// The rest begins at a word, wherever the text it comes in is split.
-    #[test]
-    fn the_rest_of_an_answer_begins_after_what_was_heard() {
-        let story = "Once upon a time. Then a ship came.";
-        for size in [1, 4, 100] {
-            let mut rest = Rest::after(Some(14));
-            let parts: Vec<char> = story.chars().collect();
-            let said: String = parts
-                .chunks(size)
-                .map(|part| rest.of(&part.iter().collect::<String>()).to_owned())
-                .collect();
-            assert_eq!(said, "Then a ship came.", "{size}");
-        }
-        assert_eq!(Rest::after(None).of(" All of it."), " All of it.");
-        assert_eq!(Rest::after(Some(99)).of(story), "");
-    }
 
     struct Adapter {
         replies: Mutex<Option<BoxStream<'static, net::Result<ChatEvent>>>>,

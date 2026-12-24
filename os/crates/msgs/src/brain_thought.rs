@@ -350,7 +350,7 @@ impl ActRequest {
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
         // The talker: the moves and lights it marks in its words.
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
     ];

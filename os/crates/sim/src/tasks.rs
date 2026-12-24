@@ -62,8 +62,8 @@ struct Store {
 /// pai-control, the caller of the two reads, as pai-tasks' table names it.
 const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pai");
 /// Brain v3's mind, the caller of its three ops, as pai-tasks admits it today
-/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as root).
-const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "root");
+/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as `pai`).
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when

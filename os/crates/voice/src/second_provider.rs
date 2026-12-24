@@ -2472,12 +2472,10 @@ struct Shared {
     /// The kept answer being said in a later line's place
     /// ([`kept_round::SaidInPlace`]).
     kept_said: Mutex<Option<kept_round::SaidInPlace>>,
-    /// The newest line a kept answer was said, or said on, in the place of,
-    /// the line that answer is to, and how many of its characters, spaces
-    /// left out, were heard before: numbers only, kept past the answer
-    /// itself, so a stop over it is told as that answer's
-    /// ([`kept_round::heard_of`]).
-    kept_in_place: Mutex<Option<(u64, u64, usize)>>,
+    /// The newest line a kept answer was said in the place of, and the line
+    /// that answer is to: numbers only, kept past the answer itself, so a
+    /// stop over it is told as that answer's ([`kept_round::answer_of`]).
+    kept_in_place: Mutex<Option<(u64, u64)>>,
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
@@ -9061,11 +9059,11 @@ impl Engine {
                         (said.0 == cut.request)
                             .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
                     })
-                    // The rest of an answer, said in another line's place, is
-                    // told as that answer's.
-                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request, heard)
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
+                    // An answer said in another line's place is told as its
+                    // own line's.
+                    let of = kept_round::answer_of(&self.shared, cut.request);
                     *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
@@ -13800,9 +13798,27 @@ async fn spoken(
             !says_stop(&text)
         };
         if says_kept {
-            // Heard in part, it is said on for a line of no words alone.
-            let wordless = empty && line_words.is_none();
-            match kept_round::take_answer(&shared, request, wordless) {
+            // A sound with no words that cut the agent's answer in its middle
+            // is the agent's to answer: it is told how much was heard, and
+            // goes on, asks, or stays quiet (`mind/hear`, contract 0.110).
+            if empty
+                && line_words.is_none()
+                && let Some(of) = kept_round::cut_in_part(&shared, request)
+            {
+                eprintln!(
+                    "pai-voice second: request {request}: a line with no words cut request {of}'s answer from the agent: the agent is asked what is said now"
+                );
+                agent_reply::answer(
+                    &shared,
+                    (request, scope),
+                    String::new(),
+                    Asker::Spoken,
+                    times,
+                )
+                .await;
+                return;
+            }
+            match kept_round::take_answer(&shared, request) {
                 Ok(kept) => {
                     if agent_reply::say_kept(&shared, request, kept).await {
                         return;
@@ -13824,11 +13840,10 @@ async fn spoken(
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
         if agent {
-            // But a line with no words that cut the mind's answer mid-play
-            // has the rest of it said, as on the voice's own route below
-            // (#11514; the main test lamp, 22 Dec 00:09: request 538's
-            // answer stopped at word 9 of 22 for a line of no words). Only
-            // words the mind already wrote, so nothing is done twice.
+            // But a line with no words that cut a line the mind said of its
+            // own (`voice/say`), of which it is told no such cut, or an
+            // answer no longer kept, has the rest of it said, as on the
+            // voice's own route below (#11514).
             if empty
                 && heeded.is_none()
                 && on_the_way.is_none()

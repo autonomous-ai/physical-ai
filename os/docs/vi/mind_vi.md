@@ -218,10 +218,11 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
-**Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa `/etc/pai/voice/own`;
-[own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
-mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Thư mục được xem lại khi mỗi lần hỏi
-bắt đầu, nên khóa vừa đưa hay vừa gỡ có hiệu lực từ câu kế tiếp, không cần khởi động lại. Mô hình
+**Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ
+`/etc/pai/voice/own`; [own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
+mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Bản sao của unit
+được tạo khi nó khởi động, nên trình giữ khóa khởi động lại nó khi khóa mô hình được đưa hay gỡ, vào lúc
+yên tĩnh và ngay trước giọng nói. Mô hình
 của đèn trả lời khi không có khóa, khi tệp không đọc được, và khi mô hình của người đó không cho từ
 đầu tiên nào: bị từ chối, không hoạt động, câu trả lời rỗng, hoặc không bắt đầu trả lời trong 4 s
 (`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Tình trạng của nó là phần
@@ -231,10 +232,21 @@ của đèn.
 
 ## Chạy nó
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir DIR]
 
-Unit của nó, `deploy/product/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
-và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
+Unit của nó, `deploy/product/pai-mind.service`, chạy với user `pai`, không phải root.
+`second.json` của giọng nói và khóa của nó trong `/etc/pai/voice` (chỉ root đọc được) đến với nó dưới
+dạng credential của unit (`LoadCredential=`, bản sao của systemd mà chỉ user của nó đọc được, tạo khi nó
+khởi động): `--second-config` chỉ bản sao của tệp cài đặt và `--key-file` bản sao của khóa, thay cho tệp
+mà cài đặt ghi. Khóa mô hình riêng của người dùng cũng đến như vậy, mỗi tệp một credential, để trống khi
+người đó chưa đặt. Mọi chương trình kiểm tra nó là ai đều ghi `pai-mind.service` với user `pai`.
+Trên đèn mà bộ óc đã chạy với root từ lần khởi động gần nhất, unit trao trước các thư mục của `mind/hear`,
+`mind/words` và `mind/moment` cho `pai`, vì chỉ chủ của chúng mới được nghe ở đó. Chiều ngược lại không có
+bước này: đèn quay về bản dựng có bộ óc chạy với root sẽ không trả lời câu nào cho đến khi khởi động lại,
+hoặc, theo cùng quy tắc (chưa thử trên đèn), cho đến khi các thư mục lại thuộc về root: với quyền root và bộ óc
+đã dừng, chạy `chown -h root:root` trên `request` và `request/subs` của cả ba, rồi khởi động bộ óc.
+Không bản phát hành nào có bộ óc chạy với root; chỉ đèn thử của nhóm mới có thể gặp.
+`pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 ## Chưa có
@@ -248,7 +260,7 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
 ## Tra cứu nhanh trên web
 
-Để lấy thông tin mới, chỉ `pai-mind.service` và `pai-voice.service` (đều chạy với quyền root) được phép hỏi `pai-search.service` (pai) qua
+Để lấy thông tin mới, chỉ `pai-mind.service` (pai) và `pai-voice.service` (root) được phép hỏi `pai-search.service` (pai) qua
 dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
 `pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
 relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi

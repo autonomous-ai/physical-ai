@@ -255,12 +255,19 @@ sound wasn't heard even at 0.7. At the bar over the lamp's voice, 0.7, and at
   it hears all at 0.7, 8 at 0.8 and 4 at 0.9, where the one before heard all 9.
 - **What it doesn't cure:** a "stop" under the lamp's own voice. Real words under
   a voice are heard about as seldom as before.
-- **How far to trust it:** the calls are generated voices, none trained on, by
-  the generator that made the training's. On a lamp half the lines were taken
-  for a stop, far more than here, so only a lamp can show the cure. It was
-  chosen among eleven mixes by these same tests, so expect a little less. The
-  first four rows are `calls.py`, the next two `evaluate.py --every 4`, the last
-  three `--example room`.
+- **On calls played to a real lamp, the cure is small.** hear-m2 scored both
+  models on 800 lines a lamp recorded in December, computer voices with nobody
+  else speaking (#12464, 24 December). The table above is of calls from the same
+  generator as the training's, so it says little of a lamp:
+
+  | Taken for a stop, of 400 each | Before, 0.7 | Now, 0.7 | Before, 0.9 | Now, 0.9 |
+  |---|---:|---:|---:|---:|
+  | "Hey Lamp" and the like | 56 | 43 | 21 | 24 |
+  | Other lines | 52 | 36 | 30 | 19 |
+
+- **How far to trust it:** it was chosen among eleven mixes by the tests in the
+  first table, so expect less. The first four rows there are `calls.py`, the next
+  two `evaluate.py --every 4`, the last three `--example room`.
 
 ## What was made
 

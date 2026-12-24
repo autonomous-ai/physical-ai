@@ -2484,7 +2484,8 @@ order is kept. A written turn is the same from the chat on.
     Before the wordless question, a line with no words that cut the answer
     after some of it played has the rest of the answer said instead, once,
     from the start of the piece it was cut in (#11514, not-speech.md, "A stop
-    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`).
+    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`); the
+    mind's answer is the mind's to go on with (`kept_round::cut_in_part`).
     With `PAI_SAID_TO_ME` the
     question is asked only when a face was seen speaking through the cut;
     otherwise the lamp stays quiet and the cut is not counted against its
