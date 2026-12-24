@@ -249,6 +249,23 @@ async fn a_stream_dropped_stops_the_minds_answer() {
 }
 
 #[tokio::test]
+async fn the_models_usage_limit_is_told_with_when_it_ends() {
+    let lamp = Lamp::new(vec![
+        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
+        Turn::says(&["hello"]),
+    ]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    let mut limited = ask.send(line(1, "hello"));
+    assert!(matches!(
+        limited.next().await,
+        Some(Err(net::Error::UsageLimit(Some(1_794_873_600))))
+    ));
+    // The next line is asked as any other.
+    let mut back = ask.send(line(2, "hello again"));
+    assert!(matches!(back.next().await, Some(Ok(ChatEvent::Text(_)))));
+}
+
+#[tokio::test]
 async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let lamp = Lamp::new(vec![
         Turn::says(&[]).ending(End::Failed),
