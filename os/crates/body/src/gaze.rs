@@ -494,6 +494,17 @@ impl Gaze {
         self.asked = true;
     }
 
+    /// The look asked for begins: the head goes to the face at once, `turn`
+    /// (yaw and pitch, counts) from where the gaze has it, and stays. The
+    /// sights taken before are of the old aim, and count no more.
+    pub fn look_to(&mut self, turn: [f32; 2]) {
+        for (axis, offset) in self.offset.iter_mut().enumerate() {
+            let reach = self.looking.reach[axis];
+            *offset = (*offset + turn[axis]).clamp(-reach, reach);
+        }
+        self.forget();
+    }
+
     /// A look was asked elsewhere (a direction, a peek): the face is no
     /// longer followed for the stream's look.
     pub fn look_away(&mut self) {

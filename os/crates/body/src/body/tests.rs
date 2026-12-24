@@ -5372,6 +5372,86 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!(!still, "the breath stopped for the arrival");
 }
 
+/// The swinging head (tests-9674 on #12831, 24 Dec: 882 looks in 28 minutes,
+/// the base out and back at each). A look at someone goes to them and stays:
+/// asked every 1.7 s, as then, of a person who sits still, the base turns
+/// once, not past them, and rests there.
+#[test]
+fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    // The base's yaw at each step, and the person's place, 137 counts round.
+    let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
+    let (mut last, mut next_look) = (Duration::ZERO, Duration::from_secs(15));
+    let mut looks = 0;
+    let mut was_playing = false;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            let now = asked_at.get();
+            let there = now >= Duration::from_secs(14);
+            let age = Duration::from_millis(180);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                let yaw = taken_from
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| *at + age <= now)
+                    .map_or(f32::from(HOME[2]), |(_, yaw)| f32::from(*yaw));
+                Seen {
+                    face: there.then_some(crate::gaze::Sight {
+                        x: (f32::from(HOME[2]) + 137.0 - yaw) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            let look = now >= next_look;
+            if look {
+                next_look = now + Duration::from_millis(1_700);
+            }
+            Asked {
+                seen,
+                seen_age: seen.map(|_| age),
+                gesture: look.then_some(&crate::clips::FACE_LOOK),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            yaws.borrow_mut()
+                .push((seen_at.get(), glimpse.positions[2]));
+            let plays = glimpse.gesture == Some("look_at_face");
+            looks += u32::from(plays && !was_playing);
+            was_playing = plays;
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(looks >= 3, "only {looks} looks played");
+    let went = went.borrow();
+    let between = |from: f32, to: f32| {
+        let yaws = went
+            .iter()
+            .filter(|(at, _)| (from..to).contains(&at.as_secs_f32()))
+            .map(|(_, yaw)| i32::from(*yaw) - i32::from(HOME[2]));
+        (yaws.clone().min().unwrap(), yaws.max().unwrap())
+    };
+    let (_, farthest) = between(15.0, 27.0);
+    assert!((110..=155).contains(&farthest), "went {farthest} of 137");
+    let (low, high) = between(18.0, 27.0);
+    assert!(high - low <= 12, "it swings on: {low} to {high}");
+}
+
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
 /// (the SDK's c8000135267 on #12464).
@@ -12638,7 +12718,7 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
                 was_called |= call;
                 Asked {
                     seen: Some(Seen { face: None }),
-                    gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                    gesture: look.then_some(&crate::clips::FACE_LOOK),
                     called: call,
                     ..Default::default()
                 }
@@ -12726,7 +12806,7 @@ fn asked_to_look_at_a_face_it_is_already_on_it_turns_nothing() {
                         turned: 0.0,
                     }),
                 }),
-                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                gesture: look.then_some(&crate::clips::FACE_LOOK),
                 ..Default::default()
             }
         },
@@ -12775,7 +12855,7 @@ fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
             asked |= look;
             Asked {
                 seen: Some(Seen { face }),
-                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                gesture: look.then_some(&crate::clips::FACE_LOOK),
                 ..Default::default()
             }
         },
