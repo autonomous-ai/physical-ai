@@ -1369,6 +1369,7 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             cut: Some(pai_msgs::CutHeard {
                 line: String::new(),
                 heard: 1,
+                unheard: false,
             }),
             ..ask.clone()
         },

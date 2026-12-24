@@ -122,6 +122,10 @@ pub struct CutHeard {
     pub line: String,
     /// The characters of it played to their end, spaces left out.
     pub heard: u32,
+    /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
+    /// answer cut in its first words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unheard: bool,
 }
 
 impl MindHearRequest {

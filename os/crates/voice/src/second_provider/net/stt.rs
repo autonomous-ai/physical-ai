@@ -354,6 +354,35 @@ pub(crate) fn confidence(text: &str) -> Option<f32> {
         .then_some(confidence as f32)
 }
 
+/// How far speech to text has listened, by one result of a line still open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Listened {
+    /// Where in the audio the result ends, in seconds.
+    pub through: f64,
+    /// Where its last word begins; none for a result with no words.
+    pub word_at: Option<f64>,
+}
+
+/// Where the last word of a `Results` message begins, in seconds: the end of
+/// the result when it has words and no times for them, so they are never taken
+/// for words from before it.
+fn last_word_at(text: &str) -> Option<f64> {
+    let message = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let best = &message["channel"]["alternatives"][0];
+    if best["transcript"]
+        .as_str()
+        .is_none_or(|words| words.trim().is_empty())
+    {
+        return None;
+    }
+    best["words"]
+        .as_array()
+        .and_then(|words| words.last())
+        .and_then(|word| word["start"].as_f64())
+        .or_else(|| Some(message["start"].as_f64()? + message["duration"].as_f64()?))
+        .or(Some(f64::INFINITY))
+}
+
 /// One `Results` message: the best alternative's words (empty for
 /// silence), and where in the audio the segment ends, in seconds.
 #[derive(Debug, PartialEq)]
@@ -777,6 +806,8 @@ pub struct SttStream {
     /// Beside each of `words`, sent just before it: whether the result was
     /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
     finals: Option<mpsc::UnboundedReceiver<(bool, f64)>>,
+    /// Every result, with words or none ([`Self::take_listened`]).
+    listened: Option<mpsc::UnboundedReceiver<Listened>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
     /// The words a line has before they are final, until taken
@@ -1016,6 +1047,7 @@ impl SttStream {
         let words_at = Arc::new(OnceLock::new());
         let (said, words) = mpsc::unbounded_channel();
         let (final_of, finals) = mpsc::unbounded_channel();
+        let (listened_to, listened) = mpsc::unbounded_channel();
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
@@ -1030,6 +1062,7 @@ impl SttStream {
                 said,
                 early: early_words,
                 finals: final_of,
+                listened: listened_to,
             },
             Arc::clone(&replies),
             Arc::clone(&quiet_end),
@@ -1041,6 +1074,7 @@ impl SttStream {
             words_at,
             words: Some(words),
             finals: Some(finals),
+            listened: Some(listened),
             replies,
             early: Some(early),
             quiet_end,
@@ -1062,6 +1096,12 @@ impl SttStream {
     /// seconds. For one taker (#2939).
     pub fn take_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         self.finals.take()
+    }
+
+    /// How far each result has listened, those with no words too, for one
+    /// taker: what tells a sound with no words from one not heard yet.
+    pub fn take_listened(&mut self) -> Option<mpsc::UnboundedReceiver<Listened>> {
+        self.listened.take()
     }
 
     /// The words the line has before they are final ([`Early`]), for one
@@ -1339,6 +1379,7 @@ struct NovaOutputs {
     said: mpsc::UnboundedSender<String>,
     early: mpsc::UnboundedSender<Early>,
     finals: mpsc::UnboundedSender<(bool, f64)>,
+    listened: mpsc::UnboundedSender<Listened>,
 }
 
 async fn run<S>(
@@ -1349,6 +1390,7 @@ async fn run<S>(
         said,
         early,
         finals,
+        listened,
     }: NovaOutputs,
     replies: Arc<Replies>,
     quiet_end: Arc<AtomicBool>,
@@ -1593,6 +1635,10 @@ where
                         } else {
                             &replies.with_words
                         });
+                        let _ = listened.send(Listened {
+                            through: words.end,
+                            word_at: last_word_at(&text),
+                        });
                         if !words.transcript.is_empty() {
                             let _ = words_at.set(Instant::now());
                             let _ = finals.send((words.is_final, words.end));
@@ -1814,6 +1860,27 @@ mod tests {
 
     /// Parakeet is the relay's own socket with the same query as Nova's;
     /// Deepgram's own address stays Deepgram's whatever is chosen.
+    /// Where a result's last word begins: by its own time, else where the
+    /// result ends; none for a result with no words.
+    #[test]
+    fn a_results_last_word_has_its_place_in_the_sound() {
+        let result = |best: &str| {
+            format!(
+                r#"{{"type":"Results","start":1.5,"duration":0.5,"channel":{{"alternatives":[{best}]}}}}"#
+            )
+        };
+        for (best, expected) in [
+            (r#"{"transcript":""}"#, None),
+            (r#"{"transcript":"a story"}"#, Some(2.0)),
+            (
+                r#"{"transcript":"a story","words":[{"start":1.6},{"start":1.8}]}"#,
+                Some(1.8),
+            ),
+        ] {
+            assert_eq!(last_word_at(&result(best)), expected, "{best}");
+        }
+    }
+
     #[test]
     fn parakeet_is_the_relays_parakeet_socket_with_novas_query() {
         let relay = "https://relay.example.invalid/api/v1/ai/v1";

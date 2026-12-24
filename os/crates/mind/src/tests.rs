@@ -5895,6 +5895,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         let cut = Some(pai_msgs::CutHeard {
             line: "l-1".into(),
             heard: 14,
+            unheard: false,
         });
         let after = |id: &str, words: &str| Line {
             cut: cut.clone(),
@@ -5931,6 +5932,7 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
         cut: Some(pai_msgs::CutHeard {
             line: "l-1".into(),
             heard: 14,
+            unheard: false,
         }),
         ..line(id, "")
     };
@@ -5972,6 +5974,7 @@ async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
             cut: Some(pai_msgs::CutHeard {
                 line: "l-1".into(),
                 heard: 14,
+                unheard: false,
             }),
             ..line("l-2", "")
         };
@@ -6004,6 +6007,7 @@ async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
             cut: Some(pai_msgs::CutHeard {
                 line: "l-1".into(),
                 heard: 14,
+                unheard: false,
             }),
             ..line("l-2", "")
         };
@@ -6406,6 +6410,58 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
     assert!(older.decision.acts.is_empty());
     // Nothing asked for the first: the newer line's own answer is the one that may act.
     assert!(stage.asked().is_empty());
+}
+
+/// Reviewer 4's HOLD on the answer asked ahead: a second called line, over a first whose answer
+/// nobody heard, comes at once. The first asks nothing more, though its words had gone to the
+/// voice, whether its acts wait on that line or its model has yet to call them. The second is told
+/// what the first was and that nothing was asked for it.
+#[tokio::test]
+async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
+    for waits in [true, false] {
+        let stage =
+            Arc::new(Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))));
+        let hearing = Arc::new(Hearing::default());
+        let model = Scripted::new(vec![
+            Turn::says(&["Sure, a story. ", " ", " "])
+                .every(Duration::from_millis(100))
+                .calling("run_skill", json!({"skill": "story"})),
+            Turn::says(&["Sure, about a fox."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            hearing.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hearing.newer(pai_msgs::TurnState::Speaking);
+        let (older, _rx) = asked_for(&mind, "l-196").await;
+        if waits {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+        }
+        hearing.newer(pai_msgs::TurnState::Ended);
+        hearing.judged(pai_msgs::TurnVerdict::Answered);
+        let next = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-196".into(),
+                heard: 0,
+                unheard: true,
+            }),
+            ..line("world-line-2", "about a fox")
+        };
+        hear(&mind, next).await;
+        let older = tokio::time::timeout(Duration::from_secs(2), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert!(older.decision.acts.is_empty(), "waits {waits}");
+        assert!(stage.asked().is_empty(), "waits {waits}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        let system = &asked[1].system;
+        assert!(system.contains("- \"tell me a story\""), "{system}");
+        assert!(system.contains("asked for nothing"), "{system}");
+    }
 }
 
 /// The voice let the answer go while its acts waited (a stop, or a line it answered): they are not
