@@ -132,8 +132,7 @@ took its own dim room for nobody would act like a machine (CLAUDE.md's rule
 `someone` read before; nobody from the start stays nobody, and a gap past a
 value's 3 s holds nothing. Each keeps its own last reading. So a person who
 turns away to pack for 6 s is not someone who left to Keep watch, a made
-skill's `rearm = "ends"`, Who was here or pai-world (#11135's review).
-The body reads `nobody_s` (120 s), which counts from the evidence as before.
+skill's `rearm = "ends"`, Who was here, pai-world or the body (#11135's review).
 The kit's readers do the same in Python: lamp-mcp tells an agent
 `person.left` only once `nobody_s` is 20 or more after someone (and
 `person.arrived` only after that), and the stretch reminder example
@@ -174,10 +173,9 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   and `nobody_s` at least 300) was its plan, and it was built without it
   ([messages.md](messages.md); the table below).
 - The body (#7301, presence, `crates/body/src/presence_in.rs`):
-  a standing lamp stays up while someone is there, or was within 120 s
-  (someone reading face down), on a value that has not run out; for at
-  most 15 quiet minutes after the last talk or arrival, never once an arm
-  joint is warm. A value run out is nobody, so
+  with `pai-act` there, no time folds a standing lamp; without it, it stays
+  up while someone is there (`HeldPresence`), on a value that has not run
+  out, never once an arm joint is warm. A value run out is nobody, so
   with the camera closed the lamp folds 90 s after talk, as before. It
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").
@@ -194,7 +192,7 @@ yet, so none acts sooner than before:
 
 | Reader | Reads | What it does on nobody | Grace before it acts | Since 16 Dec |
 |---|---|---|---|---|
-| The body (`presence_in.rs`) | `someone`, `nobody_s` | A standing lamp may fold once the quiet rule allows | 120 s (`GRACE_S`), its own | Unchanged: `nobody_s` counts from the evidence |
+| The body (`presence_in.rs`) | `someone`, through `HeldPresence` | A standing lamp may fold, with no `pai-act` to ask it down | 20 s | Its own 120 s until 24 Dec |
 | Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
 | Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
 | Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s`, through `HeldPresence` | Ends a spell where the last face or voice was | 20 s | Unchanged |

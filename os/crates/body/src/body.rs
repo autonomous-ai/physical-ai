@@ -1173,8 +1173,8 @@ pub struct Asked {
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
-    /// Someone is at the lamp, or was within `presence_in::GRACE_S`
-    /// (`room/presence`, `crate::presence_in`, #7301). Only with
+    /// Someone is at the lamp, a glance away held (`room/presence`,
+    /// `crate::presence_in`, #7301). Only with
     /// presence; taken only under [`Limits::presence`].
     pub present: bool,
     /// `room/presence`'s own `someone` while fresh, `None` when not known

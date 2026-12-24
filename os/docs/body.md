@@ -1491,8 +1491,8 @@ times a second (`presence_in.rs`; once a second until the Dec 22 build,
 when an arrival came to turn the head within a second of it):
 
 - **Someone there.** A fresh value (said within its 3 s) that says
-  someone, or nobody for under 120 s (`presence_in::GRACE_S`, someone
-  reading face down). Anything else is nobody: an old value, the camera
+  someone, or that a glance away still holds (`pai_msgs::HeldPresence`, 20 s,
+  the one rule every reader shares). Anything else is nobody: an old value, the camera
   closed (nothing is said), a pause or a hand's sleep (`Asked::PAUSED`,
   `Asked::ASLEEP`). Off: nobody, always.
 - **It stays up for them.** A lamp that is up keeps its `--awake-seconds`
@@ -1506,7 +1506,7 @@ when an arrival came to turn the head within a second of it):
     stand again when that rest is over (Sixth's P1 on #7313). A window from
     talk, a call or a gesture is kept as without the switch.
 
-  Someone who leaves: folded about 120 s + 90 s after the last face or
+  Someone who leaves: folded about 20 s + 90 s after the last face or
   voice.
 - **Alive while it stands.** Shifts at rest come every 20 to 60 s (`idle::
   ALIVE_GAP_LEAST`, `ALIVE_GAP_MOST`) instead of 40 s to 3 min, and a sixth

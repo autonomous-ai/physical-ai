@@ -9002,7 +9002,7 @@ fn someone_there_keeps_it_standing_while_they_are_there() {
 }
 
 /// Someone who leaves: it folds 90 s after the last step they were there
-/// (the eyes' own two minutes of grace come before, `presence_in`).
+/// (a glance away is held before that, `presence_in`).
 #[test]
 fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
     let (_, _, folding, _, _) = at_rest_with(
