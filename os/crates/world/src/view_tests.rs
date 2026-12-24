@@ -2913,6 +2913,30 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(listed(&mut run)[..3], talk);
 }
 
+/// A line speech to text failed on is not one with no word in it (contract 0.165).
+#[test]
+fn a_line_whose_words_are_not_known_says_so() {
+    let mut run = Replay::new();
+    let mut lost = over("l-1", None, T0);
+    lost["words_unknown"] = json!(true);
+    run.feed(Input::HearingLine, "voice", T0, lost).feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        over("l-2", None, T0 + S),
+    );
+    assert_eq!(run.counts.unreadable, 0);
+    let unknown: Vec<_> = run
+        .world
+        .happened()
+        .entries
+        .iter()
+        .filter_map(|entry| entry.heard.as_ref())
+        .map(|heard| (heard.words.is_none(), heard.words_unknown))
+        .collect();
+    assert_eq!(unknown, [(true, true), (true, false)]);
+}
+
 /// A line is told at once, and `pai-call`'s word on it when it comes: the stream may have to read
 /// the line first. An early word is not the last one; a line judged before it is read has it.
 #[test]

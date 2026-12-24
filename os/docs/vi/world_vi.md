@@ -136,6 +136,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 - **Mỗi thứ một lần, theo thứ tự, có số.** `n` chỉ tăng, kể cả khi khởi động lại, nên bên đọc chỉ cần giữ số cuối đã lấy. Những gì đọc được trong một lượt được xếp theo thời điểm của chúng. Câu được báo lại chỉ kể một lần, và câu đèn đã nói xong chỉ được kể bằng chính lời của nó.
 - **Một câu không bao giờ chờ kết luận về nó,** vì `pai-call` có thể đang chờ stream đọc chính câu đó.
 - **Câu được nói ra sao thì không có ở đây:** `talking`, `talking_over`, `paused` và `faced_line` vẫn ở `world/events`. `heard.faced` cho biết có người quay về phía đèn.
+- **Một câu không rõ lời** được ghi rõ: `heard.words_unknown`, khi việc chuyển giọng nói thành chữ bị lỗi ở câu đó (contract 0.165). Không có dấu này mà cũng không có `words` thì đó là một âm thanh không có lời nào.
 - **Khi có lệnh quên** (`memory/forgot`, `memory/forgot_one`), mọi lời nói trước đó bị xoá, cả câu trả lời đến sau cho một câu từ trước. Những việc đã làm thì còn.
 - **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ: khởi động lại thì không giữ mục nào, và số bắt đầu từ đồng hồ của đèn, lớn hơn mọi số đã cấp.
 - **Nó ở lại trên đèn,** không kỹ năng nào đọc được, và không lời nào vào nhật ký hay chẩn đoán. Câu nói về tự làm hại bản thân giữ dấu `care`, và câu trả lời cho nó cũng vậy.

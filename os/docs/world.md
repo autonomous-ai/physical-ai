@@ -139,6 +139,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
 - **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
+- **A line whose words are not known** says so: `heard.words_unknown`, when speech to text failed on it (contract 0.165). With neither that nor `words`, it was a sound with no word in it.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
 - **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.

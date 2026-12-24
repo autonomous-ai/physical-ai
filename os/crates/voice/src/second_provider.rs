@@ -12127,6 +12127,10 @@ async fn spoken(
         }
         finished => finished,
     };
+    // Told as none when the turn is over ([`WordsOwed`]): not a line with none.
+    if finished.is_err() {
+        crate::hearing::words_unknown(request);
+    }
     if let Some(listened_us) = told_ready
         && !finished.as_ref().is_ok_and(|words| words.trim().is_empty())
     {

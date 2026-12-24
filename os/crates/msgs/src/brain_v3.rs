@@ -801,6 +801,10 @@ pub struct HearingLine {
     /// reader keeps them, or a note of them, past the moment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Speech to text failed on it, so what was said is not known (contract
+    /// 0.165): a final line with no `words`, which is not one with none in it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_unknown: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -842,6 +846,9 @@ impl HearingLine {
         }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        if self.words_unknown && (!self.r#final || self.words.is_some()) {
+            return invalid("words_unknown is a final line's, with no words".into());
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.

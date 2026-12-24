@@ -721,6 +721,7 @@ pub fn heard_line(
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,
+        words_unknown: false,
     }
 }
 

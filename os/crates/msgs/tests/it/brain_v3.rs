@@ -568,6 +568,18 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             words: Some(" ".into()),
             ..read.clone()
         },
+        // Words not known are none, and known to be so once it is over.
+        HearingLine {
+            words_unknown: true,
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            words_unknown: true,
+            ..read.clone()
+        },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
             ..read.clone()

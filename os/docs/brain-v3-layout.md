@@ -102,8 +102,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.152 | `mind/state` and `world/state`'s `signals.mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
 | 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
 | 0.158 | `words` on a `hearing/line` not final yet: what speech to text has settled of the line so far, so that the mind can begin on it while the person is still finishing | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads them | the voice's half and the world's (`signals.line`) built | no |
+| 0.165 | `words_unknown` on a final `hearing/line` and in `happened`: speech to text failed, so what was said is not known | one mind, step 3 (#12831) | Hearing; Core Loop (140c) reads it | the voice's half and the world's built | no |
 
-The next free number is 0.159 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154, 0.156 and 0.157 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.166 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154, 0.156, 0.157 and 0.159 to 0.164 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 

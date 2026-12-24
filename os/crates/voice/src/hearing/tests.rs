@@ -593,6 +593,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
             sound: None,
             opened: None,
             care: false,
+            words_unknown: false,
         }
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
@@ -780,6 +781,28 @@ fn a_line_of_early_words_says_so() {
     line_is(9_151, Some(&finals[0].line));
     read_whole(9_151);
     assert!(!is_early(&finals[0].line));
+}
+
+/// Speech to text failed on a line: its final one says that its words are not
+/// known, and the next line with none in it is just that (contract 0.165).
+#[test]
+fn a_line_speech_to_text_failed_on_says_its_words_are_not_known() {
+    let mut hearing = Hearing::new("t-unknown");
+    for (request, at) in [(9_161, S), (9_162, 4 * S)] {
+        begun(request);
+        run(&mut hearing, at, at + 2 * S, |h, now| {
+            h.activity(&activity(request, now <= at + S, now), now);
+        });
+        if request == 9_161 {
+            words_unknown(request);
+        }
+        hearing.words(request, "", at + 2 * S);
+    }
+    let (_, lines) = hearing.take();
+    let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
+    let unknown: Vec<_> = finals.iter().map(|line| line.words_unknown).collect();
+    assert_eq!(unknown, [true, false], "{finals:?}");
+    assert!(finals.iter().all(|line| line.check().is_ok()));
 }
 
 /// Under the speech split the voice says which model heard a line from its

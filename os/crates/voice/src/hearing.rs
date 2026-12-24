@@ -590,6 +590,7 @@ impl Hearing {
             sound,
             opened: Some(opened),
             care: crate::care_line::said_harm(words),
+            words_unknown: words.is_empty() && take_unknown(waiting.request),
         });
     }
 
@@ -651,6 +652,7 @@ impl Hearing {
             sound: None,
             opened: Some(OpenedBy::Typed),
             care: crate::care_line::said_harm(words),
+            words_unknown: words.is_empty() && take_unknown(waiting.request),
         });
         Some(line)
     }
@@ -674,6 +676,7 @@ impl Hearing {
             faced: false,
             start_us: start_us.max(1),
             care: words.as_deref().is_some_and(crate::care_line::said_harm),
+            words_unknown: false,
             words,
             sound: None,
             opened: None,
@@ -986,6 +989,31 @@ fn take_early(request: u64) -> bool {
     true
 }
 
+/// The requests whose speech to text failed, until their line is said final.
+/// Memory only.
+static UNKNOWN: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// Speech to text failed on `request`'s line: its final one, told with no
+/// words ([`words`]), says that they are not known.
+pub fn words_unknown(request: u64) {
+    let mut kept = UNKNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_unknown(request: u64) -> bool {
+    let mut kept = UNKNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|of| *of == request);
+    at.and_then(|at| kept.remove(at)).is_some()
+}
+
 /// The requests whose turn a paired computer opened, until their line is
 /// said final. Memory only.
 static BY_A_COMPUTER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
@@ -1217,6 +1245,7 @@ pub fn so_far(request: u64, text: &str) {
 pub fn begun(request: u64) {
     // Requests count from 1 again after a mute.
     take_early(request);
+    take_unknown(request);
     TOLD.begun(request);
 }
 
