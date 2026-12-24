@@ -1134,6 +1134,29 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     assert_eq!(finals, [(Some(CalledWhy::Name), words)]);
 }
 
+/// The final line says who opened it: a person speaking, a hand on the lamp
+/// just before it, or a paired computer, once for that line alone.
+#[test]
+fn the_final_line_says_who_opened_it() {
+    let mut hearing = Hearing::new("t");
+    opened_by_a_computer(9_161);
+    for (request, at) in [(9_160, 20 * S), (9_161, 40 * S), (9_162, 60 * S)] {
+        if request == 9_162 {
+            hearing.touch(at - S);
+        }
+        hearing.activity(&activity(request, true, at), at);
+        hearing.words(request, "what time is it?", at + S);
+    }
+    let opened: Vec<_> = finals(&mut hearing)
+        .iter()
+        .map(|line| line.opened)
+        .collect();
+    assert_eq!(
+        opened,
+        [OpenedBy::Person, OpenedBy::Computer, OpenedBy::Touch].map(Some)
+    );
+}
+
 /// The next line began before this one's words were back: they are still
 /// this line's, with its own sound, and the next line keeps its own. A line
 /// told to have none stays one line: nothing more is said of it.
@@ -1209,6 +1232,7 @@ fn a_typed_line_is_said_once_final_and_called_for_typed() {
     );
     assert_eq!(line.who, None);
     assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
+    assert_eq!(line.opened, Some(OpenedBy::Typed));
     assert!(line.check().is_ok());
     assert_eq!(
         hearing.typed(6_000, "and again").as_deref(),

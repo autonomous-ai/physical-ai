@@ -9516,6 +9516,7 @@ impl Engine {
                 }
             }
             ProviderInput::TurnOpened { request, .. } => {
+                crate::hearing::opened_by_a_computer(request);
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
                 }

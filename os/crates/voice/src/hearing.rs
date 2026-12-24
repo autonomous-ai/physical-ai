@@ -20,7 +20,9 @@
 //!   words are whole (contract 0.114): it waits for no verdict, as whether it
 //!   was for the lamp is `pai-call`'s to say, from these words. Every line
 //!   gets its final one, one whose words never come too, with none
-//!   ([`words`]).
+//!   ([`words`]). It says who opened it (`opened`), a fact: a hand on the
+//!   lamp, a paired computer ([`opened_by_a_computer`]), someone who typed
+//!   it, else a person who began to speak.
 //! - **Who says it** (`who`, the contract's row): the person the eyes saw
 //!   saying the line, never just the one face in view. The faces read
 //!   speaking through the open line (`humans/faces/tracked`, by the voice's
@@ -46,7 +48,7 @@
 //! line's id is new across restarts: this process's start tag and a count.
 use pai_msgs::{
     Called, CalledWhy, Faces, HeardBy, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
-    PersonActivity, PersonSlot, RoomSound, TurnState, Voice, VoiceState, WorldView,
+    OpenedBy, PersonActivity, PersonSlot, RoomSound, TurnState, Voice, VoiceState, WorldView,
 };
 use std::collections::VecDeque;
 
@@ -434,6 +436,13 @@ impl Hearing {
             .unwrap_or_else(not_called);
         let words = words.trim();
         let heard_by = take_heard_by(waiting.request);
+        let opened = if take_by_a_computer(waiting.request) {
+            OpenedBy::Computer
+        } else if called.why == Some(CalledWhy::Touch) {
+            OpenedBy::Touch
+        } else {
+            OpenedBy::Person
+        };
         let mut sound = waiting.sound;
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
@@ -450,7 +459,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
-            opened: None,
+            opened: Some(opened),
         });
     }
 
@@ -508,7 +517,7 @@ impl Hearing {
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             sound: None,
-            opened: None,
+            opened: Some(OpenedBy::Typed),
         });
         Some(line)
     }
@@ -743,6 +752,30 @@ fn take_heard_by(request: u64) -> Option<HeardBy> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let at = kept.iter().position(|(of, _)| *of == request)?;
     kept.remove(at).map(|(_, model)| model)
+}
+
+/// The requests whose turn a paired computer opened, until their line is
+/// said final. Memory only.
+static BY_A_COMPUTER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request` began in a turn a paired computer opened
+/// (`ProviderInput::TurnOpened`): its final line says so in `opened`.
+pub fn opened_by_a_computer(request: u64) {
+    let mut kept = BY_A_COMPUTER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_by_a_computer(request: u64) -> bool {
+    let mut kept = BY_A_COMPUTER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|of| *of == request);
+    at.and_then(|at| kept.remove(at)).is_some()
 }
 
 /// Lines' words by their own number, until the thread takes them: the
