@@ -84,7 +84,7 @@ pub enum Input {
     /// Brain v3: `body/hand`, a hand on the body, from the body alone
     /// (contract 0.10).
     Hand,
-    /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.142).
+    /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.143).
     Motors,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,

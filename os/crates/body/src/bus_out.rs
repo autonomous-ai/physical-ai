@@ -262,7 +262,7 @@ fn said_as(joint: &str) -> &str {
     }
 }
 
-/// How the motors are at this step (contract 0.142); `folds_at_c` is the reading at which the body
+/// How the motors are at this step (contract 0.143); `folds_at_c` is the reading at which the body
 /// sits down by itself.
 pub fn motors(glimpse: &Glimpse, folds_at_c: u8) -> BodyMotors {
     let [pitch, roll, yaw] = glimpse.temperatures;

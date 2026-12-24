@@ -1413,7 +1413,7 @@ pub struct Motor {
     pub load: f64,
 }
 
-/// How the body's motors are (`body/motors`, contract 0.142), written by `pai-body` alone, once a
+/// How the body's motors are (`body/motors`, contract 0.143), written by `pai-body` alone, once a
 /// second: readings, and no word for them. Whether that is warm, or tired, is for who reads it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BodyMotors {
