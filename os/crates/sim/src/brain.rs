@@ -802,6 +802,7 @@ fn answer_lines(
                     cut = Some(CutHeard {
                         line: line.line.clone(),
                         heard,
+                        unheard: false,
                     });
                 }
             }
@@ -1881,7 +1882,14 @@ mod tests {
         let next = asked_of_mind.join().unwrap();
         assert_eq!(next.words, "go on");
         // "Lamps began as shells and stones." has 28 characters, spaces left out.
-        assert_eq!(next.cut, Some(CutHeard { line, heard: 28 }));
+        assert_eq!(
+            next.cut,
+            Some(CutHeard {
+                line,
+                heard: 28,
+                unheard: false
+            })
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
