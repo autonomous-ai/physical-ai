@@ -24,7 +24,9 @@
 //!   the head of `what`, the light's words. That's the stream's own
 //!   vocabulary, not the meaning of the rest.
 
-use pai_msgs::{ActFor, ActFrom, ActRequest, ActionKind, GateHold, Output, Priority, Went, rank};
+use pai_msgs::{
+    ActFor, ActFrom, ActRequest, ActionKind, DrawnMove, GateHold, Output, Priority, Went, rank,
+};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
@@ -118,6 +120,11 @@ pub enum Ask {
         name: String,
         level: Option<u8>,
         priority: Priority,
+        /// The move itself, when a skill drew it: passed on unread, `name`
+        /// its own.
+        drawn: Option<DrawnMove>,
+        /// When it was asked: the body plays none asked before a stop.
+        asked_at_us: u64,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -348,7 +355,10 @@ impl Turns {
         {
             return Taken::Passed("not_a_turn");
         }
-        if action.kind == ActionKind::Body && body_word(&action.what).is_none() {
+        if action.kind == ActionKind::Body
+            && request.drawn.is_none()
+            && body_word(&action.what).is_none()
+        {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
             } else {
@@ -684,6 +694,15 @@ impl Turns {
         let priority = claim_of(request);
         let what = action.what.trim();
         match action.kind {
+            ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
+                id,
+                cause,
+                name: what.to_owned(),
+                level: None,
+                priority,
+                drawn: request.drawn.clone(),
+                asked_at_us: request.at_us,
+            }),
             ActionKind::Body => {
                 let word = body_word(what)?;
                 let level = action
@@ -701,6 +720,8 @@ impl Turns {
                     name: self.move_of(&word),
                     level,
                     priority,
+                    drawn: None,
+                    asked_at_us: request.at_us,
                 })
             }
             ActionKind::Light => {
@@ -1046,6 +1067,38 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// A move a skill drew takes the head's turn as any move of its run, and goes to the body whole,
+    /// by its own name, with when it was asked.
+    #[test]
+    fn a_skills_drawn_move_goes_on_whole_in_its_turn() {
+        let mut wave = req("run-1-0", "run-1", "skill", "body", "wave-to-you");
+        let drawn = DrawnMove {
+            step_ms: 40,
+            frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
+            hand_over_at_ms: Some(40),
+        };
+        wave.drawn = Some(drawn.clone());
+        assert_eq!(wave.check(), Ok(()));
+        let mut turns = Turns::new();
+        let taken = turns.request(&wave, &open(), &unjudged, 1);
+        assert_eq!(
+            given(&taken),
+            &Ask::Move {
+                id: "run-1-0".into(),
+                cause: Some("run-1".into()),
+                name: "wave-to-you".into(),
+                level: None,
+                priority: Priority::Skill,
+                drawn: Some(drawn),
+                asked_at_us: 1,
+            }
+        );
+        // The head is its own until it ends.
+        let nod = req("s2-0", "s2", "thought", "body", "nod");
+        let taken = turns.request(&nod, &open(), &unjudged, 2);
+        assert_eq!(taken, Taken::Passed("busy"));
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

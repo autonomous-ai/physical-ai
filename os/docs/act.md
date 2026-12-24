@@ -42,7 +42,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## `act/request`
 
 ```
-{id, at_us, cause, from: thought|attention|expression|talk, action: {kind, what, answers?, args?}}
+{id, at_us, cause, asked_by?, from: thought|attention|expression|talk|skill, action: {kind, what, answers?, args?}, when?, drawn?}
 ```
 
 - The type is `pai_msgs::ActRequest`, beside the stream's step (`action` is a
@@ -52,6 +52,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `what` is a name or short text: the move, the light's word, what to say,
   the skill. `args` are its settings (a light's `level`, a skill's
   arguments). `answers` is for a `talk` only: the line it answers.
+- `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
+  to `body/move` unread, and `what` only names it. Every move goes with when it
+  was asked (`asked_at_us`), so none asked before a stop plays after it.
 - It can carry words (what to say), so it never leaves the lamp, and no skill
   reads it.
 

@@ -1672,6 +1672,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             from: pai_msgs::ActFrom::Thought,
             action: action.clone(),
             when: None,
+            drawn: None,
         })
         .collect()
 }

@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{Invalid, invalid};
+use crate::{DrawnMove, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -344,6 +344,10 @@ pub struct ActRequest {
     /// talker marks in its words. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
+    /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
+    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnMove>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -389,6 +393,12 @@ impl ActRequest {
             if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
                 return invalid("only a move or a light goes with a phrase".into());
             }
+        }
+        if let Some(drawn) = &self.drawn {
+            if self.from != ActFrom::Skill || self.action.kind != ActionKind::Body {
+                return invalid("only a skill draws a move".into());
+            }
+            drawn.check()?;
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());

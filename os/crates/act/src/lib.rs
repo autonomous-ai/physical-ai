@@ -1203,12 +1203,18 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             name,
             level,
             priority,
+            drawn,
+            asked_at_us,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
-                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name});
+                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
+                "asked_at_us": asked_at_us});
             if let Some(level) = level {
                 asked["level"] = Value::from(level);
+            }
+            if let Some(drawn) = drawn {
+                asked["drawn"] = json!(drawn);
             }
             let reply = held(clients.body, || {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)

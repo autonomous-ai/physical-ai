@@ -2491,6 +2491,25 @@ fn an_asked_act_is_given_waits_or_is_refused() {
     assert!(step("call").check().is_err());
 }
 
+/// Stage 1, seam 1: a move sent whole on `act/request` is a skill's own, and a move.
+#[test]
+fn only_a_skill_sends_a_drawn_move_to_be_given_its_turn() {
+    let ask = |from: &str, kind: &str, frames: usize| -> pai_msgs::ActRequest {
+        serde_json::from_value(
+            json!({"id": "run-1-0", "at_us": 9, "cause": "run-1", "from": from,
+            "action": {"kind": kind, "what": "wave-to-you"},
+            "drawn": {"step_ms": 40, "frames": vec![[0; 5]; frames]}}),
+        )
+        .unwrap()
+    };
+    assert_eq!(ask("skill", "body", 3).check(), Ok(()));
+    assert!(ask("skill", "body", 1).check().is_err());
+    assert!(ask("skill", "light", 3).check().is_err());
+    for from in ["thought", "talk", "attention", "expression", "app"] {
+        assert!(ask(from, "body", 3).check().is_err(), "{from}");
+    }
+}
+
 /// An act may name the line in which a person asked for it. One without is the lamp's own idea, and
 /// is as it was on the wire.
 #[test]

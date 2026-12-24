@@ -71,6 +71,7 @@ impl Marked {
                 args: Default::default(),
             },
             when,
+            drawn: None,
         })
     }
 }

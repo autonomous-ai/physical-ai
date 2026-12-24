@@ -666,6 +666,7 @@ impl Attention {
                 .collect(),
             },
             when: None,
+            drawn: None,
         })
     }
 
