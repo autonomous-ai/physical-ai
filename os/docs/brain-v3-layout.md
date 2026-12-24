@@ -81,7 +81,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
 | 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
 | 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
-| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | `pai-act`'s half built, the voice's not yet | no |
+| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | both halves built | no |
 
 The next free number is 0.121: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

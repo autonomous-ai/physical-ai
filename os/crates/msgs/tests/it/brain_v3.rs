@@ -432,6 +432,19 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // Words of self-harm are told as that, and a line without says nothing.
+    assert!(!not_called.care);
+    assert!(
+        serde_json::to_value(&not_called)
+            .unwrap()
+            .get("care")
+            .is_none()
+    );
+    let care = HearingLine {
+        care: true,
+        ..not_called
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // A slot is a number: a name is not read as one.
     assert!(
         serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
@@ -585,6 +598,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     }
     declared("call/verdict", CallVerdict::declaration());
     declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
+    declared("voice/now", pai_msgs::VoiceNow::declaration());
 }
 
 fn reminder() -> Value {
@@ -1332,6 +1346,13 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         spoil(&mut bad.earlier[0]);
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // A care turn says so, and any other says nothing of it (contract 0.121).
+    assert_eq!(serde_json::to_value(&after).unwrap().get("care"), None);
+    let care = MindHearRequest {
+        care: true,
+        ..after.clone()
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),
@@ -2478,19 +2499,6 @@ fn what_holds_the_lamp_now_is_ids_and_names() {
     assert_eq!(now(json!("nod")).check(), Ok(()));
     assert_eq!(now(json!(null)).check(), Ok(()));
     assert!(now(json!("say good night")).check().is_err());
-}
-
-/// `voice/now` names a line, never its words, and is `pai-voice`'s alone.
-#[test]
-fn who_the_voice_answers_now_is_a_lines_id() {
-    use pai_msgs::VoiceNow;
-    declared("voice/now", VoiceNow::declaration());
-    let now = |answers: serde_json::Value| -> VoiceNow {
-        serde_json::from_value(json!({"answers": answers, "since_us": 9})).unwrap()
-    };
-    assert_eq!(now(json!("line-7")).check(), Ok(()));
-    assert_eq!(now(json!(null)).check(), Ok(()));
-    assert!(now(json!("what time is it")).check().is_err());
 }
 
 /// `pai-act`'s own: `act/turns` is its alone, and the rank is one fixed

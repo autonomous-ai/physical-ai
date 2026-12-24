@@ -10,4 +10,3 @@ humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner take
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 act/ask	caller	Core Loop-88a8's talker: its move, run_skill and settings ask here (seam 1, #12821)
 act/now	reader	Core Loop-140c's stream and Core Loop-88a8's talker: what is under way and what waits, in their picture (seam 1, #12464)
-voice/now	publisher	Hearing's voice: which person's line it answers now, in place of voice/phrase's began (seam 1, 0.120)

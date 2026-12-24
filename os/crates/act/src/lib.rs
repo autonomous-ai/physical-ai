@@ -77,8 +77,8 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
-/// to sound, and each speech as it ends.
+/// The one writer of `voice/phrase` (each marked phrase as it begins to
+/// sound, and each speech as it ends) and of `voice/now`: `pai-voice`.
 pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-voice.service", "root")];
 
@@ -314,7 +314,7 @@ impl Act {
                 bus,
                 pai_msgs::VoiceNow::TOPIC,
                 pai_msgs::VoiceNow::TYPE,
-                pai_msgs::VoiceNow::WRITERS,
+                VOICE_PHRASE_WRITERS,
             )?,
             voice_at: 0,
             // A person's stop (`pai-gate` alone): every turn ends, and nothing
@@ -873,8 +873,7 @@ impl Act {
         {
             self.voice_at = now_us;
             let line = voice.answers.as_deref();
-            self.turns
-                .answering(line.map(|line| (line, voice.since_us)));
+            self.turns.answering(line.map(|line| (line, voice.at_us)));
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {

@@ -496,15 +496,20 @@ impl Turns {
         Taken::Given(ask)
     }
 
-    /// The voice answers `line` now, since `since_us`, or nobody (`voice/now`): told, never asked.
+    /// The voice answers `line`, as it said at `at_us`, or nobody (`voice/now`): told, never asked.
+    /// Said again each second, an answer keeps the time it was first told.
     pub fn answering(&mut self, line: Option<(&str, u64)>) {
-        self.answer = line.map(|(line, since_us)| ActHeld {
+        let same = |answer: &ActHeld| line.is_some_and(|(line, _)| answer.id == line);
+        if self.answer.as_ref().is_some_and(same) {
+            return;
+        }
+        self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
-            since_us,
+            since_us: at_us,
         });
     }
 
@@ -1543,6 +1548,7 @@ mod tests {
         let own = |id: &str| req(id, id, "thought", "talk", "say it rains");
         let mut turns = Turns::new();
         turns.answering(Some(("line-2", 2)));
+        turns.answering(Some(("line-2", 3)));
         let now = turns.now().voice.now.unwrap();
         assert_eq!((now.id.as_str(), now.since_us), ("line-2", 2));
         assert_eq!(

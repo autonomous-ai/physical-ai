@@ -154,6 +154,15 @@ fn line(request: u64, words: &str) -> AgentLine {
         why: CalledWhy::Name,
         cut: None,
         earlier: Vec::new(),
+        care: false,
+    }
+}
+
+/// The line an answer says it is of, its first event.
+async fn line_of(answer: &mut BoxStream<'static, net::Result<ChatEvent>>) -> String {
+    match answer.next().await {
+        Some(Ok(ChatEvent::Line(line))) => line,
+        other => panic!("{other:?}"),
     }
 }
 
@@ -166,7 +175,10 @@ async fn a_line_goes_to_the_mind_and_its_answer_comes_back_as_it_is_written() {
     ]);
     lamp.hearing("world-line-3", 3);
     let ask = MindAsk::on(&lamp.root).unwrap();
+    // Asked before its final `hearing/line`, as words of self-harm are: named
+    // by the id its turn has, the one the mind decides it under.
     let mut first = ask.send(line(3, "hey lamp"));
+    assert_eq!(line_of(&mut first).await, "world-line-3");
     for piece in ["Hello ", "there."] {
         let event = first.next().await;
         assert!(matches!(event, Some(Ok(ChatEvent::Text(text))) if text == piece));
@@ -175,6 +187,7 @@ async fn a_line_goes_to_the_mind_and_its_answer_comes_back_as_it_is_written() {
 
     lamp.hearing("world-line-4", 4);
     let mut second = ask.send(line(4, " what's the weather? "));
+    assert_eq!(line_of(&mut second).await, "world-line-4");
     for piece in ["It is ", "sunny."] {
         let event = second.next().await;
         assert!(matches!(event, Some(Ok(ChatEvent::Text(text))) if text == piece));
@@ -232,7 +245,7 @@ async fn a_sound_that_cut_the_minds_answer_is_asked_of_its_model() {
     };
     let events: Vec<_> = ask.send(sound).collect().await;
     assert!(
-        matches!(&events[..], [Ok(ChatEvent::Text(text)), Ok(ChatEvent::Done)] if text == "Two came.")
+        matches!(&events[..], [Ok(ChatEvent::Line(_)), Ok(ChatEvent::Text(text)), Ok(ChatEvent::Done)] if text == "Two came.")
     );
     let asked = lamp.model.asked();
     assert!(asked[1].words.contains("They heard: \"One came.\""));
@@ -247,11 +260,13 @@ async fn a_line_never_goes_under_another_lines_id() {
     lamp.hearing("world-line-9", 9);
     let ask = MindAsk::on(&lamp.root).unwrap();
     let mut answer = ask.send(line(8, "turn the light on"));
+    let named = line_of(&mut answer).await;
     assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Text(_)))));
     assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Done))));
     let decided = lamp.kept.0.lock().unwrap().clone();
     assert!(!decided.is_empty());
-    assert!(decided.iter().all(|d| d.cause_id.starts_with("voice-")));
+    assert!(named.starts_with("voice-"));
+    assert!(decided.iter().all(|d| d.cause_id == named));
 }
 
 /// The lamp talked over drops the stream: the mind stops, and the next line
@@ -263,6 +278,7 @@ async fn a_stream_dropped_stops_the_minds_answer() {
     lamp.hearing("world-line-1", 1);
     let ask = MindAsk::on(&lamp.root).unwrap();
     let mut answer = ask.send(line(1, "count to forty"));
+    line_of(&mut answer).await;
     assert!(matches!(answer.next().await, Some(Ok(ChatEvent::Text(_)))));
     assert!(lamp.still_answering("world-line-1"));
     drop(answer);
@@ -285,11 +301,13 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let ask = MindAsk::on(&lamp.root).unwrap();
     // No line heard on the bus: each goes under an id of the voice's own.
     let mut nothing = ask.send(line(1, "hello"));
+    line_of(&mut nothing).await;
     assert!(matches!(
         nothing.next().await,
         Some(Err(net::Error::Status(502)))
     ));
     let mut broken = ask.send(line(2, "where were you"));
+    line_of(&mut broken).await;
     assert!(matches!(broken.next().await, Some(Ok(ChatEvent::Text(_)))));
     assert!(matches!(
         broken.next().await,
@@ -297,14 +315,17 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     ));
     // Nothing to say is an answer: the lamp stays quiet, with no failure line.
     let mut quiet = ask.send(line(3, "thanks"));
+    line_of(&mut quiet).await;
     assert!(matches!(quiet.next().await, Some(Ok(ChatEvent::Done))));
 
     let root = lamp.root.clone();
     drop(lamp);
     let gone = MindAsk::on(&root).unwrap();
     let asked = Instant::now();
+    let mut unheard = gone.send(line(1, "hello"));
+    line_of(&mut unheard).await;
     assert!(matches!(
-        gone.send(line(1, "hello")).next().await,
+        unheard.next().await,
         Some(Err(net::Error::Transport(_)))
     ));
     assert!(asked.elapsed() < TAKEN_WITHIN);
@@ -332,6 +353,12 @@ fn an_overtaken_line_goes_beside_the_newer_one() {
     let asked = ask.request(&lamp.bus, &newer).unwrap();
     assert_eq!(asked.line, "world-line-9402");
     assert_eq!(asked.words, "a long one");
+    assert!(!asked.care);
+    let care = AgentLine {
+        care: true,
+        ..line(9_402, "a long one")
+    };
+    assert!(ask.request(&lamp.bus, &care).unwrap().care);
     let [earlier] = &asked.earlier[..] else {
         panic!("{:?}", asked.earlier);
     };
