@@ -2801,6 +2801,146 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     crate::eyes_known::nobody(&path);
 }
 
+/// lamp-52e6, 30 Oct 08:22 (#3769): given `how_you_sound`'s sentence
+/// prompt as a note, the model said "The mornings are getting cooler now,
+/// wouldn't you say?", and the prompt counted as played. A line the walk
+/// owns is said in its exact words and the chat is never asked, however
+/// ready the model is with words of its own; told as own words, so its
+/// completion ends no refusal.
+#[tokio::test(start_paused = true)]
+async fn a_walk_owned_onboarding_line_is_said_in_its_words_and_never_asked_of_the_model() {
+    let note = crate::onboarding::own_line(crate::onboarding::SENTENCE_FIRST.to_owned());
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [vec![
+                Ok(ChatEvent::Text(
+                    "The mornings are getting cooler now, wouldn't you say?".into(),
+                )),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _) = scripted(script.clone());
+    engine.submit(written(1, &note));
+    let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
+    let said: Vec<_> = labels
+        .iter()
+        .filter(|label| label.starts_with("said:"))
+        .collect();
+    assert_eq!(
+        said,
+        ["said:Now say any sentence to me, the way you'd talk to me."],
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"own_words:1".to_owned()), "{labels:?}");
+    assert!(
+        labels.iter().any(|label| label.starts_with("audio:")),
+        "{labels:?}"
+    );
+    assert!(
+        labels.ends_with(&["generated".into(), "complete".into()]),
+        "{labels:?}"
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+}
+
+/// lamp-52e6, 10 Nov, S3 (#5907): the photo's ask, a written turn the
+/// model wrote from the thread, came out as "I didn't catch that. Try once
+/// more when I stop talking.", naming neither the person nor the photo. The
+/// ask is the lamp's own line: said in its words, the chat never asked,
+/// however ready the model is with a line from before.
+#[tokio::test(start_paused = true)]
+async fn the_photo_ask_is_said_in_its_words_never_a_line_the_model_has_ready() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [vec![
+                text("I didn't catch that. Try once more when I stop talking."),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _) = scripted(script.clone());
+    engine.submit(written(1, &crate::photo_faces::turn("Walter", None)));
+    let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
+    assert_eq!(
+        said_in(&labels),
+        ["Someone added your face from a photo, as Walter. Shall I remember you?"],
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"own_words:1".to_owned()), "{labels:?}");
+    assert!(script.asked.lock().unwrap().is_empty());
+}
+
+/// #5999 (V2's trap on #6105): the walk's face question, now its own line,
+/// is said with no chat, yet still kept in the conversation as the lamp's
+/// words, the way the worker keeps a turn (its written note, then each
+/// output): the person's "Yes." after it runs the setup save on the name
+/// read back (`known_faces::face_agreed_name`, #6013's names window), and
+/// the model is told it was said.
+#[tokio::test(start_paused = true)]
+async fn the_walks_own_face_question_is_kept_as_said_and_its_yes_names_the_face() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let kept = std::mem::take(
+        &mut *crate::thread::THREAD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    );
+    let now = Instant::now();
+    {
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        thread.person("My name is Walter.", true, now);
+        thread.lamp(1, "Walter, did I get that right?", now);
+        thread.person("Yes. That's my name.", true, now);
+        thread.lamp(2, "Yes, that's your name settled, then.", now);
+    }
+    let note = crate::onboarding::own_line(crate::onboarding::skill::FACE_ASK.to_owned());
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Something else."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _) = scripted(script.clone());
+    crate::thread::THREAD.lock().unwrap().written(3, &note);
+    engine.submit(written(3, &note));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(10), engine.next())
+            .await
+            .expect("the turn ends");
+        super::worker::keep(&event, None);
+        if matches!(
+            event,
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. }
+        ) {
+            break;
+        }
+    }
+    assert!(script.asked.lock().unwrap().is_empty());
+    let (said, history) = {
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        thread.person("Yes.", true, now);
+        let said = thread.names_window(crate::known_faces::SAID_EXCHANGES);
+        (
+            said,
+            format!("{:?}", thread.recent(now, Duration::from_secs(600), 10)),
+        )
+    };
+    *crate::thread::THREAD
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
+    assert_eq!(
+        crate::known_faces::face_agreed_name(&said).as_deref(),
+        Some("Walter"),
+        "{said:?}"
+    );
+    assert!(
+        history.contains("May I remember your face, so I know you next time?"),
+        "{history}"
+    );
+}
+
 /// #2855 (the first builder, 22 Oct 10:1x): the person's bare "Yes." or
 /// "No." right after the lamp asked about their face from a photo is its
 /// answer, even in a busy room with the lamp spoken to only by name

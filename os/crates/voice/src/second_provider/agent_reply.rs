@@ -20,6 +20,17 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
     }
 }
 
+/// One of the lamp's own fixed lines (`onboarding::own_words`), said as
+/// written and told as such, so its end ends no refusal of the model's.
+pub(super) async fn say_own(shared: &Shared, request: u64, words: &str) {
+    eprintln!("pai-voice second: request {request} is the lamp's own line: said as written");
+    if shared.emit(ProviderOutput::OwnWordsSaid { request }).await
+        && deliver(shared, request, words, None).await
+    {
+        complete_fixed(shared, request).await;
+    }
+}
+
 /// A quote or one item of a reminder group. Only a complete, nonempty
 /// synthesis may advance the group or produce a completion event.
 pub(super) async fn deliver(

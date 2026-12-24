@@ -1053,6 +1053,10 @@ struct Shared {
     /// The words rule's running parts ([`Engine::ruling_by_name_words`],
     /// `PAI_NAME_WORDS`, #9697).
     name_rule: Option<Arc<name_ruler::Ruler>>,
+    /// When the lamp last asked about a face added from a photo
+    /// ([`crate::photo_faces::is_ask`]): a yes is held for it
+    /// ([`a_yes_held`]) within [`crate::photo_faces::ANSWER_WITHIN`].
+    photo_asked_at: Mutex<Option<Instant>>,
     /// A line marked as only the name whose words came back empty is judged
     /// by its own (empty) words, not by the call word put in for it
     /// ([`Engine::judging_a_wordless_call_by_its_words`], #8114; always on in
@@ -3226,6 +3230,7 @@ impl Engine {
                 name_refused: Mutex::new(None),
                 one_speaker: None,
                 name_rule: None,
+                photo_asked_at: Mutex::new(None),
                 wordless_by_own_words: false,
                 name_in_line: None,
                 own_echo: false,
@@ -5396,11 +5401,26 @@ impl Engine {
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let begun = Instant::now();
+                // The photo face's ask (`photo_faces::turn`), the coordinator's:
+                // a yes is held for it from now ([`a_yes_held`]), known from the
+                // turn alone.
+                if !quoted
+                    && !typed
+                    && crate::photo_faces::is_ask(&text)
+                    && let Ok(mut asked) = shared.photo_asked_at.lock()
+                {
+                    *asked = Some(Instant::now());
+                }
                 let task = tokio::spawn(async move {
                     // Quoted data is said as written and never reaches the mind.
                     // Keep it out of look enrichment and resumable speech too.
                     if quoted {
                         return agent_reply::say_quote(&shared, request, &text).await;
+                    }
+                    // So too a line the lamp says itself (`onboarding::own_line`):
+                    // no person said it.
+                    if !typed && let Some(words) = crate::onboarding::own_words(&text) {
+                        return agent_reply::say_own(&shared, request, words).await;
                     }
                     // A line typed on the lamp itself (`crate::typed_line`): its words are what
                     // the person said, whole, so they go on `voice/heard` with this request, as
@@ -8265,7 +8285,7 @@ async fn spoken(
     let yes_held = marked
         && !(asked_by_the_lamp || answer_awaited || task_answer)
         && text.chars().any(char::is_alphanumeric)
-        && a_yes_held();
+        && a_yes_held(&shared);
     // `PAI_SIMPLE_CALL` (#8892, Reviewer-three's P2): a short sound with a
     // word in it, including a hesitation, is judged by the one rule
     // (`worker::Heeding::simple_verdict`), whose window runs from the end of
@@ -8452,7 +8472,7 @@ async fn spoken(
             };
             // A reply to a yes or no the lamp waits for is said to it
             // (`PAI_SAID_TO_ME`, #7442).
-            crate::said_to_me::awaiting_yes(a_yes_held(), || {
+            crate::said_to_me::awaiting_yes(a_yes_held(&shared), || {
                 let judged: &str = if judged_by_own { &own_words } else { &text };
                 heed(request, window, judged, continues_from, lead_us)
             })
@@ -10039,7 +10059,10 @@ pub(crate) const ONE_FACE_FORGET: &str =
 /// held line only within [`CARRY_WITHIN`] of being cut, a few lines at most.
 const LET_OUT_KEPT: usize = 16;
 
-/// Whether a yes of any kind is held for the person's next words: a skill's write or task
+/// Whether a yes of any kind is held for the person's next words: a face
+/// added from a photo asked about (`photo_asked_at`, within
+/// `photo_faces::ANSWER_WITHIN`: "Shall I remember you?" said, and the lamp
+/// said something else after it), a skill's write or task
 /// yes (`skill_write_yes::awaited`, which `skill_task_yes` waits through),
 /// a made skill's clash waiting for their choice, an agent task read back
 /// for `confirm_agent_task` (`agent_tasks::awaits_yes`), or a write waiting
@@ -10048,9 +10071,13 @@ const LET_OUT_KEPT: usize = 16;
 /// #6842). A line said then is
 /// never read for a skill by its name or its asks
 /// ([`crate::skill_named`], Thirteen's P1 on #6842).
-fn a_yes_held() -> bool {
+fn a_yes_held(shared: &Shared) -> bool {
     let now = std::time::Instant::now();
-    crate::skill_write_yes::awaited(now)
+    shared.photo_asked_at.lock().is_ok_and(|asked| {
+        asked.is_some_and(|at| {
+            now.saturating_duration_since(at) <= crate::photo_faces::ANSWER_WITHIN
+        })
+    }) || crate::skill_write_yes::awaited(now)
         || crate::made_clash::awaited(now)
         || crate::agent_tasks::awaits_yes(now)
         || crate::services::write_waits(now)
