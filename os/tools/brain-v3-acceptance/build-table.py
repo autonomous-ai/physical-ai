@@ -12,7 +12,7 @@ import re
 import sys
 
 ROWS = (
-    ("1. Alone: rests and glances, never twitches or talks to nobody", ("first-rest", "thought-step", "thought-nonstop")),
+    ("1. Alone: rests and glances, never twitches or talks to nobody", ("first-rest", "thought-step", "thought-nonstop", "thought-looks-alone")),
     ("2. Someone quiet at the desk: starts something itself, once", ("first-arrival", "first-arrival-awake", "first-look", "thought-saw")),
     ("3. Conversation: under 3 s, no Hey Lamp for follow-ups, no repeats", ("first-hey", "thought-hey", "thought-talk", "thought-reply",
                                                                            "thought-reply-over", "first-unnamed", "thought-said")),
