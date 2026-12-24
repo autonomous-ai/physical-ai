@@ -112,7 +112,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `turn` | câu đang được nói, và câu mới nhất khi đã xong: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-call` |
-| `stop` | `{id, by, began_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`, kèm lúc câu nói hay lần nhấn bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
+| `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc lúc nghe thấy từ đó, không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: lần nghe mới nhất của mô hình dừng | `stop/heard`, chỉ từ `pai-stop` |
 | `slide` | `open`, `closed`, `fault` (có nối dây nhưng không đọc được) hoặc `not_wired`; vắng mặt khi phần điều khiển không nói gì | `controls/state` |
 | `touch`, `press` | lần chạm và lần nhấn mới nhất, đúng như đã nói | `controls/touch`, `controls/gesture` |
@@ -122,6 +122,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `mute` | ai đã tắt tiếng giọng nói, và vì sao | `voice/mute` |
 | `camera` | camera có được mở lúc này không: false trừ khi giọng nói cho phép | `voice/camera_permit`, chỉ từ `pai-voice` |
 | `own_light` | ánh sáng do người đặt, cả khi vòng đèn đang thuộc về một cảm xúc hay một kỹ năng | `light/command` |
+| `sits_since_us` | thân đèn đã nghỉ ở tư thế hiện tại từ lúc nào; vắng mặt khi nó đang gập, đang chuyển động hoặc bị giữ | `body/now` |
 | `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`; vắng mặt cho đến khi nó nói lần đầu từ lúc pai-world chạy | `mind/state` |
 
 `signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể `signals`. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.

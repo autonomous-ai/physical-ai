@@ -115,7 +115,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `turn` | the line being said, and the newest one once it ended: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-call` alone |
-| `stop` | `{id, by, began_us, at_us}`: the newest stop asked for, `said` or `touch`, with when the line or the press began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
+| `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or when the word was heard, never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |
 | `slide` | `open`, `closed`, `fault` (wired, and can't be read) or `not_wired`; absent when the controls say nothing of it | `controls/state` |
 | `touch`, `press` | the newest touch and the newest press, as they are | `controls/touch`, `controls/gesture` |
@@ -125,6 +125,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `mute` | who muted the voice, and why | `voice/mute` |
 | `camera` | whether the camera may be open now: false unless the voice says so | `voice/camera_permit`, from `pai-voice` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
+| `sits_since_us` | since when the body sits at rest the way it sits now; absent while it is folded, moving or held | `body/now` |
 | `mind` | `{at_us, thinking, why, since_us, attends}`: whether the mind can think and what it attends to, passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; absent until it has spoken since pai-world began. No words: which thing it attends to is not told | `mind/state` |
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals`. A message is never longer than the bus takes: the oldest entries of `happened` go first.
