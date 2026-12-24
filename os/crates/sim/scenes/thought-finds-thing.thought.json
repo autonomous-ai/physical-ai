@@ -5,7 +5,7 @@
       "when": "Where is the mug",
       "first_ms": 500,
       "every_ms": 5,
-      "say": "{\"x\": 250, \"y\": 500}"
+      "say": "{\"x\": 20, \"y\": 500}"
     },
     {
       "when": "Where is the mug",
@@ -40,12 +40,22 @@
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: what is he up to\nhabits: nothing\naction selection: look at him\nlearning: nothing\nattending: person, him\nactions:\n- body: look at him"
     },
     {
-      "first_ms": 7000,
+      "first_ms": 2500,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: person, him\nactions: nothing"
+    },
+    {
+      "first_ms": 2500,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: person, him\nactions: nothing"
+    },
+    {
+      "first_ms": 2500,
       "every_ms": 5,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: that mug is a nice blue\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: thing, the mug\nactions: nothing"
     },
     {
-      "first_ms": 7000,
+      "first_ms": 4000,
       "every_ms": 5,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: still\nactions: nothing",
       "again": true
