@@ -1183,6 +1183,104 @@ fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
     );
 }
 
+/// Stage 1, seam 1: whoever asked a move can end that one and nothing else, playing or waiting. It
+/// eases out as any other cut, long before its claim would lapse.
+#[test]
+fn an_asker_ends_the_one_move_it_names_and_no_other() {
+    let mut f = Fixture::new("pai-act.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 25_000_000;
+    let end = |f: &mut Fixture, id: &str, what: &str| -> BodyMoveReply {
+        let body = json!({"id": id, "end": what});
+        let reply = f.client.call(id, &body, Duration::from_secs(2)).unwrap();
+        serde_json::from_value(reply).unwrap()
+    };
+    assert!(f.ask("nod-1", "nod", Priority::Conversation, boot, until));
+    let nod = f.door.borrow().take().unwrap();
+    assert!(f.ask("dance", "stretching", Priority::Conversation, boot, until));
+    assert!(f.ask("nod-2", "nod", Priority::Conversation, boot, until));
+    // One waiting at the door goes before a servo hears of it.
+    assert!(end(&mut f, "end-1", "nod-2").accepted);
+    assert_eq!(
+        end(&mut f, "end-2", "no-such").why.as_deref(),
+        Some(pai_msgs::BodyMoveEnd::OVER)
+    );
+    let deadlines = f.door.borrow().deadlines();
+    assert!(!deadlines.expired(Some(nod.2)), "the others play on");
+
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let (mut asked, mut ended) = (false, false);
+    let mut began = None;
+    let still_there = std::cell::Cell::new(None);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let deadlines = f.door.borrow().deadlines();
+            let quiet = Asked {
+                deadlines,
+                ..Asked::default()
+            };
+            if !asked && time.get() >= Duration::from_secs(9) {
+                asked = true;
+                let (clip, priority, source) = f.door.borrow().take().unwrap();
+                assert_eq!(clip.name, "stretching");
+                return (
+                    Asked {
+                        gesture: Some(clip),
+                        ..quiet
+                    },
+                    priority,
+                    Some(source),
+                );
+            }
+            if began.is_none() && still_there.get().is_some() {
+                began = Some(time.get());
+            }
+            if !ended && began.is_some_and(|at| time.get() >= at + Duration::from_secs(1)) {
+                ended = true;
+                assert_eq!(still_there.get(), Some("stretching"));
+                let body = json!({"id": "end-3", "end": "dance"});
+                let reply = f
+                    .client
+                    .call("end-3", &body, Duration::from_secs(2))
+                    .unwrap();
+                assert_eq!(reply["accepted"], true);
+            }
+            (quiet, Priority::Conversation, None)
+        },
+        |g| {
+            still_there.set(g.gesture);
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!((report.stop, still_there.get()), (Stop::Cancelled, None));
+    let mut ends = [f.next(), f.next()];
+    ends.sort_by_key(|end| end.ask.clone());
+    let told: Vec<_> = ends
+        .iter()
+        .map(|end| (end.ask.as_str(), end.outcome, end.why.as_deref()))
+        .collect();
+    let why = Some(pai_msgs::BodyMoveEnd::WHY);
+    assert_eq!(
+        told,
+        [("dance", Went::Cut, why), ("nod-2", Went::Dropped, why)]
+    );
+    // Ended once: there is nothing left to end.
+    assert_eq!(
+        end(&mut f, "end-4", "dance").why.as_deref(),
+        Some(pai_msgs::BodyMoveEnd::OVER)
+    );
+}
+
 #[test]
 fn a_call_with_a_face_has_one_reflex_without_a_glance() {
     let mut f = Fixture::new("pai-mind.service");

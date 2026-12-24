@@ -5236,6 +5236,11 @@ ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
+**Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
+move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or
+`dropped`, why `withdrawn`, under its own id, and no other move is touched. A move that has already ended is
+refused `over`.
+
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop.

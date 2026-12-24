@@ -633,6 +633,30 @@ impl BodyMoveRequest {
     }
 }
 
+/// Ends one move asked on `body/move` and nothing else (stage 1, seam 1): the same service, with
+/// `end` where an ask has its `move`; a call with a `move` is an ask. Playing, it eases out and is told `cut`; waiting, it is told
+/// `dropped`; either way why [`BodyMoveEnd::WHY`], under its own id. Only the unit that asked a move
+/// may end it. Refused [`BodyMoveEnd::OVER`] when no such move is open, as it has already ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyMoveEnd {
+    /// This call's own id.
+    pub id: String,
+    /// The ask to end, by its id.
+    pub end: String,
+}
+
+impl BodyMoveEnd {
+    /// The `why` of the outcome of a move ended so.
+    pub const WHY: &str = "withdrawn";
+    /// Why it is refused when the move is no longer open.
+    pub const OVER: &str = "over";
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        check_id("end", &self.end)
+    }
+}
+
 /// Taken, or refused with a short code. How the move went is a
 /// `robot/outcome`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -8,7 +8,8 @@ use crate::{
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState,
+    RobotOutcome, Went,
 };
 use serde_json::json;
 use std::{
@@ -74,11 +75,8 @@ impl Deadlines {
     pub(crate) fn until(&self, source: Source) -> Option<u64> {
         source.claim.map(|t| {
             let (key, until) = self.0[slot(t.ticket)];
-            if key == t.ticket {
-                until.max(t.until_us)
-            } else {
-                t.until_us
-            }
+            // The slot's own: later once renewed, and now once its asker ends it.
+            if key == t.ticket { until } else { t.until_us }
         })
     }
     pub fn expired(&self, source: Option<Source>) -> bool {
@@ -96,8 +94,26 @@ struct Active {
     start: u64,
     name: &'static str,
     unit: Option<String>,
+    /// Its asker ended it ([`BodyMoveEnd`]): its claim lapsed as it did, and its outcome says so.
+    withdrawn: bool,
 }
 impl Active {
+    /// Ends it now, by the way a lapsed claim goes: it eases out if it plays, and is let go if it waits.
+    fn end(&mut self, now: u64, deadline: &AtomicU64) {
+        self.withdrawn = true;
+        self.ask.claim.until_us = now;
+        deadline.store(now, Ordering::Release);
+    }
+
+    /// What its outcome gives as why.
+    fn why(&self, why: Option<&'static str>) -> Option<&'static str> {
+        if self.withdrawn && why == Some(EXPIRED) {
+            Some(BodyMoveEnd::WHY)
+        } else {
+            why
+        }
+    }
+
     fn renew(&mut self, next: &BodyMoveRequest, unit: Option<&str>, deadline: &AtomicU64) -> bool {
         let old = &self.ask;
         let until = next.claim.until_us;
@@ -174,6 +190,8 @@ fn by_the_person_again(new: Owner, old: Owner) -> bool {
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why a move whose claim lapsed ended.
+const EXPIRED: &str = "expired";
 /// Why an ask is refused, as its reply says it.
 const REFUSED: &str = "refused";
 /// A drawn move this body can't play; the journal says what is wrong with it.
@@ -284,8 +302,8 @@ fn reason(why: &str) -> &'static str {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
         "blind"
-    } else if why.contains("expired") {
-        "expired"
+    } else if why.contains(EXPIRED) {
+        EXPIRED
     } else if why.contains("hand") && !why.contains("handed") {
         "hand"
     } else if why.contains("paused") {
@@ -748,11 +766,10 @@ impl Door {
                 let mut ticket = 0;
                 loop {
                     let stopping = done.try_recv().is_ok();
-                    for end in ends.try_iter() {
-                        if let Some(Active { ask, start, .. }) =
-                            accepted.remove(&end.motion.ticket.unwrap())
-                        {
-                            publish(end, Some((ask, start)));
+                    for mut end in ends.try_iter() {
+                        if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
+                            end.why = active.why(end.why);
+                            publish(end, Some((active.ask, active.start)));
                         }
                     }
                     // Allow the servo loop a full missed-wire window to
@@ -775,7 +792,7 @@ impl Door {
                                     since: active.start,
                                 },
                                 outcome: if playing { Went::Cut } else { Went::Dropped },
-                                why: Some("expired"),
+                                why: active.why(Some(EXPIRED)),
                                 by: None,
                                 at: now,
                             },
@@ -799,22 +816,47 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
+                    let unit = if simulated {
+                        std::env::current_exe().ok().and_then(|body| {
+                            peer(
+                                &std::path::PathBuf::from(format!(
+                                    "/proc/{}/exe",
+                                    request.caller.pid
+                                )),
+                                &body,
+                            )
+                        })
+                    } else {
+                        request.caller.unit.as_deref()
+                    };
+                    if request.body.get("move").is_none()
+                        && let Ok(end) = serde_json::from_value::<BodyMoveEnd>(request.body.clone())
+                    {
+                        let open = accepted.iter_mut().find(|(_, active)| {
+                            active.ask.id == end.end && active.unit.as_deref() == unit
+                        });
+                        let why = if end.check().is_err() || request.call_id != end.id {
+                            Some(REFUSED)
+                        } else if let Some((&key, active)) = open.filter(|&(&key, _)| {
+                            deadlines[slot(key)].owner.load(Ordering::Acquire) == key
+                        }) {
+                            active.end(now, &deadlines[slot(key)].until);
+                            None
+                        } else {
+                            Some(BodyMoveEnd::OVER)
+                        };
+                        let _ = server.reply(
+                            request,
+                            Ok(json!(BodyMoveReply {
+                                accepted: why.is_none(),
+                                why: why.map(Into::into)
+                            })),
+                        );
+                        continue;
+                    }
                     let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .map_err(|_| REFUSED)
                         .and_then(|ask| {
-                            let unit = if simulated {
-                                std::env::current_exe().ok().and_then(|body| {
-                                    peer(
-                                        &std::path::PathBuf::from(format!(
-                                            "/proc/{}/exe",
-                                            request.caller.pid
-                                        )),
-                                        &body,
-                                    )
-                                })
-                            } else {
-                                request.caller.unit.as_deref()
-                            };
                             if request.call_id != ask.id
                                 || recent.contains(&ask.id)
                                 || accepted.values().any(|a| a.ask.id == ask.id)
@@ -873,6 +915,7 @@ impl Door {
                                         start: now,
                                         name: motion.0.name,
                                         unit: unit.map(str::to_owned),
+                                        withdrawn: false,
                                     },
                                 );
                             }
