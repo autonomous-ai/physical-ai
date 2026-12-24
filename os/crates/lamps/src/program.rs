@@ -1,15 +1,15 @@
 //! The bus side: `lamps/ask` from `pai-act`, what was heard and agreed onto the bus, and each
 //! ask's end on `robot/outcome`.
-use pai_bus::{Bus, Publisher, Subscriber, monotonic_us, service::Server};
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
 use pai_lamps::{
     invitations::{Action, Invitations, Kind as ActKind, Named, Now, Out, Plan, State},
     link::{Incoming, Link, Outgoing},
     net::{Settings, Socket},
 };
 use pai_msgs::{
-    Actor, GateStop, HearingLine, LampsAct, LampsActKind, LampsAsk, LampsAskReply, LampsHeard,
-    LampsInvited, LampsNo, LampsPlan, LampsPlanState, LampsSent, RobotOutcome, Went, is_lamp_name,
-    lan::OnLink,
+    ActRequest, Actor, GateStop, HearingLine, LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST,
+    LampsAct, LampsActKind, LampsAsk, LampsAskReply, LampsHeard, LampsInvited, LampsNo, LampsPlan,
+    LampsPlanState, LampsSent, RobotOutcome, Went, is_lamp_name, lamps_line, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
@@ -20,6 +20,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+/// The one unit a line is taken from: a person spoke.
+const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "pai")];
 /// Asks and plans kept at once: the oldest goes.
 const MOST_KEPT: usize = 32;
 
@@ -130,7 +132,7 @@ impl Program {
     }
 
     fn outcome(&mut self, ask: &str, what: &str, why: Option<String>, by: Option<String>) {
-        let Some(a) = self.asks.get(ask) else {
+        let Some(began_us) = self.asks.get(ask).map(|a| a.began_us) else {
             return;
         };
         let at_us = monotonic_us();
@@ -149,9 +151,12 @@ impl Program {
             by_ask: None,
             from: None,
             at_us,
-            took_ms: at_us.saturating_sub(a.began_us) / 1000,
+            took_ms: at_us.saturating_sub(began_us) / 1000,
             undone: Vec::new(),
+            heard: None,
         };
+        // Who has it goes with its end.
+        self.say_sent(ask);
         said(self.out.outcome.publish_json(at_us, &outcome));
     }
 
@@ -231,15 +236,7 @@ impl Program {
                         actions: acts(&actions),
                         start_us,
                         can,
-                        why_not: why_not.map(|why| {
-                            match why {
-                                "unknown_action" => "unknown_act",
-                                "clocks_apart" => "clocks_differ",
-                                "already_planned" => "busy",
-                                other => other,
-                            }
-                            .to_owned()
-                        }),
+                        why_not: why_not.map(str::to_owned),
                         at_us,
                     };
                     // One that names what a lamp never does is not passed to a mind.
@@ -249,23 +246,11 @@ impl Program {
                     }
                 }
                 Out::Plan(plan) => self.plan(plan),
-                Out::Late { code, from } => {
-                    eprintln!("pai-lamps: a late yes from {from} to {code}");
-                    let ask = self
-                        .asks
-                        .iter()
-                        .find(|(_, a)| a.op == "invite")
-                        .map(|(k, _)| k.clone());
-                    if let Some(ask) = ask {
-                        if let Some(a) = self.asks.get_mut(&ask)
-                            && is_lamp_name(&from)
-                            && a.sent.late.len() < 50
-                        {
-                            a.sent.late.push(from);
-                        }
-                        self.say_sent(&ask);
-                    }
-                }
+                // Only the journal's: the ask has ended, and `lamps/sent` went with its end.
+                Out::Late { code, from } => eprintln!(
+                    "pai-lamps: a late yes from {} to {code}",
+                    lamps_line(&from, LAMPS_NAME_MOST)
+                ),
                 Out::Ended {
                     ask,
                     what,
@@ -283,7 +268,6 @@ impl Program {
                             why: "said_no".into(),
                         }];
                     }
-                    self.say_sent(&ask);
                     self.outcome(&ask, &what, why, by);
                 }
             }
@@ -352,7 +336,7 @@ impl Program {
                 let message = Outgoing {
                     id: id.clone(),
                     to: to.unwrap_or_default(),
-                    text,
+                    text: lamps_line(&text, LAMPS_TEXT_MOST),
                     data: None,
                 };
                 self.link
@@ -386,7 +370,7 @@ impl Program {
                 Ok((None, out))
             }
             LampsAsk::Decline { code, why, .. } => {
-                let why = why.unwrap_or_default();
+                let why = lamps_line(&why.unwrap_or_default(), LAMPS_WHY_MOST);
                 let out = self.invitations.decline(&id, &code, &why)?;
                 self.keep(&id, "decline");
                 Ok((None, out))
@@ -510,7 +494,6 @@ impl Program {
                 .collect();
             if a.op == "tell" {
                 let why = a.sent.got.is_empty().then(|| "nobody_answered".to_owned());
-                self.say_sent(&delivered.id);
                 self.outcome(&delivered.id, "tell", why, None);
             }
         }
@@ -553,8 +536,13 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "lamps",
         LampsAsk::CALLERS,
     )?;
-    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, "lamps", HearingLine::TYPE)?;
-    let mut stops = bus.subscribe_typed(GateStop::TOPIC, "lamps", GateStop::TYPE)?;
+    let mut lines = bus.subscribe_from(HearingLine::TOPIC, "lamps", HearingLine::TYPE, VOICE)?;
+    let mut stops = bus.subscribe_from(
+        ActRequest::TOPIC,
+        "lamps",
+        ActRequest::TYPE,
+        GateStop::WRITERS,
+    )?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, "lamps", RobotOutcome::TYPE)?;
     let name = name();
     let socket = Socket::open(settings)?;
@@ -613,13 +601,11 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             }
         }
         // A person's stop calls the plan off here, and the others are told.
-        while let Some(stop) = next::<GateStop>(&mut stops)? {
-            let Some(stop) = stop else {
+        while let Some(message) = stops.recv(Duration::ZERO)? {
+            let Some(stop) = GateStop::read(&message) else {
                 continue;
             };
-            if monotonic_us().saturating_sub(stop.at_us) <= 1_000_000
-                && last_stop.as_deref() != Some(stop.id.as_str())
-            {
+            if last_stop.as_deref() != Some(stop.id.as_str()) {
                 last_stop = Some(stop.id.clone());
                 program.playing = None;
                 let out = program.invitations.stop_all("person");
