@@ -766,7 +766,7 @@ impl Peers {
         }
         if let Some((at, not_ready)) = self.script.answer_ready
             && self.frames >= at
-            && let Some(index) = self.role("second")
+            && let Some(index) = self.index("second")
         {
             let ready = not_ready.is_none_or(|not_ready| self.frames < not_ready);
             // Said again when it changes: `at` moves on to the second frame.
