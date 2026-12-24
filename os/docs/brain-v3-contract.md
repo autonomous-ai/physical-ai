@@ -222,6 +222,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 |---|---|---|
 | `thought/step` | `seen_at_us` \| absent | When the newest picture the step was shown was taken. Absent: it was shown none, so its `seeing` is from no picture |
 | `thought/step` | `last_saw{at_us, what}` \| absent | For a step shown none (0.123): the `seeing` of the last step that was shown a picture, and when that one was taken. Absent: it was shown one, or has seen nothing since it woke or was told to forget |
+| `thought/step` | `withheld: care \| forgot` \| absent | It was told of words the day's record may not have (0.124), so no record keeps its own, nor those of a talk it asks |
 | `thought/step` | `felt: {kind, since_us}` \| absent | The feeling it holds after this step, and since when. Mood's half |
 | `mood/state` | `felt.since_us` | The same time, for the head and the light |
 | `memory/recall`, each entry | nothing: `at_unix_ms` is there | The reader words it as how long ago when it is from today, else by its day as now |

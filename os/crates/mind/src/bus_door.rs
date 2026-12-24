@@ -10,6 +10,7 @@ use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
 };
@@ -112,6 +113,8 @@ pub struct BusSenses {
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
     /// step began.
     steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
+    /// The newest step the stream marked `withheld` (contract 0.124): when, and why.
+    step_withheld: Mutex<Option<(u64, Withheld)>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
@@ -445,6 +448,7 @@ impl BusSenses {
             skills_mark: keep_skills_mark(&asks),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
+            step_withheld: Mutex::default(),
             judged,
             asks,
         }
@@ -730,18 +734,27 @@ impl Senses for BusSenses {
         self.said.lock().map_or(0, |said| said.heard_forgot_us)
     }
 
+    fn step_withheld(&self) -> Option<(u64, Withheld)> {
+        self.step_withheld.lock().ok().and_then(|marked| *marked)
+    }
+
     fn aware(&self) -> Option<String> {
         let mut held = self.steps.lock().ok()?;
         let (subscriber, newest) = &mut *held;
         if let Some(subscriber) = subscriber {
             while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
                 // Held to the contract's checks, as every step a reader takes.
-                if let Some(step) = message
-                    .parse::<pai_msgs::ThoughtStep>()
-                    .ok()
-                    .filter(|step| step.check().is_ok())
-                    && crate::awareness(&step, step.at_us).is_some()
+                let step = message.parse::<pai_msgs::ThoughtStep>().ok();
+                let Some(step) = step.filter(|step| step.check().is_ok()) else {
+                    continue;
+                };
+                // Also a step with nothing to be aware of: the talk it asks comes after it.
+                if let Some(why) = step.withheld
+                    && let Ok(mut marked) = self.step_withheld.lock()
                 {
+                    *marked = Some((step.at_us, why));
+                }
+                if crate::awareness(&step, step.at_us).is_some() {
                     *newest = Some(step);
                 }
             }

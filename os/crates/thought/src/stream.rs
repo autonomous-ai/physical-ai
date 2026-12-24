@@ -30,6 +30,7 @@ use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -848,6 +849,8 @@ struct Running {
     early_line: Option<String>,
     /// Whether that early "for me" went out.
     early_sent: bool,
+    /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
+    withheld: Option<Withheld>,
     /// Its rows in the day's record, if one is kept.
     about: Option<About>,
     call: Call,
@@ -957,16 +960,13 @@ pub struct Stream {
     answers: Vec<ThoughtListening>,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
-    /// What the steps are told may hold a line of self-harm (`care`, contract 0.121): their rows have
-    /// ids and times and no words ([`Stream::rows_hold_back`]).
-    care: bool,
-    /// It may hold what one forget took: when that conversation began, by the host's clock, so its
-    /// steps' rows count as begun before the forget.
-    held_us: Option<u64>,
+    /// The steps are told of a line of self-harm (contract 0.121), or of what was said before one
+    /// thing was forgotten, or may be: their rows have ids and times and no words, and each says so on
+    /// `thought/step` ([`Stream::free_words`]).
+    withheld: Option<Withheld>,
     /// The conversation is a fresh one since then: the newest line or note from before it that is
     /// still told.
     carried_us: Option<u64>,
-    began_us: u64,
 }
 
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
@@ -1059,10 +1059,8 @@ impl Stream {
             unanswered: Vec::new(),
             answers: Vec::new(),
             record: None,
-            care: false,
-            held_us: None,
+            withheld: None,
             carried_us: None,
-            began_us: pai_ipc::monotonic_us(),
         }
     }
 
@@ -1177,7 +1175,6 @@ impl Stream {
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
         self.conversation = Conversation::new(opening);
-        self.began_us = pai_ipc::monotonic_us();
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
         self.carried_us = Some(self.told_at().max().unwrap_or(0));
         cut
@@ -1192,8 +1189,7 @@ impl Stream {
         self.heard.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
-        self.care = false;
-        self.held_us = None;
+        self.withheld = None;
     }
 
     /// When each line and note was said that a fresh conversation is still told.
@@ -1204,20 +1200,23 @@ impl Stream {
             .chain(self.notes.iter().map(|(at_us, _)| *at_us))
     }
 
-    /// Lets go of `care` and `held_us` once nothing from before a fresh conversation is told.
-    fn rows_hold_back(&mut self) {
+    /// Lets go of `withheld` once nothing from before a fresh conversation is told.
+    fn free_words(&mut self) {
         if let Some(carried) = self.carried_us
             && !self.told_at().any(|at_us| at_us <= carried)
         {
-            self.care = false;
-            self.held_us = None;
+            self.withheld = None;
         }
     }
 
     /// Memory forgot one thing (`memory/forgot_one`): the conversation goes on, and may still hold it,
     /// so the record has none of its words until a fresh one begins.
     pub fn forgot_one(&mut self) {
-        self.held_us = self.held_us.or(Some(self.began_us));
+        self.withhold(Withheld::Forgot);
+    }
+
+    fn withhold(&mut self, why: Withheld) {
+        self.withheld = Some(why);
         self.carried_us = None;
     }
 
@@ -1562,14 +1561,11 @@ impl Stream {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
         };
-        self.rows_hold_back();
+        self.free_words();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
-            if self.care {
-                about.care();
-            }
-            if let Some(began_us) = self.held_us {
-                about.since(began_us);
+            if let Some(why) = self.withheld {
+                about.withhold(why);
             }
             let given = crate::day_rows::Given {
                 cause: cause_name(cause),
@@ -1604,6 +1600,7 @@ impl Stream {
             seen_at_us,
             early_line,
             early_sent: false,
+            withheld: self.withheld,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
@@ -1628,8 +1625,7 @@ impl Stream {
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
         if fresh.care {
-            self.care = true;
-            self.carried_us = None;
+            self.withhold(Withheld::Care);
         }
         self.keep_to_room();
         for (line, called) in std::mem::take(&mut fresh.called) {
@@ -1864,6 +1860,7 @@ impl Stream {
                                         what: what.clone(),
                                     }),
                                 felt: self.felt,
+                                withheld: running.withheld,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,

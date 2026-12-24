@@ -409,6 +409,11 @@ pub trait Senses: Send + Sync + 'static {
     fn any_forgot_us(&self) -> u64 {
         self.forgot_us()
     }
+    /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
+    /// have (`thought/step`'s `withheld`): when it began, and why.
+    fn step_withheld(&self) -> Option<(u64, Withheld)> {
+        None
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -891,6 +896,8 @@ impl Mind {
         let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
         ours.into_iter()
             .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            // What the stream has in mind, and the talks it asks, may say them too.
+            .chain(self.senses.step_withheld())
             .max_by_key(|(at_us, _)| *at_us)
     }
 
