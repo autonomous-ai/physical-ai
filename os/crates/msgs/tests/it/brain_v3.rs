@@ -253,6 +253,44 @@ fn outcome() -> Value {
 }
 
 #[test]
+fn a_talks_outcome_says_how_much_was_heard_and_no_other_does() {
+    let mut value = outcome();
+    value["heard"] = json!(41);
+    let read: RobotOutcome = serde_json::from_value(value).unwrap();
+    assert_eq!((read.heard, read.check()), (Some(41), Ok(())));
+    let other: RobotOutcome = serde_json::from_value(outcome()).unwrap();
+    let written = serde_json::to_value(&other).unwrap();
+    assert!(written.get("heard").is_none());
+}
+
+#[test]
+fn a_talks_piece_is_checked() {
+    let piece = |value: Value| {
+        let read: pai_msgs::TalkPiece = serde_json::from_value(value).unwrap();
+        read.check()
+    };
+    for good in [
+        json!({"talk": "t-1", "n": 1, "text": "Oh, "}),
+        json!({"talk": "t-1", "n": 2, "marks": [{"id": "m-1", "at": 4}], "ended": "whole"}),
+        json!({"talk": "t-1", "n": 1, "ended": "whole"}),
+        json!({"talk": "t-1", "n": 3, "ended": "failed", "why": "usage_limit", "back_at": 9}),
+    ] {
+        assert_eq!(piece(good.clone()), Ok(()), "{good}");
+    }
+    let long = "a".repeat(pai_msgs::TalkPiece::MOST_BYTES + 1);
+    for bad in [
+        json!({"talk": "two words", "n": 1, "text": "a"}),
+        json!({"talk": "t-1", "n": 0, "text": "a"}),
+        json!({"talk": "t-1", "n": 1}),
+        json!({"talk": "t-1", "n": 1, "text": "a", "ended": "cut"}),
+        json!({"talk": "t-1", "n": 1, "text": "a", "why": "usage_limit"}),
+        json!({"talk": "t-1", "n": 1, "text": long}),
+    ] {
+        assert!(piece(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     let read: RobotOutcome = contract(
         outcome(),

@@ -1,0 +1,172 @@
+//! A talk's pieces, taken and said.
+use super::*;
+use pai_msgs::WordMark;
+
+fn piece(n: u32, text: &str) -> TalkPiece {
+    TalkPiece {
+        talk: "d-1".into(),
+        n,
+        text: text.into(),
+        marks: Vec::new(),
+        ended: None,
+        why: None,
+        back_at: None,
+    }
+}
+
+fn last(n: u32, text: &str, ended: AnswerEnd) -> TalkPiece {
+    TalkPiece {
+        ended: Some(ended),
+        ..piece(n, text)
+    }
+}
+
+fn text(words: &str) -> Event {
+    Ok(ChatEvent::Text(words.into()))
+}
+
+const LINE: Option<&str> = Some("h-1.2-3");
+
+/// The answer to it, past its line's name, its first event.
+fn answer(talks: &Talks) -> BoxStream<'static, Event> {
+    let mut answer = talks.answer("h-1.2-3");
+    let named = futures_util::FutureExt::now_or_never(answer.next()).flatten();
+    assert_eq!(named, Some(Ok(ChatEvent::Line("h-1.2-3".into()))));
+    answer
+}
+
+#[tokio::test]
+async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
+    for talk_first in [true, false] {
+        let talks = Talks::default();
+        let mut coming = answer(&talks);
+        if talk_first {
+            talks.take(piece(1, "It's "), LINE, None, 1).unwrap();
+            assert_eq!(coming.next().await, Some(text("It's ")));
+        } else {
+            let (said, ()) = tokio::join!(coming.next(), async {
+                tokio::task::yield_now().await;
+                talks.take(piece(1, "It's "), LINE, None, 1).unwrap();
+            });
+            assert_eq!(said, Some(text("It's ")));
+        }
+        // Nothing more is there to say until it is written.
+        assert!(futures_util::FutureExt::now_or_never(coming.next()).is_none());
+        let mark = WordMark {
+            id: "m1".into(),
+            at: 5,
+        };
+        let marked = TalkPiece {
+            marks: vec![mark.clone()],
+            ..last(2, "three.", AnswerEnd::Whole)
+        };
+        talks.take(marked, None, None, 2).unwrap();
+        let rest: Vec<Event> = coming.collect().await;
+        assert_eq!(
+            rest,
+            [
+                Ok(ChatEvent::Mark("h-1.2-3".into(), mark)),
+                text("three."),
+                Ok(ChatEvent::Done)
+            ]
+        );
+        assert_eq!(talks.take(piece(3, "More."), None, None, 3), Err(UNKNOWN));
+    }
+}
+
+#[tokio::test]
+async fn a_piece_sent_twice_is_said_once_and_one_after_a_gap_is_refused() {
+    let talks = Talks::default();
+    let coming = answer(&talks);
+    talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+    talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+    assert_eq!(talks.take(piece(3, "Three."), None, None, 1), Err(MISSING));
+    talks
+        .take(last(2, "Two.", AnswerEnd::Whole), None, None, 1)
+        .unwrap();
+    let said: Vec<Event> = coming.collect().await;
+    assert_eq!(said, [text("One. "), text("Two."), Ok(ChatEvent::Done)]);
+}
+
+/// The lamp was talked over: its turn drops the answer, and the talk's next
+/// piece says so to its writer.
+#[tokio::test]
+async fn a_talk_whose_turn_let_it_go_is_cut() {
+    let talks = Talks::default();
+    let mut coming = answer(&talks);
+    talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+    assert_eq!(coming.next().await, Some(text("One. ")));
+    drop(coming);
+    assert_eq!(talks.take(piece(2, "Two."), None, None, 1), Err(CUT));
+    assert_eq!(talks.take(piece(3, "Three."), None, None, 1), Err(UNKNOWN));
+}
+
+/// No turn took it by the time its first word had to begin: it is over, and
+/// takes no room from another.
+#[tokio::test]
+async fn a_talk_no_turn_took_in_time_is_let_go() {
+    let talks = Talks::default();
+    talks.take(piece(1, "Late. "), LINE, Some(10), 1).unwrap();
+    talks.take(piece(2, "Later. "), None, None, 9).unwrap();
+    assert_eq!(talks.take(piece(3, "."), None, None, 10), Err(CUT));
+    let begin = |n: usize, by_us, now_us| {
+        let piece = TalkPiece {
+            talk: format!("t-{n}"),
+            ..piece(1, "x")
+        };
+        talks.take(piece, LINE, Some(by_us), now_us)
+    };
+    for n in 0..crate::say::MOST_WAITING {
+        begin(n, 20, 11).unwrap();
+    }
+    assert_eq!(begin(99, 30, 11), Err(BUSY));
+    begin(99, 30, 20).unwrap();
+}
+
+#[tokio::test]
+async fn a_talk_that_breaks_off_is_a_failed_answer() {
+    let limited = TalkPiece {
+        why: Some(MindWordsReply::USAGE_LIMIT.into()),
+        back_at: Some(1_790_000_000),
+        ..last(1, "", AnswerEnd::Failed)
+    };
+    for (first, error) in [
+        (last(1, "", AnswerEnd::Failed), net::Error::Status(502)),
+        (limited, net::Error::UsageLimit(Some(1_790_000_000))),
+    ] {
+        let talks = Talks::default();
+        talks.take(first, LINE, None, 1).unwrap();
+        let said: Vec<Event> = answer(&talks).collect().await;
+        assert_eq!(said, [Err(error)]);
+    }
+    // Stopped by its writer, with words out.
+    let talks = Talks::default();
+    talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+    talks.stop("d-1");
+    let said: Vec<Event> = answer(&talks).collect().await;
+    let broke = net::Error::Protocol("incomplete agent reply");
+    assert_eq!(said, [text("One. "), Err(broke)]);
+}
+
+/// Its writer has nothing to say to the line: an answer with no words.
+#[tokio::test]
+async fn a_talk_with_no_words_ends_its_line_quietly() {
+    let talks = Talks::default();
+    talks
+        .take(last(1, "", AnswerEnd::Whole), LINE, None, 1)
+        .unwrap();
+    let said: Vec<Event> = answer(&talks).collect().await;
+    assert_eq!(said, [Ok(ChatEvent::Done)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_never_comes_or_stops_coming_has_failed() {
+    let talks = Talks::default();
+    let said: Vec<Event> = answer(&talks).collect().await;
+    assert_eq!(said, [Err(net::Error::Timeout("mind"))]);
+    let begun = Instant::now();
+    talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+    let said: Vec<Event> = answer(&talks).collect().await;
+    assert_eq!(said, [text("One. "), Err(net::Error::Timeout("mind"))]);
+    assert_eq!(begun.elapsed(), net::STALL);
+}

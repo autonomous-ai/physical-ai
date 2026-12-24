@@ -19,6 +19,13 @@ base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
 is `[::1]`. An explicit nonzero port is required. A personal chat credential
 conflicts with this route. The product default remains unchanged.
 
+`PAI_SECOND_AGENT_URL=bus:voice/say` asks the mind for nothing: a mind that
+hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
+as it writes (contract 0.153). The door hands each piece to this route by the
+voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
+much of it was heard. A line on no topic, such as a typed one, has no answer
+this way yet. The product does not use it yet.
+
 `PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
 instead: by the private ask `mind/hear`, under the line's own id from
 `hearing/turn` (matched by the voice's request number; a typed line, or one

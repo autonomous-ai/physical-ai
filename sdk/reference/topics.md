@@ -5970,6 +5970,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 | `at_us` | integer | µs | When it ended. |
 | `took_ms` | integer | ms | From the ask to the end, in milliseconds. |
 | `undone` | list of object, see [`Undone`](#type-undone) (may be absent) | — | Of a skill's run (contract 0.115): each of its steps that wasn't done. |
+| `heard` | integer (may be absent) | — | Of a talk (`voice/say` in pieces, contract 0.153): how many of its characters were played to their end, spaces left out. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5993,7 +5994,8 @@ Example values (made up from the type, not from a lamp):
       "why": "example",
       "by": "example"
     }
-  ]
+  ],
+  "heard": 1
 }
 ```
 

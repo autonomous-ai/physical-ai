@@ -423,3 +423,45 @@ fn the_line_answered_is_the_reply_in_hands() {
     // Nothing of it is told on `voice/phrase`.
     assert!(phrases.tick(Some(8), None, 1).is_empty());
 }
+
+#[test]
+fn a_talks_ask_is_known_after_it_is_closed_for_its_line() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", Some("a-1"));
+    phrases.talk_opened("h-2", None);
+    phrases.talk_closed("h-1");
+    assert_eq!(phrases.ask_of("h-1").as_deref(), Some("a-1"));
+    assert_eq!(phrases.ask_of("h-2"), None);
+    assert_eq!(phrases.talk("h-1"), None);
+}
+
+#[test]
+fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", Some("a-1"));
+    let answering = |request| {
+        phrases.observe(&ProviderOutput::Answering {
+            request,
+            of: "h-1".into(),
+        });
+    };
+    answering(7);
+    phrases.piece(7, Some("Hello."));
+    phrases.answering(Some(7));
+    phrases.tick(Some(7), None, 10);
+    // A sound with no words cuts it before any of it plays.
+    phrases.tick(Some(8), None, 20);
+    phrases.answering(Some(8));
+    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
+    // The next turn says the same answer: it is over as that one is.
+    answering(8);
+    phrases.piece(8, Some("Hello."));
+    phrases.samples(8, SECOND);
+    phrases.piece_over(8);
+    phrases.answering(Some(8));
+    let (playing, now) = at(1_000);
+    phrases.tick(Some(8), playing, now);
+    phrases.ended(8, PhrasesEnd::Done, now);
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Done, 6));
+}
