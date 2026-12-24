@@ -300,6 +300,16 @@ def asked(path):
         return [json.loads(line) for line in lines if line.strip()]
 
 
+# How `pai_mind::for_me`'s question ends, one word asked for beside the stream's steps.
+SAID_TO_ME = "answer with one word: lamp, person, phone, self, pet or radio."
+
+
+def without_said_to_me(requests):
+    """The stream's asks without "was it said to me?", which pai-thought asks the same model beside them: no step, and
+    its answer is followed by nobody."""
+    return requests if requests is None else [r for r in requests if SAID_TO_ME not in request_text(r)]
+
+
 def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
@@ -4355,7 +4365,7 @@ def main(argv):
     args = parser.parse_args(argv)
     if not args.speed > 0:
         parser.error("--speed must be more than 0")
-    args.thought_requests = asked(args.thought_asked)
+    args.thought_requests = without_said_to_me(asked(args.thought_asked))
     messages = read(args.recording)
     report = Report()
     common(messages, report, args.speed)
