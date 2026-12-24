@@ -652,26 +652,23 @@ one is chosen) and kept in the thread as the lamp's:
   (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
   journal: "a line with no words cut request N's answer: its M words not
   yet played whole are said"). The mind's answer, on the agent's route,
-  is said on in the same way, whether or not it is still being written or
+  is the mind's to go on with, whether or not it is still being written or
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
-  said). The voice keeps the mind's whole answer past the cut
-  (`kept_round`), with how far it was heard, and goes on from the start of
-  the sentence it was cut in: the mind's own words, so nothing is asked or
-  done twice. It is said on after each such cut, as long as the last time
-  got at least a sentence further; cut again before that, it stays cut, so
-  a sound that keeps coming never has one sentence said over and over. The
-  mind is told how much of its own answer was heard, and nothing of a cut
-  once the rest is said to its end. The rest carries no marks: their line
-  was told cut. The journal: "a line with no words cut request N's answer
-  from the agent: the rest of it is said". A line the mind says of its own
+  said). The voice asks the mind with no words and how much of the answer
+  was heard (`mind/hear`'s `cut`, contract 0.110; `kept_round::cut_in_part`),
+  and its model chooses: the rest of it, a short question, or nothing
+  (mind.md). What it writes is an answer as any: cut in its turn by a line
+  with no words, the mind is asked again, told of that one. The journal: "a
+  line with no words cut request N's answer from the agent: the agent is
+  asked what is said now". A line the mind says of its own
   (`voice/say`, its skill `mind`) has its rest said too, but once only: from
   the start of the sentence it was cut in, placed by the length of its words
   (`phrases::rest_of_line`). Its ask still ends `dropped`, as it was cut. No
   other asker's line: a skill, an app or a computer told `dropped` may ask its
   line again. None of this is the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
-  no model asked to go on, only the words the route already sent.
+  and, but for the mind's own answer, no model asked to go on.
   An answer from the agent (the mind) that no sound of had reached the
   speaker is not lost to such a line either. A newer line's start takes the
   turn before it is known to have words, and it used to hang up on the

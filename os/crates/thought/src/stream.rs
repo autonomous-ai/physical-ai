@@ -376,6 +376,8 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// Whether any of those lines had words: a sound that brought none answers nobody.
+    pub worded: bool,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -885,6 +887,8 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When a line with words was last heard, so the stream knows whether it spoke last.
+    heard_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -960,6 +964,7 @@ impl Stream {
             running_notes: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            heard_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -1161,6 +1166,17 @@ impl Stream {
             text.push_str(&format!(
                 "Nothing has been said for {}.\n",
                 for_how_long(now_us.saturating_sub(words))
+            ));
+        }
+        // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
+        // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
+        // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
+            && self.heard_us.is_none_or(|heard| heard < said)
+        {
+            text.push_str(&format!(
+                "You spoke last, {}, and nobody has answered yet.\n",
+                ago(now_us.saturating_sub(said))
             ));
         }
         if let Some((lit, since_us)) = &self.lit {
@@ -1423,7 +1439,11 @@ impl Stream {
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
-        if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
+        if fresh.worded {
+            self.heard_us = Some(now_us);
+        }
+        // Its own words count too; they went to `self.said` above.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);

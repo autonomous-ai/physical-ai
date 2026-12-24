@@ -71,7 +71,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.107 | the v1 lamp's eight dances, each asked for by its name | the 24 Dec build | Builder #2 | #12806 | yes |
 | 0.108 | `memory/forgot_one`: `pai-memory` tells the programs that keep a person's words of their own that one thing was forgotten, so they drop it too | I | Builder 2b | #12812 | yes |
 | 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | #12812 | yes |
-| 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | waits for the PM's yes | no |
+| 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | the PM's yes, 24 Dec; being read | no |
 | 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
 | 0.112 | `mind/hear` may carry `goes_on`, the id of the line that comes first in its words, so a sentence with a pause in it is answered once | I | Hearing | being read | no |
 

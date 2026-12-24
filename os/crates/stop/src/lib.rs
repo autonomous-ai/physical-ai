@@ -20,13 +20,13 @@ pub const MODEL: &[u8] = include_bytes!("../../../../models/stop/stop.onnx");
 pub const LEAST: f32 = 0.9;
 /// The bar over the lamp's own voice. A word under a voice scores lower: a real
 /// "stop" over a story reached 0.881 on 24 Dec and the story went on for 11 s
-/// (the PM, #12464). Of 263 words under a voice as loud, 73 reach this bar and
-/// 49 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
+/// (the PM, #12464). Of 263 words under a voice as loud, 81 reach this bar and
+/// 50 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
 /// something only in the minutes the lamp speaks.
 pub const LEAST_OVER_ITS_VOICE: f32 = 0.7;
-/// The bar while a skill moves the lamp, as a dance does, and it doesn't speak. Of 72 bare
-/// "stop"s by computer voices with room echo, 43 reach it and 27 reach [`LEAST`]
-/// (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong
+/// The bar while a skill moves the lamp, as a dance does, and it doesn't speak.
+/// With the model before this one, of 72 bare "stop"s by computer voices with
+/// room echo, 43 reached it and 27 reached [`LEAST`] (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong
 /// one holds the body for 3 s.
 pub const LEAST_OVER_A_MOVE: f32 = 0.8;
 /// Its voice counts for this long after it: the model looks back over 1.3 s,

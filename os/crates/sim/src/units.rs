@@ -269,7 +269,7 @@ mod tests {
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
-        assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
         assert!(users.contains(&("pai-thought", "root")), "{users:?}");
         // The stream's row is what the bus names as `thought/step`'s writer.
         assert_eq!(

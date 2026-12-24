@@ -6,6 +6,17 @@ use std::{
     thread,
 };
 
+/// The callers with the mind as root: these tests name their caller by uid 0,
+/// as a host that builds this has no `pai`.
+fn rooted() -> Vec<Writer> {
+    assert!(CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
+    let root = |writer: &Writer| match writer.unit {
+        "pai-mind.service" => Writer::new(writer.unit, "root"),
+        _ => *writer,
+    };
+    CALLERS.iter().map(root).collect()
+}
+
 fn fake() -> (Proxy, TcpListener) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let proxy = Proxy {
@@ -123,7 +134,7 @@ async fn private_lookup(unit: &str, source: &'static str) {
         unit: Some(unit.into()),
     };
     let mut server =
-        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", CALLERS, caller).unwrap();
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();
     let client = thread::spawn(move || {
         let mut client =
             Client::new_private(&bus, "search/ask", "pai_msgs/SearchAsk", source).unwrap();
@@ -144,9 +155,11 @@ async fn private_lookup(unit: &str, source: &'static str) {
 }
 
 #[tokio::test]
-async fn only_authorized_units_running_as_root_can_trigger_a_lookup() {
+async fn only_authorized_units_and_users_can_trigger_a_lookup() {
     denied_lookup("pai-other.service", 0).await;
     denied_lookup("pai-voice.service", 1000).await;
+    // The mind runs as pai, so its name as root is not it.
+    denied_lookup("pai-mind.service", 0).await;
 }
 
 async fn denied_lookup(unit: &str, uid: u32) {
@@ -191,7 +204,7 @@ async fn an_overlap_is_answered_while_the_first_lookup_is_in_flight() {
         unit: Some("pai-mind.service".into()),
     };
     let mut server =
-        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", CALLERS, caller).unwrap();
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();
     let other_bus = bus.clone();
     let second = thread::spawn(move || {
         let (mut stream, _) = read_request(&listener);

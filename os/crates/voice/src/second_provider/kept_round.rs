@@ -93,6 +93,22 @@ impl RoundLog {
             .cloned()
     }
 
+    /// Whether the round is over with no more words than its first `heard`
+    /// characters, spaces left out.
+    fn ends_by(&self, heard: usize) -> bool {
+        let written: usize = self
+            .events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|event| match event {
+                Ok(ChatEvent::Text(text)) => text.chars().filter(|c| !c.is_whitespace()).count(),
+                _ => 0,
+            })
+            .sum();
+        self.state.borrow().1 && written <= heard
+    }
+
     fn end(&self) {
         let count = self.events.lock().unwrap_or_else(|e| e.into_inner()).len();
         self.state.send_replace((count, true));
@@ -404,22 +420,15 @@ pub(super) struct KeptAnswer {
     /// written whole ([`Shared::words_whole`]), was done with it.
     stopped: Arc<AtomicBool>,
     /// How many of its characters, spaces left out, were heard in whole
-    /// sentences when a line cut it ([`answer_counted`]); none while no
-    /// cut heard in part has kept it.
+    /// sentences when a line cut it in its middle ([`answer_counted`]): what
+    /// comes after it is the agent's to say or not ([`cut_in_part`]).
     from: Option<usize>,
-    /// The newest cut heard it in part and keeps it, to be said on.
-    on: bool,
 }
 
 /// A kept answer to say in a line's place ([`take_answer`]).
 pub(super) struct Kept {
     /// The line it answers.
     pub(super) of: u64,
-    /// The request whose saying of it was cut.
-    pub(super) cut: u64,
-    /// How many of its characters, spaces left out, were heard already; none
-    /// when none of it was, and it is said from its start.
-    pub(super) from: Option<usize>,
     /// Its events from the first, as they come.
     pub(super) events: BoxStream<'static, net::Result<ChatEvent>>,
 }
@@ -476,7 +485,6 @@ pub(super) fn start_answer(
         sounded,
         stopped: Arc::clone(&stopped),
         from: None,
-        on: false,
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
@@ -538,7 +546,7 @@ pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
             answer.sayer = through + 1;
             answer.playing = by;
             answer.sounded = Arc::new(AtomicBool::new(sent));
-            answer.on = false;
+            answer.from = None;
             *slot = Some(answer);
         }
     }
@@ -561,7 +569,9 @@ pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
         tokio::time::sleep(COUNT_WITHIN).await;
         if let Ok(mut slot) = shared.kept_answer.lock() {
             slot.take_if(|kept| {
-                kept.playing == playing && kept.sounded.load(Ordering::Acquire) && !kept.on
+                kept.playing == playing
+                    && kept.sounded.load(Ordering::Acquire)
+                    && kept.from.is_none()
             });
         }
     });
@@ -575,9 +585,9 @@ pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
 /// story cut three times in 10 s by lines of no words, "0 of its answer's 4
 /// words were played" each time, and never said). Heard in part and cut by a
 /// line over the lamp's voice, not a stop's (`over_the_voice`), it stays too,
-/// with how far it was heard: a line that ends with no words says the rest
-/// ([`Kept::from`]; the main test lamp, 23 Dec 23:31 and 24 Dec 00:03: two
-/// stories cut so were never said on).
+/// with how far it was heard: when that line ends with no words, the agent is
+/// asked what is said now ([`cut_in_part`]; the main test lamp, 23 Dec 23:31
+/// and 24 Dec 00:03: two stories cut so were never said on).
 pub(super) fn answer_counted(
     shared: &Shared,
     line: u64,
@@ -616,21 +626,8 @@ pub(super) fn answer_counted(
             (said.0 == cut.request).then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
         });
     match heard {
-        // Said on already, and cut again within its first sentence: it stays
-        // cut, so a sound that keeps coming never has one sentence said over
-        // and over.
-        Some(0) if kept.from.is_some() => {
-            eprintln!(
-                "pai-voice second: request {line}: request {}'s answer, said on, was cut again within a sentence: it stays cut",
-                kept.request
-            );
-        }
         Some(heard) => {
-            kept.from = Some(kept.from.unwrap_or(0) + heard);
-            kept.on = true;
-            // The window it may be said on in is the cutting line's, however
-            // long the answer had been playing.
-            kept.at = Instant::now();
+            kept.from = Some(heard);
         }
         None => {
             slot.take();
@@ -638,15 +635,14 @@ pub(super) fn answer_counted(
     }
 }
 
-/// Whose answer request `cut` was saying, and how many of that answer's
-/// characters were heard once `heard` of what `cut` said were: the agent
-/// knows its answer by the line it answered, not by a line it was said, or
-/// said on, in the place of ([`Shared::kept_in_place`]).
-pub(super) fn heard_of(shared: &Shared, cut: u64, heard: usize) -> (u64, usize) {
+/// Whose answer request `cut` was saying: the agent knows its answer by the
+/// line it answered, not by a line it was said in the place of
+/// ([`Shared::kept_in_place`]).
+pub(super) fn answer_of(shared: &Shared, cut: u64) -> u64 {
     let in_place = shared.kept_in_place.lock().ok().and_then(|at| *at);
     in_place
-        .filter(|(by, _, _)| *by == cut)
-        .map_or((cut, heard), |(_, of, from)| (of, from + heard))
+        .filter(|(by, _)| *by == cut)
+        .map_or(cut, |(_, of)| of)
 }
 
 /// A newer line, `to`, began going on from the line `from` (with its sound,
@@ -664,18 +660,31 @@ pub(super) fn answer_goes_on(shared: &Shared, from: u64, to: u64) {
     }
 }
 
+/// Whether `kept`'s own line stopped short of it on purpose. Written whole,
+/// its line was done with it, and stopped short of nothing.
+fn stopped_short(shared: &Shared, kept: &KeptAnswer) -> bool {
+    kept.stopped.load(Ordering::Acquire)
+        && shared.words_whole.load(Ordering::Relaxed) != kept.request
+}
+
+/// The line whose answer from the agent `request`, a line of no words, cut in
+/// its middle, with more of it to come: the agent is asked what is said now,
+/// told how much was heard ([`Shared::cut_heard`]). It stays kept until that
+/// ask takes its place ([`start_answer`]), as for a line with words.
+pub(super) fn cut_in_part(shared: &Shared, request: u64) -> Option<u64> {
+    let slot = shared.kept_answer.lock().ok()?;
+    let kept = slot.as_ref().filter(|kept| kept.sayer == request)?;
+    let heard = kept.from?;
+    (!stopped_short(shared, kept) && !kept.log.ends_by(heard)).then_some(kept.request)
+}
+
 /// The kept answer for `request`, a line not answered (no words, or held
 /// back): the answer of the line just before it, or of the line before the
 /// pieces this one goes on from ([`answer_goes_on`]), cut before any of its
-/// sound was heard, begun no more than [`KEPT_FOR`] ago; or, for a line with
-/// no words at all (`wordless`), one it cut heard in part, to be said on.
+/// sound was heard, begun no more than [`KEPT_FOR`] ago.
 /// `Err` with why when there is none for it. Taken or not, a kept answer of
 /// an older line is let go here.
-pub(super) fn take_answer(
-    shared: &Shared,
-    request: u64,
-    wordless: bool,
-) -> Result<Kept, &'static str> {
+pub(super) fn take_answer(shared: &Shared, request: u64) -> Result<Kept, &'static str> {
     let kept = shared
         .kept_answer
         .lock()
@@ -688,28 +697,21 @@ pub(super) fn take_answer(
     if !kept.cut.load(Ordering::Acquire) {
         return Err("this line did not cut it");
     }
-    if kept.sounded.load(Ordering::Acquire) && !(kept.on && wordless) {
+    if kept.sounded.load(Ordering::Acquire) {
         return Err("some of it was heard");
     }
-    // Written whole, its line was done with it, and stopped short of nothing.
-    let whole = shared.words_whole.load(Ordering::Relaxed) == kept.request;
-    if kept.stopped.load(Ordering::Acquire) && !whole {
+    if stopped_short(shared, &kept) {
         return Err("its own line stopped short of it");
     }
     if kept.at.elapsed() > KEPT_FOR {
         return Err("it was begun too long ago");
     }
-    let (of, cut, from) = (kept.request, kept.playing, kept.from);
+    let of = kept.request;
     if let Ok(mut in_place) = shared.kept_in_place.lock() {
-        *in_place = Some((request, of, from.unwrap_or(0)));
+        *in_place = Some((request, of));
     }
     let log = Arc::clone(&kept.log);
-    let saying = |events| Kept {
-        of,
-        cut,
-        from,
-        events,
-    };
+    let saying = |events| Kept { of, events };
     match shared.kept_said.lock() {
         Ok(mut said) => {
             *said = Some(SaidInPlace {

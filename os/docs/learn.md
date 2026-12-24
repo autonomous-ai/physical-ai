@@ -46,11 +46,14 @@ The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
+The scene `thought-learned` checks a call that cuts a move (`cut_in`), a move he
+stays after (`went_on`), and that the stream is told both.
 
 **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
 `DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's
 time and boot id, and the ten seconds are the scene's. An outcome from a part
-still on the host's clock is dated when it is read, with its own `took_ms`. A
+still on the host's clock is dated when it is read, with its own `took_ms`.
+`pai-sim run` passes both on a scene. A
 line or a world event not stamped as the scene's is passed over, and counted as
 `other_clock` in the report: its time can't be set against the scene's. A clock
 file that can't be read ends the start. These are the rig's flags, and the

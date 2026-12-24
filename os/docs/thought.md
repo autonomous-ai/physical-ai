@@ -194,7 +194,9 @@ happened, it says `Nothing heard or happened since your last step (3 s ago); onl
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
 camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
-in view. **A picture alone is no news to the history:** it never makes a rest keep its own
+in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
+while the lamp's own words are the last said, so it can leave the others their turn. A line with no
+words in it is no answer. **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may

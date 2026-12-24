@@ -69,6 +69,7 @@ ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
+FIRST_TWO_TALKING = os.path.join(SCENE_FILES, "first-two-talking.thought.json")
 THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
 THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
 THOUGHT_SUMMARY = os.path.join(SCENE_FILES, "thought-summary.thought.json")
@@ -91,6 +92,8 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+THOUGHT_LOOKS_ALONE = os.path.join(SCENE_FILES, "thought-looks-alone.thought.json")
+THOUGHT_LEARNED = os.path.join(SCENE_FILES, "thought-learned.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
@@ -123,6 +126,11 @@ SCENES = {
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+    # Alone, the looks round the room its model chooses are seen: left, right, up and down.
+    "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
+    # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
+    "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
@@ -140,6 +148,9 @@ SCENES = {
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
+    # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
+    "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
+                              run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),

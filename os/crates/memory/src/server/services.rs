@@ -14,17 +14,17 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
-/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, takes
+/// Brain v3's mind (`pai-mind`, run as `pai`): it recalls, takes
 /// what was recalled ahead of the turn (`crate::ahead`), keeps what a person
 /// asks it to keep (`remember`) and journals each line it answers (`append`,
 /// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
 /// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
 /// person asks (`forget_about`, contract 0.105). No other forget.
-const MIND: Writer = Writer::new("pai-mind.service", "root");
+const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-/// The stream (the Dec 22 build, contract 0.33), root's as `pai-mind` is:
+/// The stream (the Dec 22 build, contract 0.33), root's as the voice is:
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. Its one write is a moment kept for good with its
 /// picture (`memory/remember`'s `moment`, contract 0.103).

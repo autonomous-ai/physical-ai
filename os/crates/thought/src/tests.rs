@@ -497,6 +497,7 @@ fn heard(words: &str) -> Fresh {
     Fresh {
         lines: vec![format!("\"{words}\"")],
         line_ids: vec!["line-3".into()],
+        worded: true,
         ..Fresh::default()
     }
 }
@@ -2563,6 +2564,55 @@ async fn a_long_quiet_with_someone_there_is_told() {
     stream.poll(721_000_000, &empty, Fresh::default());
     settle().await;
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
+}
+
+/// While the lamp's own words are the last said, the moment says so and for how long: told it, the
+/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it; a
+/// sound with no words doesn't.
+#[tokio::test]
+async fn the_lamp_is_told_it_spoke_last() {
+    use crate::stream::Said;
+    let said = |at_us: u64| Fresh {
+        said: vec![Said {
+            at_us,
+            text: "Is it nearly done?".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Each moment is told as its step starts, the last one's answer in.
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words.lines().find(|line| line.contains("spoke last"));
+        line.map(str::to_owned)
+    };
+    assert_eq!(told(1_000_000, heard("a long day")).await, None);
+    let last = told(10_000_000, said(4_000_000)).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 6 s ago, and nobody has answered yet.")
+    );
+    let last = told(24_000_000, Fresh::default()).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 20 s ago, and nobody has answered yet.")
+    );
+    // A sound with no words is nobody's answer, though it comes as a line.
+    let sound = Fresh {
+        worded: false,
+        ..heard("")
+    };
+    let last = told(27_000_000, sound).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 23 s ago, and nobody has answered yet.")
+    );
+    assert_eq!(told(30_000_000, heard("nearly")).await, None);
+    assert_eq!(told(40_000_000, Fresh::default()).await, None);
 }
 
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What

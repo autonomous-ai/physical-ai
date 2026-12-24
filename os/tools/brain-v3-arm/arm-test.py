@@ -671,7 +671,8 @@ class TheRepo(unittest.TestCase):
         # pai-act names pai-mind.service only as the server it asks (`mind/moment`'s answer is
         # taken from the mind alone), as pai-cloud names units and takes no ask: it is an asker, and
         # it enters the arm with pai-choice's exit, in one switch (#12548), never before it.
-        askers = {"pai-act"}
+        # pai-setup's keys helper only restarts pai-mind.service when a model key changes.
+        askers = {"pai-act", "pai-setup"}
         lamp = {name: sorted(parts) for name, parts in takers.items()
                 if on_the_lamp(name) and name not in askers}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})

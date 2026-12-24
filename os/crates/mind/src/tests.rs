@@ -3255,6 +3255,32 @@ async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(quiet::ACTED));
 }
 
+/// On a lamp the key comes from the unit's credential (`--key-file`), not the voice's root-only
+/// file the settings name: with it the model is made though the named key can't be read, and a
+/// credential copy (0400, or 0440) passes the private-file checks.
+#[test]
+fn the_key_file_given_takes_the_place_of_the_one_the_settings_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("second");
+    let settings = json!({"llm_base_url": "http://127.0.0.1:1/v1", "llm_model": "m",
+        "llm_credential_file": dir.path().join("not-readable-here")});
+    std::fs::write(&file, settings.to_string()).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let key = dir.path().join("key");
+    std::fs::write(&key, "k\n").unwrap();
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(crate::model::ChatModel::from_config(&file).is_err());
+    assert!(crate::model::ChatModel::from_config_keyed(&file, Some(&key)).is_ok());
+    assert!(crate::model::ChatModel::from_config_keyed(&file, None).is_err());
+    // systemd's copy may show as read by its group; never by others, nor written by the group.
+    for (mode, taken) in [(0o440, true), (0o444, false), (0o460, false)] {
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(mode)).unwrap();
+        let made = crate::model::ChatModel::from_config_keyed(&file, Some(&key));
+        assert_eq!(made.is_ok(), taken, "{mode:o}");
+    }
+}
+
 /// The settings and the key are read as the voice reads its private files: a link, or a file
 /// others may write, is refused, and a file that doesn't parse is named without its contents.
 #[test]
@@ -5610,6 +5636,122 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
         assert!(!asked[2].system.contains("asked you to wait"), "once");
+    }
+}
+
+/// A sound cut the answer and no words came of it: the model is asked, with what was heard and what
+/// was not and no functions, and its choice stands: the rest, or nothing. A quiet keeps the answer
+/// held, so the next sound is told of it too. A sound that cut nothing asks no model, nor does one
+/// `pai-call` heard as a stop.
+#[tokio::test]
+async fn a_cut_with_no_words_is_the_models_to_answer() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["Then a ship came."]),
+    ]);
+    let senses = Arc::new(Called::default());
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let sound = |id: &str| Line {
+        cut: Some(pai_msgs::CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+        }),
+        ..line(id, "")
+    };
+    let (heard, out) = hear_how(&mind, sound("l-2")).await;
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert!(!heard.decision.said && out.is_empty(), "{out:?}");
+    let (_, out) = hear_how(&mind, sound("l-3")).await;
+    assert_eq!(out.concat().trim(), "Then a ship came.");
+    let asked = model.asked();
+    let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+    for ask in &asked[1..] {
+        assert!(ask.words.contains(note), "{}", ask.words);
+    }
+    let (heard, _) = hear_how(&mind, line("l-4", "")).await;
+    assert_eq!(heard.ended, quiet::NO_WORDS);
+    senses
+        .0
+        .keep(judged_as("l-5", false, Some(pai_msgs::CallKind::Stop)));
+    let (heard, _) = hear_how(&mind, sound("l-5")).await;
+    assert_eq!(heard.ended, quiet::STOPPED);
+    assert_eq!(model.asked().len(), 3, "neither asks the model");
+}
+
+/// A model that fails, or is past its limit, when only a sound asked it: the answer ends as one with
+/// no words, so the voice tells nobody that it failed. One that fails a person's words still does.
+#[tokio::test]
+async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
+    for (end, why) in [
+        (End::Failed, quiet::MODEL_FAILED),
+        (End::UsageLimit(1), quiet::USAGE_LIMIT),
+    ] {
+        let mind = Mind::new(
+            Scripted::new(vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[]).ending(end),
+                Turn::says(&[]).ending(end),
+            ]),
+            Arc::new(Called::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line("l-2", "")
+        };
+        let (heard, out) = hear_how(&mind, sound).await;
+        assert_eq!(heard.ended, quiet::NO_WORDS);
+        assert!(!heard.decision.said && out.is_empty(), "{out:?}");
+        let (heard, _) = hear_how(&mind, line("l-3", "go on")).await;
+        assert_eq!(heard.ended, why);
+    }
+}
+
+/// Once the lamp has gone on after a sound with no words, the cut is over: the next line isn't told
+/// that the rest wasn't heard. After a quiet it wasn't, so that line is.
+#[tokio::test]
+async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
+    for (says, told) in [("Then a ship came.", false), ("[quiet]", true)] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[says]),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default(),
+        );
+        let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
+        stage
+            .outcomes
+            .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line("l-2", "")
+        };
+        hear(&mind, sound).await;
+        hear(&mind, line("l-3", "nice story")).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(
+            asked[2].system.contains(repair::CUT_NOTE),
+            told,
+            "after {says}"
+        );
     }
 }
 
