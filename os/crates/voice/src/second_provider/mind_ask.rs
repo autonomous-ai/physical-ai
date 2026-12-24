@@ -68,6 +68,8 @@ pub struct AgentLine {
     pub earlier: Vec<Overtook>,
     /// A care turn ([`crate::care_line::Care::is_turn`]).
     pub care: bool,
+    /// What `pai-call` settled of it beside its call.
+    pub was: Option<pai_msgs::LineWas>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -200,9 +202,7 @@ fn request(
 ) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
-    let id = crate::hearing::line_of(line.request)
-        .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
-        .unwrap_or_else(own_id);
+    let id = named(line.request, turn.as_ref()).unwrap_or_else(own_id);
     let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
@@ -245,11 +245,25 @@ fn request(
                 })
             })
             .collect(),
+        was: line.was.clone(),
     };
     request
         .check()
         .map_err(|_| net::Error::Protocol("line for the mind"))?;
     Ok(request)
+}
+
+fn named(request: u64, turn: Option<&HearingTurn>) -> Option<String> {
+    crate::hearing::line_of(request).or_else(|| turn.map(|turn| turn.line.clone()))
+}
+
+/// The id `hearing/line` has for the voice's line `request`; none for one
+/// that was never on it.
+pub(crate) fn line_heard(bus: &Bus, request: u64) -> Option<String> {
+    named(
+        request,
+        turn_heard(bus, request, pai_bus::monotonic_us()).as_ref(),
+    )
 }
 
 /// The voice's line `request` as `hearing/turn` keeps it, being said or only

@@ -182,6 +182,8 @@ struct May {
     /// note is asked `"moment": true`, one the voice's model may leave
     /// unsaid (#10683). Never a run a person asked for.
     moment: bool,
+    /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
+    said_us: Option<u64>,
 }
 
 impl May {
@@ -2420,6 +2422,9 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
+        if stopped_on_its_way(body, skill) {
+            return refuse("stop");
+        }
         // One run a skill: a second ask while one is under way (a restart
         // of the asker, a renewal gap) starts nothing.
         if self.running.contains_key(skill) || runs.busy.contains(skill) {
@@ -2713,6 +2718,7 @@ impl ImpulseSide {
         );
         let asked = Asked::of(body, id);
         run.asked = Some(asked.ask.clone());
+        run.said_us = body["said_us"].as_u64();
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
@@ -3228,11 +3234,9 @@ fn made_for(
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The shared action layer, which carries the stream's `skill` acts out
-        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        // The shared action layer, which carries out the skills the stream and
+        // the talker ask for (`pai-act`).
         pai_bus::Writer::new("pai-act.service", "pai"),
-        // The mind runs as pai, its key a credential of its unit.
-        pai_bus::Writer::new("pai-mind.service", "pai"),
     ])
 }
 
@@ -3620,7 +3624,7 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment, false, run.asked),
+                        (run.held, moment, false, (run.asked, run.said_us)),
                         hides,
                         &mut self.busy,
                         out,
@@ -3666,7 +3670,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment, let_go, run.asked),
+            (run.held, moment, let_go, (run.asked, run.said_us)),
             hides,
             &mut runs.busy,
             out,
@@ -4192,6 +4196,7 @@ impl Runner {
             made: self.made.borrow().contains(skill),
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
             moment: false,
+            said_us: None,
         };
         sockets
     }
@@ -4259,6 +4264,15 @@ fn unix_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
+/// What a run is started for, as [`start`] takes it.
+type RunFor = (Option<String>, bool, bool, (Option<String>, Option<u64>));
+
+/// Whether the person asked for a stop after what this `skills/run` ask is for (contract 0.122):
+/// it was on its way as they did, so it never begins.
+fn stopped_on_its_way(body: &serde_json::Value, skill: &str) -> bool {
+    stops::asked_before(body["said_us"].as_u64()) && !pai_skills::gate::warning(skill)
+}
+
 /// Starts one run of `skill`, unless its last is still under way.
 /// Starts a run on its own thread: what it gives says when its body and
 /// light have been made (or the run is over), for a call's answer to wait on.
@@ -4271,8 +4285,9 @@ fn start(
     // What held its trigger; whether it is a moment; and whether the gate has
     // no say here: a person asked for it (the owner's spoken ask, a model's
     // call in a conversation), or `skills/run` asked the gate already. A
-    // trigger's run is the lamp's. And the id of the ask it runs for, if any.
-    (held, moment, let_go, asked): (Option<String>, bool, bool, Option<String>),
+    // trigger's run is the lamp's. And the id of the ask it runs for, if any,
+    // and when what it is for was asked.
+    (held, moment, let_go, (asked, said_us)): RunFor,
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -4419,6 +4434,7 @@ fn start(
             .map(pai_skills::routine::Client::for_run),
     );
     sockets.may.moment = moment;
+    sockets.may.said_us = said_us;
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -4726,7 +4742,7 @@ fn run_now_call(
     let _ = start(
         run.skill,
         run.calls,
-        (run.held, false, true, run.asked),
+        (run.held, false, true, (run.asked, run.said_us)),
         hides,
         &mut runs.busy,
         out,
@@ -5120,7 +5136,7 @@ fn tool_call(
         let made = start(
             run.skill,
             made,
-            (None, false, true, None),
+            (None, false, true, (None, None)),
             hides,
             busy,
             out,
@@ -6565,7 +6581,7 @@ fn perform(
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> RunSaid {
-    let stops = Stops::for_run(skill);
+    let stops = Stops::for_run(skill, sockets.may.said_us);
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         let (words, went) = prepare_unplug(skill, sockets, bus);
@@ -6810,7 +6826,7 @@ fn perform(
             );
             let _ = made.send(());
             if !after.is_empty() {
-                let (how, cut) = spoken(bus);
+                let (how, cut) = spoken(bus, sockets.may.said_us);
                 said.words.push(how);
                 if cut {
                     // They spoke over the line: the lamp stops and listens.
@@ -7113,7 +7129,7 @@ fn show(
     glow: &mut Option<Glow>,
 ) -> (String, usize, Option<Stopped>) {
     // Subscribed before the first frame: words heard during it are kept.
-    let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill));
+    let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill, sockets.may.said_us));
     let mut shown = 0;
     for frame in frames {
         if let Some(why) = stop.why(bus) {
@@ -7526,10 +7542,10 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<Stopped> {
 /// in the sound's place, once. That replay must reach fresh Resting;
 /// unknown state, unreadable words or a deadline cannot complete it.
 /// Neither within CUT_SETTLES, or the voice not known: cut.
-fn spoken(bus: &Bus) -> (String, bool) {
+fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
-    let mut heard = SearchStop::new(bus, Stops::for_run(""));
+    let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
     let state = || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
@@ -9479,10 +9495,14 @@ impl pai_skills::service_read::Room for LampRoom {
 }
 
 /// A body ask marked `"lively": true` for a lively skill's run above energy
-/// level 1 (#6893); any other, as it was.
+/// level 1 (#6893), and with when the person asked for the run, if they did
+/// (contract 0.122): a stop asked before that leaves its moves too.
 fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     if may.lively {
         ask["lively"] = json!(true);
+    }
+    if let Some(said_us) = may.said_us {
+        ask["said_us"] = json!(said_us);
     }
     ask
 }
@@ -9695,7 +9715,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step 
             let looks = if until_spoken { SHOW_LOOKS } else { MOOD_EVERY };
             // The body ends the pose on a person's stop itself; asked again
             // here a second later it would only come back.
-            let stops = Stops::for_run(&skill);
+            let stops = Stops::for_run(&skill, sockets.may.said_us);
             std::thread::spawn(move || {
                 let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
                 let mut next = clock::now() + MOOD_EVERY;
@@ -10007,6 +10027,36 @@ mod tests {
         assert!(began.elapsed() < Duration::from_secs(1));
     }
 
+    /// Contract 0.122: a run is ended, or never begun, by a stop asked after it was. One asked
+    /// since goes on, though the stop reaches this program later. One that doesn't say when it was
+    /// asked ends as before.
+    #[test]
+    fn a_run_asked_after_the_stop_goes_on() {
+        static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let asked = |at_us| Stops::counted(&COUNT, false).asked_at(at_us);
+        let (before, since, unsaid) = (asked(Some(999)), asked(Some(1_000)), asked(None));
+        assert!(!before.came() && !since.came() && !unsaid.came());
+        stops::said(1_000);
+        COUNT.fetch_add(1, std::sync::atomic::Ordering::Release);
+        assert!(before.came() && !since.came() && unsaid.came());
+        // One waiting its turn since before the stop doesn't begin after it either.
+        assert!(asked(Some(999)).came());
+        // Its moves say so too, so the body leaves them with it.
+        let may = May {
+            said_us: Some(1_000),
+            ..May::default()
+        };
+        let nod = || json!({"gesture": "nod"});
+        assert_eq!(lively(nod(), &may)["said_us"], 1_000);
+        assert_eq!(lively(nod(), &May::default()), nod());
+        let ask = |at: serde_json::Value| json!({"skill": "dance", "said_us": at});
+        assert!(stopped_on_its_way(&ask(json!(999)), "dance"));
+        assert!(!stopped_on_its_way(&ask(json!(1_000)), "dance"));
+        assert!(!stopped_on_its_way(&json!({"skill": "dance"}), "dance"));
+        let warning = pai_skills::gate::WARNINGS[0];
+        assert!(!stopped_on_its_way(&ask(json!(999)), warning));
+    }
+
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again
     /// each second unmoved.
     #[test]
@@ -10044,19 +10094,18 @@ mod tests {
         assert_eq!(next(), Some(3), "removed");
     }
 
-    /// `skills/run` takes the action layer's asks and the mind's, each from
-    /// its own unit and user: on a lamp the kernel names them, so a skill
-    /// the stream asks through `pai-act` runs, and the retired choice's unit
-    /// asks nothing (Reviewer 1 on #12548).
+    /// `skills/run` takes the action layer's asks alone, from its own unit and
+    /// user: on a lamp the kernel names it, so a skill the stream or the talker
+    /// asks through `pai-act` runs, and neither the talker nor the retired
+    /// choice's unit asks one itself (Reviewer 1 on #12548).
     #[test]
-    fn skills_run_takes_the_action_layer_and_the_mind() {
+    fn skills_run_takes_the_action_layer_alone() {
         let callers = skills_run_callers();
         assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
-        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
-        assert!(
-            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
-            "the retired choice still asks skills/run"
-        );
+        for other in ["pai-mind.service", "pai-choice.service"] {
+            let asks = callers.contains(&pai_bus::Writer::new(other, "pai"));
+            assert!(!asks, "{other} still asks skills/run");
+        }
     }
 
     /// #10709's A42: the owner's name is memory's `memory/person`; with no
@@ -10216,7 +10265,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false, false, None),
+            (None, false, false, (None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -11505,6 +11554,7 @@ mod tests {
                 made: false,
                 lively: false,
                 moment: false,
+                said_us: None,
             },
             body_on_bus: false,
         }
@@ -13633,7 +13683,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false, false, None),
+                    (None, false, false, (None, None)),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -13799,7 +13849,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false, false, None),
+            (None, false, false, (None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -13896,7 +13946,7 @@ mod tests {
                 Some("room/activity has held for 3000 s".into()),
                 false,
                 false,
-                None,
+                (None, None),
             ),
             false,
             &mut busy,
@@ -13919,7 +13969,7 @@ mod tests {
         let _ = start(
             "reminders".into(),
             vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
-            (Some("schedule/due".into()), false, false, None),
+            (Some("schedule/due".into()), false, false, (None, None)),
             false,
             &mut busy,
             &mut out,
@@ -13931,7 +13981,7 @@ mod tests {
         let _ = start(
             "water".into(),
             nudge(),
-            (None, false, true, None),
+            (None, false, true, (None, None)),
             false,
             &mut busy,
             &mut out,
@@ -13944,7 +13994,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, None),
+            (Some("room/air".into()), false, false, (None, None)),
             false,
             &mut busy,
             &mut out,
@@ -13963,7 +14013,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, None),
+            (Some("room/air".into()), false, false, (None, None)),
             false,
             &mut busy,
             &mut out,
@@ -15488,7 +15538,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false, false, Some("mind-7".into())),
+                (None, false, false, (Some("mind-7".into()), None)),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,

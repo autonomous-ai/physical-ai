@@ -61,75 +61,6 @@ pub fn take(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// The words heard for the request whose input began last, the note it
-/// was given, and whether its words came too late.
-#[derive(Debug, Default)]
-pub struct Heard {
-    request: Option<u64>,
-    words: String,
-    told: Option<String>,
-    late: bool,
-    /// Begun over the lamp's own answer: its words may be the lamp's (a
-    /// read-back naming the staff, and a "yes" said over it), so nothing
-    /// is matched (the reviewer on #1173).
-    over: bool,
-}
-
-impl Heard {
-    /// A request's input began: what is heard from now is its. `over`: it
-    /// was begun over the lamp's own answer.
-    pub fn began(&mut self, request: u64, over: bool) {
-        *self = Self {
-            request: Some(request),
-            over,
-            ..Self::default()
-        };
-    }
-
-    /// A request that goes on from the one before began: the words heard
-    /// are its too (the reviewer on #1173: "ask Codex," heard after an
-    /// early end). When the one before was cut off and given up
-    /// (`cut_off`), the note it was given went with it, so it is told
-    /// afresh; otherwise what it was told stands and is not told again
-    /// (the first builder on #1173).
-    pub fn went_on(&mut self, request: u64, over: bool, cut_off: bool) {
-        let words = std::mem::take(&mut self.words);
-        let told = if cut_off { None } else { self.told.take() };
-        *self = Self {
-            request: Some(request),
-            words,
-            told,
-            over,
-            ..Self::default()
-        };
-    }
-
-    /// A piece of what the service heard. The request it belongs to and
-    /// all its words so far, unless its words came too late, it was begun
-    /// over the lamp, or no request began.
-    pub fn piece(&mut self, text: &str) -> Option<(u64, &str)> {
-        let request = self.request.filter(|_| !self.late && !self.over)?;
-        self.words.push_str(text);
-        Some((request, &self.words))
-    }
-
-    /// The note the request was last given, if any.
-    pub fn told(&self) -> Option<&str> {
-        self.told.as_deref()
-    }
-
-    /// It was given `note`.
-    pub fn tell(&mut self, note: String) {
-        self.told = Some(note);
-    }
-
-    /// Its words named the staff after its input was closed: nothing more
-    /// for it.
-    pub fn too_late(&mut self) {
-        self.late = true;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,42 +90,5 @@ mod tests {
             note(&["Claude Code", "Codex", "OpenCode"])
                 .contains("named Claude Code, Codex and OpenCode,")
         );
-    }
-
-    /// A request's pieces add up; a new request starts afresh; nothing is
-    /// taken after its words came too late, nor before any request began.
-    #[test]
-    fn a_requests_words_add_up_until_they_come_too_late() {
-        let mut heard = Heard::default();
-        assert_eq!(heard.piece("ask"), None);
-        heard.began(7, false);
-        assert_eq!(
-            heard.piece(" Hey Lamp, ask Co"),
-            Some((7, " Hey Lamp, ask Co"))
-        );
-        assert_eq!(
-            heard.piece("dex to write"),
-            Some((7, " Hey Lamp, ask Codex to write"))
-        );
-        heard.tell(note(&["Codex"]));
-        assert_eq!(heard.told(), Some(note(&["Codex"]).as_str()));
-        heard.too_late();
-        assert_eq!(heard.piece(" a haiku"), None);
-        // The rest of it, after an early end: the words go on, told afresh.
-        heard.went_on(8, false, true);
-        assert_eq!(heard.told(), None);
-        assert_eq!(
-            heard.piece(" a haiku"),
-            Some((8, " Hey Lamp, ask Codex to write a haiku"))
-        );
-        // Going on from one not cut off: what it was told stands.
-        heard.tell(note(&["Codex"]));
-        heard.went_on(9, false, false);
-        assert_eq!(heard.told(), Some(note(&["Codex"]).as_str()));
-        heard.began(9, false);
-        assert_eq!(heard.piece(" thanks"), Some((9, " thanks")));
-        // Begun over the lamp's answer: nothing is matched.
-        heard.began(10, true);
-        assert_eq!(heard.piece(" yes, Codex"), None);
     }
 }

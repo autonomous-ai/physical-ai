@@ -160,12 +160,16 @@ class topics:
     """How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and…"""
     eyes_near = Topic("eyes/near")
     """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
+    gate_ask_stop_reply = Topic("gate/ask_stop/reply")
+    """`said`: `gate/stop` was said for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice"""
+    gate_ask_stop_request = Topic("gate/ask_stop/request")
+    """The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop."""
     gate_hold = Topic("gate/hold")
     """What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     gate_stop = Topic("gate/stop")
-    """A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`."""
+    """A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us` (when the gate took it: a reader p…"""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
@@ -239,7 +243,7 @@ class topics:
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     mind_state = Topic("mind/state")
-    """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`…"""
+    """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``…"""
     mood_state = Topic("mood/state")
     """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named."""
     name_heard = Topic("name/heard")
@@ -345,10 +349,6 @@ class topics:
     """One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w…"""
     think_slow_events = Topic("think/slow/events")
     """Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`)."""
-    thought_attends = Topic("thought/attends")
-    """What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`…"""
-    thought_now = Topic("thought/now")
-    """Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:…"""
     update_check = Topic("update/check")
     """The app's Check for update (#4153, cloud.md): `{}`, or `{'retry': SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round."""
     update_engine_install = Topic("update/engine_install")

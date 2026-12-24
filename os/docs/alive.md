@@ -135,11 +135,10 @@ Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
-`with_the_switch_a_line_not_said_to_the_lamp_does_not_wake_it`,
 `with_the_switch_its_own_answer_wakes_it`,
 `with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it` and
 `with_the_switch_a_tap_or_a_reminder_wakes_it`; with thinking waking it,
-the first two fail, and with a counted name waking it, the fourth. In
+the first fails, and with a counted name waking it, the third. In
 `alive.rs`:
 `with_the_switch_a_counted_name_stirs_within_half_a_second_and_does_not_wake`,
 `with_the_switch_a_name_with_no_answer_settles_back_and_the_sleep_is_unbroken`,
@@ -203,14 +202,14 @@ Calm is the lamp with nothing added. The sizes are in
   within 2 s, the time the head takes to go back.
 - **Nothing over a light they put out.** A colour they chose, any but white and
   warm, stays: there the brightness and the breath say it.
-- **Theirs comes first.** It asks on `light/request` at `idle`, under every
-  other asker. A person who changes their light has it back
+- **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
+  to the ring at `idle`, under every other asker. A person who changes their light has it back
   until the lamp feels something anew.
 - **As long as it is felt,** at any hour: the lamp's own feeling decides, with
   no quiet hours and no limits of the ring's (the PM's rulings 2 and 5 on
   #12464, 23 Dec). After a nod or a thought it comes back with the head.
 
-The request's source is `expression`, and names no feeling. Its colour and its
+At the ring its source is `expression-feeling`, which names no feeling. Its colour and its
 breath can still be read from it on the bus, as with a skill's
 ([privacy-switch.md](privacy-switch.md)).
 
@@ -248,8 +247,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `light/command`), it lifts the light the ring rests in then: warm at its
   lowest, to warm 2. Nothing when their light is off,
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
-  is put down to unplug. It asks on `light/request` at `idle` under its own
-  source, `expression-notice`, so a turn's, a skill's or a person's light
+  is put down to unplug. It asks on `act/request`, and `pai-act` gives it to the
+  ring at `idle` as `expression-notice`, a source of its own, so a turn's, a skill's or a person's light
   comes before it, and the glow's renewals don't cut it. One seen when it
   couldn't be shown is passed over, never shown late. It runs while the
   feeling's light can be asked for (`with_feeling_light`), on the same
@@ -281,13 +280,9 @@ and wake together:
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still
 has them has them named in the journal as unread), the first face of the
-morning, and the `night-sleep` skill's hold on the night (#940).
-`pai-skills` still runs that skill, but no longer says
-`expression/sleep_claim`, and its rest is refused by name
-(`rest::NIGHT_SLEEP`, "when the lamp sleeps is the sleep rule's, not a skill's"), said
-once in the journal. So turning `night-sleep` off no longer keeps the lamp
-from sleeping. The skill itself, and the claim's type in `pai_msgs`, are to
-be taken out next.
+morning, and the `night-sleep` skill with its 15 minutes (#940). An update leaves
+its old folder on a lamp, and `pai-skills` passes over it. The claim's type in
+`pai_msgs` (`expression/sleep_claim`) is said and read by no program, and is to be taken out next.
 
 Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `no_word_from_mood_leaves_the_head_as_it_is`,
@@ -295,8 +290,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `it_does_not_bow_in_a_hand_or_a_turn`,
 `woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word`,
 `a_rest_let_go_while_mood_sleeps_stays_down`; over the bus,
-`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`; with
-pai-skills, `night_sleep.rs` `the_skills_clock_asks_and_the_head_stays_up`.
+`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`.
 
 ## The catalogue
 
@@ -533,8 +527,8 @@ Smallest first. Nothing below moves the lamp until step 3.
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
    `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `pai-expression serve` command lamp-4ace runs (the unit made from
-   `deploy/units/pai-expression.service`, with `--enable`):
+   the `pai-expression serve` command lamp-4ace runs (`pai-expression.service`,
+   with `--enable`):
    `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,

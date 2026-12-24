@@ -37,7 +37,8 @@ pub struct Happened {
     /// Never [`WorldEventKind::is_speech_edge`].
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// When it began to be so, never after `at_us`: a line's first word.
+    /// When it began to be so, never after `at_us`: a line's first word; for an act, when it was
+    /// asked for, which for words is before their first sound.
     pub since_us: u64,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
@@ -68,6 +69,11 @@ pub struct HappenedLine {
     /// Whose face said it, by the eyes' own id (contract 0.137).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Who said it, by memory's id (contract 0.159), when the eyes knew whose that face is as the
+    /// line was told. Absent, nobody knows who said it: a visitor, a voice from out of view, a
+    /// doubt. Never a name, and never a guess from who is in view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
     /// Whether it was for the lamp, when `pai-call` had settled it by then. Absent, it comes later
@@ -198,6 +204,13 @@ impl Happened {
             }
             if let Some(face) = &line.face {
                 check_code("heard.face", face)?;
+            }
+            if line
+                .person
+                .as_ref()
+                .is_some_and(|person| line.face.is_none() || !crate::known::is_person_id(person))
+            {
+                return invalid("heard.person is memory's id for the face that said it".into());
             }
             if line.words.as_ref().is_some_and(|words| {
                 words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST

@@ -7,6 +7,7 @@
 mod changes;
 pub mod contract;
 mod happened;
+pub mod known;
 pub mod outcome;
 pub mod read;
 pub mod replay;
@@ -89,6 +90,7 @@ pub struct World {
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
+    known_face: Option<known::KnownFace>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -154,6 +156,11 @@ impl World {
         self.familiar_level = familiar.level;
     }
 
+    /// Whose face the eyes know in view, by memory's id; none, nobody's ([`known`]).
+    pub fn known_face(&mut self, known: Option<known::KnownFace>) {
+        self.known_face = known;
+    }
+
     /// Nobody at the lamp for a while clears who was talking to whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
         let presence = self.presence_held.read(*presence, at_us);
@@ -199,6 +206,7 @@ impl World {
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
         self.grown.outcomes.voice_gone(at_us);
+        self.signals.voice_gone();
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);

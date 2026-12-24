@@ -2,6 +2,7 @@ voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, t
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
+voice/say/action/talk.rs STOP_WITHIN	plumbing	How long a stop's call inside the voice waits for its reply; decides nothing the lamp does
 voice/second_provider/net/pcm_tts.rs HEYGEN_MINUTE	plumbing	the span of the service's own limit
 voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	the service's own limit of requests
 voice/second_provider/net/pcm_tts.rs IN_FLIGHT	plumbing	the service's own limit of requests at once
@@ -13,4 +14,5 @@ voice/second_provider/net/tts.rs REFUSED_BY_GRADIUM	plumbing	a code for which se
 voice/second_provider/net/tts.rs REFUSED_BY_HEYGEN	plumbing	a code for which service refused
 voice/second_provider/net/tts.rs REFUSED_BY_NONE	plumbing	a code for which service refused
 voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait for that service's first sound
+voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread waits for a piece before it waits again; a piece is taken as it comes
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message

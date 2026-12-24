@@ -3,7 +3,7 @@
 //! as that clock's and at its time, so the scene's checks see one clock
 //! (`one-clock`, `docs/brain-v3-acceptance.md`).
 use pai_bus::Bus;
-use pai_msgs::{GateHold, GateSenses};
+use pai_msgs::{GateAskStopRequest, GateHold, GateSenses, GateStop, StopBy};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -106,4 +106,73 @@ fn a_clock_file_without_its_boot_id_is_refused() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(2));
+}
+
+/// Contract 0.122: the running program takes an ask to stop, says it on
+/// `gate/stop` once, and tells a repeated one that the lamp is stopped. One
+/// from the future is refused.
+#[test]
+fn an_ask_to_stop_is_acknowledged_and_said_once() {
+    let root = root("gas");
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut stops = bus
+        .subscribe_typed(GateStop::TOPIC, "test", GateStop::TYPE)
+        .unwrap();
+    let mut gate = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .env_clear()
+            // A test is no unit: its own user may ask, as in the virtual lamp.
+            .env("LAMPOS_CONTAINER", "1")
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut client = pai_bus::service::Client::new_private(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        "test",
+    )
+    .unwrap();
+    let said_us = pai_bus::monotonic_us();
+    let mut ask = |id: &str, said_us: u64| {
+        client.call(
+            id,
+            &serde_json::to_value(GateAskStopRequest {
+                line: "line-1".into(),
+                said_us,
+            })
+            .unwrap(),
+            Duration::from_millis(500),
+        )
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let first = loop {
+        match ask("ask-1", said_us) {
+            Ok(reply) => break reply,
+            Err(error) => {
+                if Instant::now() > deadline || gate.0.try_wait().unwrap().is_some() {
+                    // Ended first, or its output would never end.
+                    let _ = gate.0.kill();
+                    panic!("{error}: {}", gate.stderr());
+                }
+            }
+        }
+    };
+    assert_eq!(first["said"], true, "{first}");
+    let stop: GateStop = stops
+        .recv(Duration::from_secs(5))
+        .unwrap()
+        .expect("said on gate/stop")
+        .parse()
+        .unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("line-1", StopBy::Said));
+    assert_eq!(stop.said(), said_us);
+    assert_eq!(ask("ask-2", said_us).unwrap()["said"], false);
+    assert!(ask("ask-3", pai_bus::monotonic_us() + 60_000_000).is_err());
+    assert!(stops.recv(Duration::from_millis(200)).unwrap().is_none());
 }

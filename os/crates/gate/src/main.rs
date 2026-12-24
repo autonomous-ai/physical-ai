@@ -1,14 +1,15 @@
 //! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
 //! `gate/senses` and `gate/hold`, on change and once a second, and
-//! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
+//! `gate/stop` once for each person's stop, those a model found in the words
+//! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
-use pai_bus::{Bus, Message, Subscriber, monotonic_us};
+use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
-    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
-    TouchEvent, VoiceMute,
+    CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest, GateHold,
+    GateSenses, GateStop, Level, MoodState, TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -104,8 +105,29 @@ impl Reading {
     }
 }
 
+/// Who may ask for a stop: the two models that answer a line
+/// ([`GateAskStopRequest::CALLERS`]), and off a lamp, where no kernel or no
+/// unit names a caller (a Mac, the virtual lamp's container), this process's
+/// own user, as `act/ask` takes its own.
+fn callers() -> Vec<Writer> {
+    let mut callers = GateAskStopRequest::CALLERS.to_vec();
+    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
+    if service::GUESSES_SAME_USER_CALLERS || container {
+        callers.push(Writer::same_user());
+    }
+    callers
+}
+
 fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::Result<()> {
     let mut bus = Bus::new(root)?;
+    // On the host's clock, as every ask is, also where the scene has another.
+    let mut asks = service::Server::bind_private(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        NAME,
+        &callers(),
+    )?;
     // This process's time: the host's monotonic clock, or the file's.
     let clock_now: Box<dyn Fn() -> u64> = match &clock {
         None => Box::new(monotonic_us),
@@ -245,6 +267,25 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
+            any = true;
+            let now = clock_now();
+            let ask = serde_json::from_value::<GateAskStopRequest>(call.body.clone())
+                .ok()
+                .filter(|ask| ask.check().is_ok() && ask.said_us <= now);
+            let answer = match ask {
+                Some(ask) => {
+                    let stop = gate.ask_stop(&ask, now);
+                    let said = stop.is_some();
+                    say_stop(stop, now);
+                    serde_json::to_value(GateAskStopReply { said }).map_err(|_| "failed".into())
+                }
+                None => Err("bad_request".into()),
+            };
+            if let Err(error) = asks.reply(call, answer) {
+                eprintln!("pai-gate: an ask to stop not answered: {error}");
+            }
+        }
         any |= take(&mut touches, &mut counts, |message| {
             match message.parse::<TouchEvent>() {
                 Ok(touch) => {

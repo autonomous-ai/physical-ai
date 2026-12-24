@@ -210,9 +210,11 @@ pub(super) fn start(
         trace,
         publish,
     )?;
-    let current = reply.as_mut().expect("written turn was committed");
-    current.cloud.same_session_only = true;
-    let next = current.owner.turn();
+    let next = reply
+        .as_ref()
+        .expect("written turn was committed")
+        .owner
+        .turn();
     state.started(next);
     record(
         trace,

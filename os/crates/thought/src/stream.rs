@@ -192,7 +192,7 @@ pub struct Now {
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
     /// says it, #12703), and the share a person asked it to hold, if any.
     pub posture: Option<Posture>,
-    /// Since when it has sat at rest the way it sits, from `body/now` (contract 0.148).
+    /// Since when it has sat at rest the way it sits (`signals.sits_since_us`, contract 0.148).
     pub sits: Option<u64>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
@@ -281,7 +281,7 @@ impl Now {
             turn,
             doing,
             posture,
-            sits: None,
+            sits: world["signals"]["sits_since_us"].as_u64(),
             hand,
             light: pai_mind::light_of(world),
             waiting: Vec::new(),
@@ -2573,6 +2573,8 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 when: None,
                 asked_by,
                 drawn: None,
+                work: None,
+                piece: None,
             }
         })
         .collect()
@@ -2828,10 +2830,12 @@ pub fn picture(world: &Value) -> String {
             kept.remove("since_us");
         }
     }
-    // Which passing ids a face has had is for the programs that match a line to its person.
+    // Which passing ids a face has had, and memory's id for them, are for the programs that match
+    // a line to its person.
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     Value::Object(picture).to_string()

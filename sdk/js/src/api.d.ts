@@ -153,11 +153,15 @@ export declare const topics: {
   readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
+  /** `said`: `gate/stop` was said for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
+  readonly gate_ask_stop_reply: Topic<"gate/ask_stop/reply", GateAskStopReply>;
+  /** The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. */
+  readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`. */
+  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us` (when the gate took it: a reader p… */
   readonly gate_stop: Topic<"gate/stop", GateStop>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
@@ -231,7 +235,7 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`… */
+  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   readonly mind_state: Topic<"mind/state", MindState>;
   /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   readonly mood_state: Topic<"mood/state", MoodState>;
@@ -338,10 +342,6 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
-  /** What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`… */
-  readonly thought_attends: Topic<"thought/attends", ThoughtAttends>;
-  /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
-  readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
   readonly update_check: Topic<"update/check", UpdateCheck>;
   /** The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. */
@@ -597,7 +597,7 @@ export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
-export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; instead?: string | null | null; level?: number | null };
+export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
 export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
@@ -818,6 +818,12 @@ export type Felt = { kind: FeltKind; until_us: number };
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
 
+/** `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already. */
+export type GateAskStopReply = { said: boolean };
+
+/** The model that answered a line found it a stop, and asks `pai-gate` to say so to every program (`gate/ask_stop`, contract 0.122). */
+export type GateAskStopRequest = { line: string; said_us: number };
+
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };
 
@@ -825,7 +831,7 @@ export type GateHold = { scopes: Array<string>; why?: string | null };
 export type GateSenses = { open: boolean; why?: string | null };
 
 /** A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone: every output's act under way when it comes ends now, a person's own included, which no `gate/hold` scope ever holds. */
-export type GateStop = { id: string; by: StopBy; at_us: number };
+export type GateStop = { id: string; by: StopBy; at_us: number; said_us?: number | null };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 
@@ -1151,7 +1157,7 @@ export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
-export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone> };
+export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone>; heard?: number | null };
 
 /** What the room sounds like. */
 export type Room = "unknown" | "quiet" | "busy";
@@ -1241,7 +1247,7 @@ export type SkillsChanged = { run: string; n: number; at_us: number };
 export type SkillsRunReply = { accepted: boolean; why?: string | null };
 
 /** Run a skill (`skills/run`, asked by `pai-policy` and `pai-mind`, served by `pai-skills`). */
-export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; skill: string; impulse?: string | null; args?: Record<string, Fact> };
+export type SkillsRunRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; skill: string; impulse?: string | null; args?: Record<string, Fact>; said_us?: number | null };
 
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";
@@ -1342,11 +1348,8 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
-/** What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.143), from `pai-thought` alone: kept until a step names another, said on a change and once a second. */
+/** What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names another. */
 export type ThoughtAttends = { step: string; to: AttendsTo; since_us: number; said_at_us?: number | null; seen_at_us?: number | null; at?: brain_thought_Place | null };
-
-/** Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on a change, and once a second. */
-export type ThoughtNow = { thinking: boolean; why?: string | null; since_us: number };
 
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 

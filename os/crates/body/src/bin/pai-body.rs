@@ -971,6 +971,7 @@ fn gesture_asked(
         replace: bool,
         #[serde(default)]
         lively: bool,
+        said_us: Option<u64>,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let clip = pai_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
@@ -980,6 +981,7 @@ fn gesture_asked(
         replace: message.replace,
         // A named gesture never waits for another: only a sent move does.
         lively: message.lively,
+        said_us: message.said_us,
     };
     Some((clip, asker))
 }
@@ -1935,6 +1937,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
+    let gesture_said_us = std::cell::Cell::new(None);
     let gesture_program = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
@@ -2111,6 +2114,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                             let asked = (clip, asker.priority());
                             let replace = asker.replace;
                             let lively = asker.lively;
+                            // A program's move ends on any stop: nobody told the lamp to make it.
+                            let said_us = asker.said_us.filter(|_| !program && !app);
                             let source = asker
                                 .source
                                 .map(|source| source.chars().take(64).collect::<String>());
@@ -2154,6 +2159,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_said_us.set(said_us);
                                 gesture_program.set(program);
                                 gesture_app.set(app);
                             }
@@ -2904,8 +2910,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 |(clip, priority)| (Some(clip), priority),
             );
             // Read before the asks: one made before the stop goes no further.
-            let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
-            if stopped {
+            let stopped = stop_in.as_mut().and_then(|stop| stop.stopped(now_us));
+            if stopped.is_some() {
                 eprintln!("pai-body: a person's stop: what plays ends now");
             }
             // Admit at most one service ask per step. A busy socket must
@@ -2919,7 +2925,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .as_ref()
                 .map(pai_body::claims::Door::deadlines)
                 .unwrap_or_default();
-            let last_stop = stop_in.as_ref().and_then(|stop| stop.said_at_us());
+            let last_stop = stop_in.as_ref().and_then(|stop| stop.newest());
             let claimed = claimed.filter(|&(clip, _, source)| {
                 let late = pai_body::claims::asked_before(source, last_stop);
                 if late {
@@ -3092,6 +3098,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_ref()
                     .filter(|(name, _)| *name == clip.name)
                     .and_then(|(_, source)| pai_body::moves::Source::new(source))
+                    .map(|mut source| {
+                        source.said_us = gesture_said_us.get();
+                        source
+                    })
             });
             let source = claimed.map(|(_, _, source)| source).or(source);
             // Held by pai-control: no shift at rest, nothing from
@@ -3465,9 +3475,8 @@ mod tests {
             }
         }
         assert!(units > 0, "no unit found under deploy/");
-        for unit in ["units/pai-body.service", "product/pai-body.service"] {
-            assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
-        }
+        let unit = "product/pai-body.service";
+        assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
     }
 
     const FULL: [&str; 8] = [
@@ -3481,53 +3490,18 @@ mod tests {
         "/run/pai-body/mood.sock",
     ];
 
-    /// #2163 (Fifth on #2228): a seated lamp.env (pai-body-measure
-    /// --seated) is for the generic package's unit, a V1 lamp moved to V2:
-    /// from that unit's own ExecStart it starts a body that may not stand
-    /// and holds the head and base. The product unit passes the stand's
-    /// own options, so it takes only a standing file (the factory's, after
-    /// its watched stand) and refuses a seated one: a product lamp is never
-    /// seated. Read from the unit files, so neither can drift from this.
+    /// The product unit passes the stand's own options, so it takes only a
+    /// standing poses file (the factory's, after its watched stand) and refuses
+    /// a seated one (`pai-body-measure --seated`): a product lamp is never
+    /// seated. Read from the unit file, so it cannot drift from this.
     #[test]
-    fn a_seated_poses_line_starts_the_generic_unit_and_never_stands() {
-        const SEATED: &str = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
-        let start = |unit: &str| {
-            let exec = unit
-                .lines()
-                .find_map(|line| line.strip_prefix("ExecStart="))
-                .expect("the unit has an ExecStart");
-            let words: Vec<String> = exec
-                .split_whitespace()
-                .skip(1)
-                .flat_map(|word| match word {
-                    "@BODY_POSES@" | "$BODY_POSES" => {
-                        SEATED.split_whitespace().map(str::to_owned).collect()
-                    }
-                    "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                    "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
-                    "@UNIT_ID@" | "%H" => vec!["lamp-a63e".to_owned()],
-                    word => vec![word.to_owned()],
-                })
-                .collect();
-            assert!(
-                !words.iter().any(|word| word.contains('@')),
-                "a placeholder this test does not fill: {words:?}"
-            );
-            parse(words.iter().map(OsString::from))
-        };
-        let generic = start(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        )))
-        .expect("the generic unit starts a seated body")
-        .unwrap();
-        assert!(generic.standing.is_none());
-        assert!(generic.torque_on);
-        let product = start(include_str!(concat!(
+    fn the_product_unit_refuses_a_seated_poses_line() {
+        const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
-        )));
-        assert!(product.is_err(), "a product lamp is never seated");
+        ));
+        let seated = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
+        assert!(started_by(PRODUCT, seated).is_err());
     }
 
     #[test]
@@ -4891,9 +4865,7 @@ mod tests {
             .skip(1)
             .flat_map(|word| match word {
                 "$BODY_POSES" => poses.split_whitespace().map(str::to_owned).collect(),
-                "%H" | "@UNIT_ID@" => vec!["lamp-a63e".to_owned()],
-                "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
+                "%H" => vec!["lamp-a63e".to_owned()],
                 word => vec![word.to_owned()],
             })
             .collect();
@@ -4935,75 +4907,60 @@ mod tests {
         assert!(none.gaze.is_none());
     }
 
-    /// Each later build's body must start on every poses file a lamp holds,
-    /// or every lamp holding that shape stops moving after the update: the
-    /// product's `lamp.env` from the product unit, and the generic
-    /// package's seated `measured.env` from its own unit (#2163).
+    /// Each later build's body must start on every `lamp.env` a lamp holds,
+    /// or every lamp holding that shape stops moving after the update.
     #[test]
     fn the_body_starts_on_every_kept_poses_file() {
         const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
         ));
-        const GENERIC: &str = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        ));
         let lamp_envs = kept_poses_files("lamp-env-");
-        let measured = kept_poses_files("measured-env-");
-        assert!(
-            lamp_envs.len() >= 4 && !measured.is_empty(),
-            "{lamp_envs:?} {measured:?}"
-        );
-        for (unit, kept) in [(PRODUCT, lamp_envs), (GENERIC, measured)] {
-            for (name, text) in kept {
-                let poses = poses_of(&text);
-                let read = started_by(unit, poses)
-                    .unwrap_or_else(|why| panic!("{name}: {why}"))
-                    .unwrap_or_else(|| panic!("{name}: read as help"));
-                // Written out by hand, not read back through the parser's own
-                // helpers: a reader that changes what a kept number means fails.
-                let (home, stand, pitch_window, gaze) = match name.as_str() {
-                    "lamp-env-06c1-by-hand-2026-10-16" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1670, 1995),
-                        Some([782, 557]),
-                    ),
-                    "lamp-env-fc4b-factory-2026-10-30" => (
-                        [1817, 2085, 2028],
-                        Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
-                        (1740, 2030),
-                        Some([755, 555]),
-                    ),
-                    "lamp-env-standing-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "lamp-env-stood-swept-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "measured-env-seated-2026-11-09" => {
-                        ([1772, 2057, 2034], None, (1740, 2030), Some([760, 555]))
-                    }
-                    _ => panic!("{name}: a kept poses file with no numbers pinned here"),
-                };
-                assert_eq!(read.home, Some(home), "{name}");
-                assert_eq!(
-                    read.standing
-                        .map(|standing| (standing.folded, standing.pose)),
-                    stand,
-                    "{name}"
-                );
-                assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
-                assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
-                assert!(read.torque_on, "{name}");
-            }
+        assert!(lamp_envs.len() >= 4, "{lamp_envs:?}");
+        for (name, text) in lamp_envs {
+            let poses = poses_of(&text);
+            let read = started_by(PRODUCT, poses)
+                .unwrap_or_else(|why| panic!("{name}: {why}"))
+                .unwrap_or_else(|| panic!("{name}: read as help"));
+            // Written out by hand, not read back through the parser's own
+            // helpers: a reader that changes what a kept number means fails.
+            let (home, stand, pitch_window, gaze) = match name.as_str() {
+                "lamp-env-06c1-by-hand-2026-10-16" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1670, 1995),
+                    Some([782, 557]),
+                ),
+                "lamp-env-fc4b-factory-2026-10-30" => (
+                    [1817, 2085, 2028],
+                    Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
+                    (1740, 2030),
+                    Some([755, 555]),
+                ),
+                "lamp-env-standing-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                "lamp-env-stood-swept-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                _ => panic!("{name}: a kept poses file with no numbers pinned here"),
+            };
+            assert_eq!(read.home, Some(home), "{name}");
+            assert_eq!(
+                read.standing
+                    .map(|standing| (standing.folded, standing.pose)),
+                stand,
+                "{name}"
+            );
+            assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
+            assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
+            assert!(read.torque_on, "{name}");
         }
     }
 
@@ -5198,6 +5155,10 @@ mod tests {
         for on in [true, false] {
             let mut heard =
                 |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, on).1;
+            // When a person asked for it (contract 0.122), read the same way.
+            let asked = heard(r#"{"gesture":"nod","source":"skill:dance","said_us":7}"#);
+            assert_eq!(asked.said_us, Some(7), "{on}");
+            assert_eq!(heard(r#"{"gesture":"nod"}"#).said_us, None, "{on}");
             assert!(heard(r#"{"gesture":"nod","lively":true}"#).lively, "{on}");
             assert!(!heard(r#"{"gesture":"nod"}"#).lively, "{on}");
             let moved = r#"{"move":{"name":"lively","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]},"lively":true,"source":"skill:music-sway","priority":"skill"}"#;
@@ -5271,6 +5232,7 @@ mod tests {
                 priority: Some(Priority::Skill),
                 replace: false,
                 lively: false,
+                said_us: None,
             }
         );
         // Off, the source is not weighed, as for a move taken; the drop is
@@ -5298,6 +5260,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         let asked = r#"{"gesture":"nod","source":"skill:dance","priority":"skill"}"#;
         assert_eq!(
@@ -5344,6 +5307,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         assert_eq!(
             heard(asked, false),

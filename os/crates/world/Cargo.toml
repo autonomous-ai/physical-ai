@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 pai-local-time = { path = "../local-time" }
 signal-hook = "0.4"
@@ -15,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# A test's eyes on `eyes/known` name their caller themselves.
+pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 
 [lints]

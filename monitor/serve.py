@@ -176,6 +176,12 @@ def stays_on_the_lamp(repo=REPO):
         out.append(topic)
     if not out:
         raise ValueError("STAYS_ON_THE_LAMP read empty")
+    # A person's own topic is below this one, by memory's id for them (people_topics.rs): no list can name it.
+    with open(os.path.join(repo, "os", "crates", "msgs", "src", "people_topics.rs"), encoding="utf-8") as f:
+        people = re.search(r'pub const PEOPLE_TOPICS: &str = "([a-z0-9_/]+)";', f.read())
+    if not people:
+        raise ValueError("no PEOPLE_TOPICS in pai_msgs")
+    out.append(people.group(1) + "/")
     return out
 
 

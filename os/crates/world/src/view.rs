@@ -904,8 +904,21 @@ impl World {
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
         if line.r#final {
-            self.grown.happened.heard(line, at_us);
+            let person = line.face.as_ref().and_then(|face| self.person_of(face));
+            self.grown.happened.heard(line, person, at_us);
         }
+    }
+
+    /// Memory's id for the person whose face has had the passing id `face`, while the eyes know it.
+    fn person_of(&self, face: &str) -> Option<String> {
+        let known = self.known_face.as_ref()?;
+        let track = |id: &str| {
+            let mut tracks = self.grown.tracks.iter();
+            tracks
+                .find(|(had, ..)| had == id)
+                .map(|(_, track, _)| track)
+        };
+        (track(face)? == track(&known.face)?).then(|| known.person.clone())
     }
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
@@ -1215,15 +1228,18 @@ impl World {
                     .iter()
                     .find(|(_, track, _)| *track == face.track)
                     .map_or(now_us, |(_, _, since)| *since);
+                let ids: Vec<String> = self
+                    .grown
+                    .tracks
+                    .iter()
+                    .filter(|(_, track, _)| *track == face.track)
+                    .map(|(id, ..)| id.clone())
+                    .collect();
                 WorldPerson {
                     track: face.track.clone(),
-                    ids: self
-                        .grown
-                        .tracks
-                        .iter()
-                        .filter(|(_, track, _)| *track == face.track)
-                        .map(|(id, ..)| id.clone())
-                        .collect(),
+                    // Theirs by the face the eyes matched, wherever they are in the picture.
+                    person: ids.first().and_then(|id| self.person_of(id)),
+                    ids,
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,

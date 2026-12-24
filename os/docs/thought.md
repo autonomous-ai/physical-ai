@@ -162,8 +162,8 @@ one still face in 7 minutes), and what it was refused. The same act with the sam
 between, is counted on the one before. A line that was said is told by its words, not as an act too.
 They start no step. `pai-world`'s own `outcome` event, which has only the id, is left out.
 An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
-no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
-unknown_move)`.
+no part, so the stream tells its end itself, the same way: `your act: body somersault (dropped,
+unknown move, your ask)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
@@ -178,7 +178,7 @@ for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. While it sits at rest, `You have sat the same way for 12 min.`
-(`Now::sits`, from `body/now`'s `sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+(`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
 idea, for 2 s).`, so it isn't asked again.
@@ -458,7 +458,9 @@ whether to act on it (the PM's 08:37 on #12464).
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
-action with nothing to do. On any other kind the words stay as written.
+action with nothing to do. A note
+of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
+typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
@@ -582,6 +584,19 @@ words. `pai-call` calls the line on a yes.
   answers.
 - **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or
   let go as too many waited.
+
+### Said to me? The question asked beside it
+
+`said_to_me.rs` asks "was it said to me?" ([mind.md](mind.md)) about each line with words that no name
+and no touch called, once it is over: the stream's model, at temperature 0, one short ask a line, as
+no part of a step. Nobody acts on the answer. The journal has it as a code, with the line's id, how
+long it took and how many lines it was told from before, and never a word of what was said:
+
+    pai-thought: said to me? line h-1.2-3: person after 310 ms, 4 lines before it
+
+`pai-call` writes its own verdict there under the same id ("line h-1.2-3 settled: not called"), so a
+day's journal tells how often the two agree on lines really said near the lamp. A `care` line isn't
+asked about. It goes out again when the one mind asks the question itself.
 
 ## Awake, asleep, and the feeling held
 

@@ -11,14 +11,19 @@ import heat  # noqa: E402
 MIN = 60 * heat.US
 
 
-def recording(directory, topic, messages):
+SENT = 1_798_000_000_000  # ms: when the bus sent a recording's first line, by the wall clock
+
+
+def recording(directory, topic, messages, read_at=True):
     lines = [json.dumps({"topic": topic, "declaration": {}})]
     for at, payload in messages:
         body = base64.b64encode(json.dumps(payload).encode()).decode()
-        # The body's stamp is its own clock, `pai-posture`'s the machine's: only `recv_us` is one.
+        # The body's stamp is its own clock, `pai-posture`'s the machine's; `recv_us` and
+        # `at_unix_ms` are each one clock for all, and `pai-bus record` writes only the second.
         stamp = at + (0 if topic == "body/posture" else 7 * MIN)
-        header = {"topic": topic, "at_us": stamp}
-        lines.append(json.dumps({"recv_us": at, "header": header, "payload_b64": body}))
+        header = {"topic": topic, "at_us": stamp, "at_unix_ms": SENT + at // 1000}
+        entry = {"header": header, "payload_b64": body}
+        lines.append(json.dumps({"recv_us": at, **entry} if read_at else entry))
     Path(directory, topic.replace("/", "_") + ".jsonl").write_text("\n".join(lines) + "\n")
 
 
@@ -27,10 +32,10 @@ def body(degrees, name="body"):
 
 
 class Heat(unittest.TestCase):
-    def told(self, **topics):
+    def told(self, read_at=True, **topics):
         with tempfile.TemporaryDirectory() as directory:
             for topic, messages in topics.items():
-                recording(directory, topic.replace("__", "/"), messages)
+                recording(directory, topic.replace("__", "/"), messages, read_at)
             return heat.report(directory)
 
     def test_each_posture_is_told_with_what_it_cost(self):
@@ -44,6 +49,8 @@ class Heat(unittest.TestCase):
         self.assertIn("folded: from 0.0 min, 20.0 min", "\n".join(said))
         self.assertIn("| elbow | 36 | 46 | 46 | +0.50 | 0.25 | 0.25 |", said)
         self.assertEqual(said[-1], "| 40 | 46 |")
+        plain = self.told(False, diagnostics=warm, body__joint_states=load, body__posture=stand)
+        self.assertEqual(plain, said)
 
     def test_a_stand_a_person_holds_is_a_stretch_of_its_own(self):
         held = {"stand": "standing", "asked": {"share": 30}}

@@ -19,6 +19,14 @@ base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
 is `[::1]`. An explicit nonzero port is required. A personal chat credential
 conflicts with this route. The product default remains unchanged.
 
+`PAI_SECOND_AGENT_URL=bus:voice/say` asks the mind for nothing: a mind that
+hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
+as it writes (contract 0.153). The door hands each piece to this route by the
+voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
+much of it was heard. A line only the stream called (`for_me` on
+`call/verdict`) and a remark have no turn of the voice: one is opened for
+their talk. A typed line has no answer this way yet. The product does not use it yet.
+
 `PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
 instead: by the private ask `mind/hear`, under the line's own id from
 `hearing/turn` (matched by the voice's request number; a typed line, or one
@@ -47,27 +55,24 @@ for rows 38–74, stream handling and playback tests.
 ## Why
 
 Step 11 of [brain-build.md](brain-build.md) is the second speech route:
-speech to text, a text answer and speech synthesis, for when Gemini Live
-cannot answer. Without it a refused quota or a Google outage leaves the
-lamp with the "voice is down" state and nothing to say.
+speech to text, a text answer and speech synthesis. It is the lamp's only
+voice. The first route, Gemini Live, was removed on 23 December 2026
+("Second only", below); where this page still compares with Live, it records
+what was measured or decided while both were there.
 
 The route is a provider worker of its own, `pai-voice worker second` (role
 `second`). It speaks the same `ProviderInput` / `ProviderOutput` wire as the
-Gemini worker and the fixture, so the coordinator treats it as one more
-provider. Off unless configured: with no second-route file, nothing about
-the voice service changes. With `PAI_VOICE_ROUTE=second` it is the lamp's
-only voice instead, and Gemini Live is not used ("Second only", below).
+tests' fixture. The voice does not start without its configuration.
 
 ## The configuration
 
 A private JSON file, named by `PAI_VOICE_SECOND_CONFIG` in the voice
-service's environment (`SECOND_CONFIG_ENV`). Unset or empty: the route is
-off. The coordinator passes the path to the worker as
+service's environment (`SECOND_CONFIG_ENV`). Unset or empty: the voice does
+not start. The coordinator passes the path to the worker as
 `worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [flags]`,
-where the flags are the Gemini provider worker's, less `--keep-link`,
-after this route's own `--wait-cue`, `--down-line`, `--only-voice`, one
-of `--gemini-chat`, `--openrouter-chat` and `--deepseek-chat`,
-`--gemini-speech`, and one of `--deepseek-search`, `--openrouter-search` and
+where the flags are the provider worker's
+after this route's own `--wait-cue`, `--down-line`, `--only-voice`,
+`--deepseek-chat`, `--gemini-speech`, and one of `--deepseek-search` and
 `--exa-search` (each only when switched on, in that order; `RouteFlags` in
 `second_provider/worker.rs`).
 
@@ -92,14 +97,14 @@ refused (unknown fields are refused).
 | `tts_voice` | no | the voice; absent: OpenAI `nova`, ElevenLabs `Piper` (the product owner's pick, 23 Dec 2026; `Rachel` before) |
 | `tts_model` | no | the voice's model (letters, digits, `-` `.` `_`); absent: OpenAI `tts-1`, ElevenLabs `eleven_flash_v2_5`. `PAI_SECOND_SPEECH_MODEL` goes over it (the owner on 19 Oct: "use v4 turbo", `eleven_v4_turbo`) |
 | `llm_extra` | no | fields the chat request also carries, for an OpenAI-compatible endpoint that needs its own (DeepSeek's `{"thinking":{"type":"disabled"}}`, a model's `reasoning_effort`); at most 16, never `model`, `messages`, `stream`, `tools` or `tool_choice` |
-| `gemini_base_url` | no | Google's Gemini API for `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`; absent: `https://generativelanguage.googleapis.com/v1beta` |
+| `gemini_base_url` | no | Google's Gemini API for `PAI_SECOND_SPEECH=gemini`; absent: `https://generativelanguage.googleapis.com/v1beta` |
 | `gemini_credential_file` | — | no longer read, and refused by name if given: Gemini's key is the voice unit's credential `gemini.key` (below) |
-| `gemini_chat_model` | no | absent: `gemini-3.6-flash` |
+| `gemini_chat_model` | no | still accepted, and used by no switch since `PAI_SECOND_CHAT=gemini` was removed |
 | `gemini_speech_model` | no | absent: `gemini-3.8-flash-lite-tts` |
 | `search_url`, `search_credential_file` | no, together | the search service `PAI_SECOND_SEARCH=exa` calls (`web_search`) |
 | `search_extra` | no | fields of the search request of its own (Exa's `type`, say) |
-| `openrouter_model` | no | the slug `PAI_SECOND_CHAT=openrouter` asks, from OpenRouter's public model list; absent: `deepseek/deepseek-v4.1-flash-1017` |
-| `openrouter_reasoning_effort` | no | `none`, `minimal`, `low`, `medium` or `high`; absent: `minimal` for a `google/` model, `none` for any other |
+| `openrouter_model` | no | still accepted, and used by no switch since `PAI_SECOND_CHAT=openrouter` was removed |
+| `openrouter_reasoning_effort` | no | as `openrouter_model`: still accepted, not used |
 | `deepseek_model` | no | the model `PAI_SECOND_CHAT=deepseek` asks of DeepSeek's own API; absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
 | `deepseek_base_url` | no | the relay `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek` go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
 
@@ -112,7 +117,7 @@ Each address is what the matching variable takes (`chat` as
 `PAI_SECOND_DEEPSEEK_BASE_URL`, ending `/deepseek`; `speech` as
 `PAI_SECOND_SPEECH_BASE_URL`; `listening` as
 `PAI_SECOND_LISTENING_BASE_URL`; `gemini` as `PAI_SECOND_GEMINI_BASE_URL`,
-the route's own Gemini, its chat and its voice, never Live's) and is checked as the file's URLs are; a
+the route's own Gemini voice) and is checked as the file's URLs are; a
 route on a host other than the company's is a complete API base, as those
 settings are (`/v1` is added only to `campaign-api.autonomous.ai`'s `/ai`).
 `null`, an address not to use, or a 404 is the service's own address; a
@@ -142,9 +147,9 @@ at start: the voice unit's credentials `own_deepseek.key`,
 `own_deepseek.url` and `own_deepgram.key`, never fields here
 ([own-keys.md](own-keys.md), #2094).
 
-OpenRouter's and DeepSeek's keys are not in this file: they are the voice
-unit's systemd credentials, `openrouter.key` and `deepseek.key` in its
-`CREDENTIALS_DIRECTORY` ("OpenRouter and DeepSeek", below). With
+DeepSeek's own key is not in this file: it is the voice
+unit's systemd credential, `deepseek.key` in its
+`CREDENTIALS_DIRECTORY` ("DeepSeek", below). With
 `deepseek_base_url`, DeepSeek's chat and search take the relay's credential
 instead, so a lamp with only its relay key runs them (#1934, the lead's
 task: lamps carry no provider keys). The journal then says DeepSeek is asked
@@ -446,8 +451,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   every case to close the socket, but waited on only in that fallback.
 
   Nova-3 receives the configured key terms and language. For Vietnamese
-  it receives `language=vi`. English is the default. `PAI_TRANSCRIPTION_LANGUAGE` is the Live
-  route's transcript hint only: this route's language is `stt_language`
+  it receives `language=vi`. English is the default. This route's language is `stt_language`
   (Fourth and the first builder on #1722, 22:52 and 22:54).
 
   A computer's turn start may carry `"language":"multi"` for compatibility.
@@ -557,10 +561,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   pai-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
   spoken turn's first round without a cue (`CN_BEGIN_WITHIN`). An empty,
   missing or unreadable region file gives 3 s. Both regions allow 7 s
-  after the cue. With region `CN` and the second
-  route configured, Gemini Live is refused: `PAI_VOICE_ROUTE` unset or
-  `gemini` runs the second route alone (journal: `region CN: Gemini Live is
-  refused, the voice route is second`). The sounds are said once by this route's own
+  after the cue. The sounds are said once by this route's own
   voice at its first spoken turn,
   kept in memory, cut to 0.6 s with a 30 ms fade, at half the
   reply's level. They go as audio only: nothing is kept in the thread, the 120 s
@@ -825,31 +826,15 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   through the relay `tts-1` `nova` measured peak -7.3 dBFS and RMS -28.8
   dBFS, ElevenLabs Rachel peak -6.4 and RMS -23.5, and the second voice was
   heard much quieter than Gemini's.
-- **Gemini's text model** (`PAI_SECOND_CHAT=gemini`, `Chat::gemini`):
-  Google's OpenAI-compatible endpoint, `POST <gemini base>/openai/chat/completions`,
-  `Authorization: Bearer <key>`, `reasoning_effort: "minimal"`, streamed,
-  with the lamp's tools and a look's picture as the configured chat sends
-  them. A call's `extra_content` (Gemini's thought signature) is given back
-  with the call in the next round, as Gemini 3 asks; two calls at one index
-  with different ids are two calls; a call without an id is given one.
 - **Gemini's speech** (`PAI_SECOND_SPEECH=gemini`, `net/gemini_tts.rs`):
   `POST <gemini base>/models/<model>:streamGenerateContent?alt=sse`,
-  `x-goog-api-key: <key>`, `responseModalities: ["AUDIO"]` and the Live
-  route's own voice (`provider.json`'s `voice`, Kore on the lamps). One
+  `x-goog-api-key: <key>`, `responseModalities: ["AUDIO"]` and
+  `provider.json`'s `voice` (Kore on the lamps). One
   request a sentence or first clause, as for the other voices: Google takes
   no streamed text. The audio comes as base64 parts of server-sent events,
   24 kHz 16-bit PCM (another rate is refused), and is passed on as it
-  comes, at its own level: no +6 dB, as it is Google's voice like Live's
+  comes, at its own level: no +6 dB
   (not measured on a lamp).
-- **OpenRouter's text model** (`PAI_SECOND_CHAT=openrouter`,
-  `Chat::openrouter`): `POST https://openrouter.ai/api/v1/chat/completions`,
-  `Authorization: Bearer <key>`, the model a slug of its public list
-  (`openrouter_model`), `provider: {"sort": "latency"}` (its providers
-  tried fastest first) and `reasoning: {"effort": …}` (OpenRouter's docs,
-  read 19 Oct). The lamp's tools and a look's picture (an `image_url` part,
-  a base64 `data:` URL) go as for the relay. A round's `reasoning_details`
-  are given back unchanged with its calls in the next round, as OpenRouter
-  asks (`ChatEvent::Reasoning`).
 - **DeepSeek's text model** (`PAI_SECOND_CHAT=deepseek`, `Chat::deepseek`):
   `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer
   <key>`, `thinking: {"type": "disabled"}`, set always and never left to
@@ -953,12 +938,6 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     case, line 3 of the same run). Each search also says in the journal how
     long it took, and our page's read when there was one:
     `web_search answered in N ms; our page's price read in M ms (read)`.
-  - `openrouter`: OpenRouter's web plugin on Exa, `plugins: [{"id": "web",
-    "engine": "exa", "mode": "instant", "max_results": 3}]` on the chat
-    request, with `PAI_SECOND_CHAT=openrouter` only. It searches before
-    every answer, which every answer then waits for; OpenRouter's docs
-    suggest its `openrouter:web_search` server tool instead, which lets the
-    model choose (not built).
   - `exa`: the search service `search_url` names, in Exa's `/search` shape
     (`x-api-key`, `query`, `numResults` 3, text cut at 500 characters,
     `search_extra` added). Ready for Exa, whose key the lamp does not have.
@@ -968,7 +947,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   last-season Formula One answer, which led to the dated query) and on
   lamp-29e7 on 30 Oct, where its `web_search` and `fetch_page` gave the
   searched $399 of Migrate's finding 5 (the price rules above).
-  OpenRouter's and Exa's were never run against their services.
+  Exa's was never run against its service.
 
 A service's answer becomes the turn's failure reason (`fault`): 401 and 403
 Authentication, 402 QuotaExceeded, 429 RateLimited, 5xx ServerUnavailable,
@@ -3479,21 +3458,23 @@ and its authority kept fresh during the rest of startup.
 ## Second only
 
 The owner, 19 October: Gemini Live is expensive; this route is cheaper and
-slower; test it alone and compare the two routes' latency, an A/B on
-lamp-4ace. `PAI_VOICE_ROUTE`, in the voice service's environment, picks the
-lamp's voice (`coordinator/second.rs`, `routes`):
+slower; test it alone and compare the two. The lamps have run it since that
+day, and on 23 December the Live route, its provider and its session code
+were removed from pai-voice. `PAI_VOICE_ROUTE`, in the voice service's
+environment, is still read (`coordinator/second.rs`, `routes`), so a lamp
+whose unit still asks for Live says why it is silent:
 
-- **Unset, empty or `gemini`:** Gemini Live, with this route standing by
-  when `PAI_VOICE_SECOND_CONFIG` is set: everything above, unchanged.
-- **`second`:** this route is the lamp's only voice from the first turn. It
-  needs `PAI_VOICE_SECOND_CONFIG`.
+- **`second`:** this route is the lamp's voice. It needs
+  `PAI_VOICE_SECOND_CONFIG`.
+- **Unset, empty or `gemini`:** the voice does not start:
+  `pai-voice: PAI_VOICE_ROUTE must be second: the Gemini Live route was removed, and the voice does not start without a route`.
 - **Anything else, or `second` without that configuration:** the voice does
-  not start. `run_serve` refuses before anything starts, never falling back
-  to Gemini, and the journal says why, either
-  `pai-voice: PAI_VOICE_ROUTE=second needs PAI_VOICE_SECOND_CONFIG, the second route's configuration: the voice does not start, and does not fall back to Gemini Live`
-  or `pai-voice: PAI_VOICE_ROUTE is gemini or second, not "…": the voice does not start`.
-  A value is taken exactly: `Second` or ` second` is refused. A bounded run
-  (`pai-voice directed`) has no second route, and refuses `second`.
+  not start either, and the journal says why:
+  `pai-voice: PAI_VOICE_ROUTE must be second, not "…": the voice does not start`
+  or `pai-voice: PAI_VOICE_ROUTE=second needs PAI_VOICE_SECOND_CONFIG, the second route's configuration: the voice does not start`.
+  A value is taken exactly: `Second` or ` second` is refused. `run_serve`
+  refuses before anything starts. A bounded run (`pai-voice directed`)
+  takes `second` only with `PAI_VOICE_DIRECTED_SECOND=on`.
 
 **The lamps' voice since 19 October** (the owner, #1712). The product unit
 (`deploy/product/pai-voice.service`), lamp-52e6's, the repo's lamp-4ace
@@ -3501,7 +3482,6 @@ unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace runs
 it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
-Live stays a per-lamp setting: a drop-in with `PAI_VOICE_ROUTE=gemini`.
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
 `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
 drop-in set them before. The voice hands every line it would answer to `pai-mind`
@@ -3531,8 +3511,7 @@ It needs two files in `/etc/pai/voice`, root's and 0600:
 | `second.json` | install, and an update round before it writes a voice unit that names it, from `deploy/product/settings/second.json` (the relay's `…/api/v1/ai`, `gpt-4.1-mini`, ElevenLabs), kept up to date while it is install's own; a lamp's own is kept. On a lamp whose updater predates the round's step, the voice places the same bytes as it starts when the file is missing (`second_config::place_product_if_missing`; updates.md) | `PAI_VOICE_SECOND_CONFIG` |
 | `credential` | setup (the user's key), or install from V1's config; the same file `provider.json` names | second.json's `llm_credential_file`, for every service |
 
-Without either, the voice does not start, and the route never falls back to
-Live. `pai-selftest`'s `voice_route` part names what is missing (`selftest.md`).
+Without either, the voice does not start. `pai-selftest`'s `voice_route` part names what is missing (`selftest.md`).
 
 lamp-4ace's repo unit takes DeepSeek through the relay too (the owner,
 21:3x: "instead of using their direct deepseek key"), and loads only
@@ -7906,8 +7885,7 @@ and fields of every record are a Gemini run's;
 `the_second_route_alone_exiting_ends_the_voice_as_gemini_does`), the startup
 poll (`startup_takes_the_second_route_alone_as_the_provider`), the early
 refusal (`run_serve_refuses_a_wrong_route_before_anything_starts`: no session
-folder made), `run_start`'s route
-(`run_start_names_the_second_route_alone_and_nothing_else`) and its import
+folder made), and the import of `run_start`'s route
 (voice-eval's `an_imported_attempt_says_when_the_second_route_answered_alone`),
 the engine (`the_only_voice_never_says_it_sounds_different`,
 `the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_tools`)
@@ -7925,7 +7903,7 @@ minute of speech, rated above it; its time to first audio is not published,
 and developer reports put it at 1 to 3 s) and Gemini 3.6 Flash with thinking
 at its floor as the text model (0.80 to 0.83 s to the first token,
 published, from the US). Two switches, each off unless set, in the voice
-service's environment, on this route standing by or alone:
+service's environment, on this route:
 
 - **`PAI_SECOND_SPEECH=gemini`:** speech is Gemini's speech model
   (`gemini_speech_model`, absent `gemini-3.8-flash-lite-tts`), in the Live
@@ -7951,19 +7929,9 @@ service's environment, on this route standing by or alone:
   lamp-4ace at 13:03 on 19 Oct, through the relay, the chat's first event
   to the first audio was 1.89 s against about 0.65 s with ElevenLabs: these
   lines are to tell where it goes.
-- **`PAI_SECOND_CHAT=gemini`:** the text model is Gemini
-  (`gemini_chat_model`, absent `gemini-3.6-flash`) through Google's
-  OpenAI-compatible endpoint, called directly, not through the relay, with
-  thinking `minimal`, the lamp's tools (and their thought signatures given
-  back) and a look's picture. The journal at start: `pai-voice second: the
-  text model is Gemini (<model>, thinking minimal), called directly
-  (PAI_SECOND_CHAT=gemini)`.
-
-Either is refused at start with a value it does not take (unset or empty
-is off; `PAI_SECOND_CHAT` also takes `openrouter` and `deepseek`, below):
-`pai-voice: PAI_SECOND_SPEECH is gemini, elevenlabs, openai or nothing,
-not "…": the voice does not start`. Both need `PAI_VOICE_SECOND_CONFIG`,
-and do nothing without it.
+It is refused at start with a value it does not take (unset or empty is
+off): `pai-voice: PAI_SECOND_SPEECH is gemini, elevenlabs, openai or nothing,
+not "…": the voice does not start`.
 
 **One voice per lamp** (the owner, 19 Oct: "some lamps ship with Gemini,
 some with ElevenLabs; it's a config, but it should be one voice per lamp").
@@ -8010,17 +7978,14 @@ model eleven_v4_turbo, the lamp's one voice`.
 
 **The key.** The voice unit's credential `gemini.key`
 (`LoadCredential=gemini.key:/etc/pai/voice/gemini.key`), read as
-OpenRouter's and DeepSeek's are (below, `second_config::GEMINI_CREDENTIAL`).
+DeepSeek's is (below, `second_config::GEMINI_CREDENTIAL`).
 One there but not private, or a link, is refused, never passed over.
-Without it, the Live route's own key, but only when `provider.json` goes
+Without it, `provider.json`'s own key, but only when `provider.json` goes
 to Google directly (its endpoint is Google's own and its `authentication`
 the API key: `ProviderConfig::google_credential_file`). A relay's key is
 never sent to Google. On the lamps `provider.json` goes through the company
 relay, so a switch with no `gemini.key` keeps the second worker from
-starting, and so the voice: `pai-voice: PAI_SECOND_CHAT=gemini and
-PAI_SECOND_SPEECH=gemini call Google directly and need a Google API key:
-the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>);
-the Live route's key goes to a relay and is not given to Google`. Until 19
+starting, and so the voice, naming the credential it needs. Until 19
 Oct the key was `gemini_credential_file` in the second route's
 configuration; a configuration that still names it is refused by name, so
 it is moved, not left behind. No key is written in a log, a test or this
@@ -8242,50 +8207,40 @@ image part, as it goes to the relay. Exa is `PAI_SECOND_SEARCH=exa`
 (`search_url`, "What each client speaks"). Neither was run against its
 service.
 
-## OpenRouter and DeepSeek
+## DeepSeek
 
 The owner, 19 October (08:5x and 09:0x): test DeepSeek's models and its web
-search, through OpenRouter with the key the Policy already uses for Jev, and
-on DeepSeek's own API. Off unless set, on this route standing by or alone:
+search. `PAI_SECOND_CHAT` takes `deepseek`, or `agent` (above); `gemini` and
+`openrouter` were removed on 23 December and are refused like any other
+value:
 
-- **`PAI_SECOND_CHAT=openrouter`:** the text model through OpenRouter,
-  `openrouter_model` (absent: `deepseek/deepseek-v4.1-flash-1017`, the
-  dated 17 October snapshot the owner picked, pinned by its slug in
-  OpenRouter's public `GET /api/v1/models` of 19 Oct, never the moving
-  alias `~deepseek/deepseek-flash-latest`; the second candidate is
-  `google/gemini-3.6-flash`). The journal at start: `pai-voice second: the
-  text model is <slug> through OpenRouter, the fastest provider first,
-  reasoning <effort> (PAI_SECOND_CHAT=openrouter)`.
 - **`PAI_SECOND_CHAT=deepseek`:** the text model on DeepSeek's own API,
   `deepseek_model` (absent: `deepseek-flash`, which DeepSeek serves with
   DeepSeek-V4.1-Flash-1017; its docs give no dated name to ask for), thinking
   off. `deepseek-v4-pro` (V4-Pro-0813, no pictures) is a probe candidate:
   set, it is never sent a look's picture.
 - **`PAI_SECOND_SEARCH`:** `deepseek` (DeepSeek's Search & Fetch as
-  `web_search` and `fetch_page`, with any chat), `openrouter` (OpenRouter's
-  web plugin on Exa, with `PAI_SECOND_CHAT=openrouter` only, refused at
-  start otherwise) or `exa` (`search_url`). The journal at start:
-  `pai-voice second: the model may search the web (web_search, fetch_page;
-  PAI_SECOND_SEARCH)`.
+  `web_search` and `fetch_page`, with any chat) or `exa` (`search_url`). The
+  journal at start: `pai-voice second: the model may search the web
+  (web_search, fetch_page; PAI_SECOND_SEARCH)`.
 
 Any other value of either is refused at start, and the voice does not start:
-`pai-voice: PAI_SECOND_CHAT is gemini, openrouter, deepseek or nothing,
-not "…": the voice does not start`.
+`pai-voice: PAI_SECOND_CHAT is deepseek, agent or nothing, not "…": the voice
+does not start`.
 
 **The keys** are the voice unit's systemd credentials, never in a
 configuration file, a log, a test or this page. The unit loads each with
 `LoadCredential=` (the files stay root's alone; systemd gives the service
 its own copy), the coordinator passes the unit's `CREDENTIALS_DIRECTORY` to
 the second worker alone (`process.rs`, an absolute path only), and the
-worker reads `openrouter.key`, `deepseek.key` or `gemini.key` there as it
+worker reads `deepseek.key` or `gemini.key` there as it
 reads its other keys (`second_config::unit_credential`). A switch whose credential is
 missing keeps the worker, and so the voice, from starting, naming the
-credential: `pai-voice: the voice unit's credential openrouter.key: …`. A
+credential: `pai-voice: the voice unit's credential deepseek.key: …`. A
 drop-in for lamp-4ace's unit:
 
 ```ini
 [Service]
-LoadCredential=openrouter.key:/etc/pai/policy/jev.key
 LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key
 LoadCredential=gemini.key:/etc/pai/voice/gemini.key
 Environment=PAI_SECOND_CHAT=deepseek
@@ -8293,9 +8248,7 @@ Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH=gemini
 ```
 
-OpenRouter's key is the one the Policy already uses for Jev (its unit
-loads `/etc/pai/policy/jev.key` as `jev.key`); DeepSeek's and Gemini's
-are put on the lamp by the owner. `LoadCredential=` of a file that isn't
+DeepSeek's and Gemini's keys are put on the lamp by the owner. `LoadCredential=` of a file that isn't
 there keeps the unit from starting, so the Gemini line goes in only once
 its key is placed.
 
@@ -8842,8 +8795,8 @@ live memory (`PAI_MEMORY_SOCKET`): it applies nights that have already
 passed, so on the live memory what it keeps would land in a real person's
 memory, dated as now, beside what the lamp's own nights kept. For that
 day, their day is noted and the night's clock set to the next day's 03:30
-local (the lamp's zone), quiet with the slide open, so the pass runs as it
-would have that night, past the voice's three days back. With `--chapters
+local (the lamp's zone), nobody talking and the slide open, so the pass runs
+as it would have that night. With `--chapters
 --week MONDAY` it then makes that week's chapter as on the first night
 after it (that Monday 03:30 a week on), from the nightly items already
 kept; run the week's days first. One line a look: Days' accepted and
