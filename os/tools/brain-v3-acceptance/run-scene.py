@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+THOUGHT_LOOKS_ALONE = os.path.join(SCENE_FILES, "thought-looks-alone.thought.json")
 THOUGHT_LEARNED = os.path.join(SCENE_FILES, "thought-learned.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 
@@ -125,6 +126,9 @@ SCENES = {
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+    # Alone, the looks round the room its model chooses are seen: left, right, up and down.
+    "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).

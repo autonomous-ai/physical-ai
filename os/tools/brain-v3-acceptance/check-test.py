@@ -1461,6 +1461,44 @@ def look_stays_test():
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
 
+def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False):
+    """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
+    doesn't move, `stuck` doesn't come back and `refused` isn't played."""
+    r = Recording().world(5.0)
+    if left_s:
+        r.add(left_s, "world/events", {"kind": "left", "at_us": int(left_s * S)})
+    looks = {"look left": (1, -200), "look right": (1, 200), "look up": (0, -40), "look down": (0, 100)}
+    turns = []
+    for n, (look, (joint, counts)) in enumerate(looks.items()):
+        at = 100.0 + 8 * n
+        r.add(at, "act/request", {"id": f"s{n}-0", "cause": f"s{n}", "from": "thought", "action": {"kind": "body", "what": look}})
+        r.outcome(at + 2.5, f"s{n}-0", f"s{n}", who="body", what="move." + look.replace(" ", "_"),
+                  outcome="dropped" if look == refused else "did", took_ms=2400)
+        turns.append((at, joint, 0 if look == still else -counts if look == flip else counts, look == stuck))
+    if talks:
+        r.add(120.0, "voice/state", {"state": "speaking"})
+    for tick in range(980, 1360):
+        t, where = tick / 10, [0, 0]
+        for at, joint, counts, stays in turns:
+            if at + 0.5 <= t < at + 2.0 or stays and at + 0.5 <= t < at + 7.0:
+                where[joint] = counts
+        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
+                                       "position": [where[0] * math.pi / 2048, 0.0, where[1] * math.pi / 2048]}, recv_us=int(t * S))
+    return r
+
+
+def looks_alone_test():
+    run = lambda r: r.run("thought-looks-alone")
+    expect("thought-looks-alone: passes", run(looks_alone_scene()), 0, "PASS look-down-back")
+    expect("thought-looks-alone: he never left fails", run(looks_alone_scene(left_s=None)), 1, "FAIL alone")
+    expect("thought-looks-alone: looks before he left don't count", run(looks_alone_scene(left_s=130.0)), 1, "FAIL look-left-asked")
+    expect("thought-looks-alone: the wrong way fails", run(looks_alone_scene(flip="look left")), 1, "FAIL look-left-seen")
+    expect("thought-looks-alone: a look that moves nothing fails", run(looks_alone_scene(still="look up")), 1, "FAIL look-up-seen")
+    expect("thought-looks-alone: a head that stays there fails", run(looks_alone_scene(stuck="look right")), 1, "FAIL look-right-back")
+    expect("thought-looks-alone: a refused look fails", run(looks_alone_scene(refused="look down")), 1, "FAIL look-down-did")
+    expect("thought-looks-alone: talk to nobody fails", run(looks_alone_scene(talks=True)), 1, "FAIL says-nothing")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1515,6 +1553,7 @@ def main():
     thought_knock_test()
     first_joke_test()
     look_stays_test()
+    looks_alone_test()
     learned_test()
     note_test()
     first_minute_test()
@@ -1558,6 +1597,13 @@ def main():
     expect("aim: none while the focus is across the room passes", aimed_scene(aim_at=None, far=True).run("line"), 0,
            "PASS aims-the-focus")
     expect("aim: a look with no aim fails", aimed_scene(every=False).run("line"), 1, "FAIL aim-each-look")
+    expect("aim: a late aim with little else recorded says so", aimed_scene(every=False).run("line"), 1,
+           "the longest wait was 260 ms, 150 ms of it with nothing recorded at all")
+    busy = aimed_scene(every=False)
+    for tick in range(60, 300, 2):
+        busy.add(tick / 100, "body/joint_states", {"position": [0.0] * 5}, source="body")
+    expect("aim: a late aim while the others go on says so", busy.run("line"), 1,
+           "the longest wait was 260 ms, 20 ms of it with nothing recorded at all")
     expect("aim: the eyes aiming too fails", aimed_scene(eyes_too=True).run("line"), 1, "FAIL one-aim-writer")
     code, printed = line_scene().run("line")
     ran = any(name in printed for name in ("one-aim-writer", "aim-each-look", "aims-the-focus"))
