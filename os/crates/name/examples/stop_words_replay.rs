@@ -133,15 +133,16 @@ fn options(args: &[String]) -> Result<Options> {
     })
 }
 
-/// `--stop-least`'s bars: 0.5 to 1.
+/// `--stop-least`'s bars: 0.05 to 1. `pai-name` takes none under 0.5; the two
+/// sources' average ([`together`]) is lower than either's best, so its bar is too.
 fn bars_of(value: &str) -> Result<Vec<f32>> {
     value
         .split(',')
         .map(|bar| {
             bar.parse::<f32>()
                 .ok()
-                .filter(|bar| (0.5..=1.0).contains(bar))
-                .ok_or_else(|| "--stop-least is scores from 0.5 to 1, by commas".to_owned())
+                .filter(|bar| (0.05..=1.0).contains(bar))
+                .ok_or_else(|| "--stop-least is scores from 0.05 to 1, by commas".to_owned())
         })
         .collect()
 }
@@ -912,21 +913,21 @@ mod tests {
     }
 
     #[test]
-    fn options_are_read_as_lamp_name_reads_its_bar() {
+    fn options_are_read_and_a_bar_may_be_low() {
         let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
         let read = options(&words(
-            "--models /m --stop-least 0.5,0.9 --after-ms 2000 a b:p",
+            "--models /m --stop-least 0.1,0.9 --after-ms 2000 a b:p",
         ))
         .unwrap();
         assert_eq!(
             (read.bars, read.after_us, read.items),
             (
-                vec![0.5, 0.9],
+                vec![0.1, 0.9],
                 2_000_000,
                 vec!["a".to_owned(), "b:p".to_owned()]
             )
         );
-        assert!(options(&words("--models /m --stop-least 0.4 a")).is_err());
+        assert!(options(&words("--models /m --stop-least 0.04 a")).is_err());
         assert!(options(&words("--models /m --models /n a")).is_err());
         assert!(options(&words("--stop-least 0.5 a")).is_err());
         assert!(options(&words("--models /m")).is_err());
