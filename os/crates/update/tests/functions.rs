@@ -1,9 +1,8 @@
 //! The functions a product lamp's voice tells each session of, with every
 //! product skill installed. A session takes at most `pai_gemini::MAX_TOOLS`
 //! (32). Past it the bound cuts by a declared order, never a core skill's
-//! function (the owner's rule, on #2614): on the chat route the search's
-//! fetch, the time elsewhere, the skills' not a core skill's, then the
-//! search; with the lamp's own and core skills' alone over, the voice says
+//! function (the owner's rule, on #2614): on the chat route the time
+//! elsewhere, then the skills' not a core skill's; with the lamp's own and core skills' alone over, the voice says
 //! so on an error line (the coordinator, 19 Oct: lamp-4ace sat at exactly
 //! 32, and switching onboarding on there pushed one of the actions part's
 //! out). So the
@@ -29,7 +28,8 @@ const LEFT_OUT: &str = "left out: ";
 /// Each function Live's link refuses of a Live session's (a per-lamp
 /// drop-in, not the product's route), by name and why.
 const LIVE_REFUSED: &str = "live refused: ";
-/// Each function a chat request of the product's voice route is given.
+/// Each function the app's texts' chat is given (`messages`), the one chat
+/// the voice has.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
 /// (`PAI_USE_SKILL=on` in the product since #2826), by its own name.
@@ -94,10 +94,8 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 56, and 60 with the route's 4 (the
-/// search, its fetch, the weather and the look), within the bound of 64;
-/// 52 was past the bound of 48 it had until #7433, which left out the
-/// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
+/// light's `point_light` since #5744): 56, within the bound of 64.
+/// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
@@ -183,23 +181,8 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     for why in refused {
         println!("{LIVE_REFUSED}{why}");
     }
-    // The product's route (PAI_VOICE_ROUTE=second): its chat requests add
-    // the web search's functions, PAI_SECOND_SEARCH=deepseek's two.
-    let mut search =
-        match std::env::var(pai_voice::second_provider::worker::SEARCH_ENVIRONMENT).as_deref() {
-            Ok("deepseek") => pai_voice::second_provider::net::search::Search::deepseek("test")
-                .unwrap()
-                .declarations(),
-            _ => Vec::new(),
-        };
-    // The weather's, beside the search's, as the worker always adds it
-    // (#7433).
-    search.push(pai_voice::second_provider::net::weather::declaration());
-    // A spoken turn's look, as the worker offers it: with a full look
-    // (#2905), which a voice given eyes takes from `camera/image` (#10152);
-    // the product gives it eyes (`PAI_EYES_WHO_SOCKET`).
-    let look = pai_voice::sight::looks();
-    let chat = pai_voice::second_provider::worker::chat_tools(&settings, &search, look);
+    // What the app's texts are told (`messages`), the one chat the voice has.
+    let chat = pai_voice::second_provider::worker::chat_tools(&settings);
     for (at, tool) in chat.iter().enumerate() {
         // Held to the product route's own description bound, not Live's
         // 1,024 (#8756): with the memory profile's switches (#9933)
@@ -435,27 +418,17 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     for name in &reached {
         assert!(!chat.contains(name), "{name} by its own name: {chat:?}");
     }
-    let routes_own = [
-        pai_voice::second_provider::net::search::NAME,
-        pai_voice::second_provider::net::search::FETCH,
-        pai_voice::second_provider::net::weather::NAME,
-        pai_voice::second_provider::LOOK_CALL,
-    ];
-    let lamps: Vec<&String> = chat
-        .iter()
-        .filter(|name| !routes_own.contains(&name.as_str()))
-        .collect();
     println!(
         "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the actions part's {}, the skills' 1 ({} reaching {})",
-        lamps.len(),
+        chat.len(),
         pai_voice::second_provider::MAX_TOOLS,
-        lamps.len() - executive.len() - 1,
+        chat.len() - executive.len() - 1,
         executive.len(),
         pai_voice::use_skill::NAME,
         reached.join(", ")
     );
     assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
-    assert_eq!(lamps.len(), PRODUCT_FUNCTIONS, "{chat:?}");
+    assert_eq!(chat.len(), PRODUCT_FUNCTIONS, "{chat:?}");
     // The product's voice has `PAI_REPORTS=on` (#2862): the person can stop
     // reports and ask about them on the product's route.
     for name in [
@@ -513,11 +486,10 @@ fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
 
 /// A product lamp's chat request (lamp-0c89, 21 Oct: "Lamp. Please dance
 /// for me." answered "I've no legs to dance with" with no call, 32 tools
-/// sent): the 31 above and the search, and Dance's `dance` among them.
+/// sent): Dance's `dance` among them.
 /// Within the second route's own bound
 /// (`pai_voice::second_provider::MAX_TOOLS`), not Live's, nothing is left
-/// out: the search's fetch is there too (lamp-4ace, 22 Oct, where Live's
-/// bound left out the search itself). Since #2826 `dance` is reached
+/// out. Since #2826 `dance` is reached
 /// through `use_skill`.
 #[test]
 fn a_product_chat_request_offers_dance_at_the_bound() {
@@ -530,11 +502,6 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
     } = product_with(&[]);
     assert!(
         chat.len() <= pai_voice::second_provider::MAX_TOOLS,
-        "{chat:?}"
-    );
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::net::search::FETCH),
         "{chat:?}"
     );
     assert_eq!(
@@ -563,17 +530,6 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
         off.chat
     );
     assert!(off.reached.is_empty(), "{:?}", off.reached);
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::net::search::NAME),
-        "{chat:?}"
-    );
-    // The product's full look (#2791's product half): a spoken turn's look.
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::LOOK_CALL),
-        "{chat:?}"
-    );
     // A Live session's functions are all in the chat request too; the chat
     // request has the room Live's 32 doesn't (#3430).
     for name in &declared {
@@ -584,12 +540,10 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// The reviewer's P3 on #1906: with `PAI_REPORTS=on` the product voice
 /// declares its two reports functions too, `reports_stop` and
 /// `reports_state`, before the actions part's and the skills'. Then the
-/// voice's own 15, the actions part's 17 and Dance's are 33, and the chat
-/// request's search makes 35. By the owner's rule (on #2614) Dance's, a
+/// voice's own 15, the actions part's 17 and Dance's are 33. By the owner's rule (on #2614) Dance's, a
 /// core skill's function, is never the one cut, and by the first builder's
 /// on #2644 neither are the actions part's nor `reports_stop`: the chat
-/// request leaves out the search's fetch, the time elsewhere and
-/// `reports_state`, a Live session `reports_state` alone, with no error
+/// request leaves out the time elsewhere and `reports_state`, a Live session `reports_state` alone, with no error
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
@@ -631,15 +585,9 @@ fn with_reports_on_dance_stays_at_the_bound() {
         "{chat:?}"
     );
     assert!(reached.iter().any(|told| told == "dance"), "{reached:?}");
-    for kept in [
-        pai_voice::second_provider::net::search::FETCH,
-        pai_voice::reports_stop::STATE_NAME,
-    ] {
-        assert!(chat.iter().any(|told| told == kept), "{kept}: {chat:?}");
-    }
     for name in [
+        pai_voice::reports_stop::STATE_NAME,
         pai_voice::reports_stop::NAME,
-        pai_voice::second_provider::net::search::NAME,
     ]
     .into_iter()
     .chain(executive.iter().map(|function| function.name))

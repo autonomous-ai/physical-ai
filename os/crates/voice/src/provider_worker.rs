@@ -496,12 +496,6 @@ impl SetupCapture {
         self.first_read_us != 0 && self.last_read_us >= self.first_read_us
     }
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SearchCall {
-    pub name: String,
-    pub args: serde_json::Value,
-}
 /// Device monotonic microseconds on an explicitly instrumented second-route turn.
 /// POST timing is the first poll of the HTTP client, before any network receipt.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -1181,7 +1175,8 @@ pub(crate) mod tests {
 
     #[test]
     fn ordinary_written_wire_bytes_stay_exact_and_reminder_is_a_separate_variant() {
-        let old = r#"{"kind":"written","request":7,"session":4,"privacy_generation":2,"text":"note","look":false}"#;
+        let old =
+            r#"{"kind":"written","request":7,"session":4,"privacy_generation":2,"text":"note"}"#;
         let input: ProviderInput = serde_json::from_str(old).unwrap();
         assert_eq!(serde_json::to_string(&input).unwrap(), old);
         let old_end = r#"{"kind":"end","request":7,"privacy_generation":2}"#;

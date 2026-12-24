@@ -8588,10 +8588,7 @@ pub(crate) async fn run(
 
 /// Whether the output the worker holds waiting for credit (`pending`) still
 /// goes once requests up to `retired_through` are retired: one of a retired
-/// request is dropped, except a carried look's end (`LookCarried`), which
-/// must reach the coordinator so it never sends that look on after the line
-/// (the independent re-review's P3 on #9756). Held, it blocks later output,
-/// so it reaches the coordinator before the newer line's end.
+/// request is dropped.
 fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
     output_request(event).is_none_or(|request| request > retired_through)
 }

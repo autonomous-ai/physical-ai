@@ -328,9 +328,7 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 21] = [
-    ("lamp_looks", Origin::System),
-    ("lamp_looks_again", Origin::System),
+pub const WRITTEN_ORIGINS: [(&str, Origin); 19] = [
     ("asked_again", Origin::System),
     ("care_still_here", Origin::System),
     ("update_give_way", Origin::System),
@@ -1814,8 +1812,8 @@ mod tests {
                 checked += 1;
             }
         }
-        // 14 since the second look's `lamp_looks_again` turn went (Brain v3).
-        assert!(checked >= 14, "{checked}");
+        // 13 since the voice's own look turns went (Brain v3).
+        assert!(checked >= 13, "{checked}");
         for name in [
             "crate::run_write_yes::BASIS",
             "crate::long_make::BASIS",
@@ -1838,7 +1836,7 @@ mod tests {
         assert_eq!(origin_of(&json!({})), Origin::Unknown);
     }
 
-    /// `commit_written_turn`'s `basis` (its sixth argument) at each call.
+    /// `commit_written_turn`'s `basis` (its fifth argument) at each call.
     fn written_bases(text: &str) -> Vec<String> {
         let mut found = Vec::new();
         for (at, _) in text.match_indices("commit_written_turn(") {
@@ -1863,8 +1861,8 @@ mod tests {
                 }
                 current.push(c);
             }
-            // owner, reply, provider_queue, note, look, basis, ...
-            if let Some(basis) = args.get(5) {
+            // owner, reply, provider_queue, note, basis, ...
+            if let Some(basis) = args.get(4) {
                 found.push(basis.trim().to_owned());
             }
         }

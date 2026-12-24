@@ -127,9 +127,6 @@ mod tests;
 #[cfg(test)]
 pub(crate) use tests::whole_turn_engine;
 
-/// What the lamp says when that round has no words either: never silence
-/// after the person waited through every round.
-pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
 /// A turn's first chat round that has not begun (no word, no call) this
 /// long after it was asked, which is as soon as speech to text gave the
 /// words, is given up and the turn ends unanswered: an answer said 12 s
@@ -155,13 +152,6 @@ pub fn region_from_file() -> Option<String> {
         .flatten()
 }
 
-/// What the lamp says when a look's first round has not begun within
-/// [`LOOK_BEGIN_WITHIN`]: after "Let me look.", silence reads as broken.
-pub const COULD_NOT_LOOK: &str = "I couldn't get a good look.";
-/// What the lamp says once, at [`LOOK_BEGIN_WITHIN`], when a first round
-/// that carries a picture has not begun (`PAI_LOOK_WAITS_LONGER`): it is
-/// still on it, never "Let me look." again.
-pub const STILL_LOOKING: &str = "Still looking.";
 /// A spoken request's words cut short before any of its answer was heard
 /// are answered in the next line's place when that line is held, within
 /// this ([`Shared::cut`], #1712).
@@ -264,17 +254,6 @@ const JOIN_POLL: Duration = Duration::from_millis(25);
 /// sound came 1.79 s after its end and was cut 0.81 s in), and the
 /// others 1.45 to 2.45 s after.
 pub const JOIN_WITHIN: Duration = Duration::from_millis(3_000);
-/// The function the model looks with on this route ([`Engine::looking_by_call`]).
-pub const LOOK_CALL: &str = "take_a_look";
-/// What the lamp says as it looks by a call the model made with no words.
-pub const LOOKING: &str = "Let me look.";
-/// What the lamp says itself as a round with no words of its own begins a
-/// search (`web_search` or `fetch_page`), with [`CHECKING_LINE_ENVIRONMENT`]
-/// on: the search, our page's price read and the next round can take 4.5 s
-/// with nothing said (lamp-4ace on 31 Oct, #4684's run, line 1).
-pub const CHECKING: &str = "Let me check.";
-/// The other line a slow read may be waited over with ([`RECALL_LINES`]).
-pub const THINKING: &str = "Let me think.";
 
 /// With Gemini's speech, the answer's first piece goes once this many words
 /// have come, if no sentence or clause ended sooner
@@ -447,11 +426,6 @@ impl Told {
         self
     }
 }
-
-/// What the lamp says when the model's second answer to a line said to it
-/// by name has no words either (retry after an empty reply): never
-/// silence after its name.
-pub(crate) const NO_WORDS_LINE: &str = "Sorry, I lost my words there. Could you ask me again?";
 
 /// `on` exactly, off unless set (the product owner, 27 Nov 2026: "we just
 /// start with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
