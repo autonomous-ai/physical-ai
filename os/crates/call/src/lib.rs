@@ -32,13 +32,15 @@
 //! (`hearing/line`) when no model heard it. A stop or a pause is a verdict of
 //! its own, said at once, and is not a line to answer.
 //!
-//! It has no topic yet for a turn a paired computer opened or the lamp opened
-//! itself: the voice calls those lines itself.
+//! Last, one **settled** verdict for every line whose final `hearing/line` came
+//! (contract 0.114): what the line was, for good. A line a paired computer
+//! opened has that one alone.
 mod asked;
 pub use asked::opens_with;
 
 use pai_msgs::{
-    CallKind, CallVerdict, Called, CalledWhy, HearingLine, ThoughtListening, TurnState, Voice, Went,
+    CallKind, CallVerdict, Called, CalledWhy, HearingLine, OpenedBy, ThoughtListening, TurnState,
+    Voice, Went,
 };
 use std::collections::VecDeque;
 
@@ -140,8 +142,9 @@ struct Line {
     for_the_lamp: bool,
     /// How its words open.
     opening: asked::Opening,
-    /// Typed on the lamp itself, so for the lamp.
-    typed: bool,
+    /// Who opened it, when its words are read (contract 0.114): typed on the
+    /// lamp itself, by a hand or by a paired computer, it is for the lamp.
+    opened: Option<OpenedBy>,
     /// Begun while the lamp's words were paused.
     in_a_pause: bool,
     /// The stop or pause heard in it so far.
@@ -153,6 +156,14 @@ struct Line {
     unsure: bool,
     /// When a model last heard a stop or a pause in it.
     stop_at_us: Option<u64>,
+    /// How it was called, once judged, and the name's score.
+    called: Option<(Called, Option<f32>)>,
+    /// It is over, its words read if it had any: once judged, its settled
+    /// verdict is said, once.
+    heard: bool,
+    settled: bool,
+    /// Its name was said on a verdict (`kind` `start`).
+    named: bool,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -233,12 +244,16 @@ impl Call {
             ended_us: None,
             for_the_lamp: false,
             opening: asked::Opening::default(),
-            typed: false,
+            opened: None,
             in_a_pause: self.paused_us.is_some(),
             asked: asked.map(|heard| heard.kind),
             asked_of_words: asked.is_some_and(|heard| heard.of_words),
             unsure: asked.is_some_and(|heard| heard.unsure),
             stop_at_us: asked.map(|heard| heard.at_us),
+            called: None,
+            heard: false,
+            settled: false,
+            named: false,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -269,7 +284,9 @@ impl Call {
     /// With no word named (`None`), the model couldn't say which: a pause,
     /// `unsure` (contract 0.67), so the lamp goes still at once, body and
     /// voice. The line's words then make it a stop, or say it was none.
-    pub fn stop_heard(&mut self, word: Option<CallKind>, now_us: u64) {
+    ///
+    /// False when it asked nothing: there was nothing for it to stop.
+    pub fn stop_heard(&mut self, word: Option<CallKind>, now_us: u64) -> bool {
         let unsure = word.is_none();
         let kind = word.unwrap_or(CallKind::Pause);
         let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
@@ -282,7 +299,7 @@ impl Call {
             CallKind::Start => false,
         };
         if !wanted {
-            return;
+            return false;
         }
         match open {
             Some(index) => {
@@ -302,15 +319,16 @@ impl Call {
                 self.say(String::new(), now_us, kind, unsure, now_us);
             }
         }
+        true
     }
 
     /// A line's words, once it is over (`hearing/line`), read at `now_us`:
     /// the backup for what no model heard, and what tells "stop" from "stop,
     /// and what time is it".
     pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
-        let Some(words) = heard.words.as_deref().filter(|_| heard.r#final) else {
+        if !heard.r#final {
             return;
-        };
+        }
         // A line whose start was never read (it was over between two looks, or
         // this program began after it) begins with its words.
         if !self.lines.iter().any(|line| line.id == heard.line) {
@@ -331,11 +349,22 @@ impl Call {
             return;
         };
         let line = &mut self.lines[index];
+        if line.settled {
+            return;
+        }
+        line.heard = true;
+        // A voice before 0.114 says a typed line so.
+        let typed = heard.called.why == Some(CalledWhy::Typed);
+        line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));
+        // One seen only once it was over is judged now: its words are here.
+        line.judged &= line.called.is_some() || line.asked.is_some();
+        let Some(words) = heard.words.as_deref() else {
+            return;
+        };
         // The sound and the words agree on a stop: what else is in a short
         // line is the name, written wrong.
         let kind = asked::stop_or_pause(words)
             .or_else(|| line.stop_at_us.and_then(|_| asked::ends_in_one(words)));
-        line.typed = heard.called.why == Some(CalledWhy::Typed);
         match (line.asked, kind) {
             // One word, or none: the stop itself, written wrong ("Top."). What
             // the model heard stands, and the line is never answered. Not so
@@ -357,6 +386,11 @@ impl Call {
                 line.asked = None;
                 line.unsure = false;
                 line.judged = true;
+                let window = Called {
+                    open: true,
+                    why: Some(CalledWhy::Window),
+                };
+                line.called = Some((window, None));
                 let verdict = CallVerdict {
                     line: line.id.clone(),
                     called: Called {
@@ -368,6 +402,7 @@ impl Call {
                     at_us: now_us,
                     kind: None,
                     unsure: false,
+                    settled: false,
                 };
                 self.more.push(verdict);
             }
@@ -386,6 +421,7 @@ impl Call {
                     at_us: now_us,
                     kind: None,
                     unsure: false,
+                    settled: false,
                 };
                 self.more.push(verdict);
             }
@@ -461,6 +497,7 @@ impl Call {
             at_us: now_us,
             kind: Some(kind),
             unsure,
+            settled: false,
         });
     }
 
@@ -611,10 +648,18 @@ impl Call {
             if a_call {
                 self.called_us = Some(line.ended_us.unwrap_or(now_us));
             }
-            let kind = (called.why == Some(CalledWhy::Name)).then_some(CallKind::Start);
+            // The name heard in it, whatever called it: the lamp turns to who said it.
+            let kind = (called.open && line.asked.is_none() && self.is_named(line))
+                .then_some(CallKind::Start);
             let line = &mut self.lines[index];
             line.judged = true;
             line.a_call = a_call;
+            line.called = Some((called, score));
+            line.named |= kind == Some(CallKind::Start);
+            // A computer's line has its settled verdict alone.
+            if called.why == Some(CalledWhy::Computer) {
+                continue;
+            }
             verdicts.push(CallVerdict {
                 line: line.id.clone(),
                 called,
@@ -623,7 +668,25 @@ impl Call {
                 at_us: now_us,
                 kind,
                 unsure: line.unsure,
+                settled: false,
             });
+        }
+        for index in 0..self.lines.len() {
+            let line = &self.lines[index];
+            // The name heard in a line something else called first: said as
+            // soon as it is heard, for the lamp turns to who called it.
+            let calls = line.called.is_some_and(|(called, _)| called.open) && line.asked.is_none();
+            let named = calls && !line.named && self.is_named(line);
+            let line = &mut self.lines[index];
+            if named {
+                line.named = true;
+                verdicts.push(verdict_on(line, false, now_us));
+            }
+            // Last, so what it asked is said before it is told for good.
+            if line.heard && line.judged && !line.settled {
+                line.settled = true;
+                verdicts.push(verdict_on(line, true, now_us));
+            }
         }
         verdicts
     }
@@ -639,6 +702,14 @@ impl Call {
             })
             .map(|&(_, score)| score)
             .reduce(f32::max)
+    }
+
+    /// Whether the lamp's name was heard in `line`, or is in its words.
+    fn is_named(&self, line: &Line) -> bool {
+        line.opening.names
+            || self.best_hearing(line.start_us).is_some_and(|score| {
+                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+            })
     }
 
     /// The verdict on `line` at `now_us`, and the best hearing of the name
@@ -669,17 +740,15 @@ impl Call {
             || since(self.words_ended_us, WINDOW_US)
             || since(self.paused_us, WINDOW_US)
             || since(self.called_us, CALL_CARRIES_US);
-        let why = if line.typed {
+        let why = if line.opened == Some(OpenedBy::Typed) {
             Some(CalledWhy::Typed)
-        } else if tapped {
+        } else if line.opened == Some(OpenedBy::Computer) {
+            Some(CalledWhy::Computer)
+        } else if tapped || line.opened == Some(OpenedBy::Touch) {
             Some(CalledWhy::Touch)
         } else if going_on {
             Some(CalledWhy::Window)
-        } else if line.opening.names
-            || score.is_some_and(|score| {
-                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
-            })
-        {
+        } else if self.is_named(line) {
             Some(CalledWhy::Name)
         } else if line.for_the_lamp {
             Some(CalledWhy::ForMe)
@@ -700,6 +769,30 @@ impl Call {
             },
             score,
         ))
+    }
+}
+
+/// The verdict on `line`, judged already: for good, once its words are read
+/// (`settled`, contract 0.114), or an early one.
+fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
+    let none = Called {
+        open: false,
+        why: None,
+    };
+    let (called, score) = match (line.asked, line.called) {
+        (None, Some(called)) => called,
+        _ => (none, None),
+    };
+    let start = (called.open && line.named).then_some(CallKind::Start);
+    CallVerdict {
+        line: line.id.clone(),
+        kind: line.asked.or(start),
+        called,
+        score,
+        waited_ms: waited_ms(line.start_us, now_us),
+        at_us: now_us,
+        unsure: false,
+        settled,
     }
 }
 

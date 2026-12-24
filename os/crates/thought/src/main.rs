@@ -6,8 +6,8 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, Online, RobotOutcome,
+    SaidLine, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -305,8 +305,9 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
-/// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
-/// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
+/// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
+/// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
+/// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
 /// With its id, and its words as the moments after it tell them, if it had any.
 fn line_told(message: &Message, now_us: u64) -> Option<(String, String, Option<stream::Heard>)> {
     let line: HearingLine = message.parse().ok()?;
@@ -322,7 +323,8 @@ fn line_told(message: &Message, now_us: u64) -> Option<(String, String, Option<s
         at_us: now_us,
         line: line.line.clone(),
         text,
-        to_lamp: line.called.open,
+        // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
+        to_lamp: line.called.open.then_some(true),
     });
     Some((line.line, told.to_string(), heard))
 }
@@ -529,6 +531,9 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
+    // (contract 0.114).
+    let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
@@ -646,6 +651,14 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            for message in take(&mut verdicts) {
+                if let Ok(verdict) = message.parse::<CallVerdict>()
+                    && verdict.check().is_ok()
+                    && !verdict.line.is_empty()
+                {
+                    fresh.called.push((verdict.line, verdict.called));
+                }
             }
             if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
                 message

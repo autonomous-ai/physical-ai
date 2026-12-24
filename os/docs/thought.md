@@ -111,8 +111,10 @@ moment, made of:
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
   `  - 1 s ago: arrived (track-1)`;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
-  message.
+  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
+  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
+  out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
+  one that comes after its step began is not.
 
 **What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
 `What was said, oldest first:`, then

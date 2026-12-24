@@ -279,7 +279,14 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                         StopWord::Stop => CallKind::Stop,
                         StopWord::Pause => CallKind::Pause,
                     });
-                    call.stop_heard(word, clock_now());
+                    // Said, or a stop word that led to nothing can't be told from one
+                    // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
+                    if !call.stop_heard(word, clock_now()) {
+                        eprintln!(
+                            "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
+                            heard.score
+                        );
+                    }
                     true
                 }
                 _ => false,
@@ -369,9 +376,10 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             if verdict.check().is_err() {
                 continue;
             }
-            if verdict.called.open {
+            // Each line once, by its settled verdict.
+            if verdict.settled && verdict.called.open {
                 counts.called += 1;
-            } else {
+            } else if verdict.settled {
                 counts.not_called += 1;
             }
             let judged = match (verdict.kind, verdict.called.why) {
@@ -383,12 +391,13 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 .score
                 .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
             eprintln!(
-                "pai-call: line {} {judged} after {} ms (best hearing {best})",
+                "pai-call: line {} {}{judged} after {} ms (best hearing {best})",
                 if verdict.line.is_empty() {
                     "not begun yet:"
                 } else {
                     &verdict.line
                 },
+                if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);

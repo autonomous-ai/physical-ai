@@ -377,6 +377,9 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
+    /// goes out before anyone has judged it (contract 0.114).
+    pub called: Vec<(String, pai_msgs::Called)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -409,8 +412,9 @@ pub struct Heard {
     /// Its `hearing/line` id.
     pub line: String,
     pub text: String,
-    /// Said to the lamp, by the call's verdict; else only heard in the room.
-    pub to_lamp: bool,
+    /// Whether it was said to the lamp, as far as the line itself says. `pai-call`'s word on it
+    /// (`Fresh::called`) settles it, and may come after the line; none yet, and it isn't guessed.
+    pub to_lamp: Option<bool>,
 }
 
 /// One line the lamp said, as `voice/line` gives it.
@@ -916,6 +920,9 @@ pub struct Stream {
     events: Vec<(u64, String)>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
+    /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
+    /// itself, or while the line waits for its step.
+    called: Vec<(String, pai_msgs::Called)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -995,6 +1002,7 @@ impl Stream {
             events: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
+            called: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1002,6 +1010,30 @@ impl Stream {
             let_go: 0,
             cause_id: None,
         }
+    }
+
+    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One it
+    /// has said nothing of is told as `hearing/line` had it.
+    fn lines_told(&self) -> Vec<(u64, String)> {
+        self.lines
+            .iter()
+            .enumerate()
+            .map(|(n, (at_us, line))| {
+                let called = self
+                    .line_ids
+                    .get(n)
+                    .and_then(|id| self.called.iter().find(|(of, _)| of == id))
+                    .and_then(|(_, called)| serde_json::to_value(called).ok());
+                let told = match (serde_json::from_str::<Value>(line), called) {
+                    (Ok(Value::Object(mut fields)), Some(called)) => {
+                        fields.insert("called".to_owned(), called);
+                        Value::Object(fields).to_string()
+                    }
+                    _ => line.clone(),
+                };
+                (*at_us, told)
+            })
+            .collect()
     }
 
     /// Lets go of everything waiting for the next moment.
@@ -1147,10 +1179,11 @@ impl Stream {
             .iter()
             .filter(|heard| !self.line_ids.contains(&heard.line))
             .map(|heard| {
-                let who = if heard.to_lamp {
-                    "they said to you"
-                } else {
-                    "heard in the room"
+                // `pai-call`'s word on it stands, whenever it came.
+                let who = match heard.to_lamp {
+                    Some(true) => "they said to you",
+                    Some(false) => "heard in the room",
+                    None => "they said",
                 };
                 (heard.at_us, who, &heard.text, false)
             });
@@ -1193,7 +1226,7 @@ impl Stream {
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
-            text.push_str(&told(&self.lines, now_us));
+            text.push_str(&told(&self.lines_told(), now_us));
         }
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
@@ -1351,7 +1384,7 @@ impl Stream {
             parts.push(format!("events: {}", joined(&self.events)));
         }
         if !self.lines.is_empty() {
-            parts.push(format!("heard: {}", joined(&self.lines)));
+            parts.push(format!("heard: {}", joined(&self.lines_told())));
         }
         if shown > 0 {
             parts.push("a picture".into());
@@ -1423,6 +1456,11 @@ impl Stream {
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
         self.keep_to_room();
+        for (line, called) in std::mem::take(&mut fresh.called) {
+            self.called.retain(|(of, _)| *of != line);
+            self.called.push((line, called));
+        }
+        keep_newest(&mut self.called, MOST_KEPT);
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }
@@ -1513,6 +1551,11 @@ impl Stream {
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
         self.heard.extend(fresh.heard);
+        for heard in &mut self.heard {
+            if let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line) {
+                heard.to_lamp = Some(called.open);
+            }
+        }
         self.keep_to_room();
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);

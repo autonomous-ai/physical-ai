@@ -220,7 +220,7 @@ pub fn call(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     let program = bin.join(CALL_PROGRAM);
     if !program.is_file() {
         return Err(format!(
-            "no {CALL_PROGRAM} beside pai-sim: no call/verdict, so no stop or pause by voice reaches the gate"
+            "no {CALL_PROGRAM} beside pai-sim: no call/verdict, so no line is answered and no stop or pause by voice reaches the gate"
         ));
     }
     Ok(Part {
