@@ -89,18 +89,21 @@ things, their days, and what they like and don't like from the lamp. Its whole c
 **On the lamp** (contract 0.100), with `--second-config`, a thread of its own
 makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
 most once every 5 minutes, and once at the start, so it never holds up a reply:
-- **What's new** is the room's talk `pai-memory` journalled after the last
+- **A list for each person** memory has an id for, made from that person's own lines alone, and
+  one for the room, from the lines of nobody known and the day's notes. Every one with
+  something new is made in the same round, one after another, and one that fails holds up no other.
+- **What's new** is the talk `pai-memory` journalled under that person, or the room, after the last
   exchange the last list read (`memory/recall`'s `exchanges_after`, 100 at a
   time, at most 6,400), each line with its time where the lamp stands, and
-  today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
+  for the room, today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
   lines). The first list after a start reads only the newest 200 lines: the
   ones before were read by the lists before it. With nothing new it asks no
   model.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made and the notes with the last, so a busy day loses no line.
-- **The list as it is** is `memory/page`'s `learned` page, and the new one
-  replaces it by `memory/remember`'s `{op: "learned", from, list}`, written after
+- **The list as it is** is `memory/page`'s `learned` page (with `who`, that person's), and the new one
+  replaces it by `memory/remember`'s `{op: "learned", from, list}` (with `person`, theirs), written after
   each conversation, so one that fails loses none before it
   ([memory.md](memory.md), "The pages").
 - **A failure** (memory not answering, no key, the model's refusal, no list in
@@ -110,18 +113,18 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
 - **A conversation the model never answers** is passed over after two rounds
   that got no further, but only once a later one is answered (at most three in a
   round), so while the model is out of reach nothing is lost.
-- **A forget** that removed any talk (one thing, one person or everything)
-  removes the list in `pai-memory` itself, since it can't be told which entry
-  came from what was forgotten, and moves the list's mark on. `pai-learn` takes
+- **A forget** of one thing or everything that removed any talk
+  removes every list in `pai-memory` itself, since it can't be told which entry
+  came from what was forgotten; one of a person removes theirs and the room's. Each moves
+  the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
   (`forgotten`). When it finds the mark moved, or memory started again, it reads
-  the newest 200 lines again as at a start, so the list comes back from what's
-  left. Each list made is one journal line:
+  the newest 200 lines of each again as at a start, so the lists come back from what's
+  left. Each round that made any is one journal line:
   how many entries, from how many lines and notes, in how many ms; never a
   word.
-- **Not yet:** a person's own lines (only the room's are read, as the mind
-  journals them), the lamp's feeling for each line, and the virtual lamp,
+- **Not yet:** a reader of a person's own list (the mind and the thinking read the room's), the lamp's feeling for each line, and the virtual lamp,
   which passes no settings.
 
 **Off the lamp**, the engine runs once, off the bus:
