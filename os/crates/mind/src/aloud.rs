@@ -166,7 +166,7 @@ impl Mind {
         }
         loop {
             let turn = self.aloud_turn.lock().await;
-            self.let_go();
+            self.drop_settled();
             if !self.waits(&id) {
                 return None;
             }
@@ -190,7 +190,7 @@ impl Mind {
     /// are answered with it (contract 0.117's `earlier`). They wait until that answer was heard: the
     /// voice knows nothing of them, and tells of `line` alone when it was not.
     pub(crate) fn take_along(&self, line: &mut Line) -> Along<'_> {
-        self.let_go();
+        self.drop_settled();
         let along = Along {
             mind: self,
             line: line.line.clone(),
@@ -265,7 +265,7 @@ impl Mind {
 
     /// Lets go of what need not be answered any more: what was said before the person's own stop
     /// or "wait", or before a forget, and what they asked for that was already asked of an actor.
-    fn let_go(&self) {
+    fn drop_settled(&self) {
         let forgot_us = self.senses.forgot_us();
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.retain(|one| {
@@ -320,7 +320,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(&ids);
                 }
-                self.let_go();
+                self.drop_settled();
                 let _ = told.send(said == Some(true));
             }
         );
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(part(&mut ready).as_deref(), Some("One. Two three."));
         assert_eq!(part(&mut ready), None);
         // Two that don't fit together go apart; one too long is parted at a space, never in a word.
-        let long = "caf\u{e9} ".repeat(170).trim().to_owned();
+        let long = "caf\u{e9} ".repeat(120).trim().to_owned();
         let longer = "caf\u{e9} ".repeat(400).trim().to_owned();
         let mut ready: VecDeque<String> = [&long, &long, &longer].map(String::clone).into();
         let mut parts = Vec::new();
@@ -546,7 +546,7 @@ mod tests {
         }
         assert_eq!(parts[..2], [long.clone(), long.clone()]);
         let all = parts.join(" ");
-        assert_eq!(all.split_whitespace().count(), 170 + 170 + 400);
+        assert_eq!(all.split_whitespace().count(), 120 + 120 + 400);
         assert!(all.split_whitespace().all(|word| word == "caf\u{e9}"));
         // One that fills a part to its last byte leaves no room for a space either.
         let full = "a".repeat(MOST_SAY_BYTES);
