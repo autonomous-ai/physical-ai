@@ -5237,7 +5237,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
-**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop` for a big sadness. No model is offered them, though the stream reads by these names how they ended.
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop` and `startle` for a big sadness and a big surprise. No model is offered them, though the stream reads by these names how they ended.
 
 | move | |
 |---|---|
@@ -5245,6 +5245,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | `shrink` | the head 110 down and the base 130 aside in 0.35 s, there 0.8 s, a quick look half back, away again for 0.8 s, back over 0.9 s; sides in turn |
 | `hide` | the head 120 down and the base 90 aside over 1.1 s, there 1.2 s, half a look back, away again for 0.5 s, back over 1.2 s; sides in turn |
 | `droop` | a breath in (0.6 s), then all of it sinks over 2 s (shoulder 170, elbow -260, the head 170 down), the base goes 80 to one side and 80 to the other over 3.1 s, a sigh, down there 1.2 s, back over 1.8 s: 10 s; the first side in turn |
+| `startle` | up and back by the arm (shoulder 100, elbow 260) with the head 60 up, in 0.6 s, still for 2.2 s; then half of the way back with the head 40 down, looking for 0.9 s, back over 1.1 s |
 
 They have one size and take no `level`. The tests hold them to the generator's bounds, and to V1's anti-tip rule from the stood-up pose.
 

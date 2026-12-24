@@ -26,14 +26,15 @@ fn apart(one: &Dials, other: &Dials) -> f32 {
 const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("confused", None, 0.0, 0.0),
     ("curious", None, 1.0, 1.0),
-    // Read as amused, 6 of 7.
-    ("excited", None, 1.0, 0.0),
+    // Read as amused, 6 of 7, and as playful by both readers once it stood beside `laugh`.
+    ("excited", Some(0.7), 1.0, 0.4),
     ("fear", None, -1.0, -1.0),
     ("goodbye", None, 1.0, -1.0),
     ("greeting", None, 1.0, 1.0),
     // Read as excited, 7 of 7.
     ("happy_wiggle", Some(1.0), 1.0, 1.0),
-    ("laugh", None, 1.0, 0.0),
+    // Read as amused, by both of the readers it was shown to as playful's.
+    ("laugh", Some(0.7), 1.0, 0.0),
     // Read as surprised, 5 of 7.
     ("listening", None, 0.0, -1.0),
     // Read as happy, 6 of 7.
@@ -50,7 +51,7 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
 
 /// The gestures drawn for a feeling none of v1's was mostly read as, by name on `body/move`: energy, warmth
 /// and direction, at that feeling.
-const OURS: [(&str, [f32; 3]); 1] = [("droop", [0.15, -1.0, 0.0])];
+const OURS: [(&str, [f32; 3]); 2] = [("droop", [0.15, -1.0, 0.0]), ("startle", [0.9, 0.0, -1.0])];
 
 /// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
 /// authored from the design's table, as no recording gives them. One that suits two feelings is here
@@ -172,9 +173,9 @@ mod tests {
     #[test]
     fn energy_is_how_fast_the_recording_goes() {
         let energy = |name: &str| all().iter().find(|one| one.0 == name).unwrap().1.energy;
+        assert!(energy("scanning") < energy("curious"));
         assert!(energy("curious") < energy("greeting"));
-        assert!(energy("greeting") < energy("excited"));
-        assert!(energy("excited") < energy("laugh"));
+        assert!(energy("greeting") < energy("goodbye"));
     }
 
     /// Each feeling's first gesture: the one that was read as it, where the films gave it one. A
@@ -186,9 +187,9 @@ mod tests {
             (Kind::Curious, "curious"),
             (Kind::Happy, "playful"),
             (Kind::Excited, "happy_wiggle"),
-            (Kind::Amused, "excited"),
+            (Kind::Amused, "laugh"),
             (Kind::Playful, "excited"),
-            (Kind::Surprised, "shock"),
+            (Kind::Surprised, "startle"),
             (Kind::Scared, "fear"),
             (Kind::Shy, "shy"),
             (Kind::Sad, "droop"),

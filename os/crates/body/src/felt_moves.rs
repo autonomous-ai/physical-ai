@@ -7,6 +7,8 @@
 //! - `hide` (shy): the same way slowly, with half a look back.
 //! - `droop` (sad, and big): a breath in, all of the lamp sinks slowly, the low head goes from side to
 //!   side, a sigh, and it stays down. v1's `sad` and `sleepy` both only sink, and are read as sleepy.
+//! - `startle` (surprised, and big): `recoil` twice as far, still for two seconds, and then the head
+//!   comes down to look at what it was.
 //!
 //! Each is held long enough to be seen, over a second at its farthest. `recoil` goes up by the arm,
 //! as [`crate::clips`]' look up does: a standing head has no room above it. `shrink` and `hide` are
@@ -55,23 +57,31 @@ const DROOP: &Way = &[
     (24, [180, 0, 0, 180, -280]),
     (36, [0; 5]),
 ];
+const STARTLE: &Way = &[
+    (11, [-60, 0, 0, 100, 260]),
+    (44, [-60, 0, 0, 100, 260]),
+    (16, [40, 0, 0, 30, 100]),
+    (18, [40, 0, 0, 30, 100]),
+    (22, [0; 5]),
+];
 
 /// Each move's last side: the left when true.
-type Sides = [AtomicBool; 4];
+type Sides = [AtomicBool; 5];
 
 /// The move `name`, to the other side than its own last time. None for any other name.
 pub fn played(name: &str) -> Option<&'static Clip> {
-    static SIDES: Sides = [const { AtomicBool::new(false) }; 4];
+    static SIDES: Sides = [const { AtomicBool::new(false) }; 5];
     played_on(name, &SIDES)
 }
 
 fn played_on(name: &str, sides: &Sides) -> Option<&'static Clip> {
-    static MADE: LazyLock<[[Clip; 2]; 4]> = LazyLock::new(|| {
+    static MADE: LazyLock<[[Clip; 2]; 5]> = LazyLock::new(|| {
         [
             ("recoil", RECOIL),
             ("shrink", SHRINK),
             ("hide", HIDE),
             ("droop", DROOP),
+            ("startle", STARTLE),
         ]
         .map(|(name, way)| [1, -1].map(|side| drawn(name, way, side)))
     });

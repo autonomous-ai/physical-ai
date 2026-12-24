@@ -159,7 +159,9 @@ impl FeltKind {
             Self::Curious => (0.5, 1.0, 1.0),
             Self::Excited => (1.0, 1.0, 1.0),
             Self::Happy => (0.9, 1.0, 1.0),
-            Self::Amused | Self::Playful => (0.7, 1.0, 0.0),
+            Self::Amused => (0.7, 1.0, 0.0),
+            // As amused, and a little toward whoever it plays with.
+            Self::Playful => (0.7, 1.0, 0.4),
             Self::Surprised => (0.9, 0.0, -1.0),
             Self::Scared => (0.9, -1.0, -1.0),
             Self::Shy => (0.15, 1.0, -1.0),

@@ -75,7 +75,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
 - Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (mọi tên theo hợp đồng).
 
-**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop` khi đèn rất buồn. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
+**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop` và `startle` khi đèn rất buồn và rất ngạc nhiên. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
 
 | động tác | |
 |---|---|
@@ -83,6 +83,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 | `shrink` | đầu cúi 110 và đế quay 130 sang bên trong 0,35 giây, giữ 0,8 giây, liếc nhanh lại nửa đường, quay đi lần nữa 0,8 giây, về trong 0,9 giây; lần lượt mỗi bên |
 | `hide` | đầu cúi 120 và đế quay 90 sang bên trong 1,1 giây, giữ 1,2 giây, liếc lại nửa đường, quay đi lần nữa 0,5 giây, về trong 1,2 giây; lần lượt mỗi bên |
 | `droop` | như hít vào (0,6 giây), rồi cả đèn chùng xuống trong 2 giây (vai 170, khuỷu -260, đầu cúi 170), đế quay 80 sang bên này rồi 80 sang bên kia trong 3,1 giây, một hơi thở dài, ở yên dưới đó 1,2 giây, về trong 1,8 giây: tổng cộng 10 giây; lần lượt bắt đầu từ mỗi bên |
+| `startle` | cánh tay đưa đèn lên và lùi lại (vai 100, khuỷu 260), đầu ngẩng 60, trong 0,6 giây; đứng yên 2,2 giây; rồi về nửa đường, đầu cúi 40, nhìn trong 0,9 giây; về trong 1,1 giây |
 
 Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử giữ chúng trong giới hạn của bộ sinh động tác, và trong luật chống lật của V1 từ tư thế đứng.
 
