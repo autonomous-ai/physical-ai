@@ -128,7 +128,7 @@ fn lift(light: Light, clock_id: &str, now_us: u64, lasts_us: u64) -> LightReques
 /// lowest (`ring_loop::ring_face::Lit::first`, `ring_light::first`, and the
 /// virtual lamp's `ring::rest`). A lamp nobody has touched since it started,
 /// and the virtual lamp, which never says `light/command`, lift from it.
-fn at_first() -> Light {
+pub fn at_first() -> Light {
     Light {
         on: true,
         colour: "warm".to_owned(),
@@ -211,7 +211,11 @@ impl Notice {
             return None;
         };
         if self.hearing.as_ref().is_none_or(|now| now.line != line) {
-            let light = lifted(person.unwrap_or(&at_first()));
+            // Over a light they work by it stays still: the line may be for somebody else, and the
+            // head turns to them all the same.
+            let first = at_first();
+            let over = Some(person.unwrap_or(&first)).filter(|own| own.level <= crate::glow::LOW);
+            let light = over.and_then(lifted);
             self.hearing = Some(Hearing {
                 line: line.to_owned(),
                 ask: light.map(|light| lift(light, clock_id, now_us, LOOK_US)),
@@ -388,7 +392,7 @@ mod tests {
     #[test]
     fn a_line_heard_lifts_the_light_from_its_beginning_to_its_end() {
         let mut notice = Notice::default();
-        let person = white(3);
+        let person = white(crate::glow::LOW);
         let mut asks = Vec::new();
         for now in (0..12 * S).step_by(20_000) {
             let line = match now {
@@ -410,7 +414,7 @@ mod tests {
         }
         assert!(asks.iter().all(|(_, why, ask)| {
             ask.check().unwrap();
-            *why == Why::Heard && ask.light == white(4)
+            *why == Why::Heard && ask.light == white(crate::glow::LOW + 1)
         }));
         let (first, second): (Vec<_>, Vec<_>) = asks.iter().partition(|(at, ..)| *at < 7 * S);
         for (said, from, to) in [(first, 2 * S, 6 * S), (second, 8 * S, 9 * S)] {
@@ -442,15 +446,19 @@ mod tests {
         };
         let off = Light {
             on: false,
-            ..white(3)
+            ..white(1)
         };
         let mut dark = Notice::default();
+        let mut work = Notice::default();
         let mut held = Notice::default();
         for now in (S..3 * S).step_by(20_000) {
             assert!(step(&mut dark, now, true, &off).is_none());
-            assert!(step(&mut held, now, false, &white(3)).is_none());
+            assert!(step(&mut held, now, false, &white(1)).is_none());
+            for level in crate::glow::LOW + 1..=Light::BRIGHTEST {
+                assert!(step(&mut work, now, true, &white(level)).is_none());
+            }
         }
-        assert!(step(&mut held, 3 * S, true, &white(3)).is_some());
+        assert!(step(&mut held, 3 * S, true, &white(1)).is_some());
     }
 
     /// Someone comes to the lamp: the ring lifts one level in the tick

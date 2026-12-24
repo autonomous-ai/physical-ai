@@ -2637,15 +2637,20 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 
 | Feeling | Top of a breath, share of the way down | One breath |
 |---|---|---|
-| none, curious, confused | 0.08 | 5.2 s |
-| excited | 0 | 3.4 s |
-| surprised | 0 | 3.8 s |
-| happy, amused, playful | 0 | 4.4 s |
-| scared | 0.16 | 3.8 s |
-| shy | 0.16 | 6.0 s |
-| sad | 0.18 | 7.5 s |
+| none | 0.08 | 5.2 s |
+| curious | 0.08 | 5.2 s |
+| excited | 0.00 | 3.4 s |
+| happy | 0.02 | 3.8 s |
+| amused | 0.05 | 4.5 s |
+| playful | 0.05 | 4.5 s |
+| surprised | 0.20 | 3.8 s |
+| scared | 0.20 | 3.8 s |
+| shy | 0.20 | 7.9 s |
+| sad | 0.16 | 7.9 s |
 | sleepy | 0.20 | 9.0 s |
+| confused | 0.08 | 5.2 s |
 
+  The names have no line of their own in the code: the height and the speed are read from the feeling's dials ([mood.md](mood.md)), and the table is what the eleven come to.
 - **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
 - **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
 - **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
