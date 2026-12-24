@@ -18,8 +18,6 @@ if socket.gethostname() != "lamp-" + ID and not SIM:
     sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
 env = open("/etc/lampOS/body/lamp.env").read()
 nums = lambda key: [int(x) for x in re.findall(key + r" ([\d,]+)", env)[-1].split(",")]
-if "--body v2" not in env and not SIM:
-    sys.exit("body v2 only: on a v1 arm nothing holds a limp elbow")
 p, r, y = nums("--home"); s, e = nums("--folded-arm"); FOLD = {1: y, 2: s, 3: e, 4: r, 5: p}
 STAND = {1: y, 2: s + 431, 3: e + 1, 4: r, 5: p - 994}
 NAME = {1: "base yaw", 2: "shoulder", 3: "elbow", 4: "wrist roll", 5: "head pitch"}
@@ -133,6 +131,8 @@ def sweep(joint, lo, hi):
         elif time.time() - since > limit:
             stop[0] = stop[0] or f"{NAME[joint]}: held up at {pos[joint]}"
     moving[0] = 0
+    drops = lambda w: [x for x in out if x[0] == w]
+    print(f"ROW {joint},{SPEED},{done[1]},{len(drops(1))},{done[-1]},{len(drops(-1))},{' '.join(f'{(x[1] - FOLD[joint]) * 360 / 4096:.0f}' for x in out)},{'+'.join(str(i) for i in sorted({i for x in out for i in x[4]}))}", flush=True)
     part = lambda w: f"{sum(x[0] == w for x in out)} in {done[w]}" + ("" if not any(x[0] == w for x in out) else " at " + ", ".join(deg(joint, x[1]) for x in out if x[0] == w))
     return f"SLOW {NAME[joint]}: drops turning up {part(1)}; turning down {part(-1)}"
 
@@ -150,6 +150,8 @@ if len(pos) < 5 or lost:
 if abs(pos[2] - FOLD[2]) > 60 or abs(pos[3] - FOLD[3]) > 60:
     sys.exit(f"the arm is not folded: {pos}")
 yaw, roll, nod = limits(1), limits(4), limits(5)
+if not (660 <= nod[0] < 1060 and nod[1] < 2590):   # the arm itself tells, as in factory-run.sh: lamp.env may still say v1
+    sys.exit(f"a v2 arm only (its head pitch goes from 738-892 to 2099-2466; this one {nod[0] - 60}-{nod[1] + 60}): on a v1 arm nothing holds a limp elbow")
 PLAN = [(4, *roll), (5, nod[0], FOLD[5] - 216), (1, *yaw), (2, FOLD[2] + 200, FOLD[2] + 701), (3, FOLD[3] + 1, FOLD[3] + 342)]
 PLAN = [x for sid in ONLY for x in PLAN if x[0] == sid]
 say(f"start: {SPEED} counts a second ({SPEED * 360 / 4096:.0f}° a second), at rest {pos}")
