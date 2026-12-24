@@ -648,7 +648,7 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
-        self.plans_said(now_us);
+        self.plans_said();
         self.start_plans(&gate, now_us);
         self.fold_alone(&gate, now_us);
         self.say_now(now_us);

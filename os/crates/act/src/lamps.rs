@@ -117,9 +117,8 @@ impl Together {
 /// This layer's part in it: `lib.rs` calls these.
 impl Act {
     /// Each word of `lamps/plan` since the last look. A plan called off has
-    /// its acts taken back: one that waits leaves its queue, and the body
-    /// ends a move under way.
-    pub(crate) fn plans_said(&mut self, now_us: u64) {
+    /// its acts taken back: the body ends a move under way.
+    pub(crate) fn plans_said(&mut self) {
         while let Ok(Some(message)) = self.plans.recv(Duration::ZERO) {
             let plan = match message.parse::<LampsPlan>() {
                 Ok(plan) => plan,
@@ -130,33 +129,37 @@ impl Act {
             };
             if let Heard::Off(acts) = self.together.plan(&plan) {
                 for act in acts {
-                    self.take_back(&act, now_us);
+                    self.take_back(&act);
                 }
             }
         }
     }
 
-    fn take_back(&mut self, act: &ActRequest, now_us: u64) {
+    fn take_back(&mut self, act: &ActRequest) {
         match self.turns.withdraw(&act.id, act.from) {
-            turns::Withdrawn::Waited(waited) => {
-                self.tell(&waited, "passed", Some("withdrawn"), now_us);
-            }
             turns::Withdrawn::Holds(turns::Device::Head) => {
                 self.parts.send(turns::Ask::End {
                     id: format!("{}-off", act.id),
                     of: act.id.clone(),
                 });
             }
-            // A light holds no device and lapses with its claim.
-            turns::Withdrawn::Holds(_) | turns::Withdrawn::Over => {}
+            // A light holds no device and lapses with its claim, and no act
+            // of a plan waits ([`Self::start_plans`]).
+            turns::Withdrawn::Waited(_) | turns::Withdrawn::Holds(_) | turns::Withdrawn::Over => {}
         }
     }
 
-    /// The plans whose start has come: their acts take their turns as any
-    /// other act does. Their line, if any, was judged when the ask went.
+    /// The plans whose start has come: their acts are weighed as any act is,
+    /// their line, if any, judged when the ask went. One that would wait for
+    /// its device doesn't: begun late it isn't together, so it ends here as
+    /// `busy`, and `pai-lamps` hears so on `robot/outcome`.
     pub(crate) fn start_plans(&mut self, gate: &turns::Gate, now_us: u64) {
         for act in self.together.due(now_us) {
-            let taken = self.turns.request(&act, gate, &|_| Some(true), now_us);
+            let mut taken = self.turns.request(&act, gate, &|_| Some(true), now_us);
+            if matches!(taken, turns::Taken::Waits | turns::Taken::Follows) {
+                self.turns.withdraw(&act.id, act.from);
+                taken = turns::Taken::Passed("busy");
+            }
             self.taken(&act, taken, now_us);
         }
     }
@@ -374,11 +377,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// An agreed plan's move takes the head at its start, not before. One
-    /// waiting behind a person's move when the plan is called off never goes,
-    /// and ends as withdrawn.
+    /// An agreed plan's move is weighed at its start, not before. With the
+    /// head busy then, it doesn't wait to start late: it ends as busy, and
+    /// never goes once the head is free.
     #[test]
-    fn a_plan_takes_its_turn_at_its_start_and_one_called_off_is_taken_back() {
+    fn a_plans_move_never_starts_late() {
         let (root, bus, mut act, _lamps) = unanswered("lamps-plan");
         let mut plans = bus
             .publisher_declared(LampsPlan::TOPIC, &LampsPlan::declaration(), "test")
@@ -401,12 +404,7 @@ mod tests {
         let taken = act.turns.request(&dance, &gate, &|_| None, now + 2);
         assert!(matches!(taken, turns::Taken::Given(_)));
         act.poll(start);
-        assert!(act.turns.has("5f2a-move"), "it waits its turn");
-        plans
-            .publish_json(pai_ipc::monotonic_us(), &plan("off", start))
-            .unwrap();
-        act.poll(start + 1);
-        assert!(!act.turns.has("5f2a-move"));
+        assert!(!act.turns.has("5f2a-move"), "nothing waits");
         let mut told = Vec::new();
         while let Ok(Some(message)) = ends.recv(Duration::ZERO) {
             let end: RobotOutcome = message.parse().unwrap();
@@ -416,7 +414,7 @@ mod tests {
             told.contains(&(
                 "5f2a-move".to_owned(),
                 Went::Dropped,
-                Some("withdrawn".to_owned())
+                Some("busy".to_owned())
             )),
             "{told:?}"
         );
