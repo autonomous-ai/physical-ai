@@ -35,7 +35,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
-  `talk` and `skills/run`, plus `act/turns`, what became of each request, and,
+  `talk` and `skills/run`, plus `act/turns`, what became of each request,
+  `robot/outcome` for an act no part will tell the end of (below), and,
   until 10 January 2027, `policy/decisions` for the SDK's apps.
 
 ## `act/request`
@@ -167,6 +168,16 @@ light and a paired computer's moves go as before.
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
   10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
+- **An act no part will tell the end of ends here** (contract 0.115), so the
+  mind that asked is told: one `robot/outcome` under the act's id.
+  - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was
+    asked before, so it ends as its part says. A `note` has none: memory keeps
+    it from the step itself.
+  - A talk the talker answered and left unsaid: `dropped`, `not_said`, by
+    `voice` as `talk`. One it gave no answer for may still be said, so nothing
+    is told.
+  - A light that could not be sent: `failed`, `not_sent`.
+  - What a part takes or refuses, that part tells.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part

@@ -283,7 +283,9 @@ impl Turns {
             return Taken::Passed("held");
         }
         if let Some(why) = held(request, gate) {
-            return Taken::Passed(why);
+            // An act already asked ends as its part says: only a new one ends here.
+            let asked = self.seen.contains(&request.id);
+            return Taken::Passed(if asked { "seen" } else { why });
         }
         if let Some(taken) = self.renew(request, now_us) {
             return taken;
