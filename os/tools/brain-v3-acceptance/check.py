@@ -422,6 +422,9 @@ def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
+        # `pai-actions` ends a timer's ask on the host's clock: it takes no scene clock (World, 24 Dec). A lamp has one clock.
+        if m.topic == "robot/outcome" and m.source == "actions":
+            continue
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
     report.check(len(clocks) <= 1, "one-clock",
                  f"every timed topic is stamped on one clock ({next(iter(clocks), 'none')})" if len(clocks) <= 1
@@ -1534,6 +1537,19 @@ def scene_first_arrival_awake(messages, report, args, requests):
     if not report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}"):
         return
     scene_first_arrival(messages, report, args, requests, which=-1)
+    # A lamp that breathes never holds still, so the body can place a face only by when its picture was taken (0.125).
+    # A build whose eyes say no age yet owes none: said, not judged.
+    looks = [m for m in on(messages, "humans/faces/tracked") if m.payload.get("faces") and m.recv_us >= back.recv_us]
+    if not any("age_ms" in m.payload for m in looks):
+        report.say("INFO", "aim-says-age", "the eyes don't say how old their picture is (before 0.125)")
+        return
+    aims = [m for m in on(messages, "body/gaze_command") if m.payload.get("face") and m.recv_us >= back.recv_us
+            and m.source == "attention"]   # a skill's look has no picture
+    bare = [m for m in aims if "age_ms" not in m.payload]
+    report.check(bool(aims) and not bare, "aim-says-age", f"all {len(aims)} aims say how old their picture is" if aims and
+                 not bare else f"{len(bare)} of {len(aims)} aims don't say how old their picture is, first at {ns(bare)}"
+                 if aims else "no aim at a face after the return")
+
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
@@ -2701,14 +2717,23 @@ def scene_seam_asks_end(messages, report, args, requests):
             return
         p = ends[0].payload
         ok = p.get("outcome") == want and (says is None or bool(p.get(says)))
+        # The talker's own reason, which its reply to `pai-act` leaves out: `late`, `voice`, `unsaid`, ... all end `not_said`.
+        quiet = next((m.payload["quiet"] for m in on(messages, "mind/decision") if m.payload.get("quiet")
+                      and ask.payload.get("id") in (m.payload.get("id"), m.payload.get("cause_id"))), None)
         report.check(ok, "ends-" + name, f"ended `{p.get('outcome')}`, why {p.get('why')}, by {p.get('by')}"
+                     + (f" (the talker: `{quiet}`)" if quiet else "")
                      + ("" if ok else f"; it was to end `{want}`" + (f" with its `{says}`" if says else "")))
         if want == "dropped" and turn is not None and turn.payload.get("turn") == "passed":
             report.check(p.get("why") == turn.payload.get("why"), "same-why-" + name,
                          f"`robot/outcome` says {p.get('why')}, `act/turns` {turn.payload.get('why')}")
 
     ended("passed", "body", "glance", "dropped", "why")
-    ended("no-such-move", "body", "somersault", "dropped", "why")
+    # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
+    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown_move)" in t]
+    if told:
+        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown_move)`")
+    else:
+        ended("no-such-move", "body", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")
     ended("cut", "skill", "dance", "cut", "by")
     ended("said", "talk", "ask what that knock", "did")
@@ -2863,9 +2888,10 @@ def scene_seam_sight_age(messages, report, args, requests):
                      "holds his line with no age" if not heard else f"tells his line as {heard} s ago"))
 
 
+# "Nobody has been here for 3 min", or core-loop-m2's words for a lamp that can't tell nobody from a shut camera (0.123):
+# "You see no face now. The last one you saw was 3 min ago."
 NOBODY = re.compile(r"\b(nobody|no one|no-one)\b[^.\n]*?\b(?:for|since)?\s*(\d+|less than a)\s*(s|sec|seconds?|min|minutes?|h|hours?)\b")
-# Contract 0.123: what it last saw, never that nobody is there.
-LAST_FACE = re.compile(r"\b(last one you saw) was (\d+|less than a) (s|min|h)\b")
+NO_FACE = re.compile(r"\b(see no face now)\. the last one you saw was (\d+|less than a) (s|min|h)\b")
 
 
 def scene_seam_nobody_told(messages, report, args, requests):
@@ -2884,7 +2910,7 @@ def scene_seam_nobody_told(messages, report, args, requests):
     told = [t for t in texts(sent[0])]
     report.check(not any("someone has been here with you" in t for t in told), "not-told-someone", "it isn't told that someone is there")
     ages = [(60 if unit[0] == "m" else 3600 if unit[0] == "h" else 1) * (1 if n.startswith("less") else int(n))
-            for t in told for _, n, unit in NOBODY.findall(t) + LAST_FACE.findall(t)]
+            for t in told for _, n, unit in NOBODY.findall(t) + NO_FACE.findall(t)]
     # Since he was last seen, or since the world gave him up; a minute told in words is rounded down.
     faces = [m.at_us for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks")) and m.at_us < line.at_us]
     longest = (line.at_us - max(faces, default=went[-1].at_us - 90_000_000)) / 1e6
