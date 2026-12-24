@@ -278,7 +278,7 @@ pub const CALLED: Clip = Clip {
 /// enough for someone in the room to see where the lamp looks (about 18
 /// degrees of the base, 9 of the head down; a glance's five read as nothing
 /// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
-/// a picture of it. The base's farthest is under `face_look`'s 240, at its
+/// a picture of it. The base's farthest is under a turn to a face's 240, at its
 /// pace. A standing head has no room above it, so the arm makes the look up
 /// ([`up`]).
 pub(crate) static LOOKS_AT: [Clip; 4] = [
@@ -450,46 +450,16 @@ const fn up() -> [[i16; 5]; 29] {
     frames
 }
 
-/// A face claim enters as the centred clip. The servo loop replaces it
-/// with the calibrated turn before arbitration, so reach, tip and speed
-/// checks see the actual frames. No allocation or camera I/O on that path.
-pub(crate) fn face_look([yaw, pitch]: [f32; 2]) -> &'static Clip {
-    // Twenty counts per bin (under one degree of rounding), inside
-    // GESTURE_REACH. Six steps out, four to look, six back.
-    const WIDTH: usize = 25;
-    const COUNT: usize = WIDTH * 21;
-    static FRAMES: [[[i16; 5]; 17]; COUNT] = {
-        let mut all = [[[0; 5]; 17]; COUNT];
-        let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10];
-        let mut i = 0;
-        while i < COUNT {
-            let mut j = 0;
-            while j < ease.len() {
-                all[i][j][0] = ((i / WIDTH) as i16 - 10) * 2 * ease[j];
-                all[i][j][2] = ((i % WIDTH) as i16 - 12) * 2 * ease[j];
-                all[i][16 - j] = all[i][j];
-                j += 1;
-            }
-            i += 1;
-        }
-        all
-    };
-    static CLIPS: [Clip; COUNT] = {
-        let mut clips = [Clip {
-            name: "look_at_face",
-            step_ms: 100,
-            frames: &FRAMES[0],
-        }; COUNT];
-        let mut i = 1;
-        while i < COUNT {
-            clips[i].frames = &FRAMES[i];
-            i += 1;
-        }
-        clips
-    };
-    let bin = |x: f32, limit: f32| ((x / 20.0).round().clamp(-limit, limit) + limit) as usize;
-    &CLIPS[bin(pitch, 10.0) * WIDTH + bin(yaw, 12.0)]
-}
+/// A look at the face in view (`look_at_face`): every frame nothing, for as
+/// long as a look holds the head. The turn itself is the gaze's
+/// ([`crate::gaze::Gaze::look_to`]), which goes there and stays. Drawn as a
+/// move out and back it was made beside the gaze's own turn to the same face,
+/// so the head went past them and swung back, at every look asked.
+pub(crate) static FACE_LOOK: Clip = Clip {
+    name: "look_at_face",
+    step_ms: 100,
+    frames: &[[0; 5]; 17],
+};
 
 /// Small moves of the head alone for a lamp at rest to shift by now and
 /// then (`crate::idle`): eased out over a second, held a second, eased back.

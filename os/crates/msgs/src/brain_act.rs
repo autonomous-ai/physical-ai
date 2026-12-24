@@ -3,7 +3,7 @@
 //! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
-use crate::brain_v3::check_id;
+use crate::brain_v3::{check_code, check_id};
 use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -287,6 +287,9 @@ impl ActAskReply {
         }
         if self.why.is_some() != (self.turn == "refused") {
             return invalid("a refusal says why, and only a refusal".into());
+        }
+        if let Some(why) = &self.why {
+            check_code("why", why)?;
         }
         Ok(())
     }

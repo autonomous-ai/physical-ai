@@ -7919,6 +7919,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // many steps no joint has been asked to move.
     let mut gaze = looking.map(Gaze::new);
     let mut face_target = crate::gaze::FaceTarget::default();
+    // A look at the face was asked, and has not begun to play.
+    let mut face_look_waits = false;
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
@@ -8411,26 +8413,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         if asked_now
             .gesture
-            .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
+            .is_some_and(|clip| std::ptr::eq(clip, &clips::FACE_LOOK))
         {
-            let turn = looking.and_then(|lens| face_target.turn(now, lens, look));
             // The stream's look at the face in view (piece Q, the PM's 12:25):
-            // the gaze follows it from now on in its small corrections, and a
-            // look at a face the head is already on is no new move: the clip
-            // plays still (`clips::face_look`'s middle, every frame nothing),
-            // said done as a look is, so the head doesn't turn out and back.
-            if turn.is_some()
-                && let Some(gaze) = gaze.as_mut()
-            {
+            // the gaze follows it from now on in its small corrections. Its
+            // turn there is made as the look begins to play, below.
+            face_look_waits = looking
+                .and_then(|lens| face_target.turn(now, lens, look))
+                .is_some();
+            if !face_look_waits {
+                asked_now.gesture = None;
+            } else if let Some(gaze) = gaze.as_mut() {
                 gaze.look_asked();
             }
-            asked_now.gesture = turn.map(|turn| {
-                if turn[0].abs() <= ALREADY_LOOKING[0] && turn[1].abs() <= ALREADY_LOOKING[1] {
-                    clips::face_look([0.; 2])
-                } else {
-                    clips::face_look(turn)
-                }
-            });
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
                     ("look_at_face", "dropped: no face in view"),
@@ -11318,6 +11313,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             } else if !asked_now.held {
+                // A look at the face begins: the turn is measured now and not
+                // as it was asked. The lamp may have risen in between, or the
+                // gate held it, and the gaze turned part of the way itself. A
+                // face the head is already on turns nothing.
+                if face_look_waits
+                    && playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK))
+                {
+                    face_look_waits = false;
+                    if let Some(turn) = looking
+                        .and_then(|lens| face_target.turn(now, lens, look))
+                        .filter(|turn| {
+                            turn[0].abs() > ALREADY_LOOKING[0] || turn[1].abs() > ALREADY_LOOKING[1]
+                        })
+                    {
+                        gaze.look_to(turn);
+                    }
+                }
                 look = gaze.step_placed(
                     seen,
                     mood,
@@ -13669,7 +13681,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
-            face_target = crate::gaze::FaceTarget::default();
+            (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
             started = bus.runtime.now();

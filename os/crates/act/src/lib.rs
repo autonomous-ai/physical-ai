@@ -122,11 +122,28 @@ impl Replied {
         }
     }
 
-    fn refused(why: impl Into<String>) -> Self {
+    /// `why` is a code, as the contract has it: words in its place are told as `refused`.
+    fn refused(why: &str) -> Self {
+        let why = if pai_msgs::is_code(why) {
+            why
+        } else {
+            "refused"
+        };
         Self {
             why: why.into(),
             ..Self::default()
         }
+    }
+
+    /// The call itself failed: its code, as `pai-mind` names them for its model.
+    fn failed(error: &io::Error) -> Self {
+        Self::refused(match error.kind() {
+            io::ErrorKind::NotConnected => "not_there",
+            io::ErrorKind::TimedOut => "no_answer",
+            io::ErrorKind::PermissionDenied => "not_allowed",
+            io::ErrorKind::WouldBlock => "busy",
+            _ => return Self::refused(&error.to_string()),
+        })
     }
 }
 
@@ -1492,13 +1509,12 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
                 .iter()
                 .any(|yes| reply[*yes] == true);
             let why = reply["why"].as_str().or(reply["code"].as_str());
+            let said = if accepted {
+                Replied::taken()
+            } else {
+                Replied::refused(why.unwrap_or("refused"))
+            };
             Replied {
-                accepted,
-                why: if accepted {
-                    String::new()
-                } else {
-                    why.unwrap_or("refused").to_owned()
-                },
                 next: reply["next"].as_str().map(str::to_owned),
                 // `pai-actions` says why in words (`error`), which the asker
                 // words its answer from.
@@ -1508,12 +1524,12 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
                         .get("error")
                         .map(|error| json!({"error": error.clone()})),
                 },
-                worded: None,
+                ..said
             }
         }
         Err(error) => {
             *slot = None;
-            Replied::refused(error.to_string())
+            Replied::failed(&error)
         }
     }
 }
@@ -1603,7 +1619,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
                 Err(error) => {
                     *clients.mind = None;
-                    Replied::refused(error.to_string())
+                    Replied::failed(&error)
                 }
             }
         }
@@ -1859,11 +1875,30 @@ mod tests {
                 Some(json!({"error": "this lamp has no volume control"}))
             )
         );
-        let lost = answered(taken(
-            Err(io::Error::from(io::ErrorKind::TimedOut)),
-            &mut None,
-        ));
-        assert_eq!((lost.check(), lost.turn.as_str()), (Ok(()), "refused"));
+        // A part's words where its code belongs aren't handed on as one.
+        let words = answer(json!({"accepted": false, "why": "The arm is folded."}));
+        assert_eq!(words.check(), Ok(()));
+        assert_eq!(words.why.as_deref(), Some("refused"));
+        assert!(refused("The arm is folded.").check().is_err());
+        // A call that failed says how by a code too, never by the bus's own words.
+        let failed = |error: io::Error| answered(taken(Err(error), &mut None));
+        for (error, why) in [
+            (io::ErrorKind::TimedOut.into(), "no_answer"),
+            (io::ErrorKind::NotConnected.into(), "not_there"),
+            (
+                io::Error::new(io::ErrorKind::PermissionDenied, "not allowed"),
+                "not_allowed",
+            ),
+            (io::Error::other("bad_request"), "bad_request"),
+            (io::Error::other("the body said no"), "refused"),
+        ] {
+            let lost = failed(error);
+            assert_eq!(lost.check(), Ok(()));
+            assert_eq!(
+                (lost.turn.as_str(), lost.why.as_deref()),
+                ("refused", Some(why))
+            );
+        }
     }
 
     /// The talker asks on `act/ask` and is answered: here nothing says the gate is open, so the

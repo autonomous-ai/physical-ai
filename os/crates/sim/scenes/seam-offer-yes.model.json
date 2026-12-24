@@ -1,0 +1,31 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "not started yet: Compare small sofas",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "Shall I look up small sofas for you?"
+    },
+    {
+      "when": "yes please",
+      "first_ms": 300,
+      "calls": [
+        {
+          "name": "confirm_agent_task",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 300,
+      "say": "Okay, I'm on it."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "say": "Okay."
+    }
+  ]
+}

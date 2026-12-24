@@ -462,6 +462,9 @@ impl Turns {
                 && request.cause == turn.act.cause
                 && rank(request.from) == turn.rank;
             if same_plan {
+                if request.from == ActFrom::Attention {
+                    self.pass_older_looks();
+                }
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
@@ -676,6 +679,21 @@ impl Turns {
     /// `act/turns`.
     pub fn passed_over(&mut self) -> Vec<(ActRequest, &'static str)> {
         std::mem::take(&mut self.passed_over)
+    }
+
+    /// A turn to someone still waiting, now that attention asks a newer one:
+    /// the newer says who the lamp attends to, and a look goes to whoever that
+    /// is as it plays. Kept, they lined up behind each other: on the main test
+    /// lamp 882 looks in 28 minutes, half of them over 45 s after they were
+    /// asked, and a person's call behind them all (tests-9674 on #12831, 24 Dec).
+    fn pass_older_looks(&mut self) {
+        let (older, kept): (Vec<_>, Vec<_>) = self
+            .following
+            .drain(..)
+            .partition(|waiting| waiting.from == ActFrom::Attention);
+        self.following = kept.into();
+        self.passed_over
+            .extend(older.into_iter().map(|request| (request, "withdrawn")));
     }
 
     fn pass_following(&mut self, why: &'static str) {
@@ -1899,6 +1917,47 @@ mod tests {
             ["s2-0"]
         );
         assert!(turns.poll(&open(), &judged, 30).is_empty());
+    }
+
+    /// Faces that change id faster than a look can play (tests-9674's finding, 24 Dec): one look
+    /// plays and only the newest waits, so none is played long after it was asked, and who calls
+    /// by name is next, not behind them all. Each one passed over ends once. A laugh marked in the
+    /// lamp's words, which waits out the first turn, keeps its place.
+    #[test]
+    fn of_the_turns_to_someone_only_the_newest_waits() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&turn_to("a0", Some("arrived")), &open(), no, 0),
+            Taken::Given(_)
+        ));
+        let mut laugh = req("m1", "l1", "talk", "body", "laugh");
+        laugh.when = Some(pai_msgs::ActWhen {
+            of: "l1".into(),
+            mark: "p1".into(),
+        });
+        assert_eq!(turns.request(&laugh, &open(), no, 1), Taken::Follows);
+        for n in 1..=20 {
+            let why = if n == 20 { "called" } else { "arrived" };
+            let look = turn_to(&format!("a{n}"), Some(why));
+            assert_eq!(turns.request(&look, &open(), no, n), Taken::Follows);
+        }
+        assert_eq!(turns.waiting(), 2, "the laugh and the newest look");
+        let passed = turns.passed_over();
+        assert_eq!(passed.len(), 19);
+        assert!(
+            passed
+                .iter()
+                .enumerate()
+                .all(|(at, (look, why))| look.id == format!("a{}", at + 1) && *why == "withdrawn")
+        );
+        let mut next = |ended: &str, at| {
+            let ask = turns.outcome(ended, &Went::Did, &open(), at);
+            ask.map(|ask| ask.id().to_owned())
+        };
+        assert_eq!(next("a0", 100).as_deref(), Some("m1"));
+        assert_eq!(next("m1", 200).as_deref(), Some("a20"));
+        assert_eq!(next("a20", 300), None);
     }
 
     /// Two moves a person asked for in one line, while the lamp turns to who spoke: both wait for

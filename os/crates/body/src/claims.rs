@@ -316,7 +316,7 @@ fn admitted(
         Some(_) => return Err(REFUSED),
         None => clips::posture(&ask.r#move)
             .or_else(|| clips::look(&ask.r#move, ask.level))
-            .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+            .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
