@@ -20,6 +20,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-actions",
         include_str!("../../../deploy/product/pai-actions.service"),
     ),
+    // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
+    // and the body lets a program's move play on through a hold by it, as on a lamp.
+    (
+        "pai-bridge",
+        include_str!("../../../deploy/product/pai-bridge.service"),
+    ),
     (
         "pai-body",
         include_str!("../../../deploy/product/pai-body.service"),
@@ -261,6 +267,7 @@ mod tests {
         let users: Vec<_> = PARTS.iter().map(|(p, u)| (*p, user_of(u))).collect();
         assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "root")), "{users:?}");
         assert!(users.contains(&("pai-thought", "root")), "{users:?}");

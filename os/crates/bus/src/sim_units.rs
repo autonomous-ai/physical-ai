@@ -301,6 +301,18 @@ pub(crate) fn named(root: &Path, pid: u32) -> Option<(String, String)> {
     named_in(&rows, pid, process)
 }
 
+/// The unit the virtual lamp's table gives `pid`, for a part that judges a datagram's sender (the kernel names it no unit there).
+/// Always `None` in a lamp's build.
+pub fn unit_of_part(root: &Path, pid: u32) -> Option<String> {
+    #[cfg(feature = "sim-paths")]
+    return named(root, pid).map(|(unit, _)| unit);
+    #[cfg(not(feature = "sim-paths"))]
+    {
+        let _ = (root, pid);
+        None
+    }
+}
+
 /// [`named`] over `rows`, with `process` for each process's facts.
 #[cfg(any(feature = "sim-paths", test))]
 fn named_in(

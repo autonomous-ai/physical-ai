@@ -363,7 +363,7 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   KITFLAG="$dir/kit-switch/on/developer.conf"
   for _ in $(seq 1 100); do [ -f "$KITFLAG" ] && break; sleep 0.2; done
   /usr/local/bin/pai-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" --kit-flag "$KITFLAG" >> "$PRIV/bridge.log" 2>&1 &
-  KITPIDS+=($!)
+  KITPIDS+=($!); part_started "$!" pai-bridge
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)
 fi
