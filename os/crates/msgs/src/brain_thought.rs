@@ -106,6 +106,10 @@ pub enum ActionKind {
     /// `actions/call`. `what` is its name (`set_volume`), `args` its
     /// arguments. The talker's, never a step's.
     Call,
+    /// Something with the other lamps on this network (`docs/lamps.md`): `lamps/ask`. `args.do` is
+    /// `tell`, `invite`, `join`, `decline` or `stop`, and `what` the text, the move's name or the
+    /// invitation's code ([`crate::LampsAsk::of`]).
+    Lamps,
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
@@ -155,6 +159,9 @@ impl StepAction {
         }
         for key in self.args.keys() {
             check_code("an arg's name", key)?;
+        }
+        if self.kind == ActionKind::Lamps {
+            crate::LampsAsk::of("lamps", self)?;
         }
         if self.kind == ActionKind::Timer {
             if self.what.len() > ThoughtStep::TIMER_LABEL_MOST {

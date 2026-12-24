@@ -221,6 +221,7 @@ fn name_of(who: Actor) -> &'static str {
         Actor::Actions => "actions",
         Actor::Skills => "skills",
         Actor::Tasks => "tasks",
+        Actor::Lamps => "lamps",
     }
 }
 

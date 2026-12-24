@@ -109,6 +109,8 @@ mod brain_turn;
 pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
+mod brain_lamps;
+pub use brain_lamps::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -128,6 +130,8 @@ pub use people_topics::*;
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// So do the lamps' own topics (`lamps/heard`, `lamps/invited`, `lamps/plan`, `lamps/sent`):
+/// the words and names of other lamps, for this lamp's mind.
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -148,6 +152,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    LampsHeard::TOPIC,
+    LampsInvited::TOPIC,
+    LampsPlan::TOPIC,
+    LampsSent::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3714,6 +3722,10 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::LampsHeard::TOPIC,
+                super::LampsInvited::TOPIC,
+                super::LampsPlan::TOPIC,
+                super::LampsSent::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

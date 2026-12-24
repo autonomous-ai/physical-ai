@@ -39,6 +39,10 @@ fn entry(kind: WorldEventKind, at_us: u64, about: Option<&str>) -> Happened {
         judged: None,
         said: None,
         went: None,
+        lamp: None,
+        invited: None,
+        plan: None,
+        sent: None,
     }
 }
 

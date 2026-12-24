@@ -689,6 +689,15 @@ pub enum WorldEventKind {
     Judged,
     /// The lamp said something.
     Said,
+    /// Another lamp said something (`lamps/heard`): in `happened` alone, as the three after it
+    /// (contract 0.182, reserved).
+    LampSaid,
+    /// Another lamp asks this one to do something together (`lamps/invited`).
+    LampInvited,
+    /// What this lamp does with others is agreed, off or over (`lamps/plan`).
+    LampsPlan,
+    /// Who has what this lamp sent (`lamps/sent`): its own doing.
+    LampsSent,
 }
 
 impl WorldEventKind {
@@ -697,12 +706,21 @@ impl WorldEventKind {
     /// again and never stop: it is for the next moment. A task's end is
     /// news: its result came.
     pub fn is_the_lamps_own(self) -> bool {
-        matches!(self, Self::Outcome | Self::TaskBegan)
+        matches!(self, Self::Outcome | Self::TaskBegan | Self::LampsSent)
     }
 
     /// Told in `happened` alone, with its words or its judgment.
     pub fn is_of_the_list_alone(self) -> bool {
-        matches!(self, Self::Heard | Self::Judged | Self::Said)
+        matches!(
+            self,
+            Self::Heard
+                | Self::Judged
+                | Self::Said
+                | Self::LampSaid
+                | Self::LampInvited
+                | Self::LampsPlan
+                | Self::LampsSent
+        )
     }
 
     /// How a line was spoken, which `happened` leaves out: its `heard`

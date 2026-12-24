@@ -67,6 +67,10 @@ fn world(lines: &[(&str, u64)]) -> serde_json::Value {
         judged: None,
         said: None,
         went: None,
+        lamp: None,
+        invited: None,
+        plan: None,
+        sent: None,
     });
     let happened = WorldHappened {
         picture: None,
