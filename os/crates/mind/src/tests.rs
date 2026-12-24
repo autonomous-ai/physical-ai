@@ -7105,8 +7105,49 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false, false)
+        moment::talk_ask(&unheard, false, false, None)
             .ends_with("It answers what the person just said to you.")
+    );
+}
+
+/// A remark of its own with nobody here: the model is told so, and that it is a reason to keep it.
+/// With someone here, or a view that doesn't say, the ask is as it was; so is an answer to a line.
+#[test]
+fn a_remark_with_nobody_here_is_told_so() {
+    let here = |someone: bool, minutes: u64| json!({"at_ms": minutes * 60_000 + 1_000, "here": {"someone": someone, "since_us": 1_000_000}});
+    assert_eq!(
+        moment::nobody_for(&here(false, 0)).unwrap(),
+        "less than a minute"
+    );
+    assert_eq!(moment::nobody_for(&here(false, 12)).unwrap(), "12 min");
+    assert_eq!(moment::nobody_for(&here(false, 125)).unwrap(), "2 h 5 min");
+    assert_eq!(moment::nobody_for(&here(true, 12)), None);
+    assert_eq!(
+        moment::nobody_for(&json!({"here": {"someone": false}})),
+        None
+    );
+    assert_eq!(moment::nobody_for(&json!({})), None);
+
+    let mut talk = moment::Talk {
+        id: "t-1.2-0".into(),
+        what: "wonder what is in the drawer".into(),
+        answers: None,
+        with: String::new(),
+        task: None,
+    };
+    let alone = moment::talk_ask(&talk, false, false, Some("12 min"));
+    assert!(alone.ends_with(
+        "\nNobody has been here for 12 min.\nIf it is better left unsaid now, or nobody is there to hear it, write only [quiet]."
+    ));
+    let with_someone = moment::talk_ask(&talk, false, false, None);
+    assert!(with_someone.ends_with("\nIf it is better left unsaid now, write only [quiet]."));
+    talk.answers = Some(moment::Answers {
+        line: "h-1.2-3".into(),
+        words: "where are my keys?".into(),
+    });
+    assert_eq!(
+        moment::talk_ask(&talk, false, false, Some("12 min")),
+        moment::talk_ask(&talk, false, false, None)
     );
 }
 
