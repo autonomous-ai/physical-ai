@@ -1801,12 +1801,6 @@ pub(crate) fn updating_line() -> Option<String> {
     UPDATING.with(|updating| updating.borrow().clone())
 }
 
-/// The words a person's line is answered with while the first update holds
-/// the walk: said as they are, no chat asked.
-pub(crate) fn updating_words() -> Option<String> {
-    own_words(&updating_line()?).map(str::to_owned)
-}
-
 pub(crate) fn set_under_way(on: bool) {
     #[cfg(not(test))]
     UNDER_WAY.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -1819,28 +1813,6 @@ pub(crate) fn under_way_now() -> bool {
     return UNDER_WAY.load(std::sync::atomic::Ordering::Relaxed);
     #[cfg(test)]
     UNDER_WAY.get()
-}
-
-/// The model's words for a turn on `line`: while the walk is under way,
-/// without any step word ("Step three: ", "Last step: ", in any language)
-/// that `line` does not say itself (#5809: answering a name, the model said
-/// "Step three:" before its own words, the walk's next line being step
-/// three). A step's own line, the walk's or the model's ask of it, keeps
-/// its step word; the line's step word opening another ask is dropped with
-/// it; outside the walk nothing is dropped.
-pub(crate) fn model_words(text: String, line: &str, under_way: bool) -> String {
-    if under_way {
-        in_language::without_step_words(&text, line)
-    } else {
-        text
-    }
-}
-
-/// Whether a reply's opening `pending` is held to its clause's end before
-/// it is said: while the walk is under way, when it opens with a step word
-/// or may yet ([`model_words`] reads the whole ask, not its first words).
-pub(crate) fn may_open_a_step(pending: &str) -> bool {
-    under_way_now() && in_language::may_open_a_step(pending)
 }
 
 #[cfg(test)]
@@ -7404,42 +7376,6 @@ fn spelled_name_in(text: &str) -> Option<String> {
     spelled_in(&words)
 }
 
-/// What the model is told beside the person's line at setup, with the
-/// nudge off, while "who you are" is open, when that line spells their
-/// name: the read-back to say, the name as a word, so the lamp never says
-/// it back as its letters (#5580 row 2, a real lamp with product settings:
-/// "W a l t e r." was read back "spelled out: W-A-L-T-E-R"). For that turn
-/// only, beside its words; the step's own note ([`WHO_NOTE`]), given once
-/// at the ask, says it too. `open` is read only for a line that spells a name (one
-/// read of the small onboarding file). With the nudge on, the walk asks the
-/// name back itself ([`Onboarding::heard_line`]); in another language no
-/// name is read from the line, as there.
-pub(crate) fn spelled_name_note(
-    text: &str,
-    nudge: bool,
-    language: Option<crate::language::Language>,
-    open: impl FnOnce() -> bool,
-) -> Option<String> {
-    if nudge || language.is_some() {
-        return None;
-    }
-    let name = spelled_name_in(text)?;
-    open().then(|| {
-        format!(
-            "(They spelled \"{name}\". Say it back as the name, only this: \"{name}, did I get that right?\" Never say its letters.)"
-        )
-    })
-}
-
-/// [`spelled_name_note`] as the voice's own settings have it: the walk's
-/// file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), its nudge (`PAI_ONBOARDING_NUDGE`) and
-/// the owner's language, for the second route's per-line notes.
-pub(crate) fn spelled_name_note_now(text: &str) -> Option<String> {
-    spelled_name_note(text, false, crate::language::at_start(), || {
-        file_from_environment().is_some_and(|file| who_you_are_asked(&file, installed_order()))
-    })
-}
-
 /// A name spelled, alone or after the name said ("J-A-N-E.", "Jane, J A
 /// N E."), as the word it spells: nobody calls a person by the spelling of
 /// their name (lamp-3e83, #5564).
@@ -7956,27 +7892,6 @@ pub fn who_you_are_open(file: &Path) -> bool {
         return false;
     };
     progress["steps"].is_object() && progress["steps"].get(Step::WhoYouAre.name()).is_none()
-}
-
-/// Whether the walk leads "who you are" now, as its file at `file` shows:
-/// the first step of `order` with no outcome, as the runner picks it
-/// ([`Onboarding::next_step`]). Narrower than [`who_you_are_open`], which is
-/// true through "where you sit" too (a reviewer's P3 on #5695). An order not
-/// read, no file or an unreadable one: no.
-pub(crate) fn who_you_are_asked(file: &Path, order: Option<&[Step]>) -> bool {
-    let Some(order) = order else {
-        return false;
-    };
-    let Ok(bytes) = std::fs::read(file) else {
-        return false;
-    };
-    let Ok(progress) = serde_json::from_slice::<Value>(&bytes) else {
-        return false;
-    };
-    let Some(steps) = progress["steps"].as_object() else {
-        return false;
-    };
-    order.iter().find(|step| !steps.contains_key(step.name())) == Some(&Step::WhoYouAre)
 }
 
 /// A setup face save refused for the read-back (`known_faces::SAY_IT_BACK`),

@@ -957,17 +957,6 @@ pub enum ProviderOutput {
         attempts: u32,
     },
 }
-/// What a voice route is asked to say for a due item's `text`, or why it
-/// cannot be said.
-pub(crate) fn reminder_note(
-    text: &str,
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> std::result::Result<String, ReminderDeferral> {
-    reminder_policy::checked_note(text, also, late, late_by_ms, again)
-}
 /// Whether a due item is said on time, alone and not again
 /// (`PAI_REMINDER_SAID_FIXED`, #9784).
 pub(crate) fn reminder_plain(
@@ -1030,19 +1019,6 @@ pub enum Fault {
     /// A fault inside this process, including a closed or overloaded queue.
     Local,
 }
-/// What the model is told beside a request that was only the lamp's name,
-/// with nothing more said in the call's wait (`--call-wait-ms`, #782). A
-/// person who hears their name and nothing more says "Yes?" and waits.
-pub(crate) const CALLED_NOTE: &str = "The person said your name, Lamp, and nothing more: they are calling you. Answer as someone who hears their name does, with one short word such as \"Yes?\", and wait for them to go on.";
-pub(crate) fn called_note() -> &'static str {
-    crate::call_name::robot().map_or(CALLED_NOTE, |robot| robot.called_note.as_str())
-}
-/// What the model is told beside the first request after a hand or the
-/// lamp's head stopped its speech (#829, the first builder at 16:33: after
-/// each tap that stopped a story, the story began again). In the form of the lamp's other notes, which
-/// its character says nobody said aloud: never answered, never mentioned
-/// (the first builder on #1148: "Okay, I'll stop" said aloud is no better).
-pub(crate) const STOPPED_NOTE: &str = "(For you to know, not to answer: the person stopped you just now, with a touch or the stop button, while you were speaking. What you were saying is over: do not go back to it or start it again unless they ask for it, and say nothing about the stop.)";
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

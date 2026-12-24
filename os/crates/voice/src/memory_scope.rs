@@ -1873,32 +1873,6 @@ impl ScopeLease {
         self.context.scope.person()
     }
 
-    /// This request's own ask for everything was shown for the
-    /// `forget_everything` it runs: its words ask for everything, the same
-    /// person asked just before, or they said yes to it held (the second
-    /// route's guard, #3608). Only the second route's dispatcher marks it,
-    /// as only it can make an [`EverythingShown`]; Live and texts never do,
-    /// so there a forget of everything keeps the face (#3564, Reviewer-two's
-    /// P2s). It lives with the request and goes with it.
-    pub(crate) fn mark_everything_asked(&self, _shown: &crate::second_provider::EverythingShown) {
-        self.context.everything.store(true, Ordering::Release);
-    }
-
-    /// The forget by id `id` that takes back this request's own new keep,
-    /// which this request's next round doubted (`PAI_MEMORY_DOUBT_UNDOES`,
-    /// C37): run on a line its person's by their face alone in view too
-    /// ([`Self::read_as_one_face`]), as it only undoes what the lamp kept
-    /// for them a moment ago. Only the second route makes the
-    /// [`crate::second_provider::OwnKeepUndone`] it needs, and only for the
-    /// id of the keep it just ran. It lives with the request.
-    pub(crate) fn mark_own_keep_undone(
-        &self,
-        _undone: &crate::second_provider::OwnKeepUndone,
-        id: u64,
-    ) {
-        self.context.own_keep_undone.store(id, Ordering::Release);
-    }
-
     /// Whether `args`, a `forget`'s, takes back exactly the keep marked by
     /// [`Self::mark_own_keep_undone`]: its `source_id` alone.
     pub(crate) fn undoes_own_keep(&self, args: &serde_json::Value) -> bool {
@@ -1911,19 +1885,6 @@ impl ScopeLease {
     /// Whether [`Self::mark_everything_asked`] was marked for this request.
     pub(crate) fn everything_marked(&self) -> bool {
         self.context.everything.load(Ordering::Acquire)
-    }
-
-    /// This request's line is the carried person's seen yes to a carried
-    /// line's held keep (`PAI_CONVERSATION_CARRIED_SAVES`), and `line` is
-    /// that carried line's heard words: the `remember` its yes runs is a yes
-    /// to the lamp's offer about that line, as a yes to an offer made in
-    /// their own scope is (lamp-06c1, 6 Nov, C55: the offer was told as the
-    /// room's, so the yes alone kept nothing). Only the second route's held
-    /// run marks it, as only it can make a [`crate::second_provider::HeldKeepYes`],
-    /// after the yes was found theirs and seen. Once; it goes with the
-    /// request.
-    pub(crate) fn release_held_keep(&self, line: &str, _yes: &crate::second_provider::HeldKeepYes) {
-        let _ = self.context.released_keep.set(line.to_owned());
     }
 
     /// The carried line's words [`Self::release_held_keep`] marked.

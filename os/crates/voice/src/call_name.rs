@@ -34,7 +34,6 @@ pub(crate) struct RobotName {
     // The worker passes these as static notes. Render them once, before any turn.
     pub(crate) heard: String,
     pub(crate) heard_as: String,
-    pub(crate) called_note: String,
 }
 
 // Treat a compound or possessive as a single word. Match against the original
@@ -58,7 +57,6 @@ impl RobotName {
             name: name.to_owned(),
             heard: note(crate::called::NOTE),
             heard_as: note(crate::called::NOTE_HEARD_AS),
-            called_note: note(crate::provider_worker::CALLED_NOTE),
         }
     }
 

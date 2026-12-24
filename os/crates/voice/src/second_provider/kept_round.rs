@@ -17,7 +17,7 @@
 //! asked a function (the cut turn may have run it), nor past [`KEPT_FOR`].
 //! Let go with the words it answers: a Stop, a forget, the words let go.
 
-use super::{ChatEvent, Message, Shared, net};
+use super::{ChatEvent, Shared, net};
 use futures_util::{StreamExt, stream::BoxStream};
 use std::{
     sync::{
@@ -27,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    sync::{mpsc, watch},
+    sync::watch,
     task::{AbortHandle, JoinHandle},
 };
 
@@ -35,41 +35,6 @@ use tokio::{
 /// their place: the window a line begun after the lamp's words is let out in
 /// ([`crate::follows_on::WITHIN_US`], 20 s).
 pub(super) const KEPT_FOR: Duration = Duration::from_secs(20);
-
-/// What round 1 is asked with, known before it is asked: the words and the
-/// notes beside them, as a [`Prepared`] round keeps them, and the memory
-/// scope it is asked in.
-pub(super) struct Begun {
-    pub(super) words: String,
-    pub(super) notes: Vec<String>,
-    pub(super) scope: Scope,
-}
-
-/// Whose memory scope a round is asked in: the person its lease is for (none:
-/// the room's) and whether it is read as carried. A kept round stands only
-/// for a line answering its words in the same scope (#9697, the PM's
-/// c7627661409 point 3: a known face at the desk, the main case), so no
-/// person's memory ever reaches another person's or the room's line. Only
-/// the person and the carried read are compared here: a held, sticky or
-/// eyes-held scope differs in its context, and [`Prepared::misfit`]'s
-/// "conversation changed" (the same base messages) is the second guard for
-/// those (Reviewer-lead's P3 on #10315).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Scope {
-    person: Option<String>,
-    carried: bool,
-}
-
-impl Scope {
-    pub(super) fn of(lease: Option<&crate::memory_scope::ScopeLease>) -> Self {
-        Self {
-            person: lease
-                .and_then(crate::memory_scope::ScopeLease::scope)
-                .and_then(|snapshot| snapshot.person().map(str::to_owned)),
-            carried: lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried),
-        }
-    }
-}
 
 /// A round's events as they came, and how many with whether it has ended.
 struct RoundLog {
@@ -132,19 +97,11 @@ impl RoundLog {
 /// Round 1 of `request`, kept ([`Shared::kept_round`]).
 pub(super) struct KeptRound {
     request: u64,
-    words: String,
-    notes: Vec<String>,
-    scope: Scope,
-    messages: Vec<Message>,
-    at: Instant,
     log: Arc<RoundLog>,
     task: Option<JoinHandle<()>>,
     /// Set when its line is cut ([`cut`]): from then its line's own reader
     /// dropping no longer stops it.
     cut: Arc<AtomicBool>,
-    /// Whether it was asked with the cold-start hand-over
-    /// (`second_provider::cold_start_example`).
-    example: bool,
 }
 
 impl Drop for KeptRound {
@@ -163,14 +120,8 @@ impl Drop for KeptRound {
 /// its line was cut: as a round
 /// asked in the answer's own task stopped.
 enum Guard {
-    /// Held only to be dropped with the stream.
-    Round { _round: KeptRound },
     /// The same, for a kept answer of the agent's.
     Answer { _answer: KeptAnswer },
-    Own {
-        abort: AbortHandle,
-        cut: Arc<AtomicBool>,
-    },
     /// [`Guard::Own`], for a kept answer of the agent's: its line stopped
     /// reading it before any cut (the turn held it back after a camera
     /// revoke, or its speech failed), so it is marked `stopped`, never to be
@@ -187,7 +138,6 @@ enum Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         match self {
-            Guard::Own { abort, cut } if !cut.load(Ordering::Acquire) => abort.abort(),
             Guard::OwnAnswer {
                 abort,
                 cut,
@@ -200,52 +150,6 @@ impl Drop for Guard {
             }
             _ => {}
         }
-    }
-}
-
-/// Round 1 of spoken `request`, asked with `messages` (`begun`'s words and
-/// notes beside the turn's system message and history) as `chat`: kept in
-/// [`Shared::kept_round`], in place of any kept before, and read back for
-/// the line's own answer. The stage clocks (`wire`) are taken as it is read
-/// in its own task, as the answer's own reading would take them. `example`:
-/// whether `chat` was asked with the cold-start hand-over
-/// (`second_provider::cold_start_example`), kept for a line that takes the
-/// round in its place ([`take_for`]).
-pub(super) fn start(
-    shared: &Shared,
-    request: u64,
-    begun: Begun,
-    messages: Vec<Message>,
-    wire: Option<&super::stage_clocks::Wire>,
-    chat: BoxStream<'static, net::Result<ChatEvent>>,
-    example: bool,
-) -> BoxStream<'static, net::Result<ChatEvent>> {
-    let chat = super::stage_clocks::Wire::observing(wire, chat);
-    let log = Arc::new(RoundLog::new());
-    let writer = Arc::clone(&log);
-    let task = tokio::spawn(drain(chat, writer));
-    let abort = task.abort_handle();
-    let cut = Arc::new(AtomicBool::new(false));
-    let kept = KeptRound {
-        request,
-        words: begun.words,
-        notes: begun.notes,
-        scope: begun.scope,
-        messages,
-        at: Instant::now(),
-        log: Arc::clone(&log),
-        task: Some(task),
-        cut: Arc::clone(&cut),
-        example,
-    };
-    match shared.kept_round.lock() {
-        Ok(mut slot) => {
-            // The older one, dropped here, stops.
-            *slot = Some(kept);
-            replay(log, Some(Guard::Own { abort, cut }))
-        }
-        // Not kept: the line's own answer holds it, as before a cut could.
-        Err(_) => replay(log, Some(Guard::Round { _round: kept })),
     }
 }
 
@@ -304,11 +208,6 @@ fn replay(log: Arc<RoundLog>, guard: Option<Guard>) -> BoxStream<'static, net::R
         },
     )
     .boxed()
-}
-
-/// Whether `event` asks a function, or names one about to be asked.
-fn calls(event: &net::Result<ChatEvent>) -> bool {
-    matches!(event, Ok(ChatEvent::ToolCalls(_) | ChatEvent::Calling(_)))
 }
 
 /// Lets the kept round go, with the words it answers, and the agent's

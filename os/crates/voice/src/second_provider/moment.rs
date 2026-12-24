@@ -5,32 +5,6 @@
 //! call of it, never the words of its answer, ends the turn: the round's
 //! other calls (a glance) run, no round follows, and the say is answered
 //! `unsaid` when none of the answer's words went out.
-use super::*;
-
-/// The turn ends after the round that called [`quiet_call`]. With none of
-/// its words out, the coordinator is told, so the say is answered
-/// `unsaid` ([`crate::say::STAYED_QUIET`]); with words out, it is what
-/// those words make it.
-pub(super) async fn stayed_quiet(
-    shared: &Shared,
-    request: u64,
-    round: impl std::fmt::Display,
-    words_out: bool,
-) -> Result<(), Stop> {
-    eprintln!(
-        "pai-voice second: request {request} chat round {round}: the model called {}: the moment ends here{}",
-        crate::say::STAY_QUIET,
-        if words_out {
-            ", after words that went out"
-        } else {
-            ", unsaid"
-        }
-    );
-    if !words_out && !shared.emit(ProviderOutput::StayedQuiet { request }).await {
-        return Err(Stop::Gone);
-    }
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests {

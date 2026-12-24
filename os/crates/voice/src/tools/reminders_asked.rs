@@ -15,7 +15,6 @@
 //! word lost or misheard, but never "reminders" and never with a word that
 //! changes the ask (#7987).
 use crate::known_faces::lower_words;
-use crate::second_provider::net::{Force, Forced, Message};
 
 /// The removed switch's name, kept only as the journal's tag and for the
 /// second route's and `process.rs`'s code that still names it; it is
@@ -125,109 +124,6 @@ fn one_short(words: &[String]) -> impl Iterator<Item = usize> + '_ {
                     lost.into_iter().chain(misheard)
                 })
         })
-}
-
-/// How a line refused by [`asks_for_reminders`] reads, read on past where
-/// it stops: counts and a place, never a word.
-#[derive(Debug, Default)]
-struct Read {
-    words: usize,
-    /// The questions ([`ASKS`]) found in it.
-    asks: usize,
-    /// Its words in no question found and not [`AROUND`].
-    outside: usize,
-    /// The first of them, counted from 1.
-    first_outside: Option<usize>,
-}
-
-fn read(words: &[String]) -> Read {
-    let mut read = Read {
-        words: words.len(),
-        ..Read::default()
-    };
-    let mut at = 0;
-    while at < words.len() {
-        let found = ASKS.iter().find(|ask| {
-            ask.iter()
-                .enumerate()
-                .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-        });
-        if let Some(ask) = found {
-            read.asks += 1;
-            at += ask.len();
-        } else {
-            if !AROUND.contains(&words[at].as_str()) {
-                read.outside += 1;
-                read.first_outside.get_or_insert(at + 1);
-            }
-            at += 1;
-        }
-    }
-    read
-}
-
-/// Why round 1 of `request` was not forced to [`LIST`] (#8181): for a
-/// person's last line with a word of "remind" in it that [`force`]
-/// refuses, as said and past the lamp's name, a journal line saying which
-/// reading it reports (`past_name` when the line opens with the lamp's
-/// name, the reading the force tries last, else `as_said`) and which check
-/// refused it there (`no_ask`: none of [`ASKS`]; `two_asks`; `outside`: a
-/// word in no question and not [`AROUND`]), with its counts and the first
-/// such word's place. In gate 1126 a 2nd line's reminders question said
-/// `forced=none` with 7 of 7 words heard, and the journal could not say
-/// which word fell outside. Counts only, never a word. `None` for a line
-/// the force forces, or one with no word of "remind" (most lines).
-pub(crate) fn declined_line(request: u64, messages: &[Message]) -> Option<String> {
-    let said = messages
-        .last()
-        .filter(|message| message.role == "user")?
-        .words()?;
-    if force()(messages).is_some()
-        || !lower_words(said)
-            .iter()
-            .any(|word| word.starts_with("remind"))
-    {
-        return None;
-    }
-    let (reading, text) = match crate::second_provider::past_the_name(said) {
-        Some(past) => ("past_name", past),
-        None => ("as_said", said),
-    };
-    let read = read(&lower_words(text));
-    let refused = match read.asks {
-        0 => "no_ask",
-        1 => "outside",
-        _ => "two_asks",
-    };
-    Some(format!(
-        "pai-voice second: request {request}: round 1: not forced to {LIST}: read={reading} refused={refused} words={} asks={} outside={} first_outside_at={} ({ENVIRONMENT})",
-        read.words,
-        read.asks,
-        read.outside,
-        read.first_outside
-            .map_or("none".to_owned(), |at| at.to_string()),
-    ))
-}
-
-/// The force the second route's chat is given with the switch on
-/// (`second_provider::net::Chat::forcing`): a request whose last message is
-/// a person's plain question about their reminders must call
-/// [`LIST`], which the chat forces only when it is declared; read past the
-/// lamp's name too (`second_provider::forced_past_the_name`).
-pub(crate) fn force() -> Force {
-    crate::second_provider::forced_past_the_name(as_said())
-}
-
-/// [`force`] on the line as said.
-fn as_said() -> Force {
-    std::sync::Arc::new(|messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        asks_for_reminders(last.words()?).then_some(Forced {
-            name: LIST,
-            only: None,
-            fields: None,
-        })
-    })
 }
 
 #[cfg(test)]

@@ -661,79 +661,6 @@ fn said_back_and_agreed(name: &str, said: &Said) -> bool {
     })
 }
 
-/// What becomes of the first setup save refused only for the read-back's
-/// yes ([`SAY_IT_BACK`]), held by the voice for the person's next turn
-/// (`second_provider::HeldSave`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HeldSaveVerdict {
-    /// The lamp said the name back and this turn is a plain yes to it
-    /// ([`said_back_and_agreed`]): the voice runs the save itself.
-    Runs,
-    /// The lamp's last answer did not say it back: nothing to answer yet.
-    Waits,
-    /// The person answered the read-back with anything but a yes (a
-    /// correction, a spelling, another name, a no): dropped.
-    Drops,
-}
-
-/// [`HeldSaveVerdict`] for the save held under `name`, on the turn `said`
-/// holds (lamp-52e6, 5 Nov, #5391's check: after "Walter. Have I got that
-/// right?" and "Yes, that's my name." the model made no call, and no face
-/// was kept).
-pub(crate) fn held_save_verdict(name: &str, said: &Said) -> HeldSaveVerdict {
-    // The held call keeps the model's raw name; it is judged as the word
-    // its letters make, as `run_switched` judges it: "J-A-N-E" read back
-    // as "Jane" and said yes to runs (Fifth's P2 on #5580).
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    if said_back_and_agreed(name, said) {
-        return HeldSaveVerdict::Runs;
-    }
-    match said.before.last() {
-        Some((_, lamp)) if said_back(name, lamp) => HeldSaveVerdict::Drops,
-        // The face question with the name folded in is no read-back (El's
-        // #5159 rule): its yes answers the face, so the hold goes.
-        Some((_, lamp)) if said_by_them(name, lamp) => HeldSaveVerdict::Drops,
-        _ if gives_a_name(&said.this) || spelled_name(&said.this).is_some() => {
-            HeldSaveVerdict::Drops
-        }
-        _ => HeldSaveVerdict::Waits,
-    }
-}
-
-/// The name the lamp's last answer said back, when the turn in hand is a
-/// plain yes to it and no save was called for it (#5684, the Walter trace:
-/// "Name is Walter.", "Walter, did I get that right?", "Yes. That's my
-/// name.", and no call at all, so the face wait ended "who you are" with
-/// the name only). The name is the one the person's line before gave
-/// (`remember::named::name_in`), judged as a held save's is
-/// ([`held_save_verdict`]) on that last exchange only: an older read-back
-/// already had its answer. `None` for a correction, a question, the face
-/// question with the name folded in, or any other answer. Such a yes is to
-/// the name only: it asks the face question next, and keeps no face by
-/// itself ([`face_agreed`]).
-pub(crate) fn read_back_name(said: &Said) -> Option<String> {
-    let (person, _) = said.before.last()?;
-    let name = crate::remember::named::name_in(person)?;
-    let name = name.trim();
-    (!name.is_empty() && yes_to_the_read_back(name, said)).then(|| name.to_owned())
-}
-
-/// Whether the turn in hand is a plain yes to `name` said back in the
-/// lamp's last answer, that exchange alone ([`read_back_name`]).
-pub(crate) fn yes_to_the_read_back(name: &str, said: &Said) -> bool {
-    let Some(last) = said.before.last() else {
-        return false;
-    };
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    let last = Said {
-        this: said.this.clone(),
-        before: vec![last.clone()],
-    };
-    said_back_and_agreed(name, &last)
-}
-
 /// What asks leave to remember, just before "remember": "May I …", "Do
 /// you want me to …".
 const ASKS_LEAVE: &[&[&str]] = &[
@@ -808,43 +735,6 @@ pub(crate) fn asks_for_the_face(lamp: &str) -> bool {
         })
 }
 
-/// Whether the turn's own words ask for their face to be kept: "Yes.
-/// That's right. Please remember my face."
-fn asks_to_keep_the_face(turn: &str) -> bool {
-    let words = lower_words(turn);
-    words.iter().any(|word| word == "face")
-        && words
-            .iter()
-            .any(|word| ["remember", "keep", "save"].contains(&word.as_str()))
-}
-
-/// Whether the turn in hand agrees to their face kept under `name`, which
-/// a setup face save the voice runs with no model call needs (the first
-/// builder's HOLD on #5700: setup's skill asks "May I remember your face,
-/// so I know you next time?" only after a clear yes to the name, and keeps
-/// the face only after a clear yes to that). Either a plain yes to the face
-/// question in the lamp's last answer, with the name said back and agreed
-/// to before it, or a plain yes to the name said back whose own words ask
-/// for the face ("Yes. That's right. Please remember my face."). A yes to
-/// the name alone is no yes to the face.
-pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
-    let joined = letters_as_word(name);
-    let name = joined.as_deref().unwrap_or(name);
-    if yes_to_the_read_back(name, said) {
-        return asks_to_keep_the_face(&said.this);
-    }
-    let Some(((asked_after, lamp), earlier)) = said.before.split_last() else {
-        return false;
-    };
-    let agreed = Said {
-        this: asked_after.clone(),
-        before: earlier.to_vec(),
-    };
-    asks_for_the_face(lamp)
-        && said_back_and_agreed(name, &agreed)
-        && plain_yes_beside(name, &said.this, BESIDE_THE_SAVE)
-}
-
 /// Words that, beside the face words, keep a face out rather than ask for
 /// it ([`speaker_gave_face_leave`]): "out", "off", "forget".
 const NOT_THE_FACE: &[&str] = &["out", "off", "forget"];
@@ -898,18 +788,6 @@ pub(crate) fn keeps_face_out(heard: &str) -> bool {
         && !words
             .iter()
             .any(|word| NOT_A_PLAIN_ASK.contains(&word.as_str()) || word.ends_with("n't"))
-}
-
-/// The name a setup face save runs under with no save called
-/// ([`face_agreed`]): the latest name the person gave
-/// (`remember::named::name_in`) that the turn in hand agrees to keeping
-/// their face under.
-pub(crate) fn face_agreed_name(said: &Said) -> Option<String> {
-    said.before.iter().rev().find_map(|(person, _)| {
-        let name = crate::remember::named::name_in(person)?;
-        let name = name.trim();
-        (!name.is_empty() && face_agreed(name, said)).then(|| name.to_owned())
-    })
 }
 
 /// Whether a tool answer is one the name checks gave here, before the eyes
@@ -3510,22 +3388,6 @@ const KNOWN_AS_ENDS: &str = ". Say the new name back and ask whether they want t
 /// What the model is told when the eyes know the face as `known`.
 pub(crate) fn told_known_as(known: &str) -> Value {
     json!({"error": format!("{KNOWN_AS_OPENS}{known}{KNOWN_AS_ENDS}")})
-}
-
-/// Whether a `remember_my_face` answer, as the model is told it, has the
-/// lamp ask the person whether to be known by the new name instead: the
-/// face is known by another name (the eyes' `known_as`), given here, or a
-/// `replace` came before their yes ([`NOT_AGREED`]), with no old name
-/// known. What a rename is held for (`second_provider::HeldRename`).
-pub(crate) fn rename_asked(told: &Value) -> Option<Option<String>> {
-    let error = told["error"].as_str()?;
-    if error == NOT_AGREED {
-        return Some(None);
-    }
-    error
-        .strip_prefix(KNOWN_AS_OPENS)?
-        .strip_suffix(KNOWN_AS_ENDS)
-        .map(|known| Some(known.to_owned()))
 }
 
 fn face_answer(answer: &Value) -> Value {

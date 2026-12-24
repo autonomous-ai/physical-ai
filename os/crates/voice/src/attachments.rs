@@ -53,11 +53,6 @@ pub fn on() -> bool {
 pub(crate) struct Arrived {
     pub(crate) attach: AttachRef,
     pub(crate) at: Instant,
-    /// Whether a conversation was open as it arrived: a line within
-    /// [`crate::thread::GOING_ON_FOR`] before it.
-    pub(crate) open_at_arrival: bool,
-    /// Whether a line has carried it: once only.
-    pub(crate) carried: bool,
 }
 
 /// The newest attachment, and when the last spoken line began.
@@ -87,153 +82,15 @@ fn inbox() -> MutexGuard<'static, Inbox> {
     INBOX.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Who a line is with as it begins.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Owner<'a> {
-    NoFace,
-    Unavailable,
-    Person(&'a str),
-}
-
-impl<'a> Owner<'a> {
-    pub(crate) fn from_state(owner: &'a crate::known_faces::OwnerState) -> Self {
-        match owner {
-            crate::known_faces::OwnerState::Unknown => Self::Unavailable,
-            crate::known_faces::OwnerState::NoFace => Self::NoFace,
-            crate::known_faces::OwnerState::Known(owner) => owner
-                .person
-                .as_deref()
-                .map_or(Self::Unavailable, Self::Person),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Line<'a> {
-    /// The memory identity from one owner snapshot; an unavailable bound
-    /// owner never falls back to the no-kept-face conversation rule.
-    pub(crate) owner: Owner<'a>,
-    /// The line's memory person, `None` the room's.
-    pub(crate) person: Option<&'a str>,
-    /// How many faces the eyes see now, `None` with no look.
-    pub(crate) faces: Option<usize>,
-}
-
-/// Whether `line`, beginning at `now`, carries `arrived` (ruling (a)):
-/// a photo not carried yet, within 120 s; the owner's own line, or, for an
-/// owner with no kept face, a line of the conversation open at its arrival
-/// (`last_line`, the line before, within the conversation's gap) with one
-/// face in view and no known person.
-pub(crate) fn may_carry(
-    arrived: &Arrived,
-    line: Line<'_>,
-    last_line: Option<Instant>,
-    now: Instant,
-) -> bool {
-    if arrived.carried
-        || arrived.attach.kind != AttachRef::PHOTO
-        || now.saturating_duration_since(arrived.at) > AttachRef::LASTS
-    {
-        return false;
-    }
-    match line.owner {
-        Owner::Person(owner) => line.person == Some(owner) && matches!(line.faces, Some(0 | 1)),
-        Owner::Unavailable => false,
-        Owner::NoFace => {
-            arrived.open_at_arrival
-                && last_line.is_some_and(|last| {
-                    now.saturating_duration_since(last) <= crate::thread::GOING_ON_FOR
-                })
-                && line.person.is_none()
-                && line.faces == Some(1)
-        }
-    }
-}
-
-/// A spoken line begins at `now` (`line` none: no lease, or a model that
-/// takes no picture): noted as the conversation's newest, and the photo's
-/// bytes when it carries it, marked carried.
-pub(crate) fn take_photo(
-    inbox: &mut Inbox,
-    line: Option<Line<'_>>,
-    now: Instant,
-) -> Option<Vec<u8>> {
-    let last = inbox.last_line.replace(now);
-    let line = line?;
-    let arrived = inbox.arrived.as_mut()?;
-    if !may_carry(arrived, line, last, now) {
-        return None;
-    }
-    let jpeg = read_photo(Path::new(&arrived.attach.path))?;
-    arrived.carried = true;
-    Some(jpeg)
-}
-
-/// The photo at `path`: a JPEG of at most 184 KiB, or nothing.
-fn read_photo(path: &Path) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(path).ok()?;
-    (bytes.len() as u64 <= AttachRef::MOST_PHOTO_BYTES && bytes.starts_with(&[0xFF, 0xD8]))
-        .then_some(bytes)
-}
-
-/// The second route's spoken line `request` begins, with its lease
-/// (`scope`) and whether the model takes a picture (`sees`): the photo
-/// from the app when this line carries it ([`may_carry`]), once. Off,
-/// nothing and nothing noted.
-pub(crate) fn carried(
-    request: u64,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-    sees: bool,
-) -> Option<Vec<u8>> {
-    #[cfg(test)]
-    if let Some(photo) = TEST_PHOTO.with(|photo| photo.borrow_mut().take()) {
-        return Some(photo);
-    }
-    if !on() {
-        return None;
-    }
-    let person: Option<Option<String>> = scope
-        .and_then(crate::memory_scope::ScopeLease::scope)
-        .map(|snapshot| snapshot.person().map(str::to_owned));
-    let owner = crate::known_faces::owner_state();
-    let faces = BUS
-        .lock()
-        .ok()
-        .and_then(|bus| bus.as_ref().and_then(crate::known_faces::faces_in_view));
-    let line = person.as_ref().filter(|_| sees).map(|person| Line {
-        owner: Owner::from_state(&owner),
-        person: person.as_deref(),
-        faces,
-    });
-    let mut inbox = inbox();
-    let jpeg = take_photo(&mut inbox, line, Instant::now())?;
-    if let Some(arrived) = &inbox.arrived {
-        eprintln!(
-            "pai-voice: attachment {}: a photo of {} bytes goes with request {request}, once (PAI_ATTACHMENTS)",
-            arrived.attach.id,
-            jpeg.len()
-        );
-    }
-    Some(jpeg)
-}
-
 /// `attach` arrived at `now`: the newest, in place of any before it (whose
 /// file `pai-cloud` removed already, and is removed here too).
 pub(crate) fn arrive(inbox: &mut Inbox, attach: AttachRef, now: Instant) {
-    let open_at_arrival = inbox
-        .last_line
-        .is_some_and(|last| now.saturating_duration_since(last) <= crate::thread::GOING_ON_FOR);
     if let Some(old) = inbox.arrived.take()
         && old.attach.path != attach.path
     {
         let _ = std::fs::remove_file(old.attach.path);
     }
-    inbox.arrived = Some(Arrived {
-        attach,
-        at: now,
-        open_at_arrival,
-        carried: false,
-    });
+    inbox.arrived = Some(Arrived { attach, at: now });
 }
 
 /// The attachment let go: its file removed, and its id for the journal.

@@ -43,9 +43,9 @@
 //! `NotDelivered` is never used: `Started` always comes first. `Interrupted`
 //! and `Ended` are never sent.
 use crate::provider_flow::PACKET_SAMPLES;
-use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput, ReminderDeferral};
+use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput};
 use futures_util::{StreamExt, future::BoxFuture};
-use net::{ChatEvent, Message, Sentences};
+use net::{ChatEvent, Message};
 use pai_ipc::monotonic_us;
 use serde_json::Value;
 use std::{
@@ -104,34 +104,6 @@ pub enum ChatTold {
 }
 pub use mind_ask::AgentLine;
 pub use services::{Listener, Net, Routable, Services};
-
-/// What a refused keep's line said at once needs (#7877), each kept apart
-/// so the journal can name the one that failed.
-#[derive(Clone, Copy, Debug)]
-struct RefusedGate {
-    heard: bool,
-    first_calls: bool,
-    held_forget_ran: bool,
-    worded: bool,
-    only_keeps: bool,
-}
-
-impl RefusedGate {
-    /// The first condition that keeps the line from being said, or none;
-    /// `refused_all`: every call came back refused with nobody known.
-    fn failed(self, refused_all: bool) -> Option<&'static str> {
-        [
-            (!self.heard, "not a spoken line"),
-            (!self.first_calls, "not round 1's first calls"),
-            (self.held_forget_ran, "a held forget ran"),
-            (self.worded, "the model's words came beside the call"),
-            (!self.only_keeps, "the line asks more than a keep"),
-            (!refused_all, "not every call was so refused"),
-        ]
-        .into_iter()
-        .find_map(|(fails, why)| fails.then_some(why))
-    }
-}
 
 #[cfg(test)]
 mod tests;
@@ -413,11 +385,6 @@ pub(crate) const DOWN_LINES: [&str; 4] = [
     DOWN_LINE_LIMIT,
 ];
 
-/// Whether a refusal before any word is passing (429, a 5xx), which the slow
-/// line suits, or one asking again won't mend.
-fn passing(status: u16) -> bool {
-    status == 429 || status >= 500
-}
 /// Choose alternate wording for nearby temporary failures, without suppressing a reply.
 pub const DOWN_LINE_EVERY: Duration = Duration::from_secs(60);
 /// The kept line is at most 8 s of speech, so the longest is never cut
@@ -633,27 +600,6 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
-/// A tool runner carrying the admitted request's immutable memory authority.
-/// The second route's guard showed a request's own ask for everything
-/// (#3608): its words now, the same person's ask just before, or their yes
-/// to one held. Only this module makes one, so only this route can mark a
-/// request as asking for everything, the mark a forget of everything needs
-/// before it takes the face too
-/// ([`crate::memory_scope::ScopeLease::mark_everything_asked`], #3564).
-pub(crate) struct EverythingShown(());
-
-/// A carried line's held keep released by its person's own seen yes
-/// ([`take_held_forget`]). Only this module makes one, so only the second
-/// route's held run marks a request's `remember` as that yes
-/// ([`crate::memory_scope::ScopeLease::release_held_keep`]).
-pub(crate) struct HeldKeepYes(());
-
-/// This request's own new keep, taken back on its own next round's doubt
-/// (`PAI_MEMORY_DOUBT_UNDOES`, C37, [`undo_doubted_keep`]). Only this
-/// module makes one, so only that undo marks the one forget by id that may
-/// run on a line its person's by their face alone in view
-/// ([`crate::memory_scope::ScopeLease::mark_own_keep_undone`]).
-pub(crate) struct OwnKeepUndone(());
 
 /// [`OwnKeepUndone`] for a test of the scope's mark itself.
 #[cfg(test)]
@@ -1005,175 +951,6 @@ pub(crate) fn said_once_note(said: &str) -> String {
     )
 }
 
-/// Whether `said` plainly holds more than one ask, so the round after an
-/// answer at once is still asked (`PAI_SECOND_SAY_WITH_CALL`, #2135). A
-/// dropped question is the bad failure and a second confirmation the safe
-/// one, so it leans to more. The words are cut into clauses at a sentence's
-/// end (not a point between digits, "2.5"), a comma or semicolon, and
-/// "and", "also", "then" or "plus"; a clause of only thanks, a greeting, the
-/// name or "okay" asks nothing, nor does the line's first word set off as a
-/// name is ([`first_word_set_off`]), the lamp called however its name was
-/// heard ("Amen. Make it warmer.", "Hey, Lynn. It's too bright.": macOS
-/// `say`'s "Hey Lamp" on candidate 9276 on lamp-4ace, the first builder on
-/// #4710, 21:4x), unless a question mark sets it off or it is a word of an
-/// ask ("Weather? …", "Brighter, and …"); a call's own words ("take out
-/// the trash and recycling", a reminder's `text`) are its ask. It is more when a clause
-/// holds no word of a light, the volume or a timer ("what's the weather"),
-/// when a clause after the first is a question ("Make it cozy, what's on my
-/// calendar today?", where "on" alone would pass), or when there are more
-/// clauses than the round's calls. "Make it warmer." "It's too bright."
-/// "Make it warmer and brighter." (two calls), "Make it cozy." (two calls)
-/// and "Make it warmer. Thanks!" are one (Reviewer-three's P2s on #4726 and
-/// #4729). With one ask, the turn ends with the acting part's words: on
-/// lamp-4ace on 31 Oct the next round, told the lamp had answered, said the
-/// reminder again in other words ("Two minutes — I'll nudge you at 12:03.",
-/// the first builder on #4710).
-pub(crate) fn asks_more(said: &str, calls: &[net::ToolCall]) -> bool {
-    let said = crate::call_name::without_call(said);
-    const JOINING: [&str; 4] = ["and", "also", "then", "plus"];
-    const FILLER: [&str; 18] = [
-        "thanks", "thank", "you", "please", "okay", "ok", "cheers", "lamp", "hey", "hi", "hello",
-        "great", "cool", "now", "so", "oh", "much", "very",
-    ];
-    const ASKING: [&str; 21] = [
-        "what", "what's", "whats", "how", "how's", "when", "where", "who", "who's", "why", "which",
-        "whose", "is", "are", "can", "could", "will", "would", "do", "does", "tell",
-    ];
-    // The starts of words a light, volume or timer ask holds.
-    const CHANGING: [&str; 30] = [
-        "bright", "dim", "dark", "warm", "cool", "cozy", "cosy", "colo", "light", "glow", "red",
-        "blue", "green", "yellow", "white", "pink", "purple", "orange", "loud", "quiet", "soft",
-        "volume", "sound", "music", "timer", "remind", "minute", "second", "hour", "alarm",
-    ];
-    const TURNING: [&str; 6] = ["on", "off", "up", "down", "turn", "switch"];
-    // The line's first word set off as a name is: the lamp called, asking
-    // nothing, when more follows it.
-    let said = match first_word_set_off(said) {
-        Some((start, end)) => {
-            let word = said[start..end].to_lowercase();
-            let rest = said[end..].trim_start();
-            let of_an_ask = ASKING.contains(&word.as_str())
-                || TURNING.contains(&word.as_str())
-                || CHANGING.iter().any(|stem| word.starts_with(stem));
-            let more = rest[1.min(rest.len())..].contains(char::is_alphanumeric);
-            if !of_an_ask && !rest.starts_with('?') && more {
-                &rest[1..]
-            } else {
-                said
-            }
-        }
-        None => said,
-    };
-    let mut line = said.to_lowercase();
-    for text in calls.iter().filter_map(|call| call.args["text"].as_str()) {
-        let text = text.trim().to_lowercase();
-        if !text.is_empty() {
-            line = line.replace(&text, " ");
-        }
-    }
-    let chars: Vec<char> = line.chars().collect();
-    let digit = |at: Option<usize>| {
-        at.and_then(|at| chars.get(at))
-            .is_some_and(char::is_ascii_digit)
-    };
-    // Each part with whether it ended with a question mark.
-    let mut parts: Vec<(String, bool)> = vec![(String::new(), false)];
-    for (at, &c) in chars.iter().enumerate() {
-        match c {
-            '.' if digit(at.checked_sub(1)) && digit(Some(at + 1)) => {
-                parts.last_mut().expect("a part").0.push(c)
-            }
-            '.' | '!' | '?' | ',' | ';' => {
-                parts.last_mut().expect("a part").1 = c == '?';
-                parts.push((String::new(), false));
-            }
-            _ => parts.last_mut().expect("a part").0.push(c),
-        }
-    }
-    let mut clauses: usize = 0;
-    for (part, asked) in &parts {
-        let words: Vec<&str> = part
-            .split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .filter(|word| !word.is_empty())
-            .collect();
-        // "Two and a half minutes", as speech to text writes it: an "and"
-        // before a fraction joins a number, not two asks (Reviewer-three on
-        // the first builder's run of 31 Oct, 15:34).
-        let fraction = |at: usize| {
-            matches!(
-                words.get(at + 1..),
-                Some(["a", "half" | "quarter", ..] | ["half", ..])
-            )
-        };
-        let mut clause: Vec<&str> = Vec::new();
-        for at in 0..=words.len() {
-            let word = words.get(at).copied();
-            if let Some(word) = word
-                && (!JOINING.contains(&word) || (word == "and" && fraction(at)))
-            {
-                clause.push(word);
-                continue;
-            }
-            let last = word.is_none();
-            if clause.iter().any(|word| !FILLER.contains(word)) {
-                clauses += 1;
-                let changes = clause.iter().any(|word| {
-                    TURNING.contains(word) || CHANGING.iter().any(|stem| word.starts_with(stem))
-                });
-                let question =
-                    clause.first().is_some_and(|word| ASKING.contains(word)) || (last && *asked);
-                if !changes || (clauses > 1 && question) {
-                    return true;
-                }
-            }
-            clause.clear();
-        }
-    }
-    clauses > calls.len().max(1)
-}
-
-/// An explicit end after the acting part already answered. Ordinary words,
-/// including "Nothing." as an answer to a further question, stay words.
-const SILENT_AFTER_MARKER: &str = "<no_further_answer>";
-
-/// Only a possible leading marker waits for more text, at most the marker's
-/// length. Divergent text is released in that same chunk; no round is added.
-#[derive(Default)]
-struct SilentAfter {
-    held: String,
-    decided: bool,
-}
-
-impl SilentAfter {
-    fn piece(&mut self, piece: String) -> String {
-        if self.decided {
-            return piece;
-        }
-        let piece = if self.held.is_empty() {
-            piece.trim_start()
-        } else {
-            piece.as_str()
-        };
-        let mut text = std::mem::take(&mut self.held);
-        text.push_str(piece);
-        if let Some(rest) = text.strip_prefix(SILENT_AFTER_MARKER) {
-            self.decided = true;
-            return rest.to_owned();
-        }
-        if SILENT_AFTER_MARKER.starts_with(&text) {
-            self.held = text;
-            return String::new();
-        }
-        self.decided = true;
-        text
-    }
-
-    /// An incomplete marker is ordinary text, not a reason to lose words.
-    fn finish(&mut self) -> String {
-        self.decided = true;
-        std::mem::take(&mut self.held)
-    }
-}
 /// Whether a spoken turn's words were said to the lamp, judged before they
 /// are answered: `(request, (began_us, ended_us), heard)` to why it is not
 /// answered, or nothing. The window is the microphone's read time of the
@@ -1301,7 +1078,6 @@ async fn ask_mind(
     shared: &Shared,
     context: (u64, Option<crate::memory_scope::ScopeLease>),
     words: String,
-    turn: SpokenTurn,
     times: Arc<Mutex<Times>>,
     harm: bool,
 ) {
@@ -1603,10 +1379,8 @@ mod moment;
 /// What every turn task shares.
 struct Shared {
     services: Arc<dyn Services>,
-    tools: ToolRunner,
     scoped_tools: Option<ScopedToolRunner>,
     requested_audio: Option<(String, RequestedAudioRunner)>,
-    system: System,
     scoped_system: Option<ScopedSystem>,
     /// Without scoped context, the turn's `system` given its line's lease,
     /// read only for the typed name (#2602, [`Engine::reading_the_lease_for_the_name`]).
@@ -1767,9 +1541,6 @@ struct Shared {
     /// What memory holds that may fit a spoken request's words
     /// ([`Engine::remembering`]).
     remembered: Option<Remembered>,
-    /// The note's section to cut for a withheld dated follow-up
-    /// ([`Engine::asking_after_events`]).
-    event_withheld: Option<EventWithheld>,
     /// The memory's note asked as a spoken line begins
     /// ([`Engine::asking_the_note_ahead`]).
     note_ahead: Option<NoteAhead>,
@@ -2009,8 +1780,6 @@ struct Shared {
     phrases: Arc<crate::phrases::Phrases>,
     /// The last request a phrase was marked in (`ProviderOutput::Marked`).
     marked: AtomicU64,
-    /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
-    send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
     answered_request: Mutex<Option<u64>>,
     /// A spoken request's words whose turn ended before any of its answer
@@ -2073,12 +1842,6 @@ struct Shared {
     /// asked again once, not dropped (`PAI_NAME_LEARN_FIX`, #7331,
     /// [`Engine::learning_names`]).
     name_learn_fix: bool,
-    /// Where a held rename reads what was played of a cut answer; the
-    /// thread's when unset ([`held_rename::take`]).
-    cut_window: Option<CutWindow>,
-    /// Where a held save reads what was said; the thread's window when
-    /// unset ([`said_window`]).
-    said_window: Option<SaidWindow>,
     /// Where the eyes read speaking (`PAI_EYES_SPEAKING=on`): the eyes'
     /// looks and their known answer, and a held keep's yes counts only from
     /// the held person's face seen saying it (#2377). A held forget's yes
@@ -2171,12 +1934,6 @@ fn asked_for_carry(
     let ago = Duration::from_micros(now_us.saturating_sub(played_us));
     Some((request, now.checked_sub(ago).unwrap_or(now)))
 }
-
-/// [`Shared::keeps_calls`]: request `request`'s turn ran function `name`
-/// with the arguments it is told with ([`kept_args`]), its result told as
-/// [`kept_result`] gives it ([`crate::thread::Thread::called_told`]).
-pub(crate) type CallsKept =
-    Arc<dyn Fn(u64, &str, &serde_json::Value, Option<&'static str>) + Send + Sync>;
 
 /// A carry's sign that nobody else is in the talk, beside no face seen
 /// speaking the line (#4339): with [`Shared::past_silent`]
@@ -3139,23 +2896,6 @@ struct Carried {
     /// the earlier request and the later: a line cut short before it was
     /// asked ([`Engine::chain_heard`]), or one cut while its join waited.
     unchecked: Vec<(u64, u64)>,
-    /// The request that first tried a memory write for these words
-    /// ([`WriteOwner`]), shared with a held line answering them again.
-    memory_write_owner: WriteOwner,
-    /// The chat rounds its answer finished before it was cut, each call
-    /// with its result: a held line answering these words again goes on
-    /// from them, never searching again from nothing (#5026, lamp-0529,
-    /// 3 Nov: two searches and a page lost to a 0-word line).
-    rounds: Vec<Message>,
-    /// Epoch of these copied tool rounds, preserved by carried snapshots.
-    rounds_epoch: u64,
-    /// Its turn ran a call that acts ([`acts`]: any but a live fact's
-    /// lookup or a read such as a recall): a model's, a held call their yes
-    /// ran, a task started in code; marked as the call runs
-    /// ([`mark_called`]), so whether its round finished or not, and never
-    /// for a call held and not run. Asked again in a joined line it could
-    /// act twice ([`joined_with_cut`], the reviews of #10680).
-    called: bool,
 }
 
 /// The known person every part of `parts` was settled as said by, seen or
@@ -3201,14 +2941,6 @@ mod said_saying_tests {
     }
 }
 
-/// Which request first tried `remember`, `forget` or `forget_everything`
-/// for one spoken line's words. A held line with no words of its own that
-/// answers those words again shares it, so it cannot write again what the
-/// first one wrote, or may have (lamp-06c1, 26 Oct, build 6963: one
-/// "remember my favourite planet is Saturn" was kept three times, two
-/// empty held lines answering its words again). New words get their own.
-type WriteOwner = Arc<Mutex<Option<u64>>>;
-
 /// One line's words in a chain cut short ([`Carried::parts`]): its request,
 /// its words, when its line began by the engine's clock, and how many lines
 /// they are (two when its sound or words began with the line before it).
@@ -3216,7 +2948,6 @@ type WriteOwner = Arc<Mutex<Option<u64>>>;
 struct Part {
     request: u64,
     text: String,
-    at: Instant,
     lines: u16,
 }
 
@@ -3228,16 +2959,11 @@ impl Carried {
             parts: vec![Part {
                 request,
                 text,
-                at,
                 lines: 1,
             }],
             at: Instant::now(),
             said_by,
             unchecked: Vec::new(),
-            memory_write_owner: WriteOwner::default(),
-            rounds: Vec::new(),
-            rounds_epoch: 0,
-            called: false,
         }
     }
 
@@ -3336,18 +3062,8 @@ struct DownLine {
     cannot: Mutex<Option<Vec<i16>>>,
     /// [`DOWN_LINE_LIMIT`].
     limit: Mutex<Option<Vec<i16>>>,
-    /// When the first of the 429s before any word came, with no chat round
-    /// begun and no other refusal since, and when this run last said
-    /// [`DOWN_LINE_LIMIT`] (#7346).
-    refused_since: Mutex<Option<(tokio::time::Instant, Option<tokio::time::Instant>)>>,
-    /// When [`Self::refused`] last took a refusal for the usage limit in
-    /// the service's own word (not 429s that last), with no round begun
-    /// since.
-    limited_at: Mutex<Option<tokio::time::Instant>>,
     rendering: AtomicBool,
     pause: ahead::Pause,
-    /// When the last was said, and whether it was [`DOWN_LINE_AGAIN`].
-    said_at: Mutex<Option<(tokio::time::Instant, bool)>>,
 }
 
 impl DownLine {
@@ -3403,87 +3119,6 @@ impl DownLine {
                 line.rendering.store(false, Ordering::Release);
             }
         });
-    }
-
-    /// The line to say now, if rendered, and whether it is
-    /// [`DOWN_LINE_AGAIN`]: that one when [`DOWN_LINE`] was the last said,
-    /// less than [`DOWN_LINE_EVERY`] ago; otherwise [`DOWN_LINE`]. Never the
-    /// same line twice in a row within the minute (#3755).
-    fn due(&self) -> Option<(Vec<i16>, bool)> {
-        let said_at = *self.said_at.lock().ok()?;
-        let now = tokio::time::Instant::now();
-        let again = said_at
-            .is_some_and(|(at, was_again)| !was_again && now.duration_since(at) < DOWN_LINE_EVERY);
-        // The short line not rendered (yet): the long one rather than
-        // silence (Third's P2 on #3771).
-        let short = again.then(|| self.again.lock().ok()?.clone()).flatten();
-        match short {
-            Some(clip) => Some((clip, true)),
-            None => Some((self.clip.lock().ok()?.clone()?, false)),
-        }
-    }
-
-    /// A refusal before any word with `status`: how long the 429s have
-    /// come, once that is [`LIMIT_AFTER`] or more, or at once when the
-    /// service named it its usage limit (`word`, #7346).
-    /// Only an explicit usage limit permits the next local action. Another status
-    /// ends the run of them.
-    // ponytail: a burst, hours of no turn, then another burst reads as one
-    // run; an answered round in between (the usual case) ends it.
-    fn refused(&self, status: u16, word: bool) -> Option<Duration> {
-        let mut since = self.refused_since.lock().ok()?;
-        if status != 429 {
-            *since = None;
-            self.set_limited(None);
-            return None;
-        }
-        let now = tokio::time::Instant::now();
-        let lasted = now.duration_since(since.get_or_insert((now, None)).0);
-        // Only the service's own word keys the local asks (#7642: no
-        // two-minute guess); the timed run still says the limit line.
-        self.set_limited(word.then_some(now));
-        (word || lasted >= LIMIT_AFTER).then_some(lasted)
-    }
-
-    /// A chat round began: the 429s, if any, have passed.
-    fn answered(&self) {
-        if let Ok(mut since) = self.refused_since.lock() {
-            *since = None;
-        }
-        self.set_limited(None);
-    }
-
-    fn set_limited(&self, at: Option<tokio::time::Instant>) {
-        if let Ok(mut limited_at) = self.limited_at.lock() {
-            *limited_at = at;
-        }
-    }
-
-    /// Whether the last refusal was the usage limit, less than
-    /// [`LIMIT_TRY_AGAIN`] ago, and no round has begun since
-    /// ([`limit_local_ask`]).
-    fn limited(&self) -> bool {
-        self.limited_at
-            .lock()
-            .ok()
-            .and_then(|at| *at)
-            .is_some_and(|at| at.elapsed() < LIMIT_TRY_AGAIN)
-    }
-
-    /// How long this run of 429s has lasted ([`say_limit`]).
-    fn lasted(&self) -> Duration {
-        self.refused_since
-            .lock()
-            .ok()
-            .and_then(|since| *since)
-            .map_or(Duration::ZERO, |(at, _)| at.elapsed())
-    }
-
-    /// The line was played (Nine on #1195: a cue that failed keeps it due).
-    fn said(&self, again: bool) {
-        if let Ok(mut said_at) = self.said_at.lock() {
-            *said_at = Some((tokio::time::Instant::now(), again));
-        }
     }
 }
 
@@ -3977,8 +3612,6 @@ impl Shared {
     }
 }
 
-impl Shared {}
-
 /// `text` said by the route's voice into one clip, at most
 /// `DOWN_LINE_MOST_SAMPLES`; empty if the voice failed.
 async fn render_line(services: &Arc<dyn Services>, text: &str) -> Vec<i16> {
@@ -4092,13 +3725,6 @@ struct Marks {
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
-    /// Begun soon after the lamp's words finished playing (`Start`'s
-    /// `follows_on`, follows on): told it may follow on from them
-    /// ([`crate::follows_on::NOTE`]), unless its End marks a sound or it
-    /// was judged in a busy room.
-    follows_on: bool,
-    /// Its End marked a short sound; the turn's [`Turn::sound`].
-    sound: Arc<AtomicBool>,
     /// Only the lamp's name, its call's wait run out
     /// (`ProviderInput::Called`, [`crate::provider_worker::CALLED_NOTE`]).
     called: AtomicBool,
@@ -4112,12 +3738,6 @@ struct Marks {
     /// A cut-in's stop phrase, heard by the stop words while its commit
     /// waited for them ([`ProviderInput::StopWords`], #5076).
     stop_words: Mutex<Option<String>>,
-    /// The line before it in this session and how long after that one's
-    /// end this one began, when none of that one's words or sound began
-    /// this one already ([`Engine::joining_cut_words`]). When its sound or
-    /// words began with the line just before it (`folded`), that line's
-    /// own, so a chain goes on across it.
-    after_end: Option<(u64, Duration)>,
     /// Its sound or words began with the line just before it.
     folded: bool,
     /// Begun while the lamp's answer could be heard, not only over its wait
@@ -4134,9 +3754,6 @@ struct Marks {
     /// handed on, the wait sound alone), nothing of that answer had played,
     /// or that answer was not a spoken line's, whole ([`Engine::unheard_of`]).
     rest_of_cut: Option<Vec<String>>,
-    /// When it began by the engine's clock, or, folded, when the line it
-    /// began with did ([`KeptSound::began`]); none for a line not spoken.
-    began: Option<Instant>,
     /// Begun while the line before it, the lamp's name, waited for it
     /// (`PAI_SECOND_NAME_CARRIES`): said by that name when one person said
     /// both ([`said_by_the_name`]); taken by its task.
@@ -4325,23 +3942,6 @@ fn greeted_name_alone(text: &str) -> bool {
             .iter()
             .all(|word| is(word, &[net::key_terms::NAME, "lamb"]))
         && crate::attention::begins_with_the_name(text)
-}
-
-/// Whether a line is only a call, so it confirms no pending write (a made
-/// skill's remove, `skill_write_yes`; a clash's replace, `made_clash`):
-/// `called`; no words; the name alone, as this route or the coordinator
-/// reads it; or, with the coordinator's call mark (`marked`), a line with no
-/// words past the lamp's name and no plain no, even one whole as it is, so
-/// not `called` (#10854 on first/rebuild-voice, ported alone: a name heard
-/// as stray words must not answer a read-back). Words past the name ("Lamp,
-/// yes.", "Lamp, no.") and a plain no are judged as before.
-fn name_only_line(text: &str, marked: bool, called: bool) -> bool {
-    let call_only = name_call_rest(text).is_none() && !crate::services::plain_no(text);
-    (marked && call_only)
-        || called
-        || text.trim().is_empty()
-        || name_alone(text)
-        || crate::attention::only_the_name(text)
 }
 
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
@@ -4555,10 +4155,8 @@ impl Engine {
                 // Every chat the engine asks, by any of the services' ways,
                 // goes through [`LettingGo`].
                 services,
-                tools,
                 scoped_tools: None,
                 requested_audio: None,
-                system,
                 scoped_system: None,
                 lease_system: None,
                 clock,
@@ -4618,7 +4216,6 @@ impl Engine {
                 cut_to_a_person: false,
                 place: None,
                 remembered: None,
-                event_withheld: None,
                 note_ahead: None,
                 name_note: None,
                 conversation_alone: None,
@@ -4689,7 +4286,6 @@ impl Engine {
                 cut_heard: Mutex::new(None),
                 phrases: crate::phrases::shared(),
                 marked: AtomicU64::new(u64::MAX),
-                send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
                 let_out: Mutex::new(VecDeque::new()),
@@ -4705,8 +4301,6 @@ impl Engine {
                 rename_yes: false,
                 held_rename: Mutex::new(held_rename::HeldRenames::default()),
                 name_learn_fix: false,
-                cut_window: None,
-                said_window: None,
                 forget_sight: None,
                 remember_speaker: false,
                 enrollment_sight: None,
@@ -4746,15 +4340,6 @@ impl Engine {
             on_privacy: None,
             makes_under_way: None,
         }
-    }
-
-    /// Static configured instructions used after an admitted memory forget.
-    /// They must contain no injected name, recalled memory, or conversation.
-    pub(crate) fn with_after_forget_instruction(mut self, instruction: String) -> Self {
-        Arc::get_mut(&mut self.shared)
-            .expect("configure before the engine runs")
-            .after_forget_instruction = instruction;
-        self
     }
 
     /// `forget` is told each time the camera or the microphone is closed or
@@ -5645,27 +5230,6 @@ impl Engine {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.one_face_reads = on;
         self
-    }
-
-    /// The functions a turn runs are kept with its exchange in this
-    /// process's thread ([`crate::thread::Thread::called`]), for a later
-    /// turn's history. Only
-    /// a call that ran and did not answer with an error or a keep not kept:
-    /// never one declined, held, refused, or of a reminder or an add-on's
-    /// quoted line, which are never run.
-    pub fn keeping_calls(self) -> Self {
-        self.keeping_calls_by(Some::<CallsKept>({
-            Arc::new(
-                |request: u64,
-                 name: &str,
-                 args: &serde_json::Value,
-                 result: Option<&'static str>| {
-                    if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                        thread.called_told(request, name, args, result);
-                    }
-                },
-            )
-        }))
     }
 
     /// [`Self::carrying_conversations`] with `going_on` naming whose
@@ -6625,25 +6189,6 @@ impl Engine {
         self
     }
 
-    /// With `PAI_MEMORY_EVENTS` (the first builder on #2805, 22 Oct
-    /// 20:28, and on #2602, 22 Oct 22:17): a spoken request, not one held
-    /// only by a gap, is asked with `note`'s line last among its notes, its
-    /// own instructions, after the session's note is read, ahead or as the
-    /// turn is told ([`Self::asking_the_note_ahead`]), and taken ([`event_line`]):
-    /// `crate::remember::event_turn_note` gives it on the person's first
-    /// line of a session they were offered a dated follow-up in, when that
-    /// line only greets. Every chat is told without the note's section for
-    /// it that `withheld` gives (`crate::remember::event_withheld`): before
-    /// that line, and for the rest of a session whose first line asked
-    /// something (reviewer-two's P2 on #3059). Before any turn only.
-    pub fn asking_after_events(mut self, note: Remembered, withheld: EventWithheld) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.event_turn = Some(note);
-            shared.event_withheld = Some(withheld);
-        }
-        self
-    }
-
     /// The memory's note is asked as each spoken line begins, off the
     /// worker's loop, and a turn waits for it without blocking the loop
     /// ([`NoteAhead`]). Before any turn only.
@@ -7090,7 +6635,6 @@ impl Engine {
                 continues,
                 continues_cut_off,
                 after_stop,
-                follows_on,
                 over_the_lamps_voice,
                 soft_lead_us,
                 heard_of_cut,
@@ -7470,15 +7014,12 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
-                    follows_on,
-                    sound: sound.clone(),
                     called: AtomicBool::new(false),
                     privacy: privacy_generation,
                     count_only: AtomicBool::new(false),
                     step_call: AtomicBool::new(false),
                     setup_input: Mutex::new(None),
                     stop_words: Mutex::new(None),
-                    after_end: link,
                     folded,
                     over_the_lamps_voice,
                     cut_of: heard_of_cut.map(|cut| cut.request),
@@ -7490,7 +7031,6 @@ impl Engine {
                                 && cut.request != self.shared.rest_said_by.load(Ordering::Relaxed)
                         })
                         .and_then(|cut| self.unheard_of(cut)),
-                    began: Some(began),
                     name_of: Mutex::new(name_of),
                     ended_at: Mutex::new(None),
                     words_back: Mutex::default(),
@@ -8254,43 +7794,9 @@ impl Engine {
                 timer,
                 ..
             } => {
-                // A timer is said when due, never a moment the model may
-                // leave for later (#10683): it means nothing late.
-                let moment = !timer;
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
-                // `fixed reminder wording` (#9784): a reminder or a timer
-                // on time, alone and not again, said as the lamp's own line,
-                // a timer with the ring's timer words (the room-talk scene's
-                // water item is a timer, so it never hit the reminder-only
-                // line: reminder_fixed 0 in the 2 of 2 blocks with the switch
-                // on, Nova 10 Dec).
-                let fixed = (self.reminders_fixed
-                    && crate::provider_worker::reminder_plain(&also, late, late_by_ms, again))
-                .then(|| {
-                    let ring = crate::language::ring_words(self.shared.language, timer);
-                    format!("{ring} {}", text.trim()).trim_end().to_owned()
-                });
-                // Deferred unless this route is the lamp's only voice and the
-                // lamp says its reminders: standing by, Gemini says them once
-                // it is back.
-                let note = if self.reminders {
-                    crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, again)
-                } else {
-                    Err(ReminderDeferral::Disabled)
-                };
-                let note = match note {
-                    Ok(note) => note,
-                    Err(reason) => {
-                        self.urgent.push_back(ProviderOutput::ReminderDeferred {
-                            request,
-                            session,
-                            reason,
-                        });
-                        return;
-                    }
-                };
                 if !self.begin(request, session) {
                     return;
                 }
@@ -8306,7 +7812,6 @@ impl Engine {
                 // The room's memory, as for any turn the lamp writes (#1794),
                 // or with `PAI_LAMP_LINES_OWNER` the owner's (#9373).
                 let memory_scope = self.memory_scope(request, session, false, lamp_line.as_deref());
-                let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
                     // Untrusted reminder data must never be a prompt for the mind,
@@ -8728,7 +8233,6 @@ impl Engine {
         let part = Part {
             request: of,
             text: words,
-            at,
             lines: 1,
         };
         let chain = match cut.take() {
@@ -10105,15 +9609,7 @@ async fn spoken(
             if shared.settled.is_some()
                 && let Some(line) = asked_in_its_place(&shared, request).await
             {
-                ask_mind(
-                    &shared,
-                    (request, scope),
-                    line.words,
-                    turn,
-                    times,
-                    line.harm,
-                )
-                .await;
+                ask_mind(&shared, (request, scope), line.words, times, line.harm).await;
                 return;
             }
             shared.stages(request, &times).await;
@@ -10326,9 +9822,6 @@ async fn spoken(
     // face the only face in view through it: memory's hits may fall back to their scope
     // (`PAI_SECOND_MEMORY_HITS`, the memory owner's call of 4 Nov).
     let mut hits_face = false;
-    // Taken by the one-face rule and read as theirs
-    // (`PAI_PERSON_SCOPE_ONE_FACE_READS`, [`Engine::reading_by_one_face`]).
-    let mut read_by_one_face = false;
     // The session person's line (`PAI_SESSION_PERSON`): not narrowed for
     // another face in view, nor for another voice in the conversation.
     let mut session_theirs = false;
@@ -10598,12 +10091,10 @@ async fn spoken(
         // own voice (below). The chat begun on its early words was told as
         // theirs, and stays.
         if session_theirs && scope.read_by_one_face() {
-            read_by_one_face = true;
             eprintln!(
                 "pai-voice second: request {request}: the session person's face in view, no face not theirs seen speaking it: told, read and kept as theirs, its forgets and yeses theirs (PAI_SESSION_PERSON)"
             );
         } else if one_face && shared.one_face_reads && scope.read_by_one_face() {
-            read_by_one_face = true;
             eprintln!(
                 "pai-voice second: request {request}: no face was seen speaking it, the known person's face the one face in view and no other voice heard: told, read and kept as theirs, its forgets and yeses theirs (PAI_PERSON_SCOPE_ONE_FACE_READS)"
             );
@@ -11456,12 +10947,12 @@ async fn spoken(
         }
         echo => echo,
     };
-    let (echoed, stripped) = match echo {
+    let echoed = match echo {
         own_echo::Echo::Answered(line) => {
             if let Some(line) = line {
                 eprintln!("{line}");
             }
-            (false, None)
+            false
         }
         own_echo::Echo::Held(line) => {
             eprintln!("{line}");
@@ -11471,11 +10962,11 @@ async fn spoken(
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.own_echo_held(request);
             }
-            (true, None)
+            true
         }
-        own_echo::Echo::Stripped(kept, line) => {
+        own_echo::Echo::Stripped(_, line) => {
             eprintln!("{line}");
-            (false, Some(kept))
+            false
         }
     };
     // A line begun over the lamp's voice or within its tail, with any of
@@ -12026,15 +11517,7 @@ async fn spoken(
         // A line called before this one began, and never asked, is asked in
         // its place ([`overtaken`]).
         if settles && let Some(line) = asked_in_its_place(&shared, request).await {
-            ask_mind(
-                &shared,
-                (request, scope),
-                line.words,
-                turn,
-                times,
-                line.harm,
-            )
-            .await;
+            ask_mind(&shared, (request, scope), line.words, times, line.harm).await;
             return;
         }
         if let Ok(mut last) = shared.held_last.lock() {
@@ -12226,7 +11709,7 @@ async fn spoken(
         }
         shared.overtaken.ask_beside(request, older);
     }
-    ask_mind(&shared, (request, scope), words, turn, times, harm).await;
+    ask_mind(&shared, (request, scope), words, times, harm).await;
 }
 
 /// How long a listener kept for the next line is kept: a conversation's
@@ -12268,25 +11751,6 @@ fn cut_said_to_a_person(on: bool, cut: &str, held: &str) -> Option<&'static str>
     })
 }
 
-/// Whether `carried` are the lamp's name's words that `request`, the line
-/// after it, was not shown to be said by (`PAI_SECOND_NAME_CARRIES`, El's
-/// P3): never joined to it (`joined_with_cut`, whose no sign of a second
-/// person takes one face in view at each in a busy room), only answered
-/// in its place if it is held, else let go.
-fn name_refused(shared: &Shared, request: u64, carried: &Carried) -> bool {
-    let refused = shared
-        .name_refused
-        .lock()
-        .is_ok_and(|refused| *refused == Some(carried.request));
-    if refused {
-        eprintln!(
-            "pai-voice second: request {request}: not joined with request {}'s words: they are the lamp's name it was not shown to be said by (PAI_SECOND_NAME_CARRIES)",
-            carried.request
-        );
-    }
-    refused
-}
-
 /// A write's send under way in `request`'s turn (#5853): its call, when it
 /// began, its attempt id ([`send_attempt_in_context`]) and the route's answer once it
 /// came. Every try of a request is kept, up to a batch's
@@ -12300,154 +11764,6 @@ fn name_refused(shared: &Shared, request: u64, carried: &Carried) -> bool {
 /// cut turn never finished the round that would have carried it.
 struct SentWrite {
     request: u64,
-    attempt: u64,
-    content: Arc<Mutex<SendContent>>,
-    began: tokio::time::Instant,
-    told: tokio::sync::watch::Receiver<Option<Value>>,
-}
-
-/// A receipt's display payload is separate from its send accounting. Handles
-/// may outlive ledger eviction or a wait, so they retain the shared epoch.
-struct SendContent {
-    call: Option<net::ToolCall>,
-    epoch: u64,
-    current: Arc<AtomicU64>,
-    answered: tokio::sync::watch::Sender<Option<Value>>,
-}
-
-impl SendContent {
-    fn redact_if_old(&mut self) {
-        if self.epoch != self.current.load(Ordering::Acquire) || self.epoch == u64::MAX {
-            self.call = None;
-            self.answered.send_modify(|told| {
-                *told = told.as_ref().map(send_outcome_only);
-            });
-        }
-    }
-
-    fn finish(&mut self, told: Value) {
-        self.redact_if_old();
-        let told = if self.call.is_none() {
-            send_outcome_only(&told)
-        } else {
-            told
-        };
-        self.answered.send_replace(Some(told));
-    }
-}
-
-/// No old ID, arguments, service name, error detail or response body survives.
-fn send_outcome_only(told: &Value) -> Value {
-    if *told == crate::tools::unavailable() {
-        crate::tools::unavailable()
-    } else {
-        // A saved draft's receipt keeps its success, never as "sent"
-        // (Reviewer-two's HOLD on #5982 at `447e218c55`).
-        if told["sent"] != true && told["saved"] == true {
-            serde_json::json!({"sent": false, "saved": true})
-        } else if told["sent"] != true && told["deleted"] == true {
-            // A saved draft deleted (`delete_draft`): done, never "sent".
-            serde_json::json!({"sent": false, "deleted": true})
-        } else {
-            serde_json::json!({"sent": told["sent"] == true})
-        }
-    }
-}
-
-/// Captured before constructing the runner, including synchronous runner work.
-struct SendAttempt {
-    id: u64,
-    epoch: u64,
-}
-
-/// How many requests' send tries are kept ([`SentWrite`]).
-const SENDS_KEPT: usize = 8;
-
-/// Whether a kept try was answered and did not go: the first let go.
-fn refused(sent: &SentWrite) -> bool {
-    sent.told
-        .borrow()
-        .as_ref()
-        .is_some_and(|told| !crate::services::went(told) && *told != crate::tools::unavailable())
-}
-
-/// `running`, `call` of `request`'s turn: a write's send (`attempt` from
-/// [`send_attempt_in_context`]) is run on a task of its own, so it goes on to its
-/// answer if a newer line cuts the turn, and kept in [`Shared::sent_write`]
-/// with that answer (`told_of`) once it comes (#5853). Any other call:
-/// `running` as it is.
-fn sending<T: Send + 'static>(
-    shared: &Shared,
-    (request, attempt): (u64, Option<SendAttempt>),
-    call: &net::ToolCall,
-    running: BoxFuture<'static, T>,
-    told_of: fn(&T) -> Value,
-) -> BoxFuture<'static, T> {
-    let Some(attempt) = attempt else {
-        return running;
-    };
-    let (answered, told) = tokio::sync::watch::channel(None);
-    let content = Arc::new(Mutex::new(SendContent {
-        call: Some(call.clone()),
-        epoch: attempt.epoch,
-        current: shared.send_content_epoch.clone(),
-        answered,
-    }));
-    // Same ordering as forget admission: in_flight, ledger, receipt. A runner
-    // constructed before forget cannot register fresh display content afterward.
-    let publication = shared.in_flight.lock().ok();
-    if let Ok(mut state) = content.lock() {
-        state.redact_if_old();
-    }
-    if let Ok(mut sent) = shared.sent_write.lock() {
-        // The newest requests': an older request's tries go first, never a
-        // newer one's for an older one's (Second's trace on #5863).
-        let mut requests: Vec<u64> = sent.iter().map(|sent| sent.request).collect();
-        requests.sort_unstable();
-        requests.dedup();
-        let fits = if requests.contains(&request) || requests.len() < SENDS_KEPT {
-            true
-        } else if requests[0] < request {
-            let oldest = requests[0];
-            sent.retain(|sent| sent.request != oldest);
-            true
-        } else {
-            false
-        };
-        // A batch at its bound: a refused try goes, never one that went or
-        // may have gone.
-        let mine = sent.iter().filter(|sent| sent.request == request).count();
-        let fits = fits
-            && (mine < net::MOST_CALLS
-                || sent
-                    .iter()
-                    .position(|sent| sent.request == request && refused(sent))
-                    .map(|at| sent.remove(at))
-                    .is_some());
-        if fits {
-            sent.push(SentWrite {
-                request,
-                attempt: attempt.id,
-                content: content.clone(),
-                began: tokio::time::Instant::now(),
-                told,
-            });
-        }
-    }
-    drop(publication);
-    let task = tokio::spawn(async move {
-        let out = running.await;
-        if let Ok(mut content) = content.lock() {
-            content.finish(told_of(&out));
-        }
-        out
-    });
-    Box::pin(async move {
-        match task.await {
-            Ok(out) => out,
-            Err(error) => std::panic::resume_unwind(error.into_panic()),
-        }
-    })
 }
 
 /// The sends kept in [`Shared::sent_write`] dropped: `request`'s only, or
@@ -12456,36 +11772,6 @@ fn drop_sent_write(shared: &Shared, request: Option<u64>) {
     if let Ok(mut sent) = shared.sent_write.lock() {
         sent.retain(|sent| request.is_some_and(|request| sent.request != request));
     }
-}
-
-/// The requests whose words `carried` holds: its own and each part's. A
-/// send is kept by its own request, whichever line carries its words on
-/// (#5853, the HOLD on #5863: a second cut carried them as the first held
-/// line's).
-fn origins(carried: &Carried) -> Vec<u64> {
-    std::iter::once(carried.request)
-        .chain(carried.parts.iter().map(|part| part.request))
-        .collect()
-}
-
-/// One send try as [`sent_with_words`] carries it: its call, its own
-/// result, and how far it is known to have got.
-struct Try {
-    attempt: u64,
-    call: Option<net::ToolCall>,
-    told: Value,
-    got: Got,
-}
-
-/// How far a send try is known to have got.
-#[derive(PartialEq)]
-enum Got {
-    /// Its result is known: the service's answer, or its refusal.
-    Told,
-    /// Past the gate with no answer: it may have gone.
-    Asked,
-    /// No answer within the bound, and the services hold nothing of it.
-    Unknown,
 }
 
 /// `request`'s turn over: a send given to it ([`sent_with_words`]) is done
@@ -12574,97 +11860,6 @@ fn sent_given_over(shared: &Shared, request: u64) {
     }
 }
 
-/// Whether a call named `name` acts ([`Carried::called`]): any but a live
-/// fact's lookup ([`crate::live_fact::is_lookup`]) or a read
-/// ([`recall_line_read`]: a recall, the desk time, the reminders listed),
-/// which asked again does nothing twice.
-fn acts(name: &str) -> bool {
-    !crate::live_fact::is_lookup(name) && !recall_line_read(name)
-}
-
-/// `request`'s turn is running a call that acts ([`Carried::called`]):
-/// marked on its words in flight, or, when a newer line's cut has taken
-/// them, on the words the cut keeps ([`Shared::cut`]). `cut` locked before
-/// `in_flight`, as `Engine::cut_short` moves them under both, so no cut
-/// is missed.
-fn mark_called(shared: &Shared, request: u64) {
-    let mark = |carried: &mut Option<Carried>| match carried {
-        Some(carried) if carried.request == request => {
-            carried.called = true;
-            true
-        }
-        _ => false,
-    };
-    let mut cut = shared.cut.lock().ok();
-    let in_flight = shared
-        .in_flight
-        .lock()
-        .is_ok_and(|mut in_flight| mark(&mut in_flight));
-    if !in_flight && let Some(cut) = cut.as_mut() {
-        mark(cut);
-    }
-}
-
-/// `carried`'s chain judged for `request`, let out or held (`let_out`),
-/// by `bound` (one wait for the verdict and the whole chain, a print still
-/// to come waited for until then): its links no verdict judged, and every
-/// older piece against `against`, the line the whole chain must be one
-/// person's with, each pair once; `known`, the pair the verdict judged
-/// already. While no pair says two people, all of it is kept. Once one
-/// does, only the pieces one face seen speaking both or one voice shows to
-/// be `against`'s speaker's are kept, never one that passed only on no sign
-/// of a second person (a reviewer's P2 on the chain, 22 Oct, and
-/// reviewer-three's: X seen saying the first piece, nobody the short
-/// middle one, Y the last; the middle one is not Y's for want of a sign).
-/// The journal says how many pieces go. Without a judge, as it came.
-async fn settled(
-    same: Option<&SameSpeaker>,
-    request: u64,
-    mut carried: Carried,
-    (let_out, against, bound): (bool, u64, tokio::time::Instant),
-    known: Option<((u64, u64), Joined)>,
-) -> Carried {
-    let Some(same) = same else {
-        return carried;
-    };
-    let mut pairs = std::mem::take(&mut carried.unchecked);
-    pairs.extend(
-        carried
-            .parts
-            .iter()
-            .map(|part| (part.request, against))
-            .filter(|(earlier, against)| earlier < against),
-    );
-    pairs.sort_unstable();
-    pairs.dedup();
-    let mut said: Vec<((u64, u64), Joined)> = known.into_iter().collect();
-    for pair in pairs {
-        if said.iter().all(|(judged, _)| *judged != pair) {
-            said.push((pair, said_by_one(same, pair, bound).await));
-        }
-    }
-    let refused = said.iter().find_map(|((earlier, later), joined)| {
-        link_holds(joined, let_out)
-            .err()
-            .map(|why| (*earlier, *later, why))
-    });
-    let Some((earlier, later, why)) = refused else {
-        return carried;
-    };
-    let before = carried.parts.len();
-    carried.parts.retain(|part| {
-        part.request == against
-            || said.iter().any(|(pair, joined)| {
-                *pair == (part.request, against) && matches!(joined, Joined::Same(_))
-            })
-    });
-    eprintln!(
-        "pai-voice second: request {request}: the chain cut short has two people in it, requests {earlier} and {later}: {why}; of its pieces only those one face or voice shows the same speaker said are kept, {} let go (PAI_JOIN_CUT_WORDS)",
-        before - carried.parts.len()
-    );
-    carried
-}
-
 /// What `same` says of whether one person said `before` and `request`, a
 /// voice print still to come waited for until `bound`, then what is known
 /// without it ([`Joined::Coming`]): for a join ([`joined_with_cut`]), a
@@ -12689,18 +11884,6 @@ async fn said_by_one(
             Joined::Coming(_) => tokio::time::sleep(JOIN_POLL).await,
             said => break said,
         }
-    }
-}
-
-/// Whether `joined` shows one person said both pieces of a link: no sign
-/// of a second person only for a line let out.
-fn link_holds(joined: &Joined, let_out: bool) -> Result<(), String> {
-    match joined {
-        Joined::Same(_) => Ok(()),
-        Joined::NoSecond(_) if let_out => Ok(()),
-        Joined::NoSecond(why) => Err(format!("{why}, but this line was held")),
-        Joined::Not(why) => Err(why.clone()),
-        Joined::Coming(_) => Err("a voice print still to come".to_owned()),
     }
 }
 
@@ -12911,11 +12094,7 @@ async fn said_by_the_name(
 /// told the line they came from in turn, and how long after their end the
 /// line began.
 #[derive(Clone)]
-struct SplitBefore {
-    request: u64,
-    parts: Vec<Part>,
-    gap: Duration,
-}
+struct SplitBefore {}
 
 /// Unsays `carried`'s pieces other than `request`, newest first: none of
 /// their answers was played ([`Engine::unsaying_joined`]). How many, or
@@ -12995,17 +12174,6 @@ pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "PAI_FIRST_SECONDS_QUIET";
 /// Where the worker reads [`Engine::holding_own_echo`] (#2997): `on`, and
 /// nothing else.
 pub const OWN_ECHO_ENVIRONMENT: &str = "PAI_SECOND_OWN_ECHO";
-
-/// A task stopped when this is dropped.
-struct AbortOnDrop(Option<JoinHandle<()>>);
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        if let Some(task) = self.0.take() {
-            task.abort();
-        }
-    }
-}
 
 /// `words` as letters, digits and single spaces, lower case: what the early
 /// and the final words are compared as.
@@ -13417,37 +12585,6 @@ async fn next_listened(
     }
 }
 
-/// What a turn's chat is told ([`told_whole`]), with a dated follow-up's
-/// section cut when it is withheld ([`cut_event`]).
-fn told(shared: &Shared, scope: Option<&crate::memory_scope::ScopeLease>) -> Told {
-    cut_event(shared, told_whole(shared, scope))
-}
-
-/// What a turn's chat is told, as the system gives it: for its admitted
-/// scope when this route scopes context ([`Engine::with_memory_scope`]),
-/// as before otherwise.
-fn told_whole(shared: &Shared, scope: Option<&crate::memory_scope::ScopeLease>) -> Told {
-    match (&shared.scoped_system, &shared.lease_system, scope) {
-        (Some(system), _, Some(lease)) | (None, Some(system), Some(lease)) => system(lease),
-        _ => (shared.system)(),
-    }
-}
-
-/// `told` without the note's section for a dated follow-up that is
-/// withheld now ([`Engine::asking_after_events`], `remember::event_withheld`):
-/// before the person's first line decided it, and after a first line that
-/// asked something (reviewer-two's P2 on #3059).
-fn cut_event(shared: &Shared, told: Told) -> Told {
-    match shared
-        .event_withheld
-        .as_ref()
-        .and_then(|withheld| withheld())
-    {
-        Some(section) => told.without(&section),
-        None => told,
-    }
-}
-
 /// The scope [`told`] tells a turn in: its lease when this route scopes
 /// context, none otherwise.
 fn told_scope<'a>(
@@ -13481,22 +12618,12 @@ enum Asker {
         /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
         typed: bool,
     },
-    /// A due reminder, said as the Live route says it: a note to say it, and
-    /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
-    /// alone, rung at the usage limit with its own line ([`limit_ring`]);
-    /// `moment` for one the model picks the moment of (#10683): never a
-    /// line a timer leads.
-    Reminder { timer: bool, moment: bool },
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
-    /// A spoken turn's one clock from the words (#10529), when its memory
-    /// searches ran in it: its first round's bounds run from here, so they
-    /// and the searches end at the same instant. None: from the round's ask.
-    clock: Option<tokio::time::Instant>,
     stt_final_ready_us: Option<u64>,
     wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
@@ -13509,7 +12636,6 @@ impl Times {
     fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
-            clock: None,
             stt_final_ready_us: None,
             wire: measure.then(stage_clocks::Wire::default),
             words: None,
@@ -13587,82 +12713,6 @@ struct TurnTools {
 }
 
 impl TurnTools {
-    /// One round, asked on `messages` without `without` (or, `quoted`, with
-    /// no function at all), and its `calls`. Without `services` (only the
-    /// decision's names are wanted, #7267) what was offered is not asked.
-    fn round(
-        &mut self,
-        services: Option<&dyn Services>,
-        messages: &[Message],
-        without: &[&str],
-        calls: &[net::ToolCall],
-        quoted: bool,
-    ) {
-        // A quoted line's round declares no function at all (#2530).
-        let declared = if quoted {
-            Some(false)
-        } else {
-            services.and_then(|services| {
-                services.declares(messages, without, crate::remember::REMEMBER)
-            })
-        };
-        if let Some(offered) = declared {
-            self.remember_offered = Some(self.remember_offered.unwrap_or(false) || offered);
-        }
-        for call in calls {
-            *self.calls.entry(function_name(&call.name)).or_default() += 1;
-        }
-        self.exchanged(messages, calls);
-    }
-
-    /// The exchange's part of a round (#9211): every call's name in the
-    /// order called; with words kept, round 1's person's line, each call's
-    /// arguments, and the results the round's messages give back for
-    /// calls of earlier rounds.
-    fn exchanged(&mut self, messages: &[Message], calls: &[net::ToolCall]) {
-        if self.words {
-            if self.sent.is_none() {
-                self.sent = messages
-                    .iter()
-                    .rev()
-                    .find(|message| message.role == "user")
-                    .and_then(Message::words)
-                    .map(pai_msgs::ExchangeWords::of);
-            }
-            for message in messages.iter().filter(|message| message.role == "tool") {
-                let Some(id) = message.tool_call_id.as_deref() else {
-                    continue;
-                };
-                if let Some((_, call)) = self
-                    .called
-                    .iter_mut()
-                    .find(|(called, call)| called == id && call.result.is_none())
-                {
-                    call.result = Some(pai_msgs::ExchangeWords::of(
-                        message.words().unwrap_or_default(),
-                    ));
-                }
-            }
-        }
-        for call in calls {
-            if self.called.len() >= pai_msgs::EXCHANGE_MOST_CALLS {
-                break;
-            }
-            let name = function_name(&call.name);
-            self.called.push((
-                call.id.clone(),
-                pai_msgs::ExchangeCall {
-                    name: pai_msgs::cut_whole_chars(&name, pai_msgs::DECISION_MOST_TOOL_BYTES)
-                        .to_owned(),
-                    args: self
-                        .words
-                        .then(|| pai_msgs::ExchangeWords::of(&call.args.to_string())),
-                    result: None,
-                },
-            ));
-        }
-    }
-
     /// The turn's exchange (#9211): its calls, `reply` (the model's whole
     /// answer) and the line sent only with words kept, and its stages'
     /// times (`words`, `cue`, `chat`, `audio`, in ms).
@@ -13719,28 +12769,6 @@ fn fault_code(fault: &Fault) -> String {
         .unwrap_or_else(|| "fault".to_owned())
 }
 
-/// A called function's name as the journal may say it: the model writes
-/// it, so one that is no function name (lower-case letters, digits and `_`,
-/// at most 64) is `other`, never its words.
-fn function_name(name: &str) -> String {
-    if !name.is_empty()
-        && name.len() <= 64
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-    {
-        name.to_owned()
-    } else {
-        "other".to_owned()
-    }
-}
-
-/// Where a skill's answer that asks for a look says what to do with the
-/// picture (`pai_skills::told`): its `next` goes on after this.
-const PICTURE_COMES: &str = "When the picture comes:";
-/// At most this many bytes of a skill's note for its picture.
-const PICTURE_NOTE_MAX: usize = 1024;
-
 /// A parked look a spoken line carries ([`Shared::look_carrying`]): the
 /// line, the look's ask, and when it was parked.
 struct CarriedLook {
@@ -13776,36 +12804,6 @@ struct Carrying<'a> {
 }
 
 impl<'a> Carrying<'a> {
-    /// The line `request` in `session` carries `ask`, parked `since`, its
-    /// still asked as `still`; `stop` for a stop line. One another line
-    /// still carried is let go first.
-    fn new(
-        shared: &'a Shared,
-        request: u64,
-        session: u64,
-        ask: crate::look_told::LookAsk,
-        since: Instant,
-        still: u64,
-        stop: bool,
-    ) -> Self {
-        shared.let_go_carried(|_| true, "a newer line carries a look");
-        if let Ok(mut carrying) = shared.look_carrying.lock() {
-            *carrying = Some(CarriedLook {
-                line: request,
-                ask,
-                since,
-                still,
-                session,
-                stop,
-            });
-        }
-        Self {
-            shared,
-            request,
-            session,
-        }
-    }
-
     /// The look this line still carries, taken out.
     fn take(&self) -> Option<CarriedLook> {
         self.shared
@@ -13910,21 +12908,6 @@ impl Drop for Carrying<'_> {
             "its line ended before it answered it",
         );
     }
-}
-
-/// What a skill's answer with a look says to do with its picture: the
-/// words of its `next` after [`PICTURE_COMES`], at most
-/// [`PICTURE_NOTE_MAX`] bytes, cut at a character's end. `None` without
-/// them, or with nothing after them.
-pub(crate) fn picture_note(answer: &Value) -> Option<String> {
-    let (_, note) = answer["next"].as_str()?.split_once(PICTURE_COMES)?;
-    let note = note.trim();
-    let mut end = note.len().min(PICTURE_NOTE_MAX);
-    while !note.is_char_boundary(end) {
-        end -= 1;
-    }
-    let note = note[..end].trim_end();
-    (!note.is_empty()).then(|| note.to_owned())
 }
 
 /// The look turn's words with the can't-tell note (`PAI_LOOK_SAYS_CANT_TELL`,
@@ -14189,42 +13172,6 @@ type SightRead = (
     Option<(String, String)>,
 );
 
-/// The memory's calls but `remember`, with `more` after them: one list for
-/// [`MEMORY_CALLS`], [`MEMORY_CALLS_BUT_REMEMBER`] and those that also leave
-/// out [`crate::say::STAY_QUIET`] ([`withheld`]).
-macro_rules! memory_calls_but_remember {
-    ($($more:expr),*) => {
-        &[
-            crate::remember::RECALL,
-            crate::remember::FORGET,
-            crate::remember::FORGET_EVERYTHING,
-            crate::rules::KEEP_RULE,
-            crate::rules::FORGET_RULE,
-            crate::rules::LIST_RULES,
-            crate::known_faces::REMEMBER,
-            crate::known_faces::FORGET,
-            crate::known_faces::TELL,
-            crate::photo_faces::YES,
-            $($more),*
-        ]
-    };
-}
-
-/// Every function that reads or writes someone's memory, their rules or
-/// their face, or grants something as them, never declared to or run for a
-/// line held only by a known face's gap (the reviewer's P2s on #2449 and
-/// #2616): it may not be theirs. That is every function the memory runs
-/// ([`crate::remember::is_tool_with`]), and every one of the eyes' that
-/// keeps, forgets or says yes for someone. The legacy visitor permission
-/// names still follow these guards when called without being offered.
-/// A refusal grants nothing, whoever says it.
-const MEMORY_CALLS: &[&str] = memory_calls_but_remember!(crate::remember::REMEMBER);
-
-/// [`MEMORY_CALLS`] but `remember`: what a carried line that saves
-/// (`PAI_CONVERSATION_CARRIED_SAVES`, `ScopeLease::saves_carried`) is still
-/// refused. Only a keep of its own words: no read, forget, rule, face or yes.
-const MEMORY_CALLS_BUT_REMEMBER: &[&str] = memory_calls_but_remember!();
-
 /// What such a call is told instead of running ([`ONE_FACE_REFUSED`]).
 pub(crate) const ONE_FACE_FORGET: &str =
     "Nothing was forgotten or changed. Say it again when only you are in front of me.";
@@ -14262,28 +13209,6 @@ impl Shared {
             }
             begun.push_back(request);
         }
-    }
-}
-
-/// The functions [`chat_for`] leaves out for this scope: every memory call
-/// for a held line, but `remember` for a carried one that saves
-/// (`PAI_CONVERSATION_CARRIED_SAVES`), whose keep [`answer`] holds for the
-/// carried person's yes ([`hold_carried_keep`]) and no runner ever writes.
-/// Every turn but a moment's ([`crate::say::moment_turn`], #10683) also
-/// leaves out [`crate::say::STAY_QUIET`].
-fn withheld(
-    scope: Option<&crate::memory_scope::ScopeLease>,
-    moment: bool,
-) -> &'static [&'static str] {
-    use crate::say::STAY_QUIET;
-    let carried = scope.is_some_and(|lease| lease.saves_carried().is_some());
-    match (held_by_gap(scope), carried, moment) {
-        (false, _, true) => &[],
-        (false, _, false) => &[STAY_QUIET],
-        (true, true, true) => MEMORY_CALLS_BUT_REMEMBER,
-        (true, true, false) => memory_calls_but_remember!(STAY_QUIET),
-        (true, false, true) => MEMORY_CALLS,
-        (true, false, false) => memory_calls_but_remember!(crate::remember::REMEMBER, STAY_QUIET),
     }
 }
 
@@ -14412,19 +13337,6 @@ fn dropped_yes(name: String, why: &str, line: Option<&HeldAsker>, held: &HeldAsk
     match why {
         TOO_LATE | NO_ONE_KNOWN | LATER_SESSION => Taken::Unknown(name),
         _ => Taken::Nothing,
-    }
-}
-
-impl Taken {
-    /// What the model is told of this, if anything ([`answer`]).
-    fn told(&self) -> Option<String> {
-        match self {
-            Taken::Unseen(name) => Some(crate::remember::unseen_yes_told(name)),
-            Taken::Unknown(name) => Some(crate::remember::unknown_yes_told(name)),
-            Taken::NotTheirs => Some(crate::remember::not_theirs_told(crate::remember::THAT_YES)),
-            Taken::AskAgain => Some(crate::remember::KEEP_ASKED_AGAIN.to_owned()),
-            Taken::Nothing | Taken::Runs(..) => None,
-        }
     }
 }
 
@@ -14648,28 +13560,6 @@ fn take_held_forget(
     }
 }
 
-/// What was played of a request's answer, when it is the answer the
-/// thread holds as cut last (`crate::thread::Thread::cut_played`).
-pub(crate) type CutWindow = Arc<dyn Fn(u64) -> Option<String> + Send + Sync>;
-
-/// [`CutWindow`] for `request`: the test's, else the thread's.
-fn cut_played(shared: &Shared, request: u64) -> Option<String> {
-    match &shared.cut_window {
-        Some(window) => window(request),
-        None => crate::thread::THREAD
-            .lock()
-            .ok()
-            .and_then(|thread| thread.cut_played(request)),
-    }
-}
-
-/// What a held setup save reads of what was said.
-pub(crate) type SaidWindow = Arc<dyn Fn() -> crate::known_faces::Said + Send + Sync>;
-
-/// Whether onboarding's "who you are" is open, as a yes to the read-back
-/// with no save called reads it ([`yes_save`]).
-pub(crate) type SetupOpen = Arc<dyn Fn() -> bool + Send + Sync>;
-
 /// The first save at setup the eyes' check refused only for want of the
 /// read-back's yes (`known_faces::refused_for_the_read_back`), held for the
 /// same session's next spoken turn, as [`HeldForget`] is: on lamp-52e6, 5
@@ -14678,44 +13568,7 @@ pub(crate) type SetupOpen = Arc<dyn Fn() -> bool + Send + Sync>;
 /// to the read-back (`known_faces::held_save_verdict`) the voice runs the
 /// call itself, through the same runner and check as a model call; any
 /// other next turn, another remember call, or [`HELD_SAVE_FOR`] drops it.
-struct HeldSave {
-    call: net::ToolCall,
-    request: u64,
-    session: Option<u64>,
-    at: Instant,
-}
-
-fn said_window(shared: &Shared) -> crate::known_faces::Said {
-    match &shared.said_window {
-        Some(window) => window(),
-        None => crate::thread::THREAD
-            .lock()
-            .map(|thread| thread.names_window(crate::known_faces::SAID_EXCHANGES))
-            .unwrap_or_default(),
-    }
-}
-
-/// What came of holding a forget.
-enum Holding {
-    Held,
-    /// One this turn already waits.
-    OneWaits,
-    /// A newer request has begun: nothing is held for this one.
-    Stale,
-}
-
-/// Holds `call` for `asker`'s yes, in place of one an earlier turn held.
-/// A `remember` of this request that kept something new
-/// ([`remember::doubted::new_keep_id`]), for the round right after it
-/// (`PAI_MEMORY_DOUBT_UNDOES`, C37).
-struct JustKept {
-    round: usize,
-    call: net::ToolCall,
-    id: u64,
-    at: Instant,
-    /// Whom it was kept for ([`keep_asker`]).
-    asker: Option<(u64, String)>,
-}
+struct HeldSave {}
 
 /// The forgets the same person's own spoken turn just before `request`, in
 /// the same session and within `remember::HELD_FORGET_FOR`, asked for in
@@ -14795,20 +13648,10 @@ fn a_turn_for_the_forget_hold(
 
 /// How an answer stopped short.
 enum Stop {
-    /// The first round had not begun within its bound ([`BEGIN_WITHIN`]):
-    /// the route gave the turn up, not the model. It ends as a silent turn,
-    /// but what was said is no talk the lamp left alone.
-    GaveUp,
-    /// `not_for_me`: nothing more is said, and the model judged the line
-    /// not said to the lamp.
-    Declined,
     /// The Policy held one of the turn's calls (#1984): nothing more is
     /// said. It ends as a silent turn; the Policy, which held it, is told
     /// no other verdict.
     Held,
-    /// `start_app`: an app took the line and speaks for itself. Nothing more
-    /// is said; the line was for the lamp, so it is no decline.
-    Taken,
     Failed(Fault),
     /// The engine is gone.
     Gone,
@@ -14898,75 +13741,6 @@ async fn unspoken(
         shared.said_samples(request, part.len());
     }
     Ok(())
-}
-
-/// Whether a call named `name` is one a slow first round may be waited
-/// over with one of [`RECALL_LINES`] (`PAI_RECALL_CHECKING_LINE`, #9784): a
-/// recall, the desk time or the reminders listed, the reads behind most late
-/// answers on 8-9 Dec (a tool round before any word).
-fn recall_line_read(name: &str) -> bool {
-    [
-        crate::remember::RECALL,
-        crate::desk_time::NAME,
-        crate::tools::reminders_asked::LIST,
-    ]
-    .contains(&name)
-}
-
-/// One of [`RECALL_LINES`] for `request`, in the owner's language.
-fn recall_line(shared: &Shared, request: u64) -> &'static str {
-    shared.fixed(RECALL_LINES[(request % RECALL_LINES.len() as u64) as usize])
-}
-
-/// One answer's limit on offers to keep ([`crate::keep_quietly::Quiet`]),
-/// with `PAI_KEEP_QUIETLY` on, for a spoken line in a known person's own
-/// scope that they were seen saying ([`crate::keep_quietly::own_seen`]; one
-/// not seen stays ask-first, its offers all said): from the offers counted for
-/// them in this conversation ([`crate::keep_quietly::OFFERS`], a
-/// conversation ending after [`crate::thread::REMEMBERED_FOR`] with no
-/// answer in their scope), with the lamp's words in their exchanges the
-/// thread still holds, and the line heard. The room's scope, no scope and
-/// a written line: every sentence is said, as with the switch off.
-fn keep_quietly(
-    request: u64,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-    line: Option<&str>,
-) -> crate::keep_quietly::Quiet {
-    if !crate::keep_quietly::on() || line.is_none() {
-        return crate::keep_quietly::Quiet::off();
-    }
-    let Some(person) = crate::keep_quietly::own_seen(scope, request) else {
-        return crate::keep_quietly::Quiet::off();
-    };
-    let now = Instant::now();
-    let (mut in_talk, mut before) = match crate::keep_quietly::OFFERS.lock() {
-        Ok(mut offers) => offers.read(person, now, crate::thread::REMEMBERED_FOR),
-        Err(_) => (Vec::new(), Vec::new()),
-    };
-    if let Ok(thread) = crate::thread::THREAD.lock() {
-        let (talk, earlier) =
-            thread.lamp_words_for(request, Some(person), now, crate::thread::REMEMBERED_FOR);
-        in_talk.extend(talk);
-        before.extend(earlier);
-    }
-    crate::keep_quietly::Quiet::new(&in_talk, &before, line).for_person(person)
-}
-
-/// A round's held sentences ([`crate::remember::OfferHold`]) at its end:
-/// an offer to keep beside a `remember` call is left out, and logged.
-fn offered(
-    hold: &mut crate::remember::OfferHold,
-    remembers: bool,
-    request: u64,
-    round: usize,
-) -> Vec<String> {
-    let (said, left_out) = hold.release(remembers);
-    if left_out > 0 {
-        eprintln!(
-            "pai-voice second: request {request} chat round {round}: {left_out} offer(s) to keep what its remember call keeps: not said (K2)"
-        );
-    }
-    said
 }
 
 /// The mind's answer to `said`, spoken, and the turn's last events.
@@ -15322,7 +14096,6 @@ impl Playback<'_> {
 async fn report_reply(
     playback: &Playback<'_>,
     ended: &Result<((), String), Stop>,
-    ran: &AtomicBool,
     turn_tools: &Mutex<TurnTools>,
 ) {
     let Playback {
@@ -15342,20 +14115,15 @@ async fn report_reply(
         shared.turn_tools_said(noted.line(request));
     }
     // The turn's decision (`voice/decision`, #7267): answered, with the
-    // names its tools tally holds, once its model finished, or declined
-    // after a tool ran (a decline before any is held back, `voice/turn`);
-    // or failed, with the fault's category, or `gave_up` when its first
-    // round never began. With its first answer audio's time and the line
+    // names its tools tally holds, once the mind finished; or failed, with
+    // the fault's category. With its first answer audio's time and the line
     // it goes on from, when known.
     if let Some(told) = shared.decisions.as_ref() {
-        let answered_here =
-            ended.is_ok() || (matches!(ended, Err(Stop::Declined)) && ran.load(Ordering::Relaxed));
         let decision = match ended {
             Err(Stop::Failed(fault)) => {
                 Some(pai_msgs::VoiceDecision::failed(request, &fault_code(fault)))
             }
-            Err(Stop::GaveUp) => Some(pai_msgs::VoiceDecision::failed(request, "gave_up")),
-            _ if answered_here => turn_tools.lock().ok().map(|noted| {
+            Ok(_) => turn_tools.lock().ok().map(|noted| {
                 pai_msgs::VoiceDecision::answered(request, noted.calls.keys().map(String::as_str))
             }),
             _ => None,
@@ -15375,12 +14143,11 @@ async fn report_reply(
     // The turn's exchange with the model (`voice/exchange`, #9211), once a
     // turn the lamp answered or that failed on its way, as its decision
     // is: its calls and stages' times, its words if they were kept. A line
-    // declined or held has none, so its words go nowhere; only an answered
+    // held has none, so its words go nowhere; only an answered
     // turn's words may (the first builder's condition 3 on #9211).
     if let Some(told) = shared.exchanges.as_ref() {
-        let answered_here =
-            ended.is_ok() || (matches!(ended, Err(Stop::Declined)) && ran.load(Ordering::Relaxed));
-        let failed = matches!(ended, Err(Stop::Failed(_) | Stop::GaveUp));
+        let answered_here = ended.is_ok();
+        let failed = matches!(ended, Err(Stop::Failed(_)));
         if (answered_here || failed)
             && let Ok(noted) = turn_tools.lock()
         {
@@ -15395,13 +14162,7 @@ async fn report_reply(
     }
 }
 
-async fn finish_reply(
-    playback: &Playback<'_>,
-    ended: Result<((), String), Stop>,
-    ran: &AtomicBool,
-    acted: &AtomicBool,
-    holding: bool,
-) {
+async fn finish_reply(playback: &Playback<'_>, ended: Result<((), String), Stop>) {
     let Playback {
         shared,
         request,
@@ -15414,7 +14175,6 @@ async fn finish_reply(
     } = *playback;
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
-    let gave_up = matches!(ended, Err(Stop::GaveUp));
     let last = match ended {
         Ok(_) => {
             if !shared
@@ -15428,34 +14188,10 @@ async fn finish_reply(
                 idle: true,
             }
         }
-        Err(Stop::GaveUp | Stop::Held | Stop::Taken) => ProviderOutput::TurnComplete {
+        Err(Stop::Held) => ProviderOutput::TurnComplete {
             request,
             idle: true,
         },
-        Err(Stop::Declined) => {
-            // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
-            crate::day_tally::declined(request);
-            // A line the model declines is told held back, as a line the
-            // rule holds is, unless a tool ran for it first (#1155, the
-            // first builder on #1817).
-            if let Some(told) = shared.verdicts.as_ref()
-                && !ran.load(Ordering::Relaxed)
-            {
-                told(request, pai_msgs::TurnVerdict::HeldBack);
-            }
-            // `PAI_DECLINE_SILENT`: nor is it a conversation with the lamp
-            // (#3945).
-            if shared.declines_silent
-                && !ran.load(Ordering::Relaxed)
-                && let Some(did) = &shared.did
-            {
-                did(Did::Declined(request));
-            }
-            ProviderOutput::TurnComplete {
-                request,
-                idle: true,
-            }
-        }
         Err(Stop::Failed(reason)) => ProviderOutput::TurnFailed {
             request,
             stage: if spoke.load(Ordering::Relaxed) {
@@ -15493,49 +14229,17 @@ async fn finish_reply(
         in_flight.take_if(|carried| carried.request == request);
     }
     sent_given_over(shared, request);
-    // A spoken line the turn ended without answering: what the model left
-    // alone, the busy room's talk. Not one the route gave up itself, its
-    // chat not begun in time: that was said to the lamp, and held as the
-    // rule's holds are (#1712, the first builder at 16:04: on lamp-4ace on
-    // 19 October the owner's lines without the name, just after the lamp
-    // had answered them, were held in the busy room as no conversation).
+    // A spoken line the turn ended without answering: the mind left it alone.
     if asked == Asker::Spoken
         && matches!(last, ProviderOutput::TurnComplete { .. })
         && !answered.load(Ordering::Relaxed)
-        && !acted.load(Ordering::Relaxed)
     {
         room(|room| {
-            if gave_up {
-                room.held(request);
-            }
             room.unanswered(request, monotonic_us());
         });
     }
     if !shared.stages(request, times).await {
         return;
-    }
-    let session = shared
-        .begun
-        .lock()
-        .ok()
-        .and_then(|begun| *begun)
-        .filter(|(of, _)| *of == request)
-        .map(|(_, session)| session);
-    // Before its idle `TurnComplete`, as the Live worker sends it, for the
-    // session the turn was begun in.
-    if holding
-        && matches!(last, ProviderOutput::TurnComplete { idle: true, .. })
-        && let Some(session) = session
-    {
-        eprintln!(
-            "pai-voice second: request {request} was answered only with a holding phrase: the coordinator may ask it to go on"
-        );
-        if !shared
-            .emit(ProviderOutput::HoldingAnswer { request, session })
-            .await
-        {
-            return;
-        }
     }
     shared.emit(last).await;
     // Rendered after a turn is out, never beside its chat and speech on a
@@ -15565,226 +14269,6 @@ fn start_speech(
         }
     });
     queued
-}
-
-/// The new bypass belongs only to the enabled walk. Direct skill speech
-/// keeps its preexisting guards and rewriting when that switch is off.
-fn walk_owns_reply(notes: &str, text: &str, own: bool) -> bool {
-    crate::onboarding::walk_v2::on()
-        && (own || crate::onboarding::walk_v2::walk_quote_holds(notes, text))
-}
-
-/// Apply setup guards to model pieces only. Judge the original text before
-/// model_words removes step prefixes, and never rewrite an exact own ask.
-fn walk_reply_piece(
-    text: String,
-    line: &str,
-    notes: &str,
-    own: bool,
-    closed_reply: &mut bool,
-) -> Option<String> {
-    if walk_owns_reply(notes, &text, own) {
-        return Some(text);
-    }
-    if crate::onboarding::walk_v2::on() && *closed_reply {
-        return None;
-    }
-    if let Some(instead) = crate::onboarding::walk_v2::after_its_step(&text) {
-        *closed_reply = true;
-        return instead;
-    }
-    if crate::onboarding::walk_v2::face_announced(&text) {
-        return None;
-    }
-    Some(crate::onboarding::model_words(
-        text,
-        line,
-        crate::onboarding::under_way_now(),
-    ))
-}
-
-/// Sentences on their way to being said, each with its speech started.
-struct Queue<'a> {
-    shared: &'a Shared,
-    speech: &'a mut JoinSet<()>,
-    /// Said before the first sentence of the answer, if due.
-    announcement: Option<Packets>,
-    /// Each piece with whether its generation completes once it is played
-    /// (the make's waiting lines on the one run path, #7371).
-    sentences: mpsc::Sender<(String, Packets, bool)>,
-    /// Some of the answer itself is on its way.
-    started: bool,
-    /// How many pieces of it went to the voice: whether a round said any.
-    pieces: usize,
-    /// Whose, and when its words were heard: for the journal's line when
-    /// the first piece goes to the voice (#1712, the first builder at 17:27:
-    /// the chat's first clause in about 0.9 s and the voice's first audio in
-    /// about 0.3 s, but the first answer audio 1.4 to 3.9 s after the words).
-    request: u64,
-    heard_at: Instant,
-    /// The reply's tags (`PAI_SECOND_SPEECH_TAGS`); `None`, pieces as
-    /// written.
-    tags: Option<speech_tags::Tags>,
-    /// The turn's line and notes: while the walk is under way, the step
-    /// words they do not say are not said ([`crate::onboarding::model_words`]).
-    line: String,
-    /// Trusted context alone may authorize an exact walk quote. The
-    /// person's spoken or typed words in `line` never grant that exemption.
-    walk_notes: String,
-    /// A made skill with code not on, whose claim to be on is never said
-    /// (`PAI_MADE_NOT_ON_TOLD`, #7270).
-    made_not_on: Option<crate::made_not_on::Guard>,
-    /// The round's words, held to its end while a `make_skill` turn's
-    /// candidates wait for the model's choice (`PAI_MADE_SKILL_OFF_SAID`,
-    /// [`crate::made_turn::unchosen_note`]); `None`, said as they come.
-    choice_held: Option<Vec<String>>,
-    /// The person's line, for a turn they spoke (`Asker::Spoken`) alone, and
-    /// the reply watched for a claim to have stopped looking with desk
-    /// noticing on and no stop called ([`crate::seen_yes::ClaimWatch`],
-    /// #7767): the stop is run before the piece that claims it is said.
-    /// `None` for a written turn or a reminder, where the stop call never
-    /// runs: nothing is watched (the Reviewer-lead's must-fix 2 on #8674).
-    heard_line: Option<String>,
-    claimed_stop: crate::seen_yes::ClaimWatch,
-    /// Once a closed setup step or premature completion is suppressed, its
-    /// remaining streamed pieces cannot reintroduce the same claim.
-    after_its_step: bool,
-    /// Code-owned walk and skill lines bypass model-only reply guards.
-    own_words: bool,
-}
-impl Drop for Queue<'_> {
-    /// The reply's end: its last piece judged for a claimed stop, and its
-    /// tags in the journal, counts only, once it said something.
-    fn drop(&mut self) {
-        // A last piece with no stop of its own is judged for a claimed stop
-        // now ([`crate::seen_yes::ClaimWatch::end`]).
-        self.claimed_stop.end(
-            self.shared.desk_noticing.as_deref(),
-            self.request,
-            self.heard_line.as_deref(),
-        );
-        if let Some(tags) = &mut self.tags
-            && self.started
-        {
-            tags.finish();
-            eprintln!(
-                "pai-voice second: request {} speech tags: {} given to the voice, {} dropped (PAI_SECOND_SPEECH_TAGS)",
-                self.request, tags.kept, tags.dropped
-            );
-        }
-    }
-}
-impl Queue<'_> {
-    async fn announce(&mut self) -> Result<(), Stop> {
-        match self.announcement.take() {
-            Some(packets) => self.send(ANNOUNCEMENT.to_owned(), packets, false).await,
-            None => Ok(()),
-        }
-    }
-
-    async fn push(&mut self, text: String) -> Result<(), Stop> {
-        self.push_ending(text, false).await
-    }
-
-    /// [`Self::push`], and with `ends` its generation completes once it is
-    /// played whole: `GenerationComplete` and then
-    /// [`ProviderOutput::MakeWaiting`] go just after its last audio, in
-    /// order, from the saying half (#7371).
-    async fn push_ending(&mut self, text: String, ends: bool) -> Result<(), Stop> {
-        // `PAI_MADE_SKILL_OFF_SAID` (#7562): a round after a turn's
-        // candidates waits for its end, when its calls say whether it chose.
-        let walks_own = walk_owns_reply(&self.walk_notes, &text, self.own_words);
-        if !walks_own && let Some(held) = self.choice_held.as_mut() {
-            held.push(text);
-            return Ok(());
-        }
-        // `PAI_MADE_NOT_ON_TOLD` (#7270): a claim that a made skill not on
-        // is on, and the rest of its round, wait for the round's end.
-        if !walks_own
-            && let Some(guard) = self.made_not_on.as_mut()
-            && guard.judge(&text, Instant::now()) == crate::made_not_on::Judged::Held
-        {
-            return Ok(());
-        }
-        let Some(text) = walk_reply_piece(
-            text,
-            &self.line,
-            &self.walk_notes,
-            self.own_words,
-            &mut self.after_its_step,
-        ) else {
-            return Ok(());
-        };
-        // With tags (`PAI_SECOND_SPEECH_TAGS`), the voice is given `spoken`
-        // and everything else the lamp's words, which carry none.
-        let (spoken, text) = match &mut self.tags {
-            Some(tags) => tags.piece(&text),
-            None => (text.clone(), text),
-        };
-        // A "sentence" with no word in it is not said: as the first words
-        // of an answer, the coordinator would take it for silence.
-        if !text.chars().any(char::is_alphanumeric) {
-            return Ok(());
-        }
-        // A function call written as words is never said: `not_for_me{}`
-        // is the call, so the turn ends in silence as for the real one; any
-        // other is left out, and not run (its arguments are not read).
-        if crate::not_speech::bare_call(&text) {
-            if text.trim_start().starts_with(NOT_FOR_ME) {
-                return Err(Stop::Declined);
-            }
-            return Ok(());
-        }
-        // A claim to have stopped looking, with desk noticing still on and
-        // no stop called (lamp-06c1's third re-row of #8674, 26 Nov, Q3):
-        // the stop is run now, before the words are said, so they are true.
-        // The pieces are sentences and clauses with the whitespace between
-        // them trimmed off (`Sentences`), so it is given back.
-        self.claimed_stop.piece(
-            self.shared.desk_noticing.as_deref(),
-            self.request,
-            &format!(" {text}"),
-            self.heard_line.as_deref(),
-        );
-        self.announce().await?;
-        if !self.started {
-            eprintln!(
-                "pai-voice second: request {} first piece to the voice {} ms after the words were heard, {} words",
-                self.request,
-                self.heard_at.elapsed().as_millis(),
-                text.split_whitespace().count()
-            );
-        }
-        self.started = true;
-        self.pieces += 1;
-        if let Ok(mut said) = self.shared.lamp_said.lock() {
-            if said.0 != self.request {
-                *said = (self.request, String::new());
-            }
-            said.1.push(' ');
-            said.1.push_str(&text);
-        }
-        let turn = net::Turn {
-            request: self.request,
-            heard_at: self.heard_at,
-        };
-        let packets = start_speech(self.shared, self.speech, spoken, turn);
-        self.send(text, packets, ends).await
-    }
-
-    async fn send(&mut self, text: String, packets: Packets, ends: bool) -> Result<(), Stop> {
-        if let Ok(mut unstarted) = self.shared.unstarted.lock() {
-            if unstarted.0 != self.request {
-                *unstarted = (self.request, std::collections::VecDeque::new());
-            }
-            unstarted.1.push_back(text.clone());
-        }
-        // Closed only when the saying half stopped; its error is the one kept.
-        self.sentences
-            .send((text, packets, ends))
-            .await
-            .map_err(|_| Stop::Gone)
-    }
 }
 
 #[cfg(test)]

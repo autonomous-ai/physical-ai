@@ -1,8 +1,6 @@
 //! The usage-limit line with when the limit comes back (#7346), in the
 //! owner's language and the lamp's local time.
 
-use crate::language::Language;
-
 #[cfg(test)]
 mod tests {
     use super::*;

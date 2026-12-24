@@ -107,9 +107,8 @@ pub(super) async fn answer(
         written
     };
     let ended = tokio::try_join!(writing, playback.say(rx, waiting));
-    let ran = AtomicBool::new(false);
-    report_reply(&playback, &ended, &ran, &tools).await;
-    finish_reply(&playback, ended, &ran, &ran, false).await;
+    report_reply(&playback, &ended, &tools).await;
+    finish_reply(&playback, ended).await;
 }
 
 /// An older line called and never asked is asked at once, while `request`, a

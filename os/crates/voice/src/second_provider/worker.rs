@@ -939,26 +939,6 @@ async fn ask_observations(
     crate::remember::observe_output(&text)
 }
 
-/// The conversation's running summary (`PAI_CONVERSATION_SUMMARY`,
-/// [`crate::conversation_summary`]): the same DeepSeek model and key as the
-/// chat and the observation pass, thinking off, on the summary's own thread
-/// with a runtime of its own, within
-/// [`crate::conversation_summary::DEADLINE`]; never on a turn's path.
-fn conversation_summarizer(
-    config: &crate::second_config::SecondConfig,
-    credentials: Option<&std::ffi::OsStr>,
-) -> io::Result<crate::conversation_summary::Summarizer> {
-    // The lamp's own model, with the person's OpenAI-compatible one (#8362).
-    let config = &*config.lamps_own();
-    let key = deepseek_key(config, credentials)?;
-    let base = config
-        .hosted
-        .deepseek_base_url
-        .clone()
-        .unwrap_or_else(|| crate::second_config::DEEPSEEK_BASE_URL.to_owned());
-    summarizer_at(&base, &config.hosted.deepseek_model, key.expose())
-}
-
 /// [`conversation_summarizer`]'s model at `base`.
 pub fn summarizer_at(
     base: &str,
@@ -3109,155 +3089,6 @@ pub fn serve(
     // Read here, before `tools` is handed on: a face rename held for its
     // yes needs names checked and the eyes (`PAI_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();
-    // A known face, alone at the lamp, giving another name must call
-    // remember_my_face, so the lamp asks before renaming them (#5485).
-    let rename = (crate::known_faces::rename_asked_on() && tools.names_checked)
-        .then(|| tools.who.as_deref().map(crate::known_faces::known_of))
-        .flatten()
-        .zip(
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| pai_bus::Bus::new(root).ok()),
-        )
-        .map(|(known, bus)| {
-            eprintln!(
-                "pai-voice second: a known face alone at the lamp giving another name must call {} in its first round, which asks before renaming ({})",
-                crate::known_faces::REMEMBER,
-                crate::known_faces::RENAME_ASKED_ENVIRONMENT
-            );
-            rename_asks(known, bus)
-        });
-    // A line that plainly asks the lamp to keep something must call
-    // remember, so the lamp never says it kept what it didn't
-    // (`PAI_MEMORY_KEEP_ASKED`).
-    let keep = crate::remember::asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
-            crate::remember::REMEMBER,
-            crate::remember::asked::ENVIRONMENT
-        );
-        crate::remember::asked::force()
-    });
-    // A line that plainly asks for a timer or a reminder must call the
-    // function that sets it (`PAI_SCHEDULE_ASKED`).
-    let set = crate::tools::schedule_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks for a timer or a reminder must call {} or {} in its first round ({})",
-            crate::tools::schedule_asked::TIMER,
-            crate::tools::schedule_asked::REMINDER,
-            crate::tools::schedule_asked::ENVIRONMENT
-        );
-        crate::tools::schedule_asked::force()
-    });
-    // A line that is only a plain question about the person's reminders must
-    // call list_reminders (`PAI_REMINDERS_ASKED`).
-    let list = crate::tools::reminders_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that is only a plain question about the person's reminders must call {} in its first round ({})",
-            crate::tools::reminders_asked::LIST,
-            crate::tools::reminders_asked::ENVIRONMENT
-        );
-        crate::tools::reminders_asked::force()
-    });
-    let set = first_force(set, list);
-    // A line that is only a plain ask for a light scene or a light show, or
-    // only a plain question about the lamp itself, must call its skill
-    // (`PAI_SKILL_ASKED`, #5744, #5745).
-    let skill = crate::tools::skill_asked::on().then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks for a light scene or a light show, or plainly asks about the lamp itself, must call {}, {} or {} in its first round ({})",
-            crate::tools::skill_asked::SCENE,
-            crate::tools::skill_asked::SHOW,
-            crate::tools::skill_asked::HELP,
-            crate::tools::skill_asked::ENVIRONMENT
-        );
-        let offered: Option<crate::tools::skill_asked::Offered> = tools
-            .use_skill
-            .then(|| Arc::new(crate::tools::skill_asked::offered_now(tools.clone())) as _);
-        crate::tools::skill_asked::force(offered)
-    });
-    let set = first_force(set, skill);
-    // A line that plainly asks about something in front of the lamp must
-    // call take_a_look, whatever picture the conversation holds already
-    // (`PAI_LOOK_ASKED_FORCED`): only where the model looks by its call.
-    // Whether the request asked now is a person's spoken line: the look's
-    // force reads only those (the review's P3 on #9903).
-    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let look = look_force(crate::look_asked::on(), look_by_call, look_spoken.clone());
-    let set = first_force(set, look);
-    // A line that plainly asks the lamp to make a skill must call
-    // make_skill, so a script skill is never refused in the model's own
-    // words (`PAI_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
-    let make = (crate::tools::make_skill_asked::on() && tools.make_skill).then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks the lamp to make a skill must call {} in its first round ({})",
-            crate::made_skill::MAKE,
-            crate::tools::make_skill_asked::ENVIRONMENT
-        );
-        // A phrase trigger ask is read as one too (#10046).
-        if crate::tools::make_skill_asked::trigger_on() {
-            eprintln!(
-                "pai-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
-                crate::made_skill::MAKE,
-                crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
-            );
-        }
-        crate::tools::make_skill_asked::force()
-    });
-    // The person's line right after a skill's task said back, or a made
-    // skill's remove asked (#6960), must call make_skill, the call that
-    // takes its approve_id and their answer (#6835 gap 2): code decides
-    // when, the model what. First of all. A remove is part of make_skill
-    // (`PAI_MAKE_SKILL`), so the force is on wherever make_skill is; with
-    // a skill's tasks off it forces only a remove's answer.
-    let task_yes = tools.make_skill.then(|| {
-        eprintln!(
-            "pai-voice second: the line right after a skill's task said back whole, or a made skill's remove asked, must call {} in its first round",
-            crate::made_skill::MAKE
-        );
-        crate::skill_write_yes::approve_force()
-    });
-    // A line that takes a voice make under way back ("Stop. Don't make
-    // it.") must call make_skill, the call that drops it (#7912). Wherever
-    // make_skill is, as a make's note is.
-    let task_yes = first_force(
-        tools.make_skill.then(|| {
-            eprintln!(
-                "pai-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
-                crate::made_skill::MAKE
-            );
-            crate::make_skill_local::making_force()
-        }),
-        task_yes,
-    );
-    // The round after a live figure was held must call the lookup its note
-    // names (`PAI_LIVE_FACT_CHECKED`, #7605).
-    let task_yes = first_force(
-        crate::live_fact::force_when(crate::live_fact::on()),
-        task_yes,
-    );
-    // The walk's bounded blue try must call the light even when the
-    // transcription is imperfect (lamp-9adf run 17).
-    let task_yes = first_force(
-        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
-        task_yes,
-    );
-    // The first line after the lamp's own news that asks for new
-    // agent-shaped work is handed over: its first round must call
-    // start_agent_task (#8701). Last of all: a plainer force wins.
-    let after_news = tools
-        .tasks
-        .as_ref()
-        .filter(|_| crate::agent_tasks::after_news_on())
-        .map(|_| {
-            eprintln!(
-                "pai-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
-                crate::agent_tasks::START,
-                crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
-            );
-            after_news_asks()
-        });
     let thread = files.thread;
     let file = thread.clone();
     // Each turn is one person's, as a Live session is (#764): whose it is,
@@ -3307,18 +3138,12 @@ pub fn serve(
     // its keeper until a face is named or `COLD_FOR` passes.
     face_cache.went_cold(Instant::now());
     let scoped_settings = tools.clone();
-    let skill_settings = tools.clone();
-    // Which calls start a said start, for their hold (#7448).
-    let said_settings = tools.clone();
     let days = crate::remember::days_from_environment();
     // A recall's weekly chapters (`PAI_MEMORY_WEEKLY_CHAPTERS`): the
     // recall runs here, so this worker reads the switch itself.
     crate::nightly::chapters_from_environment();
     // For what memory holds that fits a turn's words (#2176 row 5c).
     let (hits_socket, hits_who) = (socket.clone(), who.clone());
-    // For a reply's don't-know, the person's own kept things
-    // (`PAI_MEMORY_DONT_KNOW_RECALLS`).
-    let (dont_know_socket, dont_know_who) = (socket.clone(), who.clone());
     // Told after the character with `PAI_TASKS_ASKED=on`, as the Live route is (#854).
     let tasks = tools.tasks.clone();
     // What a Live session is told of the moment, with `--session-fact` and
@@ -3373,8 +3198,7 @@ pub fn serve(
     // their own (`texts_task`).
     let texts_from = (character.clone(), tools.clone());
     // Spoken turns only: a text is typed, not heard (#1712).
-    let forget_character = provider.instruction_without_person(false)?;
-    let [character, forget_character] = [character, forget_character].map(|character| {
+    let character = {
         let character = spoken_character(&character, look_by_call, tools.memory.is_some());
         // Nothing said beside a call the acting part answers at once
         // (`PAI_SECOND_SAY_WITH_CALL`, #2135).
@@ -3384,7 +3208,7 @@ pub fn serve(
         } else {
             character
         }
-    });
+    };
     let reopen_quiet = days;
     if reopen_quiet {
         eprintln!(
@@ -3395,9 +3219,6 @@ pub fn serve(
     // session the turn is opened for (the reviewer's P2 on #2268).
     let sessions = Arc::new(Mutex::new(Sessions::reopening_after_quiet(reopen_quiet)));
     let hits_sessions = sessions.clone();
-    let dont_know_sessions = sessions.clone();
-    // Whose a greeting turn is, for a dated follow-up's line (#2805).
-    let (event_sessions, event_who) = (sessions.clone(), who.clone());
     // The Days note asked as each spoken line begins, off the loop (lamp-4ace,
     // 22 Oct 17:45).
     let note_ahead = socket
@@ -3730,11 +3551,6 @@ pub fn serve(
         }) as crate::second_provider::ScopedSystem
     });
     let system = move || told_for(None, Chosen::ByPresence);
-    let staff = tools
-        .tasks
-        .clone()
-        .filter(|_| files.staff_note)
-        .map(staff_noting);
     // The owner's place from the app, told only beside words that need a
     // place, with PAI_OWNER_PLACE=on (#4333).
     let owner_place = crate::owner_place::on_from_environment().then(|| {
@@ -3761,37 +3577,11 @@ pub fn serve(
     // `PAI_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
     // only then (#8996).
     let task_stops = tools.tasks.as_ref().is_some_and(|place| place.stops());
-    let waiting_place = tools.tasks.clone();
-    // The tasks part, for a heard plain no to a task read back (#6582), and
-    // a heard plain yes to it (#7027).
-    let tasks_declined = tools.tasks.clone();
-    // The agent a line's words name for the work, with the tasks part: a
-    // round 1 that hands nothing over is asked again once (#6547 (1b)).
-    let named_agent = tools.tasks.clone();
     let declines = tools.decline;
-    // A skill the heard words ask what it uses, by name, read back in code
-    // with the voice's own `make_skill` (V2 on #6413).
-    let reads_back_by_words = tools.make_skill;
-    // A skill the heard words plainly ask for by its name, called in code
-    // as round 1 with the skills as they are offered now (#6772): with a
-    // skills' folder and `PAI_SKILL_NAMED=on`. The start says it once.
-    let tools_for_asks = tools.clone();
-    let skills_named = (crate::skill_named::on()
-        && !crate::tools::every_skills_folder(&tools).is_empty())
-    .then(|| {
-        eprintln!(
-            "pai-voice second: a spoken line that plainly asks for an installed skill by its name calls it in round 1, in code ({})",
-            crate::skill_named::ENVIRONMENT
-        );
-        tools.clone()
-    });
     // A plain ask for news, a score, a price, hours or the weather starts
     // its search from the words heard, while the model's first round runs
     // (#1712).
     let early = search.as_ref().map(|_| Arc::new(Early::default()));
-    // A held line's `reports_stop` is done, its answer kept held, as on the
-    // Live route (`crate::attention::DONE_THOUGH_HELD`), with PAI_REPORTS=on.
-    let though_held = tools.reports_stop;
     let remember_speaker = tools.remember_speaker;
     // The weather's call is answered before any of these, as the search's
     // is inside them.
@@ -3844,7 +3634,6 @@ pub fn serve(
         },
         runner.clone(),
     )
-    .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
     .ending_spoken_stops(files.spoken_stop_ends)
@@ -3932,20 +3721,6 @@ pub fn serve(
     // round (#6414); read once at the worker's start.
     let in_china =
         crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
-    // A turn's memory searches and a don't-know's end on the memory's answer
-    // or at the instant the turn set on its one clock from the words,
-    // whichever comes first (#10529, the Lead's ruling (b) as corrected,
-    // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
-    // for a don't-know in it. One let go there is told as memory slow, so the
-    // model calls `recall`. A don't-know with no such instant (after a
-    // tool's round, whose round has no begin bound) ends by the first-round
-    // bound from its start; a turn's hits with none (a look's turn) by
-    // `CUE_AFTER` from theirs, and a chat's early words set their own
-    // (`second_provider::EARLY_HITS_WITHIN`), `turn_searches_until`.
-    let first_round = crate::second_provider::begin_limits(in_china).0;
-    let until = move |request: u64, started: Instant| {
-        crate::tools::recall_wait(request).unwrap_or(started + first_round)
-    };
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
     // memory owner's call of 4 Nov): searched by `until`, and told
@@ -4027,51 +3802,6 @@ pub fn serve(
         ),
         (false, _) => {}
     }
-    // A reply that opens with a don't-know on a line about the person
-    // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
-    // things that share the line's words, read as memory's hits read them
-    // and by the same instant (`until`, the turn's one clock, #10529;
-    // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
-    // room's, #9390), only when the request's own scope names a
-    // person ([`dont_know_whose`]). Never the room's, and never by the face
-    // in view alone.
-    match (crate::dont_know::on(), dont_know_socket) {
-        (true, Some(socket)) if days => {
-            eprintln!(
-                "pai-voice second: a reply that opens with a don't-know about the person recalls their kept things first ({})",
-                crate::dont_know::ENVIRONMENT
-            );
-            let who = dont_know_who;
-        }
-        (true, _) => eprintln!(
-            "pai-voice second: a don't-know recalls nothing: {} needs the Days memory",
-            crate::dont_know::ENVIRONMENT
-        ),
-        (false, _) => {}
-    }
-    // A dated follow-up the session was offered, asked about in its first
-    // turn's own instructions when that line only greets
-    // (`PAI_MEMORY_EVENTS`, the first builder on #2805, 22 Oct 20:28, and
-    // on #2602, 22 Oct 22:17): whose the turn is, as memory's hits read it.
-    if crate::remember::events_on() {
-        eprintln!(
-            "pai-voice second: a session that opens with only a greeting from someone offered a dated follow-up is told to ask about it now; one that opens with a request takes the offer back ({})",
-            crate::remember::EVENTS_ENVIRONMENT
-        );
-        engine = engine.asking_after_events(
-            Arc::new(move |request, heard, lease| {
-                let person = hits_whose(
-                    request,
-                    lease,
-                    &event_sessions,
-                    event_who.as_deref(),
-                    Instant::now(),
-                )?;
-                crate::remember::event_turn_note(person.as_deref(), heard)
-            }),
-            Arc::new(crate::remember::event_withheld),
-        );
-    }
     // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
     // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
     // own thread, say whose a line is when another face spoke it. Only with
@@ -4094,9 +3824,6 @@ pub fn serve(
     // A services write is the owner's only with their face seen saying its
     // line (`crate::services`): that reading is kept for it.
     engine = engine.keeping_sight_for_services(services_on);
-    // An earlier turn's calls are told before its words, so an action is
-    // not learned as words alone (lamp build 9699).
-    engine = engine.keeping_calls();
     {
         // A known person's line no face was seen speaking, in their
         // conversation going on with no other face in view, is told from
@@ -4248,16 +3975,6 @@ pub fn serve(
     // model can look at all.
     let skill_look = pai_env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
     let skill_look = skill_look.as_deref();
-    // A push on the body ends a skill's search here too, as pai-skills
-    // ends it (`body/hand`, #2904): only with the bus (`PAI_BUS=on`), read
-    // while this worker runs.
-    let hand_reader = takes_skill_looks(skill_look, look_by_call)
-        .then_some(files.bus_root.as_deref())
-        .flatten()
-        .and_then(|root| {
-            let pushed = Arc::new(Mutex::new(crate::search_pushed::SearchPushed::default()));
-            crate::search_pushed::read_from(pushed.clone(), root).map(|reader| (pushed, reader))
-        });
     if skill_look == Some("on") {
         eprintln!(
             "pai-voice second: PAI_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): a skill's look is not taken"
@@ -4408,36 +4125,6 @@ pub fn serve(
     // A running app's trigger, said word for word, starts it in code.
     if let Some(start) = app_start {
         engine = engine.starting_apps_by_words(start);
-    }
-    if let Some(settings) = skills_named {
-        let named = Arc::new(crate::skill_named::Heard::new(settings));
-        let made = named.clone();
-        let read = named.clone();
-    }
-    // A heard plain no to a task read back drops it, in the tasks part too
-    // (#6582).
-    if let Some(place) = tasks_declined {
-        // And a heard whole plain yes to it starts it in code, before the
-        // chat round (#7027).
-        let yes_place = place.clone();
-        let work_place = place.clone();
-        // And while work it handed over is open, each turn is told so in
-        // one line (#7930).
-    }
-    // Words said before a call are not said again after it (the first
-    // builder at 06:56 on #1722).
-    // "Not for me" written as words on a line let out only as the
-    // conversation going on is the decline itself
-    // (`PAI_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
-    let declines_in_words = !crate::second_provider::simple_call_on()
-        && pai_env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
-    if declines_in_words {
-        eprintln!(
-            "pai-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (PAI_NOT_FOR_ME_WORDS)"
-        );
     }
     eprintln!(
         "pai-voice second: the chat is told a few speech tags; the voice is given {}",
@@ -4822,7 +4509,6 @@ pub fn serve(
                 }
                 engine = engine.settling(settled);
             }
-            let unasked = heeding.clone();
         }
         // The words beside the hearing at a line's start, as counts
         // (`PAI_NAME_WORDS_SHADOW=on`, only with `PAI_SIMPLE_CALL`, #9697).
@@ -4884,10 +4570,6 @@ pub fn serve(
                 heeding.lock().ok()?.name_note_for(request)
             }));
         }
-        // Whether pai-name heard the name in a line (#3504 finding N4).
-        {
-            let heeding = heeding.clone();
-        }
         // And as it began, for the look's force alone
         // (`PAI_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
@@ -4898,14 +4580,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_led_for(request))
             }));
         }
-        // Said by name, or perhaps not for the lamp: its note (#1712).
-        {
-            let heeding = heeding.clone();
-        }
-        // In such a line, nothing set to come from people's talk (#1712).
-        {
-            let heeding = heeding.clone();
-        }
         // A made skill's said start, in a line let out only as the
         // conversation going on, needs a face seen speaking it or one in
         // view (`PAI_MADE_SKILL_SAID`, #7448). The catalogs are read only
@@ -4914,7 +4588,6 @@ pub fn serve(
             eprintln!(
                 "pai-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (PAI_MADE_SKILL_SAID, #7448)"
             );
-            let heeding = heeding.clone();
         }
         // A camera close or a mute: no face id outlives it.
         let forgets = heeding.clone();
@@ -4950,7 +4623,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.judged_busy(request))
             }));
         }
-        engine = heeding_switches(engine, &heeding);
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
         // remark (`PAI_SAID_TO_ME=on`, `crate::said_to_me`).
@@ -5584,105 +5256,6 @@ pub(crate) fn few_tools(
     given
 }
 
-/// What makes a spoken turn's first round call `start_agent_task`, with
-/// `PAI_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
-/// told [`AFTER_NEWS_NOTE`] since the lamp last spoke or called (code puts
-/// it there only on the first line after the lamp's own news,
-/// [`Heeding::after_news_note_for`]), and its words ask for new
-/// agent-shaped work ([`crate::agent_tasks::new_work_after_news`]). With
-/// the note alone, on lamp-ee17 on 27 Nov, such asks were answered by the
-/// model 2 times in 5, once with its own `web_search`. A reply or a
-/// follow-up about the news, a plain question and a round after a call are
-/// asked as before; the same words on any other line are not forced.
-pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
-    Arc::new(|messages: &[Message]| {
-        let (last, before) = messages.split_last()?;
-        if last.role != "user" {
-            return None;
-        }
-        let noted = before
-            .iter()
-            .rev()
-            .take_while(|message| !matches!(message.role, "assistant" | "tool"))
-            .any(|message| message.role == "system" && message.words() == Some(AFTER_NEWS_NOTE));
-        (noted && crate::agent_tasks::new_work_after_news(last.words()?)).then_some(
-            crate::second_provider::net::Forced {
-                name: crate::agent_tasks::START,
-                only: None,
-                fields: None,
-            },
-        )
-    })
-}
-
-/// What makes a spoken turn's first round call `remember_my_face` when a
-/// known face gives another name, with `PAI_NAMES_RENAME_ASKED=on` and
-/// names checked (#5485): the last message is the person's, and
-/// [`crate::known_faces::gives_another_name`] holds for the eyes' known
-/// file (`known`) and their newest fresh look on `bus`, both read when the
-/// round is asked. The eyes
-/// answer such a call with `known_as`, the model asks them first, and their
-/// yes (`PAI_NAMES_RENAME_YES`) or a later call with `replace` renames.
-pub(crate) fn rename_asks(
-    known: std::path::PathBuf,
-    bus: pai_bus::Bus,
-) -> crate::second_provider::net::Force {
-    Arc::new(move |messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        crate::known_faces::gives_another_name(
-            last.words()?,
-            crate::known_faces::known_now(&known).as_deref(),
-            crate::known_faces::faces_in_view(&bus),
-        )
-        .then_some(crate::second_provider::net::Forced {
-            name: crate::known_faces::REMEMBER,
-            only: None,
-            fields: None,
-        })
-    })
-}
-
-/// The look's force for spoken turns' chat (`PAI_LOOK_ASKED_FORCED`,
-/// `on`): a line that plainly asks about something in front of the lamp
-/// must call take_a_look, whatever picture the conversation holds already
-/// ([`crate::look_asked::force`]), read only while `spoken` says the route
-/// asks a person's line. Only where the model looks by its call
-/// (`look_by_call`); without it the journal says so and nothing is forced.
-pub(crate) fn look_force(
-    on: bool,
-    look_by_call: bool,
-    spoken: Arc<std::sync::atomic::AtomicBool>,
-) -> Option<crate::second_provider::net::Force> {
-    if on && !look_by_call {
-        eprintln!(
-            "pai-voice second: {} does nothing without the full look the model calls",
-            crate::look_asked::ENVIRONMENT
-        );
-    }
-    (on && look_by_call).then(|| {
-        eprintln!(
-            "pai-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
-            crate::second_provider::LOOK_CALL,
-            crate::look_asked::ENVIRONMENT
-        );
-        crate::look_asked::force(spoken)
-    })
-}
-
-/// One force of two, the first that names a function for the messages: a
-/// chat takes only one ([`crate::second_provider::net::Chat::forcing`]).
-pub(crate) fn first_force(
-    first: Option<crate::second_provider::net::Force>,
-    second: Option<crate::second_provider::net::Force>,
-) -> Option<crate::second_provider::net::Force> {
-    match (first, second) {
-        (Some(first), Some(second)) => Some(Arc::new(move |messages: &[Message]| {
-            first(messages).or_else(|| second(messages))
-        })),
-        (first, second) => first.or(second),
-    }
-}
-
 /// Whether a system or user message the turn carries names the function
 /// `name` as a whole word: a note that says "call remember_my_face" is
 /// given it at once, not behind [`MORE`], where DeepSeek reached for a
@@ -5708,23 +5281,6 @@ fn a_note_names(messages: &[Message], name: &str) -> bool {
                 .any(names),
             _ => false,
         })
-}
-
-/// Whether a skill's look is taken on this route: `PAI_SECOND_SKILL_LOOK`
-/// exactly `on`, and a full look to take it with.
-fn takes_skill_looks(switch: Option<&str>, look_by_call: bool) -> bool {
-    switch == Some("on") && look_by_call
-}
-
-/// Whether a call of a name goes to the skills, in either of their folders
-/// or through `use_skill`, as the Live worker decides which answers may ask
-/// for a look (#941, #1668, #1656).
-pub(crate) fn skill_call(settings: crate::tools::Settings) -> crate::second_provider::SkillCall {
-    Arc::new(move |name| {
-        let route = crate::tools::route(&settings, name);
-        matches!(route, crate::tools::Route::UseSkill(_))
-            || crate::tools::is_skills(&settings, &route)
-    })
 }
 
 /// One call of the model's, as all spoken runners run it.
@@ -6362,56 +5918,6 @@ pub(crate) fn staff_noting(place: crate::agent_tasks::Place) -> super::StaffNote
             who.join(" and ")
         );
         Some(crate::staff_note::note(&who))
-    })
-}
-
-/// The note for the owner's spoken line naming what is linked in the app's
-/// Connectors (`PAI_SERVICES_TOLD=on`, `crate::services_told`, #5523): read
-/// from what `pai-services` last said, journalled by count, never by name.
-pub(crate) fn linked_noting(
-    linked: Arc<crate::services::Linked>,
-) -> crate::second_provider::Remembered {
-    Arc::new(move |request, _words, lease| {
-        // Asked again for the next line too: without the attention rule's
-        // line-begin ask (`Heeding::asking_what_is_linked`), a link made
-        // since is told one line later. Never waits.
-        linked.check();
-        let owner = crate::services::owner_of(lease)?;
-        let names = linked.names();
-        let note = crate::services_told::note_for(Some(owner.as_str()), &names)?;
-        eprintln!(
-            "pai-voice second: request {request}: the owner's line is told {} service(s) linked in the app",
-            names.len()
-        );
-        Some(note)
-    })
-}
-
-/// The note for the owner's spoken line with their recent service records
-/// (`PAI_SERVICE_RECORDS_TOLD=on`, `crate::service_records::told`): the
-/// services' owner check (`services::owner_of`), in full only as a read
-/// is (`services::records_in_full`) or in the private room;
-/// journalled by count, never by content.
-pub(crate) fn records_noting() -> crate::second_provider::Remembered {
-    Arc::new(move |request, _words, lease| {
-        let owner = crate::services::owner_of(lease)?;
-        let in_full = crate::services::records_in_full(lease?.key().request, &owner);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
-        let offset = crate::local_time::system().map_or(0, |zone| zone.offset_minutes_at(now));
-        let note = crate::service_records::told::note_now(Some(&owner), in_full, now, offset)?;
-        eprintln!(
-            "pai-voice second: request {request}: the owner's line is told {} service record(s), {}, {} bytes (PAI_SERVICE_RECORDS_TOLD)",
-            note.lines().filter(|line| line.starts_with("- ")).count(),
-            if in_full {
-                "in full"
-            } else {
-                "the status only"
-            },
-            note.len()
-        );
-        Some(note)
     })
 }
 
@@ -7291,16 +6797,6 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
     if let Some((busy_face, heard_as)) = flags.name_note {
         heeding.telling_the_name(busy_face, heard_as);
     }
-}
-
-/// Answer a line named to a face even in a busy room (#2191).
-fn heeding_switches(mut engine: Engine, heeding: &Arc<Mutex<Heeding>>) -> Engine {
-    // A line that begins with the lamp's name, said to a face turned to the
-    // lamp, is answered in a busy room (#2191).
-    {
-        let heeding = heeding.clone();
-    }
-    engine
 }
 
 /// A line counts as begun with the lamp's name if a hearing of it began no
@@ -8939,12 +8435,6 @@ impl Heeding {
         ))
     }
 
-    /// Whether `request` was judged as begun with the lamp's name said to
-    /// a face turned to the lamp, with the switch.
-    pub(crate) fn named_to_a_face(&self, request: u64) -> bool {
-        self.named_faced == Some(request)
-    }
-
     /// A line in another voice than the conversation's is no part of it
     /// (#829), judged by `printer` as the Live worker judges it: with
     /// `PAI_SAME_VOICE_MODEL` when a rule reads the prints
@@ -9545,14 +9035,6 @@ impl Heeding {
     #[cfg(test)]
     pub(crate) fn said_ended_ago(&self, now_us: u64) -> Option<Duration> {
         ended_ago(self.said_until_us, now_us)
-    }
-
-    /// Whether pai-name heard the name in `request`'s line, as the name
-    /// note counts a hearing ([`crate::called::LEAST_SCORE`] or more, from
-    /// [`crate::called::BEFORE_US`] before its start to its end), with or
-    /// without the note: the last request judged only.
-    pub(crate) fn name_fired_for(&self, request: u64) -> bool {
-        self.fired == Some(request)
     }
 
     /// Whether pai-name heard the name in `request`'s line as it began
@@ -11262,31 +10744,6 @@ impl Heeding {
         }
     }
 
-    /// Whether a made skill's said start called in `request` is held
-    /// (#7448, `PAI_MADE_SKILL_SAID`; the first builder at 20:55 on 17 Nov:
-    /// "a made skill's said start needs one of three things: the lamp's name
-    /// in the line; a face in view seen speaking it; a conversation going on
-    /// with that face in view"). A line let out by its name, its words
-    /// calling the lamp, a face turned to it, or as a reply to its news has
-    /// its own sign; one let out only as the conversation going on (an
-    /// answer to its question too: lamp-9adf, 18 Nov, request 10), or as a
-    /// short word, a short sound said close
-    /// to it, or a question about its work ([`unseen_line`]; the first
-    /// builder at 00:53 on 18 Nov), starts one only when a face was seen
-    /// speaking it, or one is in the eyes' newest look as the call comes.
-    /// With no eyes, or the camera closed, no face is in view. On lamp-9adf
-    /// (17 Nov, #7448's row, request 18) "Ugh, I am so busy today, nothing
-    /// but meetings.", said with nobody in view about 35 s after a said
-    /// line, turned the busy light on. The model may still answer it in words.
-    pub(crate) fn holds_said_start(&self, request: u64) -> bool {
-        self.going_on_unseen == Some(request)
-            && self
-                .bus
-                .as_ref()
-                .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
-                .is_none_or(|faces| faces == 0)
-    }
-
     /// Whether a call is held in `request`: one that sets something to come
     /// or takes it away (`schedule_holds::SCHEDULE_HELD`) in a request let out
     /// only as the conversation going on, as the Live route's busy-room rule
@@ -11382,14 +10839,6 @@ impl Heeding {
     /// thing said after the lamp's own news and is still played (#8701).
     pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
         (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
-    }
-
-    /// Whether `request` was let out with `PAI_SIMPLE_CALL` only as begun
-    /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
-    /// newest words before it asked nothing (`thread::lamp_asked`, or by its
-    /// end): it is offered no app's tools (`app_tools::notes_for`).
-    pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
-        self.unasked == Some(request)
     }
 
     /// Whether `request` was judged in a busy room: a line that may follow
@@ -11507,24 +10956,6 @@ pub(super) fn hits_of_lease(
     } else {
         (None, HitsPath::Room)
     })
-}
-
-/// Whose kept things a reply's don't-know is recalled from
-/// (`PAI_MEMORY_DONT_KNOW_RECALLS`): the person [`hits_whose`] names for the
-/// request, and nobody for the room's or a revoked one. Never the face in
-/// view alone, the hits' accepted fallback: a don't-know is only ever
-/// answered with the asker's own kept things.
-/// With `PAI_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
-/// enrolled owner's room is the owner ([`crate::remember::sole_owner`]).
-fn dont_know_whose(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    sessions: &Mutex<Sessions>,
-    who: Option<&Path>,
-    now: Instant,
-) -> Option<String> {
-    hits_whose(request, lease, sessions, who, now)?
-        .or_else(|| crate::remember::sole_owner::asker(None, Some(request)))
 }
 
 /// Whether a line was judged where talk not for the lamp may be

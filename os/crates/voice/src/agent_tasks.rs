@@ -584,21 +584,6 @@ fn lamp_there() -> bool {
     PAI_THERE.load(Ordering::Relaxed)
 }
 
-/// Whether the tasks part has anywhere to hand work to now, as last read:
-/// the lamp's own target or a computer (`second_provider::cold_start_example`).
-pub(crate) fn has_a_target() -> bool {
-    // A test reads only its own thread's: one that reads a tasks part
-    // ([`read_staff`]) sets the process's [`PAI_THERE`], which would give
-    // every other thread's spoken turn the example.
-    #[cfg(test)]
-    let lamp = tests::PAI_THERE_HERE
-        .with(std::cell::Cell::get)
-        .unwrap_or(false);
-    #[cfg(not(test))]
-    let lamp = lamp_there();
-    lamp || !computers_now().0.is_empty()
-}
-
 /// The lamp's own engines as last read from the tasks part's `targets`
 /// answer (#6492): Harness engine ids ("hermes", "openclaw", "claude",
 /// "codex", "pi", …), the lamp's default first; empty without the lamp's

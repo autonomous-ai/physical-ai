@@ -1,44 +1,4 @@
 //! The words a due reminder is said by. This grants no input or output permits.
-use super::ReminderDeferral;
-use crate::skill_words::{ReminderWords, fill};
-
-/// The note for a due item's `text`, or why it cannot be said. [`super::reminder_note`] gives it. Said `again`, after a line
-/// cut it with some of it played, the note says it is a repeat ([`AGAIN`]).
-pub(super) fn checked_note(
-    text: &str,
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> Result<String, ReminderDeferral> {
-    let invalid = |text: &str| {
-        text.trim().is_empty() || text.len() > 300 || text.chars().any(char::is_control)
-    };
-    if invalid(text) || also.len() > crate::reminders::MAX_JOINED || also.iter().any(|t| invalid(t))
-    {
-        return Err(ReminderDeferral::Invalid);
-    }
-    // A due reminder is requested work. The coordinator admits it at
-    // local silence under normal authority; the room adds no condition.
-    // JSON quoting makes the data boundary explicit; the tool gate,
-    // rather than prompt wording, enforces the ban on side effects.
-    let words = ReminderWords::installed();
-    let note = if also.is_empty() {
-        note(&words, text, late, late_by_ms)
-    } else {
-        joined_note(&words, text, also)
-    };
-    let note = if again {
-        format!("{AGAIN} {note}")
-    } else {
-        note
-    };
-    // The consumer joins only what fits ([`crate::reminders::JOINED_TEXT_BYTES`]).
-    if (again || !also.is_empty()) && note.len() > pai_gemini::wire::MAX_NOTE_BYTES {
-        return Err(ReminderDeferral::Invalid);
-    }
-    Ok(note)
-}
 
 /// Whether a due item's `text` is said as it stands, with no note for the
 /// model: alone (nothing joined), not again, and on time, which [`note`]
@@ -48,74 +8,10 @@ pub(super) fn plain(also: &[String], late: bool, late_by_ms: Option<u64>, again:
     also.is_empty() && !again && late_by_ms.is_some_and(|ms| !late || ms < ON_TIME_MS)
 }
 
-/// How one is said once more after a line cut it with some of it played
-/// (06c1, 5 Nov 17:04: "Time to drink some water." was cut after 4 of its 5
-/// words and said again as if new): once, as a repeat, opening with
-/// "Again:".
-pub(crate) const AGAIN: &str = "This was cut off while it was being said, so it is said once more: say it once, as a repeat, beginning with \"Again:\", for example \"Again: time to drink some water.\"";
-
-/// How several late ones are said together, once (29e7, 2 Nov: four were
-/// said back to back in 34 s, as the microphones opened mid-talk).
-pub(crate) const JOINED: &str = "Several were due while they were away and are only now being said, to someone at the lamp: say them all together, once, in one short natural line, for example \"While you were away: you'd asked me to remind you about the report, and about the gift.\" Do not say how late any is.";
-
-/// The note for `text` and the others as late, `also`, said in one line.
-fn joined_note(words: &ReminderWords, text: &str, also: &[String]) -> String {
-    let data = serde_json::json!({"text":text,"also":also,"earlier":true});
-    words.note(JOINED, &data.to_string())
-}
-
 /// Late by less than this, a due item is said as on time: a creature does
 /// not count seconds (the first builder, 2026-10-16: a five-minute timer
 /// was said as "about eleven seconds late").
 const ON_TIME_MS: u64 = 3 * 60_000;
-
-/// The words for a delay of `ms`, rounded as a person would say it.
-fn delay(words: &ReminderWords, ms: u64) -> String {
-    // The unit from the delay itself, then one rounding in it, so 89.9
-    // minutes is not "about 1 hour" (the reviewer on #1081).
-    let (count, one, many) = if ms < 90 * 60_000 {
-        ((ms + 30_000) / 60_000, &words.minute, &words.minutes)
-    } else if ms < 36 * 3_600_000 {
-        ((ms + 1_800_000) / 3_600_000, &words.hour, &words.hours)
-    } else {
-        ((ms + 43_200_000) / 86_400_000, &words.day, &words.days)
-    };
-    let line = if count == 1 { one } else { many };
-    fill(line, &[("count", &count.to_string())])
-}
-
-/// What the provider is asked to say for a due item. On time, or late by
-/// under [`ON_TIME_MS`], it is said as due now. Later, the delay is named
-/// once and plainly, in rounded words; an hour or more
-/// ([`crate::reminders::OVERDUE_MS`]), it is said gently as asked for
-/// earlier, with no delay named. Neither counts seconds, and neither
-/// calls the item a reminder or a timer unless its own words do. The
-/// words are Reminders' own (`[reminder.words]`, #940); that the text is
-/// data, not instructions, and the data, are the voice's.
-fn note(words: &ReminderWords, text: &str, late: bool, late_by_ms: Option<u64>) -> String {
-    let late = late && late_by_ms.is_none_or(|ms| ms >= ON_TIME_MS);
-    // An unknown lateness is never on time: said gently, as asked for
-    // earlier, as an overdue one is (the reviewer on #1103).
-    let earlier = late_by_ms.is_none_or(|ms| late && ms >= crate::reminders::OVERDUE_MS);
-    let (data, how) = if earlier {
-        (
-            serde_json::json!({"text":text,"earlier":true}),
-            &words.earlier,
-        )
-    } else if late {
-        let by = late_by_ms.map(|ms| delay(words, ms));
-        (
-            serde_json::json!({"text":text,"late":true,"late_by":by}),
-            &words.late,
-        )
-    } else {
-        (
-            serde_json::json!({"text":text,"late":false}),
-            &words.on_time,
-        )
-    };
-    words.note(how, &data.to_string())
-}
 
 #[cfg(test)]
 mod tests {
