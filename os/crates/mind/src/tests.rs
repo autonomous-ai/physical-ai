@@ -782,11 +782,27 @@ fn recalled_entries_become_lines_for_the_model() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None),
         [
-            "earlier, heard: how do I take my coffee; said: Black.",
+            "earlier, they said: how do I take my coffee (you answered then: Black.)",
             "kept: takes coffee black"
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
+}
+
+/// An exchange with one side only tells that side, with no empty place for the other.
+#[test]
+fn a_recalled_exchange_with_one_side_tells_that_side() {
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I have a cat", "said": ""},
+        {"kind": "exchange", "id": 2, "at_unix_ms": 2, "said": "Good morning."}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None),
+        [
+            "earlier, they said: I have a cat",
+            "earlier, you said: Good morning."
+        ]
+    );
 }
 
 /// A recalled line says whose it is when memory knows, so a name is taken from the person's own
@@ -804,21 +820,24 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         entry(json!("this")),
         [
-            "earlier, from the person here now, heard: I'm Sam; said: Hi.",
+            "earlier, from the person here now, they said: I'm Sam (you answered then: Hi.)",
             "kept, from the person here now: has a cat"
         ]
     );
     assert_eq!(
         entry(json!("other")),
         [
-            "earlier, from somebody else, heard: I'm Sam; said: Hi.",
+            "earlier, from somebody else, they said: I'm Sam (you answered then: Hi.)",
             "kept, from somebody else: has a cat"
         ]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),
-            ["earlier, heard: I'm Sam; said: Hi.", "kept: has a cat"]
+            [
+                "earlier, they said: I'm Sam (you answered then: Hi.)",
+                "kept: has a cat"
+            ]
         );
     }
 }
@@ -840,7 +859,8 @@ fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
             "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
-             after was Friday 18 December), heard: my sister came over yesterday; said: Nice.",
+             after was Friday 18 December), they said: my sister came over yesterday (you \
+             answered then: Nice.)",
             "kept: sister visits often"
         ]
     );
