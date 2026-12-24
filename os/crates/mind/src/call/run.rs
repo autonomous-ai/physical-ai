@@ -89,7 +89,7 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
 }
 
-/// What the stream took each line for, taken from this program alone, as the kernel names it
+/// What the stream took each line for, taken from `pai-thought` alone, as the kernel names it
 /// (Linux, every lamp): it decides that a line is answered.
 #[cfg(target_os = "linux")]
 fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
