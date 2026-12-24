@@ -3198,8 +3198,8 @@ impl Days {
     /// own, active, filed `said` with no end day
     /// ([`crate::summaries::SAID_FACT`]), never an app's, and never one
     /// citing a kept thing or what rests on one: only such a fact may name
-    /// health, medicine or money (`nightly`'s `privacy`, `private_kind`),
-    /// and what it rests on is in the note already. Read only: not facts
+    /// health, medicine or money (`nightly`'s `privacy`, `private_kind`).
+    /// Read only: not facts
     /// of the note, not in `source_ids`, never marked used.
     fn note_learned(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
         let rows: Vec<(u64, String)> = self

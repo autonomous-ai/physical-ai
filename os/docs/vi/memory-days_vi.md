@@ -750,15 +750,17 @@ tôi?" tìm được một điều nói từ vài tuần trước mà không c�
 của #10740, comment 8021690631: điều bị sót là điều 27 ngày tuổi, vì danh
 sách điều, các dòng recall của mind và `about_me` đều bỏ loại `fact`). Ai
 nhận: bên nào mở ghi chú `rich` cho một người đã biết, và chỉ điều của chính
-người đó: voice cho người ở đèn (cả hai tuyến), và trên brain-v3 là ghi chú
-cuộc nói chỉ để test của mind cho `PAI_TEST_WHO`; không bao giờ căn phòng,
-phạm vi quy tắc hay khách. Như mọi ghi chú của một người, nó theo quy tắc
+người đó. Trong sản phẩm, đó là mọi ghi chú `rich` của `session_open` trong
+Days, tức ghi chú của voice cho người ở đèn (cả hai tuyến); pai-mind trên
+brain-v3 hiện không mở ghi chú nào, nên mô hình của nó không được kể dải này.
+Không bao giờ căn phòng, phạm vi quy tắc hay khách. Như mọi ghi chú của một người, nó theo quy tắc
 tên đang giữ của PAI_MEMORY_NOTE_RICH (S5). Chỉ dùng nhãn đêm đã lưu, không
 kiểm tra theo từ: được lưu `said` và không có ngày hết hạn
 (`summaries::SAID_FACT`, nhãn mà `about_me` đọc), còn hiệu lực, không phải
 của một app, và không bao giờ là điều dẫn tới một thứ được giữ hay thứ dựa
 trên nó. Chỉ điều như vậy mới được nói về sức khỏe, thuốc hay tiền
-(`privacy` của đêm, `private_kind`), và thứ được giữ đó đã nằm trong ghi chú.
+(`privacy` của đêm, `private_kind`); bản thân thứ được giữ chỉ được kể
+theo cách các điều của ghi chú hay recall kể nó.
 Người khác được nhắc trong điều của chính họ không bị lọc: không có nhãn lưu
 nào đánh dấu, và không thêm kiểm tra theo từ (`sensitive_text`, thói quen
 dùng vì được mời ở mọi lần mở); quy tắc "chỉ dùng một điều khi chủ đề của nó
