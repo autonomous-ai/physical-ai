@@ -818,7 +818,6 @@ mod tests {
     #[test]
     fn each_forget_empties_the_days_record() {
         use crate::day_record::{DIR, DayRecord};
-        use std::os::unix::fs::DirBuilderExt as _;
         let root = PathBuf::from(format!("/tmp/lmf{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
@@ -853,7 +852,7 @@ mod tests {
             assert!(server.record.as_ref().unwrap().take("talker", row));
             let until = std::time::Instant::now() + Duration::from_secs(5);
             while kept() == 0 && std::time::Instant::now() < until {
-                thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(kept(), 1, "{op}");
             let line = serde_json::json!({"op": op, "about": [["party"]]}).to_string();
