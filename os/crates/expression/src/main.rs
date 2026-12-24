@@ -371,7 +371,6 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         service = service.with_head_touch(&bus)?;
     }
     service = service.with_rest_requests(&bus)?;
-    service = service.with_gate(&bus);
     service = service.with_energy(&bus);
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);

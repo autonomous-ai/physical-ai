@@ -3,8 +3,8 @@
 use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, Engine, Input, replay::Record, runtime};
 use pai_msgs::{
-    ClockStamp, ExpressionBody, ExpressionLight, JointState, Light, RoomState, Voice, VoiceEvent,
-    VoicePlayout, VoiceTiming,
+    ClockStamp, ExpressionBody, ExpressionLight, JointState, Light, Voice, VoiceEvent,
+    VoicePlayout, VoiceTiming, WorldState,
 };
 use std::{
     fs,
@@ -117,10 +117,16 @@ fn populate(bus: &Bus, at_us: u64) {
                     .unwrap();
             }
             Input::Room { value, .. } => {
-                bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "eyes")
-                    .unwrap()
-                    .publish_json(0, &value)
-                    .unwrap();
+                let mut view = crate::world_view::view(0, 1);
+                view.state.room = value.state;
+                bus.publisher_declared(
+                    WorldState::TOPIC,
+                    &WorldState::declaration(),
+                    WorldState::SOURCE,
+                )
+                .unwrap()
+                .publish_json(0, &view)
+                .unwrap();
             }
             _ => panic!("fixture context must remain joints, light and room"),
         }

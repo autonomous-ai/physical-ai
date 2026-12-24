@@ -7,12 +7,12 @@
 //! small (one level up, or one step warmer at the top), and it goes back by
 //! itself when its claim runs out.
 //!
-//! **An arrival** is `room/presence`'s `someone` turning from a fresh `false`
-//! to `true`: presence's own judgement, which holds a person whose face drops
-//! while they read (`RoomPresence::SOMEONE_WITHIN_S`), so a person at the desk
-//! is not met again each time they look up. `pai-body`'s turn to the person
-//! keys on the same rule, so light and head answer the same arrival. With
-//! presence not known (stale, or never said) there is no arrival.
+//! **An arrival** is `world/state`'s `here.someone` turning from a fresh `false`
+//! to `true`. The world keeps someone here until presence has said nobody for
+//! a minute, so a person at the desk is not met again when they look up from
+//! the page or come back from the next room. `pai-body`'s turn to the person
+//! goes by the same `here`, so light and head answer the same arrival. With
+//! `here` not known (stale, or never said) there is no arrival.
 //!
 //! **A look** is a person turning back to the lamp: a face that looks at it
 //! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
@@ -30,8 +30,7 @@
 //! in the planner's tick, and asks on `light/request` at [`Priority::Idle`]
 //! under its own source, so a turn, a skill or a person's light wins over
 //! it, and the glow's renewals neither cut it nor are cut by it.
-use pai_bus::Message;
-use pai_msgs::{Claim, Faces, Light, LightRequest, Priority, RoomPresence};
+use pai_msgs::{Claim, Faces, Light, LightRequest, Priority};
 
 /// The asker's name in its claim: its own, not the glow's, as the ring keeps
 /// one request per asker (`light/src/requests.rs`).
@@ -53,23 +52,6 @@ pub const LOOK_REST_MOST_US: u64 = 300_000_000;
 /// Faces older than this say nothing about now: the eyes report every 250
 /// to 600 ms (`docs/eyes.md`).
 pub const FACES_STALE_US: u64 = 1_500_000;
-
-/// `room/presence`'s `someone`, read at `now_us` on this boot's monotonic
-/// clock: `None` when not known (past its life, from the future, expired or
-/// not valid), as `pai_body::presence_in` reads it.
-pub fn someone_in(message: &Message, now_us: u64) -> Option<bool> {
-    if message.expired
-        || message.header.at_us > now_us
-        || now_us - message.header.at_us > RoomPresence::LASTS.as_micros() as u64
-    {
-        return None;
-    }
-    message
-        .parse::<RoomPresence>()
-        .ok()
-        .filter(|said| said.check().is_ok())
-        .map(|said| said.someone)
-}
 
 /// A lift's own id, so the ring tells its one `robot/outcome` (`who: light`,
 /// `did` with how long it took, contract 0.23 and 0.28): the measure of the
