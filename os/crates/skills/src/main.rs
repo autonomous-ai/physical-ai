@@ -6523,28 +6523,7 @@ fn perform(
         }
     }
     if let Some(last) = played.last.as_mut() {
-        rest_until(last.until(), stops);
-        // The last clip has no next to wait on it: one the body dropped or
-        // ended meanwhile is said here, why and who holds the body (#940).
-        // Only for a run that named itself to the body
-        // (`PAI_BODY_REQUESTS=on`) and a drop the body told
-        // (`--arbitration on`): with both off, a run says what it always
-        // did (the reviewer on #1473).
-        let named = last.source.is_some();
-        if let Some(gestures) = last.gestures.as_mut().filter(|_| named) {
-            while let Ok(Some(message)) = gestures.recv(Duration::ZERO) {
-                if let Ok(gesture) = message.parse::<BodyGesture>()
-                    && gesture.state == GestureState::Dropped
-                    && gesture.why.is_some()
-                    // A long dance's first, handed on to its second.
-                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON)
-                    && is_clip(&gesture, &last.name, last.source.as_deref())
-                {
-                    said.push(dropped(&gesture));
-                    break;
-                }
-            }
-        }
+        said.extend(rest_with(last, stops));
     }
     // A light held until its trigger ends (a dim, or a colour such as a
     // pale breath, #1681) waits for that end, however long, the ring's
@@ -6870,6 +6849,64 @@ fn rest_until(until: Instant, stops: Stops) -> bool {
         clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
     }
     false
+}
+
+/// Waits while the run's last clip plays: until the body says on `body/gesture` that it ended, a
+/// person's stop, or its longest length. A dance ended after a second must not keep its light on
+/// and its skill `under_way` for the rest of the length it never played. What to say of a clip the
+/// body dropped or ended for another: why, and who holds the body (#940).
+///
+/// Only for a run that named itself to the body (`PAI_BODY_REQUESTS=on`, or a long dance), so an
+/// end can't be another asker's; any other waits its length and says what it always did (the
+/// reviewer on #1473).
+fn rest_with(last: &mut Sent, stops: Stops) -> Option<String> {
+    let mut why = None;
+    let mut began = false;
+    loop {
+        let heard = match last.gestures.as_mut().filter(|_| last.source.is_some()) {
+            Some(gestures) => gestures.recv(Duration::ZERO).ok().flatten(),
+            None => None,
+        };
+        // Everything said so far is read before the wait ends, on a stop too.
+        let Some(message) = heard else {
+            if clock::now() >= last.until() || stops.came() {
+                break;
+            }
+            clock::sleep(SHOW_LOOKS.min(last.until().saturating_duration_since(clock::now())));
+            continue;
+        };
+        let Ok(gesture) = message.parse::<BodyGesture>() else {
+            continue;
+        };
+        if !is_clip(&gesture, &last.name, last.source.as_deref()) {
+            continue;
+        }
+        match gesture.state {
+            GestureState::Began => {
+                began = true;
+                last.behind = None;
+            }
+            // Handed on to the next motion is an end like any other; only a drop the body gave a
+            // reason for is said (`--arbitration on`).
+            GestureState::Dropped
+                if why.is_none()
+                    && gesture.why.is_some()
+                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON) =>
+            {
+                why = Some(dropped(&gesture));
+            }
+            // The end of a clip asked before this one, under the same name.
+            GestureState::Over if !began && last.behind.is_none() => continue,
+            GestureState::Over | GestureState::Dropped => {}
+        }
+        // A long dance's first ends before its second begins, under the same name.
+        if last.behind == Some(false) {
+            last.behind = Some(true);
+        } else if gesture.state != GestureState::Began {
+            break;
+        }
+    }
+    why
 }
 
 /// The newest turn heard on `voice/heard`, as the main loop read it, with
@@ -11870,6 +11907,118 @@ mod tests {
         assert_eq!(held_until(&mut sent, &bus, true), None);
         let left = sent.until().saturating_duration_since(clock::now());
         assert!(left > Duration::from_millis(7_500), "{left:?}");
+    }
+
+    /// A run lasts as long as its last clip really plays: a dance the body ended after a second, or
+    /// one that is over, frees the skill and its light at once; a long dance only with its second.
+    #[test]
+    fn a_run_ends_when_the_body_says_its_last_clip_ended() {
+        use GestureState::{Began, Dropped, Over};
+        let cut = Some("ended: by conversation");
+        let handed_on = Some(pai_body::moves::HANDED_ON);
+        let dance = Some("skill:dance");
+        let left = "the body dropped dance_groove (ended: by conversation, held by the stream)";
+        // The clip's asker, whether it is a long dance's second, what the body says of it and by
+        // whom it was asked, whether the run ends early, and what it says.
+        type Said<'a> = &'a [(GestureState, Option<&'a str>, Option<&'a str>)];
+        type Case<'a> = (Option<&'a str>, bool, Said<'a>, bool, Option<&'a str>);
+        let cases: [Case; 10] = [
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Over, None, dance)],
+                true,
+                None,
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, handed_on, dance)],
+                true,
+                None,
+            ),
+            // Still playing; the end of an earlier clip; another asker's end; a run with no name.
+            (dance, false, &[(Began, None, dance)], false, None),
+            (dance, false, &[(Over, None, dance)], false, None),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, Some("mind"))],
+                false,
+                None,
+            ),
+            (
+                None,
+                false,
+                &[(Began, None, None), (Over, None, None)],
+                false,
+                None,
+            ),
+            // A long dance: its first's end is not the run's.
+            (
+                dance,
+                true,
+                &[(Dropped, handed_on, dance), (Began, None, dance)],
+                false,
+                None,
+            ),
+            (
+                dance,
+                true,
+                &[
+                    (Over, None, dance),
+                    (Began, None, dance),
+                    (Dropped, cut, dance),
+                ],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                true,
+                &[(Dropped, cut, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+        ];
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&UNSTOPPED, false);
+        for (n, (source, long, says, early, said)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut body = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let mut last = Sent {
+                gestures: body_gestures(&bus),
+                behind: long.then_some(false),
+                at: clock::now(),
+                rest: Duration::from_millis(1_500),
+                name: "dance_groove".into(),
+                source: source.map(str::to_owned),
+            };
+            for (state, why, whose) in says {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state: *state,
+                    source: whose.map(str::to_owned),
+                    why: why.map(str::to_owned),
+                    by: why.map(|_| "the stream".to_owned()),
+                    mark: None,
+                };
+                body.publish_json(1, &event).unwrap();
+            }
+            let told = rest_with(&mut last, stops);
+            assert_eq!(told.as_deref(), said, "case {n}");
+            assert_eq!(clock::now() < last.until(), early, "case {n}");
+        }
     }
 
     /// A long dance's second dance is sent as soon as the body says the first

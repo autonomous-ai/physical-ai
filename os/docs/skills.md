@@ -873,7 +873,9 @@ skills".)
   begun moves nothing and lights nothing.
 - **The light is given back.** Before a run, the light shown is read from
   `light/state`. When the say ends, however it ends, or after the run's
-  longest `for` in a run with no say, and after its last clip ends, it is set back from the light shown then:
+  longest `for` in a run with no say, and after its last clip ends (as the body says on `body/gesture`, so a dance cut
+  short frees the light and the skill at once; its longest length, if the run doesn't name itself to
+  the body or no end is said), it is set back from the light shown then:
   off if it was off, else its colour again and its level stepped back to
   the one before. A dim at the lowest level that changed nothing is given
   back as nothing. If `light/state` has said nothing for 3 s, a light step
