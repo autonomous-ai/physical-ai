@@ -459,7 +459,8 @@ def aims_the_focus(messages, report, speed=1.0):
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
     report.check(not unaimed, "aim-each-look",
                  f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
-                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})")
+                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})"
+                 + whose_delay(messages, unaimed, aims))
     if unknown:
         report.say("WARN", "aim-each-look",
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
@@ -1339,6 +1340,23 @@ def first_did(messages, who, after_us, until_us=float("inf")):
 # at the arrival: the breath and the drift move the pitch (`alive.md`), so a breathing lamp that never turns doesn't pass.
 TURN_BEGUN_COUNTS = 5
 COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def whose_delay(messages, looks, aims):
+    """Shown beside late aims, never judged: the longest wait from one of these looks to the next aim by the computer's
+    clock, and the longest stretch of it with nothing recorded from any program. All of them silent at once is the computer or
+    the recorder held up, not pai-attention."""
+    aimed, all_of = sorted(a.recv_us for a in aims), sorted(m.recv_us for m in messages)
+    waits = []
+    for look in looks:
+        i = bisect.bisect_right(aimed, look.recv_us)
+        if i < len(aimed):
+            heard = all_of[bisect.bisect_left(all_of, look.recv_us):bisect.bisect_right(all_of, aimed[i])]
+            waits.append((aimed[i] - look.recv_us, max((b - a for a, b in zip(heard, heard[1:])), default=0)))
+    if not waits:
+        return "; no aim came after them"
+    wait, silent = max(waits)
+    return f"; by the computer's clock the longest wait was {wait / 1000:.0f} ms, {silent / 1000:.0f} ms of it with nothing recorded at all"
 
 
 def head_joints(state):

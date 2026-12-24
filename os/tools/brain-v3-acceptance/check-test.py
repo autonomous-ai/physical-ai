@@ -1597,6 +1597,13 @@ def main():
     expect("aim: none while the focus is across the room passes", aimed_scene(aim_at=None, far=True).run("line"), 0,
            "PASS aims-the-focus")
     expect("aim: a look with no aim fails", aimed_scene(every=False).run("line"), 1, "FAIL aim-each-look")
+    expect("aim: a late aim with little else recorded says so", aimed_scene(every=False).run("line"), 1,
+           "the longest wait was 260 ms, 150 ms of it with nothing recorded at all")
+    busy = aimed_scene(every=False)
+    for tick in range(60, 300, 2):
+        busy.add(tick / 100, "body/joint_states", {"position": [0.0] * 5}, source="body")
+    expect("aim: a late aim while the others go on says so", busy.run("line"), 1,
+           "the longest wait was 260 ms, 20 ms of it with nothing recorded at all")
     expect("aim: the eyes aiming too fails", aimed_scene(eyes_too=True).run("line"), 1, "FAIL one-aim-writer")
     code, printed = line_scene().run("line")
     ran = any(name in printed for name in ("one-aim-writer", "aim-each-look", "aims-the-focus"))
