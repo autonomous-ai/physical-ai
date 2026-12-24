@@ -6,9 +6,9 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, MemoryPages, Online,
-    RobotOutcome, SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent,
-    WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, MemoryPages, Online, RobotOutcome,
+    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -218,7 +218,7 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 }
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
-/// (`{skills: [{skill, does, on}]}`). None for none.
+/// (`{skills: [{skill, does, on, takes}]}`). None for none.
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
@@ -229,18 +229,35 @@ fn skills_told(reply: &Value) -> Option<String> {
             .as_array()
             .map(|on| on.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
-        if steps.is_empty() {
-            lines.push(format!("- {skill}: {does}"));
-        } else {
-            lines.push(format!("- {skill}: {does} Steps: {}.", steps.join(", ")));
+        let mut line = format!("- {skill}: {does}");
+        if !steps.is_empty() {
+            line.push_str(&format!(" Steps: {}.", steps.join(", ")));
         }
+        for takes in listed["takes"].as_array().into_iter().flatten() {
+            let (Some(name), Some(about)) = (takes["name"].as_str(), takes["about"].as_str())
+            else {
+                continue;
+            };
+            let values: Vec<&str> = takes["one_of"]
+                .as_array()
+                .map(|one_of| one_of.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let values = if values.is_empty() {
+                "true or false".to_owned()
+            } else {
+                values.join(", ")
+            };
+            line.push_str(&format!(" Takes `{name}` ({values}): {about}"));
+        }
+        lines.push(line);
     }
     if lines.is_empty() {
         return None;
     }
     Some(format!(
         "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
-         skill names it in `what`, and for one with steps, `args.on` names the step.\n{}",
+         skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
+         takes goes in `args` by its name.\n{}",
         lines.join("\n")
     ))
 }
@@ -288,7 +305,11 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         went.push_str(&format!(", by {by}"));
     }
     let what = outcome.what.clone();
+    let own = outcome.ask.starts_with(&format!("{run}-"));
     if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
+        if own {
+            went.push_str(", your ask");
+        }
         fresh.did.push(stream::Did {
             at_us: now_us,
             ask: outcome.ask.clone(),
@@ -297,7 +318,6 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         });
         return;
     }
-    let own = outcome.ask.starts_with(&format!("{run}-"));
     let whose = if own { "your ask: " } else { "" };
     fresh.own.push(format!("{whose}{what} ({went})"));
 }
@@ -563,10 +583,6 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
-    // What the ring of light shows now, from `pai-light` (the PM's 16:51 on #12464, item 3).
-    // Taken from `pai-light.service` alone, as the kernel names the sender.
-    let mut lights =
-        stream::lights(&bus, SOURCE).map_err(|error| format!("{}: {error}", LightShow::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -630,7 +646,8 @@ fn run(args: Args) -> Result<(), String> {
                 .ok()
         });
         let mut describer = Describer::new(Arc::clone(&model));
-        let mut felt = None;
+        // What the last step said it felt, for the day's descriptions.
+        let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
@@ -686,14 +703,6 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.judged(verdict);
                 }
-            }
-            if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
-                message
-                    .parse::<LightShow>()
-                    .ok()
-                    .filter(|show| show.check().is_ok())
-            }) {
-                fresh.light = stream::lit_of(&show, now);
             }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
@@ -753,14 +762,14 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
                 stream.forget_said();
-                felt = None;
+                mood = None;
             }
             // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
             // can't tell which description or picture shows what was forgotten. The conversation
             // goes on after one thing's.
             if all_forgotten || one_forgotten {
                 glimpses.forget();
-                describer.forget();
+                describer.let_go();
                 moments.forget();
                 if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
@@ -871,7 +880,7 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
             }
             if !eyes_open {
-                describer.stop();
+                describer.let_go();
                 moments.let_go();
             }
             eyes_were_open = eyes_open;
@@ -892,12 +901,13 @@ fn run(args: Args) -> Result<(), String> {
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
-                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, felt, &text).map(drop),
+                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, mood, &text).map(drop),
+                    Some(Ended::Same { at_ms }) => seen.still(at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())
                     }
-                    Some(Ended::Same) | None => Ok(()),
+                    None => Ok(()),
                 };
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
@@ -965,7 +975,8 @@ fn run(args: Args) -> Result<(), String> {
                             }
                         }
                         rest.step(&step);
-                        felt = pai_thought::rest::named(&step.answers.mood).flatten();
+                        let felt = pai_thought::rest::named(&step.answers.mood).flatten();
+                        mood = Some(pai_thought::seen::Felt::of(&step.answers.mood));
                         if let Some(note) = step
                             .actions
                             .iter()
@@ -1198,6 +1209,8 @@ mod tests {
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
+            ended("run-3", "light", "light.blue", "did", None),
+            ended("dance-7", "light", "light.pink", "did", None),
             ended(
                 "run-4-1",
                 "body",
@@ -1220,7 +1233,15 @@ mod tests {
         let did: Vec<_> = (fresh.did.iter())
             .map(|did| (did.what.as_str(), did.went.as_str()))
             .collect();
-        assert_eq!(did, [("move.nod", "did")]);
+        // A light a skill asked for isn't told as the model's own.
+        assert_eq!(
+            did,
+            [
+                ("move.nod", "did, your ask"),
+                ("light.blue", "did, your ask"),
+                ("light.pink", "did"),
+            ]
+        );
         assert_eq!(
             fresh.own,
             [
@@ -1239,7 +1260,11 @@ mod tests {
     fn the_skills_list_is_told_one_line_a_skill() {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."}
+            {"skill": "dance", "does": "Dances to the music."},
+            {"skill": "pose", "does": "Changes the height.", "takes": [
+                {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
+                {"name": "slowly", "about": "Whether to take its time."}
+            ]}
         ]});
         let told = skills_told(&reply).unwrap();
         let lines: Vec<&str> = told.lines().collect();
@@ -1248,7 +1273,9 @@ mod tests {
             lines[1..],
             [
                 "- posture: Says which part to ease. Steps: neck, trunk.",
-                "- dance: Dances to the music."
+                "- dance: Dances to the music.",
+                "- pose: Changes the height. Takes `pose` (normal, sit): How tall to stand. \
+                 Takes `slowly` (true or false): Whether to take its time."
             ]
         );
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);

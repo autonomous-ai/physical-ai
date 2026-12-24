@@ -80,8 +80,8 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
-/// to sound, and each speech as it ends.
+/// The one writer of `voice/phrase` (each marked phrase as it begins to
+/// sound, and each speech as it ends) and of `voice/now`: `pai-voice`.
 pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-voice.service", "root")];
 
@@ -221,6 +221,9 @@ pub struct Act {
     /// `body/now`: the body's own look to someone who called has the head.
     plays: Subscriber,
     spoken: Subscriber,
+    /// `voice/now`: which person's line the voice answers now, and when that was last said.
+    voice: Subscriber,
+    voice_at: u64,
     stops: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
@@ -341,6 +344,13 @@ impl Act {
                 pai_msgs::VoicePhrase::TYPE,
                 VOICE_PHRASE_WRITERS,
             )?,
+            voice: one_writer(
+                bus,
+                pai_msgs::VoiceNow::TOPIC,
+                pai_msgs::VoiceNow::TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
+            voice_at: 0,
             // A person's stop (`pai-gate` alone): every turn ends, and nothing
             // asked before it goes.
             stops: one_writer(
@@ -949,6 +959,13 @@ impl Act {
                 judged(&mut self.lines, verdict);
             }
         }
+        if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
+            && voice.check().is_ok()
+        {
+            self.voice_at = now_us;
+            let line = voice.answers.as_deref();
+            self.turns.answering(line.map(|line| (line, voice.at_us)));
+        }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
                 Ok(said) => {
@@ -961,6 +978,10 @@ impl Act {
                 }
                 Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
             }
+        }
+        if now_us.saturating_sub(self.voice_at) > STALE_US {
+            // A voice gone answers nobody.
+            self.turns.answering(None);
         }
         let gate = self.gate(now_us);
         let mut next = Vec::new();

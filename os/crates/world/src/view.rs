@@ -344,6 +344,8 @@ impl Grown {
             act: outcome.what.clone(),
             outcome: outcome.outcome,
             why: outcome.why.clone(),
+            by: outcome.by.clone(),
+            by_ask: outcome.by_ask.clone(),
         });
         while acts.len() > WorldSelf::LAST_MOST {
             acts.pop_front();

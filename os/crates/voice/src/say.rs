@@ -1979,6 +1979,8 @@ impl Ticket {
             cut: false,
             scope: None,
             ask: self.line.ask.as_deref().map(str::to_owned),
+            own: None,
+            answers: None,
         })
     }
 
@@ -3764,7 +3766,10 @@ fn prepare(
             };
         }
         Words::Recording(name) => {
-            request.words = Words::Sound(recordings.samples(name)?);
+            let (samples, words) = recordings.with_words(name)?;
+            request.line.said =
+                words.map(|words| (words.to_owned(), pai_msgs::LineSource::Recording));
+            request.words = Words::Sound(samples);
         }
         Words::Cached(text) => {
             request.line.said = Some((text.clone(), pai_msgs::LineSource::Cached));
@@ -4333,6 +4338,12 @@ impl Recordings {
     /// language when the speech cache keeps it (#4473 (c)), the recording
     /// otherwise.
     pub fn samples(&self, name: &str) -> Result<Vec<i16>, String> {
+        self.with_words(name).map(|(samples, _)| samples)
+    }
+
+    /// [`Self::samples`], and the words they say, for `voice/line`: the
+    /// owner's when their sound is what plays, else the English.
+    fn with_words(&self, name: &str) -> Result<(Vec<i16>, Option<&'static str>), String> {
         let english = match name {
             "wifi_lost" => Some(crate::language::WIFI_LOST),
             "wifi_recovering" => Some(crate::language::WIFI_RECOVERING),
@@ -4340,12 +4351,15 @@ impl Recordings {
         };
         if let Some(owners) = english
             .zip(self.cache.as_ref())
-            .and_then(|(english, cache)| cache.owners_kept(english))
+            .and_then(|(english, cache)| {
+                let (_, words) = cache.owners_words(english)?;
+                Some((cache.kept(words)?, Some(words)))
+            })
         {
             return Ok(owners);
         }
         match self.held.iter().find(|(held, _)| *held == name) {
-            Some((_, Ok(samples))) => Ok(samples.to_vec()),
+            Some((_, Ok(samples))) => Ok((samples.to_vec(), english)),
             Some((_, Err(why))) => Err(format!("the recording is not there: {why}")),
             None => Err("the recording is not there: no_directory".into()),
         }
@@ -5287,6 +5301,11 @@ mod tests {
             sound(pai_msgs::GOING_TO_SLEEP)
         );
         assert_eq!(english.samples("wifi_lost").unwrap(), vec![9_i16; 2_400]);
+        // And its words, for `voice/line`.
+        assert_eq!(
+            english.with_words("wifi_lost").unwrap().1,
+            Some(crate::language::WIFI_LOST)
+        );
         // Vietnamese not kept yet: the English line, the English file.
         let vietnamese = held(cache(Some(Language::Vietnamese), "vi"));
         assert_eq!(
@@ -8593,6 +8612,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             })
         );
         // A computer that was not named: still a computer's.

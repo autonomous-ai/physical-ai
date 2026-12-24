@@ -233,7 +233,7 @@ class topics:
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,…"""
     mind_moment_reply = Topic("mind/moment/reply")
-    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
+    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the words, only…"""
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     mood_state = Topic("mood/state")
@@ -358,11 +358,13 @@ class topics:
     voice_heard = Topic("voice/heard")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_line = Topic("voice/line")
-    """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordi…"""
+    """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; the two…"""
     voice_link = Topic("voice/link")
     """Ready, or unavailable with one of seven kinds of reason"""
     voice_mute = Topic("voice/mute")
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
+    voice_now = Topic("voice/now")
+    """Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so."""
     voice_permission = Topic("voice/permission")
     """voice/permission"""
     voice_phrase = Topic("voice/phrase")

@@ -281,6 +281,48 @@ pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
     format!("You feel {name}, since {since}.")
 }
 
+/// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
+/// says none, or a colour or a level there isn't.
+pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
+    let light: pai_msgs::WorldLight =
+        serde_json::from_value(world["self"]["light"].clone()).ok()?;
+    light.light.check().ok()?;
+    Some(light)
+}
+
+/// What the light shows now, whose it is and since when, as both models are told it.
+pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
+    use pai_msgs::LightOwner;
+    let mut shows = if light.light.on {
+        format!("{} at level {}", light.light.colour, light.light.level)
+    } else {
+        "off".to_owned()
+    };
+    if let Some(kind) = light.pattern
+        && let Ok(Value::String(kind)) = serde_json::to_value(kind)
+    {
+        shows.push_str(&format!(", {kind}"));
+    }
+    let whose = match (light.whose, &light.skill) {
+        (LightOwner::Person, _) => "the person's own light".to_owned(),
+        (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
+        (LightOwner::Mood, _) => "your mood's glow".to_owned(),
+        (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),
+        (LightOwner::Skill, None) => "a skill's light".to_owned(),
+        (LightOwner::Computer, _) => "the light a paired computer asked for".to_owned(),
+        (LightOwner::App, _) => "the light the app is showing".to_owned(),
+        (LightOwner::Part, _) => "a light another part of you asked for".to_owned(),
+    };
+    let since = light.since_us.map_or_else(
+        || "since before you started".to_owned(),
+        |since| {
+            let since = Duration::from_micros(now_us.saturating_sub(since));
+            format!("since {}", ago(since))
+        },
+    );
+    format!("Your light now: {shows}, {whose}, {since}.")
+}
+
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
@@ -525,9 +567,10 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
-/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
-/// for what the view doesn't know.
+/// how long someone has been here (`here.since_us` is a clock's count), or with nobody seen here
+/// how long ago a face was last seen and someone last heard, and how the lamp stands now
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
+/// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let mut text = String::new();
     let here = &world["here"];
@@ -545,6 +588,9 @@ pub fn now_note(world: &Value) -> String {
             ),
         });
     }
+    if let Some(unseen) = unseen(world) {
+        text.push_str(&format!("\n{unseen}"));
+    }
     if let Some(share) = world["self"]["posture"]["share"].as_u64() {
         text.push_str(&if share >= FULL_SHARE {
             "\nYou are standing at your full height.".to_owned()
@@ -552,7 +598,42 @@ pub fn now_note(world: &Value) -> String {
             format!("\nYou are standing at {share}% of your full height.")
         });
     }
+    if let Some(at_ms) = world["at_ms"].as_u64()
+        && let Some(light) = light_of(world)
+    {
+        text.push('\n');
+        text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
+    }
     text
+}
+
+/// With nobody seen here: the last face, and the last words and touch, each with how long ago
+/// (contract 0.123). Never that nobody is here: a camera that is closed, or a person out of its
+/// sight, looks the same, and someone may be speaking to the lamp all along. Both models are told
+/// this by the same words; `None` with someone here, or with nothing known.
+pub fn unseen(world: &Value) -> Option<String> {
+    if world["here"]["someone"] != false {
+        return None;
+    }
+    let past = |ms: &Value| ms.as_u64().map(|ms| ago(Duration::from_millis(ms)));
+    let mut text = match (
+        past(&world["seen"]["face_ms_ago"]),
+        world["watching_s"].as_u64(),
+    ) {
+        (Some(face), _) => format!("You see no face now. The last one you saw was {face}."),
+        (None, Some(watching)) => format!(
+            "You have seen no face since you began to watch, {}.",
+            ago(Duration::from_secs(watching))
+        ),
+        (None, None) => return None,
+    };
+    if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
+        text.push_str(&format!(" Someone last spoke here {spoke}."));
+    }
+    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
+        text.push_str(&format!(" Someone last touched you {touch}."));
+    }
+    Some(text)
 }
 
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
@@ -616,17 +697,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = match step.seen_at_us {
-        _ if seeing.is_empty() => SEES_NOTHING.to_owned(),
-        Some(at_us) => format!(
-            "What you saw {}, and all you saw (the rest you haven't seen yet): {seeing}",
-            since(at_us)
-        ),
-        // It was shown no picture: its words are from an earlier one.
-        None => {
-            format!("What you last saw, and all you saw (the rest you haven't seen yet): {seeing}")
-        }
+    // Shown no picture, a step's own `seeing` is from none: what the last picture showed is told,
+    // by when that one was taken.
+    let saw = match (step.seen_at_us, &step.last_saw) {
+        (Some(at_us), _) if !seeing.is_empty() => Some((at_us, seeing)),
+        (None, Some(saw)) => Some((saw.at_us, saw.what.trim())),
+        _ => None,
     };
+    let sees = saw.map_or(SEES_NOTHING.to_owned(), |(at_us, saw)| {
+        format!(
+            "What you saw {}, and all you saw (the rest you haven't seen yet): {saw}",
+            since(at_us)
+        )
+    });
     let mood = step
         .answers
         .mood
@@ -641,7 +724,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
         .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || !seeing.is_empty();
+    let some = !aware.is_empty() || saw.is_some();
     some.then(|| parts.join("\n"))
 }
 

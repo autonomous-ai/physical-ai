@@ -818,8 +818,9 @@ pub struct SkillsBriefReply {
     pub skills: Vec<SkillListed>,
 }
 
-/// One skill in the stream's list: its name, what it does, and the steps a
-/// `skills/run` may name in `args.on` (none for a skill of one).
+/// One skill in the stream's list: its name, what it does, the steps a
+/// `skills/run` may name in `args.on` (none for a skill of one), and what
+/// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
@@ -827,6 +828,24 @@ pub struct SkillListed {
     pub does: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
+    /// What `skills/run` takes in `args` for it, checked there as listed
+    /// here; none for a skill that takes nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<SkillTakes>,
+}
+
+/// One thing a skill takes in `args`, from its manifest's `[choice]` or
+/// `[flag]`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillTakes {
+    /// Its key in `args`.
+    pub name: String,
+    /// What it means, one line of at most [`SkillsBriefReply::BRIEF_MOST`]
+    /// bytes.
+    pub about: String,
+    /// The values it may have; empty when it is true or false.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub one_of: Vec<String>,
 }
 
 impl SkillListed {
@@ -844,6 +863,18 @@ impl SkillListed {
                 "{}: a step's name is 1 to 64 bytes, one line",
                 self.skill
             ));
+        }
+        for takes in &self.takes {
+            if !one_line(&takes.name, 64)
+                || !one_line(&takes.about, SkillsBriefReply::BRIEF_MOST)
+                || takes.one_of.iter().any(|one| !one_line(one, 64))
+            {
+                return invalid(format!(
+                    "{}: what it takes is a name and values of 1 to 64 bytes and what it means, \
+                     each one line",
+                    self.skill
+                ));
+            }
         }
         Ok(())
     }

@@ -1494,6 +1494,8 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "room_sounds": {"allowed": False, "no": True, "by": "voice", "at_unix_s": 1765880000},
         "seen_activity": {"allowed": True, "by": "default", "gone": True},
     },
+    # Its values lie deeper in `skills/brief/reply` than an example is made (`example`'s depth).
+    "SkillTakes": {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
 }
 
 # What a source says that the code no longer does: per topic, the words in

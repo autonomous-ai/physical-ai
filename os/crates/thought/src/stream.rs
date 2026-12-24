@@ -170,8 +170,11 @@ pub struct View {
 /// #12464, B1 and C1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Now {
-    /// Someone here, and since when.
-    pub here: Option<(bool, u64)>,
+    /// Since when someone has been here, while they are.
+    pub here: Option<u64>,
+    /// With nobody seen here: when it last saw a face, and when someone last spoke or touched it,
+    /// by the talker's words ([`pai_mind::unseen`], contract 0.123).
+    pub unseen: Option<String>,
     /// The person's line to the lamp, its state, and since when.
     pub turn: Option<(String, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
@@ -181,6 +184,9 @@ pub struct Now {
     pub posture: Option<Posture>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
+    /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
+    /// for the one it already has.
+    pub light: Option<pai_msgs::WorldLight>,
 }
 
 /// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
@@ -199,9 +205,9 @@ impl Now {
     /// From a `world/state` as `pai-world` says it.
     pub fn of(world: &Value) -> Self {
         let since = |value: &Value| value["since_us"].as_u64();
-        let here = world["here"]["someone"]
-            .as_bool()
-            .zip(since(&world["here"]));
+        let here = (world["here"]["someone"] == true)
+            .then(|| since(&world["here"]))
+            .flatten();
         let turn = world["turn"]["state"]
             .as_str()
             .map(str::to_owned)
@@ -233,10 +239,12 @@ impl Now {
             .flatten();
         Self {
             here,
+            unseen: pai_mind::unseen(world),
             turn,
             doing,
             posture,
             hand,
+            light: pai_mind::light_of(world),
         }
     }
 
@@ -244,15 +252,15 @@ impl Now {
     pub fn words(&self, now_us: u64) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = String::new();
-        match self.here {
-            Some((true, since)) => text.push_str(&format!(
+        if let Some(since) = self.here {
+            text.push_str(&format!(
                 "Someone has been here with you for {}.\n",
                 long(since)
-            )),
-            Some((false, since)) => {
-                text.push_str(&format!("Nobody has been here for {}.\n", long(since)))
-            }
-            None => {}
+            ));
+        }
+        if let Some(unseen) = &self.unseen {
+            text.push_str(unseen);
+            text.push('\n');
         }
         if let Some((state, since)) = &self.turn {
             text.push_str(&format!(
@@ -278,6 +286,10 @@ impl Now {
                 "A hand is pushing your body, for {}.\n",
                 long(since)
             ));
+        }
+        if let Some(light) = &self.light {
+            text.push_str(&pai_mind::light_now(light, now_us));
+            text.push('\n');
         }
         if !self.doing.is_empty() {
             let acts: Vec<String> = self
@@ -401,9 +413,6 @@ pub struct Fresh {
     /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
     /// [`LEARNED_KEEPS`], never a change.
     pub learned: Vec<Learned>,
-    /// What the ring of light shows now (`light/show`), in words, the newest: told in every
-    /// moment with since when, never a change.
-    pub light: Option<Lit>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -480,87 +489,6 @@ pub const NOTES_MOST: usize = 12;
 /// owner at the desk, the PM's 12:25 on #12464, c7980705740).
 pub const DID_KEEPS: Duration = Duration::from_secs(60);
 
-/// What the ring of light shows, as `pai-light` says it on `light/show`: the light in words
-/// (`warm at level 3`, `off`) and whose it is (`the one you asked for`, `the person's own`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Lit {
-    pub at_us: u64,
-    pub shows: String,
-    pub whose: String,
-}
-
-/// `light/show`'s one writer the stream takes it from (Reviewer 1 on #12687), as the mind and
-/// the ring name it.
-pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
-
-/// `light/show`'s reader: on Linux it takes the light only from `pai-light`.
-#[cfg(target_os = "linux")]
-pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
-    bus.subscribe_from(
-        pai_msgs::LightShow::TOPIC,
-        name,
-        pai_msgs::LightShow::TYPE,
-        LIGHT_SHOWN_BY,
-    )
-}
-
-/// Off Linux no sender is named, so a writer list would take nothing.
-#[cfg(not(target_os = "linux"))]
-pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(pai_msgs::LightShow::TOPIC, name, pai_msgs::LightShow::TYPE)
-}
-
-/// The part that asks the light for the stream's steps.
-const OWN_LIGHT_ASKER: &str = "pai-act";
-
-/// What `light/show` says, in words for the moment: the request shown over the person's light
-/// if there is one, else the person's own; none when it says neither.
-pub fn lit_of(show: &pai_msgs::LightShow, at_us: u64) -> Option<Lit> {
-    // Only what its check takes reaches the moment's words: a colour among the ten, a level in
-    // range, a whole claim (Reviewer 1 on #12687).
-    show.check().ok()?;
-    let words = |light: &pai_msgs::Light| {
-        if light.on {
-            format!("{} at level {}", light.colour, light.level)
-        } else {
-            "off".to_owned()
-        }
-    };
-    let (shows, whose) = match (&show.request, &show.person) {
-        (Some(request), _) => {
-            let mut shows = words(&request.light);
-            if let Some(pattern) = &request.pattern
-                && let Some(kind) = serde_json::to_value(pattern.kind)
-                    .ok()
-                    .and_then(|kind| kind.as_str().map(str::to_owned))
-            {
-                shows.push_str(&format!(", {kind}"));
-            }
-            let source = request.claim.source.as_str();
-            let whose = if source == OWN_LIGHT_ASKER {
-                "the light you asked for"
-            } else if source.starts_with("expression") {
-                "your mood's glow"
-            } else if source.starts_with("skill:") {
-                "a skill's light"
-            } else {
-                "a light another part of you asked for"
-            };
-            (shows, whose)
-        }
-        (None, Some(person)) => (words(person), "the person's own light"),
-        (None, None) => return None,
-    };
-    Some(Lit {
-        at_us,
-        shows,
-        whose: whose.to_owned(),
-    })
-}
-
-/// How long the light's last word holds: `light/show` comes each second and lasts 3 s, so
-/// past this `pai-light` has stopped saying, and the moment says nothing of the light.
-pub const LIT_KEEPS: Duration = Duration::from_secs(5);
 /// The most of them told in one moment: the newest.
 pub const DID_MOST: usize = 12;
 
@@ -946,18 +874,15 @@ pub struct Stream {
     heard: std::collections::VecDeque<Heard>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
-    /// What the light shows now, and since when it has shown it (the PM's 16:51 on #12464: the
-    /// stream asked 686 lights in 30 minutes, most of them for the light it already had).
-    lit: Option<(Lit, u64)>,
     /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
     learned: std::collections::VecDeque<Learned>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
     last_whole_us: Option<u64>,
-    /// What the last whole step said it saw (its `seeing` answer): told beside a new picture,
-    /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1). With when
-    /// that step began.
+    /// What the last whole step that was shown a picture said it saw (its `seeing` answer): told
+    /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
+    /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<(u64, String)>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
@@ -1072,7 +997,6 @@ impl Stream {
             said: std::collections::VecDeque::new(),
             heard: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
-            lit: None,
             learned: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
@@ -1424,14 +1348,6 @@ impl Stream {
                 ago(now_us.saturating_sub(said))
             ));
         }
-        if let Some((lit, since_us)) = &self.lit {
-            text.push_str(&format!(
-                "Your light now: {}, {}, since {}.\n",
-                lit.shows,
-                lit.whose,
-                ago(now_us.saturating_sub(*since_us))
-            ));
-        }
         if !self.did.is_empty() {
             text.push_str("What your body and light did in the last minute, oldest first:\n");
             for did in &self.did {
@@ -1624,22 +1540,6 @@ impl Stream {
             self.acts.pop_front();
         }
         self.did.extend(std::mem::take(&mut fresh.did));
-        // The light as it shows now; since when only changes when what it shows or whose it is
-        // does, and a light unsaid for `LIT_KEEPS` is no longer told.
-        if let Some(lit) = fresh.light.take() {
-            let since = match &self.lit {
-                Some((was, since)) if was.shows == lit.shows && was.whose == lit.whose => *since,
-                _ => lit.at_us,
-            };
-            self.lit = Some((lit, since));
-        }
-        if self
-            .lit
-            .as_ref()
-            .is_some_and(|(lit, _)| now_us.saturating_sub(lit.at_us) > LIT_KEEPS.as_micros() as u64)
-        {
-            self.lit = None;
-        }
         self.learned.extend(std::mem::take(&mut fresh.learned));
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
@@ -1841,6 +1741,12 @@ impl Stream {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
                                 seen_at_us: running.seen_at_us,
+                                last_saw: (self.last_seeing.as_ref())
+                                    .filter(|_| running.seen_at_us.is_none())
+                                    .map(|(at_us, what)| pai_msgs::StepSaw {
+                                        at_us: *at_us,
+                                        what: what.clone(),
+                                    }),
                                 felt: self.felt,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
@@ -1849,9 +1755,12 @@ impl Stream {
                             };
                             let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
-                            if !step.answers.seeing.trim().is_empty() {
+                            // Only a step that was shown a picture saw anything, when it was taken.
+                            if let Some(at_us) = step.seen_at_us
+                                && !step.answers.seeing.trim().is_empty()
+                            {
                                 self.last_seeing =
-                                    Some((step.at_us, step.answers.seeing.trim().to_owned()));
+                                    Some((at_us, step.answers.seeing.trim().to_owned()));
                             }
                             // Its running notes are what this step left; "nothing" clears them,
                             // and a step that wrote no such line leaves them as they were.
