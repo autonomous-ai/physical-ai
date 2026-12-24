@@ -38,6 +38,7 @@ impl WorldIn {
     /// own clock. True if the eyes have looked again, at nobody too.
     pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
         attention.conversation(view.state.conversation_open);
+        attention.here(view.here.map(|here| here.someone));
         attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
             lamp.doing
                 .iter()
@@ -339,5 +340,32 @@ mod tests {
         assert_ne!(why("speaking", None, T0, false), heard);
         assert_eq!(why("speaking", None, T0 + 200_000, true), heard);
         assert_ne!(why("ended", Some(false), T0 + 400_000, false), heard);
+    }
+
+    /// Someone comes as the picture's `here` turns from nobody to someone, and
+    /// a face that is back while it stays so has not.
+    #[test]
+    fn someone_comes_as_here_says_so() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut asks = |someone: Option<bool>, seen: bool, now_us: u64| {
+            let faces = if seen {
+                self::someone(now_us)
+            } else {
+                json!({ "at_us": now_us, "faces": [] })
+            };
+            let mut view = picture(json!({ "faces": faces }));
+            view.here = someone.map(|someone| pai_msgs::WorldHere {
+                someone,
+                since_us: 1,
+            });
+            world.feed(&mut attention, &view, now_us);
+            attention.ask(now_us, "boot").is_some()
+        };
+        assert!(!asks(Some(false), false, T0));
+        assert!(asks(Some(true), true, T0 + S));
+        assert!(!asks(Some(true), false, T0 + 10 * S));
+        assert!(!asks(Some(true), true, T0 + 13 * S));
+        assert!(!asks(Some(false), false, T0 + 80 * S));
+        assert!(asks(Some(true), true, T0 + 81 * S));
     }
 }

@@ -2113,6 +2113,10 @@ between them:
   someone is here, turns nothing. Until 24 December 2026 the body made a turn of its own as
   well, by `here`, so two programs turned one head at the same arrival. The look takes the head
   from a shift at rest and from a rest glance; under the voice's care hold (`quiet`) it is dropped.
+  A person at the desk who looks down and up is not met again: `pai-attention` goes by the same
+  `here`, which keeps them for a minute. That is also why `still` (someone works under the lamp,
+  or has just said stop) no longer ends an arrival's turn: either has someone here already, so
+  nobody is coming.
   Tests: `someone_who_comes_is_turned_to_only_when_a_look_is_asked`,
   `a_look_at_someone_takes_the_head_from_a_shift_within_a_second`,
   `a_breathing_lamp_turns_to_someone_arriving`. Not yet run on a lamp.

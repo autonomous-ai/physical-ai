@@ -202,7 +202,8 @@ Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không li
 Khi có người đến, đèn đang nghỉ quay về phía họ vì `pai-attention` yêu cầu
 một cái nhìn (`look_at_face`), như với người gọi hoặc đang nói. Body không tự
 theo dõi người đến: chỉ thấy một khuôn mặt, hay `world/state` báo có người, thì
-đầu không quay. Cái nhìn đó lấy đầu khỏi động tác nghỉ đang chạy; khi đèn đang
+đầu không quay. `pai-attention` dựa vào `here` trong `world/state`, giữ một người thêm một phút
+sau lần cuối thấy hay nghe họ: người đang ngồi đọc rồi ngẩng lên không được chào lại. Cái nhìn đó lấy đầu khỏi động tác nghỉ đang chạy; khi đèn đang
 được giữ yên (`quiet`) thì nó bị bỏ. Đèn đang gập vẫn đứng dậy như trước, và nếu
 đã có yêu cầu nhìn thì chân đế quay về phía họ ngay khi bắt đầu đứng dậy, theo ba
 lần thấy mặt cuối lúc còn gập; đứng xong thì cái nhìn quay nốt phần còn lại.
