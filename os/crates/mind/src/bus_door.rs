@@ -215,7 +215,7 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
         if let Ok(stop) = message.parse::<pai_msgs::GateStop>()
             && stop.check().is_ok()
         {
-            calls.keep_press(&stop);
+            calls.keep_stop(&stop);
         }
     });
 }

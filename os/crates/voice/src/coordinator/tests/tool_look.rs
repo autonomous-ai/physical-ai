@@ -256,7 +256,7 @@ fn a_look_taken_back_takes_no_still() {
         "its round was refused before its look was asked"
     );
     said(15, &mut opening, &mut wanted, &mut trace);
-    taken_back_look(&mut wanted, Some((15, 1, true)), 15, &mut trace).unwrap();
+    taken_back_look(&mut wanted, Some((15, 1)), 15, &mut trace).unwrap();
     assert_eq!(
         wanted.map(|(turn, _)| turn),
         Some(15),

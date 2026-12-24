@@ -62,7 +62,9 @@ impl Drop for Running {
 }
 
 impl Running {
+    /// What it said. It is ended first: what a running program says has no end.
     fn stderr(&mut self) -> String {
+        let _ = self.0.kill();
         let mut text = String::new();
         if let Some(mut stderr) = self.0.stderr.take() {
             let _ = stderr.read_to_string(&mut text);
@@ -221,7 +223,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     // pai-world is up once it says its first moment (it says one each
     // second): the eyes speak only then, so a start slowed by a busy machine
     // never misses their first message. What came before is not recorded.
-    let up_by = Instant::now() + Duration::from_secs(10);
+    let up_by = Instant::now() + Duration::from_secs(20);
     'up: while Instant::now() < up_by {
         for ear in &mut ears {
             while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
@@ -351,7 +353,7 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
             .unwrap(),
     );
     // Up once it says its first moment.
-    let up_by = Instant::now() + Duration::from_secs(10);
+    let up_by = Instant::now() + Duration::from_secs(20);
     while states.recv(Duration::from_millis(50)).unwrap().is_none() {
         assert!(
             Instant::now() < up_by,

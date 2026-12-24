@@ -443,7 +443,7 @@ sequenceDiagram
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), and it's asked only in shadow;
   - the world's picture, published once a second, is read as each turn's message is made and never waited on.
 - **The say service:** other parts ask the voice to say something, on its bus action `voice/say` or, until each caller moves, its socket `say.sock`. The SDK bridge asks on the bus; pai-skills, pai-seen, pai-body's seat line, pai-cloud's onboarding page, pai-setup and pai-control still use the socket, and the moves of seen, body and cloud are in review (#11752, #11755, #11757). A due reminder is said by the Reminders skill (`PAI_SCHEDULE_SPEAK=skill`), and the voice says it itself if no skill asks within 10 s. The wait for the Policy's say at a pause (#9186) was retired on 14 Dec: its code is never on.
-- **The first route** (Gemini Live, `crates/gemini`) stays in the code and is off in the product.
+- **The first route** (Gemini Live) was removed from `pai-voice` on 23 Dec: the second route is its only one, and the voice does not start without it. `crates/gemini` stays for the types the voice still shares.
 
 ## Privacy and data
 

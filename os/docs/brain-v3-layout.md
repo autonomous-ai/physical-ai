@@ -83,7 +83,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.119 | `stand` and `fold` as moves the stream can ask for, and whether the lamp can think (its topic, `thought/now`, is gone, with 0.152) | the idle life | Quiet, Builder #2 | #12863 | yes |
 | 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | #12848 | yes |
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
-| 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
+| 0.122 | a stop in the words is the model's to judge: an action `stop`, asked of `pai-gate` (`gate/ask_stop`) | stage 2 | Stop | built: the gate, `pai-call`, `pai-act`, the talker, the voice, the body and the skills | no |
 | 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | #12848, #12863 | yes |
 | 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | #12863: the keeper, the talker's, `pai-act`'s and the stream's rows | in part |
 | 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | #12863 | yes |

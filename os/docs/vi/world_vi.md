@@ -112,7 +112,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `turn` | câu đang được nói, và câu mới nhất khi đã xong, cho đến khi giọng nói mất hoặc khởi động lại: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-mind` |
-| `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc lúc nghe thấy từ đó, không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
+| `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc, với lệnh nói, lúc câu nói kết thúc, hay lúc nghe thấy từ đó nếu câu chưa kết thúc; không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: lần nghe mới nhất của mô hình dừng | `stop/heard`, chỉ từ `pai-stop` |
 | `slide` | `open`, `closed`, `fault` (có nối dây nhưng không đọc được) hoặc `not_wired`; vắng mặt khi phần điều khiển không nói gì | `controls/state` |
 | `touch`, `press` | lần chạm và lần nhấn mới nhất, đúng như đã nói | `controls/touch`, `controls/gesture` |

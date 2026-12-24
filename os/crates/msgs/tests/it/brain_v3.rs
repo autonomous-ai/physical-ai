@@ -2366,7 +2366,7 @@ fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() 
     ] {
         assert_eq!(declaration.kind, Kind::Latest);
         declared(topic, declaration);
-        assert!(STAYS_ON_THE_LAMP.contains(&topic), "{topic}");
+        assert!(stays_on_the_lamp(topic), "{topic}");
     }
     // A face half out of the picture keeps its marks where the model put
     // them, but not past a picture beyond the edge, and never no number.
@@ -2742,7 +2742,7 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     let declaration = ThoughtStep::declaration();
     assert_eq!(declaration.kind, Kind::Event);
     declared("thought/step", declaration);
-    assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
+    assert!(stays_on_the_lamp(ThoughtStep::TOPIC));
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
 }
 
@@ -3224,4 +3224,49 @@ fn a_mind_turn_says_which_half_and_what_became_of_its_lines() {
     ] {
         assert!(wrong.check().is_err(), "{wrong:?}");
     }
+}
+
+/// Contract 0.122: a stop says when it was asked, never later than the gate took it, and one kept
+/// from a gate before it is read by when it was taken. Only a settled verdict says what a line was
+/// over.
+#[test]
+fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
+    declared(
+        "gate/ask_stop/request",
+        pai_msgs::GateAskStopRequest::declaration(),
+    );
+    declared(
+        "gate/ask_stop/reply",
+        pai_msgs::GateAskStopReply::declaration(),
+    );
+    let stop = |said: serde_json::Value| -> GateStop {
+        let mut stop = json!({"id": "line-1", "by": "said", "at_us": 9});
+        if !said.is_null() {
+            stop["said_us"] = said;
+        }
+        serde_json::from_value(stop).unwrap()
+    };
+    assert_eq!(
+        (stop(json!(null)).check(), stop(json!(null)).said()),
+        (Ok(()), 9)
+    );
+    assert_eq!((stop(json!(4)).check(), stop(json!(4)).said()), (Ok(()), 4));
+    assert!(stop(json!(10)).check().is_err() && stop(json!(0)).check().is_err());
+    let verdict = |settled: bool, over: serde_json::Value| -> CallVerdict {
+        serde_json::from_value(json!({"line": "line-1", "called": {"open": false},
+            "waited_ms": 1, "at_us": 9, "settled": settled, "over": over}))
+        .unwrap()
+    };
+    assert_eq!(verdict(true, json!(["words", "move"])).check(), Ok(()));
+    assert_eq!(verdict(false, json!([])).check(), Ok(()));
+    assert!(verdict(false, json!(["move"])).check().is_err());
+    assert!(verdict(true, json!(["move", "move"])).check().is_err());
+    // A stop says when its line ended at once, as it ends what was asked before that.
+    let early = |kind| CallVerdict {
+        kind: Some(kind),
+        ended_us: Some(8),
+        ..verdict(false, json!([]))
+    };
+    assert_eq!(early(CallKind::Stop).check(), Ok(()));
+    assert!(early(CallKind::Pause).check().is_err());
 }

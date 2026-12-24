@@ -2,8 +2,8 @@
 //! builder at 21:08): with `PAI_VOICE_ROUTE=second` in the voice's unit,
 //! the files it needs are there. That's the second route's configuration
 //! (`PAI_VOICE_SECOND_CONFIG`), every key file it names, and every
-//! credential the unit loads (`LoadCredential=`). Without one, the voice does
-//! not start and never falls back to Gemini Live, so this part names what is
+//! credential the unit loads (`LoadCredential=`). Without one, or without the
+//! route itself, the voice does not start, so this part names what is
 //! missing: a lamp that cannot start its voice says why.
 //!
 //! A key is never read: a key file is only looked at, as there, a regular
@@ -216,8 +216,8 @@ pub fn judge(
     if !unit.second_route() {
         return PartResult::new(
             PART,
-            Verdict::NotFitted,
-            "the voice is Gemini Live here (PAI_VOICE_ROUTE is not second)",
+            Verdict::Fail,
+            "PAI_VOICE_ROUTE is not second: the voice does not start",
         );
     }
     let Some(config) = unit.second.as_deref().filter(|path| !path.is_empty()) else {
@@ -531,9 +531,15 @@ mod tests {
     }
 
     #[test]
-    fn live_is_not_fitted_and_a_second_route_without_its_configuration_fails() {
-        let live = judged(&unit("Environment=PAI_BUS=on\n"), &[], Ok("{}"));
-        assert_eq!(live.verdict, Verdict::NotFitted);
+    fn no_route_live_or_a_second_route_without_its_configuration_fails() {
+        for silent in [
+            "Environment=PAI_BUS=on\n",
+            "Environment=PAI_VOICE_ROUTE=gemini\n",
+        ] {
+            let judged = judged(&unit(silent), &[], Ok("{}"));
+            assert_eq!(judged.verdict, Verdict::Fail, "{silent}");
+            assert!(judged.reason.contains("is not second"), "{judged:?}");
+        }
         let bare = judged(&unit("Environment=PAI_VOICE_ROUTE=second\n"), &[], Ok("{}"));
         assert_eq!(bare.verdict, Verdict::Fail);
         assert!(bare.reason.contains("without PAI_VOICE_SECOND_CONFIG"));

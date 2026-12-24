@@ -1305,8 +1305,6 @@ struct Rig {
     call_wait_blocks: Option<u16>,
     /// Whether the keeper has paused the lamp ([`keeper_pause`]).
     paused: KeeperPause,
-    /// The standby voice route, when one is configured (`second.rs`).
-    second: Option<second::Route>,
     /// What the voice says of its timing for Expression, given rather than
     /// taken from the environment (`PAI_EXPRESSION_OUT`): a test's own bus.
     /// `None` makes it from the environment, as the lamp does.
@@ -1842,18 +1840,6 @@ fn tapped_face(ceiling: u16) -> Option<crate::ring_asleep::Asleep> {
     }
 }
 
-/// Whether a worker's failure ends the voice. Only the second route's is
-/// optional, and only while it stands beside Gemini's (`standby`:
-/// `Rig::second` is set), in whichever slot it is (`rig.provider` while it
-/// is the active route): one that exited is dropped by
-/// `second::dropped_if_gone` (#960). Gemini's worker stays mandatory when
-/// it waits in `Route::worker`. The second route alone
-/// (`PAI_VOICE_ROUTE=second`) is the lamp's only voice: its exit ends the
-/// voice, as Gemini's does.
-fn mandatory(worker: &Worker, standby: bool) -> bool {
-    worker.role != "second" || !standby
-}
-
 /// `snapshot` as `worker`'s authority. A full control socket
 /// (`WouldBlock`) is a renewal skipped, never an error (#8204): the worker
 /// stopped reading for a while (its only thread waiting on a slow call),
@@ -1962,7 +1948,6 @@ impl Rig {
     /// to every remaining child even if one local channel has gone away.
     fn publish_hand_revocation(&mut self, snapshot: Snapshot) -> io::Result<()> {
         let mut failure = None;
-        let standby = self.second.is_some();
         let held = self.capture_held;
         let privacy_controls = self.privacy_controls;
         for worker in [&mut self.capture, &mut self.privacy, &mut self.provider] {
@@ -1972,17 +1957,9 @@ impl Rig {
             if held && worker.role == "capture" && !crate::privacy_bus::denied_only(snapshot) {
                 continue;
             }
-            if let Err(error) = send_authority(worker, snapshot)
-                && mandatory(worker, standby)
-            {
+            if let Err(error) = send_authority(worker, snapshot) {
                 failure.get_or_insert(authority_refused(worker, privacy_controls, error));
             }
-        }
-        if let Some(route) = &mut self.second
-            && let Err(error) = route.publish(snapshot)
-            && mandatory(route.worker_mut(), standby)
-        {
-            failure.get_or_insert(error);
         }
         if let Some(motor) = &mut self.motor {
             motor.publish(snapshot);
@@ -2005,7 +1982,6 @@ impl Rig {
         if let Some(motor) = &mut self.motor {
             motor.publish(snapshot);
         }
-        let standby = self.second.is_some();
         let held = self.capture_held;
         let privacy_controls = self.privacy_controls;
         for worker in [
@@ -2021,17 +1997,9 @@ impl Rig {
             if held && worker.role == "capture" && !crate::privacy_bus::denied_only(snapshot) {
                 continue;
             }
-            if let Err(error) = send_authority(worker, snapshot)
-                && mandatory(worker, standby)
-            {
+            if let Err(error) = send_authority(worker, snapshot) {
                 return Err(authority_refused(worker, privacy_controls, error));
             }
-        }
-        if let Some(route) = &mut self.second
-            && let Err(error) = route.publish(snapshot)
-            && mandatory(route.worker_mut(), standby)
-        {
-            return Err(error);
         }
         self.ring.publish(snapshot);
         if let Some(camera) = self.camera.as_mut()
@@ -2054,19 +2022,13 @@ impl Rig {
                 .check_running()
                 .map_err(service_privacy::unavailable_io)?;
         }
-        let standby = self.second.is_some();
         for worker in [
             &mut self.provider,
             &mut self.capture,
             &mut self.speaker,
             &mut self.privacy,
-        ]
-        .into_iter()
-        .chain(self.second.as_mut().map(second::Route::worker_mut))
-        {
-            if mandatory(worker, standby) {
-                worker.check_running()?;
-            }
+        ] {
+            worker.check_running()?;
         }
         self.ring.check_running();
         Ok(())
@@ -2102,7 +2064,6 @@ impl Rig {
         .into_iter()
         .chain(self.ring.iter_mut())
         .chain(self.camera.iter_mut().map(|camera| &mut camera.worker))
-        .chain(self.second.as_mut().map(second::Route::worker_mut))
         {
             if let Err(error) = worker.channels.control.send(Control::Stop) {
                 let _ = record(
@@ -2126,7 +2087,6 @@ impl Rig {
             .into_iter()
             .chain(self.ring.iter_mut())
             .chain(self.camera.iter_mut().map(|camera| &mut camera.worker))
-            .chain(self.second.as_mut().map(second::Route::worker_mut))
             .filter_map(Worker::take_on_stop)
             .map(std::thread::spawn)
             .collect();
@@ -2139,12 +2099,8 @@ impl Rig {
             failure.push(CleanupStage::RingCleanup, "ring", error);
         }
         let ring_stop_requested_at_us = self.ring.stop_requested_at(stop_requested_at_us);
-        let mut exited = vec![
-            false;
-            4 + usize::from(self.ring.is_some())
-                + usize::from(self.camera.is_some())
-                + usize::from(self.second.is_some())
-        ];
+        let mut exited =
+            vec![false; 4 + usize::from(self.ring.is_some()) + usize::from(self.camera.is_some())];
         let mut receipts: [Option<DiagnosticFinished>; 2] = [None, None];
         let mut ring_blank_confirmed = self.ring.blank_confirmed();
         // A ring that ended mid-session was disabled then; its cached exit is
@@ -2179,7 +2135,6 @@ impl Rig {
             .into_iter()
             .chain(self.ring.iter_mut())
             .chain(self.camera.iter_mut().map(|camera| &mut camera.worker))
-            .chain(self.second.as_mut().map(second::Route::worker_mut))
             .enumerate()
             {
                 for _ in 0..32 {
@@ -2364,7 +2319,6 @@ impl Rig {
                 .into_iter()
                 .chain(self.ring.iter_mut())
                 .chain(self.camera.iter_mut().map(|camera| &mut camera.worker))
-                .chain(self.second.as_mut().map(second::Route::worker_mut))
                 .enumerate()
                 {
                     if !exited[index] {
@@ -2505,7 +2459,8 @@ impl Rig {
 
 #[derive(Clone, Copy)]
 enum ProviderSource<'a> {
-    Gemini(&'a Path),
+    /// The voice's configuration, for the second route's worker.
+    Service(&'a Path),
     /// `at_ms`: `--fixture-at-ms`, the diagnostic timed start.
     Fixture {
         wav: &'a Path,
@@ -2521,7 +2476,7 @@ impl ProviderSource<'_> {
                 .ok_or_else(|| io::Error::other("provider source path must be UTF-8"))
         };
         match self {
-            Self::Gemini(config) => Ok(vec![text(config)?]),
+            Self::Service(config) => Ok(vec![text(config)?]),
             Self::Fixture { wav, sha256, at_ms } => {
                 let mut arguments = vec!["--fixture".into(), text(wav)?, sha256.into()];
                 if at_ms.is_some() {
@@ -2623,9 +2578,8 @@ pub fn run_directed_session(
     output: &Path,
     options: SessionOptions,
 ) -> Result<()> {
-    if let Ok(second::Routes::SecondOnly(_)) = second::routes_from_environment(false, true) {
-        eprintln!("{}", second::DIRECTED_SECOND_LINE);
-    }
+    second::route_from_environment(false)?;
+    eprintln!("{}", second::DIRECTED_SECOND_LINE);
     let termination = Termination::install()?;
     let cues = options
         .cue_socket
@@ -2633,7 +2587,7 @@ pub fn run_directed_session(
         .map(CueSink::connect)
         .transpose()?;
     run_source(
-        ProviderSource::Gemini(config),
+        ProviderSource::Service(config),
         Lifetime::Finite(seconds),
         output,
         options.directed,
@@ -2706,9 +2660,8 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
             crate::second_config::PRODUCT_PATH
         ),
     }
-    if let second::Routes::SecondOnly(_) = second::routes_from_environment(true, true)? {
-        eprintln!("{}", second::SECOND_ONLY_LINE);
-    }
+    second::route_from_environment(true)?;
+    eprintln!("{}", second::SECOND_ONLY_LINE);
     second::route_flags_from_environment()?;
     let termination = Termination::install()?;
     // The lamp's yeses on `consent/state` for every reader of one, for as
@@ -2721,7 +2674,7 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
         .map(CueSink::connect)
         .transpose()?;
     let result = run_source(
-        ProviderSource::Gemini(config),
+        ProviderSource::Service(config),
         Lifetime::Serve,
         output,
         options.directed,
@@ -2926,17 +2879,13 @@ fn run_source(
         fixture.as_ref(),
         match source {
             ProviderSource::Fixture { at_ms, .. } => at_ms,
-            ProviderSource::Gemini(_) => None,
+            ProviderSource::Service(_) => None,
         },
         cues.is_some(),
     );
-    // Which route answers, when it is the second alone; a wrong value is
-    // refused when the workers start (`spawn_rig`).
-    if let Ok(routes) = second::routes_from_environment(
-        lifetime.continuous(),
-        matches!(source, ProviderSource::Gemini(_)),
-    ) {
-        routes.mark(&mut run_start);
+    // Which route answers, so a session folder says it (the reviewer on #1686).
+    if matches!(source, ProviderSource::Service(_)) {
+        run_start["voice_route"] = json!("second");
     }
     record(&mut trace, run_start)?;
     // Bounded local reads happen once before any capture/speaker worker.
@@ -4268,10 +4217,8 @@ impl StartupEvents {
         self.events.push(event);
         Ok(())
     }
-    /// `role` is the worker's. In `rig.provider` that is Gemini's
-    /// (`provider`) or, with `PAI_VOICE_ROUTE=second`, the second route's
-    /// (`second`), taken alike. A standby second route is never polled here:
-    /// it starts through `second::Route::startup_tick`.
+    /// `role` is the worker's. In `rig.provider` that is the second route's
+    /// (`second`) or a cached fixture's (`provider`), taken alike.
     fn poll(&mut self, channels: &mut WorkerChannels, role: &str) -> io::Result<()> {
         let provider = matches!(role, "provider" | "second");
         for _ in 0..16 {
@@ -4469,27 +4416,15 @@ fn record_hand_pats(trace: &mut SessionState, count: u64) -> Result<()> {
 fn provider_arguments(
     source: ProviderSource<'_>,
     options: &DirectedOptions,
-    lifetime: Lifetime,
     camera: Option<&PreparedCamera>,
-    wait_for_room: bool,
 ) -> io::Result<Vec<String>> {
-    // A service that runs all day never gives its provider link up.
-    let keep_link = lifetime.continuous() && matches!(source, ProviderSource::Gemini(_));
     let mut arguments = source.arguments()?;
     // Before the camera context, which the worker reads as the rest.
-    arguments.extend(options.provider_continuation.arguments());
     arguments.extend(crate::sight::arguments_from_environment());
     arguments.extend(crate::thread::arguments_from_environment());
     arguments.extend(crate::session_fact::arguments_from_environment());
     arguments.extend(crate::air_told::arguments_from_environment());
     arguments.extend(crate::health_told::arguments_from_environment());
-    if keep_link {
-        arguments.push(crate::provider_worker::KEEP_LINK_FLAG.to_owned());
-    }
-    // A second route's held line is replayed faster than speech (#892).
-    if wait_for_room {
-        arguments.push(crate::provider_worker::WAIT_FOR_ROOM_FLAG.to_owned());
-    }
     arguments.extend(crate::tools::arguments_from_environment());
     arguments.extend(crate::attention::arguments_from_environment());
     arguments.extend(crate::attention::passing_arguments_from_environment());
@@ -4502,7 +4437,6 @@ fn provider_arguments(
     arguments.extend(crate::first_output::arguments_from_environment());
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
-    arguments.extend(crate::config::patience_arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
@@ -4539,22 +4473,9 @@ fn spawn_rig(
     let provider_boot = new_boot()?;
     let fixture_at_ms = match source {
         ProviderSource::Fixture { at_ms, .. } => at_ms,
-        ProviderSource::Gemini(_) => None,
+        ProviderSource::Service(_) => None,
     };
-    // A service that runs all day may keep a second voice route standing
-    // by, or, with `PAI_VOICE_ROUTE=second`, have it as its only voice in
-    // Gemini's place (`run_serve` refused a wrong value before any of this).
-    let routes = second::routes_from_environment(
-        lifetime.continuous(),
-        matches!(source, ProviderSource::Gemini(_)),
-    )?;
-    let mut arguments = provider_arguments(
-        source,
-        &options,
-        lifetime,
-        camera.as_ref(),
-        routes.standing_by(),
-    )?;
+    let mut arguments = provider_arguments(source, &options, camera.as_ref())?;
     // `go_to_sleep` only where a tap on the head can wake it (#3835).
     crate::sleep_asked::only_with_head_sleep(
         &mut arguments,
@@ -4565,11 +4486,18 @@ fn spawn_rig(
         &mut arguments,
         controls.as_ref().is_some_and(HandControls::head_sleep),
     );
-    let second::Workers {
-        role,
-        arguments,
-        standby: second_arguments,
-    } = routes.workers(arguments, second::route_flags_from_environment()?)?;
+    // `run_serve` refused a wrong route before any of this.
+    let second::Workers { role, arguments } = match source {
+        ProviderSource::Service(_) => second::workers(
+            &arguments,
+            &second::route_from_environment(lifetime.continuous())?,
+            second::route_flags_from_environment()?,
+        )?,
+        ProviderSource::Fixture { .. } => second::Workers {
+            role: "provider",
+            arguments,
+        },
+    };
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let mut provider = Worker::spawn_with_boot_and_tick(
         &executable,
@@ -4744,7 +4672,7 @@ fn spawn_rig(
         lifetime.continuous(),
     )?;
     let privacy_arguments: Vec<&str> = privacy_arguments.iter().map(String::as_str).collect();
-    let mut later_tick = |second: Option<&mut second::Route>| -> io::Result<()> {
+    let mut later_tick = || -> io::Result<()> {
         controls_startup(controls)?;
         let previous = last;
         pulse(
@@ -4768,22 +4696,8 @@ fn spawn_rig(
                 .map_err(io::Error::other)?;
             camera.startup_tick(startup, snapshot);
         }
-        if let Some(route) = second {
-            let snapshot = (previous != last)
-                .then(|| owner.snapshot(now()))
-                .transpose()
-                .map_err(io::Error::other)?;
-            route.startup_tick(snapshot, startup)?;
-        }
         Ok(())
     };
-    let mut second = second::Route::spawn(
-        &executable,
-        directory,
-        boot,
-        second_arguments.as_deref(),
-        || later_tick(None),
-    )?;
     // On the Controls route a privacy worker that ends before its start is
     // read is an unreadable switch, as one that ends while it runs
     // (`running`): the conversation ends closed and the wait reads the
@@ -4795,7 +4709,7 @@ fn spawn_rig(
             "privacy",
             boot,
             &privacy_arguments,
-            || later_tick(second.as_mut()),
+            &mut later_tick,
         ),
         privacy_route.is_some(),
     )?;
@@ -4848,7 +4762,6 @@ fn spawn_rig(
         asker_first: crate::asker_first::Mode::from_environment(),
         follows_on: false,
         paused: keeper_pause(pai_bus::Bus::from_environment()),
-        second,
     })
 }
 
@@ -6136,8 +6049,8 @@ fn conversation_with_gate_inner(
     // The answer whose words are arriving, and whether any of them has been
     // a word yet.
     let mut answer_words: Option<(u64, bool)> = None;
-    // The chat setting belongs only to the second worker. The active
-    // worker may change between replies when Live has a standby.
+    // The chat setting belongs only to the second worker, never a cached
+    // fixture's.
     let agent_chat = second::route_flags_from_environment()?.chat
         == Some(crate::second_provider::worker::ChatRoute::Agent);
     let agent_route = |role: &str| agent_chat && role == "second";
@@ -6403,7 +6316,7 @@ fn conversation_with_gate_inner(
     // With the session that made the call, and whether the second route
     // was answering when it was made: the look's turn goes to that session
     // on that route, or the look is dropped.
-    let mut look_held: Option<(u64, u64, bool)> = None;
+    let mut look_held: Option<(u64, u64)> = None;
     // A look parked by a newer line that began before it went
     // (`PAI_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
     let mut look_parked: Option<ParkedLook> = None;
@@ -6815,32 +6728,6 @@ fn conversation_with_gate_inner(
         crate::scenario_clock::step(crate::scenario_clock::Phase::Run)?;
         let loop_start = Instant::now();
         let stall_pass = stalls.begin();
-        // A second route whose worker exited is dropped before anything
-        // else of this tick touches it, and a turn it held ends (#960).
-        let had_second = rig.second.is_some();
-        let second_active = second::dropped_if_gone(rig, &mut cloud, &mut output_flow, trace)?;
-        // Its makes went with it (#7418): a new worker's count begins at 0.
-        if had_second && rig.second.is_none() && make_held.gone() {
-            make_held_ended(trace, "second_route_dropped")?;
-        }
-        if second_active {
-            // As a turn the provider interrupted: its unsent input and
-            // unwritten speech go with it, and the rest of a line still
-            // being said is drained, never taken for a new request.
-            let input_active = reply
-                .as_ref()
-                .is_some_and(|current| !current.local_input_ended);
-            cancel_reply(owner, reply, trace, "second_route_failed")?;
-            provider_queue.clear();
-            speaker_pending = None;
-            if input_active {
-                admission.discard_stream_until_end(monotonic_us())?;
-                submission_draining = true;
-            }
-            snapshot = owner.snapshot(now())?;
-            rig.publish(snapshot)?;
-            last_publish = monotonic_us();
-        }
         if let Some(current) = reply.as_ref() {
             let turn = current.owner.turn();
             highest_known_turn = Some(highest_known_turn.map_or(turn, |old| old.max(turn)));
@@ -7433,7 +7320,14 @@ fn conversation_with_gate_inner(
             // Noted even when the person's first sound had already cut it.
             crate::pause_in::judged_at(monotonic_us());
         }
-        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let asked_stop = asked.stop.is_some_and(|stop| {
+            let line = reply
+                .as_ref()
+                .and_then(|current| crate::hearing::line_of(current.owner.turn()));
+            let began = line.as_deref().and_then(crate::hearing::began);
+            crate::pause_in::ends_answer(&stop, line.as_deref(), began)
+        });
+        let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
@@ -8050,15 +7944,6 @@ fn conversation_with_gate_inner(
             &mut submission_draining,
             trace,
         )?;
-        second::service(
-            rig,
-            &mut cloud,
-            &mut output_flow,
-            reply,
-            &mut provider_queue,
-            submission_draining,
-            trace,
-        )?;
         if let Some(gone) = drain_capture_control(
             &mut rig.capture.channels.control,
             &mut capture_epoch,
@@ -8132,17 +8017,6 @@ fn conversation_with_gate_inner(
             };
             output_flow.received()?;
             if hand::cancelled_output(&event, hand_cancelled_through) {
-                continue;
-            }
-            if second::takes_failed_turn(
-                rig,
-                &mut cloud,
-                &mut output_flow,
-                reply,
-                &mut provider_queue,
-                &event,
-                trace,
-            )? {
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
@@ -8275,7 +8149,7 @@ fn conversation_with_gate_inner(
                         return Err(io::Error::other("invalid provider audio frame").into());
                     }
                     // An answer to the sentence whose words have not come
-                    // back first (Gemini Live) ends before it is played.
+                    // back first ends before it is played.
                     if sentence_turn == Some(request)
                         && reply
                             .as_ref()
@@ -8517,15 +8391,7 @@ fn conversation_with_gate_inner(
                             &mut look_wanted,
                             trace,
                         )? {
-                            // The route answering now made the call: the
-                            // second route's sessions are numbered apart
-                            // from Gemini's, so the number alone is not
-                            // enough.
-                            let by_second = rig
-                                .second
-                                .as_ref()
-                                .is_some_and(second::Route::second_active);
-                            look_held = Some((request, session, by_second));
+                            look_held = Some((request, session));
                             look_search = search.then_some(request);
                             // A skill's look on the second route is a
                             // search's: a new one if the person asked it,
@@ -8696,7 +8562,7 @@ fn conversation_with_gate_inner(
                             .is_some()
                             | look_wanted.take_if(|(turn, _)| *turn == carried).is_some())
                     {
-                        if look_held.is_some_and(|(turn, _, _)| turn == carried) {
+                        if look_held.is_some_and(|(turn, _)| turn == carried) {
                             look_held = None;
                         }
                         look_held_told.take_if(|(_, look)| *look == carried);
@@ -10957,13 +10823,11 @@ fn conversation_with_gate_inner(
             &mut held_cut_in_end,
         );
         if provider_control_empty {
-            second::flush(
-                rig,
-                &mut cloud,
-                &mut output_flow,
+            flush_provider_input(
+                &cloud,
                 reply,
                 &mut provider_queue,
-                trace,
+                &mut rig.provider.channels.data,
             )?;
         }
         outage.note_delivery(reply);
@@ -11248,21 +11112,16 @@ fn conversation_with_gate_inner(
             look_held_told.take_if(|(line, _)| *line == turn);
             *reply = None;
         }
-        // Each provider worker, the one in use and a standby, is told the
-        // Stuffy air skill's line was said (#8773); a full socket, next pass.
-        if let Some(at_us) = air_said_owed {
-            let told = tell_air_said(&mut rig.provider, at_us)
-                & rig
-                    .second
-                    .as_mut()
-                    .is_none_or(|route| route.tell_air_said(at_us));
-            if told {
-                air_said_owed = None;
-                eprintln!(
-                    "pai-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (PAI_AIR_FACTS, PAI_SKILL_SAY_WAITS)"
-                );
-                record(trace, json!({"kind":"air_said","at_us":at_us}))?;
-            }
+        // The provider worker is told the Stuffy air skill's line was said
+        // (#8773); a full socket, next pass.
+        if let Some(at_us) = air_said_owed
+            && tell_air_said(&mut rig.provider, at_us)
+        {
+            air_said_owed = None;
+            eprintln!(
+                "pai-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (PAI_AIR_FACTS, PAI_SKILL_SAY_WAITS)"
+            );
+            record(trace, json!({"kind":"air_said","at_us":at_us}))?;
         }
         // Terminal priority status can overtake valid PCM/outcomes. Only the
         // ordered Ended closes that stream; a submitted Start may still receive
@@ -11701,21 +11560,13 @@ fn conversation_with_gate_inner(
             // still's wait counts from the eyes' ask.
             let by_tool = look_held
                 .filter(|(of, ..)| *of == turn)
-                .map(|(_, session, by_second)| (session, by_second));
+                .map(|(_, session)| session);
             let asked_again = asking.wanted().is_some_and(|(of, _)| of == turn);
-            // A tool's look goes only to the session that made the call, on
-            // the route that made it: one renewed meanwhile never saw it,
-            // nor the other route, whose sessions are numbered apart (a
-            // Gemini call whose turn the second route took, or the second
-            // route's once Gemini is back). While a route answers, `cloud`
-            // is its link. Worked out before the ask, so none is made.
-            let gone = by_tool.is_some_and(|(session, by_second)| {
-                by_second
-                    != rig
-                        .second
-                        .as_ref()
-                        .is_some_and(second::Route::second_active)
-                    || unasked_session(&cloud, unasked_paused).is_some_and(|ready| ready != session)
+            // A tool's look goes only to the session that made the call: one
+            // renewed meanwhile never saw it. Worked out before the ask, so
+            // none is made.
+            let gone = by_tool.is_some_and(|session| {
+                unasked_session(&cloud, unasked_paused).is_some_and(|ready| ready != session)
             });
             if (by_tool.is_none() || tool_look_due(reply.as_ref(), turn))
                 && !asked_again
@@ -16028,7 +15879,7 @@ fn tool_look_due(reply: Option<&Reply>, turn: u64) -> bool {
 /// says so: no still goes for an answer nobody heard.
 fn drop_unsaid_look(
     look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64, bool)>,
+    look_held: Option<(u64, u64)>,
     turn: u64,
     why: &str,
     trace: &mut SessionState,
@@ -16060,7 +15911,7 @@ fn drop_unsaid_look(
 fn service_called(
     service_turn: &mut Option<u64>,
     look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64, bool)>,
+    look_held: Option<(u64, u64)>,
     turn: u64,
     trace: &mut SessionState,
 ) -> Result<()> {
@@ -16165,7 +16016,7 @@ fn at_once_look_wanted(
 /// at the limit). A look asked for it by a call (`look_held`) stands.
 fn taken_back_look(
     look_wanted: &mut Option<(u64, u64)>,
-    look_held: Option<(u64, u64, bool)>,
+    look_held: Option<(u64, u64)>,
     request: u64,
     trace: &mut SessionState,
 ) -> Result<()> {
@@ -18978,7 +18829,6 @@ mod tests {
     mod playout_continuity;
     mod playout_start;
     mod prologue_leases;
-    mod provider_pair;
     mod provider_terminal;
     mod reminder_roundtrip;
     mod reminders;
@@ -19311,7 +19161,6 @@ mod tests {
         let (ring, ring_peer) = Worker::sleeping_fixture(&directory.path, "ring");
         let rig = Rig {
             expression_out: None,
-            second: None,
             end_silence_blocks: None,
             early_end_blocks: None,
             early_finalize: false,
@@ -19885,19 +19734,24 @@ mod tests {
         for (set, why) in [
             (
                 vec![("PAI_VOICE_ROUTE", "live")],
-                "PAI_VOICE_ROUTE is gemini or second",
+                "PAI_VOICE_ROUTE must be second, not",
             ),
             (
                 vec![("PAI_VOICE_ROUTE", "second")],
                 "PAI_VOICE_ROUTE=second needs PAI_VOICE_SECOND_CONFIG",
             ),
+            (vec![], "PAI_VOICE_ROUTE must be second"),
             (
-                vec![("PAI_SECOND_CHAT", "on")],
-                "PAI_SECOND_CHAT is gemini, openrouter, deepseek, agent or nothing",
+                vec![("PAI_VOICE_ROUTE", "gemini")],
+                "the Gemini Live route was removed",
             ),
             (
-                vec![("PAI_SECOND_SEARCH", "openrouter")],
-                "needs PAI_SECOND_CHAT=openrouter",
+                vec![
+                    ("PAI_VOICE_ROUTE", "second"),
+                    ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
+                    ("PAI_SECOND_CHAT", "gemini"),
+                ],
+                "PAI_SECOND_CHAT is deepseek, agent or nothing",
             ),
         ] {
             let output = dir.path.join("session");

@@ -11,7 +11,6 @@ fn cleanup_failure_cannot_leave_a_restartable_physical_mute() {
     let (privacy, _privacy_peer) = Worker::sleeping_fixture(&directory.path, "privacy");
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -220,7 +219,6 @@ fn active_mute(trace: &mut SessionState, invalid: bool) -> Result<()> {
         .unwrap();
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -500,7 +498,6 @@ fn shutdown_after_unreadable_exit(
     }
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,

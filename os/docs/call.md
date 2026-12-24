@@ -55,7 +55,11 @@ over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
 line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
 is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
-pause gets none. It is settled by the model's answer, or at once when it can't be asked. The journal
+pause gets none. It is settled by the model's answer, or at once when it can't be asked. It also says two facts for the model that
+answers the line (contract 0.122): `over`, what the lamp was at as the line was
+said (`words`, `move`, both, or absent), and `stop_sound`, that `pai-stop` heard
+what may be a stop in it or just before it; and `ended_us`, when the line ended.
+The voice hands them to `pai-mind` with the line ([mind.md](mind.md)). The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
