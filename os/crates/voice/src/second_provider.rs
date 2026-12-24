@@ -11940,8 +11940,15 @@ async fn spoken(
     // as a cough). A stop among them is the stop it was
     // (`PAI_SPOKEN_STOP_ENDS`). Other partial words allow a repeat question.
     let on_the_way = words_on_the_way(&text, interim.clone(), marks.over_the_lamps_voice);
+    // Whether a line is a stop is `pai-call`'s to say (contract 0.114): it is
+    // told the words there were, and none is picked here for being one.
+    let settles = shared.settled.is_some();
     let text = match on_the_way.as_deref() {
-        Some(words) if shared.spoken_stop_ends && crate::spoken_stop::is_stop_request(words) => {
+        Some(words)
+            if !settles
+                && shared.spoken_stop_ends
+                && crate::spoken_stop::is_stop_request(words) =>
+        {
             eprintln!(
                 "pai-voice second: request {request}: its final words came back empty, but its {} words on the way were a stop: taken as said",
                 words.split_whitespace().count()
@@ -11954,14 +11961,20 @@ async fn spoken(
     // came a stop phrase while the commit waited for them (#5076, lamp-52e6
     // on 4 Nov: "Stop, Lamp." over a story, its own words back empty or
     // "Start land."): the stop it was (`PAI_STOP_WORDS_COMMIT_WAITS`).
-    let text = match marks
+    let stop_words = marks
         .stop_words
         .lock()
         .ok()
-        .and_then(|mut words| words.take())
-    {
+        .and_then(|mut words| words.take());
+    // The words told for a line whose final ones came back empty: those that
+    // were there on the way, or its yield's, whatever they say.
+    let early_words = (settles && text.trim().is_empty())
+        .then(|| on_the_way.clone().or_else(|| stop_words.clone()))
+        .flatten();
+    let text = match stop_words {
         Some(words)
-            if !crate::spoken_stop::is_stop_request(&text)
+            if !settles
+                && !crate::spoken_stop::is_stop_request(&text)
                 && crate::spoken_stop::is_stop_request(&words) =>
         {
             eprintln!(
@@ -12770,7 +12783,11 @@ async fn spoken(
     {
         thread.line_heard(request, std::time::Instant::now());
     }
-    owed.tell(&persons_words(&shared, request, &text, &said, &marks));
+    let words = early_words
+        .as_deref()
+        .filter(|_| text.trim().is_empty())
+        .unwrap_or(&text);
+    owed.tell(&persons_words(&shared, request, words, &said, &marks));
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -13305,7 +13322,6 @@ async fn spoken(
         Some(settled) if !echoed => settled.of(request).await,
         _ => None,
     };
-    let settles = shared.settled.is_some();
     let kind = judged.as_ref().and_then(|verdict| verdict.kind);
     let stop_judged = kind == Some(pai_msgs::CallKind::Stop);
     // A stop or a pause: what it cut short is let go, not said in its place.
@@ -21342,7 +21358,8 @@ async fn answer(
     // goes before it.
     // A stop said over a parked look ends it with no still sent
     // ([`stop_parked_look`]); any other line may carry it.
-    let stop_line = heard && says_stop(&said);
+    // One `pai-call` settles never comes here as a stop.
+    let stop_line = heard && shared.settled.is_none() && says_stop(&said);
     // `PAI_LOOK_SAYS_AT_ONCE`: a later spoken line lets go an earlier line's
     // look phrase said at once, unless that look may still come.
     if heard && shared.look_says_at_once {
@@ -21675,7 +21692,9 @@ async fn answer(
     // to be broken (`PAI_NO_WORDS_AGAIN`): "Lamp, stop." or "Lamp, never
     // mind." is rightly answered with nothing (the Reviewer-lead's P2 on
     // #3712).
-    let by_name = crate::attention::begins_with_the_name(&said) && !says_stop(&said);
+    // One `pai-call` settles never comes here as a stop.
+    let by_name = crate::attention::begins_with_the_name(&said)
+        && (shared.settled.is_some() || !says_stop(&said));
     // The line's words, for whether it asks more than an answer at once
     // covers, and whether it asked for a reminder
     // (`PAI_SECOND_SAY_WITH_CALL`, #2135).
