@@ -1456,6 +1456,48 @@ fn only_the_ten_kinds_start_a_step() {
     }
 }
 
+/// A step told a line of self-harm keeps no note of it, on no page and in no kept moment, and still
+/// answers (contract 0.121). A forget holds no note back: what is noted after it is new.
+#[test]
+fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
+    use crate::stream::{act_requests, kept_nowhere};
+    use pai_msgs::{ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: stay with them\nactions:\n- note: they feel very low\n- body: nod\n\
+         - talk: stay with them, gently\n",
+    )
+    .unwrap();
+    let step = |withheld| ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        seen_at_us: None,
+        last_saw: None,
+        felt: None,
+        withheld,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers.clone(),
+        actions: record.actions.clone(),
+    };
+    let kinds = |step: &ThoughtStep| -> Vec<ActionKind> {
+        act_requests(step, 9)
+            .iter()
+            .map(|act| act.action.kind)
+            .collect()
+    };
+    let care = step(Some(Withheld::Care));
+    assert_eq!(kinds(&care), [ActionKind::Body, ActionKind::Talk]);
+    // What a kept moment asks too, before it takes a note.
+    assert!(kept_nowhere(&care, &care.actions[0]));
+    for free in [None, Some(Withheld::Forgot)] {
+        assert_eq!(
+            kinds(&step(free)),
+            [ActionKind::Note, ActionKind::Body, ActionKind::Talk],
+            "{free:?}"
+        );
+    }
+}
+
 /// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
 /// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
 /// who asks. An intention stays in the stream; a rest asks nothing.
@@ -2904,6 +2946,35 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
     assert_eq!(Now::of(&let_go).words(now), "");
+}
+
+/// What was asked and has no turn yet is told, with whose idea it was and for how long, so it isn't
+/// asked again. A talk's words are not on `act/now`, and what is under way is told beside it.
+#[test]
+fn the_moment_says_what_still_waits_for_its_turn() {
+    use crate::stream::Now;
+    let now = 20_000_000_000u64;
+    let act: pai_msgs::ActNow = serde_json::from_value(json!({
+        "head": {
+            "now": {"id": "r1-6-0", "from": "thought", "what": "look", "since_us": now},
+            "waiting": [{"id": "r1-7-0", "from": "thought", "asked_by": "line-3",
+                "what": "dance", "since_us": now - 4_000_000}],
+        },
+        "voice": {"now": null, "waiting": [
+            {"id": "r1-8-0", "from": "thought", "since_us": now - 2_000_000}]},
+        "skills": {"now": null, "waiting": []},
+    }))
+    .unwrap();
+    act.check().unwrap();
+    let mut told = Now::of(&json!({"self": {}}));
+    told.waits(&act);
+    assert_eq!(
+        told.words(now),
+        "Asked for and still waiting for its turn: dance (a person asked for it, for 4 s); \
+         something to say (your own idea, for 2 s).\n"
+    );
+    told.waits(&pai_msgs::ActNow::default());
+    assert_eq!(told.words(now), "");
 }
 
 /// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a

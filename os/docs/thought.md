@@ -173,6 +173,9 @@ for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+**What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
+for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
+idea, for 2 s).`, so it isn't asked again.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -202,7 +205,10 @@ wrote** in the last ten minutes are told too, each with its age: `Notes you wrot
 minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
 steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
-room). A forget lets the notes go with its own lines; a wake keeps them.
+room). A forget lets the notes go with its own lines; a wake keeps them. **A step told a line of
+self-harm keeps no note** (`care` on `hearing/line`, contract 0.121; `stream::kept_nowhere`), nor does
+any step while the conversation may still hold that line: the note goes to no page of memory's, to no
+kept moment and into none of these. Its talk and its other acts go on as ever.
 
 **Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
