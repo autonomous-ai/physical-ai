@@ -197,7 +197,7 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
 được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
 người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
