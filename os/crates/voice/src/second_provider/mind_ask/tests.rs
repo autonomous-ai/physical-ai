@@ -154,6 +154,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         why: CalledWhy::Name,
         cut: None,
         earlier: Vec::new(),
+        care: false,
     }
 }
 
@@ -332,6 +333,12 @@ fn an_overtaken_line_goes_beside_the_newer_one() {
     let asked = ask.request(&lamp.bus, &newer).unwrap();
     assert_eq!(asked.line, "world-line-9402");
     assert_eq!(asked.words, "a long one");
+    assert!(!asked.care);
+    let care = AgentLine {
+        care: true,
+        ..line(9_402, "a long one")
+    };
+    assert!(ask.request(&lamp.bus, &care).unwrap().care);
     let [earlier] = &asked.earlier[..] else {
         panic!("{:?}", asked.earlier);
     };

@@ -79,6 +79,11 @@ pub struct MindHearRequest {
     /// first: each a line of its own (contract 0.117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<EarlierLine>,
+    /// The voice makes this a care turn: this line or one in `earlier` says a person might harm
+    /// themselves, or asks who to call after one. The mind journals neither its words nor its
+    /// answer (contract 0.121).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).
