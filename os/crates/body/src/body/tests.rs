@@ -4138,7 +4138,7 @@ fn the_eyes_take_the_head_further_round_than_any_pose_does() {
 /// alone with no arrival said.
 #[test]
 fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
-    let run = |quiet: bool, still: bool, arrives: bool| {
+    let run = |quiet: bool, still: bool, arrives: bool, looks: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(9));
         let looking = Looking::new([342, 200], [250, 120]).unwrap();
         let limits = Limits::folded_with(Tuning {
@@ -4150,8 +4150,8 @@ fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
         .unwrap();
         let time = clock.time.clone();
         let watched = clock.time.clone();
-        let mut last = Duration::ZERO;
-        let mut looks: Vec<(Duration, f32)> = Vec::new();
+        let (mut last, mut asked) = (Duration::ZERO, false);
+        let mut turns: Vec<(Duration, f32)> = Vec::new();
         let report = run_alive(
             &mut lamp,
             &mut clock,
@@ -4176,28 +4176,48 @@ fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
                         }),
                     }
                 });
+                // The look at them, asked 0.3 s after.
+                let ask = looks && !asked && now >= Duration::from_millis(5_300);
+                asked |= ask;
                 Asked {
                     seen,
+                    gesture: ask.then_some(&crate::clips::FACE_LOOK),
                     someone: Some(there && arrives),
                     quiet,
                     still,
                     ..Asked::default()
                 }
             },
-            |glimpse| looks.push((watched.get(), glimpse.look[0])),
+            |glimpse| turns.push((watched.get(), glimpse.look[0])),
         );
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        looks
+        turns
             .iter()
             .find(|(_, yaw)| *yaw != 0.0)
             .map(|(at, _)| at.as_secs_f32() - 5.0)
     };
-    let started = run(false, false, true).expect("the head never turned to the arrival");
+    let started = run(false, false, true, false).expect("the head never turned to the arrival");
     eprintln!("the turn began {started:.2} s after the arrival");
     assert!((0.2..=0.8).contains(&started), "{started}");
-    assert_eq!(run(true, false, true), None, "turned under the care hold");
-    assert_eq!(run(false, true, true), None, "turned while kept still");
-    assert_eq!(run(false, false, false), None, "turned for a face alone");
+    assert_eq!(
+        run(true, false, true, false),
+        None,
+        "turned under the care hold"
+    );
+    assert_eq!(
+        run(false, true, true, false),
+        None,
+        "turned while kept still"
+    );
+    assert_eq!(
+        run(false, false, false, false),
+        None,
+        "turned for a face alone"
+    );
+    // A look asked at them turns it, and one asked under the care hold doesn't.
+    assert!(run(false, false, false, true).is_some());
+    let kept = run(true, false, false, true);
+    assert_eq!(kept, None, "a look turned it under the care hold");
 }
 
 /// World on #12464 (c7970951405), the virtual lamp's `first-arrival-awake`:
