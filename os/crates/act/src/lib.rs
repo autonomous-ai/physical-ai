@@ -26,7 +26,7 @@ pub mod phrases;
 pub mod turns;
 
 use pai_bus::{Bus, Subscriber, service::Client};
-use pai_msgs::{ActRequest, ActTurn, GateHold, Priority, Went};
+use pai_msgs::{ActRequest, ActTurn, BodyLease, GateHold, LeaseState, Priority, Went};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -60,18 +60,10 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// `body/lease`'s one writer, `pai-body` (#12570's `BodyLease::WRITERS`),
-/// and its type: a `held` from anything else keeps no mind off the head.
-pub const BODY_LEASE_WRITERS: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-body.service", "pai")];
-pub const BODY_LEASE_TOPIC: &str = "body/lease";
-pub const BODY_LEASE_TYPE: &str = "pai_msgs/BodyLease";
-/// `voice/phrase`, from `pai-voice` alone, and its type: each marked phrase as
-/// it begins to sound, and each speech as it ends.
+/// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
+/// to sound, and each speech as it ends.
 pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-voice.service", "root")];
-pub const VOICE_PHRASE_TOPIC: &str = "voice/phrase";
-pub const VOICE_PHRASE_TYPE: &str = "pai_msgs/VoicePhrase";
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -90,6 +82,8 @@ pub struct Act {
     senses: Subscriber,
     hold: Subscriber,
     world: Subscriber,
+    /// `light/state`: the person's own light, which `dim` and `lift` go from.
+    own_light: Subscriber,
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
@@ -153,6 +147,7 @@ impl Act {
             )?,
             hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
             world: bus.subscribe("world/state", BUS_NAME)?,
+            own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
                 pai_msgs::CallVerdict::TOPIC,
@@ -162,12 +157,12 @@ impl Act {
             outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
-            lease: one_writer(bus, BODY_LEASE_TOPIC, BODY_LEASE_TYPE, BODY_LEASE_WRITERS)?,
+            lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             // The phrases the lamp speaks, as they begin (`pai-voice` alone).
             spoken: one_writer(
                 bus,
-                VOICE_PHRASE_TOPIC,
-                VOICE_PHRASE_TYPE,
+                pai_msgs::VoicePhrase::TOPIC,
+                pai_msgs::VoicePhrase::TYPE,
                 VOICE_PHRASE_WRITERS,
             )?,
             // A person's stop (`pai-gate` alone): every turn ends, and nothing
@@ -309,6 +304,11 @@ impl Act {
                 // someone else. The journal keeps the exact reason.
                 let told = if why == "not_for_lamp" { "held" } else { why };
                 self.tell(request, "passed", Some(told), now_us);
+                for act in self.turns.left_of(request, why) {
+                    let gate = self.gate(now_us);
+                    let taken = self.turns.request(&act, &gate, &|_| None, now_us);
+                    self.taken(&act, taken, now_us);
+                }
             }
         }
     }
@@ -457,10 +457,13 @@ impl Act {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
         }
-        if let Some(lease) = newest::<Value>(&mut self.lease, &*self.note) {
+        if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
+            self.turns.person_light(light);
+        }
+        if let Some(lease) = newest::<BodyLease>(&mut self.lease, &*self.note) {
             // The computer's hold stands while someone talks to the lamp too
             // (`suspended`): it ranks above speaking (the PM's 10:46).
-            let held = matches!(lease["state"].as_str(), Some("held" | "suspended"));
+            let held = lease.state != LeaseState::Free;
             self.lease_at = Some((now_us, held));
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
@@ -480,11 +483,7 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
-                self.lines.retain(|(id, _)| *id != verdict.line);
-                self.lines.push_back((verdict.line, verdict.called.open));
-                while self.lines.len() > VERDICTS_KEPT {
-                    self.lines.pop_front();
-                }
+                judged(&mut self.lines, verdict);
             }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
@@ -919,6 +918,20 @@ fn skills_client(bus: &Bus) -> io::Result<Client> {
     pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
 }
 
+/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
+/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
+fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
+    lines.retain(|(id, _)| *id != verdict.line);
+    if verdict.unsure && !verdict.called.open {
+        return;
+    }
+    lines.push_back((verdict.line, verdict.called.open));
+    while lines.len() > VERDICTS_KEPT {
+        lines.pop_front();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1001,6 +1014,33 @@ mod tests {
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
     }
 
+    /// A talk is not lost to a pause that turns out to be the lamp's name
+    /// (24 Dec, three calls on the test lamp).
+    #[test]
+    fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
+        let verdict = |open: bool, unsure: bool| -> pai_msgs::CallVerdict {
+            serde_json::from_value(json!({
+                "line": "l-1",
+                "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
+                "waited_ms": 250, "at_us": 1,
+                "kind": if unsure { json!("pause") } else { json!(null) },
+                "unsure": unsure,
+            }))
+            .unwrap()
+        };
+        let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
+        let mut lines = VecDeque::new();
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None, "in doubt");
+        judged(&mut lines, verdict(true, false));
+        assert_eq!(said(&lines), Some(true), "it was the name");
+        // In doubt again after it was called: its answer waits, and isn't lost.
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None);
+        judged(&mut lines, verdict(false, false));
+        assert_eq!(said(&lines), Some(false), "it was a stop");
+    }
+
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the
     /// speech's end. One with neither says nothing.
     #[test]
@@ -1066,7 +1106,7 @@ mod tests {
     #[test]
     fn a_lease_or_a_hold_from_another_unit_changes_nothing() {
         assert_eq!(
-            BODY_LEASE_WRITERS,
+            BodyLease::WRITERS,
             &[pai_bus::Writer::new("pai-body.service", "pai")]
         );
         assert_eq!(GATE_HOLD_WRITERS, pai_msgs::GateSenses::WRITERS);
@@ -1083,9 +1123,9 @@ mod tests {
         let naming = Arc::clone(&as_body);
         let mut reader = bus
             .subscribe_from_naming(
-                BODY_LEASE_TOPIC,
+                BodyLease::TOPIC,
                 BUS_NAME,
-                BODY_LEASE_TYPE,
+                BodyLease::TYPE,
                 AS_ROOT,
                 Box::new(move |_| {
                     let unit = if naming.load(Ordering::Acquire) {
@@ -1102,11 +1142,7 @@ mod tests {
             )
             .unwrap();
         let mut writer = bus
-            .publisher_declared(
-                BODY_LEASE_TOPIC,
-                &pai_bus::Declaration::new(BODY_LEASE_TYPE, 1, pai_bus::Kind::Latest),
-                "body",
-            )
+            .publisher_declared(BodyLease::TOPIC, &BodyLease::declaration(), "body")
             .unwrap();
         let held = json!({"state": "held", "why": null, "since_us": 1});
         writer.publish_json(pai_ipc::monotonic_us(), &held).unwrap();

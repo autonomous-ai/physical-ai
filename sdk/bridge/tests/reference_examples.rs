@@ -19,7 +19,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::BodyLimits>(&mut failed, "topics.md body/limits (as a lamp sent it)", r#"{"acceleration": 1800.0, "force": 600, "heat_stop": 69, "joints": [{"home": 2044, "max": 2524, "min": 1564, "name": "base_yaw"}, {"folded": 2048, "max": 3061, "min": 1628, "name": "shoulder", "stand": 2641}, {"folded": 2048, "max": 2999, "min": 1628, "name": "elbow", "stand": 2579}, {"home": 2047, "max": 2048, "min": 2046, "name": "head_roll"}, {"home": 2014, "max": 2029, "min": 1864, "name": "head_pitch"}], "speed": 300.0, "stands": true}"#);
     check::<pai_msgs::BodyMoveReply>(&mut failed, "topics.md body/move/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::BodyMoveRequest>(&mut failed, "topics.md body/move/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "move": "example", "drawn": {"step_ms": 1, "frames": [[1, 1, 1, 1, 1]], "hand_over_at_ms": 1}, "level": 1}"#);
-    check::<pai_msgs::BodyPosture>(&mut failed, "topics.md body/posture", r#"{"stand": "folded", "share": 1, "aim": {"yaw_rad": 0.5, "pitch_rad": 0.5}, "moving": true, "at_us": 1}"#);
+    check::<pai_msgs::BodyPosture>(&mut failed, "topics.md body/posture", r#"{"stand": "folded", "share": 1, "aim": {"yaw_rad": 0.5, "pitch_rad": 0.5}, "moving": true, "at_us": 1, "since_us": 1, "asked": {"share": 1, "at_unix_ms": 1}, "by_hand": true}"#);
     check::<pai_msgs::StandAsked>(&mut failed, "topics.md body/stand_asked", r#"{"share": 1}"#);
     check::<pai_msgs::Energy>(&mut failed, "topics.md character/energy", r#"{"level": 1, "chosen": true}"#);
     check::<pai_msgs::ExpressionBody>(&mut failed, "topics.md expression/body", r#"{"lease": {"clock_id": "example", "session_id": "example", "voice_session_id": "example", "sequence": 1, "turn": 1, "request": 1, "issued_us": 1, "apply_us": 1, "valid_until_us": 1}, "offsets": {"base_yaw": 0.5, "shoulder": 0.5, "elbow": 0.5, "head_roll": 0.5, "head_pitch": 0.5}, "hold": true, "gaze": {"face_id": "example", "x": 0.5, "y": 0.5, "observed_us": 1, "valid_until_us": 1}}"#);
@@ -50,7 +50,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/heard", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/near", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/rising", r#"{"score": 0.5, "ago_ms": 1}"#);
-    check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1}"#);
+    check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1, "word": "stop"}"#);
     check::<pai_msgs::Bodies>(&mut failed, "topics.md humans/bodies/tracked", r#"{"stamp": 0.5, "bodies": [{"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.5}]}], "model": "example"}"#);
     check::<pai_msgs::HumanDoing>(&mut failed, "topics.md humans/doing", r#"{"drank_s_ago": 1, "ate_s_ago": 1, "break_s_ago": 1, "last": "drinking", "confidence": 0.5}"#);
     check::<pai_msgs::HumanDoingMore>(&mut failed, "topics.md humans/doing_more", r#"{"tired_s_ago": 1, "tired_seen": 1, "drank_seen": 1, "ate_seen": 1, "desk_work_s_ago": 1, "desk_work": "computer", "desk_s": 1, "celebrate_seen": 1, "yawn_seen": 1, "yawn_s_ago": 1, "stretch_seen": 1, "stretch_s_ago": 1}"#);
@@ -86,6 +86,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/said", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
     check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting"}"#);
+    check::<pai_msgs::SttUse>(&mut failed, "topics.md voice/stt", r#"{"model": "nova", "open": true, "why": "line", "request": 1, "from_us": 1, "took_ms": 1, "used": true}"#);
     check::<pai_msgs::VoiceTiming>(&mut failed, "topics.md voice/timing", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1}"#);
     check::<pai_msgs::VoiceTone>(&mut failed, "topics.md voice/tone", r#"{"request": 1, "arousal": 0.5, "sure": 0.5, "valence": 0.5}"#);
     check::<pai_msgs::VoiceTurn>(&mut failed, "topics.md voice/turn", r#"{"request": 1, "verdict": "answered"}"#);
@@ -173,14 +174,14 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example"}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
     check::<pai_msgs::GateStop>(&mut failed, "topics.md gate/stop", r#"{"id": "example", "by": "said", "at_us": 1}"#);
-    check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1}"#);
+    check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
     check::<pai_msgs::LearnNote>(&mut failed, "topics.md learn/notes", r#"{"after": "example", "what": "repeated", "within_ms": 1}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "quiet": "example"}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "who": 1, "called": {"open": true, "why": "name"}, "start_us": 1, "cut": {"line": "example", "heard": 1}}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true}"#);
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}}}"#);
-    check::<pai_msgs::MindWordsReply>(&mut failed, "topics.md mind/words/reply", r#"{"words": ["example"], "marks": [{"id": "example", "at": 1}], "ended": "whole"}"#);
+    check::<pai_msgs::MindWordsReply>(&mut failed, "topics.md mind/words/reply", r#"{"words": ["example"], "marks": [{"id": "example", "at": 1}], "ended": "whole", "why": "example", "back_at": 1}"#);
     check::<pai_msgs::MindWordsRequest>(&mut failed, "topics.md mind/words/request", r#"{"line": "example", "from": 1, "stop": true}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);

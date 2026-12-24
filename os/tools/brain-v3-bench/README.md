@@ -328,7 +328,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state`. The story stops within 2 s. After a quiet, one short line of up to 2.5 s may follow, as the lamp does today (the PM's 02:34 on #11876); its length is kept as `reply_ms`. A line run straight on from the cut can't be told from an answer that never stopped by `voice/state` alone, so it counts against the 2 s;
   - a one-minute timer and a one-minute reminder, each set, come due and said once;
   - 2 minutes of silence: it rests, saying nothing. Its small body acts are counted beside.
-- **Read:** one `record-all` for the whole check, read by `lamp_side.py analyze` with the lamp's journal, as a bench round is. A line counts as heard when the voice took it as a turn or it is on `hearing/line` (the analyzer's `heard_line`).
+- **Read:** one `record-all` for the whole check, read by `lamp_side.py analyze` with the lamp's journal, as a bench round is. A line counts as heard when the voice took it as a turn or it is on `hearing/line` (the analyzer's `heard_line`). Beside `said_n`, the analyzer counts every `voice/said` piece in the line's window (`said_pieces_n`) and the finished answers left out because they carry another request id (`said_other_request_n`). When nothing is under the turn's own request, the finished answers under another request in the line's window are taken as the line's and judged (`said_under_other_request`): a line heard in two parts, "Hey Lamp," then the question, is answered under the second (Hearing (Dec 22), #11876).
 - **The owner of a fail:** a line the lamp didn't hear goes to hearing. A line it heard goes to the scene's owner in `morning.json` (the talker, the skills, the body, or the opening for the rest).
 - **Kept:** `morning-out/morning-<stamp>.json` holds the verdicts, the analyzer's counts and times, and this Mac's own times. No words the lamp heard or said are printed or kept.
 - **Forgotten:** the lamp's recording holds what anyone in the room said, so it is removed from the lamp once the check is read, even if the reading fails, as `bench.py`'s `forget()` does. `--keep` keeps it (root's, 0700) to read again.
@@ -453,3 +453,12 @@ It also checks:
 - a line the recording ended before;
 - the table, A against B, with a void round;
 - that no words leave the lamp.
+
+## The stop words' played lines (`stop_run.py`)
+
+`pai-stop`'s run on a test lamp ([stop-word.md](../../docs/stop-word.md), "`pai-stop`"): 350 lines played from the Mac beside the lamp, and stories in which the lamp says the words itself with nobody else speaking.
+
+- `list` prints every line. `play PART LOG` plays one part (`over`, `quiet`, `others` or `own`), and `--first` and `--lines` split it between quiet times. Give the lamp's clock as `--offset-ms`. It takes no lamp lock and doesn't know the nap hour: whoever runs it does both.
+- `count` reads `pai-stop`'s journal (`journalctl -u pai-stop -o json`), the log, and a `record-all` recording for how many stop words the lamp said and whether it was speaking, had just finished (5 s) or was silent as each line began (`lamp_was`), so a line that fell outside the story isn't taken for a miss. For each word it gives how many were played, how many were heard, how many reached each bar from 0.5, and how many `pai-stop` dropped because nobody was speaking (`no_speech`). Run it on the lamp: the recording holds what was said, and only counts are printed.
+- **For the office hour,** give `count` that hour's journal with no log: `outside_any_line` is the answer, and `by_lamp` says what the lamp was doing at each word (`speaking`, `moving`, `skill`, `just_after` for the 5 s after them, or `unknown`).
+- **What it can't tell:** whether someone in the room said a stop word.

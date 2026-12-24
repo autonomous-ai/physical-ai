@@ -127,7 +127,7 @@ class topics:
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
-    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `PAI_PRIV`…"""
+    """Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st…"""
     ears_level = Topic("ears/level")
     """The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it"""
     ears_sudden = Topic("ears/sudden")
@@ -316,7 +316,7 @@ class topics:
     speaker1_play = Topic("speaker1/play")
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
-    """Read by `pai-call`."""
+    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab…"""
     tasks_approvals = Topic("tasks/approvals")
     """An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`."""
     tasks_engines = Topic("tasks/engines")
@@ -365,6 +365,8 @@ class topics:
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")
     """Resting, listening, thinking or speaking"""
+    voice_stt = Topic("voice/stt")
+    """A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l…"""
     voice_timing = Topic("voice/timing")
     """Explicit voice session/turn/readiness and scheduled/terminal edges"""
     voice_tone = Topic("voice/tone")

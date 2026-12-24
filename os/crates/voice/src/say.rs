@@ -202,7 +202,8 @@ use std::{
 /// Where the coordinator reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SAY";
 /// The skill name `pai-mind` says its words under (`pai_mind::acts::SAY_SKILL`):
-/// with `answers`, the answer to a person's line ([`Says::exact_answers`]).
+/// its lines are part of the conversation going on ([`Says::exact_answers`]),
+/// and with `answers` one is the answer to a person's line ([`Says::mind_answers`]).
 pub const MIND_SKILL: &str = "mind";
 /// The skill name of the lamp's agent's answers
 /// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
@@ -853,6 +854,10 @@ pub struct LineMeta {
     /// `voice/line` as `ask`, so that the voice's own `robot/outcome` is the
     /// one told of it. None for every other line; boxed, as `app` is.
     pub ask: Option<Box<str>>,
+    /// The phrases of an exact line that something goes with
+    /// (`voice/say`'s `marks`), for `voice/phrase` under its `ask`. Boxed,
+    /// as `app` is.
+    pub marks: Option<Box<[pai_msgs::WordMark]>>,
 }
 
 impl Request {
@@ -1370,6 +1375,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             voice,
             app,
             ask: None,
+            marks: None,
         },
         quiet: wire.quiet,
         answers,
@@ -1910,11 +1916,45 @@ pub struct Ticket {
     moment: bool,
 }
 
+/// An exact line's marked phrases ([`Ticket::marked`]).
+pub(crate) struct Marked<'a> {
+    /// The ask that had it said.
+    pub of: &'a str,
+    pub marks: &'a [pai_msgs::WordMark],
+    /// Its words, as each piece of its sound says them.
+    pub words: Vec<String>,
+}
+
 impl Ticket {
     /// A long exact line's feed, its pieces played as they come (#7892);
     /// none for any other say.
     pub(crate) fn pieces(&self) -> Option<Arc<crate::speaker_stream::Feed>> {
         self.pieces.as_ref().map(|pieces| pieces.feed())
+    }
+
+    /// The marked phrases of an exact line and its words in the pieces they
+    /// are rendered in, for `voice/phrase`: none for a line with no mark.
+    pub(crate) fn marked(&self) -> Option<Marked<'_>> {
+        let (of, marks) = (self.line.ask.as_deref()?, self.line.marks.as_deref()?);
+        let words = self.words()?;
+        (!marks.is_empty()).then_some(Marked { of, marks, words })
+    }
+
+    /// An exact line's words, in the pieces they are rendered in.
+    fn words(&self) -> Option<Vec<String>> {
+        let (text, _) = self.line.said.as_ref()?;
+        Some(if self.pieces.is_some() {
+            tts_cache::as_written(text, &tts_cache::pieces(text))
+        } else {
+            vec![text.clone()]
+        })
+    }
+
+    /// [`Self::words`] of a line the mind says of its own ([`MIND_SKILL`]).
+    /// No other asker's: a skill, an app or a computer is told its line was
+    /// dropped and may ask it again.
+    pub(crate) fn minds_words(&self) -> Option<Vec<String>> {
+        (self.skill == MIND_SKILL).then(|| self.words())?
     }
 
     /// The line this ticket plays, as `voice/line` tells it: an exact or
@@ -2481,6 +2521,20 @@ impl Says {
         (says, line, answered)
     }
 
+    /// [`Self::exact_line_for_test`] as the ask `ask`, with `marks`.
+    #[cfg(test)]
+    pub(crate) fn marked_line_for_test(
+        ask: &str,
+        text: &str,
+        marks: Vec<pai_msgs::WordMark>,
+        samples: Vec<i16>,
+    ) -> (Self, LineForTest, mpsc::Receiver<Answer>) {
+        let (says, mut line, answered) = Self::exact_line_for_test("brain", Some(text), samples);
+        line.request.line.ask = Some(ask.into());
+        line.request.line.marks = Some(marks.into());
+        (says, line, answered)
+    }
+
     /// For a test of the voice's turn: one `from` ask for what `source`
     /// keeps, waiting until `expires_at_us`, and where its answer goes.
     #[cfg(test)]
@@ -2648,6 +2702,7 @@ impl Says {
             voice: None,
             app: None,
             ask: None,
+            marks: None,
         };
         (says, answered)
     }
@@ -3154,7 +3209,11 @@ impl Says {
         if let Some(answer) = ticket.answer.as_ref() {
             let _ = answer.send(Answer::Stream(Arc::clone(&feed)));
         }
-        Admitted::Opened { by, ticket, feed }
+        Admitted::Opened {
+            by,
+            ticket: Box::new(ticket),
+            feed,
+        }
     }
 
     /// Whether an exact line waits to be said, without taking it: one a
@@ -3274,13 +3333,16 @@ impl Says {
     /// Also the mind's line asked as the answer to a person's line
     /// ([`MIND_SKILL`]): its words begin within 8 s or never, so a hold for
     /// the 45 s of the conversation it answers dropped every one.
+    /// And, since 24 Dec, the mind's own lines: they begin within 3 s or
+    /// never, so for 45 s after any exchange none could be said (the PM's
+    /// 05:42 on #12464: 23 of 39 expired). They still wait for a full second
+    /// with nobody heard.
     pub fn exact_answers(&self) -> bool {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
             request.skill == "prepare-unplug"
-                || (request.answers
-                    && (request.skill == MIND_SKILL
-                        || crate::made_run::answers_now(&request.skill, Instant::now())))
+                || request.skill == MIND_SKILL
+                || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
         })
     }
 
@@ -4529,7 +4591,7 @@ pub enum Admitted {
     /// sound has played or was cut, and the feed its sound comes through.
     Opened {
         by: String,
-        ticket: Ticket,
+        ticket: Box<Ticket>,
         feed: Arc<crate::speaker_stream::Feed>,
     },
     /// Refused, with why, in the words its computer is told.
@@ -8417,6 +8479,40 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         None
+    }
+
+    /// Where each piece of a long line ends in its sound, and the line's own
+    /// words cut there, every space kept: what `voice/phrase` places a mark
+    /// by.
+    #[test]
+    fn a_long_exact_lines_pieces_say_where_they_end_and_keep_its_spaces() {
+        let text = THREE_PIECES.replace("window. ", "window.  \n");
+        let pieces = tts_cache::pieces(&text);
+        let written = tts_cache::as_written(&text, &pieces);
+        assert_eq!((pieces.len(), written.concat()), (3, text.clone()));
+        assert!(written[0].ends_with("window.  \n") && written[1].starts_with("Second"));
+        let one = ["Hi there. ".to_owned()];
+        assert_eq!(tts_cache::as_written(&one[0], &one), one);
+
+        let (dir, path, mut says, release, _) = pieces_served("pc-ends");
+        let client = ask_three_pieces(&path);
+        let (_, ticket) = taken_within(&mut says).expect("the first piece");
+        let feed = ticket.pieces().unwrap();
+        assert_eq!(feed.laid(), (vec![24_000], 24_000));
+        release.send(()).unwrap();
+        // Each piece is rendered as the one before it begins to play.
+        for _ in 0..1_000 {
+            let _ = feed.take();
+            if feed.laid().0.len() == 3 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(feed.laid(), (vec![24_000, 48_000, 72_000], 72_000));
+        ticket.answer(Outcome::Spoken);
+        client.join().unwrap();
+        drop(says);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// V2's 12:35 on #7897: a long exact line's first piece goes to the

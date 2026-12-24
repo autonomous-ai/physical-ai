@@ -37,7 +37,8 @@ fn declared(topic: &str, declaration: Declaration) {
 
 fn posture() -> Value {
     json!({"stand": "standing", "share": 100, "aim": {"yaw_rad": 0.4, "pitch_rad": -0.1},
-           "moving": false, "at_us": 5})
+           "moving": false, "at_us": 5, "since_us": 3,
+           "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64}, "by_hand": false})
 }
 
 #[test]
@@ -100,6 +101,23 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
     assert_eq!(read.check(), Ok(()));
+    // From a writer before 0.82: no since, no ask, still read.
+    let mut older = posture();
+    older.as_object_mut().unwrap().remove("since_us");
+    older.as_object_mut().unwrap().remove("asked");
+    older.as_object_mut().unwrap().remove("by_hand");
+    let older: BodyPosture = serde_json::from_value(older).unwrap();
+    assert_eq!(
+        (older.since_us, older.asked, older.by_hand),
+        (0, None, false)
+    );
+    assert_eq!(older.check(), Ok(()));
+    // None asked is written as null.
+    let none = BodyPosture {
+        asked: None,
+        ..read
+    };
+    assert_eq!(serde_json::to_value(none).unwrap()["asked"], Value::Null);
     for stand in ["folded", "rising", "standing", "folding"] {
         let mut value = posture();
         value["stand"] = json!(stand);
@@ -125,6 +143,24 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
             ..read
         },
         BodyPosture { at_us: 0, ..read },
+        BodyPosture {
+            since_us: 6,
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 0,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 101,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -236,6 +272,14 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
+    // Whether it had words is an ended line's alone (0.78), and never which.
+    for (state, fits) in [("ended", true), ("speaking", false), ("pausing", false)] {
+        let turn: HearingTurn = serde_json::from_value(
+            json!({"line": "l", "state": state, "since_us": 1, "words": false}),
+        )
+        .unwrap();
+        assert_eq!(turn.check().is_ok(), fits, "{state}");
+    }
     assert!(
         HearingTurn {
             since_us: 0,
@@ -262,6 +306,49 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         (Kind::Latest, None, Some(500))
     );
     declared("hearing/turn", declaration);
+}
+
+#[test]
+fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
+    let needed = ["model", "open", "why", "request"];
+    let opened: SttUse = contract(
+        json!({"model": "parakeet", "open": true, "why": "line", "request": 4}),
+        &needed,
+    );
+    let reread: SttUse = contract(
+        json!({"model": "nova", "open": false, "why": "reread", "request": 4,
+               "from_us": 9, "took_ms": 480, "used": true}),
+        &needed,
+    );
+    assert_eq!((opened.check(), reread.check()), (Ok(()), Ok(())));
+    for wrong in [
+        SttUse {
+            took_ms: Some(1),
+            ..opened
+        },
+        SttUse {
+            used: Some(true),
+            ..opened
+        },
+        SttUse {
+            from_us: Some(1),
+            ..opened
+        },
+        SttUse {
+            took_ms: None,
+            ..reread
+        },
+        SttUse {
+            used: None,
+            ..reread
+        },
+    ] {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    declared(
+        "voice/stt",
+        Declaration::new("pai_msgs/SttUse", 1, Kind::Event),
+    );
 }
 
 #[test]
@@ -660,12 +747,15 @@ fn view() -> Value {
         "here": {"someone": true, "since_us": 2},
         "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
-                 "health": "ok", "posture": {"stand": "standing", "share": 100},
+                 "health": "ok", "posture": {"stand": "standing", "share": 100, "since_us": 0, "asked": null,
+                             "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
-        "hold": [{"scope": "speak", "why": "quiet_hours"}]
+        "hold": [{"scope": "speak", "why": "quiet_hours"}],
+        "heard": {"laughed_ms_ago": 1500},
+        "seen": {"raised_hand_ms_ago": 900}
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -769,6 +859,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "laughed",
         "called",
         "faced_line",
+        "hand_raised",
+        "sudden_sound",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -785,7 +877,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "touch",
                 "called",
                 "laughed",
-                "faced_line"
+                "faced_line",
+                "hand_raised",
+                "sudden_sound"
             ]
             .contains(&kind),
             "{kind}"

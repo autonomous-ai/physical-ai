@@ -2878,7 +2878,7 @@ says so.
 | Feelings (#3691) | core | What the lamp felt, shown as a creature would: Mood's `felt` on `mood/state` (glad, lively, low; [mood.md](mood.md)) as a small head move of its own and a step of light from the person's, never brighter. Installed disabled (`install::PRODUCT_SKILLS_OFF`) until its lamp check, and it does nothing without a fresh state from Mood |
 | Light scenes, Point the light (`point-light`), Light show | core | Asked for by a person, never on their own (#1679): a scene's light, kept, with the head over the desk for reading and focus; the head over the desk and turned toward what the model's look saw there ("light my book"; its line says it puts the light on a thing the person names on the desk, and the second route's `take_a_look` says that is point_light's, #8175); a show of slow-changing colours under a minute. Light show comes with the product since #5745, Light scenes and Point the light since #5744 (`light_show`, `light_scene`, `point_light`, reached through `use_skill`, `PAI_USE_SKILL=on`) |
 | How to use the lamp (`faq`, #5790) | core | Asked by a person, never on its own: "how do I...", "what can you do?", "what are your skills?" (named in its `when` since #10682: told only "what it can do", the model answered "what can you actually do?" itself), "where do I link my calendar?", "help", "how do reminders work?"; not for their own reminders or timers, which are `list_reminders`' (#8181). Its tool `lamp_help`, reached through `use_skill`, with `topic` (`abilities`, the default, `connectors`, `controls`, `light`, `reminders`, `nudges`, `guard_mode`, `skills`, `updates`, `unplug`, `memory`, `setup`, `agent`: what an agent is here, never a linked account, where the app changes it, and, read from the lamp's own settings at answer time, which agent and text model it uses now (#8729), `about`: who made the lamp and that it's sold at autonomous.ai/lamp, no price), is told one section of its product knowledge (`knowledge.md`, the `knowledge` key above) and answers from it in one to three sentences. It only tells: it reads no topic and asks nothing of the light or the body. In the product's install since #5790 (below, "Core skill: how to use the lamp") |
-| Pose (#4135) | core | Asked for by a person, never on its own: "get lower", "sit down", "back to normal". Its tool `set_pose` (`normal`, `lower`, `sit`) asks the body's stand at 100, 60 or 30 percent of its own through a `stand` step, kept until the next ask or power-up; asked taller than its usual height, the model says so ("This is as tall as I stand.") and calls nothing. Comes with the product since #4135, its stand moving the body only with the asked stand in pai-body, which the product's unit sets since lamp-52e6's run of 29 Oct |
+| Pose (#4135) | core | Asked for by a person, never on its own: "get lower", "sit down", "back to normal". Its tool `set_pose` (`normal`, `lower`, `sit`) asks the body's stand at 100, 60 or 30 percent of its own through a `stand` step at once, kept until the next ask or power-up. It says no line of its own: the talker's answer is the only one, so the stand never waits on speech (the PM's 18:56 on #12464). Asked taller than its usual height, the model says so ("This is as tall as I stand.") and calls nothing. Comes with the product since #4135, its stand moving the body only with the asked stand in pai-body, which the product's unit sets since lamp-52e6's run of 29 Oct |
 | Move (#10552) | core | Asked for by a person, never on its own: "turn to the left", "look up", "look at me", "nod", "shake your head". Its tool `move_lamp` (`left`, `right`, `up`, `down`, `centre`, `nod`, `shake`) is built only from what skills already send the body: its own move files for a turn of the base (`turn-left`, `turn-right`, 120 counts) or a look of the head (`head-up`, `head-down`, 100 counts of pitch), each held about 2 s and back where it began; the body's `nod` and `headshake` clips; and, for `centre`, a look at the face (nothing moves with nobody in view). A body that has stopped, gone quiet, is let go asking for a hand or does not stand this run refuses the call aloud, `centre` too (`CANNOT_MOVE`, `body_down`; test `a_look_at_the_face_is_refused_aloud_while_the_body_is_down`); a hand on the lamp is not read there, and the body drops the move under it. Its lamp row, each command in English and Vietnamese on a real lamp, is still owed |
 | Onboarding | core | Every lamp's first meeting: the walk's steps and their order are this skill's own file (`skills/onboarding/skill.toml`), which the voice reads once when it starts, checked by the same validator Skills loads and packages a core skill with ([onboarding.md](onboarding.md)) |
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
@@ -5556,7 +5556,14 @@ gone ([switches.md](switches.md)). What happens:
     make's is (`worker::made_running`,
     `make_skill_local::cut_only_by_wordless_lines`; the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): on
     Finn a 108 s agent make was cut by a 0-word line and the skill was made
-    and put on with nothing said). It is keyed on each later line's word
+    and put on with nothing said). It is asked urgent
+    (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), as an app's make
+    line is, so it begins as soon as the lamp is free and never waits out a
+    talk (lamp-74ff, Thu 24 Dec 01:56 (GMT+7): asked at the normal priority,
+    it was held to wait out the talk and the minute after it, 54 s more,
+    and was still unsaid 49 s after the make). Every other voice make line
+    (a queued make's, a remake's, the queue's dropped makes', a restart's)
+    keeps the normal priority. It is keyed on each later line's word
     count alone, as the line's words are settled (`make_skill_local::LinesSince`):
     a final with no words but a stop or a read-back's yes on the way, a
     stop's words told while its commit waited, or a called line's words on
@@ -8076,7 +8083,21 @@ the same code for both writers.
   says never a reminder nor the light now (#10680: on 21434 Hermes's lamp
   set a 07:00 reminder and the light warm now for "Every morning at seven,
   turn the light on warm.", no make; `repeat_reminder` told stays within
-  Live's 1,024 bytes, 1,023). The make's rules also say the hum's
+  Live's 1,024 bytes, 1,023). `STANDING_TOLD` also says that when a
+  watch's mark may be a spoken number that lost its scale (a small mark
+  with cents, such as "$2.20" heard or written for "two twenty"), the
+  model looks up the asset's live price with `web_search` before calling
+  `make_skill`; when the mark is already passed or far from any plausible
+  price it asks the person which mark they meant, using another reading
+  only when their words make it plain; any other mark is made at once, with
+  no search first, and its "call this for it now" names only that
+  exception. Not on a round forced to `make_skill`
+  (`tools::make_skill_asked::force`, "Lamp, make a skill: tell me if …"),
+  which can only call it (#10680, f18 on lamp-74ff Nova, build 22438,
+  `kit-10046c-jade/out-10046-74ff-live-1220-162700`: "Tell me if Bitcoin
+  Cash goes over two twenty." was made a watch on $2.20, told crossed at
+  183 USD). The model decides; no code reads the mark.
+  The make's rules also say the hum's
   permission is `speak`, never `sound`, and `asks` is a list of
   strings, its line never under a table (#10680: on 21434 Codex's lamp DeepSeek drafted
   "When I say calm down, hum a soft tune." with `sound = true`, then its
@@ -8363,7 +8384,8 @@ the same code for both writers.
   product unit), a web make is routed by the request's meaning where a
   draft's shape misroutes it** (`make_skill_local::WEB_JUDGED_ENVIRONMENT`).
   The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
-  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  once a make, in four parts, `{"internet": …, "own": …, "mark": …,
+  "service": …}` (the fourth, #10680, read only by rule (5) below): a
   value only the internet tells, checked on its own (never a skill the
   person's words start, "when I say quake, tell me the latest big
   earthquake"), and a mark named, however often it is checked ("hourly,
@@ -8454,7 +8476,33 @@ the same code for both writers.
   morning at eight, tell me the weather": `own`, no `mark`) is kept as
   made too, as the judge can't tell it from that reminder; telling them
   apart needs a part of its own in the judge. One judge call on each
-  such make. Off, every make is as before. **The host
+  such make. (5) With the middle form's watch taught and `net` on, on any
+  lamp (#10680, Nova
+  lamp-74ff 20 Dec, kit-10046c f16: "Tell me if Avalanche goes above seven
+  dollars." was answered on the clock at 09:00 with `grants =
+  ["amplitude-read"]`, a task for the agent and a script that neither
+  fetched nor said its `internet:` line, and kept as made: no `net`, no
+  run), DeepSeek's task for the lamp's agent that a trigger starts with
+  no `net` grant (`unreaching_started_task`, its shape alone) asks
+  `WEB_WATCH_JUDGE`, whose fourth part `service` tells a value in the
+  person's own account on a linked service from a public one: a watch on
+  a public value (all three parts, `service` false) is held as its watch,
+  the middle form's clock watch granted `net`, told once while it holds;
+  a linked service's value, `service` not answered, no mark, unsure or
+  late: kept as made (journal `DeepSeek's task for the lamp's agent a
+  trigger starts has no net: the request is … (#10680)`). Its cost: each
+  such DeepSeek draft (a trigger, a task, no `net`) asks the judge once a
+  make, up to `WATCH_JUDGE_WITHIN`, unless the make already asked it. Unit
+  tests only so far
+  (`f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch`);
+  a ROW is owed: an f16-style draft, one linked-service watch, one
+  presence-triggered draft, and one of the other reads (a daily headline
+  make), as the other reads' ROW (art 1213b, e98f7d93bc) predates the
+  judge's fourth part, whose prompt they now ask too. Known limit, as for
+  a failed draft held as its watch: a presence-triggered draft ("when I sit
+  down, tell me if Bitcoin is over ninety thousand") judged a watch on a
+  public value becomes the 90 min clock watch, its presence trigger lost.
+  Off, every make is as before. **The host
   eval**, measured at e50f7dcbdd, before the bare line's three-part judge
   and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
   build host with gpt-4.1-mini through the relay as the lamp's model and
@@ -11008,6 +11056,17 @@ are byte for byte as before. Tests: `make_core_offer::tests`
 
 The hold is read from the bus as a run begins: one read of a kept topic. A hold that has lapsed (the gate says it each second, and it lasts 3 s), can't be read, or wasn't said by `pai-gate` holds nothing, as `pai-world` reads it.
 
+## Ended by a person's stop (Brain v3)
+
+A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
+
+- **A light** kept for a while (`for`) or until its trigger ends: given back within 0.2 s.
+- **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.
+- **A show or a search:** no next frame or look, as when someone speaks.
+- **Steps after a line:** not made.
+
+Its Done says `a person's stop`. A warning (`gate::WARNINGS`) goes on. A task already handed to `pai-tasks` goes on too: "stop" ends that by the voice's own ask, named by its skill (`cancel_run`).
+
 ## V1's moves and emotions: what we take
 
 The owner, 08:00: "evaluate carefully to pick the good stuff from V1, not
@@ -11129,7 +11188,7 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - **Seen eat** (`seen-eat`) is raised as Seen drink is, its fact `seen: eat` (`impulses::seen_of`, one table for the seen reactions). **Seen tired** (`seen-tired`) too, its fact the trigger that fired: `seen: yawn` or `seen: stretch` (`tired` only when neither is known), so the mind names what was seen. And **Seen celebrate** (`seen-celebrate`), its fact `seen: celebrate`.
 - **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as root, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` (a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
 - **Four never raise an impulse and ask their actor directly** (contract 0.7, `impulses::direct`): Laugh glance (a reflex, `look`), Watch you leave (`move`) and Light out (`light`), which act for nobody, and Smoky air, a warning (`say`, priority `safety`, its exact words). Each run its trigger makes is given its own id (`<skill>-<start>-<n>`) and ends with one `robot/outcome` whose `ask` and `cause` are that id. `gate/hold` is read once, where every run of the lamp's begins (`start()`, `pai_skills::gate::holds`, the gate's one rule in pai-skills): it holds the four as it holds any run of the lamp's, a warning never. One it holds is told once, `dropped`, `held`, `by` `pai-gate`, under its own id as ask and cause, and its did isn't told again. Its id waits as pending until its run begins (`start()`), and only then is its ask open: a run the Policy holds back or never starts leaves nothing open, and the skill's next trigger takes its place. One at a time: one of the four that fires while its last run is open isn't run, `dropped`, `under_way`. Both outcomes are built as `pai_msgs::RobotOutcome` and checked before they go. **One outcome per act:** a run the impulse side tells (a `skills/run` let through, or one of the four) has its dids not told again as outcomes of their own (`RUN_TOLD`), and a direct act refused at its start is ended there, `dropped`, so its ask isn't left open. Their claims still go through today's entrances: the light's request claim, the body's `skill:<name>` source, the say socket's priority. `body/move` takes only the body's named moves, not a skill's own clip, the gaze takes no claim, and `voice/say` has no priority yet; those are the body's and the voice's to add.
-- **`skills/run`** (private; from `pai-act.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a task, a write or a read (they wait for the owner's yes). An ask with no impulse (a person asked, through the mind) of a skill that has a function runs as that function would, `args` its arguments, checked as it checks them (contract 0.15, `made_for`): a person's stand is Pose's `{pose: normal | lower | sit}`; with no height only its line is made, which the mind words itself, so no stand moves. Such a run never waits on a spoken line: a function's `say` is the note for whoever called it, and the mind says its own line, so the note and its `after = "say"` are left out and the body, light and stand are made at once (`leave_out_the_note`). A function that is nothing but its note gives it back in the answer (`{accepted: true, next: note}`, contract 0.83) for the mind to word, and its run ends `did` at once with no line asked of the voice. An installed skill's function that also moves or lights (a pep talk: a nod, a warm light and what to say) gives its note back the same way, while the rest is made (contract 0.92); a skill that comes with the lamp gives none. A skill made on the lamp keeps its note with the voice. One run a skill: a second ask while one is under way is refused `under_way`. **Every ask ends with one outcome:** one refused, for any reason, is told on `robot/outcome` at once, `dropped`, under the ask's own id and cause (with no cause, the impulse it is for), `what` `run`, `why` the refusal's code (`refused` for one that is no code) and `by` `pai-gate` when the gate held it (`ImpulseSide::told_refused`; the contract's "an ask that cannot be taken reports `dropped`"). The ask wakes the main loop at once (5 to 8 ms in the program test).
+- **`skills/run`** (private; from `pai-act.service` as pai and `pai-mind.service` as root, and off Linux or in the virtual lamp's container from pai-skills' own user): `{id, cause, claim, skill, impulse, args}`. Its claim is checked first (`impulses::claim_refused`). A held run is let through, its steps made again where the face is now: a reminder's is its look and `from = "schedule"`, so the voice says it, and stays raised until said. `args.say: false` leaves out the say for the mind. An ask with no impulse, or another part's impulse, runs that loaded skill once, never one with a write or a read (they wait for the owner's yes: `needs_owner`). One with a task goes only on a person's ask (`priority: person`) of the skill's own function, which the model decides with no words looked for (the PM, 23 Dec 23:18), and never on the lamp's own; its hand-over still holds the owner's yes for the folder and its grants, and the day's bounds, and a task those bounds refuse is `task_not_run`. The asker is always given a `next` that says what is being started, so a person can stop it, and each of the task's own writes keeps its yes. An ask with no impulse (a person asked, through the mind) of a skill that has a function runs as that function would, `args` its arguments, checked as it checks them (contract 0.15, `made_for`): a person's stand is Pose's `{pose: normal | lower | sit}`; with no height only its line is made, which the mind words itself, so no stand moves. Such a run never waits on a spoken line: a function's `say` is the note for whoever called it, and the mind says its own line, so the note and its `after = "say"` are left out and the body, light and stand are made at once (`leave_out_the_note`). A function that is nothing but its note gives it back in the answer (`{accepted: true, next: note}`, contract 0.83) for the mind to word, and its run ends `did` at once with no line asked of the voice. An installed skill's function that also moves or lights (a pep talk: a nod, a warm light and what to say) gives its note back the same way, while the rest is made (contract 0.92); a skill that comes with the lamp gives none. A skill made on the lamp keeps its note with the voice. One run a skill: a second ask while one is under way is refused `under_way`. **Every ask ends with one outcome:** one refused, for any reason, is told on `robot/outcome` at once, `dropped`, under the ask's own id and cause (with no cause, the impulse it is for), `what` `run`, `why` the refusal's code (`refused` for one that is no code) and `by` `pai-gate` when the gate held it (`ImpulseSide::told_refused`; the contract's "an ask that cannot be taken reports `dropped`"). The ask wakes the main loop at once (5 to 8 ms in the program test).
 - **Any other skill** is shaped by what its run would say (`impulses::speech`), never by a list of names. No words (a move, a light, a sound): **own**, `words: false`, so the choice asks the skill itself. A note the voice words (`do.say` as a string, or a say table's `note`): **own**, `words: true`, no plain way, so the mind words it at an opening; that note is the skill's brief for the mind (`skills/brief`) when the manifest has no `brief` and the note is one line of at most 300 bytes. Words only the skill has (a say table's `text`, words from a source such as Schedule, Tasks or onboarding, a service read, an agent task's news): **owed**, `words: true`, `plain: true`, so the mind never words them and the choice runs the skill plain at any quiet, never over a person talking to the lamp. It lives as long as its say table's `expires`, else three minutes for own (`OWN_FOR_US`) and two hours for owed.
 - The hello goes once an hour to each person, kept here by the memory's id for the face at the lamp (never on a topic). Every face the memory doesn't know shares one person (`SOMEONE`, as the old gate had it), so a stranger's hello goes once an hour too, never at every arrival. Words said for one of these impulses, the voice's or the mind's (`robot/outcome`, and `mind/decision` for the mind's moment), let it go.
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.

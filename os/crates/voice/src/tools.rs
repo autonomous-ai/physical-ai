@@ -9824,7 +9824,7 @@ mod tests {
         let told = crate::remember::RECALL_TASKS_TOLD;
         assert!(told.contains("call this for each piece they ask about"));
         assert!(told.contains("even when this talk already told of others"));
-        assert!(told.contains("never tell an outcome no call gave you"));
+        assert!(told.contains("unless a line you were given states it: never guess an outcome"));
         let second = crate::second_provider::MOST_DESCRIPTION_BYTES;
         let on_second = recall(true, second);
         assert!(

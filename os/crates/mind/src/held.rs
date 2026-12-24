@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 /// The longest a paused answer is kept to be gone on with.
 pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
 /// One heard before any line began names none: the first line handed over within this is it.
-pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(2);
+/// `pai-call` takes a line for its own as long after (`HEARD_BEFORE_WORDS_US`): one came after 1.94 s.
+pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(3);
 
 /// How long after a line that cut the lamp's words came its verdict may still be on its way:
 /// `pai-call` judges it from the same final words the voice hands over, and nothing orders the
@@ -235,6 +236,15 @@ mod tests {
         let quiet = |line: &str, last: &Judged| held.asks_for_quiet(line, Some(last));
         assert_eq!(quiet("l-2", &pause), Some(CallKind::Pause));
         assert_eq!(quiet("l-3", &pause), None, "that is the next");
+        // A line that cut its words is handed over once its words are in.
+        let ago = |ms| Judged {
+            at: Instant::now()
+                .checked_sub(Duration::from_millis(ms))
+                .expect("up that long"),
+            ..judged(CallKind::Pause, "")
+        };
+        assert_eq!(quiet("l-3", &ago(2_500)), Some(CallKind::Pause));
+        assert_eq!(quiet("l-3", &ago(3_500)), None);
         for kind in [CallKind::Pause, CallKind::Stop] {
             let named = judged(kind, "l-4");
             assert_eq!(quiet("l-4", &named), Some(kind));

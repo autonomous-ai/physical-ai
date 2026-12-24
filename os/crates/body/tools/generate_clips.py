@@ -28,6 +28,16 @@ NEW = {'acknowledge': ('acknowledge', None, 1.6), 'curious': ('curious', None, 3
        'dance_hype': ('music_hype', None, 7.0), 'dance_waltz': ('music_waltz', None, 9.0),
        'dance_jazz': ('music_jazz', None, 9.0),
        'listening': ('listening', None, 4.0), 'scared': ('fear', None, 4.0)}
+# v1's last three recordings (piece Q, the PM's 14:05 backlog), cut and scaled as NEW's are, but kept out of ALL: the
+# mood socket's gestures, and the names an app's own move may not take, are rc12's and stay as they were (blue on
+# #12464). Only `body/move`'s v1 names reach them (`crate::v1_moves`), and the energy levels size them as ALL's.
+# (`thinking_deep.csv` holds every joint still for its 15 s, so there is nothing of it to play.)
+# The three music dances of v1's eight that ALL never had, so `body/move` has all eight by v1's names. Classical and
+# hiphop at a size of their own: fitted to FARTHEST, classical swings the elbow 503 counts, and hiphop leans the lamp
+# 18.9 mm off its base's axis, over a clip's 18.7; both were also slowed past 10 s.
+V1_ONLY = {'goodbye': ('goodbye', None, None), 'playful': ('playful', None, 4.0),
+           'dance_classical': ('music_classical', 0.36, 9.0), 'dance_hiphop': ('music_hiphop', 0.50, 8.0),
+           'dance_rock': ('music_rock', None, 8.0)}
 
 # Reworked on 16 Oct after a person judged every clip on lamp-06c1 (#995): these are not scaled as a whole.
 # Each joint gets its own gain, as large as its reach and its speed allow (GAIN_CAP at most), times the
@@ -158,8 +168,8 @@ def emit(const, name, step_ms, off, doc):
     out.append('};')
     out.append('')
 
-names, wholes, swings = [], [], []
-for name, (rec, scale, seconds) in list(KEPT.items()) + list(NEW.items()):
+names, wholes, swings, v1_only = [], [], [], []
+for name, (rec, scale, seconds) in list(KEPT.items()) + list(NEW.items()) + list(V1_ONLY.items()):
     if name in REWORKED:
         rec, seconds = REWORKED[name][0], REWORKED[name][1]
     digest, t_all, frames_all = load(rec)
@@ -179,7 +189,7 @@ for name, (rec, scale, seconds) in list(KEPT.items()) + list(NEW.items()):
     lo = [round(min(o[i] for o in off)) for i in range(5)]
     hi = [round(max(o[i] for o in off)) for i in range(5)]
     const = name.upper()
-    names.append(const)
+    (v1_only if name in V1_ONLY else names).append(const)
     # V1's swing of each joint, peak to peak, over all of its recording as V1 played it, before any gain or roll
     # moved: the most level 5 may swing it (#8153, the lead: level 5 is almost V1, `energy::livelier`).
     swings.append((name, [round(max(f[i] for f in frames_all) - min(f[i] for f in frames_all)) for i in range(5)]))
@@ -218,6 +228,10 @@ out.append('pub const DRAWN: [&str; ' + str(len(DRAWN)) + '] = [' + ', '.join(f'
 out.append('')
 out.append('/// Every clip there is.')
 out.append('pub const ALL: [&Clip; ' + str(len(names)) + '] = [' + ', '.join('&' + c for c in names) + '];')
+out.append('')
+out.append("/// v1's recordings played only by their v1 names on `body/move` (`crate::v1_moves`), never in ALL: the mood")
+out.append("/// socket's gestures and the names an app's own move may not take stay rc12's.")
+out.append('pub const V1_ONLY: [&Clip; ' + str(len(v1_only)) + '] = [' + ', '.join('&' + c for c in v1_only) + '];')
 out.append('')
 out.append("/// V1's swing of each clip's joints, peak to peak, counts, over all of its recording as V1 played it,")
 out.append('/// before any gain or roll moved: the most level 5 swings it (#8153, `energy::livelier`).')

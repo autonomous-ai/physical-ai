@@ -14,6 +14,7 @@ pub mod hold;
 pub mod make_try;
 pub mod moved_home;
 pub mod net_bridge;
+pub mod night_routines;
 pub mod now;
 pub mod one_session;
 pub mod openclaw_config;

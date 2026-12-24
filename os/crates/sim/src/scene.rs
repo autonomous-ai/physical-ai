@@ -903,6 +903,7 @@ pub fn play_with(
                         let heard = StopHeard {
                             score: 0.95,
                             ago_ms: 0,
+                            word: None,
                         };
                         let mut heard = serde_json::to_value(heard)?;
                         // Which one, when the model can tell: `pai-call` reads it beside the score.
@@ -1109,6 +1110,7 @@ pub fn play_with(
                     footsteps: 0.0,
                 },
                 own_voice: OwnVoiceEvidence::Clear,
+                styles: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);

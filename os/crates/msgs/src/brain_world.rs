@@ -8,9 +8,11 @@
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
 use crate::brain_v3::{
-    Actor, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
+    Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
-use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
+use crate::{
+    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -83,6 +85,17 @@ pub struct SelfPosture {
     pub stand: Stand,
     /// From folded (0) to standing (100), in percent.
     pub share: u8,
+    /// When `stand` became what it is, on the host's monotonic clock, as
+    /// `body/posture` said it (contract 0.82); 0 when it didn't.
+    #[serde(default)]
+    pub since_us: u64,
+    /// The stand a person asked, which the body holds in place of its own,
+    /// or null (contract 0.82).
+    #[serde(default)]
+    pub asked: Option<AskedStand>,
+    /// A hand left it where it is, as `body/posture` said it (contract 0.82).
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -263,24 +276,38 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
-    /// The room's voices lately.
+    /// The room lately: its voices and its music.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<WorldHeard>,
+    /// What someone near showed the lamp lately, from `pai-eyes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<WorldSeen>,
     /// What changed lately, in one short line of `pai-world`'s own words, each with how long ago
     /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<String>,
 }
 
-/// The room's voices lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh,
-/// from `pai-ears`, is a hint beside the words and the frames, never alone (the Dec 22 build,
-/// piece 16).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
+/// from `pai-ears`, are hints beside the words and the frames, never alone (the Dec 22 build,
+/// piece 16; contract 0.102).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHeard {
     /// How long ago a laugh was last heard in the room (`ears/classes`),
     /// at most [`WorldHeard::LAUGH_KEPT_MS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laughed_ms_ago: Option<u64>,
+    /// How long music has been playing in the room, in whole seconds
+    /// (`ears/classes`): only while it plays, once it has for
+    /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_playing_s: Option<u64>,
+    /// Which styles that music sounds most like, likeliest first
+    /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
+    /// for music that is none of the four too. Its name says so, since a model
+    /// reads it as it is. Only while music is told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music_style_guess_best_first: Vec<MusicStyle>,
     /// How long ago a person's words were last heard in the room, said to the lamp or not
     /// (contract 0.90). Kept however long the quiet is; absent until someone has spoken since
     /// `pai-world` began.
@@ -291,6 +318,27 @@ pub struct WorldHeard {
 impl WorldHeard {
     /// A laugh is told this long after it.
     pub const LAUGH_KEPT_MS: u64 = 60_000;
+    /// Music is told once it has played this long: not a ringtone, nor a
+    /// moment of talk that sounded like it.
+    pub const MUSIC_HELD_S: u64 = 10;
+}
+
+/// What someone near the lamp showed it lately (`world/state`'s `seen`),
+/// from `pai-eyes`' hands. Ages only: never where the hand was, how sure
+/// the eyes were or who raised it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldSeen {
+    /// How long ago the eyes last said a raised hand (`humans/gestures`), at
+    /// most [`WorldSeen::HAND_KEPT_MS`]. They say it once it has been held
+    /// long enough, and not again while they follow it, so a hand still up
+    /// grows old too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raised_hand_ms_ago: Option<u64>,
+}
+
+impl WorldSeen {
+    /// A raised hand is told this long after it.
+    pub const HAND_KEPT_MS: u64 = 60_000;
 }
 
 impl WorldView {
@@ -319,6 +367,7 @@ impl WorldView {
             hold: Vec::new(),
             focus: None,
             heard: None,
+            seen: None,
             news: None,
         }
     }
@@ -430,6 +479,13 @@ pub enum WorldEventKind {
     /// final), whoever it was for; `ref` is the line's id. One heard with
     /// nobody turned to the lamp says nothing here.
     FacedLine,
+    /// Someone near raised a hand to the lamp (`humans/gestures`), after none
+    /// for a few seconds.
+    HandRaised,
+    /// A short sound rose suddenly out of the room's quiet (`ears/sudden`: a
+    /// knock, a clap, something dropped), after none for a few seconds and
+    /// not while a gesture of the lamp's own played.
+    SuddenSound,
 }
 
 impl WorldEventKind {
@@ -443,7 +499,8 @@ impl WorldEventKind {
 
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
-    /// face comes into view, a touch, its name, a laugh. All else waits for
+    /// face comes into view, a touch, its name, a laugh, a hand raised to it,
+    /// a sudden sound. All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
     /// `conversation` and their ends), and in a room full of talk a step on
@@ -460,6 +517,8 @@ impl WorldEventKind {
                 | Self::Called
                 | Self::Laughed
                 | Self::FacedLine
+                | Self::HandRaised
+                | Self::SuddenSound
         )
     }
 }
@@ -590,9 +649,10 @@ pub enum StopBy {
 
 /// A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone:
 /// every output's act under way when it comes ends now, a person's own
-/// included, which no `gate/hold` scope ever holds. For [`GateStop::HOLDS`]
-/// after it the gate also holds `all` (why `stop`), so the lamp's own acts
-/// don't start straight back up. Kept, and said once for each stop: a reader
+/// included, which no `gate/hold` scope ever holds. After it the gate also
+/// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
+/// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
+/// back up by themselves. Kept, and said once for each stop: a reader
 /// acts on each `id` once, and only on one read within [`GateStop::FRESH`] of
 /// `at_us`, so a reader that starts late never stops for an old one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -613,7 +673,8 @@ impl GateStop {
     /// A stop, or the verdict that says it, older than this when read is not
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
-    /// How long `gate/hold` holds `all` after a stop.
+    /// How long `gate/hold` holds `all` after a stop at the least: past it,
+    /// until someone speaks to the lamp or touches it.
     pub const HOLDS: Duration = Duration::from_secs(3);
     /// `gate/hold`'s why while it holds after a stop.
     pub const WHY: &str = "stop";

@@ -24,15 +24,16 @@ pub const CHARACTER_MOST: usize = 200;
 /// pick: all of them, each person choosing), and Spanish's 20 from the same
 /// library (#10549, Cloud backend's list). Every name in Backend2's
 /// `lamp-2-tts-catalog` is here, and each name and id is here once. The
-/// first is the default, as `DefaultElevenLabsVoiceForLang` gives in English.
+/// first is the default in English: Piper, the product owner's pick (23 Dec
+/// 2026), where V1's `DefaultElevenLabsVoiceForLang` gave Rachel.
 pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
+    ("Piper", "rzgrf9VyEb0LLa824k8Q"),
     ("Rachel", "21m00Tcm4TlvDq8ikWAM"),
     ("Sarah", "EXAVITQu4vr4xnSDxMaL"),
     ("Nicole", "piTKgcLEGmPE4e6mEKli"),
     ("Terra", "aFueGIISJUmscc05ZNfD"),
     ("Maria", "vZzlAds9NzvLsFSWp0qk"),
     ("Sophie", "AEW6JTgnyoPaoB9zlK3S"),
-    ("Piper", "rzgrf9VyEb0LLa824k8Q"),
     ("Mia", "052jzHJceQiZr7ltnY0C"),
     ("Kimmy", "TmK7x2BFDD7TOVlR69J2"),
     ("Brianna", "2NzqTfQARqdn4tcBKTSh"),

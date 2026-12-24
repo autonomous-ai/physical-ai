@@ -42,6 +42,7 @@ fn sound_scores(class: &str, heard: bool, now_us: u64) -> SoundClasses {
             footsteps: at("footsteps"),
         },
         own_voice: OwnVoiceEvidence::Clear,
+        styles: Vec::new(),
     }
 }
 

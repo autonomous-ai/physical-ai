@@ -3711,12 +3711,53 @@ off nothing is declared, written or said. Code:
   path should decode as a JPEG of that moment, and the eyes' ten-second line
   should show no change in their time a look.
 
+### The stream's glimpse: `camera/glimpse` (always on with the bus)
+
+The stream shows its model the camera's newest pictures at every step while
+it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
+seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
+picture reaches `pai-thought` by a private call, never on a topic:
+
+- **The camera loop keeps the newest frame** in this process's memory, as the
+  camera made it, in place of the one before. It is kept under the
+  permission's hold it was read under, the same as `camera/image`'s: a frame
+  read under a hold that has ended goes at the loop's next turn, and every
+  close of the camera takes it. It is never written anywhere. The
+  permission is asked again as each call is answered, so a camera taken back
+  is never shown, even before the loop's next turn (Reviewer 1 on #12667).
+- **`camera/glimpse` answers on a thread of its own** (`glimpse.rs`). Each ask
+  decodes that frame at a DCT scale (`look_decode::rgb_at_least`, a 1280 by
+  960 frame at 1/2 for 640), shrinks it by the mean of what each pixel covers
+  to the longest side asked, and encodes it as a JPEG at quality 75. A look
+  never waits on it, and nothing is decoded or encoded unless the stream asks.
+- **The ask** is `{}` (640 on the longest side) or `{"longest": N}`, 160 to
+  1280. The answer is `{width, height, at_us, at_unix_ms}`, the picture
+  attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
+  older than 2 s, or none (the camera shut), is refused `no picture`.
+- **`changed_pct` says how much of the picture changed** since the one given
+  just before it, in percent, so the stream can tell a still room from a
+  waving hand. The eyes keep the mean brightness of 16 by 12 cells of the last
+  picture given, never the picture, and count the cells that moved by
+  `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
+  the 2 s before. The lamp's own turning head changes the picture too.
+- **Only `pai-thought.service` as root may ask**, as the kernel names the
+  caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
+  answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes
+  to that caller alone: no other part, no recording and nothing that carries
+  the bus off the lamp ever has it. The journal says once a minute how many
+  pictures were given, their time and their size, never a picture.
+
+The eyes' faces, people and gaze stay as they are: the fast reflexes, and the
+labels in the stream's moment. The stream decides when to ask and what it
+does with the picture (`docs/thought.md`).
+
 ### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
 
 A person near the lamp who raises a hand to it is said on `humans/gestures`
 (`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
-sure, never the picture or who), for the parts that answer it (the body,
-skills, attention). The eyes only say what they saw. Code:
+sure, never the picture or who). `pai-world` puts it in the world view
+(world.md, `seen`), from which the lamp's other parts take it, and a skill
+may read it. The eyes only say what they saw. Code:
 `crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
 rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
 bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on

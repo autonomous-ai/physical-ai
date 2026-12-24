@@ -495,6 +495,11 @@ impl Gaze {
         self.arrived_within(now_us, ARRIVAL_US)
     }
 
+    /// Whether a turn to someone arriving is being made or still owed.
+    pub fn arrival_due(&self, now_us: u64) -> bool {
+        self.owed.is_some() || self.arriving(now_us)
+    }
+
     /// Whether someone arrived within `within_us` of `now_us`.
     pub fn arrived_within(&self, now_us: u64, within_us: u64) -> bool {
         self.arrived_at

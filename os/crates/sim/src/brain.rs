@@ -42,7 +42,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
 /// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-thought` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
-/// `pai-expression` takes it for what it reads and says; its light's asks stay on the host's.
+/// `pai-expression` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
@@ -560,6 +560,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 state: TurnState::Speaking,
                 since_us: line.start_us.max(1),
                 request: None,
+                words: None,
             };
             turns.publish_json(line.start_us, &turn)?;
             open_turn = Some(turn);
@@ -1549,6 +1550,8 @@ mod tests {
                         words,
                         marks: Vec::new(),
                         ended,
+                        why: None,
+                        back_at: None,
                     })
                     .unwrap();
                     gives.reply(request, Ok(reply)).unwrap();
@@ -1968,6 +1971,8 @@ mod tests {
                     words: piece,
                     marks: Vec::new(),
                     ended: last.then_some(ended),
+                    why: None,
+                    back_at: None,
                 };
                 words
                     .reply(request, Ok(serde_json::to_value(reply).unwrap()))

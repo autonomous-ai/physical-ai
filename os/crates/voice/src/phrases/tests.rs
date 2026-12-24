@@ -2,8 +2,8 @@ use super::*;
 
 const SECOND: usize = pai_audio::RENDER_RATE as usize;
 
-fn mark(id: &str, at: u32) -> WordsMark {
-    WordsMark { id: id.into(), at }
+fn mark(id: &str, at: u32) -> WordMark {
+    WordMark { id: id.into(), at }
 }
 
 /// `told` as (mark, when in ms), or (end, when).
@@ -96,11 +96,111 @@ fn a_cut_drops_what_waits_and_says_so_once() {
     // The next line's answer begins before the coordinator has looked.
     phrases.mark(8, "line-7", mark("nod", 0));
     phrases.piece(8, Some("Yes."));
-    assert!(phrases.tick(Some(8), None, 11_000_000).is_empty());
+    phrases.samples(8, SECOND);
+    let (playing, now) = at(0);
+    assert_eq!(phrases.tick(Some(8), playing, now).len(), 1);
     phrases.piece(9, Some("No."));
     let told = phrases.tick(Some(9), None, 12_000_000);
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].ended, Some(PhrasesEnd::Cut));
+}
+
+#[test]
+fn an_answer_cut_unheard_and_said_in_another_lines_place_keeps_its_phrases() {
+    let said = |phrases: &Phrases, request| {
+        phrases.mark(request, "line-7", mark("nod", 0));
+        phrases.piece(request, Some("Hello."));
+        phrases.samples(request, SECOND);
+    };
+    let phrases = Phrases::default();
+    said(&phrases, 7);
+    assert!(phrases.tick(Some(7), None, 10_000_000).is_empty());
+    // A noise cut it before any of it was heard: not told as an end yet.
+    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
+    // The noise had no words, so its request says the answer.
+    said(&phrases, 8);
+    let (playing, now) = at(200);
+    assert_eq!(phrases.tick(Some(8), playing, now).len(), 1);
+    let over = phrases.ended(8, PhrasesEnd::Done, 12_000_000);
+    assert_eq!(read(&over), [("Done".into(), 12_000)]);
+    assert!(phrases.tick(None, None, 60_000_000).is_empty());
+
+    // The same when the new request's first word is what cuts it.
+    let phrases = Phrases::default();
+    said(&phrases, 7);
+    phrases.tick(Some(7), None, 10_000_000);
+    said(&phrases, 8);
+    assert!(phrases.tick(Some(8), None, u64::MAX / 2).is_empty());
+
+    // Never said: its end comes once it can't be any more.
+    let phrases = Phrases::default();
+    said(&phrases, 7);
+    phrases.tick(Some(7), None, 10_000_000);
+    assert!(phrases.tick(None, None, 10_100_000).is_empty());
+    assert!(phrases.tick(None, None, 30_000_000).is_empty());
+    let told = phrases.tick(None, None, 30_100_000);
+    assert_eq!(read(&told), [("Cut".into(), 10_100)]);
+}
+
+#[test]
+fn what_still_comes_of_an_older_answer_leaves_the_newer_ones_marks() {
+    let phrases = Phrases::default();
+    phrases.piece(6, Some("Before."));
+    phrases.mark(7, "line-7", mark("nod", 0));
+    phrases.samples(6, SECOND);
+    phrases.piece_over(6);
+    phrases.piece(6, Some("More."));
+    phrases.piece(7, Some("Hello."));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(0);
+    let told = phrases.tick(Some(7), playing, now);
+    assert_eq!(read(&told), [("nod".into(), 10_000)]);
+}
+
+#[test]
+fn an_exact_lines_phrases_wait_for_the_pieces_before_them() {
+    let phrases = Phrases::default();
+    let words = vec!["One sentence. ".to_owned(), "Another one.".to_owned()];
+    assert!(!phrases.has(7));
+    phrases.line(7, "line-7", &[mark("nod", 0), mark("lean", 14)], words);
+    assert!(phrases.has(7));
+    let sound = SECOND as u64;
+    // Its first piece is in; the next is being rendered.
+    phrases.laid(7, &[sound], sound);
+    let (playing, now) = at(900);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("nod".into(), 10_000)]
+    );
+    phrases.laid(7, &[sound, 2 * sound], 2 * sound);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("lean".into(), 11_000)]
+    );
+    // Cut, it is told at once: nothing says the rest of it later.
+    assert_eq!(
+        read(&phrases.tick(None, None, 11_100_000)),
+        [("Cut".into(), 11_100)]
+    );
+    assert!(phrases.has(7), "and is never taken again");
+}
+
+#[test]
+fn a_place_counts_unicode_characters_never_bytes() {
+    let phrases = Phrases::default();
+    // "Ừ, chào bạn. " is 13 characters and 18 bytes.
+    let first = "Ừ, chào bạn. ";
+    assert_eq!((first.chars().count(), first.len()), (13, 18));
+    phrases.mark(7, "line-7", mark("lean", 13));
+    phrases.piece(7, Some(first));
+    phrases.samples(7, SECOND);
+    phrases.piece(7, Some("Khỏe không?"));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(900);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("lean".into(), 11_000)]
+    );
 }
 
 #[test]
@@ -159,14 +259,37 @@ fn a_speech_tag_takes_no_time_and_a_piece_not_started_goes_with_the_next() {
     );
     phrases.piece(7, Some("Bye now"));
     phrases.samples(7, SECOND);
+    phrases.piece_over(7);
     let (playing, now) = at(10);
     let told = read(&phrases.tick(Some(7), playing, now));
-    assert_eq!(told, [("nod".into(), 10_000), ("lean".into(), 10_000)]);
+    assert_eq!(told, [("nod".into(), 10_000)]);
+    // The second piece's first word, after the first's in one sound of a
+    // second: 11 of its 18 characters in.
+    let (playing, now) = at(400);
+    let told = read(&phrases.tick(Some(7), playing, now));
+    assert_eq!(told, [("lean".into(), 10_611)]);
     // A mark after the last word goes as the words end, not when cut.
     assert_eq!(
         read(&phrases.ended(7, PhrasesEnd::Done, 11_000_000)),
         [("end".into(), 11_000), ("Done".into(), 11_000)]
     );
+}
+
+#[test]
+fn a_piece_not_started_waits_through_a_wait_sound() {
+    let phrases = Phrases::default();
+    phrases.mark(7, "line-7", mark("nod", 0));
+    phrases.piece(7, Some("Hello. "));
+    phrases.piece_over(7);
+    phrases.piece(7, None);
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(10);
+    assert!(phrases.tick(Some(7), playing, now).is_empty());
+    phrases.piece(7, Some("Bye now"));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(800);
+    let told = read(&phrases.tick(Some(7), playing, now));
+    assert_eq!(told, [("nod".into(), 11_000)]);
 }
 
 #[test]
@@ -178,4 +301,42 @@ fn held_back_for_a_person_no_time_is_told() {
     assert!(phrases.tick(Some(7), None, 10_000_000).is_empty());
     let (playing, now) = at(0);
     assert_eq!(phrases.tick(Some(7), playing, now).len(), 1);
+}
+
+/// The rest of the lamp's own line is said from the start of the sentence it
+/// was cut in, and nothing once all of it played.
+#[test]
+fn the_rest_of_a_cut_line_begins_at_the_sentence_it_was_cut_in() {
+    let story = "A small cat sat by the door. It waited all day long. Then the rain came, and it ran inside.";
+    let words = [story.to_owned()];
+    let whole = 6 * SECOND as u64;
+    let rest = |handed| rest_of_line(&words, &[whole], whole, handed);
+    assert_eq!(rest(whole).len(), 0);
+    assert_eq!(rest(whole - 1), ["Then the rain came, and it ran inside."]);
+    let middle = [
+        "It waited all day long.",
+        "Then the rain came, and it ran inside.",
+    ];
+    assert_eq!(rest(whole / 2), middle);
+    assert_eq!(rest(1).join(" "), story);
+    // In two pieces, the second still coming: the first played whole.
+    let words = ["Look at that. ".to_owned(), "There it goes.".to_owned()];
+    let one = SECOND as u64;
+    assert_eq!(rest_of_line(&words, &[one], one, one), ["There it goes."]);
+    assert_eq!(rest_of_line(&words, &[one], one + 9, one / 9).len(), 2);
+    assert_eq!(
+        sentences("It is 3.5 now... Yes"),
+        ["It is 3.5 now...", " Yes"]
+    );
+}
+
+#[test]
+fn the_rest_of_a_cut_line_is_that_lines_alone() {
+    let phrases = Phrases::default();
+    phrases.line_cut(7, vec!["There it goes.".into()]);
+    assert_eq!(phrases.rest_of(8), None);
+    assert_eq!(phrases.rest_of(7), Some(vec!["There it goes.".into()]));
+    phrases.line_cut(9, Vec::new());
+    assert_eq!(phrases.rest_of(7), None);
+    assert_eq!(phrases.rest_of(9), None);
 }

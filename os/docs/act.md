@@ -32,7 +32,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
     from `pai-body` alone: what holds the lamp, and the head's lease, count
     only from their one writer;
-  - `world/state`;
+  - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk` and `skills/run`, plus `act/turns`, what became of each request, and,
@@ -113,8 +113,12 @@ light and a paired computer's moves go as before.
   PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
   and it goes as the voice begins that phrase (`voice/phrase`, from
   `pai-voice.service` as root alone; `phrases.rs`):
+  - a move goes 200 ms before its phrase sounds, or at once if that is told
+    later: the head and the base take about that long to start (the test lamp,
+    23 Dec; the shoulder about 360 ms, so it still starts a little after). A
+    light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
-    are weighed as the phrase sounds, at the talker's rank (4);
+    are weighed as it goes, at the talker's rank (4);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is
@@ -125,6 +129,11 @@ light and a paired computer's moves go as before.
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say.
+  When the talk is passed over, the talker never sees them, so `pai-act` asks
+  its `moves` and its `light` (at `level`) itself, as the step's own acts:
+  `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
+  holds, so a muted lamp still nods, and after a stop nothing plays. A talk
+  asked again leaves none.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
@@ -154,7 +163,9 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-call`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. With no verdict within 8 s it's passed over.
+  the lamp. A pause `pai-call` is still `unsure` of is no verdict: "Hey Lamp"
+  itself can sound like a stop, so the talk waits for the next one. With no
+  verdict within 8 s it's passed over.
 - A person's own app (`from: app`) is never held by the lamp's own holds, nor
   by the lease, which is often its own.
 
@@ -166,13 +177,17 @@ them into the parts' names. That is translation, not meaning:
 - **body:** one of `nod`, `glance`, `lean`, `look`, `turn away` at the head of
   `what` ("glance at the door" is `glance`), or one of the body's own names,
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
-  `look_left` then `look_right`, and `turn away` is `look_down`. `look` and
+  `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
   back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
-  `perk_up`, `bob`, #12592) go by their names the same way, and `args.level`
+  `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
+  which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`.
-- **light:** `warm` (level 3), `dim` and `lift` (one level from the light last
-  asked), `settle` (given back with no id, ending the light it gives back),
+- **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
+  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`).
+  Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in
+  the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
+  `settle` (given back with no id, ending the light it gives back),
   `off`, or one of the ring's ten colours at `args.level`.
 
 ## `policy/decisions`, until 10 January 2027

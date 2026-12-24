@@ -1017,3 +1017,77 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
     assert!(clip.contains("nod"), "{clip}");
     assert!(listener.accept().is_err(), "no line was asked");
 }
+
+/// The tutorial's evening plan, whose work goes to an agent, asked by the mind as its function:
+/// a person's ask starts it, and its note goes back so the lamp says what it is starting. The
+/// lamp's own ask never does.
+#[test]
+fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
+    let dir = tempfile::Builder::new()
+        .prefix("w")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../sdk/guide/tutorials/skills/evening-plan");
+    let skill = root.join("skills/evening-plan");
+    copy(&guide, &skill);
+    copy(&guide.join("scripts"), &skill.join("scripts"));
+    // Put on from the Store: only such a skill, or one its owner pushed, may carry a script.
+    let installed = pai_skills::package::Installed {
+        sha256: "ab".repeat(32),
+        manifest: pai_skills::package::Manifest {
+            format: 1,
+            name: "evening-plan".into(),
+            version: "1.0.0".into(),
+            files: Vec::new(),
+        },
+        from_store: true,
+    };
+    fs::write(
+        skill.join(pai_skills::package::INSTALLED_FROM),
+        serde_json::to_vec(&installed).unwrap(),
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1").args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--state-dir".as_ref(),
+        root.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |id: &str, priority: &str| loop {
+        let body = json!({"id": id, "cause": "l-1", "skill": "evening-plan", "impulse": null,
+            "claim": {"source": "mind", "priority": priority,
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let own = ask("d-1-a1", "skill");
+    assert_eq!(own["accepted"], false, "{own}");
+    assert_eq!(own["why"], "needs_owner", "{own}");
+    let persons = ask("d-2-a1", "person");
+    assert_eq!(persons["accepted"], true, "{persons}");
+    let note = persons["next"].as_str().expect("what to say");
+    assert!(note.contains("think it over"), "{note}");
+}

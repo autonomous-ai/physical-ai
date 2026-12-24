@@ -19,7 +19,7 @@ qualification work.
 | Fresh retained input admitted to the current turn | The listening face: cool, at once, brighter with the person's voice. |
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
 | Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
-| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
+| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
 | New admitted question, privacy closure, expired authority or stop | Retire the old cue under its original identity. A successor can obtain its own cue. |
@@ -258,6 +258,13 @@ muted keep their own faces.
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 | Asleep | 0.7 | 7.4 s | every 10 to 23 s |
+
+**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
+couldn't be seen while it answered). The speaking face takes the colour of
+`mood/state`'s `felt` (`ring_face::speaking`), eased in over about a second even in the middle
+of an answer: gold when happy, yellow when excited, blue when sad. It follows
+the voice as before. Joy keeps more light between the words, sorrow less, and
+the loudest word reaches the colour's full glow with any feeling.
 
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
 looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
@@ -1051,14 +1058,15 @@ from playback and does not know whether ambient speech addresses Lamp.
 ALSA acceptance/retirement are software/driver boundaries, not optical or
 acoustic measurements. Stillness, silence and an unlit ring are valid behavior.
 
-### A computer's mark: seeing or hearing through the lamp
+### No computer's mark
 
-While a paired computer streams the lamp's camera or its microphone, and for a moment at each snapshot, the ring shows **one small steady dot**: the top pixel (`ring_mark::MARK_PIXEL`), red like a camera's recording light. It's bright on a lit ring (`MARK_BRIGHT`, 120/0/0, under the ring's ceiling as everything is) and dim on a dark one (`MARK_DIM`, 24/0/0): on lamp-75c9 (30 Oct) a dim white dot was lost in the person's bright white light. One pixel and steady, so it never reads as the mute's dark-red breath around the whole ring. It's drawn over every frame the ring draws, a turn's face, a resting frame and a skill's light alike, so a person can always tell. It never breathes or moves, so it never reads as the lamp's own mood.
-- **Who asks for it:** `pai-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
-- **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
-- **Always on:** the ring takes it whenever it has the bus, behind no switch. pai-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. The kit's bridge and `pai-seen` read that word; pai-control does not wait for it: its camera, microphone and speaker are gated by the privacy slide and the mute (control.md, "The camera").
-- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`; a paired computer's camera and microphone go on, gated by the slide and the mute. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
+The ring draws **no camera mark**. It used to draw one red dot at the top
+while a paired computer used the lamp's camera or microphone, and tell each
+asker on `light/mark_drawn` that it had drawn it (#4521). The product owner
+asked for it to go (23 Dec, PM on #12464 c7975150391), and the ring stopped
+drawing it after its askers stopped asking. The camera and the microphone
+are kept private by the gate: the slide, the mute and the voice's privacy.
+Pixel 0 shows what any light gives it, a computer's own pixels included.
 
 ## Explicit qualification option
 

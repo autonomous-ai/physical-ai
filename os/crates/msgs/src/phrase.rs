@@ -1,5 +1,5 @@
 //! The lamp's words and its moves together (`docs/brain-v3-contract.md`,
-//! `voice/phrase`): the writer of the words marks a phrase ([`WordsMark`]),
+//! `voice/phrase`): the writer of the words marks a phrase ([`WordMark`]),
 //! apart from the words, and `pai-voice` says when that phrase plays
 //! ([`VoicePhrase`]). What a mark stands for, a move or a light, is known to
 //! its writer and to `pai-act`, never to the voice.
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// A phrase of the lamp's words that something goes with. It is given no
 /// later than the first word of its phrase.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WordsMark {
+pub struct WordMark {
     /// The writer's own, one of a kind in its answer.
     pub id: String,
     /// How many characters of the whole answer's words come before the
@@ -19,7 +19,7 @@ pub struct WordsMark {
     pub at: u32,
 }
 
-impl WordsMark {
+impl WordMark {
     /// The most marks one answer has: past it, the rest are dropped.
     pub const MOST: usize = 32;
 

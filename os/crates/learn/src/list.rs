@@ -100,8 +100,8 @@ fn cut(text: &str, most: usize) -> String {
 
 /// The new list from the model's answer: its JSON object's `list`, also inside a code fence or
 /// after words, each entry trimmed, cut at [`MOST_ENTRY_CHARS`], empty and repeated ones dropped,
-/// at most [`MOST_ENTRIES`]. Refused, with no list, when the answer holds no such object: the old
-/// list then stands.
+/// at most [`MOST_ENTRIES`]. Refused, with no list, when the answer holds no such object or an
+/// entry that isn't text: the old list then stands.
 pub fn read(answer: &str) -> Result<Vec<String>, String> {
     let start = answer.find('{').ok_or("the answer holds no JSON object")?;
     let end = answer.rfind('}').ok_or("the answer holds no JSON object")?;
@@ -115,7 +115,12 @@ pub fn read(answer: &str) -> Result<Vec<String>, String> {
         .and_then(Value::as_array)
         .ok_or("the answer's JSON has no `list` array")?;
     let mut list: Vec<String> = Vec::new();
-    for entry in entries.iter().filter_map(Value::as_str) {
+    for entry in entries {
+        // An entry that isn't text is a broken answer, never an empty list (Reviewer 4 on
+        // #12783).
+        let entry = entry
+            .as_str()
+            .ok_or("an entry of the answer's list is not text")?;
         let entry = cut(entry.trim(), MOST_ENTRY_CHARS);
         if !entry.is_empty() && !list.contains(&entry) {
             list.push(entry);
@@ -216,6 +221,8 @@ mod tests {
             "{\"items\": []}",
             "{\"list\": \"Sam\"}",
             "{bad json}",
+            "{\"list\": [1, 2]}",
+            "{\"list\": [\"Sam\", null]}",
         ] {
             assert!(read(answer).is_err(), "{answer:?}");
         }
