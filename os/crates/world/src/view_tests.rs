@@ -627,6 +627,9 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 #[test]
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
+    // What it did stays, however many asks are passed over after it.
+    let did = told("body", "m-1", Some("l-1"), "move.nod", "did", T0);
+    run.feed(Input::Outcome, "body", T0, did);
     for n in 0..12u64 {
         let at = T0 + n * S;
         let mut outcome = told(
@@ -640,11 +643,16 @@ fn the_last_acts_keep_the_newest_eight() {
         outcome["why"] = json!("paused");
         run.feed(Input::Outcome, "skills", at, outcome);
     }
-    let last = run.world.view(T0 + 12 * S, false).lamp.unwrap().last;
-    assert_eq!(last.len(), 8);
-    assert_eq!(last[0].act, "act4");
-    assert_eq!(last[7].act, "act11");
-    assert_eq!(last[7].why.as_deref(), Some("paused"));
+    let view = run.world.view(T0 + 12 * S, false);
+    view.check().unwrap();
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.last.len(), 1);
+    assert_eq!(lamp.last[0].act, "move.nod");
+    let passed = lamp.passed;
+    assert_eq!(passed.len(), 8);
+    assert_eq!(passed[0].act, "act4");
+    assert_eq!(passed[7].act, "act11");
+    assert_eq!(passed[7].why.as_deref(), Some("paused"));
 }
 
 #[test]
@@ -1604,6 +1612,94 @@ fn the_focus_shows_while_fresh_and_nobody_is_no_focus() {
     assert!(
         said.get("focus").is_none(),
         "left out while not known: {said}"
+    );
+}
+
+/// Contract 0.115: the light at rest, whose it is, since when, and whether
+/// the ring really shows it.
+#[test]
+fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
+    let mut run = Replay::new();
+    let blue = json!({"on": true, "colour": "blue", "level": 3});
+    let warm = json!({"on": true, "colour": "warm", "level": 2});
+    // The replay's wall clock stands still: asked 60 s before its now.
+    let person = json!({"person": warm, "person_at_ms": 1_899_999_940_000_u64});
+    let over = |source: &str, id: Option<&str>, taken: u64| {
+        let mut show = person.clone();
+        show["request"] = json!({"claim": {"source": source, "priority": "skill",
+            "clock_id": "boot", "until_us": taken + 10 * S}, "light": blue});
+        if let Some(id) = id {
+            show["request"]["id"] = json!(id);
+        }
+        show["taken_at_us"] = json!(taken);
+        show
+    };
+    let light = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().light;
+    let begun = T0 + 100 * S;
+    assert_eq!(light(&mut run, begun), None, "nothing said yet");
+    // Nobody has asked since the start: the one the ring kept, since when
+    // isn't known.
+    run.feed(Input::LightShow, "light", begun, json!({}));
+    assert_eq!(light(&mut run, begun), None);
+    run.feed(Input::LightState, "ring", begun, blue.clone());
+    let kept = light(&mut run, begun).unwrap();
+    assert_eq!((kept.whose, kept.since_us), (LightOwner::Person, None));
+    assert_eq!(kept.light.colour, "blue");
+    run.feed(Input::LightShow, "light", begun, person.clone());
+    run.feed(Input::LightDrawn, "ring", begun, warm.clone());
+    let own = light(&mut run, begun).unwrap();
+    assert_eq!((own.whose, own.drawn), (LightOwner::Person, true));
+    assert_eq!(own.since_us, Some(begun - 60 * S), "when they asked");
+    // A skill's, over it, renewed: since it began, and not the person's.
+    for s in 1..=4 {
+        let at = begun + s * S;
+        run.feed(
+            Input::LightShow,
+            "light",
+            at,
+            over("skill:calm", Some("run-4"), at),
+        );
+    }
+    let skills = light(&mut run, begun + 4 * S).unwrap();
+    assert_eq!(skills.whose, LightOwner::Skill);
+    assert_eq!(skills.skill.as_deref(), Some("calm"));
+    assert_eq!(skills.ask.as_deref(), Some("run-4"));
+    assert_eq!(skills.since_us, Some(begun + S));
+    // Asked for again under a new id, as the stream does at each step: the
+    // same light, since the same time.
+    run.feed(
+        Input::LightShow,
+        "light",
+        begun + 4 * S,
+        over("skill:calm", Some("run-5"), begun + 4 * S),
+    );
+    let again = light(&mut run, begun + 4 * S).unwrap();
+    assert_eq!(again.ask.as_deref(), Some("run-5"));
+    assert_eq!(again.since_us, skills.since_us);
+    // A talk's face is over it: the ring says nothing of it.
+    assert!(!skills.drawn);
+    run.feed(Input::LightDrawn, "ring", begun + 4 * S, blue.clone());
+    assert!(light(&mut run, begun + 4 * S).unwrap().drawn);
+    // Given back: the person's again, since they asked for it.
+    run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
+    let back = light(&mut run, begun + 5 * S).unwrap();
+    assert_eq!((back.whose, back.since_us), (own.whose, own.since_us));
+    // Each asker by its name, in this one place.
+    for (source, whose) in [
+        ("pai-act", LightOwner::Lamp),
+        ("expression-notice", LightOwner::Mood),
+        ("control:c_1", LightOwner::Computer),
+        ("cloud", LightOwner::App),
+        ("someone", LightOwner::Part),
+    ] {
+        let at = begun + 6 * S;
+        run.feed(Input::LightShow, "light", at, over(source, None, at));
+        assert_eq!(light(&mut run, at).unwrap().whose, whose, "{source}");
+    }
+    assert_eq!(
+        light(&mut run, begun + 10 * S),
+        None,
+        "pai-light went silent"
     );
 }
 

@@ -299,7 +299,9 @@ impl Ring {
             self.shown = Some(light.clone());
             let said = json!({"on": light.on, "colour": light.colour, "level": light.level});
             self.drawn.publish_json(now, &said)?;
-            self.state.publish_json(now, &said)?;
+            // As the real ring: the person's own light, whatever is shown over it.
+            let own = self.person.clone().unwrap_or_else(rest);
+            self.state.publish_json(now, &own)?;
         }
         // The marks: each held mark stays drawn until its claim lapses, and
         // the ring says so every 250 ms, as long as it draws it.
@@ -630,6 +632,26 @@ mod tests {
             let declared = bus.declaration(topic).unwrap();
             assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(Light::TYPE));
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `light/state` is the person's own light, also while another's is shown.
+    #[test]
+    fn the_persons_light_is_said_as_theirs_under_anothers() {
+        let (mut ring, mut asker, clock, root) = asked("own-under");
+        let now_us = pai_bus::monotonic_us();
+        let request = json!({"claim": {"source": "skill:calm", "priority": "skill",
+            "clock_id": clock, "until_us": now_us + 5_000_000},
+            "light": {"on": true, "colour": "blue", "level": 4}});
+        asker.publish_json(now_us, &request).unwrap();
+        ring.step(&clock).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let said = |topic: &str| {
+            let message = bus.latest(topic).unwrap().unwrap();
+            message.parse::<Light>().unwrap()
+        };
+        assert_eq!(said("light/drawn").colour, "blue");
+        assert_eq!(said(Light::TOPICS[1]), rest());
         let _ = std::fs::remove_dir_all(&root);
     }
 

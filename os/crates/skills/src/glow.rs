@@ -204,6 +204,10 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Glow {
     glows: Glows,
     source: String,
+    /// The id of the light it asks for, the same through every step and
+    /// renewal of the run: `pai-light` then ends it with one `robot/outcome`
+    /// (contract 0.115). It names no skill, as a run may hide its own.
+    id: String,
     /// What the run's light steps have made of the light so far: the light
     /// shown before the run, then each step's.
     light: Option<Light>,
@@ -299,6 +303,15 @@ fn heard(outranked: Option<&mut Subscriber>, source: &str, by: &mut Vec<String>)
     }
 }
 
+/// An id no other light of a skill's has had, on this start or another.
+fn light_id() -> String {
+    static START: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let start = START.get_or_init(pai_ipc::monotonic_us);
+    let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("skill-light-{start:x}-{number}")
+}
+
 impl Glow {
     /// A run of `skill`, with the light `shown` before it, if known.
     pub fn new(glows: &Glows, skill: &str, shown: Option<Light>) -> Self {
@@ -308,9 +321,15 @@ impl Glow {
         Self {
             glows: glows.clone(),
             source,
+            id: light_id(),
             light: shown,
             renewing: None,
         }
+    }
+
+    /// Whether the ring was asked for any of the run's light.
+    pub fn is_asked(&self) -> bool {
+        self.renewing.is_some()
     }
 
     /// Asks the ring for what `call`, a light, a dim or the light going
@@ -355,7 +374,7 @@ impl Glow {
         };
         let until_us = pai_ipc::monotonic_us() + GLOW_HOLDS_US;
         let asking = (light.clone(), pattern, fade);
-        let delivered = match ask_ring(&self.glows, &self.source, &asking, until_us) {
+        let delivered = match ask_ring(&self.glows, (&self.source, &self.id), &asking, until_us) {
             Ok(delivered) => delivered,
             Err(error) => return format!("{what}: light/request not written ({error})"),
         };
@@ -374,6 +393,7 @@ impl Glow {
                 let (stop, stopped) = mpsc::channel::<()>();
                 let (glows, source, again) =
                     (self.glows.clone(), self.source.clone(), Arc::clone(&held));
+                let id = self.id.clone();
                 let thread = std::thread::spawn(move || {
                     let mut by = Vec::new();
                     // Asked again on the program's clock; each claim
@@ -385,7 +405,7 @@ impl Glow {
                         seen(drawn.as_mut(), &source, &again, &glows.pulses);
                         let asked = locked(&again).clone();
                         let until_us = pai_ipc::monotonic_us() + GLOW_HOLDS_US;
-                        if let Err(error) = ask_ring(&glows, &source, &asked, until_us) {
+                        if let Err(error) = ask_ring(&glows, (&source, &id), &asked, until_us) {
                             eprintln!("pai-skills: {source}'s light not asked again: {error}");
                         }
                     }
@@ -434,6 +454,7 @@ impl Glow {
         let Self {
             glows,
             source,
+            id,
             renewing,
             ..
         } = self;
@@ -444,7 +465,7 @@ impl Glow {
         // A time already passed: the ring lets it go at once, and shows the
         // person's light again.
         let until_us = pai_ipc::monotonic_us().saturating_sub(1);
-        let back = match ask_ring(&glows, &source, &asked, until_us) {
+        let back = match ask_ring(&glows, (&source, &id), &asked, until_us) {
             Ok(_) => "light given back: asked again with a time already passed".into(),
             Err(error) => format!(
                 "light not given back at once: light/request not written ({error}); the ring lets it go within {} s",
@@ -491,7 +512,7 @@ pub fn asked(call: &Call, from: Option<&Light>) -> Option<Light> {
 /// as a ring that never got it shows nothing.
 fn ask_ring(
     glows: &Glows,
-    source: &str,
+    (source, id): (&str, &str),
     (light, pattern, fade_ms): &Asked,
     until_us: u64,
 ) -> io::Result<usize> {
@@ -506,7 +527,7 @@ fn ask_ring(
         pattern: *pattern,
         fade_ms: *fade_ms,
         pixels: None,
-        id: None,
+        id: Some(id.to_owned()),
         cause: None,
     };
     let published = locked(&glows.out).publish_json(pai_ipc::monotonic_us(), &request)?;
@@ -621,6 +642,9 @@ mod tests {
         assert_eq!(first[0].light, light(true, "white", 5));
         assert_eq!(first[0].claim.source, "skill:desk-tutor");
         assert_eq!(first[0].claim.priority, Priority::Skill);
+        // One ask for the whole run, by its id, that names no skill.
+        let id = first[0].id.clone().unwrap();
+        assert!(pai_msgs::is_id(&id) && !id.contains("desk"), "{id}");
         assert_eq!(first[0].claim.clock_id, "boot-test");
         assert!(first[0].claim.holds_at("boot-test", now));
         // A dim in the same run steps down from the light asked.
@@ -635,6 +659,7 @@ mod tests {
                     && request.claim.holds_at("boot-test", pai_ipc::monotonic_us())),
             "{again:?}"
         );
+        assert!(again.iter().all(|request| request.id.as_ref() == Some(&id)));
         assert_eq!(
             glow.give_back().as_deref(),
             Some("light given back: asked again with a time already passed")

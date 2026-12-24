@@ -1341,12 +1341,19 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
     assert_eq!(next(false).0, (None, None), "said again each second");
     // A move that still comes by the mood socket is nobody's ask, and is said all the same; the
     // body's own shift at rest isn't.
-    for source in [None, Source::new("person")] {
-        f.door.borrow_mut().step(&playing("nod", source), &[]);
-        assert_eq!(next(true).0, (None, Some("other".into())));
-        f.door
-            .borrow_mut()
-            .step(&playing(clips::SETTLE.name, None), &[]);
+    // Asked, v1's `idle` has the name of a shift, and is told as the asked move it is.
+    let asked = |name, source| Glimpse {
+        gesture_asked: true,
+        ..playing(name, source)
+    };
+    for (name, source) in [
+        ("nod", None),
+        ("nod", Source::new("person")),
+        ("idle", None),
+    ] {
+        f.door.borrow_mut().step(&asked(name, source), &[]);
+        assert_eq!(next(true).0, (None, Some("other".into())), "{name}");
+        f.door.borrow_mut().step(&playing("idle", None), &[]);
         assert_eq!(next(true).0, (None, None));
     }
 }
@@ -1942,6 +1949,9 @@ fn after_a_turn(
             }
         },
         |g| {
+            // The motor loop tells an asked move from the body's own, for `body/now`.
+            let asked = matches!(g.gesture, Some("wave" | "wave-2" | "nod"));
+            assert_eq!(g.gesture_asked, asked, "{:?}", g.gesture);
             if g.gesture == Some("wave") && began.get().is_none() {
                 began.set(Some(seen_at.get()));
             }
