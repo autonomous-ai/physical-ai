@@ -61,8 +61,8 @@ pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
 /// A line called for the talker is what the stream's next steps are about
 /// for this long: a step takes a few seconds, and one may wait behind another.
 const TALKERS_LINE_US: u64 = 15_000_000;
-/// A timer waits this long before it is judged: `pai-call` takes a line as the stream's (`for_me`) only
-/// from the same step that asks the timer, so its verdict comes just after the ask.
+/// A timer waits this long before it is judged: `pai-call` takes a line on the stream's word (`for_me`)
+/// only from the same step that asks the timer, so its verdict comes just after the ask.
 const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
 const STALE_US: u64 = 3_000_000;
@@ -1702,14 +1702,14 @@ fn timer_call(
         "id": id, "cause": cause, "claim": claim(priority)})
 }
 
-/// Whether the stream's timer is the talker's to set: a line called by the name, the window, a touch
-/// or typing goes to the talker, which sets what it asks by itself, and the stream hears the same
-/// line and may ask it too. A line the stream alone called (`for_me`) has no talker's tools behind it.
+/// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
+/// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
+/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
+/// asks for none.
 fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
     use pai_msgs::CalledWhy;
     called.is_some_and(|(why, at_us)| {
-        !matches!(why, CalledWhy::ForMe | CalledWhy::Computer)
-            && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
+        why != CalledWhy::Computer && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
     })
 }
 
@@ -1999,7 +1999,7 @@ mod tests {
         assert_eq!(timer.check(), Ok(()));
         for (called, talkers) in [
             (None, false),
-            (Some((CalledWhy::ForMe, 17_000_000)), false),
+            (Some((CalledWhy::ForMe, 17_000_000)), true),
             (Some((CalledWhy::Name, 17_000_000)), true),
             (Some((CalledWhy::Window, 17_000_000)), true),
             (Some((CalledWhy::Name, 4_000_000)), false),
@@ -2008,8 +2008,8 @@ mod tests {
         ] {
             assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
         }
-        // The stream's own yes comes just after its timer, so that waits a moment for it: a line called
-        // by the name shortly before isn't what it is about.
+        // The stream's own yes comes just after its timer, so that waits a moment for it: a line it
+        // took then is the talker's.
         const S: u64 = 1_000_000;
         let mut timers = Timers::default();
         timers.waiting.push_back((timer.clone(), 20 * S));
@@ -2019,14 +2019,18 @@ mod tests {
                 .is_empty()
         );
         let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
-        assert_eq!(timers.due(for_me, 21 * S), [(timer.clone(), None)]);
+        let talkers = [(timer.clone(), Some("not_ours"))];
+        assert_eq!(timers.due(for_me, 21 * S), talkers);
+        // One of its own idea, with nobody's line behind it, is set.
+        timers.waiting.push_back((timer.clone(), 20 * S));
+        assert_eq!(timers.due(None, 21 * S), [(timer.clone(), None)]);
         timers.set(&timer);
         // Asked again by its next steps while it runs, it is the same timer; another label is not.
         for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
             timers.waiting.push_back((asked(id, what), 25 * S));
         }
         let why: Vec<_> = timers
-            .due(for_me, 26 * S)
+            .due(None, 26 * S)
             .into_iter()
             .map(|due| due.1)
             .collect();
@@ -2034,7 +2038,7 @@ mod tests {
         // Once it rang, tea may be timed again.
         timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
         let why: Vec<_> = timers
-            .due(for_me, 621 * S)
+            .due(None, 621 * S)
             .into_iter()
             .map(|due| due.1)
             .collect();

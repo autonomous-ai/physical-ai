@@ -701,9 +701,9 @@ pub enum Out {
     /// The route refused the step for its picture: it goes on without, and this many have been
     /// refused so far.
     ImagesRefused(u64, u64),
-    /// A step whose early "for me" went out ended with no talk, or failed: the line was called
-    /// and gets no answer (Hearing asked for the count).
-    EarlyYesUnanswered(u64),
+    /// A step asked this many things a person had said to the lamp asks for, a talk that answers
+    /// them, or an act or work they asked for: the talker's, so left out.
+    TheTalkers(u64, usize),
 }
 
 /// The conversation: the opening, the day so far, and an entry for each thing that happened since.
@@ -998,8 +998,6 @@ struct Running {
     /// The line that started this step, for its early "for me" (`thought/listening`); none for a
     /// clock step or one an event started.
     early_line: Option<String>,
-    /// Whether that early "for me" went out.
-    early_sent: bool,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// Its rows in the day's record, if one is kept.
@@ -1834,7 +1832,6 @@ impl Stream {
             seeing,
             seen_at_us,
             early_line,
-            early_sent: false,
             withheld: self.withheld,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
@@ -1992,7 +1989,6 @@ impl Stream {
             && let Some(line) = running.early_line.take()
             && ForMe::of(&running.line_ids, &named).has(&line)
         {
-            running.early_sent = true;
             let step = step_id(&self.run, running.id);
             self.answer_line(Some(step), &line, true, now_us);
         }
@@ -2001,13 +1997,6 @@ impl Stream {
         {
             let running = self.running.take().expect("a step is running");
             let took = running.began.elapsed();
-            // An early yes can't be taken back: a step that then has no talk and no act the person
-            // asked for, or fails, leaves its line called and unanswered. Counted (Hearing's rule 4).
-            let talked = |record: &record::Record| {
-                let talk = |act: &record::Action| act.kind == record::Kind::Talk;
-                !record.asked.is_empty() || record.actions.iter().any(talk)
-            };
-            let answers = matches!(&said, Ok(text) if record::parse(text).is_ok_and(|record| talked(&record)));
             match &said {
                 Ok(text) => {
                     let refused = record::parse(text).err();
@@ -2020,25 +2009,11 @@ impl Stream {
                 }
                 Err(why) => running.ended(now_us, "failed", None, Some(why)),
             }
-            if running.early_sent && !answers {
-                out.push(Out::EarlyYesUnanswered(running.id));
-            }
             match said {
                 Ok(text) => {
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
-                            // A glance goes left, then right, as a person's would.
-                            .map(|record| record::packaged(record, running.id % 2 == 1))
-                            .map(|record| {
-                                let line = about(
-                                    &running.line_ids,
-                                    running.cause,
-                                    &running.cause_id,
-                                    &record.answers.listening,
-                                );
-                                offered(record, line)
-                            })
                     });
                     // Each line it was told gets its answer, a record refused or not: the model
                     // did hear it.
@@ -2057,6 +2032,24 @@ impl Stream {
                             now_us,
                         );
                     }
+                    // The lines judged, what answers them is left out before the rest is packaged:
+                    // the step's move and light would go with its talk.
+                    let mut theirs = Vec::new();
+                    let record = record.map(|record| {
+                        let called = |line: &str| {
+                            let mut lines = self.called.iter();
+                            lines.any(|(id, called)| id == line && called.open)
+                        };
+                        let (record, left_out) = its_own(record, said.as_ref(), called);
+                        if !left_out.is_empty() {
+                            out.push(Out::TheTalkers(running.id, left_out.len()));
+                        }
+                        theirs = left_out;
+                        // A glance goes left, then right, as a person's would.
+                        record::packaged(record, running.id % 2 == 1)
+                    });
+                    // Its history shows none of them either, or it writes them again.
+                    let text = record::without(&text, &theirs);
                     match record {
                         Ok(record) => {
                             if !record.dropped.is_empty() {
@@ -2326,12 +2319,11 @@ pub fn refused(why: &str) -> bool {
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
 }
 
-/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-act`
-/// says it only once `pai-call` took that line as for the lamp. The model may name it in the
-/// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
-/// named, a talk answers the line that started its step, or else the newest line this moment
-/// told, so a reply in a clock step after a line is held to `pai-call` too. Only a talk in a
-/// moment that told no line is the lamp's own, answering nobody.
+/// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's
+/// that a person asked for (`(asked)`). The model may name a talk's in its args
+/// (`{"answers": "line-9"}`), and it must be a line this moment told. With none named, it is the
+/// line the step is about ([`about`]). None in a moment that told no line. What becomes of them is
+/// [`its_own`]'s.
 fn answered(
     mut record: record::Record,
     told: &[String],
@@ -2340,6 +2332,10 @@ fn answered(
 ) -> Result<record::Record, Refused> {
     let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
     for (n, action) in record.actions.iter_mut().enumerate() {
+        if action.kind == record::Kind::Task {
+            action.answers = started_by_a_line.clone();
+            continue;
+        }
         if action.kind != record::Kind::Talk {
             // Asked for by a person, in the line the step is about; with no line told, nobody
             // asked, and it is the lamp's own.
@@ -2376,16 +2372,32 @@ fn about(
     })
 }
 
-/// The talk made of a step's task ([`record::packaged`]) answers the line its step is about, as
-/// any other talk of the step does: with none named it went as the lamp's own remark, and could
-/// hold the voice while the person's answer came (the laptop team on #12464, 24 Dec).
-fn offered(mut record: record::Record, about: Option<String>) -> record::Record {
-    for action in &mut record.actions {
-        if action.kind == record::Kind::Talk && action.answers.is_none() {
-            action.answers = about.clone();
+/// The step's own actions, and the lines of the model's text that asked the ones left out as the
+/// talker's ([`record::Record::lines`]): words said to the lamp are the talker's alone (the product
+/// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
+/// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
+/// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+fn its_own(
+    mut record: record::Record,
+    said: Option<&Listened>,
+    called: impl Fn(&str) -> bool,
+) -> (record::Record, Vec<usize>) {
+    let for_me = matches!(said, Some(Listened::ForMe(_)));
+    let mut theirs = Vec::new();
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
+    record.actions.retain_mut(|action| {
+        let written = lines.next();
+        let line = action.answers.take();
+        let own = line.is_none_or(|line| !for_me && !called(&line));
+        if !own {
+            theirs.extend(written);
         }
-    }
-    record
+        own
+    });
+    // Its places are the old ones, and what they marked has been settled here.
+    record.asked.clear();
+    (record, theirs)
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.
