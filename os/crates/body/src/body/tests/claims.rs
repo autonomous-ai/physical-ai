@@ -29,10 +29,15 @@ impl Fixture {
         ))
         .unwrap();
         // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills.
-        let skills_fixture = [Writer::new("pai-skills.service", "root")];
-        let allowed = if unit == "pai-skills.service" {
-            &skills_fixture[..]
+        // The development host lacks the product's pai account for Skills,
+        // Choice and Act.
+        let pai_fixture = [Writer::new(unit, "root")];
+        let allowed = if matches!(
+            unit,
+            "pai-skills.service" | "pai-choice.service" | "pai-act.service"
+        ) {
+            assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
+            &pai_fixture[..]
         } else {
             crate::claims::CALLERS
         };
@@ -150,6 +155,78 @@ fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
         assert!(fastest <= 120, "{fastest} counts a second");
     }
     assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
+    // It hands over 60 % in, and is said done all the way in: past the
+    // hand-over point at a pace half as slow again, and before 0.8 s.
+    let over = crate::blend::hand_over_at(lean).unwrap();
+    assert_eq!(over, Duration::from_micros(lean.duration_us() * 4 / 29));
+    let done = crate::body::TICK * clips::LEAN_IN_STEPS as u32;
+    assert!(
+        done >= over.mul_f32(1.5) && done <= Duration::from_millis(800),
+        "{done:?}"
+    );
+    assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
+}
+
+/// A lean asked through `body/move` is said done once it is in
+/// (`clips::LEAN_IN_STEPS`), so `pai-choice`'s next move follows over its
+/// way back. Its own end, when the look takes over, is not said again.
+#[test]
+fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 10_000_000;
+    let at = |step, gesture, source| crate::body::Glimpse {
+        step,
+        gesture,
+        gesture_source: source,
+        ..Default::default()
+    };
+    assert!(f.ask("lean-1", "lean", Priority::Conversation, boot, until));
+    let (_, _, lean) = f.door.borrow().take().unwrap();
+    let began = 100;
+    for step in began..began + clips::LEAN_IN_STEPS {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("lean"), Some(lean)), &[]);
+    }
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+    f.door.borrow_mut().step(
+        &at(began + clips::LEAN_IN_STEPS, Some("lean"), Some(lean)),
+        &[],
+    );
+    let done = f.next();
+    assert_eq!(
+        (done.ask.as_str(), done.what.as_str(), done.outcome),
+        ("lean-1", "move.lean", Went::Did)
+    );
+    // The look takes over the lean's way back, and plays to its end.
+    assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
+    let (_, _, look) = f.door.borrow().take().unwrap();
+    for step in 140..150 {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("look_right"), Some(look)), &[]);
+    }
+    let mut over = at(150, None, None);
+    over.gesture_finished = true;
+    f.door.borrow_mut().step(&over, &[]);
+    let end = f.next();
+    assert_eq!(
+        (end.ask.as_str(), end.outcome),
+        ("look-1", Went::Did),
+        "{end:?}"
+    );
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -170,7 +247,10 @@ fn every_named_move_plays_and_reports_once() {
         );
         let (clip, priority, source) = f.door.borrow().take().unwrap();
         assert!(!idle::is_move(clip));
-        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        // v1's moves play whole, as recorded (up to 18 s): a longer run.
+        let v1 = crate::v1_moves::NAMES.iter().any(|(v1, _)| *v1 == name);
+        let aim = crate::aim::named(name).is_some();
+        let (mut lamp, mut clock) = folded(Duration::from_secs(if v1 || aim { 45 } else { 22 }));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let time = clock.time.clone();
@@ -222,6 +302,11 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
+            // As recorded, an arm-heavy v1 move may be refused whole by V1's
+            // anti-tip rule from this pose; never played cut.
+            assert_eq!(end.why.as_deref(), Some("anti_tip"), "{end:?}");
+            eprintln!("{name}: refused whole by the anti-tip rule from this pose");
         } else {
             assert_eq!(end.outcome, Went::Did, "{end:?}");
             if face {
@@ -235,6 +320,33 @@ fn every_named_move_plays_and_reports_once() {
             .unwrap()
             .is_none()
     );
+}
+
+/// A curious move (piece Q) plays at the level its asker chose: the body
+/// takes that level's clip of it (`crate::curious`), and no level is level 1.
+#[test]
+fn a_curious_move_plays_at_the_level_asked() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (id, level) in [
+        ("perk-1", None),
+        ("perk-5", Some(5_u8)),
+        ("perk-2", Some(2)),
+    ] {
+        let mut body = serde_json::json!({"id":id,"cause":"step-1","move":"perk_up",
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        if let Some(level) = level {
+            body["level"] = level.into();
+        }
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(id, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{id}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
+        assert!(std::ptr::eq(clip, wanted), "{id}");
+    }
 }
 
 /// The moves the shipped skills drew, by file name.
@@ -378,7 +490,7 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
 }
 
 #[test]
-fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
+fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
     let lens = Looking::new([342, 200], [250, 120]).unwrap();
     let mut target = crate::gaze::FaceTarget::default();
     let seen = Some(Seen {
@@ -406,7 +518,12 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
             )
             .is_none()
     );
+    // An empty sight keeps it until its sight limit (pai-attention says one
+    // after any look that misses its focused face); a lamp with no lens
+    // keeps none.
     target.observe(now, Some(Seen { face: None }), Some(lens), [20., 0.]);
+    assert_eq!(target.turn(now, lens, [0.; 2]), Some([-151., 100.]));
+    target.observe(now, Some(Seen { face: None }), None, [20., 0.]);
     assert!(target.turn(now, lens, [0.; 2]).is_none());
 }
 
@@ -426,6 +543,48 @@ fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo()
     assert!(f.ask("skill", "nod", Priority::Skill, clock, until));
     assert!(f.door.borrow().take().is_some());
     assert!(f.door.borrow().take().is_none());
+}
+
+/// The stream's step actions come by pai-choice (contract 0.33), and by
+/// pai-act, which ranks the lamp's own minds' moves, once pai-choice goes
+/// (the PM's 09:39 and 10:05 on #12464): a
+/// move by name up to conversation, never person (a step's cause is no
+/// person's ask), never a drawn move, and each ends once as the body's
+/// outcome.
+#[test]
+fn the_stream_s_steps_ask_by_name_up_to_conversation() {
+    for unit in ["pai-choice.service", "pai-act.service"] {
+        let mut f = Fixture::new(unit);
+        let clock = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        assert!(
+            !f.ask("person", "nod", Priority::Person, clock, until),
+            "{unit}"
+        );
+        assert!(
+            !f.ask("safety", "nod", Priority::Safety, clock, until),
+            "{unit}"
+        );
+        let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+        assert_eq!(
+            f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
+            Some("refused"),
+            "{unit}"
+        );
+        assert!(
+            f.door.borrow().take().is_none(),
+            "{unit}: none reached the servos"
+        );
+        assert!(
+            f.ask("step-1", "nod", Priority::Conversation, clock, until),
+            "{unit}"
+        );
+        assert!(f.door.borrow().take().is_some(), "{unit}");
+        assert!(
+            f.ask("step-2", "nod", Priority::Skill, clock, until),
+            "{unit}"
+        );
+    }
 }
 
 #[test]
@@ -512,6 +671,128 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
             .unwrap()
             .is_none()
     );
+}
+
+/// Turning to someone (the PM's 14:50 on #12464, Peter-actor's A): `pai-act` grants
+/// attention's turn and cuts a move of the stream's under way by asking `look_at_face` at
+/// `conversation`, over the `skill` it sends the stream's moves at. The body's own rule does
+/// it: the stronger claim wins, and the lean is told `cut`. Another move at `conversation`,
+/// such as one of `pai-act`'s own, ties the turn and keeps the body: the turn is the one
+/// dropped. (A move a person asked for by voice comes from the mind at `person`, above the
+/// turn, and plays on.) And a turn with no face to turn to is dropped `no_face` as it comes,
+/// so it cuts nothing.
+#[test]
+fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face() {
+    // (what plays, a face in view, the lean's end, the turn's end and why)
+    let cases = [
+        (Priority::Skill, true, Went::Cut, None),
+        (
+            Priority::Conversation,
+            true,
+            Went::Did,
+            Some((Went::Dropped, None)),
+        ),
+        (
+            Priority::Skill,
+            false,
+            Went::Did,
+            Some((Went::Dropped, Some("no_face"))),
+        ),
+    ];
+    for (playing, face, lean_ends, turn_ends) in cases {
+        let mut f = Fixture::new("pai-act.service");
+        let clock = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        assert!(f.ask("stream", "lean", playing, clock, until));
+        assert!(f.ask("turn", "look_at_face", Priority::Conversation, clock, until));
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        // The lean is about 2.9 s; the turn comes half a second into it.
+        let mut due = VecDeque::from([10_000, 10_500]);
+        // Someone sits to one side the whole time, or nobody, and the eyes look every 150 ms.
+        let mut last = Duration::ZERO;
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Resting, 0)),
+            || {
+                let now = time.get();
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: face.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                let ms = now.as_millis();
+                if due.front().is_some_and(|&at| ms >= at) {
+                    due.pop_front();
+                    let (clip, priority, source) = f.door.borrow().take().unwrap();
+                    return (
+                        Asked {
+                            gesture: Some(clip),
+                            seen,
+                            ..Asked::default()
+                        },
+                        priority,
+                        Some(source),
+                    );
+                }
+                (
+                    Asked {
+                        seen,
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                )
+            },
+            |g| f.door.borrow_mut().step(g, &[]),
+        );
+        assert_eq!(report.stop, Stop::Cancelled);
+        let mut ends: Vec<_> = (0..2).map(|_| f.next()).collect();
+        ends.sort_by_key(|e| e.ask.clone());
+        let summary: Vec<_> = ends
+            .iter()
+            .map(|e| (e.ask.as_str(), e.outcome, e.why.as_deref(), e.by.as_deref()))
+            .collect();
+        let (stream, turn) = (&ends[0], &ends[1]);
+        assert_eq!((stream.ask.as_str(), turn.ask.as_str()), ("stream", "turn"));
+        assert_eq!(
+            stream.outcome, lean_ends,
+            "{playing:?} face {face}: {summary:?}"
+        );
+        match turn_ends {
+            // The stronger claim wins: the lean is cut by the turn, which goes on.
+            None => {
+                assert_eq!(stream.by.as_deref(), Some("mind"), "{summary:?}");
+                assert_ne!(turn.outcome, Went::Dropped, "{summary:?}");
+            }
+            Some((outcome, why)) => {
+                assert_eq!(
+                    turn.outcome, outcome,
+                    "{playing:?} face {face}: {summary:?}"
+                );
+                if let Some(why) = why {
+                    assert_eq!(turn.why.as_deref(), Some(why), "{summary:?}");
+                } else {
+                    // A tie keeps the holder: the turn never began, and says who held it.
+                    assert_eq!(turn.by.as_deref(), Some("mind"), "{summary:?}");
+                }
+            }
+        }
+        assert!(ends.iter().all(|e| e.cause.as_deref() == Some("line-1")));
+    }
 }
 
 #[test]
@@ -1121,6 +1402,16 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
 /// `name` played three times on a standing lamp, whose head's pitch cannot
 /// lift (go under) `stop`: each end, and how far that head went in it.
 fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
+    played_within(stop, name, gesture_limits())
+}
+
+/// As [`played_against`], under `limits` (with the product's give-way and
+/// limp).
+fn played_within(
+    stop: Option<f32>,
+    name: &str,
+    limits: Limits,
+) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
@@ -1147,7 +1438,7 @@ fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u
         Limits {
             give_way: Some(GiveWay::Return),
             limp: true,
-            ..gesture_limits()
+            ..limits
         },
         Some(HOME),
         Some(standing(100, 600)),
@@ -1208,6 +1499,30 @@ fn a_move_the_head_could_not_make_is_not_told_as_done() {
     for (outcome, why, went) in played_against(None, "look_up") {
         assert_eq!((outcome, why), (Went::Did, None));
         assert!(went >= 35, "{went}");
+    }
+}
+
+/// A `look_up` the body's own bound holds: stood up, the head's upward floor
+/// (`Limits::pitch_floor`) where the head already is, 1,900. The head never
+/// moves, as on a servo that can't lift (above), but the body never asked it
+/// to, so the move ends `failed`, `why` `reach` (Peter-actor on #12464,
+/// c7994411350). A nod there still goes down, and a look to the side is the
+/// base's.
+#[test]
+fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
+    let reach = Some("reach".to_owned());
+    let held = Limits {
+        pitch_floor: 1_900,
+        ..gesture_limits()
+    };
+    for (outcome, why, went) in played_within(None, "look_up", held) {
+        assert_eq!((outcome, &why), (Went::Failed, &reach));
+        assert!(went <= 5, "{went}");
+    }
+    for name in ["nod", "look_left"] {
+        for (outcome, why, _) in played_within(None, name, held) {
+            assert_eq!((outcome, why), (Went::Did, None), "{name}");
+        }
     }
 }
 

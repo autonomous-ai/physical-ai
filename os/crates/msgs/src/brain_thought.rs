@@ -92,6 +92,11 @@ pub enum ActionKind {
     Note,
     /// Something it means to do later: back to the stream, no actor.
     Intention,
+    /// A timer (0.51): `what` is its short label ("tea"), at most
+    /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
+    /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
+    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    Timer,
 }
 
 /// One action of a step.
@@ -130,6 +135,24 @@ impl StepAction {
         for key in self.args.keys() {
             check_code("an arg's name", key)?;
         }
+        if self.kind == ActionKind::Timer {
+            if self.what.len() > ThoughtStep::TIMER_LABEL_MOST {
+                return invalid(format!(
+                    "a timer's label is {} bytes: at most {}",
+                    self.what.len(),
+                    ThoughtStep::TIMER_LABEL_MOST
+                ));
+            }
+            match self.args.get("seconds").and_then(serde_json::Value::as_u64) {
+                Some(seconds) if (1..=ThoughtStep::TIMER_SECONDS_MOST).contains(&seconds) => {}
+                _ => {
+                    return invalid(format!(
+                        "a timer's seconds: a whole number from 1 to {}",
+                        ThoughtStep::TIMER_SECONDS_MOST
+                    ));
+                }
+            }
+        }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
         if bytes > ThoughtStep::ARGS_BYTES_MOST {
             return invalid(format!(
@@ -165,6 +188,11 @@ impl ThoughtStep {
     pub const TOPIC: &str = "thought/step";
     /// The most bytes in one answer, or in an action's `what`.
     pub const TEXT_MOST: usize = 480;
+    /// A timer's label at most, in bytes: `set_timer`'s `text` (0.51).
+    pub const TIMER_LABEL_MOST: usize = 300;
+    /// A timer's seconds at most: a year, `set_timer`'s own bound (`pai_schedule`'s
+    /// `MAX_AFTER_SECONDS`), kept here so the contract needs no schedule crate.
+    pub const TIMER_SECONDS_MOST: u64 = 31_536_000;
     /// The most actions in one step.
     pub const ACTIONS_MOST: usize = 8;
     /// The most settings in one action.
@@ -208,6 +236,42 @@ impl ThoughtStep {
     }
 }
 
+/// Whether the stream took a line as said to the lamp (`thought/listening`):
+/// one step's answer for one line, said by `pai-thought` just before the
+/// step's record. No words, so a reader needs none of `thought/step`'s.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtListening {
+    /// The step that says so (`thought/step`'s `id`).
+    pub step: String,
+    /// The line (`hearing/line`'s `line`): one a `talk` of the step answers.
+    pub line: String,
+    /// The step's `listening` answer says it was said to the lamp.
+    pub for_me: bool,
+    pub at_us: u64,
+}
+
+impl ThoughtListening {
+    pub const TYPE: &str = "pai_msgs/ThoughtListening";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/listening";
+    /// The one unit a reader takes it from, as [`ThoughtStep::WRITERS`]: it
+    /// decides that a line is answered.
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("step", &self.step)?;
+        check_id("line", &self.line)?;
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
 fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
@@ -223,7 +287,74 @@ fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result
     Ok(())
 }
 
-/// The stream's topic: what `declaration_of` finds for it.
+/// Who asks for an act on [`ActRequest`]: the lamp's own minds, which `pai-act` ranks (the
+/// design's row 19, the PM's 09:39 and 10:05 on #12464). A sender never sets its own rank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActFrom {
+    /// The stream's step (`pai-thought`).
+    Thought,
+    /// Turning to someone (`pai-attention`).
+    Attention,
+    /// The body's own feeling and breath (`pai-expression`).
+    Expression,
+    /// The talker's words (`pai-talk`).
+    Talk,
+    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
+    /// then the apps keep their own paths, and nothing sends it.
+    App,
+}
+
+/// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
+/// `pai-act` alone reads it, gives each device one turn at a time by its fixed rank, and is
+/// the one writer of the part topics; it reports done or cut on `robot/outcome` by [`Self::id`].
+/// It carries the step's own action (`what` may be words: a talk, a note), so it stays on the
+/// lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ActRequest {
+    /// Unique across the writer's restarts: a step's act is `<step>-<n>`, `n` its place.
+    pub id: String,
+    pub at_us: u64,
+    /// What it is for: the step's id, or a reflex's own cause; none for an act with no cause
+    /// to name (the PM's 10:46 on #12464).
+    #[serde(default)]
+    pub cause: Option<String>,
+    pub from: ActFrom,
+    /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
+    pub action: StepAction,
+}
+
+impl ActRequest {
+    pub const TYPE: &str = "pai_msgs/ActRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/request";
+    /// The units a reader takes it from. Each sender adds its own line as it begins sending.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
+        if self.action.kind == ActionKind::Intention {
+            return invalid("an intention stays in the stream".into());
+        }
+        self.action.check()
+    }
+}
+
+/// The stream's topics: what `declaration_of` finds for each.
 pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ThoughtStep::TOPIC, ThoughtStep::declaration())]
+    vec![
+        (ThoughtStep::TOPIC, ThoughtStep::declaration()),
+        (ActRequest::TOPIC, ActRequest::declaration()),
+        (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+    ]
 }

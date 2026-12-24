@@ -8,28 +8,45 @@
 # Usage: barm-steps.sh on DIR   (DIR holds the @COUNT@ binaries from the artifact)
 #        barm-steps.sh back
 #        barm-steps.sh check
+#        barm-steps.sh previous [SCRIPT DIR]   (one step back to the B before this one, never to A)
 set -eu
 BIN=/opt/pai-brain-trial/bin
+# Which B is on, and the one before it: each `on` keeps its script and its DIR here, outside /run, so
+# `previous` can put the one before back in one step.
+RUNS=/opt/pai-brain-trial/runs
+A=/opt/pai   # A's parts, each in A/<part>/current/
 U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
-TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench)
+TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
 HEAR="@HEAR@"   # how the voice hands a line to the mind: bus:mind/hear
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
 # neither: `on` notes what it found and `check` says it beside the mute now. A person may mute
 # while B is on, so a change is said and never fails the check.
 MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"
 MARK=/run/pai-b-arm
+# A running voice keeps its restart guard in its record: muted, with record.json.restart-guard
+# naming the record's clock_id and through_us (pai-voice's hand_controls.rs). That's no one's mute.
+voices_guard() {   # $1 the record, $2 what it holds
+  [ -f "$1.restart-guard" ] || return 1
+  { read -r clock; read -r through; } < "$1.restart-guard" || return 1
+  [ -n "$clock" ] && [ -n "$through" ] || return 1
+  echo "$2" | grep -Eq "\"clock_id\"[[:space:]]*:[[:space:]]*\"$clock\"" &&
+    echo "$2" | grep -Eq "\"through_us\"[[:space:]]*:[[:space:]]*$through([^0-9]|\$)" &&
+    ! echo "$2" | grep -q '"reason"'
+}
 mute_now() {   # the strongest record's: muted, asleep or open; one that can't be read is a mute
   w=open
   for f in $MUTE; do
     [ -e "$f" ] || continue
     if ! t=$(cat "$f" 2>/dev/null); then w=muted; continue; fi
     echo "$t" | grep -Eq '"muted"[[:space:]]*:[[:space:]]*true' || continue
-    if echo "$t" | grep -Eq '"sleep"[[:space:]]*:[[:space:]]*true'; then [ $w = muted ] || w=asleep; else w=muted; fi
+    if voices_guard "$f" "$t"; then continue; fi
+    # The gate says a sleep as sleep: true, the voice as reason: "sleep".
+    if echo "$t" | grep -Eq '"sleep"[[:space:]]*:[[:space:]]*true|"reason"[[:space:]]*:[[:space:]]*"sleep"'; then [ $w = muted ] || w=asleep; else w=muted; fi
   done
   echo $w
 }
@@ -39,6 +56,19 @@ part_journal() {
   inv=$(systemctl show -p InvocationID --value "$1")
   if [ -n "$inv" ]; then journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat --no-pager 2>/dev/null
   else journalctl -u "$1" -b -o cat --no-pager 2>/dev/null; fi
+}
+# Whether the unit's own ExecCondition holds it off on this lamp: any of them exits 1 to 254,
+# as systemd skips the start then (255 is a failure, not a skip). Its prefixes (-@:+!|) aside.
+held_by_condition() {
+  conds=$(systemctl cat "$1" 2>/dev/null | sed -n 's/^ExecCondition=[-@:+!|]*//p')
+  [ -n "$conds" ] || return 1
+  printf '%s\n' "$conds" | {
+    while IFS= read -r c; do
+      sh -c "$c" >/dev/null 2>&1; r=$?
+      if [ "$r" -ne 0 ] && [ "$r" -ne 255 ]; then exit 0; fi
+    done
+    exit 1
+  }
 }
 part_word() {
   said=$(part_journal "$1" | grep "^$1: " | tail -1)
@@ -69,6 +99,17 @@ strangers() {   # those of them this script's lists don't name
   # An earlier script kept the voice's own lines in a file of this name.
   for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
 }
+# This script and the DIR it was given, kept as the B that is on; the one kept before moves to previous.
+# The script is copied first: the previous B's own `on` runs from the record it then moves.
+record_current() {
+  me=$(cd "$(dirname "$0")" && pwd)/$(basename "$0"); dir=$(cd "$1" && pwd)
+  keep=$(mktemp); cp "$me" "$keep"
+  install -d -m 0755 "$RUNS"
+  if [ -f "$RUNS/current/barm-steps.sh" ] && ! cmp -s "$RUNS/current/barm-steps.sh" "$keep"; then
+    rm -rf "$RUNS/previous"; mv "$RUNS/current" "$RUNS/previous"
+  fi
+  install -d -m 0755 "$RUNS/current"; mv "$keep" "$RUNS/current/barm-steps.sh"; echo "$dir" > "$RUNS/current/dir"
+}
 case "${1:-}" in
 on)
   SRC=$2
@@ -84,14 +125,35 @@ on)
 SUMS
   install -d -m 0755 "$BIN"
   findmnt -no OPTIONS -T "$BIN" | grep -q noexec && { rm -rf "$BIN"; echo "$BIN is on a noexec mount: stop" >&2; exit 1; }
-  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/$b"; done
+  # A swapped part runs from $BIN, and reads or starts from its own folder what lies beside its binary
+  # (models, libraries, helpers: the same-voice and turn-end models, libonnxruntime, pai-body-measure).
+  # So everything in its A folder but its own binary is copied first, and B's binaries go on top. The
+  # folder is read from A's start line, never B's drop-in. A part with no folder is said; B goes on.
+  # Each goes in under a new name and is then renamed over the old one, because a helper the swapped
+  # part has running can't be written in place ("Text file busy"): the rename leaves the running one
+  # its file, and its next start runs the new one.
+  for b in $SWAP; do
+    a=$(systemctl cat "$b" | grep "^ExecStart=$A/[a-z0-9-]*/current/$b\( \|$\)" | tail -1 | sed 's#^ExecStart=##; s# .*##')
+    dir=${a%/*}
+    if [ -z "$a" ] || [ ! -d "$dir" ]; then echo "$b: no A folder to copy beside it (${dir:-none}): it runs with B's binaries alone" >&2; continue; fi
+    for f in "$dir"/* "$dir"/.[!.]*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      [ "${f##*/}" = "$b" ] && continue
+      n=${f##*/}; t="$BIN/.$n.b-arm-new"; rm -rf "$t"
+      if cp -a "$f" "$t"; then
+        if [ -d "$BIN/$n" ] || [ -L "$BIN/$n" ]; then rm -rf "$BIN/$n"; fi
+        mv -f "$t" "$BIN/$n" || echo "$b: $n from $dir not put in place" >&2
+      else rm -rf "$t"; echo "$b: $n from $dir not copied" >&2; fi
+    done
+  done
+  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
   # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
   for b in $SWAP; do
     d=$U/$b.service.d; install -d "$d"
     # From the unit's own text, so its specifiers (%d) stay as written.
-    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=/opt/pai/[a-z]*/current/$b #ExecStart=$BIN/$b #")
+    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
@@ -116,6 +178,7 @@ SUMS
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
   swapped pai-voice || systemctl restart pai-voice
+  record_current "$SRC"
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
@@ -150,6 +213,21 @@ back)
   [ -z "$down" ] || { echo "A is not fully back: did not start:$down" >&2; exit 1; }
   echo "A is back: post QUIET on the lamp's issue"
   ;;
+previous)
+  # One step back to the B before this one, never to A (the PM's 05:58 on #12464): this B off, then that
+  # B's own `on` with its DIR, so its own sums, units and drop-ins are the ones put on. From the record
+  # each `on` keeps, or named (`previous SCRIPT DIR`) for a script from before the record was kept.
+  if [ $# -ge 3 ]; then prev=$2; pdir=$3
+  else prev=$RUNS/previous/barm-steps.sh; pdir=$(cat "$RUNS/previous/dir" 2>/dev/null || true); fi
+  if [ ! -f "$prev" ] || [ ! -d "$pdir" ]; then
+    echo "no previous B to go back to (script ${prev:-none}, DIR ${pdir:-none}): nothing changed" >&2; exit 1
+  fi
+  keep=$(mktemp); cp "$prev" "$keep"
+  # A starting again in between is no failure here: the previous B takes its programs over at once.
+  sh "$0" back || echo "this B is off, but A did not fully start again; going on to the previous B" >&2
+  if sh "$keep" on "$pdir"; then rm -f "$keep"; echo "the previous B is on: post PLAYING on the lamp's issue"
+  else rc=$?; rm -f "$keep"; echo "the previous B did not come on: run its check, or its back for A" >&2; exit $rc; fi
+  ;;
 check)
   # Exits 1 unless each of B's programs is active and running from $BIN, none in STOP runs, and the voice
   # has both lines:
@@ -162,6 +240,11 @@ check)
     pid=$(systemctl show -p MainPID --value $b)
     exe=$( [ "${pid:-0}" != 0 ] && readlink /proc/$pid/exe 2>/dev/null || true)
     printf '%-14s %s %s\n' $b "$st" "$exe"
+    # A unit whose own ExecCondition says it isn't on for this lamp (pai-bridge with Connect
+    # SDK off) is skipped by systemd at its start: inactive is right for it, and said.
+    if [ "$st" != active ] && held_by_condition $b; then
+      printf '%-14s skipped: its ExecCondition says it is off on this lamp\n' $b; continue
+    fi
     [ "$st" = active ] || why "$b is ${st:-unknown}, not active"
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :
@@ -193,5 +276,5 @@ check)
   else echo "mute: $(mute_now) (B's start noted none)"; fi
   [ $bad = 0 ] && echo "B is on: all from $BIN" || exit 1
   ;;
-*) echo "usage: $0 on DIR | back | check" >&2; exit 2;;
+*) echo "usage: $0 on DIR | back | check | previous [SCRIPT DIR]" >&2; exit 2;;
 esac

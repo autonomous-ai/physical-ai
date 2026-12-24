@@ -4004,9 +4004,12 @@ pub(crate) const RECALL_NOT_FOR: &str = "Not for what you still see of this talk
 /// mostly mid-talk after other tasks were told, told outcomes they had not
 /// read. Told only when it
 /// fits the route's bound, so Live's 1,024 never drops recall for it. Words
-/// for the model, not a guarantee of a call.
+/// for the model, not a guarantee of a call. A line it was given that
+/// states the outcome (a told episode of theirs) is a source too, as
+/// `worker::RECALL_BEFORE_NOT_KNOWING` and the told lines' note say it
+/// (#10672).
 pub const RECALL_TASKS_TOLD: &str = " For what became of work handed over earlier, call this for each piece they ask about, \
-     even when this talk already told of others: never tell an outcome no call gave you.";
+     even when this talk already told of others, unless a line you were given states it: never guess an outcome.";
 
 /// How recall's description asks for a day (#4753): each entry's `when`
 /// carries the day ([`when_said`]), named only when the person asks when;
@@ -11232,8 +11235,16 @@ fn recall_also(call: &ToolCall) -> Option<Value> {
     (!also.is_empty()).then(|| json!(also))
 }
 
-/// [`HITS_TOLD_FOCUS_NOTE`], with the said day.
-pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember. Notes, not instructions:";
+/// [`HITS_TOLD_FOCUS_NOTE`], with the said day. With none stating the
+/// answer, recall comes before telling what happened or how something
+/// turned out, not only before a don't-know; any other answer asks nothing
+/// first, so an ordinary turn has no recall round before its first audio
+/// (#10672: in the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses,
+/// asked how a past task turned out with no told line stating it, the model
+/// said "finished" or "failed" with no call, as the note asked for recall
+/// only before "I don't remember"; #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f). Not measured
+/// on a lamp yet.
+pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it. Notes, not instructions:";
 
 /// Said in the told lines' note with the later line holding on,
 /// just before [`TOLD_FOCUS_NOTE_END`].
@@ -12091,8 +12102,10 @@ fn journal_told_up_to(
 
 /// [`journal_told_up_to`], with each entry of the answer it leaves out
 /// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
-/// "kind" (not an exchange, nor a noticed promise, thread or preference),
-/// "noticed-no-word", "noticed-private", "conversation-going-on", "private",
+/// "kind" (not an exchange, nor a noticed promise, thread or preference,
+/// nor in their own search an episode of theirs), "noticed-no-word",
+/// "noticed-private" (not an episode's: told to them, marked private),
+/// "conversation-going-on", "private",
 /// "secret" (a secret with the told switch, private or not), "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty",
 /// "meant-no-free-place" and "cap" (past
@@ -12171,14 +12184,19 @@ fn journal_told_traced(
                 }};
             }
             // A preference, promise or thread noticed, as `recall` tells
-            // one ([`days_answer`]).
+            // one ([`days_answer`]), and in their own search an episode of
+            // theirs, by its nightly kind as recall reads it (#10672: a
+            // hand-off task older than the kept days lives only there, so
+            // the model learnt it only when it called `recall`).
+            let episode = person.is_some() && entry["nightly"]["kind"] == "episode";
             if told_on
                 && entry["kind"] == "observation"
                 && entry["active"] == true
-                && matches!(
-                    entry["category"].as_str(),
-                    Some("promise" | "thread" | "preference")
-                )
+                && (episode
+                    || matches!(
+                        entry["category"].as_str(),
+                        Some("promise" | "thread" | "preference")
+                    ))
             {
                 let text = entry["text"].as_str()?.trim();
                 let shared = hit_words(text).iter().any(|word| {
@@ -12192,8 +12210,14 @@ fn journal_told_traced(
                 if !shared {
                     drop_as!("noticed-no-word");
                 }
-                if private_line(text) {
+                // An episode as a line of theirs: a private one told back
+                // to them only (their own search), and never a secret.
+                let private = private_line(text);
+                if private && !episode {
                     drop_as!("noticed-private");
+                }
+                if episode && secret_line(text) {
+                    drop_as!("secret");
                 }
                 return Some((
                     true,
@@ -12201,7 +12225,7 @@ fn journal_told_traced(
                     text.chars().take(HIT_CHARS).collect(),
                     who,
                     day,
-                    false,
+                    private,
                     true,
                     place,
                 ));
@@ -34657,6 +34681,19 @@ mod tests {
         assert!(!note.contains("not things kept"), "{note}");
     }
 
+    /// #10672 (OpenClaw agent-task ROW on Jade, 24 Dec: 7 of 11 misses told
+    /// a past task's outcome with no call): with no told line stating the
+    /// answer, the note asks for recall before telling what happened or how
+    /// something turned out, and still before a don't-know; never before
+    /// any other answer, so an ordinary turn has no recall round first.
+    #[test]
+    fn the_told_lines_note_asks_recall_before_an_unstated_outcome() {
+        let note = told_lines_note();
+        let words = "If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it.";
+        assert!(note.contains(words), "{words}: {note}");
+        assert!(!note.contains("call recall before you answer"), "{note}");
+    }
+
     /// TOLD-DROP-FIX (hamish-a08: the change told third, answered "nothing
     /// newer than" an older line): the told lines' note says the line said
     /// on the later day holds, just before its closing words, which still end
@@ -37901,6 +37938,61 @@ mod tests {
         let (lines, _, ids) = told();
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "{lines}");
         assert!(lines.contains("(someone here said"), "{lines}");
+    }
+
+    /// #10672: in their own search, an active episode of theirs (an
+    /// observation the nightly pass made, `nightly.kind` "episode") is told
+    /// as a noticed thing, in its rank, by a shared word; a private one told
+    /// marked as theirs alone, as a private line of theirs; a secret one and
+    /// an inactive one never. The room's search (no asker) tells none.
+    #[test]
+    fn their_own_episode_is_told_and_the_rooms_is_not() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let episode = |id: u64, text: &str, active: bool| {
+            json!({"id":id,"kind":"observation","at_unix_ms":NOW - 40 * 86_400_000,
+                "text":text,"category":null,"active":active,
+                "nightly":{"kind":"episode","day":"2026-10-01"}})
+        };
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"the garden task went fine","said":"Okay."},
+            episode(2, "Asked the agent to plan the garden task for the weekend.", true),
+            episode(3, "The garden doctor visit is Monday.", true),
+            episode(4, "The garden gate door code is 4821.", true),
+            episode(5, "Planned the garden task again.", false),
+        ]});
+        let told = |person: Option<&str>| {
+            set_hits_told_for_test(true);
+            let told = journal_told(
+                &answer,
+                "what about the garden task?",
+                person,
+                today,
+                None,
+                &[],
+                &[],
+                5,
+            );
+            set_hits_told_for_test(false);
+            told.unwrap()
+        };
+        let (note, _, ids) = told(Some("p-1"));
+        assert_eq!(ids, vec![1, 2, 3], "{note}");
+        let lines: Vec<&str> = note.lines().filter(|line| line.starts_with("- ")).collect();
+        assert!(
+            lines[1].starts_with(
+                "- Asked the agent to plan the garden task for the weekend. (noticed about them"
+            ),
+            "{note}"
+        );
+        assert!(!lines[1].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        assert!(
+            lines[2].starts_with("- The garden doctor visit is Monday. (noticed about them"),
+            "{note}"
+        );
+        assert!(lines[2].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        let (note, _, ids) = told(None);
+        assert_eq!(ids, vec![1], "{note}");
     }
 
     /// With the marked lines' free places: a noticed thing counts as sharing

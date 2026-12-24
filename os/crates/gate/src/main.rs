@@ -1,11 +1,15 @@
-//! pai-gate: reads `controls/state` and `mood/state` and says `gate/senses`
-//! and `gate/hold`, on change and once a second (`docs/brain-v3.md`,
+//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
+//! `gate/senses` and `gate/hold`, on change and once a second, and
+//! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
-use pai_msgs::{ControlsState, Diagnostic, GateHold, GateSenses, Level, MoodState, VoiceMute};
+use pai_msgs::{
+    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
+    VoiceMute,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -130,10 +134,18 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut mood = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
+    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
+    // A stop said acts on every motor: taken from `pai-call` alone.
+    let mut verdicts = bus.subscribe_from(
+        CallVerdict::TOPIC,
+        NAME,
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
+    let mut stop_out = bus.publisher_declared(GateStop::TOPIC, &GateStop::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     if clock.is_some() {
@@ -141,6 +153,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         // and the scene's checks see one clock (`one-clock`).
         senses_out.stamp_monotonic_clock();
         hold_out.stamp_monotonic_clock();
+        stop_out.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut gate = Gate::new();
@@ -184,7 +197,16 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut counts = Counts::default();
     let mut said: Option<(GateSenses, GateHold, u64)> = None;
     let mut trouble_said = 0;
-    eprintln!("pai-gate: started, gate/senses and gate/hold said on change and once a second");
+    eprintln!(
+        "pai-gate: started, gate/senses and gate/hold said on change and once a second, gate/stop on each stop"
+    );
+    // A stop is said the moment it is read, before anything else this pass.
+    let mut say_stop = |stop: Option<GateStop>, now: u64| {
+        if let Some(stop) = stop.filter(|stop| stop.check().is_ok()) {
+            eprintln!("pai-gate: a person's stop ({:?}, {})", stop.by, stop.id);
+            let _ = stop_out.publish_json(now, &stop);
+        }
+    };
     while !stop.load(Ordering::Relaxed) {
         // Each input is timed by when it is read, on this process's clock
         // (the host's, or the scene's): a publisher's stamp may be on
@@ -193,16 +215,29 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         let mut any = take(&mut controls, &mut counts, |message| {
             match message.parse::<ControlsState>() {
                 Ok(state) if state.check().is_ok() => {
-                    gate.controls(&state, clock_now());
+                    let now = clock_now();
+                    say_stop(gate.controls(&state, now), now);
                     true
                 }
                 _ => false,
             }
         });
-        any |= take(&mut mood, &mut counts, |message| {
+        any |= take(&mut rest, &mut counts, |message| {
             match message.parse::<MoodState>() {
-                Ok(state) if state.check().is_ok() => {
-                    gate.mood(&state, clock_now());
+                Ok(state)
+                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
+                {
+                    gate.rest(&state, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut verdicts, &mut counts, |message| {
+            match message.parse::<CallVerdict>() {
+                Ok(verdict) if verdict.check().is_ok() => {
+                    let now = clock_now();
+                    say_stop(gate.verdict(&verdict, now), now);
                     true
                 }
                 _ => false,

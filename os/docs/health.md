@@ -182,7 +182,8 @@ time go in, a `Health` comes out):
   (`parts::mark_stopped`). A part not expected is forgotten as above. Who says it: the
   voice, for `voice-keys`, when own keys are turned off (the second
   worker's start with `PAI_OWN_KEYS` off) and when it drops the second
-  worker (#960) with the switch on ([own-keys.md](own-keys.md)); and the
+  worker (#960) with the switch on ([own-keys.md](own-keys.md)); the mind,
+  for `mind-model`, when the person has no model key of their own; and the
   body, in its last report as it stops (`pai_body::bus_out::stopped`). A
   body asked to stop says it at `warn` and is forgotten like any stop on
   purpose. A body stopped on a fault (too warm, pushed against, servos not

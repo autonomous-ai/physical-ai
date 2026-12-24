@@ -11673,7 +11673,7 @@ fn packed_and_kept(
             .join(format!(".{name}-{version}-{}.tar.new", &sha256[..12]));
         fs::write(&new, &bytes).map_err(unkept)?;
         if let Some(first) = tried_first.take() {
-            note_tried(&sha256, first);
+            note_tried(&sha256, first, toml);
         }
         let made = Made {
             name,
@@ -12385,21 +12385,46 @@ pub const TRIED_SAID: &str = "I tried it once and it worked.";
 
 /// What each made skill's passed try said first, by its package's
 /// SHA-256 (#8180): `Some` its words, `None` a try that said nothing
-/// usable. A made skill with nothing tried has no entry.
-static TRIED_FIRST: std::sync::Mutex<std::collections::BTreeMap<String, Option<String>>> =
+/// usable; beside them, how its kept asks start it ([`starts_said`]). A
+/// made skill with nothing tried has no entry.
+type TriedFirst = std::collections::BTreeMap<String, (Option<String>, String)>;
+static TRIED_FIRST: std::sync::Mutex<TriedFirst> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// The most of a try's words said in [`tried_line`].
 pub const TRIED_WORDS_MOST: usize = 120;
 
 /// The package `sha256`'s passed try, what it said first kept for
-/// [`tried_line`]; at most 64 kept, the oldest first gone.
-fn note_tried(sha256: &str, first: Option<String>) {
+/// [`tried_line`] with how its kept skill `toml`'s asks start it; at most
+/// 64 kept, the oldest first gone.
+fn note_tried(sha256: &str, first: Option<String>, toml: &str) {
     let mut kept = TRIED_FIRST.lock().unwrap_or_else(|held| held.into_inner());
     if kept.len() >= 64 {
         kept.clear();
     }
-    kept.insert(sha256.to_owned(), first);
+    kept.insert(sha256.to_owned(), (first, starts_said(toml)));
+}
+
+/// How a kept skill's `toml` is started by its own words, said in
+/// [`tried_line`] (23 Dec, #10680): its asks as [`asks_plainly`] says them,
+/// so a one-word phrase kept as the lamp's two-word one is said back
+/// there too (Leo's ruling, 10 Dec, #10046). "It starts when you say
+/// “urgent time”." for one started by them alone; "You can also start it
+/// when you say …" beside a trigger; nothing with none.
+fn starts_said(toml: &str) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(toml) else {
+        return String::new();
+    };
+    let asks = if asks_on() {
+        made_asks(&table).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    match (asks.is_empty(), table.contains_key("trigger")) {
+        (true, _) => String::new(),
+        (false, false) => format!(" It starts when {}.", asks_plainly(&asks)),
+        (false, true) => format!(" You can also start it when {}.", asks_plainly(&asks)),
+    }
 }
 
 /// The one line said of a made skill on (#8180, the first builder's
@@ -12409,11 +12434,12 @@ fn note_tried(sha256: &str, first: Option<String>) {
 /// …, and I tried it. Say 'remove it' to undo." when it said nothing
 /// usable. With nothing beyond its voice, light and body, "Made it, and I
 /// tried it: …" with no uses (Heron's HOLD on #8180: no yes is asked, so
-/// this line is where the person learns what it uses);
+/// this line is where the person learns what it uses); then how its kept
+/// asks start it ([`starts_said`], 23 Dec, #10680);
 /// `extra`, a sentence of its own when not empty, before the undo. None
 /// for a made skill that wasn't tried (no script). Journaled.
 pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
-    let first = TRIED_FIRST
+    let (first, starts) = TRIED_FIRST
         .lock()
         .unwrap_or_else(|held| held.into_inner())
         .get(&made.sha256)
@@ -12433,7 +12459,9 @@ pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
     };
     let uses =
         uses_briefly(&made.uses).map_or_else(String::new, |uses| format!(". It uses {uses}"));
-    let line = format!("Made {what}{uses}, and I tried it{words}.{extra} Say 'remove it' to undo.");
+    let line = format!(
+        "Made {what}{uses}, and I tried it{words}.{starts}{extra} Say 'remove it' to undo."
+    );
     // Never the try's words, which may be mail or what the camera saw
     // (the Reviewer-lead's P2 on #8180): only the line's length.
     eprintln!("{}", tried_journal(&line, !uses.is_empty()));
@@ -12506,8 +12534,8 @@ fn uses_briefly(uses: &Uses) -> Option<String> {
 
 /// [`note_tried`] for a test's package.
 #[cfg(test)]
-pub(crate) fn note_tried_here(sha256: &str, first: Option<String>) {
-    note_tried(sha256, first);
+pub(crate) fn note_tried_here(sha256: &str, first: Option<String>, toml: &str) {
+    note_tried(sha256, first, toml);
 }
 
 /// A made skill's tried run (#8157) as its keep takes it: passed, what it
@@ -13660,8 +13688,10 @@ const MANNERS_BEGIN: &str = " It starts on its own";
 /// content in the language of the conversation, every part of it (what it
 /// does, when, and what it uses or reads: with no spoken yes, the only
 /// read-back the person hears; Thirteen's and App Only's P2 on #6032),
-/// the skill's name and any service's name kept as written and nothing
-/// added (the owner, 10 Nov:
+/// the skill's name, any service's name and the quoted words that start
+/// it kept as written, every word (#10680: on lamp-74ff, 15 Dec, the
+/// model said back only the person's "party" for the kept "party time"),
+/// and nothing added (the owner, 10 Nov:
 /// "đồng bộ luôn"; a fixed English line said as it is, "Say exactly",
 /// was English to a person speaking Vietnamese). The model is the voice
 /// itself, whose character already speaks the owner's language
@@ -13671,7 +13701,8 @@ pub fn in_their_language(line: &str) -> String {
     format!(
         "{ALREADY_DONE}Tell the person this, in the language of the conversation, every part \
          of it, leaving nothing out: what the skill does, when, and what it uses or reads. Keep \
-         the skill's name and any service's name as written, and add nothing else: \"{line}\""
+         the skill's name, any service's name and the quoted words that start it as written, \
+         every word, and add nothing else: \"{line}\""
     )
 }
 
@@ -17479,6 +17510,71 @@ light = { colour = "green", level = 3, for = "20s" }
         set_asks_here(None);
     }
 
+    /// 23 Dec, #10680: a tried skill's one line ([`tried_line`]) says the
+    /// two-word phrase kept for the person's one word, from its kept asks:
+    /// "It starts when …" with them alone, "You can also start it when …"
+    /// beside a trigger, nothing with none; the same in
+    /// `make_no_asks::made_line` and `make_skill_local::code_on_line`, its
+    /// code on or running nowhere yet.
+    #[test]
+    fn a_skill_tried_at_once_says_its_kept_two_word_phrase() {
+        set_asks_here(Some(true));
+        set_scripts_here(Some(true));
+        let line = "When I say urgent, read urgent emails.";
+        let kept = one_word_asks_kept(
+            "asks = [\"urgent\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+             grants = [\"net\"]\n[[do]]\n\
+             task = { task = \"read urgent emails\", run = \"scripts/main.py\" }\n",
+            line,
+            &|_| false,
+        );
+        let (_, uses) = capped_with(&kept, false).unwrap();
+        let made = Made {
+            name: "urgent-mail".into(),
+            version: "1.0.0".into(),
+            sha256: "7".repeat(64),
+            description: plainly(&kept).unwrap(),
+            uses,
+            package: PathBuf::from("/nowhere"),
+        };
+        note_tried_here(&made.sha256, Some("Two urgent emails.".into()), &kept);
+        let said = tried_line(&made, "").unwrap();
+        assert_eq!(
+            said,
+            "Made it. It uses the internet, and I tried it: Two urgent emails. It starts when \
+             you say “urgent time”. Say 'remove it' to undo."
+        );
+        assert_eq!(crate::make_no_asks::made_line(&made, ""), said);
+        assert_eq!(
+            crate::make_skill_local::code_on_line(&made, &Ok(true)),
+            said
+        );
+        assert!(
+            crate::make_skill_local::code_on_line(&made, &Ok(false)).ends_with(
+                "It starts when you say “urgent time”. But this lamp doesn't run its code yet. \
+                 Say 'remove it' to undo."
+            )
+        );
+        // Beside a trigger, its asks are said as another start.
+        let both = WRITE_TOML.replace(
+            "kind = \"installable\"",
+            "asks = [\"send my leaving note\", \"heading home now\"]\nkind = \"installable\"",
+        );
+        note_tried_here(&made.sha256, None, &both);
+        assert!(tried_line(&made, "").unwrap().ends_with(
+            "and I tried it. You can also start it when you say “send my leaving note” or \
+                 “heading home now”. Say 'remove it' to undo."
+        ));
+        // None kept, or the asks' switch off: nothing said of them.
+        note_tried_here(&made.sha256, None, WRITE_TOML);
+        assert!(!tried_line(&made, "").unwrap().contains("start"));
+        set_asks_here(Some(false));
+        note_tried_here(&made.sha256, None, &kept);
+        assert!(!tried_line(&made, "").unwrap().contains("start"));
+        set_scripts_here(None);
+        set_asks_here(None);
+    }
+
     /// #10046's review, P3: the lamp's two-word phrase for a one-word one
     /// is held against the lamp's other skills, the built-in ones among
     /// them ([`ask_taken`]): "sunset time" another skill's ask, "sunset
@@ -18856,7 +18952,10 @@ light = { colour = "green", level = 3, for = "20s" }
                 "{ALREADY_DONE}Tell the person this, in the language of the conversation"
             )) && told.contains("every part of it, leaving nothing out")
                 && told.contains("what the skill does, when, and what it uses or reads")
-                && told.contains("Keep the skill's name and any service's name as written")
+                && told.contains(
+                    "Keep the skill's name, any service's name and the quoted words that start \
+                     it as written, every word"
+                )
                 && told.contains("add nothing else")
                 && told.ends_with(&format!(": \"{line}\"")),
             "{told}"
@@ -23143,13 +23242,17 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             uses: Uses::default(),
             package: PathBuf::from("/nowhere"),
         };
-        note_tried_here(&"1".repeat(64), Some("  The tide is\nlow at six. ".into()));
+        note_tried_here(
+            &"1".repeat(64),
+            Some("  The tide is\nlow at six. ".into()),
+            "",
+        );
         assert_eq!(
             tried_line(&made(&"1".repeat(64)), "").as_deref(),
             Some("Made it, and I tried it: The tide is low at six. Say 'remove it' to undo.")
         );
         let long = "word ".repeat(60);
-        note_tried_here(&"2".repeat(64), Some(long));
+        note_tried_here(&"2".repeat(64), Some(long), "");
         let line = tried_line(&made(&"2".repeat(64)), "").unwrap();
         let words = line
             .strip_prefix("Made it, and I tried it: ")
@@ -23158,7 +23261,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert!(words.chars().count() <= TRIED_WORDS_MOST, "{line}");
         // Said nothing usable: the fallback, with its name.
         for nothing in [None, Some("  ".to_owned())] {
-            note_tried_here(&"3".repeat(64), nothing);
+            note_tried_here(&"3".repeat(64), nothing, "");
             assert_eq!(
                 tried_line(&made(&"3".repeat(64)), CODE_RUNS_NOWHERE_YET).as_deref(),
                 Some(
@@ -23203,8 +23306,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             grants: vec!["speak".into()],
             ..Uses::default()
         };
-        note_tried_here(&"5".repeat(64), Some("Clear skies tonight.".into()));
-        note_tried_here(&"6".repeat(64), None);
+        note_tried_here(&"5".repeat(64), Some("Clear skies tonight.".into()), "");
+        note_tried_here(&"6".repeat(64), None, "");
         assert_eq!(
             tried_line(&made(&"5".repeat(64), camera_net()), "").as_deref(),
             Some(

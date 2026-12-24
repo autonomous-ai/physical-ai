@@ -17,13 +17,16 @@
 //!
 //! The offline replay example can run `stop.onnx` (`models/stop/`, #828)
 //! on the same sixteen embeddings to score "stop", "wait" or "hold on"
-//! (`docs/stop-word.md`). The product does not load this model.
+//! (`docs/stop-word.md`). `pai-name` does not load this model; `pai-stop`
+//! runs it in the name's place ([`Hearer::load_stop`]).
 use std::{
     collections::VecDeque,
     path::Path,
     sync::{Arc, Condvar, Mutex, mpsc},
 };
 use tract_onnx::prelude::*;
+
+use crate::embed::{Layers, Shared};
 
 /// A step: 80 ms at 16 kHz. Every step gives one score once the models
 /// have heard enough.
@@ -178,6 +181,11 @@ pub struct Hearer {
     /// stream keeps its state after it, restored by
     /// [`Hearer::forget_to_lead`]. 0 for none.
     led: usize,
+    /// The second model's layers worked out once a frame for all the grids
+    /// ([`crate::embed`]), and their state after the lead's silence; or
+    /// why not: the model whole on each grid's 76 frames, as before.
+    shared: Result<Shared, String>,
+    shared_led: Option<Shared>,
 }
 
 /// The later grids woken by the first grid (`--wake`, #694), on a thread of
@@ -368,6 +376,10 @@ impl Woken {
 /// A woken grid stays awake this many steps after the first grid's name
 /// score was last over the wake bar: the name's own rise and fall.
 pub const AWAKE_STEPS: usize = 8;
+
+/// Windows of made-up frames the shared layers are checked on against the
+/// whole model at load ([`Layers::check`]).
+const SHARED_CHECKS: usize = 16;
 
 /// The models a step is worked out with, the same for every grid.
 #[derive(Clone)]
@@ -594,11 +606,23 @@ impl Stream {
         samples: &[i16],
         awake: bool,
     ) -> Result<Vec<(usize, Score)>, String> {
+        self.frames(models, samples, None)?;
+        self.embed(models, awake, None)
+    }
+
+    /// The frames of the steps that became whole with `samples`, each
+    /// given to `shared` as well by its number from the start, this grid
+    /// being [`Stream::offset`] later than the first.
+    fn frames(
+        &mut self,
+        models: &Models,
+        samples: &[i16],
+        mut shared: Option<&mut Shared>,
+    ) -> Result<(), String> {
         let passed = self.skip.min(samples.len());
         self.skip -= passed;
         self.samples
             .extend(samples[passed..].iter().map(|sample| f32::from(*sample)));
-        let mut scores = Vec::new();
         while self.samples.len() >= CHUNK {
             let mel = run(&models.mel, &[1, CHUNK], &self.samples[..CHUNK], FILES[0])?;
             if mel.len() != FRAMES_A_STEP * BINS {
@@ -615,35 +639,60 @@ impl Stream {
                 for (to, from) in row.iter_mut().zip(frame) {
                     *to = from / 10.0 + 2.0;
                 }
+                if let Some(shared) = shared.as_deref_mut() {
+                    shared.frame(
+                        self.first_frame() + self.frames_gone + self.frames.len(),
+                        &row,
+                    );
+                }
                 self.frames.push_back(row);
             }
             self.samples.drain(..STEP);
-            // Embedding k is of frames 8k to 8k + 76.
-            while FRAMES_A_STEP * self.made + FRAMES <= self.frames_gone + self.frames.len() {
-                if self.embeddings.len() == KEPT {
-                    self.embeddings.pop_front();
-                }
-                self.embeddings.push_back(None);
-                self.made += 1;
-                // Frames before the oldest kept embedding's first are done
-                // with: only one embedding's own when it is always made.
-                let keep = if awake && self.scored + 1 >= self.made {
-                    1
-                } else {
-                    KEPT
-                };
-                while self.frames_gone < FRAMES_A_STEP * self.made.saturating_sub(keep) {
-                    self.frames.pop_front();
-                    self.frames_gone += 1;
-                }
-                if awake {
-                    scores.extend(self.score(models)?);
-                }
+        }
+        Ok(())
+    }
+
+    /// The number of this grid's first frame among the first grid's: a
+    /// frame is [`STEP`] / [`FRAMES_A_STEP`] samples.
+    fn first_frame(&self) -> usize {
+        self.offset / (STEP / FRAMES_A_STEP)
+    }
+
+    /// The embeddings and scores of the frames made ([`Stream::frames`]):
+    /// each embedding `shared`'s, worked out once a frame for every grid,
+    /// when there is one, else the second model's on its 76 frames.
+    fn embed(
+        &mut self,
+        models: &Models,
+        awake: bool,
+        shared: Option<&Shared>,
+    ) -> Result<Vec<(usize, Score)>, String> {
+        let mut scores = Vec::new();
+        // Embedding k is of frames 8k to 8k + 76.
+        while FRAMES_A_STEP * self.made + FRAMES <= self.frames_gone + self.frames.len() {
+            if self.embeddings.len() == KEPT {
+                self.embeddings.pop_front();
+            }
+            self.embeddings.push_back(None);
+            self.made += 1;
+            // Frames before the oldest kept embedding's first are done
+            // with: only one embedding's own when it is always made.
+            let keep = if awake && self.scored + 1 >= self.made {
+                1
+            } else {
+                KEPT
+            };
+            while self.frames_gone < FRAMES_A_STEP * self.made.saturating_sub(keep) {
+                self.frames.pop_front();
+                self.frames_gone += 1;
+            }
+            if awake {
+                scores.extend(self.score(models, shared)?);
             }
         }
         // Woken with no new step: what it passed over, now.
         if awake && self.scored < self.made {
-            scores.extend(self.score(models)?);
+            scores.extend(self.score(models, shared)?);
         }
         Ok(scores)
     }
@@ -651,13 +700,26 @@ impl Stream {
     /// Make the kept embeddings passed over, and score each position from
     /// the newest back that has its [`CONTEXT`] and wasn't scored, at most
     /// [`BACK`]: one, when it was awake for the one before.
-    fn score(&mut self, models: &Models) -> Result<Vec<(usize, Score)>, String> {
+    fn score(
+        &mut self,
+        models: &Models,
+        shared: Option<&Shared>,
+    ) -> Result<Vec<(usize, Score)>, String> {
         let first_kept = self.made - self.embeddings.len();
+        let first_frame = self.first_frame();
         for (at, embedding) in self.embeddings.iter_mut().enumerate() {
             if embedding.is_some() {
                 continue;
             }
-            let from = FRAMES_A_STEP * (first_kept + at) - self.frames_gone;
+            let number = first_kept + at;
+            let from = FRAMES_A_STEP * number - self.frames_gone;
+            if let Some(streamed) = shared.and_then(|shared| {
+                let window = self.frames.range(from..from + FRAMES);
+                shared.embedding(first_frame + FRAMES_A_STEP * number, window.map(|f| &f[..]))
+            }) {
+                *embedding = Some(streamed.to_vec());
+                continue;
+            }
             let flat: Vec<f32> = self
                 .frames
                 .range(from..from + FRAMES)
@@ -721,14 +783,37 @@ impl Hearer {
     /// Keep both front-end models in the bundle. An explicit classifier
     /// replaces only name.onnx and must pass the same startup check.
     pub fn load_with_name(directory: &Path, classifier: Option<&Path>) -> Result<Self, String> {
-        let [mel, embedding, name] = FILES;
-        let default_name = directory.join(name);
+        let default_name = directory.join(FILES[2]);
         let classifier = classifier.unwrap_or(&default_name);
+        Self::with_classifier(directory, load(classifier, &[1, CONTEXT, EMBEDDING])?)
+    }
+
+    /// The front end from `directory` with the stop model's own `bytes` in
+    /// the name's place, refused unless they are the pinned file: each
+    /// step's [`Score::name`] is then the stop word's (`pai-stop`).
+    pub fn load_stop(directory: &Path, bytes: &[u8]) -> Result<Self, String> {
+        is_the_stop_model(bytes).map_err(|why| format!("{STOP_FILE}: {why}"))?;
+        let stop = load_bytes(bytes, Path::new(STOP_FILE), &[1, CONTEXT, EMBEDDING])?;
+        Self::with_classifier(directory, stop)
+    }
+
+    fn with_classifier(directory: &Path, name: Plan) -> Result<Self, String> {
+        let [mel, embedding, _] = FILES;
+        let mel = load(&directory.join(mel), &[1, CHUNK])?;
+        let embedding_path = directory.join(embedding);
+        let embedding_bytes = std::fs::read(&embedding_path)
+            .map_err(|error| format!("{}: {error}", embedding_path.display()))?;
+        let embedding = load_bytes(&embedding_bytes, &embedding_path, &[1, FRAMES, BINS, 1])?;
+        // Streamed only once its embeddings are the whole model's.
+        let shared = Layers::read(&embedding_bytes, FRAMES, BINS)
+            .map(Arc::new)
+            .and_then(|layers| layers.check(&embedding, SHARED_CHECKS).map(|_| layers))
+            .map(Shared::new);
         let mut hearer = Self {
             models: Models {
-                mel: load(&directory.join(mel), &[1, CHUNK])?,
-                embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
-                name: load(classifier, &[1, CONTEXT, EMBEDDING])?,
+                mel,
+                embedding,
+                name,
                 stop: None,
             },
             streams: vec![Stream::new(0)],
@@ -741,6 +826,8 @@ impl Hearer {
             wait: false,
             fed: 0,
             led: 0,
+            shared,
+            shared_led: None,
         };
         // Enough silence for one score: 2.9 s.
         let scores = hearer.hear(&vec![0i16; STEP * 36])?;
@@ -780,6 +867,9 @@ impl Hearer {
         let samples = STEP / count;
         self.streams = (0..count).map(|grid| Stream::new(grid * samples)).collect();
         self.grids = Grids::new(count);
+        if let Ok(shared) = self.shared.as_mut() {
+            shared.forget();
+        }
         Ok(self)
     }
 
@@ -802,6 +892,9 @@ impl Hearer {
         }
         self.wake = Some(bar);
         self.grids.hearing_at(least);
+        // The woken grids run on a thread of their own, each with the
+        // whole model, as when they were measured (#694).
+        self.shared = Err("woken grids".to_owned());
         Ok(self)
     }
 
@@ -818,18 +911,33 @@ impl Hearer {
         }
         let silence = vec![0i16; samples];
         let awake = self.wake.is_none();
-        for (grid, stream) in self.streams.iter_mut().enumerate() {
-            let mut led = Stream::new(stream.offset);
+        let mut shared = self.shared.as_ref().ok().map(|shared| {
+            let mut shared = shared.clone();
+            shared.forget();
+            shared
+        });
+        let mut leds: Vec<Stream> = self
+            .streams
+            .iter()
+            .map(|stream| Stream::new(stream.offset))
+            .collect();
+        for led in &mut leds {
+            led.frames(&self.models, &silence, shared.as_mut())?;
+        }
+        for (grid, led) in leds.iter_mut().enumerate() {
             if !led
-                .hear(&self.models, &silence, awake || grid == 0)?
+                .embed(&self.models, awake || grid == 0, shared.as_ref())?
                 .is_empty()
             {
                 return Err(format!(
                     "a lead of {samples} samples gave a score: a lead is under a window"
                 ));
             }
+        }
+        for (stream, led) in self.streams.iter_mut().zip(leds) {
             stream.led = Some(Box::new(led));
         }
+        self.shared_led = shared;
         self.led = samples;
         self.forget_to_lead();
         Ok(self)
@@ -840,6 +948,26 @@ impl Hearer {
         self.led
     }
 
+    /// Each grid runs the whole second model on its own 76 frames, as
+    /// before the shared layers ([`crate::embed`]): to compare them.
+    pub fn with_whole_model(mut self) -> Self {
+        self.shared = Err("asked for".to_owned());
+        self
+    }
+
+    /// Embeddings the shared layers gave, and those a grid took from the
+    /// whole model, its frames not the shared ones (0 and 0 without).
+    pub fn shared_counts(&self) -> (u64, u64) {
+        self.shared.as_ref().map_or((0, 0), Shared::counts)
+    }
+
+    /// Whether the second model's layers are worked out once a frame for
+    /// all the grids ([`crate::embed`]): `Ok`, or why each grid runs the
+    /// whole model on its own frames.
+    pub fn shared(&self) -> Result<(), &str> {
+        self.shared.as_ref().map(|_| ()).map_err(String::as_str)
+    }
+
     /// Start again, as if nothing had been heard but
     /// [`Hearer::with_lead`]'s silence: what the models held is of before.
     /// The same as [`Hearer::forget`] and hearing that silence, at the cost
@@ -847,6 +975,12 @@ impl Hearer {
     pub fn forget_to_lead(&mut self) {
         for stream in &mut self.streams {
             stream.lead();
+        }
+        if let Ok(shared) = self.shared.as_mut() {
+            match &self.shared_led {
+                Some(led) => *shared = led.clone(),
+                None => shared.forget(),
+            }
         }
         self.grids.forget();
         self.awake_steps = 0;
@@ -862,6 +996,9 @@ impl Hearer {
     pub fn forget(&mut self) {
         for stream in &mut self.streams {
             stream.forget();
+        }
+        if let Ok(shared) = self.shared.as_mut() {
+            shared.forget();
         }
         self.grids.forget();
         self.awake_steps = 0;
@@ -956,17 +1093,24 @@ impl Hearer {
                 woken.epoch = next;
             }
         }
+        // Every grid's frames first: a later grid's first embeddings take
+        // the first grid's first frames, from the shared layers.
+        let mut shared = self.shared.as_mut().ok();
+        for stream in &mut self.streams {
+            stream.frames(&self.models, samples, shared.as_deref_mut())?;
+        }
+        let shared = shared.as_deref();
         let Some((first, later)) = self.streams.split_first_mut() else {
             return Ok(Vec::new());
         };
         // The later grids first: each one's newest is of a step whole
         // before the first grid's next.
         for (grid, stream) in later.iter_mut().enumerate() {
-            for (number, score) in stream.hear(&self.models, samples, awake)? {
+            for (number, score) in stream.embed(&self.models, awake, shared)? {
                 self.grids.later(grid + 1, number as u64, score);
             }
         }
-        let firsts = first.hear(&self.models, samples, true)?;
+        let firsts = first.embed(&self.models, true, shared)?;
         self.fed += samples.len() as u64;
         self.take_woken()?;
         let scores: Vec<Score> = firsts

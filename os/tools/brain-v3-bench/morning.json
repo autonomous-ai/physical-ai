@@ -1,5 +1,5 @@
 {
-  "about": "The morning check's twelve scenes (item 22, #11876), played in this order. say: what the Mac plays; expect: what the lamp must do, as lines.json's expect, read by lamp_side.py's analyzer. how: line (default), followup (played at once after the answer before it, with no name, inside the 20 s window), unnamed (played after that window has closed, with no name: heard, not answered), stop (the say, then \"Stop.\" while the lamp is speaking), silence (nothing played for rest_s: it rests). owner: who a fail goes to when the lamp heard the line; a line not heard goes to hearing, as morning.py's owner() says.",
+  "about": "The morning check's twelve scenes (item 22, #11876), played in this order. say: what the Mac plays; expect: what the lamp must do, as lines.json's expect, read by lamp_side.py's analyzer. how: line (default), followup (played at once after the answer before it, with no name, inside the 20 s window), unnamed (played after that window has closed, with no name: heard, not answered), stop (the say, then \"Stop.\" while the lamp is speaking), silence (nothing played for rest_s: it rests), look (the look; or, with nobody in view, the call's glance (`move.called`) and look_at_face dropped no_face), light (say, or say_other when the light is already orange, the warmest, so the ask can change it; the light is asked back at the end). owner: who a fail goes to when the lamp heard the line; a line not heard goes to hearing, as morning.py's owner() says.",
   "owners": {
     "hearing": "Hearing (Dec 22), piece 4",
     "talker": "Builder 2b, piece 14 (pai-mind)",
@@ -13,7 +13,7 @@
     {"id": "followup", "how": "followup", "say": "And the capital of Japan?", "expect": {"said_any": ["tokyo"]}, "owner": "hearing"},
     {"id": "unnamed", "how": "unnamed", "say": "I should really water the plants later today.", "expect": {"unanswered": true}, "owner": "talker"},
     {"id": "look", "say": "Hey Lamp, look at me.", "expect": {"act": "look"}, "owner": "body"},
-    {"id": "light", "say": "Hey Lamp, make your light a little warmer.", "expect": {"act": "light"}, "owner": "body"},
+    {"id": "light", "how": "light", "say": "Hey Lamp, make your light a little warmer.", "say_other": "Hey Lamp, make your light a little cooler.", "expect": {"act": "light"}, "owner": "body"},
     {"id": "posture", "say": "Hey Lamp, are you standing or folded?", "expect": {"posture": true, "said_any": ["stand", "upright", "fold", "tucked", "lying", "down"]}, "owner": "talker"},
     {"id": "sum", "say": "Hey Lamp, what is two plus three?", "expect": {"said_any": ["five", "5"]}, "owner": "talker"},
     {"id": "stop", "how": "stop", "say": "Hey Lamp, tell me a long story about a lighthouse keeper.", "stop_after_s": 3, "expect": {"stops": true}, "owner": "hearing"},

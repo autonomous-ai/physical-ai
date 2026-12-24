@@ -164,47 +164,7 @@ pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
 /// How often `gate/hold` is read: a hand on the head must stop the body soon.
 const GATE_READ_US: u64 = 100_000;
 
-/// The skill's claim on the night's sleep (#940), if `message` is a valid
-/// one from pai-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
-/// of `now_us` on this host's monotonic clock. Anything else is no claim.
-pub fn sleep_claim_in(
-    message: Option<pai_bus::Message>,
-    now_us: u64,
-) -> Option<pai_msgs::ExpressionSleepClaim> {
-    use pai_msgs::{EXPRESSION_SLEEP_CLAIM_FRESH_US, ExpressionSleepClaim};
-    let message = message?;
-    if message.header.source != ExpressionSleepClaim::SOURCE
-        || message.header.at_us > now_us.saturating_add(1_000_000)
-        || now_us.saturating_sub(message.header.at_us) >= EXPRESSION_SLEEP_CLAIM_FRESH_US
-    {
-        return None;
-    }
-    message
-        .parse::<ExpressionSleepClaim>()
-        .ok()
-        .filter(|claim| claim.check().is_ok())
-}
-
-/// The journal's line for the night's sleep as `claim` leaves it.
-pub fn sleep_claim_line(claim: Option<&pai_msgs::ExpressionSleepClaim>) -> String {
-    match claim {
-        // FALLBACK (#940, for one release): see `Engine::set_sleep_claim`.
-        None => "no skill claims the night's sleep: Expression sleeps by its own \
-                 schedule, the fallback kept for one release (#940)"
-            .into(),
-        Some(claim) => format!(
-            "{} claims the night's sleep ({}): Expression keeps no schedule of its own",
-            claim.skill,
-            if claim.on {
-                "on"
-            } else {
-                "off: a person chose that it not sleep at night"
-            }
-        ),
-    }
-}
-
-/// How often the live service tells the planner the local time of day.
+/// How often the live service reads the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
 const DRAIN_LIMIT: usize = 32;
 
@@ -435,11 +395,23 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
     )
 }
 
-/// What Mood's last state says the lamp feels at `now_us` (`felt`, #3691),
-/// for the head (Brain v3, `feeling.rs`): `None` for no state, or one that
-/// [`mood_in`] would not take, or one that feels nothing.
+/// What `mood/state` says the lamp feels at `now_us`, for the head
+/// (`feeling.rs`), good for as long as a state is: none asleep, or with no
+/// fresh state ([`pai_msgs::MoodState::fresh_in`]).
 pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
-    pai_msgs::MoodState::fresh_in(message?, now_us)?.felt
+    let mood = pai_msgs::MoodState::fresh_in(message?, now_us)?;
+    let felt = mood.felt.filter(|_| !mood.asleep)?;
+    Some(pai_msgs::Felt {
+        kind: felt.kind,
+        until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
+    })
+}
+
+/// Whether the one sleep rule says the lamp sleeps at `now_us`
+/// (`mood/state`): `None` for no state, or one no reader may take
+/// ([`pai_msgs::MoodState::fresh_in`]).
+pub fn asleep_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<bool> {
+    Some(pai_msgs::MoodState::fresh_in(message?, now_us)?.asleep)
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
@@ -605,13 +577,6 @@ pub struct Service {
     /// read as the body reads it.
     energy: Option<pai_body::energy_in::EnergyIn>,
     rest: Option<(Subscriber, Publisher)>,
-    /// With rest requests, `expression/sleep_claim` read once a second
-    /// (#940): when it was last read, and the claim last said in the journal.
-    sleep_claim: Option<(
-        Bus,
-        Option<u64>,
-        Option<Option<pai_msgs::ExpressionSleepClaim>>,
-    )>,
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
     rest_refusal_said: Option<String>,
@@ -702,7 +667,6 @@ impl Service {
             paused: false,
             energy: None,
             rest: None,
-            sleep_claim: None,
             rest_refusal_said: None,
             gate: None,
             glow: None,
@@ -750,7 +714,6 @@ impl Service {
             )?);
         }
         self.privacy = Some(bus.clone());
-        self.sleep_claim = Some((bus.clone(), None, None));
         self.engine = self.engine.with_rest_requests();
         Ok(self)
     }
@@ -823,9 +786,9 @@ impl Service {
         Ok(self)
     }
 
-    /// Tell the planner the local time of day, from the wall clock this many
-    /// minutes east of UTC, at once and every minute: sleep comes only at
-    /// night (docs/alive.md).
+    /// Read the local time of day, from the wall clock this many minutes east
+    /// of UTC, at once and every minute: the ring glows with a feeling only by
+    /// day (`glow::by_day`). Sleep is Mood's and has no hour.
     pub fn with_local_time(self, utc_offset_minutes: i32) -> Self {
         self.with_local(crate::local_time::LocalTime::Offset(utc_offset_minutes))
     }
@@ -848,8 +811,8 @@ impl Service {
     }
 
     /// Gives the time of day only while `set` says the clock is set. With
-    /// none given the lamp knows no night, so it does not fall asleep or
-    /// wake by a wrong clock (#830, `docs/offline.md`).
+    /// none given the ring does not glow, so it never glows at night by a
+    /// wrong clock (#830, `docs/offline.md`).
     pub fn with_clock_check(mut self, set: fn() -> Option<bool>) -> Self {
         self.clock_set = Some(set);
         self
@@ -875,22 +838,6 @@ impl Service {
                 self.engine.set_privacy_muted(read_privacy_muted(bus));
             }
         }
-        if let Some((bus, looked, said)) = self.sleep_claim.as_mut()
-            && looked.is_none_or(|at| began.saturating_sub(at) >= 1_000_000)
-        {
-            *looked = Some(began);
-            let claim = sleep_claim_in(
-                bus.latest(pai_msgs::ExpressionSleepClaim::TOPIC)
-                    .ok()
-                    .flatten(),
-                began,
-            );
-            if said.as_ref() != Some(&claim) {
-                eprintln!("pai-expression: {}", sleep_claim_line(claim.as_ref()));
-                *said = Some(claim.clone());
-            }
-            self.engine.set_sleep_claim(began, claim.as_ref());
-        }
         let mut felt = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
@@ -904,8 +851,10 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
+            self.engine
+                .set_rule_asleep(asleep_in(state.as_ref(), began));
             felt = felt_in(state.as_ref(), began);
-            self.engine.set_mood_felt(felt);
+            self.engine.set_felt(felt);
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -918,9 +867,6 @@ impl Service {
             if set == self.clock_unset {
                 self.clock_unset = !set;
                 if !set {
-                    // The last time of day given is not to be carried on
-                    // for its two minutes of freshness either.
-                    self.engine.forget_daytime();
                     self.minute = None;
                 }
                 eprintln!(
@@ -928,7 +874,7 @@ impl Service {
                     if set {
                         "the clock is set: the time of day is known again"
                     } else {
-                        "the clock is not set: no time of day, so no night"
+                        "the clock is not set: no time of day, so the ring does not glow"
                     }
                 );
             }
@@ -937,24 +883,7 @@ impl Service {
             && !self.clock_unset
             && let Some(local) = &self.local
         {
-            self.sequence = self.sequence.saturating_add(1);
-            let minute = local.minute_of_day(wall_ms);
-            self.minute = Some(minute);
-            let daytime = Input::DayTime {
-                stamp: ClockStamp {
-                    clock_id: self.clock.clone(),
-                    at_us: began,
-                    sequence: self.sequence,
-                },
-                minute,
-            };
-            match self.engine.ingest(began, daytime) {
-                Ok(()) => self.counts.accepted += 1,
-                Err(why) => {
-                    self.counts.refused += 1;
-                    eprintln!("pai-expression: refused the time of day: {why}");
-                }
-            }
+            self.minute = Some(local.minute_of_day(wall_ms));
         }
         for input in &mut self.inputs {
             for _ in 0..DRAIN_LIMIT {
@@ -999,8 +928,14 @@ impl Service {
                         // seldom: which input, and why, is how a fault
                         // in whoever publishes it is found on a lamp.
                         let refused = self.counts.refused;
+                        // The topic too: a count alone doesn't say whether a
+                        // face or the world view at an arrival was among them
+                        // (the laptop Lead on #12464, 06:20).
                         if refused <= 5 || refused.is_power_of_two() {
-                            eprintln!("pai-expression: refused an input ({refused} so far): {why}");
+                            eprintln!(
+                                "pai-expression: refused an input on {} ({refused} so far): {why}",
+                                message.header.topic
+                            );
                         }
                     }
                 }
@@ -1561,7 +1496,7 @@ mod unplug_tests {
     /// asked to show a feeling either.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
-        use pai_msgs::{Felt, FeltKind, JointState, LightRequest, MoodState};
+        use pai_msgs::{Familiarity, Felt, FeltKind, JointState, LightRequest, MoodState};
         for ready in [false, true] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
@@ -1599,28 +1534,32 @@ mod unplug_tests {
                     },
                 )
                 .unwrap();
-            bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &MoodState {
-                        stamp,
-                        session_id: "mood".into(),
-                        awake: 1.,
-                        energy: 0.5,
-                        warmth: 0.5,
-                        asleep: false,
-                        attention: None,
-                        familiarity: pai_msgs::Familiarity::Unknown,
-                        familiar: None,
-                        breath: None,
-                        felt: Some(Felt {
-                            kind: FeltKind::Glad,
-                            until_us: 60_000_000,
-                        }),
-                    },
-                )
-                .unwrap();
+            bus.publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
+            .unwrap()
+            .publish_json(
+                1,
+                &MoodState {
+                    stamp: stamp.clone(),
+                    session_id: "mood".into(),
+                    awake: 1.0,
+                    energy: 0.4,
+                    warmth: 0.6,
+                    asleep: false,
+                    attention: None,
+                    familiarity: Familiarity::Unknown,
+                    familiar: None,
+                    breath: None,
+                    felt: Some(Felt {
+                        kind: FeltKind::Glad,
+                        until_us: 60_000_000,
+                    }),
+                },
+            )
+            .unwrap();
             bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap()
                 .publish_json(

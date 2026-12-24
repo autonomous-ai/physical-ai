@@ -1,10 +1,12 @@
 //! Lights asked for that lapse (`light/request`, #940, `docs/skills.md`):
 //! a skill's glow, or anything else that must not leave the person's own
 //! light changed. Each asker (`claim.source`) has one request at a time,
-//! its newest; the ring shows the highest priority that holds, the newest
-//! claim of equal priority (a renewal keeps its claim's place, so two
+//! its newest; the ring shows the highest [`standing`] that holds, the
+//! newest claim of equal standing (a renewal keeps its claim's place, so two
 //! skills renewing in turn never swap the light), and the person's lasting
-//! light once none does.
+//! light once none does. A standing is the claim's priority, but a paired
+//! computer's light (the SDK, `control:<client>`) stands over everything the
+//! lamp asks for itself below `safety` (the PM, 12:04 23 Dec on #12464).
 //!
 //! An asker gives its light back by asking again with a time already
 //! passed, or by not asking again before its time. A claim holds only on
@@ -34,6 +36,59 @@ use std::collections::VecDeque;
 /// At most this many askers are kept at once, given way or not; another is
 /// passed over until one's claim lapses or is given back.
 pub const MOST_SOURCES: usize = 16;
+
+/// A paired computer's light: `pai-control` asks under this and the
+/// computer's client id (`control:c_…`), and under `control:pairing` for the
+/// cue a new pairing shows.
+pub const SDK: &str = "control:";
+
+/// The one system service of the lamp's a request may name a paired
+/// computer from ([`SDK`]), as the kernel names its sender: pai-control's. A
+/// request that names one from another of the lamp's services ([`PART`]) is
+/// refused ([`sent_by_its_own`]).
+pub const SDK_UNIT: &str = "pai-control.service";
+
+/// How every service of the lamp's own is named: its parts
+/// (`pai-skills.service`) and an installed app's (`pai-app@….service`).
+pub const PART: &str = "pai-";
+
+/// Whether `request` may stand as the source it names, sent by `unit`: the
+/// system service the kernel named as its sender (`pai_bus::caller`). Only
+/// pai-control's may name a paired computer ([`SDK`]), which stands over the
+/// lamp's own lights ([`standing`]), so a part or an app that calls itself
+/// `control:…` from its own service is refused. With no service named (not
+/// Linux, a person's own shell, or a sender already gone when it is read,
+/// whose cgroup can't be read any more), or a service that isn't the lamp's
+/// (a CI runner, and the virtual lamp's programs under one), a request is
+/// taken as it names itself, as every request was before.
+pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
+    !request.claim.source.starts_with(SDK)
+        || unit.is_none_or(|unit| unit == SDK_UNIT || !unit.starts_with(PART))
+}
+
+/// The person's own preview from the app while they drag its colour
+/// (`pai-cloud`'s `SOURCE`, at `conversation`): the person's, so over the
+/// SDK's light as their own light is.
+pub const PREVIEW: &str = "cloud";
+
+/// Where a request stands among those held, lowest first: its priority, but
+/// the SDK's light below `safety` stands over every light the lamp asks for
+/// itself (the brain's turns, its speaking, its skills and its breath), as
+/// the SDK keeps whatever it holds while someone talks and no rank below it
+/// takes it (the PM, 12:04 23 Dec on #12464). The person's preview stands
+/// over the SDK's; a `safety` light and the person's own stay over both.
+pub fn standing(request: &LightRequest) -> u8 {
+    let source = request.claim.source.as_str();
+    match request.claim.priority {
+        Priority::Person => 6,
+        Priority::Safety => 5,
+        Priority::Conversation if source == PREVIEW => 4,
+        _ if source.starts_with(SDK) => 3,
+        Priority::Conversation => 2,
+        Priority::Skill => 1,
+        Priority::Idle => 0,
+    }
+}
 
 /// This many ended ids are remembered, so an asker that is late to stop
 /// renewing one is never told of it twice.
@@ -272,14 +327,24 @@ impl Requests {
     }
 
     /// Its asker asked for another light in its place, unless it had lapsed
-    /// by then.
+    /// by then. A light the ring showed was done, as one given back is:
+    /// nobody cut it, its asker went on to its next. The stream asks one
+    /// about every second, and reads how each went.
     fn replaced(&mut self, held: &mut Held, now_us: u64) {
-        if held.request.claim.holds_at(&self.clock_id, now_us) {
+        let shown = held.reached && held.told.is_none() && !self.given_way(held);
+        if !shown && held.request.claim.holds_at(&self.clock_id, now_us) {
             let by = Some(held.request.claim.source.clone());
             self.say(held, Went::Cut, Some("replaced"), by);
         } else {
             self.over(held);
         }
+    }
+
+    /// A request whose sender may not name its source
+    /// ([`sent_by_its_own`]): never taken, and one with an `id` is told
+    /// `dropped`, why `refused`. What its source holds stays as it was.
+    pub fn refuse_sender(&mut self, request: &LightRequest, now_us: u64) {
+        self.refuse(request, "refused", now_us);
     }
 
     /// An ask that was never taken.
@@ -356,7 +421,7 @@ impl Requests {
             .filter(|(_, held)| {
                 held.request.claim.holds_at(&self.clock_id, now_us) && !self.given_way(held)
             })
-            .max_by_key(|(_, held)| (held.request.claim.priority, held.order))
+            .max_by_key(|(_, held)| (standing(&held.request), held.order))
             .map(|(at, _)| at)
     }
 
@@ -514,6 +579,134 @@ mod tests {
         assert_eq!(colour(&requests, 5 * S), Some("blue"), "b has lapsed");
         assert_eq!(colour(&requests, 10 * S), Some("red"), "a has lapsed");
         assert_eq!(colour(&requests, 20 * S), None, "the person's light again");
+    }
+
+    /// The PM, 12:04 23 Dec on #12464: the SDK keeps whatever it holds, and
+    /// no rank below it takes it. A paired computer's light stays over the
+    /// lamp's own, a newer skill's and the brain's turns at `conversation`
+    /// alike, and the brain's is told what is over it; the person's preview,
+    /// a `safety` light and the person's own light still come over it.
+    #[test]
+    fn a_paired_computers_light_stays_over_the_lamps_own_but_not_the_persons() {
+        let mut requests = Requests::new(BOOT);
+        let sdk = request("control:c_1", Priority::Skill, 30 * S, "red");
+        assert!(requests.take(sdk, 0, false));
+        assert!(requests.take(
+            request("skill:glow", Priority::Skill, 30 * S, "blue"),
+            S,
+            false
+        ));
+        assert!(requests.take(
+            request("act", Priority::Conversation, 30 * S, "green"),
+            S,
+            false
+        ));
+        assert!(requests.take(
+            request("expression", Priority::Idle, 30 * S, "warm"),
+            S,
+            false
+        ));
+        assert_eq!(
+            colour(&requests, 2 * S),
+            Some("red"),
+            "the SDK's, over all three"
+        );
+        let mut said = Vec::new();
+        requests.outranked(2 * S, |source, by| said.push(format!("{source} by {by}")));
+        said.sort();
+        assert_eq!(
+            said,
+            [
+                "act by control:c_1",
+                "expression by control:c_1",
+                "skill:glow by control:c_1"
+            ]
+        );
+        // The person dragging a colour in the app: theirs, while it holds.
+        let preview = request(PREVIEW, Priority::Conversation, 6 * S, "pink");
+        assert!(requests.take(preview, 3 * S, false));
+        assert_eq!(
+            colour(&requests, 4 * S),
+            Some("pink"),
+            "the person's preview"
+        );
+        assert_eq!(
+            colour(&requests, 6 * S),
+            Some("red"),
+            "the preview has lapsed"
+        );
+        assert!(requests.take(
+            request("safe", Priority::Safety, 9 * S, "orange"),
+            7 * S,
+            false
+        ));
+        assert_eq!(colour(&requests, 8 * S), Some("orange"), "a safety light");
+        assert_eq!(colour(&requests, 9 * S), Some("red"));
+        // The pairing cue is the SDK's too: the newest of the two shows.
+        let cue = request("control:pairing", Priority::Skill, 12 * S, "white");
+        assert!(requests.take(cue, 10 * S, false));
+        assert_eq!(colour(&requests, 11 * S), Some("white"));
+        assert_eq!(colour(&requests, 12 * S), Some("red"));
+        // The person's own light: everything below it gives way.
+        requests.person_asked(13 * S);
+        assert_eq!(colour(&requests, 14 * S), None, "the person's light");
+    }
+
+    #[test]
+    fn only_pai_controls_service_may_name_a_paired_computer() {
+        let from =
+            |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
+        assert!(from("control:c_1", Some(SDK_UNIT)));
+        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for unit in [
+            "pai-skills.service",
+            "pai-choice.service",
+            "pai-act.service",
+            "pai-expression.service",
+            "pai-cloud.service",
+            "pai-bridge.service",
+            "pai-app@glow.service",
+            "pai-app-net@glow.service",
+        ] {
+            assert!(!from("control:c_1", Some(unit)), "{unit}");
+            // Its own source stays its own.
+            assert!(from("skill:glow", Some(unit)), "{unit}");
+        }
+        // With no service named, or one that isn't the lamp's (the CI
+        // runner the virtual lamp and these tests run under), as the source
+        // says, as before.
+        assert!(from("control:c_1", None));
+        assert!(from(
+            "control:c_1",
+            Some("actions.runner.org-lamp.arm64-1.service")
+        ));
+        assert!(from("control:c_1", Some("ssh.service")));
+        // pai-control's own may name another source; that one stands by its
+        // priority alone.
+        assert!(from("skill:glow", Some(SDK_UNIT)));
+    }
+
+    #[test]
+    fn where_each_request_stands() {
+        let stand = |source: &str, priority| standing(&request(source, priority, S, "red"));
+        assert_eq!(stand("expression", Priority::Idle), 0);
+        assert_eq!(stand("skill:glow", Priority::Skill), 1);
+        assert_eq!(stand("act", Priority::Conversation), 2);
+        assert_eq!(stand("control:c_1", Priority::Idle), 3);
+        assert_eq!(stand("control:c_1", Priority::Skill), 3);
+        assert_eq!(stand("control:c_1", Priority::Conversation), 3);
+        assert_eq!(stand(PREVIEW, Priority::Conversation), 4);
+        assert_eq!(
+            stand(PREVIEW, Priority::Skill),
+            1,
+            "only a preview at conversation"
+        );
+        assert_eq!(stand("control:c_1", Priority::Safety), 5);
+        assert_eq!(stand("skill:glow", Priority::Safety), 5);
+        assert_eq!(stand("control:c_1", Priority::Person), 6);
+        // Only `control:` names the SDK: another part's name like it doesn't.
+        assert_eq!(stand("controller", Priority::Skill), 1);
+        assert_eq!(stand("skill:control:c_1", Priority::Skill), 1);
     }
 
     /// The reviewer on #993: two skills at one priority, each renewing in
@@ -935,8 +1128,42 @@ mod tests {
         assert_eq!(look(&mut requests, 40 * S), []);
     }
 
-    /// Another `id` from the same asker is a new ask: the one before it was
-    /// cut by that asker, and the new one is a claim of its own, so the
+    /// The stream's lights as the lamp plays them, a new ask about each second
+    /// for 10 s, the same light or another: each was shown until the next, so
+    /// each is done (23 Dec, 496 asked in ten minutes and 3 told `did`). One
+    /// that another's light is over when its asker goes on was not.
+    #[test]
+    fn a_light_that_was_shown_is_done_when_its_asker_asks_for_the_next() {
+        let mut requests = Requests::new(BOOT);
+        let mut went = Vec::new();
+        for n in 0..60 {
+            let at = n * S;
+            let colour = if n % 3 == 0 { "blue" } else { "warm" };
+            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let light = asked.light.clone();
+            assert!(requests.take(asked, at, false));
+            went.extend(look(&mut requests, at));
+            requests.reached("pai-choice", &light);
+        }
+        went.extend(look(&mut requests, 80 * S));
+        assert_eq!(went.len(), 60);
+        assert!(went.iter().all(|end| end.1 == Went::Did), "{went:?}");
+
+        let mut over = ask("skill:b", "b-1", 95 * S, "red");
+        over.claim.priority = Priority::Person;
+        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(over, 86 * S, false);
+        requests.outranked(86 * S, |_, _| {});
+        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        assert_eq!(
+            look(&mut requests, 87 * S),
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+        );
+    }
+
+    /// Another `id` from the same asker is a new ask: the one before it, never
+    /// shown, was cut by that asker, and the new one is a claim of its own, so the
     /// person's earlier light is not over it.
     #[test]
     fn another_id_is_a_new_ask_and_cuts_the_one_before_it() {

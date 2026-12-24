@@ -1,0 +1,317 @@
+"""media.py: the camera and audio panes' side of serve.py (the visual debugger, the PM's 11:52 on #12464).
+
+serve.py hands it every path starting /media (after its own loopback Host check):
+  /media.js          the drawing, for the page's own elements: Media.mount({camera, audio}), Media.unmount()
+  /media             media.html, the two panes alone on a page of their own, drawn by media.js
+  /media/frame.jpg   the eyes' newest frame, as the camera made it (204 while there is none, or it is over 3 s old)
+  /media/state.json  the faces on that frame, the room's level for the last 15 s, the last name, stop, line and
+                     touch events, the air's newest reading, and the session's state
+
+The lamp is read by media_loop.py, in an SSH session of its own beside serve.py's, which runs only while a pane
+asks: it starts at the first ask and ends 20 s after the last. While another holds the lamp under lamp-lock.sh it
+does not connect, as serve.py doesn't (unless --beside-the-lock). Everything is kept in this process's memory,
+the newest frame and the last 15 s only: no frame, level or event is ever written to a file or a log.
+"""
+import base64
+import collections
+import json
+import os
+import subprocess
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOOP_PY = os.path.join(HERE, "media_loop.py")
+PAGE = os.path.join(HERE, "media.html")
+SCRIPT = os.path.join(HERE, "media.js")
+IDLE_S = 20             # the session outlives the last ask by this long
+FRAME_OLD_S = 3.0       # a frame older than this is not shown: the camera is shut or the session down
+LEVEL_KEEP_S = 15
+EVENTS_KEEP = 80
+SPEECH = ("voice/heard", "voice/said")
+TEXT_MOST = 2000        # a line's words, joined from its pieces, are cut here
+WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (debug.py)
+FORGOT = "memory/forgot"
+STALL_S = 15            # no line for this long: the session is taken for dead (the loop says its state every 2 s)
+REMOTE = "exec sudo -n /usr/bin/python3 -u -"
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+class Media:
+    def __init__(self, ssh=None, lamp=None, lock_state=None, beside_lock=False, log=None, replay=None):
+        self.ssh, self.lamp, self.lock_state, self.beside_lock = ssh, lamp, lock_state, beside_lock
+        self.log = log or (lambda msg: None)
+        self.replay = replay
+        self.lock = threading.Lock()
+        self.asked_at = 0.0
+        self.thread = None
+        self.proc = None
+        self.stopping = False
+        self.reset()
+        self.conn = {"state": "idle", "error": None}
+
+    def reset(self):
+        self.frame = None           # (bytes, t_ms, w, h, seq)
+        self.seq = 0
+        self.faces = None           # {"t", "fresh", "f"}
+        self.level = collections.deque()
+        self.events = collections.deque(maxlen=EVENTS_KEEP)
+        self.status = {}
+        self.open_line = {}         # voice/heard or voice/said -> the entry whose line is still coming
+        self.air = None             # air/state's newest reading: {"t", "fresh", the sensor's values}
+        self.skew = None            # this computer's clock minus the lamp's, from the loop's status lines
+
+    # -- asks from the page ----------------------------------------------------------------------------------
+    def asked(self):
+        with self.lock:
+            self.asked_at = time.time()
+            if self.thread is None or not self.thread.is_alive():
+                self.thread = threading.Thread(target=self.run, daemon=True)
+                self.thread.start()
+
+    def wanted(self):
+        return not self.stopping and time.time() - self.asked_at < IDLE_S
+
+    def state(self):
+        now = now_ms()
+        with self.lock:
+            cutoff = now - LEVEL_KEEP_S * 1000
+            while self.level and self.level[0][0] < cutoff:
+                self.level.popleft()
+            old = now - WORDS_KEEP_S * 1000
+            if any(e["topic"] in SPEECH and e["t"] < old for e in self.events):
+                kept = [e for e in self.events if not (e["topic"] in SPEECH and e["t"] < old)]
+                self.events = collections.deque(kept, maxlen=EVENTS_KEEP)
+                self.open_line = {t: e for t, e in self.open_line.items() if any(x is e for x in kept)}
+            words = "shown" if self.replay or self.status.get("subs", {}).get(FORGOT) == "ok" else "not shown"
+            fr = self.frame
+            return {"now": now, "conn": dict(self.conn), "cam": self.status.get("cam"),
+                    "subs": self.status.get("subs") or {},
+                    "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4],
+                                                      "old": now - fr[1] > FRAME_OLD_S * 1000},
+                    "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
+                    "air": self.air, "words": words}
+
+    def frame_bytes(self):
+        with self.lock:
+            fr = self.frame
+        if fr is None or now_ms() - fr[1] > FRAME_OLD_S * 1000:
+            return None
+        return fr[0]
+
+    # -- lines from the lamp ---------------------------------------------------------------------------------
+    def here(self, t):
+        """A lamp time on this computer's clock (the lamp's and this one's may differ by seconds); in a replay, now."""
+        if self.replay or not isinstance(t, int):
+            return now_ms()
+        return t + (self.skew or 0)
+
+    def line(self, raw):
+        k = raw.get("k")
+        with self.lock:
+            if k == "st" and isinstance(raw.get("t"), int):
+                # the lamp's now as it printed the line: the smallest gap seen is the closest to the clocks' own
+                gap = now_ms() - raw["t"]
+                self.skew = gap if self.skew is None or abs(gap - self.skew) > 2000 else min(self.skew, gap)
+            if k == "cam" and isinstance(raw.get("b"), str):
+                try:
+                    data = base64.b64decode(raw["b"], validate=True)
+                except ValueError:
+                    return
+                if data[:2] != b"\xff\xd8":
+                    return
+                self.seq += 1
+                self.frame = (data, self.here(raw.get("t")), raw.get("w"), raw.get("h"), self.seq)
+            elif k == "faces" and isinstance(raw.get("f"), list):
+                self.faces = {"t": self.here(raw.get("t")), "fresh": raw.get("fresh") is not False,
+                              "f": raw["f"][:16]}
+            elif k == "lvl":
+                self.level.append([self.here(raw.get("t")), raw.get("db"), raw.get("floor"),
+                                   raw.get("own")])
+            elif k == "forgot":
+                # A forget (memory/forgot, never whose): everything heard, said or seen before it goes at once.
+                self.events.clear()
+                self.open_line.clear()
+            elif k == "air" and isinstance(raw.get("f"), dict):
+                self.air = dict(raw["f"], t=self.here(raw.get("t")), fresh=raw.get("fresh") is not False)
+            elif k == "ev" and isinstance(raw.get("f"), dict) and raw.get("topic") in SPEECH:
+                self.speech(raw["topic"], self.here(raw.get("t")), raw["f"])
+            elif k == "ev" and isinstance(raw.get("f"), dict):
+                self.events.append({"topic": raw.get("topic"), "t": self.here(raw.get("t")),
+                                    "f": raw["f"]})
+            elif k == "st":
+                self.status = {"cam": raw.get("cam"), "subs": raw.get("subs") if isinstance(raw.get("subs"), dict)
+                               else {}}
+
+    def speech(self, topic, t, f):
+        """A piece of a line's words (voice/heard, voice/said): the pieces of one line are joined into one entry,
+        timed by its first piece, until a piece says it finished (that one may be empty). Kept only while the
+        lamp's loop hears forgets (memory/forgot), or in a replay: words a forget could not reach are not kept."""
+        if not self.replay and self.status.get("subs", {}).get(FORGOT) != "ok":
+            return
+        text = f.get("text") if isinstance(f.get("text"), str) else ""
+        cur = self.open_line.get(topic)
+        if cur is not None and (not any(e is cur for e in self.events) or (f.get("request") is not None
+                                                           and cur["f"].get("request") not in (None, f["request"]))):
+            cur = None
+        if cur is None:
+            if not text and f.get("finished"):
+                return
+            cur = {"topic": topic, "t": t, "f": {"text": "", "finished": False, "request": f.get("request")}}
+            self.events.append(cur)
+        cur["f"]["text"] = (cur["f"]["text"] + text)[:TEXT_MOST]
+        if cur["f"].get("request") is None:
+            cur["f"]["request"] = f.get("request")
+        if f.get("finished"):
+            cur["f"]["finished"] = True
+            self.open_line.pop(topic, None)
+        else:
+            self.open_line[topic] = cur
+
+    def set_conn(self, state, error=None):
+        with self.lock:
+            self.conn = {"state": state, "error": error}
+
+    # -- the session -----------------------------------------------------------------------------------------
+    def run(self):
+        if self.replay:
+            return self.run_replay()
+        if not self.ssh:
+            self.set_conn("none", error="no lamp: serve.py plays recorded lines (--media-replay FILE for these panes)")
+            return
+        backoff = 2
+        while self.wanted():
+            lock = "free" if self.beside_lock or self.lock_state is None else self.lock_state(self.lamp)
+            if lock == "held":
+                self.set_conn("locked")
+                self.sleep(30)
+                continue
+            self.set_conn("connecting")
+            started, got, err = time.time(), 0, collections.deque(maxlen=4)
+            try:
+                with open(LOOP_PY, "rb") as f:
+                    script = f.read()
+                proc = self.proc = subprocess.Popen(self.ssh + [REMOTE], stdin=subprocess.PIPE,
+                                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+
+                def read_err():
+                    for b in iter(proc.stderr.readline, b""):
+                        err.append(b.decode("utf-8", "replace").strip()[:200])
+                threading.Thread(target=read_err, daemon=True).start()
+                proc.stdin.write(script)
+                proc.stdin.close()
+                last = [time.time()]
+
+                def guard():
+                    while proc.poll() is None:
+                        time.sleep(1)
+                        if not self.wanted() or time.time() - last[0] > STALL_S:
+                            proc.terminate()
+                            return
+                threading.Thread(target=guard, daemon=True).start()
+                for b in iter(proc.stdout.readline, b""):
+                    last[0] = time.time()
+                    try:
+                        raw = json.loads(b)
+                    except ValueError:
+                        continue
+                    if not isinstance(raw, dict):
+                        continue
+                    if got == 0:
+                        self.set_conn("live")
+                        self.log("media: live")
+                    got += 1
+                    self.line(raw)
+                proc.wait(timeout=10)
+                why = "the session ended (exit %s)" % proc.returncode
+            except Exception as e:
+                why = "%s: %s" % (type(e).__name__, e)
+            finally:
+                if self.proc and self.proc.poll() is None:
+                    self.proc.kill()
+                self.proc = None
+            if not self.wanted():
+                break
+            tail = " | ".join(x for x in err if x)
+            why = why + (": " + tail if tail else "")
+            self.log("media: down: %s" % why)
+            self.set_conn("down", error=why)
+            if got and time.time() - started > 60:
+                backoff = 2
+            self.sleep(backoff)
+            backoff = min(60, backoff * 2)
+        with self.lock:
+            self.reset()
+        self.set_conn("idle")
+        self.log("media: nobody watching: no session")
+
+    def run_replay(self):
+        """--media-replay FILE: media_loop.py's lines played again in a loop, at their own pace."""
+        self.set_conn("live")
+        while self.wanted():
+            prev = None
+            with open(self.replay) as f:
+                for text in f:
+                    if not self.wanted():
+                        break
+                    try:
+                        raw = json.loads(text)
+                    except ValueError:
+                        continue
+                    t = raw.get("t") if isinstance(raw.get("t"), int) else None
+                    if prev is not None and t is not None and 0 < t - prev < 5000:
+                        time.sleep((t - prev) / 1000)
+                    if t is not None:
+                        prev = t
+                    self.line(raw)
+        with self.lock:
+            self.reset()
+        self.set_conn("idle")
+
+    def sleep(self, s):
+        end = time.time() + s
+        while time.time() < end and self.wanted():
+            time.sleep(0.25)
+
+    def stop(self):
+        self.stopping = True
+        p = self.proc
+        if p and p.poll() is None:
+            p.terminate()
+
+    # -- HTTP ------------------------------------------------------------------------------------------------
+    def handle(self, handler, path):
+        """Serve a /media path for serve.py's handler; False for any other path."""
+        if path == "/media.js":
+            try:
+                with open(SCRIPT, "rb") as f:
+                    handler.send_body(200, "text/javascript; charset=utf-8", f.read())
+            except OSError:
+                handler.send_body(404, "text/plain", b"no media.js")
+            return True
+        if path in ("/media", "/media/"):
+            try:
+                with open(PAGE, "rb") as f:
+                    handler.send_body(200, "text/html; charset=utf-8", f.read())
+            except OSError:
+                handler.send_body(404, "text/plain", b"no media.html")
+            return True
+        if path == "/media/state.json":
+            self.asked()
+            handler.send_body(200, "application/json", json.dumps(self.state(), separators=(",", ":")).encode())
+            return True
+        if path == "/media/frame.jpg":
+            self.asked()
+            data = self.frame_bytes()
+            if data is None:
+                handler.send_response(204)
+                handler.send_header("Content-Length", "0")
+                handler.send_header("Cache-Control", "no-store")
+                handler.end_headers()
+            else:
+                handler.send_body(200, "image/jpeg", data)
+            return True
+        return False

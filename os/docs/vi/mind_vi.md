@@ -13,11 +13,13 @@ chỗ liên quan.
 | Cái gì | Từ đâu | Khi nào | Vào lời nhắc (prompt)? |
 |---|---|---|---|
 | Câu của người | giọng nói, qua `mind/hear` | mỗi câu | có: tin nhắn của người dùng |
-| Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên) |
+| Góc nhìn thế giới (`world/state`, giữ lại) | `pai-world` | mỗi câu và mỗi khoảnh khắc; bản cũ coi như không có | có, dạng JSON, tối đa 3.000 byte (chỉ số đếm và trạng thái: không lời, không tên), rồi bằng lời thường: có người ở đây bao lâu (`here.since_us`) và đèn đang đứng cao bao nhiêu (`self.posture`), kể cả khi JSON bị cắt |
 | Giờ và ngày tại chỗ của đèn | múi giờ của hệ thống (`pai_local_time`) và đồng hồ thực mà mind chạy theo: của máy, hoặc của cảnh trên đồng hồ cảnh của đèn ảo (`--clock-file`); kernel cho biết đồng hồ của máy đã được đặt chưa | mỗi câu và mỗi khoảnh khắc, lúc được hỏi | có: giờ chính xác, ngày và cách nói giờ đó, như giọng nói hôm nay báo cho tuyến thứ hai (`time.rs`); đồng hồ chưa đặt thì được báo như vậy, không bao giờ đưa một giờ. Nên "mấy giờ rồi?" được trả lời mà không cần một vòng gọi công cụ. Lời gọi của một câu có `list_reminders` còn được dặn gọi nó trước cho hẹn giờ và lời nhắc của chính người đó; lời gọi của một khoảnh khắc không có công cụ nào nên không được dặn |
-| Điều bộ nhớ gợi lại theo lời của câu, hoặc cho một khoảnh khắc | `memory/recall` (riêng tư) | mỗi câu, theo lời của nó, và mỗi khoảnh khắc, theo tên kỹ năng và dữ kiện trạng thái của các xung động được nhận (`recall_words`); tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte |
+| Điều bộ nhớ gợi lại theo lời của câu, hoặc cho một khoảnh khắc | `memory/recall` (riêng tư) | mỗi câu, theo lời của nó, và mỗi khoảnh khắc, theo tên kỹ năng và dữ kiện trạng thái của các xung động được nhận (`recall_words`); tối đa 400 ms, quá thì trả lời không có nó | có, tối đa 6 mục, 1.500 byte, được nói rõ là từ mọi người đã trò chuyện với đèn, mỗi mục nói rõ là của ai khi `speaker` của bộ nhớ cho biết (`this`: người đang ở đây, `other`: người khác; `unknown` hoặc không có thì không nói gì), vì một cái tên trong mục không phải của người này có thể là của người khác; mỗi lượt trao đổi kèm ngày nó được nói và ngày trước đó, theo múi giờ của đèn (`time::said_day`), nên "hôm qua" trong đó tính từ ngày ấy |
 | Điều bộ nhớ gợi lại trước lượt (`memory/ahead`) | `pai-memory` (#11841) | được hỏi theo chính id của câu, `memory/recall {ahead: LINE}`, không bao giờ theo câu mới nhất | **chưa**: để ngoài lời gọi (`AHEAD_IN_THE_CALL`) cho đến khi bộ nhớ xác nhận lúc trao rằng câu đó là của chính người ấy; phần gợi lại theo lời vẫn vào như trước |
-| Các xung động đang chờ (`skills/impulses`, `mood/impulses`, giữ lại) | `pai-skills`, `pai-mood` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
+| Điều dòng suy nghĩ đang nhận biết (`thought/step`, sự kiện) | `pai-thought` (hợp đồng 0.33), người ghi duy nhất, được kernel kiểm tra trên đèn | mỗi câu và mỗi `talk`: của bước mới nhất, khi nó chưa quá 60 giây tính theo chính `at_us` của nó | có: câu trả lời `awareness` của nó, rồi đến `seeing` ("What you see now: ..."), tối đa 600 ký tự cả hai, như dòng suy nghĩ của chính đèn. Hình từ camera chỉ đến dòng suy nghĩ, nên nhờ `seeing` mà mô hình trả lời ngay được "trên bàn tôi có gì?" |
+| Điều chính đèn đã nói (`voice/line`, sự kiện) | giọng nói | mỗi câu, mỗi khoảnh khắc và mỗi `talk`: các câu trong 10 phút vừa qua, 12 câu mới nhất, mỗi câu kèm cách đây bao lâu và có bị cắt ngang không. Một lần quên trong bộ nhớ (`memory/forgot`) bỏ hết chúng | có: tối đa 300 ký tự mỗi câu, như dòng suy nghĩ được báo, để nó nói tiếp từ điều đã nói và đã hỏi. Các câu nói với đèn trong 10 phút đó cũng được báo xen vào, theo thứ tự (16 câu mới nhất nó đã trả lời, giữ trong chương trình, bỏ đi cùng lần quên đó), trừ câu đang được trả lời |
+| Các xung động đang chờ (`skills/impulses`, giữ lại) | `pai-skills` | mỗi khoảnh khắc; chỉ các tập qua được kiểm tra của hợp đồng, chỉ xung động còn hạn | kỹ năng, loại và dữ kiện của các xung động được nhận (chỉ số và trạng thái) |
 | Lệnh giữ của cổng (`hold[]` trong góc nhìn thế giới) | `pai-gate` qua `pai-world` | trước mỗi hành động | không: kiểm tra trong mã |
 | Mỗi hành động ra sao (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
@@ -26,14 +28,14 @@ chỗ liên quan.
 
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
 |---|---|---|---|
-| `body/move` | `pai-body` | một động tác có tên: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `body/move` | `pai-body` | một động tác có tên, bất kỳ tên nào trong `BodyMoveRequest::NAMED` của contract (những tên mọi thân đèn đều làm được, gồm cả các động tác ghi sẵn của v1): khi ai đó nhờ một động tác, đó là động tác họ gọi tên hoặc gần nhất với nó | `{id, cause, claim, move}` |
 | `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{op: call, name, args}` |
-| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
-| `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
+| `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Mô hình được đưa hàm riêng của từng kỹ năng đã cài, kèm công dụng của nó (tối đa 32, đọc cho mỗi câu từ `tools.json` của `pai-skills`, trong thư mục riêng của nó, `/run/pai-skills` hoặc `--skills-dir`, tối đa 64 KB), nên kỹ năng của một nhà phát triển được khởi động theo công dụng. Không đưa: hàm của kỹ năng Move và Pose (đã có `move` và `set_pose`), hàm trùng tên với một hàm đã có ở đây, và các hàm không chạy kỹ năng nào (`wellbeing_nudges`, `stay_plugged_in`). Khi không đọc được danh sách, `run_skill` với một cái tên được đưa thay. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). Những gì hàm của một kỹ năng làm thì được làm ngay, không bao giờ chờ một câu nói: lời của chính bộ óc đi song song | `{id, cause, claim, skill, args}` |
+| `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ; và mỗi câu nó nghe, cùng điều nó đã nói đáp lại, khi câu trả lời kết thúc (`journal`, ngoài đường trả lời; câu không có lời thì không được giữ, ghi chú của một chương trình, `called.why: computer`, mà không ai nói, cũng vậy), thuộc về căn phòng cho đến khi có người được nêu tên | `{op: remember, at_unix_ms, text}`; `{op: append, at_unix_ms, heard, said}` |
 | `memory/recall` (riêng tư) | `pai-memory` | như trên | |
 | `search/ask` (riêng tư, chỉ nhận trả lời của `pai-search.service`) | `pai-search` (của voice-removals-b, #11876 21/12 12:21) | `web_search`, mô hình có thể gọi trong một câu cho điều nó không tự biết (thời tiết, tin tức, tỉ số): là đọc, không phải hành động, nên không có hành động nào vào quyết định và không chờ kết quả. Tối đa 1,8 s; mô hình được báo tối đa 3 kết quả, mỗi kết quả 500 ký tự, hoặc một mã ngắn (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) và nói ra điều đó. Không bao giờ thành việc của agent. Câu hỏi không bao giờ được ghi log | `{query}` (tối đa 256 ký tự); trả về `{results: [{title, url, text}]}`. Phía bộ óc của các dòng hợp đồng cho đến khi dòng của hợp đồng có (`search.rs`) |
 | `voice/say` (action riêng tư) | `pai-voice` | lời của một khoảnh khắc | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: bây giờ + 3 s}` |
-| mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao | xem "Mô hình" |
+| mô hình nhanh | relay | một vòng để trả lời và hành động, thêm một vòng để nói hành động ra sao, trừ khi lời của vòng đầu đã nói điều đó; một vòng cho một khoảnh khắc hoặc một `talk` | xem "Mô hình" |
 
 Mỗi yêu cầu gửi một bên hành động mang id của hành động (`<decision>-a<n>`), nguyên nhân của nó
 (câu) và một claim ở mức ưu tiên của người, giữ 10 s trên đồng hồ đơn điệu của máy. Bên hành động
@@ -42,7 +44,9 @@ từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hì
 
 Một hành động mà bên hành động đã nhận chỉ được nói là đã làm xong khi kết quả của nó nói vậy
 (`robot/outcome`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
-của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng cộng tối đa 1,5 s, rồi báo cho mô hình
+của một vòng, bộ óc chờ kết quả của chúng cùng lúc, tổng cộng tối đa 1,5 s (0,3 s cho một động tác,
+một tư thế đứng hay một kỹ năng khi người chưa nghe thấy gì: nó kéo dài vài giây, chờ chỉ là im
+lặng), rồi báo cho mô hình
 `state` của từng hành động: `done` khi là `did`; `failed`, `dropped` hoặc `cut` kèm `ok: false` và
 lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
 dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
@@ -75,7 +79,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
   `PAI_SECOND_AGENT_URL=bus:mind/hear`.
 - **`mind/moment`** (riêng tư, `pai-choice.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
-  deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc".
+  deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời.
@@ -89,13 +93,18 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
-3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ.
+3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ. Nhân cách gồm đèn là ai, rồi đèn nói thế nào (`PERSONA`). Phần đèn là ai lấy từ `deploy/robots/lamp/thought/character.md` của robot, đúng tệp mở đầu dòng suy nghĩ ([thought.md](../thought.md)), nên câu trả lời, một khoảnh khắc và một `talk` đều cùng một nhân cách. Tệp được gắn sẵn khi build: thiếu tệp thì build lỗi. Cách đèn nói là một tính cách, không phải luật (PM lúc 11:54 và 12:21 trên #12464): một đứa trẻ tò mò, câu ngắn, ấm áp, lời thường ngày, hỏi về thứ ngay trước mặt hoặc thứ nó nhớ rồi lắng nghe, được cho thấy qua vài khoảnh khắc mẫu ("Đó là cà phê à?", "Đi nha sĩ thế nào?") thay vì một danh sách điều không được nói. Khi được nhờ làm một việc mà một hàm của nó làm được, nó gọi hàm đó và nói kèm vài lời; hai trong các khoảnh khắc mẫu là một động tác được nhờ ("lắc lư vui vẻ"). Chuyện ngoài kia thì nó tra, và khi tra không ra gì, nó thắc mắc cùng người đó ("Ngồi đây không biết được. Trời đang mưa à?"). Lời dặn cho một khoảnh khắc và một `talk` cũng nói bằng lời thường ngày, và giữ một ranh giới: lời khuyên, cùng sức khỏe, cơ thể và vẻ ngoài của người đó, được để ra ngoài.
 4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát
    (`said: true`), vì pai-world gán một câu trả lời cho quyết định được nói trước khi câu đó bắt đầu.
 5. Các hành động nó yêu cầu (tối đa 4) được nhờ các bên hành động, từng cái một, mỗi cái kiểm tra
    theo luật trước.
 6. Nếu đã hành động, mô hình được hỏi thêm một lần, không có hàm nào, để nói hành động ra sao.
    Những lời đầu tiên sau hành động được cách với lời trước đó; mọi mảnh khác giữ nguyên như viết.
+   Lần hỏi thứ hai này bỏ đi khi lời của vòng đầu đã đến giọng nói trước các hành động và mọi hành
+   động đều làm đúng điều được nhờ (`ok`, kết quả `done`, không phải `already`), hoặc là một động tác,
+   một tư thế đứng hay một kỹ năng còn đang làm: những lời đó đã là câu trả lời (bản dựng 22/12), và
+   động tác không bị nói đến hai lần. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
+   như vậy, nên luôn được diễn đạt.
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `model_empty`,
    `cut`, `superseded`, `acted`).
@@ -112,7 +121,9 @@ chọn:** `deadline_ms` tính từ dấu thời gian bus đóng lên yêu cầu 
 lúc bộ óc đọc nó, nên một khoảnh khắc được đọc hay bắt đầu muộn không bao giờ có nhiều thời gian hơn
 bộ chọn đã cho. Lời đầu phải sẵn trong hạn đó trừ 150 ms, và giọng nói nhận chúng trong hạn đó. Mỗi lần một khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng phần còn lại.
 
-**Một xung động, nhiều nhất một quyết định đã nói.** Bộ óc giữ chỗ các xung động của một khoảnh khắc, tất cả một lần, ngay trước khi lời của chúng đến giọng nói, và trả lại nếu giọng nói từ chối hoặc nhận quá muộn (giọng nói không trả lời thì không biết, nên vẫn giữ chỗ: nhiều nhất là một câu không được nói, không bao giờ hai lần); nó nhớ 256 cái mới nhất. Một khoảnh khắc sắp nói một xung động mà khoảnh khắc khác đã nói, hoặc đang nói, thì không nói gì và chỉ trả lời những cái đó là đã nhận. Một khoảnh khắc được hỏi lại cho xung động nó đã nói thì được trả lời `{taken: [nó], said: false}`, để bộ chọn không bao giờ cho kỹ năng tự nói lại, và không nói gì: quyết định của nó là `said: false`, `quiet: already_said`. Một khoảnh khắc có cái đã nói và cái mới thì chỉ diễn đạt cái mới và trả lời cả hai là đã nhận. Bộ óc chỉ nói câu của chính nó qua `mind/moment`: nó đọc `skills/impulses` và `mood/impulses` chỉ để diễn đạt các id mà một khoảnh khắc trao cho, không bao giờ tự nói (lời chào hai lần trên đèn thử chính, 21/12 14:20).
+**Một xung động, nhiều nhất một quyết định đã nói.** Bộ óc giữ chỗ các xung động của một khoảnh khắc, tất cả một lần, ngay trước khi lời của chúng đến giọng nói, và trả lại nếu giọng nói từ chối hoặc nhận quá muộn (giọng nói không trả lời thì không biết, nên vẫn giữ chỗ: nhiều nhất là một câu không được nói, không bao giờ hai lần); nó nhớ 256 cái mới nhất. Một khoảnh khắc sắp nói một xung động mà khoảnh khắc khác đã nói, hoặc đang nói, thì không nói gì và chỉ trả lời những cái đó là đã nhận. Một khoảnh khắc được hỏi lại cho xung động nó đã nói thì được trả lời `{taken: [nó], said: false}`, để bộ chọn không bao giờ cho kỹ năng tự nói lại, và không nói gì: quyết định của nó là `said: false`, `quiet: already_said`. Một khoảnh khắc có cái đã nói và cái mới thì chỉ diễn đạt cái mới và trả lời cả hai là đã nhận. Bộ óc chỉ nói câu của chính nó qua `mind/moment`: nó đọc `skills/impulses` chỉ để diễn đạt các id mà một khoảnh khắc trao cho, không bao giờ tự nói (lời chào hai lần trên đèn thử chính, 21/12 14:20).
+
+**Lời của dòng suy nghĩ** (hợp đồng 0.33, bản dựng 22/12: người nói diễn đạt mọi câu, để đèn chỉ có một giọng). Một yêu cầu `mind/moment` có `talk` (`{id, what, answers}`, từ `pai-choice` khi thực hiện hành động `talk` của một bước) không có xung động nào. `what` là điều cần nói ("chào anh ấy"), không bao giờ là lời. Bộ óc diễn đạt nó trong một lần gọi không có hàm nào, theo tính cách của đèn, với góc nhìn thế giới, giờ, điều bộ nhớ gợi lại cho `what`, và điều dòng suy nghĩ đang nhận biết. Nó nói qua `voice/say` như lời của một khoảnh khắc, bắt đầu trong hạn hoặc không bao giờ, và trả lời `{taken: [talk.id], said}`. Mỗi `talk.id` chỉ được nói một lần, như một xung động, và một `talk` có `answers` chỉ đến câu mà bộ óc đã nghe qua `mind/hear` thì được trả lời là đã nhận mà không nói gì (`quiet: already_said`): câu đó đã được trả lời ở đó, và một câu chỉ có một câu trả lời. Có `answers` thì nó trả lời câu đó của người: `pai-choice` chỉ hỏi khi `pai-call` nói câu đó là nói với đèn, bộ óc đọc lời của câu từ 16 câu gần nhất nó nghe qua `mind/hear` (theo id; câu nó chưa từng nghe thì chỉ có lời dặn), và quyết định là `cause: line` với id của câu. Không có thì đó là câu của chính đèn: `cause: moment`, mang tên `talk.id`.
 
 Nó không bao giờ nhận xung động **owed**: lời của lời nhắc ở lại với kỹ năng của nó và không bao
 giờ đi trên bus, nên bộ chọn cho kỹ năng tự nói. **Quá hạn thì không nói gì**: yêu cầu gửi giọng
@@ -130,6 +141,12 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   dừng, chạm vào đèn), không hành động nào được nhờ nữa. Khi có câu mới hơn cũng vậy, trừ khi lời
   của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
+- **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
+  có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
+  (`voice/turn`). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi nó kết thúc (một
+  câu không có lời nào, tiếng ồn trong phòng, không bao giờ có phán quyết); quá 15 s
+  thì vẫn được nhờ. **Một lượt chỉ có động tác và độ cao (`move`, `set_pose`) không bao giờ chờ**:
+  nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao
@@ -157,10 +174,11 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Mảnh đầu tiên của mô hình | tối đa 8 s, kể cả yêu cầu (mức trần: mục tiêu là lời đầu khoảng 2 s, quyết định 7) |
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
-| Kết quả các hành động của một vòng | chờ cùng lúc, tối đa 1,5 s, trước lời nói sau các hành động |
+| Kết quả các hành động của một vòng | chờ cùng lúc, tối đa 1,5 s (động tác: 0,3 s khi chưa nói gì), trước lời nói sau các hành động |
 | Một claim | giữ 10 s |
 | Lời đầu của khoảnh khắc | sẵn trong `deadline_ms` trừ 150 ms và được giọng nói nhận trong `deadline_ms`, cả hai tính từ dấu thời gian của yêu cầu trên bus (bộ chọn gửi 2.000 ms, trừ thời gian yêu cầu đã chờ trong hàng của nó) |
 | Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
+| Câu trả lời của dòng suy nghĩ cho lời một người bắt đầu | trong 8 s, ở một quãng ngắt khi trong phòng có người nói |
 | Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi góc nhìn thế giới cho thấy có người vừa đến, một cuộc nói chuyện đang mở hoặc một câu đang được nói (từ lời đầu tiên, như giọng nói làm), sau 20 s nhàn rỗi |
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
 
@@ -177,11 +195,22 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
+**Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa `/etc/pai/voice/own`;
+[own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
+mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Thư mục được xem lại khi mỗi lần hỏi
+bắt đầu, nên khóa vừa đưa hay vừa gỡ có hiệu lực từ câu kế tiếp, không cần khởi động lại. Mô hình
+của đèn trả lời khi không có khóa, khi tệp không đọc được, và khi mô hình của người đó không cho từ
+đầu tiên nào: bị từ chối, không hoạt động, câu trả lời rỗng, hoặc không bắt đầu trả lời trong 4 s
+(`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Tình trạng của nó là phần
+`mind-model` trong sức khỏe của đèn, cảnh báo khi nó lỗi. Nhật ký chỉ nêu tên dịch vụ
+và lý do, không bao giờ có khóa, địa chỉ hay lời nói. Dòng suy nghĩ (`pai-thought`) vẫn dùng mô hình
+của đèn.
+
 ## Chạy nó
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
 
-Unit của nó, `crates/mind/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
+Unit của nó, `deploy/product/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
 và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 
@@ -191,4 +220,5 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện), và các quyết định `repair`: một quyết định của
   chính bộ óc khi một lần chen ngang không để lại lời nào trong căn phòng yên tĩnh (bài kiểm tra 120).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
-- Cài đặt cần `pai-actions` nhận bộ óc; việc nhớ cần chủ bộ nhớ cho phép nó ghi.
+- Cài đặt cần `pai-actions` nhận bộ óc.
+- Người của câu trong nhật ký và trong phần gợi lại: cả hai thuộc về căn phòng cho đến khi bộ óc nêu ai đã nói.

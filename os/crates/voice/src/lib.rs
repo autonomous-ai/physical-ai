@@ -69,6 +69,7 @@ pub mod watches;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;
+pub mod call_in;
 pub mod call_name;
 pub mod called;
 pub mod camera_config;
@@ -154,6 +155,7 @@ pub(crate) mod once;
 pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
+pub mod pause_in;
 pub mod pause_join;
 pub mod person;
 pub mod photo_faces;
@@ -172,8 +174,8 @@ pub mod untied_going_on;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
 pub use pai_ring_loop::{
-    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mark, ring_mood, ring_night,
-    ring_sight, ring_unplug, ring_update, ring_wire, ring_worker,
+    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mood, ring_night, ring_sight,
+    ring_unplug, ring_update, ring_wire, ring_worker,
 };
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod head_cue;

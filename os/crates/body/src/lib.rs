@@ -41,14 +41,19 @@ pub mod presence_in;
 pub mod sleep_in;
 pub mod stand_in;
 #[cfg(unix)]
+pub mod stop_in;
 pub mod stop_signal;
 
+pub mod aim;
+pub mod aim_run;
 pub mod blend;
 pub mod calibration;
 pub mod clips;
 pub mod cog;
+pub mod collide;
 pub mod command;
 pub mod control;
+pub mod curious;
 pub mod energy;
 pub mod first_stand;
 pub mod gaze;
@@ -71,6 +76,7 @@ mod travel;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod v1_moves;
 pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to

@@ -920,6 +920,41 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
     assert!(ended.join().unwrap().is_err());
 }
 
+/// On the virtual lamp a checked public call (`body/move`) says its caller's
+/// unit too, with no kernel to name it off Linux and another caller's reply
+/// socket beside it; a pid the table doesn't name is refused.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_checked_public_call_says_its_callers_unit() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-public.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind(&root.0, NAME, TY, "memory", PART).unwrap();
+    let _another = root.client(false);
+    let refused = call(root.client(false), "before");
+    assert!(
+        server.recv(WAIT).unwrap().is_none(),
+        "an unnamed caller taken"
+    );
+    assert_eq!(
+        refused.join().unwrap().unwrap_err().to_string(),
+        "not allowed"
+    );
+    table
+        .started(std::process::id(), "pai-sim-table-public.service", "pai")
+        .unwrap();
+    let answered = call(root.client(false), "named");
+    let request = server.recv(WAIT).unwrap().expect("the named caller's call");
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-public.service")
+    );
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+}
+
 /// #11774: on the virtual lamp a caller opened before its server's part has
 /// a row in pai-sim's table (the container's entry script writes a part's
 /// row a moment after starting it) is refused, sending nothing, and the same

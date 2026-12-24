@@ -1,24 +1,32 @@
 #!/usr/bin/env python3
 """Where a spoken answer's time goes, hop by hop, from the lamp's own journal (item 4 of the PM's
-03:05 on #11876): from the end of the person's line to the lamp's first sound, before and after a
-switch. It runs on the lamp, only reads the journal, and prints counts and times, never words:
+03:05 on #11876): from the moment the voice decides the person's line is over to the lamp's first
+sound, before and after a switch. It runs on the lamp, only reads the journal, and prints counts and times, never words:
 
     ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
 
+The journal turns over within the hour, so a copy of it, kept right after a test, is read the same way:
+
+    python3 -I os/tools/brain-v3-bench/reply_hops.py --copy FILE --split 06:37
+
 The hops, each from the end of the one before:
 
-  words    the line's end -> its words are back (pai-voice: "heard W words, the last X ms after ...")
+  words    the voice's decision that the line is over -> its words are back (pai-voice: "heard W words, the last X ms after ...")
   hand     -> the line comes to pai-mind (its line's end, less "the end E ms after it came")
   read     -> pai-mind asks its model (world, time and memory read: "model 1: asked at")
   model    -> the model's first piece, words or an act ("begun at")
   acts     -> the mind's first words: near 0 but when it acted first and was asked again ("first words")
-  piece    -> the voice has a first piece to say, a clause or a few words ("first piece to the voice")
+  piece    -> the voice has a first piece to say, a clause or a few words ("first piece to the voice", or
+              for the mind's answers, which don't write that, when it was sent to be spoken: "piece 1: ... sent")
   speech   -> the first sound of the answer ("first answer audio")
 
 Counted: a line whose answer was asked of the mind's model and heard, with every hop in the
 journal. Fixed lines and answers from elsewhere are left out, and their number is told. The voice's request and the mind's line share no id, so they are joined by
 time: the first line that came to the mind from 1 s before the words to the answer's first piece.
 The programs' stamps are the journal's, good to a few ms.
+
+Not counted: the silence the voice waits out before it decides the line is over. The journal
+doesn't hold it. `bench.py` times the whole wait, from the end of a played line.
 """
 import argparse
 import datetime
@@ -28,11 +36,11 @@ import sys
 
 HOPS = ("words", "hand", "read", "model", "acts", "piece", "speech")
 HEARD = re.compile(r"request (\d+) heard \d+ words, the last (\d+) ms after the line ended")
-PIECE = re.compile(r"request (\d+) first piece to the voice (\d+) ms after the words were heard")
+PIECE = re.compile(r"request (\d+) (?:first piece to the voice|\w+ piece 1: \d+ chars, sent) (\d+) ms after the words were heard")
 AUDIO = re.compile(r"request (\d+) first answer audio (\d+) ms after the words were heard(: its fixed line)?")
 MIND = re.compile(r"pai-mind: line \S+: [a-z_]+; first words (\d+) ms, the end (\d+) ms after it came; "
                   r"\d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
-GREP = r"words, the last|first piece to the voice|first answer audio|pai-mind: line "
+GREP = r"words, the last|first piece to the voice| piece 1: |first answer audio|pai-mind: line "
 EARLY_MS = 1_000      # a line may come to the mind this long before the voice's own journal line
 TURN_MS = 60_000      # a request's lines come within this of its words: numbers start again at a restart
 SLOW_MS = 3_000       # the bar
@@ -117,13 +125,34 @@ def journal(hours):
         sys.exit("reply_hops: journalctl: exit %d" % every.returncode)
 
 
+STAMP = re.compile(r"(?:\w{3} +\d+ |\d{4}-\d\d-\d\dT)(\d\d):(\d\d):(\d\d(?:\.\d+)?)\S* (.*)")
+
+
+def copied(lines, now):
+    """A copy's lines as `short-unix` ones: that form, or `short`, `short-precise` and `short-iso` as from the last 24 h."""
+    for line in lines:
+        m = STAMP.match(line)
+        if not m:
+            yield line
+            continue
+        hour, minute, second, rest = m.groups()
+        at = split_ms("%s:%s" % (hour, minute), now) / 1000 + float(second)
+        yield "%.6f %s" % (at, rest)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--hours", type=int, default=26, help="how far back to read (26)")
     p.add_argument("--split", metavar="HH:MM", help="the switch: answers before and after it are told apart")
+    p.add_argument("--copy", metavar="FILE", help="a copy of the journal from the last 24 h, in place of this machine's")
     a = p.parse_args()
-    found, left = turns(journal(a.hours))
-    print("Times in ms. %d more answers lack a hop (a fixed line, or not the mind's).\n" % left)
+    if a.copy:
+        with open(a.copy, errors="replace") as kept:
+            found, left = turns(copied(kept, datetime.datetime.now()))
+    else:
+        found, left = turns(journal(a.hours))
+    print("Times in ms, from the voice's decision that a line is over: the silence before it isn't counted. "
+          "%d more answers lack a hop (a fixed line, or not the mind's).\n" % left)
     if a.split:
         at = split_ms(a.split, datetime.datetime.now())
         print("\n".join(table("Before %s" % a.split, [t for t in found if t["at"] < at])

@@ -1165,8 +1165,11 @@ sau:
      lại, như mọi `do.task`. Một task không được giữ (tắt task, quyền không
      khớp với lời đã đọc, không tới được helper) để kỹ năng bật nhưng mã của
      nó không chạy ở đâu cả, và đèn nói vậy
-     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). A cut during the make leaves no spoken
-     read-back and clears that make's unheard approval request.
+     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). Một câu có chữ cắt ngang
+     lúc đang tạo thì không có câu đọc lại nào được nói, và yêu cầu đồng ý
+     chưa nghe của lần tạo đó bị xoá; chỉ các câu không có chữ nào cắt ngang
+     thì câu đọc lại được nói qua dịch vụ nói, lời "có" của nó vẫn bị buộc
+     trả lời (#10680, mục 10 bên dưới).
    - **Bật ngay, khi `PAI_MADE_CODE_ON_AT_ONCE=on`** (chủ nhân yêu cầu
      trong chat: một kỹ năng tự tạo được bật ngay, và dù được hay không,
      đèn chỉ nói vậy, không cần xác nhận; chỉ `on`, tắt nếu không đặt;
@@ -1723,8 +1726,10 @@ sau:
    nói rõ như trên) và dùng gì ("đèn của nó và việc nó có đang nói hay
    không"), và được dặn nói một câu ngắn bằng ngôn ngữ của cuộc trò chuyện, đủ mọi
    phần, không bỏ sót (kỹ năng làm gì, khi nào, dùng hay đọc gì: P2 của
-   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng và tên dịch vụ,
-   không thêm gì
+   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng, tên dịch vụ và
+   các từ được trích để khởi động kỹ năng, đủ từng từ (#10680: trên lamp-74ff,
+   15/12, mô hình chỉ nói lại "party" của người dùng thay vì cụm được giữ
+   "party time"; chuyển từ #10968), không thêm gì
    (`made_skill::in_their_language`; chủ đèn, 10/11, "đồng bộ luôn": không
    còn "Say exactly" bằng tiếng Anh với người nói tiếng Việt), không hỏi gì
    về việc bật:
@@ -1757,13 +1762,56 @@ sau:
    đa 30 giây một lần hỏi, với một lần thử lại sau lỗi; các lần sửa sau khi
    bị từ chối chỉ bắt đầu khi thêm một lần hỏi vẫn kết thúc trong
    `make_skill_local::MAKE_WITHIN`, 120 giây.
-10. **A cut while it is made** (#10573). Only the waiting voice turn receives
-    the result of `make_skill`. The bounded worker can finish and release its
-    slot after a cut, but it discards the result line. A success, clash,
-    change or failure cannot start speech again. The worker clears the
-    interrupted make's unheard approval request and keeps any newer wait.
-    A plain skill can therefore become active without a spoken announcement.
-    A clash can still be raised in a later conversation.
+10. **Bị cắt khi đang tạo** (#10573, #10680). Lượt giọng nói đang chờ nhận
+    kết quả của `make_skill`. Worker có giới hạn vẫn chạy xong và nhả chỗ
+    sau một lần cắt. Bị một câu có chữ cắt (người dùng đã nói tiếp), nó bỏ
+    câu kết quả: thành công, xung đột, thay đổi hay thất bại đều không bắt
+    đầu nói lại, và worker xoá yêu cầu đồng ý chưa nghe của lần tạo bị cắt,
+    giữ mọi lần chờ mới hơn. Vì vậy một kỹ năng thường có thể bật mà không
+    được báo bằng lời, và một xung đột vẫn có thể được nêu ở cuộc trò chuyện
+    sau. Chỉ bị các câu không có chữ nào cắt, tức tiếng ồn trong phòng chứ
+    không phải một người chen vào, câu đã giữ được nói trọn qua dịch vụ nói,
+    lời "có" cho câu đọc lại của nó bị buộc như của một lần tạo đã xếp hàng
+    (`worker::made_running`, `make_skill_local::cut_only_by_wordless_lines`;
+    Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): trên Finn một lần tạo của agent dài 108 giây bị một câu 0
+    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Câu này được hỏi ở
+    mức khẩn (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), như câu
+    của một lần tạo trong app, nên được nói ngay khi đèn rảnh và không chờ
+    hết cuộc nói chuyện (lamp-74ff, thứ Năm 24/12 01:56 (GMT+7): hỏi ở mức
+    thường, câu bị giữ để chờ hết cuộc nói chuyện và thêm một phút, tức 54
+    giây nữa, và 49 giây sau lần tạo vẫn chưa được nói). Mọi câu khác của
+    lần tạo bằng giọng nói (lần tạo đã xếp hàng, lần tạo lại, các lần tạo bị
+    bỏ trong hàng, câu sau khi khởi động lại) vẫn ở mức thường. Chỉ dựa vào số chữ
+    của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
+    câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
+    trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
+    đường của một câu được gọi tên đều tính là chữ của câu đó, và chữ trên
+    đường bị bỏ đi cũng vậy (Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): không bao giờ nói đè lên một
+    người). Mỗi câu được
+    giữ theo request riêng của nó cho tới khi biết chữ của nó, nên một câu
+    mới đã nghe xong không bao giờ đứng thay cho một câu cũ hơn còn chưa
+    nghe. Quá 64 câu đang mở (`MOST_OPEN`) thì câu cũ nhất tính là có chữ.
+    Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không
+    gửi được hay chuyển giọng nói thành chữ thất bại, một lời gọi tên được
+    gộp vào câu sau, và chữ của một câu trước được đặt trước câu sau đều
+    tính là có chữ; âm thanh của một câu trước được gửi lại vào câu sau thì
+    được nghe như của câu sau. Một câu bị bỏ trước khi có chữ và không đi
+    tiếp trong câu mới hơn thì vẫn chưa biết, nên lần tạo không nói gì. Một
+    lần tạo kết thúc khi chữ của một câu sau còn chưa biết thì chờ tối đa
+    10 giây (`WORDLESS_WAIT`); vẫn chưa biết thì không nói gì, nên câu không
+    bao giờ được nói đè lên những chữ chưa biết. Bản ghi này nằm trong tiến
+    trình của worker thứ hai, mà mỗi chu kỳ dịch vụ khởi động lại với
+    request đánh số lại từ 1, nên không có gì được giữ qua một lần tắt
+    tiếng, đầu đèn ngủ hay đổi công tắc riêng tư. Kiểm thử:
+    `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words`,
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent` và
+    `cut_make_lines::a_make_cut_by_one_wordless_line_has_one_speaker` (chỉ
+    một bên nói: vòng của lượt bị cắt là của mô hình riêng của đèn, không
+    giữ câu trả lời nào của agent cho `kept_round::answer_counted` của
+    #12608, nên chỉ lần tạo nói câu của nó).
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     Trong lúc
@@ -1915,8 +1963,8 @@ sau:
     xét với `PAI_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
     change: …", bất kể người đó đã nói gì sau đó, như thất bại của một lần
     tạo đã xếp hàng; một lần bị bỏ bởi lời "không" sau đó của họ không nói
-    gì (`run_remade_with`). A change to work still in the original
-    voice turn stays silent if that turn is interrupted.
+    gì (`run_remade_with`). Một thay đổi cho việc vẫn nằm trong lượt
+    giọng nói ban đầu thì im lặng nếu lượt đó bị một câu có chữ cắt (mục 10).
     Một lần tạo đã xong và đã bật được báo rằng thay
     đổi của nó là của `change_skill` (#8008, `made_change`): kỹ năng đó theo
     tên, thay đổi bằng lời của họ, đổi tại chỗ dưới tên của nó, không bao giờ
@@ -1978,7 +2026,7 @@ sau:
     tạo; đè lên câu trả lời khác thì "never mind" là nói về câu đó), theo đường của câu
     "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
     đèn nói "Okay, I won't make it." (`WONT_MAKE_LINE`, render trước theo
-    ngôn ngữ của chủ) thay cho "Okay, I'll stop there."; một lệnh dừng trơn
+    ngôn ngữ của chủ) (lệnh dừng trơn thì không nói gì); một lệnh dừng trơn
     chỉ dừng lời nói, lần tạo vẫn chạy tiếp. Luật người-nhờ-hoặc-chủ ở trên
     giữ cho cả hai. Test:
     `a_line_taking_a_make_back_must_call_make_skill`,
@@ -2186,7 +2234,8 @@ sau:
     cầu mới nhất trong cùng mức ưu tiên ([light.md](../light.md)), và pai-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
-    An interrupted voice make stays silent. A queued make can use
+    Một lần tạo bằng giọng nói bị một câu có chữ cắt thì im lặng; chỉ bị các
+    câu không có chữ cắt thì nói xung đột của nó (mục 10). A queued make can use
     `made_clash::cut_line` and `made_clash::dropped_line`. Only one clash
     waits. A new clash can silently displace a previous one when the turn
     is interrupted. A later turn sees the remaining clash through
@@ -3321,7 +3370,7 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   dừng gì. Khi có một lần đang diễn ra, nút Stop, một lời dừng coordinator
   nghe được khi đèn đang nói (`PAI_STOP_WORDS`), và câu trả lời dừng của
   tuyến thứ hai (`StopAnswered`, cả cho một lời dừng nói với đèn khi nó
-  đang im lặng: not-speech.md, "A stop always gets one line") coi nó là đã
+  đang im lặng: not-speech.md, "A stop is met with quiet") coi nó là đã
   dừng, một lần, và hỏi pai-skills trên dịch vụ riêng tư `skills/call` của
   các kỹ năng (`call.sock` vẫn giữ cho thao tác âm thanh, pai-tasks và
   Hermes), trên một luồng riêng sau khi cắt câu trả lời, không bao giờ chờ
@@ -3417,6 +3466,8 @@ dịch vụ, việc ghi hay hai dịch vụ đều được soạn brief, không
 từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 `second_provider::worker::made_line`
 (`a_cut_make_finishes_silently_and_releases_its_slot`,
+`a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+`only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
 `a_cut_make_never_leaves_an_unheard_yes_or_drops_a_newer_wait`,
 `a_failed_change_during_a_cut_make_releases_its_slot_silently`,
 `a_make_whose_turn_waits_gets_the_answer`),
@@ -4073,7 +4124,20 @@ cả hai người viết.
   đèn ngay (#10680: trên 21434, đèn Hermes đặt nhắc việc 07:00 và đổi đèn
   ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
   skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
-  Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
+  Live, 1.023). `STANDING_TOLD` cũng nói khi mốc của một skill theo dõi có
+  thể là số nói bằng lời bị mất bậc (mốc nhỏ có xu, như "$2.20" được nghe
+  hoặc viết cho "two twenty"), model tra giá hiện tại của tài sản bằng
+  `web_search` trước khi gọi `make_skill`; khi mốc đã bị vượt sẵn hoặc xa
+  mọi mức giá hợp lý thì hỏi lại người đó họ muốn mốc nào, chỉ dùng cách
+  đọc khác khi lời họ nói đã rõ; mốc khác thì tạo ngay, không tìm trước, và
+  câu "call this for it now" của nó chỉ nêu ngoại lệ đó. Không áp dụng cho
+  lượt bị buộc gọi `make_skill` (`tools::make_skill_asked::force`, "Lamp,
+  make a skill: tell me if …"), vì lượt đó chỉ gọi được hàm này (#10680,
+  f18 trên lamp-74ff Nova, build 22438,
+  `kit-10046c-jade/out-10046-74ff-live-1220-162700`: "Tell me if Bitcoin Cash
+  goes over two twenty." thành skill theo dõi mốc $2.20, báo đã vượt ở 183
+  USD). Model quyết định; không có code nào đọc mốc. Luật tạo skill cũng
+  nói quyền của tiếng ngân là `speak`,
   không bao giờ là `sound`, và `asks` là danh sách chuỗi, dòng của nó không
   bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
   calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
@@ -4258,7 +4322,8 @@ cả hai người viết.
   **Với `PAI_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
   trong unit sản phẩm),** trên đèn mà agent viết make web thành code
   (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
-  giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
+  giá bằng `WEB_WATCH_JUDGE` (bốn phần: `internet`, `own`, `mark`, và
+  `service` của #10680, chỉ quy tắc bên dưới đọc), không
   còn bằng `WATCH_JUDGE` một từ: chỉ là việc theo dõi khi cả ba phần
   đúng. Trên Alex (lamp-9adf, 11/12, o05/o08) bộ đánh giá một từ đã coi
   "when I say quake, tell me the latest big earthquake" và "when I say
@@ -4289,7 +4354,33 @@ cả hai người viết.
   cố định ("every morning at eight, tell me the weather") cũng được giữ
   như đã tạo, vì bộ đánh giá không phân biệt được nó với lời nhắc kia;
   cần thêm một phần riêng trong bộ đánh giá. Mỗi make như vậy tốn một lần
-  gọi bộ đánh giá. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
+  gọi bộ đánh giá. Khi đã dạy việc theo dõi của dạng giữa và `net` bật,
+  trên mọi đèn (#10680, Nova
+  lamp-74ff 20/12, kit-10046c f16: "Tell me if Avalanche goes above seven
+  dollars." được trả lời theo đồng hồ lúc 09:00 với `grants =
+  ["amplitude-read"]`, một task cho agent và một script không lấy gì từ
+  web cũng không nói dòng `internet:`, rồi được giữ như đã tạo: không
+  `net`, không chạy), task cho agent của DeepSeek do trigger bắt đầu mà
+  không cấp `net` (`unreaching_started_task`, chỉ theo hình dạng) hỏi
+  `WEB_WATCH_JUDGE`, có phần thứ tư `service` phân biệt giá trị trong tài
+  khoản riêng của người dùng trên một dịch vụ đã liên kết với giá trị công
+  khai: theo dõi một giá trị công khai (đủ ba phần, `service` sai) thì
+  được giữ là việc theo dõi, việc theo dõi theo đồng hồ của dạng giữa, cấp
+  `net`, báo một lần khi điều kiện còn đúng; giá trị của dịch vụ đã liên
+  kết, không trả lời `service`, không có mốc, không chắc hay trễ: giữ như
+  đã tạo. Chi phí: mỗi bản nháp như vậy của DeepSeek (có trigger, có task,
+  không `net`) hỏi bộ đánh giá một lần mỗi make, tối đa
+  `WATCH_JUDGE_WITHIN`, trừ khi make đó đã hỏi rồi. Mới chỉ có unit test
+  (`f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch`);
+  còn nợ một ROW: một bản nháp kiểu f16, một việc theo dõi dịch vụ đã
+  liên kết, một bản nháp do trigger presence bắt đầu, và một trong các
+  phép đọc khác (một make tin tức buổi sáng), vì ROW của các phép đọc khác
+  (art 1213b, e98f7d93bc) có trước phần thứ tư của bộ đánh giá, mà giờ
+  chúng cũng hỏi prompt đó. Giới hạn đã biết, như với bản nháp lỗi được giữ
+  là việc theo dõi: một bản nháp do presence bắt đầu ("when I sit down,
+  tell me if Bitcoin is over ninety thousand") được đánh giá là theo dõi
+  giá trị công khai sẽ thành việc theo dõi theo đồng hồ 90 phút, mất
+  trigger presence. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
   hai quy tắc này; hai quy tắc này mới chỉ có unit test
   (`on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_a_phrase_asks_bare_line_goes_to_it_as_code`,
@@ -4814,7 +4905,9 @@ cả hai người viết.
   vụ nói, nay ở mức khẩn (`app_make::LINE_PRIORITY`), nên có thể bắt đầu một
   giây sau lượt cuối của đèn (`app_make::say_waiting_at`, một lần, không
   bắt đầu sau 15 giây). Không bao giờ khi lần giao thất bại ngay, hay khi
-  lượt đã bị cắt. Câu báo đã tạo không đổi.
+  lượt đã bị cắt. Một lượt giọng nói bị một câu có chữ cắt cũng mất câu
+  báo xong; chỉ bị các câu không có chữ cắt thì câu đó được nói qua dịch vụ
+  nói (#10680).
 - **Trên đường chạy chung (luôn bật, #7371).** Một lần tạo của agent mất
   khoảng một phút khi đã chạy sẵn (lamp-c0a4, 16/11: 63 giây từ câu chờ tới
   kết quả) và khoảng ba phút khi khởi động lạnh (lamp-c0a4, 18/11: 184 giây
@@ -5222,7 +5315,13 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   known faces và who is at the lamp. Skill không dùng gì ngoài giọng, đèn
   và thân thì không nêu: "Made it, and I tried it: <what it said>. Say
   'remove it' to undo.", hoặc "Made <name>, and I tried it. Say 'remove
-  it' to undo."; trong
+  it' to undo."; skill bắt đầu bằng lời của chính nó thì nói các lời
+  (asks) đã giữ trước câu hoàn tác (`made_skill::starts_said`, 23/12,
+  #10680): "… and I tried it: <what it said>. It starts when you say
+  “urgent time”. Say 'remove it' to undo.", hoặc "You can also start it
+  when you say …" khi có cả trigger, nên cụm một từ được giữ thành cụm
+  hai từ của đèn cũng được nói lại ở câu này (phán quyết của Leo, 10/12,
+  #10046); trong
   `make_no_asks::made_line`, câu xong-và-bật của lần tạo dài (`long_make`)
   và `make_skill_local::code_on_line`, và chỉ ghi nhật ký độ dài của câu,
   không bao giờ ghi lời của lượt thử, vì đó có thể là thư hay điều camera
@@ -5286,8 +5385,9 @@ lớp chặn cuối:
   (`make_queue::QUEUE_FULL_LINE`, có bản tiếng Việt, Nhật, Trung và Hàn
   trong `language::FIXED_LINES`).
 - **In turn.** The active make releases its slot when it finishes. A
-  live turn receives the result. An interrupted turn stays silent and its
-  unheard approval is cleared. The next make waits for any remaining
+  live turn receives the result. Một lượt bị một câu có chữ cắt thì im lặng
+  và yêu cầu đồng ý chưa nghe của nó bị xoá; chỉ bị các câu không có chữ cắt
+  thì nói kết quả qua dịch vụ nói (#10680). The next make waits for any remaining
   approval to be answered, cleared or past `skill_write_yes::YES_WITHIN`
   (120 s). The front make then runs without a turn
   (`second_provider::worker::run_queued`). It skips the waiting line and
@@ -7545,6 +7645,9 @@ thư mục khác;
 khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong một bản
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
+Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
+`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
 
@@ -8824,6 +8927,19 @@ agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có q
 `[permissions] services`: câu hỏi cho Grok là lần đọc dạng tự do, mà bước
 đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
 hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.
+
+## Dòng suy nghĩ chọn lúc một kỹ năng chạy (thiết kế 22/12, contract 0.36)
+
+Phần này thay cho các xung lực bên dưới trong chương trình. Kỹ năng giữ **cách làm** của nó (các bước, ánh sáng, lời nói và hàm). **Lúc nào** nó chạy là việc của dòng suy nghĩ (`pai-thought`): một hành động loại `skill` đến `pai-skills` dưới dạng `skills/run {skill, impulse: null, args}`, qua `pai-choice`.
+
+- **Điều kiện kích hoạt không khởi động gì.** Engine vẫn nhận ra điều kiện đúng (watch, `while`, dòng sự kiện), nhưng trong chương trình lần chạy nó tạo ra không được thực hiện: nó được **đề nghị**, giữ lại, mỗi kỹ năng một lần mới nhất. Sự kiện dừng ở `triggered` và `asked` (journal: `pai-skills: skill:NAME: offered: the stream picks when a skill runs`); khi dòng suy nghĩ yêu cầu, `answered` (allowed) và `done` của nó theo sau, như một lần chạy được bộ chọn cho qua. Không có gì được nêu trên `skills/impulses`.
+- **Ba việc giữ đồng hồ riêng**, vì không khoảnh khắc của ai quyết định chúng (`impulses::keeps_own_clock`): Smoky air (cảnh báo, gate không bao giờ giữ lại), lời nhắc người dùng đặt (nói khi Schedule báo đến hạn, bằng lời của chính nó, `gate/hold` cân nhắc lúc bắt đầu, mỗi lần giao Schedule đưa ra chỉ một lần: `impulses::said_again`), và giấc ngủ đêm của đèn (không hỏi ai).
+- **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
+- **Một người yêu cầu, qua mind, một kỹ năng có hàm:** lần chạy không bao giờ chờ một câu nói. `say` của hàm là ghi chú cho bên gọi nó, và mind tự nói câu của mình, nên ghi chú đó và `after = "say"` được bỏ ra; thân, ánh sáng và tư thế đứng được làm ngay (`leave_out_the_note`). Hàm chỉ có lời nói thì giữ lời.
+- **`skills/brief {skill: "", all: true}`** trả danh sách cho phần mở đầu của dòng suy nghĩ: mỗi kỹ năng đang bật (bỏ Reminders), việc nó làm trong một dòng (mô tả, nếu không có thì brief, tối đa 300 byte) và, với kỹ năng nhiều bước, tên các bước (`pai_msgs::SkillListed`). `pai-thought.service` (root) được phép hỏi, như `pai-mind.service`.
+- Runner của test không có phần xung lực của chương trình thì chạy mọi lần chạy như trước.
+
+Test: `cargo test -p pai-skills --test it impulses::` và `--bin pai-skills a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when`.
 
 ## Brain v3: xung lực (Reminders, Welcome back, Music sway và bốn phản ứng khi thấy)
 

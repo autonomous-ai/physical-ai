@@ -244,7 +244,7 @@ mod tests {
         .manifest(&sha256(b""), 7);
         let notice = &value["notices"][0];
         assert_eq!(value["schema_version"], 1);
-        assert_eq!(notice["voice"], "Rachel");
+        assert_eq!(notice["voice"], "Piper");
         assert_eq!(notice["voice_revision"], "eleven_v4_turbo");
         assert_eq!(notice["language"], "en-US");
         assert_eq!(notice["frames"], 7);

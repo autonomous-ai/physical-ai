@@ -1639,8 +1639,8 @@ cuộc trò chuyện này», khiến mô hình không hỏi phần đầu của 
 chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể giao việc
 (có khai báo tasks part), mô tả `recall` còn nói chuyện gì đã xảy ra với
 việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
-cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
-quả mà không lệnh gọi nào đưa ra
+cuộc trò chuyện này đã kể về những việc khác, trừ khi một dòng được đưa (một
+episode đã kể của họ) nói rõ kết quả, và không bao giờ đoán kết quả
 (`remember::RECALL_TASKS_TOLD`, #10672). Trong ROW của #10703 trên Alex
 ngày 19/12, các câu trả lời không gọi `recall`, phần lớn là giữa cuộc trò
 chuyện sau khi đã kể các việc khác, đã kể những kết quả mà chúng chưa đọc.
@@ -1651,7 +1651,17 @@ hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm
-được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Một câu
+được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Trước
+khi kể một việc từ cuộc trò chuyện trước đã ra sao, chẳng hạn việc đã giao,
+nó cũng gọi `recall`, trừ khi một dòng được đưa đã nói rõ, và không bao giờ
+đoán (#10672: trong ROW agent-task OpenClaw trên Jade ngày 24/12, 7 trong
+11 câu trượt kể kết quả của một việc cũ mà không gọi gì, trong khi bộ nhớ
+giữ đúng kết quả; quy tắc trước chỉ đòi `recall` trước câu «không biết»;
+#10672 comment 8005727667, memory-builder
+`kit-agenttasks-pai/out-at2-261224-002304-361f`). Chưa đo trên đèn. Ghi chú
+trước các dòng đã kể cũng vậy: khi không dòng nào nói rõ câu trả lời, gọi
+`recall` trước khi kể chuyện gì đã xảy ra hay việc gì đã ra sao, không chỉ
+trước khi nói «không nhớ»; câu trả lời khác không hỏi gì trước. Một câu
 đùa, một sự thật, giờ giấc hay chuyện phiếm không hỏi gì trước, nên một lượt
 bình thường không có vòng `recall` trước âm thanh đầu tiên. Đó là lời cho mô
 hình, không phải một bảo đảm; memory vẫn chỉ tìm trong phạm vi của người hỏi.
@@ -2632,7 +2642,15 @@ Các dòng được kể của lượt giữ thứ hạng lần tìm của ký �
 thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
 không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
 đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
-mức 6 chiếm chỗ trước).
+mức 6 chiếm chỗ trước). Trong lần tìm của chính người hỏi, một episode còn hiệu
+lực của họ (một observation do lượt chạy ban đêm tạo, `nightly.kind` "episode")
+cũng được kể như vậy, khi chung một chữ, «noticed about them»: episode riêng tư
+được đánh dấu là của riêng họ, episode chứa bí mật thì không bao giờ; lần tìm
+của căn phòng không kể episode nào (#10672: một việc giao cho agent cũ hơn số
+ngày được giữ chỉ còn trong episode của đêm đó, và mô hình chỉ biết khi nó gọi
+`recall`; test `remember::tests::their_own_episode_is_told_and_the_rooms_is_not`).
+Episode vốn đã nằm trong câu trả lời của lần tìm, trong cùng giới hạn 20 mục và
+8.192 byte, nên không lấy chỗ của dòng nào khác.
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 

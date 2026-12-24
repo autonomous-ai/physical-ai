@@ -45,6 +45,11 @@ def cells(d):
     return ", ".join("%s %s" % (k, v) for k, v in d.items()) if d else "none"
 
 
+def millis(v):
+    """A time in ms for the post, or "-" when there is none (no step in the window)."""
+    return "-" if v is None else "%d ms" % v
+
+
 def post(w, lamp=""):
     """One window as a short post: numbers and kinds only."""
     start = datetime.datetime.fromtimestamp(w["start_unix"]).strftime("%H:%M") if w.get("start_unix") else "?"
@@ -58,10 +63,12 @@ def post(w, lamp=""):
         "- **Talks an hour:** %s. **Rests:** %d steps (%s)." % (
             cells(w.get("talks_per_hour")), w.get("rests", 0),
             "-" if w.get("rest_share") is None else "%d%%" % round(100 * w["rest_share"])),
-        "- **A step's whole time:** median %s ms, 90th %s ms, longest %s ms (%s steps). Refused %d, failed %d, cut %d, not published %d." % (
-            ms.get("p50"), ms.get("p90"), ms.get("max"), ms.get("n"), w.get("refused", 0), w.get("failed", 0),
+        "- **A step's whole time:** median %s, 90th %s, longest %s (%s steps). Refused %d, failed %d, cut %d, not published %d." % (
+            millis(ms.get("p50")), millis(ms.get("p90")), millis(ms.get("max")), ms.get("n") or 0, w.get("refused", 0), w.get("failed", 0),
             w.get("cut", 0), w.get("not_published", 0)),
         "- **Acts ended (robot/outcome):** %s." % cells(w.get("outcomes")),
+        "- **The body's moves that played, by name:** %s. Busiest minute: %d." % (
+            cells(w.get("body_moves")), w.get("body_busiest_minute", 0)),
     ]
     found = w.get("flags") or []
     lines.append("- **Would look robotic:** %s." % ("; ".join(found) if found else "nothing flagged"))

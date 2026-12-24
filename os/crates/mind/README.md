@@ -47,9 +47,9 @@ failure by its short code: never the words.
 
 ## Moments
 
-`mind/moment` (private, `pai-choice.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
+`mind/moment` (private, `pai-choice.service` as `pai` and `pai-act.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
 the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
-to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
+to say them. The mind reads the standing impulses (`skills/impulses`, kept),
 takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
 company), words them in one model call from their skill, kind and facts (numbers and states only)
 and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
@@ -76,7 +76,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `move` (any of the contract's `BodyMoveRequest::NAMED`, the names every body plays, v1's recorded moves such as `happy_wiggle` among them) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `skills/run`, `{skill: "pose", args: {pose}}` (contract 0.15) | `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |

@@ -3,7 +3,7 @@
 //! (#6543, docs/seen.md).
 //!
 //! Phase 1 is the lamp's side without the server. Phase 2 sends activity's
-//! frames, in bursts, behind the gate and the ring's mark, and puts what
+//! frames, in bursts, behind the gate, and puts what
 //! was seen on the bus (`humans/doing`, `humans/doing_seen`).
 //!
 //! - [`gate`]: the "no frames" gate, a pure function of what the bus says
@@ -28,9 +28,6 @@
 //!   and the sitting's timers for `humans/doing`; with
 //!   `PAI_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
 //!   on `humans/doing_more`, a topic of its own.
-//! - [`mark`]: the ring's mark before any frame: a [`frames::Sink`] that
-//!   asks the ring for it and takes no frame until the ring said it drew
-//!   it (fails closed).
 //! - [`said_back`]: the opt-in said back once each way, through the voice's
 //!   say service, when it is turned on and when it is turned off.
 //! - [`crypto`]: V1's encryption, byte for byte: a session AES-256-GCM key
@@ -65,7 +62,6 @@ pub mod heat;
 pub mod hold;
 pub mod image_topic;
 pub mod keep;
-pub mod mark;
 pub mod opt_in;
 pub mod opt_in_topic;
 pub mod outlet;
