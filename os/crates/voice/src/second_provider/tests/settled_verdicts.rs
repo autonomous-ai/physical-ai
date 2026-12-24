@@ -431,3 +431,73 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
         assert_eq!(script.asked.lock().unwrap().len(), 1, "case {at}");
     }
 }
+
+/// Two called lines, the second begun before the first's words were back: the
+/// first is asked while the second is still open, and the second's ask says that
+/// nobody heard that answer. A stop between the first and a later sound lets the
+/// first's answer go.
+#[tokio::test(start_paused = true)]
+async fn an_answer_asked_ahead_is_told_as_unheard_or_let_go_by_a_stop() {
+    for (at, stopped) in [false, true].into_iter().enumerate() {
+        let _thread = thread_held();
+        let base = 9_801 + 10 * at as u64;
+        let second = if stopped { "" } else { "Turn on the light." };
+        let script = Arc::new(Script {
+            agent_route: true,
+            finish_after: Some(Duration::from_millis(800)),
+            heard: Mutex::new(
+                ["What time is it?", second, ""]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![text("It's three."), Ok(ChatEvent::Done)],
+                    vec![text("It's three, and it's on."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (told, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let why = (request == base || !stopped).then_some(CalledWhy::Window);
+                told.take(verdict(&line, why, None));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        long_line(&mut engine, base).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        engine.submit(start(base + 1));
+        engine.submit(audio(base + 1, 1));
+        while tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .is_ok()
+        {}
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "stopped: {stopped}");
+        if stopped {
+            engine.stop_through(base + 1);
+            engine.submit(start(base + 2));
+            engine.submit(audio(base + 2, 1));
+            engine.submit(end(base + 2));
+            assert_eq!(said_by(&mut engine, base + 2).await.concat(), "");
+            assert_eq!(script.asked.lock().unwrap().len(), 1);
+        } else {
+            engine.submit(end(base + 1));
+            let said = said_by(&mut engine, base + 1).await.concat();
+            assert_eq!(said, "It's three, and it's on.");
+            assert_eq!(*script.cuts.lock().unwrap(), [None, Some((base, 0))]);
+        }
+    }
+}

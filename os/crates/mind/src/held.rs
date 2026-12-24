@@ -111,14 +111,19 @@ impl Held {
         Some(no_words(&told.words, cut.heard))
     }
 
-    /// The note for the line after a pause. The last answer is let go here, paused or not: any
-    /// line that is no pause ends it.
+    /// The note for the line after a pause, or after an answer nobody heard. The last answer is let
+    /// go here, paused or not: any line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
         let told = self.telling.lock().ok()?.take()?;
         let paused = last.is_some_and(|last| {
             last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
         });
-        (paused && told.cut).then(|| note(&told.words, told.heard))
+        if paused && told.cut {
+            return Some(note(&told.words, told.heard));
+        }
+        // Stopped, they want no more of it.
+        let stopped = last.is_some_and(|last| last.kind == CallKind::Stop && last.at >= told.began);
+        (told.cut && told.heard == Some(0) && !stopped).then(|| unheard(&told.words))
     }
 }
 
@@ -143,6 +148,15 @@ fn note(words: &str, heard: Option<u32>) -> String {
     format!(
         "(For you to know: the person asked you to wait while you were speaking, so you paused. \
 {was} What they say now may ask for the rest, or be about something new.)"
+    )
+}
+
+/// What the model is told of an answer the voice played nothing of, as this line came first.
+fn unheard(words: &str) -> String {
+    format!(
+        "(For you to know: they spoke again before they heard any of your last answer, which was: \
+\"{}\" What you asked for then is done or under way. If they still need to hear it, say it with this answer.)",
+        words.trim()
     )
 }
 
@@ -193,6 +207,35 @@ mod tests {
         assert_eq!(split(words, 0), ("", words));
         assert_eq!(split(words, 99), (words, ""));
         assert_eq!(split("Một hai. Ba.", 7), ("Một hai.", "Ba."));
+    }
+
+    /// An answer nobody heard any of is told with the next line, pause or none, once.
+    #[test]
+    fn an_answer_nobody_heard_is_told_with_the_next_line() {
+        let held = Held::default();
+        held.telling("l-1", "d-1", "It's three.");
+        held.cut(
+            None,
+            Some(&CutHeard {
+                line: "l-1".into(),
+                heard: 0,
+            }),
+        );
+        let note = held.for_the_next(None).expect("told");
+        assert!(note.contains("\"It's three.\""), "{note}");
+        assert!(note.contains("before they heard any"), "{note}");
+        assert!(held.for_the_next(None).is_none(), "once");
+        // Stopped, it is not brought up again.
+        held.telling("l-1", "d-1", "It's three.");
+        held.cut(
+            None,
+            Some(&CutHeard {
+                line: "l-1".into(),
+                heard: 0,
+            }),
+        );
+        let stop = judged(CallKind::Stop);
+        assert!(held.for_the_next(Some(&stop)).is_none());
     }
 
     /// A settled verdict says again what was heard: it is no second pause.
