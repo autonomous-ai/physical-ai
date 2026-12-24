@@ -695,10 +695,11 @@ stop model; the offline replay example below still does.
   | Words under a voice 10 dB quieter, of 263 | 101 | 118 | 137 |
   | Words over a quiet office, of 263 | 217 | 229 | 240 |
   | False in the office hour the rule was picked on | 3 | 6 | 10 |
-  | False an hour in two other office hours | 0 | 1.5 | 5 |
   | False an hour of read English | 6 | 10 | 18 |
   | False an hour of read Vietnamese | 8 | 16 | 26 |
 
+  One office hour is all there is to go by: the two others kept are the ones
+  this model was trained on, so what it does there (0, 1.5 and 5) shows nothing.
   The false ones are for an hour with the lamp speaking all of it: a lamp that
   speaks 6 minutes in the hour would hear a tenth of them more. A false one
   holds its voice until the person's words lift it. No canceller was in these,
