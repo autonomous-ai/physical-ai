@@ -274,6 +274,10 @@ struct Script {
     /// holds a line that ends before its name (#2135); the requests after
     /// it are answered as usual.
     second_waits_first: bool,
+    /// The second route says at this capture frame that its first request is
+    /// a sound with no words and its answer can be said, and at the second
+    /// frame, if any, that it had words after all.
+    answer_ready: Option<(u64, Option<u64>)>,
     /// The rig's `open_name` (#2135): always on a lamp, off unless a test
     /// asks.
     open_name: bool,
@@ -399,6 +403,7 @@ impl Script {
             expression: false,
             second_holds: false,
             second_waits_first: false,
+            answer_ready: None,
             open_name: false,
             call_takes_next: false,
             second_fails: None,
@@ -758,6 +763,19 @@ impl Peers {
         {
             let (_, line) = self.script.say_later.take().unwrap();
             line().read_at(monotonic_us());
+        }
+        if let Some((at, not_ready)) = self.script.answer_ready
+            && self.frames >= at
+            && let Some(index) = self.role("second")
+        {
+            let ready = not_ready.is_none_or(|not_ready| self.frames < not_ready);
+            // Said again when it changes: `at` moves on to the second frame.
+            self.script.answer_ready = not_ready
+                .filter(|_| ready)
+                .map(|not_ready| (not_ready, Some(not_ready)));
+            self.peers[index]
+                .queued
+                .push_back(ProviderOutput::AnswerReady { request: 1, ready });
         }
         if let Some(when) = self.script.speak_again {
             let due = match when {
@@ -6125,6 +6143,54 @@ fn a_stop_while_the_second_route_alone_is_mid_request_is_clean() {
     assert!(run.played(1).is_empty(), "{}", run.summary());
     assert!(run.events("worker_exit_failed").is_empty());
     assert!(run.events("stop_delivery_error").is_empty());
+}
+
+/// The answer to the line before a sound with no words can be said: the sound
+/// ends though it goes on, and what follows takes no turn while that answer is
+/// awaited. It is kept: once the ended sound turns out to have had words, the
+/// next line begins with it, though the person has finished by then.
+#[test]
+fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
+    let _one = super::pilot_faults::one_session();
+    for had_words in [false, true] {
+        let run = run(Script {
+            second: false,
+            only: true,
+            second_holds: true,
+            // Heard from frame 20 to 130, and ended for the answer at 110.
+            // This rig keeps 30 blocks back (`PRE_ROLL_BLOCKS`), so it is
+            // told of the words within them; a duplex lamp keeps 160.
+            speech_frames: 110,
+            answer_ready: Some((110, had_words.then_some(138))),
+            mute_at_frame: Some(320),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        let heard = |request: u64| {
+            run.seen
+                .second
+                .iter()
+                .filter(
+                    |input| matches!(input, ProviderInput::Audio { request: of, .. } if *of == request),
+                )
+                .count()
+        };
+        // The first line ended for the answer, long before the sound did.
+        assert!(
+            (40..130).contains(&heard(1)),
+            "{}: {}",
+            heard(1),
+            run.summary()
+        );
+        assert_eq!(run.events("floor_held").len(), 1, "{}", run.summary());
+        if had_words {
+            // Begun after the sound was over, with what was said since.
+            assert!(heard(2) >= 15, "{}: {}", heard(2), run.summary());
+        } else {
+            assert_eq!(heard(2), 0, "{}", run.summary());
+        }
+    }
 }
 
 /// #1620 on the second route: Gemini's worker that reads Stop and goes on
