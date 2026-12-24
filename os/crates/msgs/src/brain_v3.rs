@@ -756,6 +756,11 @@ pub struct HearingLine {
     /// writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
+    /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
+    /// Not typed: nobody was heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faced: bool,
     /// When the person began it.
     pub start_us: u64,
     /// What was said, only once the line is final; absent when no words were
@@ -810,8 +815,8 @@ impl HearingLine {
                 return invalid("a line has the face of who said it only with who".into());
             }
         }
-        if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
-            return invalid("a line has its words and sound only once it is final".into());
+        if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
+            return invalid("a line has its words, sound and faced only once it is final".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
@@ -824,10 +829,14 @@ impl HearingLine {
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.
         if self.called.why == Some(CalledWhy::Typed)
-            && (!self.r#final || self.words.is_none() || self.who.is_some() || self.sound.is_some())
+            && (!self.r#final
+                || self.words.is_none()
+                || self.who.is_some()
+                || self.sound.is_some()
+                || self.faced)
         {
             return invalid(
-                "a typed line is its words, final at once, with no who or sound".into(),
+                "a typed line is its words, final at once, with no who, sound or faced".into(),
             );
         }
         Ok(())

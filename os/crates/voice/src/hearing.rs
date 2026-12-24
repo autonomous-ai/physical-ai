@@ -35,6 +35,10 @@
 //!   last placement. The voice's own ask of the mind (`mind/hear`) carries
 //!   the same `who` ([`placed`]).
 //!
+//! - **Whether someone was turned to the lamp as it was said** (`faced`, on the
+//!   final line): a fact of the same looks, whoever it was
+//!   ([`pai_msgs::FacedLooks`]), so that no reader judges the line without it.
+//!
 //! - **Every line heard while awake is said**, to the lamp or not: the final
 //!   one carries what was said (`words`) and how it
 //!   sounded (`sound`: how long, and how far over the room's quiet by
@@ -136,6 +140,8 @@ pub struct Hearing {
     shut_since: bool,
     /// The requests the engine began, newest last ([`Self::begun`]).
     begun: VecDeque<u64>,
+    /// When someone was turned to the lamp ([`Self::faces`]).
+    looks: pai_msgs::FacedLooks,
 }
 
 impl Hearing {
@@ -328,6 +334,12 @@ impl Hearing {
         open.who.clone_from(&who);
         let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
         self.say_line(&line, false, called, who, start_us);
+    }
+
+    /// The eyes' look, read at `at_us`: whether someone is turned to the lamp, for the lines'
+    /// `faced`.
+    pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        self.looks.look(faces, at_us);
     }
 
     /// Its name heard (`name/heard`). Heard while a line is open (the name
@@ -529,6 +541,7 @@ impl Hearing {
             called,
             who,
             face,
+            faced: self.looks.during(waiting.start_us, waiting.ended_at),
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
@@ -589,6 +602,7 @@ impl Hearing {
             called,
             who: None,
             face: None,
+            faced: false,
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             sound: None,
@@ -613,6 +627,7 @@ impl Hearing {
             called,
             who,
             face,
+            faced: false,
             start_us: start_us.max(1),
             words: None,
             sound: None,
@@ -1378,6 +1393,7 @@ pub fn run(
                         if let Ok(faces) = message.parse::<Faces>() {
                             let frame = (message.header.boot.as_str(), message.header.seq);
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
+                            hearing.faces(&faces, now);
                             faces_now = Some(faces);
                             faces_at = Some(std::time::Instant::now());
                         }

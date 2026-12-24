@@ -91,6 +91,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | built; group 20 | no |
 | 0.133 | `sound.early` on `hearing/line`, `early` on `mind/hear`: the words are those speech to text had while the line was being said, as its whole reading came back empty, so the model knows some may be wrong or missing | stage 1, seam 2 | Hearing | built; not in a group yet | no |
 | 0.137 | `face` on `hearing/line`: the eyes' own id of who was seen saying it, beside `who`, their place in the room | stage 1, seam 2 | Hearing, World | the voice's half built; World says how the id maps to `people[].track` | no |
+| 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
 
 The next free number is 0.134 (0.126, 0.127, 0.129, 0.130 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
