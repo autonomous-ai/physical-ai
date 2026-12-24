@@ -94,8 +94,8 @@ place at the opening's end, the day's parts and the conversation kept. The journ
 skills' list not given yet" and, later, "the opening takes the skills' newer list: N
 skills", never a skill's words.
 
-The conversation is the opening, then one exchange per step. Each step's request appends a new
-moment, made of:
+The conversation is the opening, then an entry for each thing that happened (below, "The history"). Each
+step's request appends a new moment, made of:
 - the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
   zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
   lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
@@ -122,28 +122,27 @@ moment, made of:
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
   one that comes after its step began is not.
 
-**What has happened** is told in every moment, each thing once, oldest first, with how long ago and what came
-of it (`Stream::happened`; the product owner, 24 December: "we need to feed the history of events"):
+**What has happened** is told in every step, each thing once, oldest first, with what came of it
+(`Stream::happened`; the product owner, 24 December: "we need to feed the history of events"): in the history
+once a step was told it, and in the moment, with how long ago, when it came since:
 
 ```
-What has happened, oldest first:
-  - 2 min ago, they said to you: "Hey Lamp, I'm home."
-  - 2 min ago, you said: "Oh, you're back!"
-  - 1 min ago, sudden_sound
-  - 1 min ago, your act: talk ask what the noise was (dropped, on a call, your ask)
-  - 30 s ago, your act: move.look_up (did, 2 times in a row); they: cut in, 1.4 s after
+What has happened since, oldest first:
+  - 12 s ago, sudden_sound
+  - 9 s ago, your act: talk ask what the noise was (dropped, on a call, your ask)
+  - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
-Nothing is hidden for its age (contract 0.116): only room lets the oldest go, whatever it was (`SAID_ROOM` =
-6,000 characters for all of it, a quarter of the history's own; 300 for each). What the moment tells as new,
+Nothing is hidden for its age (contract 0.116): the oldest goes to the page of the
+day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
   `pai-call`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
   `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
-- **What the world said** (`world/events`): new in one moment, and in this list after it, so a knock is
-  still known 20 s later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
+- **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
+  still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
 - **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
@@ -237,8 +236,8 @@ camera went unremarked). **A long quiet with someone there** is told too: `Nothi
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
 while the lamp's own words are the last said, so it can leave the others their turn. A line with no
-words in it is no answer. **A picture alone is no news to the history:** it never makes a rest keep its own
-exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
+words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
+its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
@@ -264,22 +263,33 @@ moment kept, the journal says `images refused (N so far)`, and pictures rest for
 `PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of
 the step without its picture is the usual one: its moment goes.
 
-At most 12 of each are told; older ones are counted. After a step that did something (one action
-or more) the moment stays in the history as one line, without the picture, with the model's
-record. **The history is for the day so far alone, and is never sent back to a step.** A step is asked
-with the opening, the day so far and its moment, which has what both sides said, what the body did and
-the stream's own notes. It copied its old answers over all of that: on a lamp 488 of 624 steps heard,
-noticed and thought word for word what the step before had, and after "I need to focus" it asked the same
-question for 48 s, his words in front of it. Off the lamp, from that state, it asked again in 9 of 12 runs
-with its old answers and in none of 12 without (#12831 c8028512954).
+At most 12 of each are told; older ones are counted.
 
-**A step that ends in rest is kept too, a run of plain ones folded into one exchange**
-(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
-own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
-heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
-a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
-act ends the run and keeps its own exchange. A long quiet still stays one exchange: 300 quiet steps
-around an arrival are three exchanges, under 2,000 characters, and ask no summary.
+**The history has an entry for each thing that happened, not for each step** (`stream::Entry`; the product
+owner, 24 December, #12831 c8029674363). An entry is its input, what had happened by then since the entry
+before it with what came of it, and its output, the record, both sent back to each step after:
+
+```
+At 16:55 on Thursday, 14 moments alike: nothing new.
+At 16:57 on Thursday:
+  - you said: "Do you have a recipe for that?"
+At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
+  - they said to you: "I need to focus."
+  - you said: "Okay, I'll let you work."
+```
+
+- **A step to which nothing new had come, and which does what the entry before did, is that entry going on**
+  (`Conversation::keep`): one entry stands for them all, with their count, the first and last time and the
+  newest record. Doing the same is the same actions, by kind and words, as the model wrote them; none is the
+  same as none. A picture alone, a sound with no words, and the same act ending the same way again are
+  nothing new. So 300 quiet steps around an arrival are three entries.
+- **Another act, or anything new, begins an entry.** What the lamp did comes back once, with its result, in
+  the entry after it.
+- **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
+  488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to
+  focus" it asked the same question for 48 s (#12831 c8028512954).
+- **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
+  or what a person did after an act is told in it as it stands now.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
@@ -408,9 +418,8 @@ isn't: told its own word it names it again, and a small sadness over a hard repo
 quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
-curious about, how the person seems, something to bring up. The next moment gives
-them back (`Your own notes, from your step 2 s ago: "…"`). A step that writes no such line leaves them
-as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
+curious about, how the person seems, something to bring up. They come back in its newest record, and
+nowhere else; a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
@@ -459,10 +468,10 @@ first answer for each case.
 ## The day so far
 
 When the history passes 24,000 characters, a second call writes the day so far from all but the
-newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
-step running and no change waiting. A failed summary is asked again only once the history has
-grown by another exchange. After that, the opening is followed by "The day so far". The newest
-exchanges are in it only once the next page is written.
+newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
+quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
+summary is asked again only once the history has grown by another entry. After that, the opening is followed by
+"The day so far" and the entries since.
 
 ## What it saw today
 
@@ -500,8 +509,8 @@ them on the lamp for a day. So a sentence out of the blue can be followed back, 
 the step was told. Nothing the stream does reads them, and no step waits for them.
 
 - **`facts`:** the `world/state` the moment was worded from, whole.
-- **`asked`:** the text as it was sent. The opening with the day so far is kept once an hour
-  and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
+- **`asked`:** the text as it was sent. The opening with the day so far and each entry of the
+  history are kept once an hour and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
   and when each picture was taken, never a picture.
 - **`answered`:** all the model wrote, and how it ended.
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
