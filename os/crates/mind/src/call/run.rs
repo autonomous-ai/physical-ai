@@ -178,7 +178,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
-    let (told, answers) = mpsc::channel();
+    let (told, answers) = mpsc::channel::<(String, Answer)>();
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut diagnostics =
