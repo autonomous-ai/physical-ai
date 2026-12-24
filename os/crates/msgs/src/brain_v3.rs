@@ -745,6 +745,12 @@ pub struct HearingLine {
     pub called: Called,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a
+    /// code of it): `who` is a place, nearest first, and can be somebody else's by the time the
+    /// line is over; this can't. A passing id, never a name. Absent with no `who`, and from a
+    /// writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
     /// When the person began it.
     pub start_us: u64,
     /// What was said, only once the line is final; absent when no words were
@@ -793,6 +799,12 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        if let Some(face) = &self.face {
+            check_code("face", face)?;
+            if self.who.is_none() {
+                return invalid("a line has the face of who said it only with who".into());
+            }
+        }
         if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
             return invalid("a line has its words and sound only once it is final".into());
         }

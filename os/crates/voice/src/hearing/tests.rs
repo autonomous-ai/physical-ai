@@ -470,11 +470,48 @@ fn a_face_is_numbered_as_the_world_view_numbers_its_people() {
     assert_eq!(slot_of(&odd, "é"), None);
     // One face read speaking is placed; none, two, or no frame is nobody.
     let one = [String::from("f3")];
-    assert_eq!(who_said(&one, Some(&seen)), Some(1));
+    assert_eq!(who_said(&one, Some(&seen)), by(1, "f3"));
+    // Its id is the code pai-world keeps the face by.
+    assert_eq!(code_of(" Face 7_").as_deref(), Some("face_7"));
+    assert_eq!(code_of("__"), None);
     assert_eq!(who_said(&[], Some(&seen)), None);
     let two = [String::from("f2"), String::from("f3")];
     assert_eq!(who_said(&two, Some(&seen)), None);
     assert_eq!(who_said(&one, None), None);
+}
+
+/// Who the eyes saw saying a line: the face `face`, at place `at`.
+fn by(at: PersonSlot, face: &str) -> Option<Speaker> {
+    Some(Speaker {
+        at,
+        face: face.to_owned(),
+    })
+}
+
+/// Two people change places while a line is open: the place is the same and the person isn't, so
+/// it is said again, and the final line has the face it was last placed on.
+#[test]
+fn another_face_in_the_same_place_is_said() {
+    let mut hearing = Hearing::new("w");
+    hearing.activity(&activity(3, true, S), S);
+    hearing.seen(by(0, "guest"));
+    hearing.seen(by(0, "owner"));
+    hearing.words(3, "", 2 * S);
+    let (_, lines) = hearing.take();
+    let said: Vec<_> = lines
+        .iter()
+        .map(|line| (line.r#final, line.who, line.face.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (false, None, None),
+            (false, Some(0), Some("guest")),
+            (false, Some(0), Some("owner")),
+            (true, Some(0), Some("owner")),
+        ]
+    );
+    assert!(lines.iter().all(|line| line.check().is_ok()), "{lines:?}");
 }
 
 /// The open line is said again, not final, as soon as it is placed, when its
@@ -485,11 +522,11 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
     let mut hearing = Hearing::new("w");
     hearing.activity(&activity(3, true, S), S);
     hearing.seen(None);
-    hearing.seen(Some(0));
-    hearing.seen(Some(0));
-    hearing.seen(Some(1));
+    hearing.seen(by(0, "f0"));
+    hearing.seen(by(0, "f0"));
+    hearing.seen(by(1, "f1"));
     hearing.seen(None);
-    hearing.seen(Some(0));
+    hearing.seen(by(0, "f0"));
     let (_, lines) = hearing.take();
     assert_eq!(
         lines.iter().map(|line| line.who).collect::<Vec<_>>(),
@@ -506,7 +543,7 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].r#final && lines[0].who == Some(0), "{lines:?}");
     // A line over is not placed again.
-    hearing.seen(Some(2));
+    hearing.seen(by(2, "f2"));
     assert!(hearing.take().1.is_empty());
 }
 
@@ -520,6 +557,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
         r#final: false,
         called: not_called(),
         who,
+        face: None,
         start_us: 1,
         words: None,
         sound: None,
@@ -623,6 +661,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let last = lines.last().expect("a line");
         assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
+        assert_eq!(last.face.is_some(), who.is_some(), "{lines:?}");
         assert_eq!(placed(&last.line), who);
         match who {
             // Placed while open: said again, not final, before the end.
