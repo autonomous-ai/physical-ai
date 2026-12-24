@@ -13318,8 +13318,10 @@ async fn spoken(
         });
     // What the line was is `pai-call`'s to say, from the words told above
     // (contract 0.114): the turn waits for it, and nothing here judges.
+    // Words of self-harm are answered whatever it says, so they wait for
+    // nothing.
     let judged = match &shared.settled {
-        Some(settled) if !echoed => settled.of(request).await,
+        Some(settled) if !echoed && !care_caught => settled.of(request).await,
         _ => None,
     };
     let kind = judged.as_ref().and_then(|verdict| verdict.kind);
