@@ -315,8 +315,14 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
   in front of them.
 - **The lamp stands**, nothing plays or waits on the head, and nothing holds it.
 
-It asks once for each time the lamp stood up, as the lamp's own (`from: expression`, the lowest
-rank), so anything a person asks goes before it. With no fresh `world/state` it asks nothing.
+- **No person had it stand:** if the last `stand` that is still why it stands has an `asked_by`,
+  it stays up until the stream is back or a person asks it down.
+
+This is a rule, and it holds only while no model can choose. It asks once for each time the lamp
+stood up, as the lamp's own (`from: expression`, the lowest rank), so anything a person asks goes
+before it. Once something else has had or held the head since (another's move, a stop's hold), it
+asks again, so a fold that was dropped isn't lost. The ask's `cause` is `nobody-can-choose-` and why:
+`thought/now`'s own `why`, or `gone`. So its turn and its `robot/outcome` both say what it was for. With no fresh `world/state` it asks nothing.
 
 `act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
 it in, if one did. It is lost when `pai-act` starts again.

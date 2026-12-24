@@ -252,19 +252,14 @@ impl Now {
         }
     }
 
-    /// Who chose the posture, from `act/now`'s last `stand` or `fold` that was done. It is why the
-    /// lamp stands so only if the lamp stood so already as that move ended: one that has folded or
-    /// risen since did it for another reason, its own safety say, and then nobody is named.
+    /// Who chose the posture, from `act/now`'s last `stand` or `fold` while that is still why the
+    /// body is so ([`pai_msgs::ActNow::why_so`]). For `pai-act`'s own, nobody is named.
     pub fn chosen(&mut self, act: &pai_msgs::ActNow) {
-        let (Some(posture), Some(last)) = (&mut self.posture, &act.posture) else {
-            return;
-        };
-        let stands = match last.what.as_deref() {
-            Some(pai_msgs::BodyMoveRequest::STAND) => "standing",
-            Some(pai_msgs::BodyMoveRequest::FOLD) => "folded",
-            _ => return,
-        };
-        if posture.stand == stands && posture.since_us.is_some_and(|since| since <= last.since_us) {
+        if let Some(posture) = &mut self.posture
+            && let Some(last) = posture
+                .since_us
+                .and_then(|since| act.why_so(&posture.stand, since))
+        {
             posture.chosen = match last.from {
                 _ if last.asked_by.is_some() => Some(Chosen::Asked),
                 pai_msgs::ActFrom::Thought => Some(Chosen::Own),
