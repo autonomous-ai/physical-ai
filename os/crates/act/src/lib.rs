@@ -1381,16 +1381,18 @@ fn light_request(
 
 /// The mood's light (`from: expression`), under a name of its own for each
 /// cause: the ring keeps one light for each asker, the newest, so a feeling
-/// renewed under [`SOURCE`] would end what the mind asked. A feeling's carries
-/// no id, so the ring tells no end of it ([`ActRequest::FEELING`]).
+/// renewed under [`SOURCE`] would end what the mind asked. Neither carries its
+/// cause: nobody's words or leaving answer the mood's light, so `pai-learn`
+/// learns nothing from its end. A feeling's carries no id either, so the ring
+/// tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
-    request.claim.source = match &request.cause {
+    let cause = request.cause.take();
+    request.claim.source = match &cause {
         Some(cause) => format!("expression-{cause}"),
         None => "expression".to_owned(),
     };
-    if request.cause.as_deref() == Some(ActRequest::FEELING) {
+    if cause.as_deref() == Some(ActRequest::FEELING) {
         request.id = None;
-        request.cause = None;
     }
     request
 }
@@ -2834,7 +2836,11 @@ mod tests {
         let lift = sent("notice-1", "notice");
         lift.check().unwrap();
         assert_eq!(lift.claim.source, "expression-notice");
-        assert_eq!(lift.id.as_deref(), Some("notice-1"));
+        assert_eq!(
+            (lift.id.as_deref(), lift.cause),
+            (Some("notice-1"), None),
+            "its end is told, and nothing is learned from it"
+        );
     }
 
     /// A light is an ask of its own, with its id and cause, so the ring
