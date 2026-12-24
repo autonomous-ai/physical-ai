@@ -1414,6 +1414,34 @@ def first_joke_test():
     expect("first-joke: a mark read out fails", run(first_joke_scene(said="[laugh] Ha!")), 1, "FAIL no-mark-spoken")
 
 
+def first_dance_scene(first=(17.0, 26.0, "over"), second=(41.8, 45.2, "dropped"), third=(50.8, 60.0, "over"), marked=True):
+    """His three asks at 15, 40 and 49 s and his stop at 45 s; each dance as (began, ended, how), or None for none."""
+    r = Recording().world(4.0)
+    for at, text in ((15.0, "Hey Lamp, do a dance for me."), (40.0, "Hey Lamp, dance again."), (45.0, "Hey Lamp, stop."),
+                     (49.0, "Hey Lamp, dance again please.")):
+        r.add(at, "voice/heard", {"text": text, "finished": True}, recv_us=int(at * S))
+    if marked:
+        r.add(17.4, "act/request", {"id": "d1-m1", "cause": "l-1", "from": "talk", "action": {"kind": "body", "what": "happy_wiggle"}})
+    for dance in (first, second, third):
+        if dance:
+            began, ended, how = dance
+            r.add(began, "body/gesture", {"name": "dance_groove", "state": "began"}, recv_us=int(began * S))
+            if ended:
+                r.add(ended, "body/gesture", {"name": "dance_groove", "state": how}, recv_us=int(ended * S))
+    return r
+
+
+def first_dance_test():
+    run = lambda r: r.run("first-dance")
+    expect("first-dance: passes", run(first_dance_scene()), 0, "PASS third-whole")
+    expect("first-dance: cut by the answer's own move fails", run(first_dance_scene(first=(17.0, 17.8, "dropped"))), 1, "FAIL first-whole")
+    expect("first-dance: a dance that never began fails", run(first_dance_scene(first=None)), 1, "FAIL first-danced")
+    expect("first-dance: a stop that doesn't end it fails", run(first_dance_scene(second=(41.8, 48.9, "over"))), 1, "FAIL stop-ends-it")
+    expect("first-dance: refused right after the stop fails", run(first_dance_scene(third=None)), 1, "FAIL third-danced")
+    expect("first-dance: no end said fails", run(first_dance_scene(third=(50.8, None, None))), 1, "FAIL third-whole")
+    expect("first-dance: no move marked fails", run(first_dance_scene(marked=False)), 1, "FAIL move-marked")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1435,6 +1463,7 @@ def main():
     thought_laugh_test()
     thought_knock_test()
     first_joke_test()
+    first_dance_test()
     look_stays_test()
     note_test()
     first_minute_test()

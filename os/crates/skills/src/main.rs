@@ -6179,8 +6179,9 @@ struct Played {
     /// The run's last clip sent.
     last: Option<Sent>,
     stopped: Option<String>,
-    /// The skill, when its asks name nobody (no `PAI_BODY_REQUESTS`): a long
-    /// dance's two asks still carry its name ([`long_dance`]).
+    /// The skill, when its asks name nobody (no `PAI_BODY_REQUESTS`): one of the five dances still
+    /// carries its name and no priority, so talk treats it as it always has. The body knows a long
+    /// dance's second by it, and that a skill's dance is playing.
     dancer: Option<String>,
     /// Its moves are sent under `pai_skills::UNNAMED` (#1671): `body/gesture`
     /// says the name sent, and leaves the lamp through the bridge.
@@ -6374,7 +6375,13 @@ fn perform(
         ..Changed::default()
     };
     let mut played = Played {
-        dancer: (!asks_body).then(|| skill.to_owned()),
+        dancer: (!asks_body).then(|| {
+            if hides {
+                pai_skills::UNNAMED.to_owned()
+            } else {
+                skill.to_owned()
+            }
+        }),
         hides,
         ..Played::default()
     };
@@ -6582,7 +6589,6 @@ fn act(
     glow: &mut Option<Glow>,
     said: &mut Vec<String>,
 ) {
-    let dance = long_dance(calls);
     for call in calls {
         // A run that hides what it did sends its moves under one neutral
         // name (#1671): the body says on `body/gesture` the name it was sent,
@@ -6601,7 +6607,7 @@ fn act(
             continue;
         }
         let dancer = match call {
-            Call::Gesture(name) if asker.is_none() && dance == Some(name.as_str()) => {
+            Call::Gesture(name) if asker.is_none() && pai_body::blend::repeats(name) => {
                 played.dancer.clone()
             }
             _ => None,
@@ -7037,21 +7043,6 @@ fn voice_listening(bus: &Bus) -> bool {
 /// be read; or the body was pushed or the lamp paused meanwhile.
 fn held_back(sent: &mut Sent, bus: &Bus) -> Option<String> {
     held_until(sent, bus, false)
-}
-
-/// The dance these calls play twice in a row, if they do (a long dance).
-/// Its two asks carry the skill's name, with or without `PAI_BODY_REQUESTS`:
-/// the body holds the second only for the skill that asked for the first.
-/// The name alone, no priority, so talk treats the dance as it always has.
-fn long_dance(calls: &[Call]) -> Option<&str> {
-    calls.windows(2).find_map(|pair| match pair {
-        [Call::Gesture(first), Call::Gesture(second)]
-            if first == second && pai_body::blend::repeats(first) =>
-        {
-            Some(first.as_str())
-        }
-        _ => None,
-    })
 }
 
 /// [`held_back`], or with `begun` only until the body says the clip began.
@@ -12032,8 +12023,9 @@ mod tests {
         }
     }
 
-    /// "Do a dance" as a lamp plays it: one clip, asked with no name (`PAI_BODY_REQUESTS` off),
-    /// ended by the body after a moment, which says its name and state alone. The run ends then.
+    /// "Do a dance" as a lamp plays it (`PAI_BODY_REQUESTS` off): one clip, asked with the skill's
+    /// name and no priority, ended by the body after a moment, which says its name and state alone.
+    /// The run ends then.
     #[test]
     fn one_dance_cut_short_on_a_lamp_frees_its_skill() {
         let dir = tempfile::tempdir().unwrap();
@@ -12066,7 +12058,10 @@ mod tests {
         );
         let mut datagram = [0u8; 256];
         let length = body.recv(&mut datagram).unwrap();
-        assert_eq!(&datagram[..length], br#"{"gesture":"dance_groove"}"#);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&datagram[..length]).unwrap(),
+            json!({"gesture": "dance_groove", "source": "skill:dance"})
+        );
         let cut = std::thread::spawn(move || {
             for state in [GestureState::Began, GestureState::Dropped] {
                 let event = BodyGesture {
@@ -12146,8 +12141,6 @@ mod tests {
             std::thread::scope(|scope| {
                 scope.spawn(|| {
                     let calls = vec![Call::Gesture(name.into()); 2];
-                    assert_eq!(long_dance(&calls).is_some(), at_once);
-                    assert_eq!(long_dance(&calls[..1]), None);
                     // As the product runs it, without `PAI_BODY_REQUESTS`.
                     let played = Played {
                         dancer: Some("dance".into()),

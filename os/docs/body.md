@@ -3141,7 +3141,7 @@ playing gesture, blended or not, plays to its end first.
 
 A long dance is what uses this today, and the one case laid over at the
 conversation's level. `pai-skills` sends the second dance as soon as the body
-says the first began. Both asks carry the skill's name (`"source":"skill:dance"`,
+says the first began. Both asks, like any single dance's, carry the skill's name (`"source":"skill:dance"`,
 with or without `PAI_BODY_REQUESTS`) and, without that switch, no `priority`,
 so a long dance plays on through talk as a short one does. The body keeps that
 name on one of the five dances even without `--arbitration on`. An ask for the
