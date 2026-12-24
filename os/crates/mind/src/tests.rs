@@ -234,6 +234,7 @@ impl acts::Actors for Stage {
             pai_msgs::ActionKind::Body => BODY_MOVE,
             pai_msgs::ActionKind::Skill => SKILLS_RUN,
             pai_msgs::ActionKind::Call => ACTIONS_CALL,
+            pai_msgs::ActionKind::Lamps => crate::acts::ACT_ASK,
             other => panic!("the talker asks for no {other:?}"),
         };
         let mut asked = json!(request);
@@ -2050,6 +2051,30 @@ async fn a_running_apps_tool_is_called_and_its_answer_worded() {
 fn volume_down() -> Value {
     json!({"name": "volume_down", "description": "Turn the volume down.",
            "parameters": {"type": "object", "properties": {"step": {"type": "string"}}}})
+}
+
+/// The code of its own invitation was in what the talker words next, and it said it aloud (a real lamp, 25 Dec).
+#[tokio::test]
+async fn an_invitation_is_worded_without_its_code() {
+    let taken = json!({"ok": true, "result": {"code": "295711ff"}});
+    let stage = Stage::default().answering(crate::acts::ACT_ASK, Ok(taken));
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling(
+                crate::lamps::TOGETHER,
+                json!({"do": "invite", "move": "happy_wiggle"}),
+            ),
+            Turn::says(&["I asked them."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-21", "dance with the other lamp")).await;
+    assert_eq!(out, ["I asked them."]);
+    let asked = model.asked();
+    let told = asked[1].messages.last().unwrap();
+    let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+    assert_eq!(result["ok"], true);
+    assert!(!json!(asked[1].messages).to_string().contains("295711ff"));
 }
 
 #[tokio::test]

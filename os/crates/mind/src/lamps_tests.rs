@@ -127,7 +127,7 @@ fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
     assert!(now(&off, 15_000_000).is_empty());
     assert_eq!(
         told(&off.entries[2]).unwrap(),
-        "called off: happy wiggle together with lamp-1a2b (code ab12): a person stopped it"
+        "called off: happy wiggle together with lamp-1a2b: a person stopped it"
     );
     assert!(
         told(&invited(8, false))
@@ -226,6 +226,20 @@ fn who_has_what_it_sent_is_told_by_name() {
 fn a_long_text_in_letters_of_many_bytes_is_cut_and_not_refused() {
     let act = action(TELL_OP, &"đ".repeat(400), None, None);
     assert!(act.check().is_ok() && act.what.len() == ThoughtStep::TEXT_MOST);
+}
+
+/// Agreed, its code is in the talker's note, so a later "call it off" has it; over or off, it is no use.
+#[test]
+fn the_code_is_told_while_there_is_something_to_stop() {
+    let agreed = list(vec![plan(1, LampsPlanState::Agreed)]);
+    let world = json!({"happened": agreed});
+    // Waiting for its start, and playing.
+    for now_us in [5_000_000, 21_000_000] {
+        assert!(note(Some(&world), now_us).contains("(code ab12)"));
+    }
+    for state in [LampsPlanState::Off, LampsPlanState::Over] {
+        assert!(!told(&plan(1, state)).unwrap().contains("ab12"));
+    }
 }
 
 /// Asked for "cool white together", the talker had no such name, and chose `settle` (a real lamp, 25 Dec).
