@@ -81,6 +81,8 @@ pub struct Line {
     pub cut: Option<pai_msgs::CutHeard>,
     /// The lines said to the lamp before this one and not answered, oldest first.
     pub earlier: Vec<pai_msgs::EarlierLine>,
+    /// A care turn, as the voice says: not journalled.
+    pub care: bool,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -93,6 +95,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             start_us: asked.start_us,
             cut: asked.cut,
             earlier: asked.earlier,
+            care: asked.care,
         }
     }
 }
@@ -1297,12 +1300,12 @@ impl Mind {
     /// the room's: no person is named yet), so it can be recalled later by its words (the PM's
     /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
-    /// recalled or learned as the person's words. Off the answer's path, and a refusal changes
+    /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line.
     fn journal(&self, line: &Line, said: &str) {
         let heard = line.all_words();
         let heard = heard.trim();
-        if heard.is_empty() || line.is_note() {
+        if heard.is_empty() || line.is_note() || line.care {
             return;
         }
         let at_unix_ms = std::time::SystemTime::now()
