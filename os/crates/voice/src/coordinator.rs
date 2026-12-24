@@ -8443,8 +8443,13 @@ fn conversation_with_gate_inner(
                     }
                 }
                 // A sound with no words so far is still heard, and the answer
-                // to the line before it can be said: the sound ends here.
-                ProviderOutput::AnswerReady { request, ready } => {
+                // to the line before it can be said: the sound ends here, unless
+                // someone spoke in it after what was listened to.
+                ProviderOutput::AnswerReady {
+                    request,
+                    ready,
+                    listened_us,
+                } => {
                     if let Some(current) = reply
                         .as_ref()
                         .filter(|current| current.owner.turn() == request)
@@ -8454,10 +8459,9 @@ fn conversation_with_gate_inner(
                         if !ready && answer_ready == Some(request) {
                             detector.begin_held();
                         }
-                        answer_ready = ready.then_some(request);
-                        if ready && !current.local_input_ended {
-                            detector.answer_ready();
-                        }
+                        let ends = ready
+                            && (current.local_input_ended || detector.answer_ready(listened_us));
+                        answer_ready = ends.then_some(request);
                     }
                 }
                 ProviderOutput::RequestedAudio {

@@ -759,7 +759,7 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::WordsEnd { unfinished, .. } => {
                 (format!("words_end:{unfinished:?}"), false)
             }
-            ProviderOutput::AnswerReady { request, ready } => {
+            ProviderOutput::AnswerReady { request, ready, .. } => {
                 (format!("answer_ready:{request}:{ready}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
