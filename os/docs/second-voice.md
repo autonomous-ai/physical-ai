@@ -280,6 +280,12 @@ each line plays exactly as before.
 | The first stand's touch-only ask and its beat before moving | `first_stand::ASK_TOUCH_ONLY` ("I'd like to stretch for the first time. Rest your hand on my head when you're ready."), `GOING` ("Okay, here I go.") | asked of the say service as `text`, the model told to say the words | the model told the owner's words (the say service swaps a `text` that is a fixed line, `language::at_start`); in another language the first stand asks only this one, never the spoken yes (body.md, Fourth's finding on #4710) |
 | The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, pai-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
 
+The second route's fixed answers (`FixedClips`: the lines above rendered
+"as its worker starts", the limit's lines and the time's pieces) are
+rendered ahead by its voice. A pass stops at the first one that fails, and
+the rest wait as told under `ahead::Pause` below (#11098, lamp-52e6 after a
+reboot; lamp-a63e at its usage limit).
+
 The words are `language::FIXED_LINES`, one row per English line with its
 Vietnamese, Japanese, Chinese, Korean, French (#8381, the lamp's words
 feminine, as its voice, and the person "vous"), Danish (#9703, the person

@@ -1116,7 +1116,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // without it skill push is off, as on a lamp that has no helper.
     let skills_bin = bin.join("pai-skills");
     let manage_on = skills_bin.is_file();
-    // `pai skill push` through the kit's door, on this computer only (the container has its own).
+    // `pai skill deploy` through the kit's door, on this computer only (the container has its own).
     let kit_push =
         if manage_on && kit_port.is_some() && !pai_sim::real_voice::services_outside(args) {
             Some(pai_sim::kit_skills::push(&bin, dir)?)
@@ -2144,8 +2144,8 @@ fn body_command(
         .env("PAI_BUS_ROOT", bus_root)
         .env("PAI_BODY_REACH_MAP_FILE", &map);
     command
-        // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
-        // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
+        // As the product while someone is there (#7301): it stays up, from the `room/presence` this sim says (people.rs),
+        // instead of folding 90 s after the last request; and at rest nothing moves it by a clock (`--idle off`, #12872).
         .args([
             "--device",
             &d("servo"),
@@ -2180,7 +2180,7 @@ fn body_command(
             "--awake-seconds",
             "90",
             "--idle",
-            "on",
+            "off",
             "--force-limit",
             "600",
         ])

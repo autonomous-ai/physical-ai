@@ -204,6 +204,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                     why: Some(CalledWhy::Window),
                 },
                 who: None,
+                face: None,
+                faced: true,
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 sound: None,
@@ -245,6 +247,18 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     );
     // The stand-in was asked with the call in the moment, after the history.
     let asked = standin.asked();
+    // The line itself says that it was said by someone turned to the lamp.
+    let told = |words: &str| {
+        asked.iter().any(|asked| {
+            let messages = asked.body["messages"].as_array().unwrap();
+            messages
+                .last()
+                .and_then(|last| last["content"].as_str())
+                .is_some_and(|last| last.contains("line-7") && last.contains(words))
+        })
+    };
+    assert!(told("\"said_turned_to_you\":true"));
+    assert!(!told("\"faced\""));
     let body = asked
         .iter()
         .map(|asked| &asked.body)
@@ -376,6 +390,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 why: Some(CalledWhy::Window),
             },
             who: None,
+            face: None,
+            faced: false,
             start_us: now - 1_000_000,
             words: Some(line.into()),
             sound: None,

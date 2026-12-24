@@ -309,6 +309,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-stand-fold --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "the record: what the lamp did, and what it was given for it, is in one place (fails until 0.124 is built)"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-record --root "$HOME/.lampsim" --no-build
@@ -320,6 +324,22 @@ jobs:
       - name: "what he does after the lamp's moves is noted, and the stream is told"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-learned --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "'I need to focus': each step after it is told so, and how often the lamp's question is said again"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-need-focus --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the same question asked at each step: what the model is told once it is said, and how often it is said"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-same-ask --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the face's id changes each second: no turn is played to one the lamp no longer attends to"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-looks-line --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "forget: after 'forget about X' neither model nor the day's record has X"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-forget --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a joke: the laugh marked in the lamp's words plays as they begin"
         if: matrix.part == 2 && (success() || failure())
