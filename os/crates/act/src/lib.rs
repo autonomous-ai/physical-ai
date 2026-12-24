@@ -1085,13 +1085,14 @@ fn label_of(request: &ActRequest) -> String {
     request.action.what.trim().to_lowercase()
 }
 
-/// `pai-call`'s newest verdict on a line. A no is one only once it is settled (contract 0.114): before
-/// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself can
-/// sound like a stop) decides nothing. A talk answering the line waits for the next verdict, up to
-/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
+/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
+/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good. Nor does a "not called" that is not
+/// settled (contract 0.114): the stream may still take that line as for the lamp.
 fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
     lines.retain(|(id, _)| *id != verdict.line);
-    if !verdict.settled && !verdict.called.open {
+    let may_be_called = verdict.unsure || (verdict.kind.is_none() && !verdict.settled);
+    if may_be_called && !verdict.called.open {
         return;
     }
     lines.push_back((verdict.line, verdict.called.open));
@@ -1274,32 +1275,32 @@ mod tests {
     /// (24 Dec, three calls on the test lamp).
     #[test]
     fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
-        let verdict = |open: bool, unsure: bool| -> pai_msgs::CallVerdict {
+        let verdict = |open: bool, unsure: bool, settled: bool| -> pai_msgs::CallVerdict {
             serde_json::from_value(json!({
                 "line": "l-1",
                 "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
                 "waited_ms": 250, "at_us": 1,
                 "kind": if unsure { json!("pause") } else { json!(null) },
                 "unsure": unsure,
+                "settled": settled,
             }))
             .unwrap()
         };
         let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
         let mut lines = VecDeque::new();
-        judged(&mut lines, verdict(false, true));
+        judged(&mut lines, verdict(false, true, false));
         assert_eq!(said(&lines), None, "in doubt");
-        judged(&mut lines, verdict(true, false));
+        judged(&mut lines, verdict(true, false, false));
         assert_eq!(said(&lines), Some(true), "it was the name");
         // In doubt again after it was called: its answer waits, and isn't lost.
-        judged(&mut lines, verdict(false, true));
+        judged(&mut lines, verdict(false, true, false));
         assert_eq!(said(&lines), None);
-        // Only the stream can still call it: no no yet.
-        judged(&mut lines, verdict(false, false));
-        assert_eq!(said(&lines), None);
-        let mut last = verdict(false, false);
-        last.settled = true;
-        judged(&mut lines, last);
-        assert_eq!(said(&lines), Some(false), "for good");
+        judged(&mut lines, verdict(false, false, false));
+        assert_eq!(said(&lines), None, "the stream may still take it");
+        judged(&mut lines, verdict(false, false, true));
+        assert_eq!(said(&lines), Some(false), "settled: not for the lamp");
+        judged(&mut lines, verdict(true, false, true));
+        assert_eq!(said(&lines), Some(true), "a settled call is a call");
     }
 
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the

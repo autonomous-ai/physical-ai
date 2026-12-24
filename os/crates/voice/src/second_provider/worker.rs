@@ -3930,7 +3930,9 @@ pub fn serve(
     .letting_go_cut_words_said_to_a_person(true);
     // Every line's words by its own number, for `hearing/line`.
     if files.bus_root.is_some() {
-        engine = engine.telling_every_line(Arc::new(crate::hearing::words));
+        engine = engine
+            .telling_every_line(Arc::new(crate::hearing::words))
+            .telling_each_start(Arc::new(crate::hearing::begun));
     }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
@@ -5155,15 +5157,16 @@ pub fn serve(
             );
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
-                match (crate::call_in::start(root), heeding.lock()) {
-                    (Ok(calls), Ok(mut heeding)) => {
-                        heeding.following_pai_call(calls);
-                        heeding.hearing_near();
+                match crate::settled::start(root) {
+                    Ok(settled) => {
+                        if let Ok(mut heeding) = heeding.lock() {
+                            heeding.following_pai_call(settled.clone());
+                        }
+                        engine = engine.settling(settled);
                     }
-                    (Err(error), _) => {
+                    Err(error) => {
                         eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
                     }
-                    (_, Err(_)) => {}
                 }
             }
             let unasked = heeding.clone();
@@ -7140,7 +7143,7 @@ pub(crate) struct Heeding {
     simple_call: bool,
     /// What `pai-call` says of each line, which the one rule follows
     /// ([`crate::call_in`]). None with no bus.
-    calls: Option<Arc<Mutex<crate::call_in::Calls>>>,
+    settled: Option<Arc<crate::settled::Settled>>,
     /// `PAI_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
@@ -8340,7 +8343,7 @@ impl Heeding {
             asked_first: None,
             name_or_follow_up: false,
             simple_call: false,
-            calls: None,
+            settled: None,
             name_words_shadow: false,
             name_rule: None,
             name_words_last: None,
@@ -8633,9 +8636,9 @@ impl Heeding {
     }
 
     /// With [`Self::taking_simple_calls`]: which lines are answered is
-    /// `pai-call`'s to say while it runs ([`crate::call_in`]).
-    pub(crate) fn following_pai_call(&mut self, calls: Arc<Mutex<crate::call_in::Calls>>) {
-        self.calls = Some(calls);
+    /// `pai-call`'s to say ([`crate::settled`]).
+    pub(crate) fn following_pai_call(&mut self, settled: Arc<crate::settled::Settled>) {
+        self.settled = Some(settled);
     }
 
     /// `PAI_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
@@ -11203,7 +11206,7 @@ impl Heeding {
                 .is_some_and(|faces| faces <= 1);
         // pai-name's best near hearing at the line's start, read before the
         // rule.
-        let near = if self.simple_call {
+        let shadow_near = if self.simple_call && self.name_words_shadow {
             let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
             #[cfg(test)]
             let near = near.or(self.name_words_near.take());
@@ -11211,7 +11214,6 @@ impl Heeding {
         } else {
             None
         };
-        let shadow_near = near.filter(|_| self.name_words_shadow);
         // The same caller: the line's likeness to its caller, read before
         // the rule holds the attention.
         let caller = if self.same_caller.is_some() {
@@ -11366,6 +11368,10 @@ impl Heeding {
         // else's or opens nothing, none waits on a face, and every answer
         // renews the window.
         let simple = self.simple_call;
+        let settled = self
+            .settled
+            .as_ref()
+            .and_then(|settled| settled.now(request));
         if simple {
             // `PAI_NAME_WORDS` (#9697): whether the hearing in the line's
             // window is a call is the words rule's, before the one rule
@@ -11379,35 +11385,20 @@ impl Heeding {
                         attention.name_turned_down_by_the_words_rule();
                     }
                 }
-            } else if let Some(score) = near.filter(|&score| score >= crate::call_in::NEAR_SCORE)
-                && crate::call_in::nearly_opens(&seen.heard)
-            {
-                // Nearly heard and nearly written: `pai-call` takes it as a call by
-                // its name too, once it is told the words.
-                attention.named_by_the_words_rule(score);
             }
-            let own = Self::simple_verdict(
-                attention,
-                self.said_until_us,
-                self.called_at,
-                seen.began_us,
-                &seen.heard,
-            );
-            // Who is answered is `pai-call`'s to say (`crate::call_in`).
-            let said = self
-                .calls
-                .as_ref()
-                .and_then(|calls| calls.lock().ok())
-                .map_or(crate::call_in::Said::Unknown, |calls| {
-                    calls.said(request, seen.began_us, monotonic_us())
-                });
-            let settled = crate::call_in::settled(own, said);
-            if settled != own {
-                eprintln!(
-                    "pai-voice second: request {request}: the voice's own rule says {own:?}, pai-call says {said:?}: {settled:?}"
-                );
-            }
-            let own = settled;
+            // Who is answered is `pai-call`'s to say, and the turn waited
+            // for it (`crate::settled`).
+            let own = match (&settled, &self.settled) {
+                (Some(settled), _) => crate::settled::answered(settled),
+                (None, Some(_)) => crate::attention::Verdict::Hold(crate::settled::NO_LINE),
+                (None, None) => Self::simple_verdict(
+                    attention,
+                    self.said_until_us,
+                    self.called_at,
+                    seen.began_us,
+                    &seen.heard,
+                ),
+            };
             // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
@@ -11492,7 +11483,11 @@ impl Heeding {
         }
         // A face alone is no call with `PAI_NAME_OR_FOLLOW_UP`.
         let called = if simple {
-            played && attention.simple_called(&seen.heard)
+            played
+                && settled.as_ref().map_or_else(
+                    || attention.simple_called(&seen.heard),
+                    |settled| settled.called.why != Some(pai_msgs::CalledWhy::Window),
+                )
         } else {
             played
                 && !opens_nothing
