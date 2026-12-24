@@ -17,6 +17,9 @@ pub struct Signals {
     mood_at: u64,
     camera_at: u64,
     mind_at: u64,
+    mute_at: u64,
+    /// The line a stop was last told of: its verdict read again is no second stop.
+    stopped_line: Option<String>,
     body_at: u64,
 }
 
@@ -64,26 +67,30 @@ impl Signals {
     }
 
     pub fn verdict(&mut self, verdict: &CallVerdict) {
-        if verdict.kind == Some(CallKind::Stop) {
+        // One settled repeats a stop told before it, which may have had no line's id yet.
+        if verdict.kind == Some(CallKind::Stop) && !verdict.settled {
             let id = if verdict.line.is_empty() {
                 format!("said-{}", verdict.at_us)
             } else {
                 verdict.line.clone()
             };
-            let waited_us = u64::from(verdict.waited_ms) * 1_000;
-            let began_us = verdict.at_us.saturating_sub(waited_us);
-            self.stop(id, StopBy::Said, began_us, verdict.at_us);
+            if self.stopped_line.as_ref() != Some(&id) {
+                self.stopped_line = Some(id.clone());
+                self.stop(id, StopBy::Said, verdict.at_us, verdict.at_us);
+            }
         }
         self.now.verdict = Some(verdict.clone());
     }
 
-    /// One stop is told once: a line's later verdicts say it again.
-    fn stop(&mut self, id: String, by: StopBy, began_us: u64, at_us: u64) {
-        if pai_msgs::is_id(&id) && self.now.stop.as_ref().is_none_or(|was| was.id != id) {
+    /// The newest asked for. The controls say their last press again with every message, so one
+    /// that isn't newer changes nothing.
+    fn stop(&mut self, id: String, by: StopBy, said_us: u64, at_us: u64) {
+        let newer = |was: &StopAsked| at_us > was.at_us;
+        if pai_msgs::is_id(&id) && self.now.stop.as_ref().is_none_or(newer) {
             self.now.stop = Some(StopAsked {
                 id,
                 by,
-                began_us,
+                said_us,
                 at_us,
             });
         }
@@ -125,7 +132,9 @@ impl Signals {
     pub fn held(&mut self, state: &TouchState, at_us: u64) {
         self.held_at = at_us;
         let held = state.sources.iter();
-        let held = held.filter(|source| state.enabled && source.active == Some(true));
+        // `held_us` is the controls' own word for a hand that counts: it lasts through the short gap a
+        // hand on the head reads as let go, and ends once a push of the body spoiled the touch.
+        let held = held.filter(|source| state.enabled && source.held_us.is_some());
         self.now.held = held
             .map(|source| HandHeld {
                 source: source.source,
@@ -158,7 +167,8 @@ impl Signals {
         self.now.felt = mood.felt;
     }
 
-    pub fn mute(&mut self, mute: &VoiceMute) {
+    pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
+        self.mute_at = at_us;
         self.now.mute = Some(*mute);
     }
 
@@ -205,6 +215,8 @@ impl Signals {
         let mood = holds(self.mood_at, pai_msgs::MOOD_STATE_TTL_US);
         now.asleep = now.asleep.filter(|_| mood);
         now.felt = now.felt.filter(|felt| mood && now_us < felt.until_us);
+        let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
+        now.mute = now.mute.filter(|_| mute);
         now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);

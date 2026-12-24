@@ -379,7 +379,7 @@ pub fn feed(
             .map(|v| world.playout(&v, at)),
         Input::Turn => message.parse::<VoiceTurn>().map(|v| world.turn(&v, at)),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
-            world.signals.mute(&v);
+            world.signals.mute(&v, at);
             world.mute(&v, at);
         }),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),

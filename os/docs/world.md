@@ -115,7 +115,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `turn` | the line being said, and the newest one once it ended: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-call` alone |
-| `stop` | `{id, by, began_us, at_us}`: the newest stop asked for, `said` or `touch`, with when the line or the press began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
+| `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or when the word was heard, never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |
 | `slide` | `open`, `closed`, `fault` (wired, and can't be read) or `not_wired`; absent when the controls say nothing of it | `controls/state` |
 | `touch`, `press` | the newest touch and the newest press, as they are | `controls/touch`, `controls/gesture` |

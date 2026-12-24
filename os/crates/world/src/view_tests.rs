@@ -3220,7 +3220,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert!(!rising.sure && rising.began_us == T0 - 40 * MS);
     let stop = signals.stop.unwrap();
     assert_eq!((stop.id.as_str(), stop.by), ("l-1", StopBy::Said));
-    assert_eq!((stop.began_us, stop.at_us), (T0 - 20 * MS, T0));
+    assert_eq!((stop.said_us, stop.at_us), (T0, T0), "not its line's time");
     assert!(signals.verdict.is_some() && signals.stop_heard.is_some());
     assert!(signals.camera && signals.own_light.unwrap().on);
 
@@ -3267,7 +3267,7 @@ fn a_press_that_says_stop_is_told_with_when_it_began() {
     assert!(shadow.stop.is_none(), "a shadow's");
     let stop = said(true).stop.unwrap();
     assert_eq!(stop.id, format!("touch-{T0}"));
-    assert_eq!((stop.began_us, stop.at_us), (T0 - 10, T0));
+    assert_eq!((stop.said_us, stop.at_us), (T0 - 10, T0));
     assert!(
         run.world
             .view(T0 + 2 * S, false)
@@ -3276,6 +3276,77 @@ fn a_press_that_says_stop_is_told_with_when_it_began() {
             .slide
             .is_none()
     );
+}
+
+/// A stop is told once and the newest stands: an old press the controls say again never takes the
+/// place of a word, and a word settled later, now with its line's id, is no second stop.
+#[test]
+fn the_newest_stop_stands_and_each_is_told_once() {
+    let mut run = Replay::new();
+    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
+    let press = |now: u64, at: u64| {
+        json!({"stamp": stamp(now), "session_id": "s", "enabled": true, "ready": true,
+            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
+            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
+                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
+                "enabled": true},
+            "event_sequence": 3, "rejected_inputs": 0})
+    };
+    let said = |line: &str, at: u64, settled: bool| {
+        let mut said = json!({"called": {"open": true, "why": "window"}, "waited_ms": 9_000,
+            "at_us": at, "settled": settled, "kind": "stop"});
+        if !line.is_empty() {
+            said["line"] = json!(line);
+        }
+        said
+    };
+    let word = T0 + 10 * S;
+    let mut told = |input: Input, from: &str, at: u64, body: Value| {
+        run.feed(input, from, at, body);
+        run.world.view(at, false).signals.unwrap().stop.unwrap().id
+    };
+    let first = told(Input::Controls, "controls", T0 + MS, press(T0 + MS, T0));
+    assert_eq!(first, format!("touch-{T0}"));
+    let spoken = told(Input::Verdict, "call", word, said("", word, false));
+    assert_eq!(spoken, format!("said-{word}"));
+    let at = word + 100 * MS;
+    let again = told(Input::Controls, "controls", at, press(at, T0));
+    assert_eq!(again, spoken, "the old press");
+    let at = word + S;
+    let settled = told(Input::Verdict, "call", at, said("l-9", at, true));
+    assert_eq!(settled, spoken, "the same word");
+    let at = word + 2 * S;
+    let next = told(Input::Controls, "controls", at + MS, press(at + MS, at));
+    assert_eq!(next, format!("touch-{at}"));
+}
+
+/// What the voice and the controls no longer say, or no longer count, is gone: a mute after the
+/// voice's word ran out, and a hand whose touch the body's own push spoiled.
+#[test]
+fn a_mute_runs_out_and_a_spoiled_hand_is_not_held() {
+    let mut run = Replay::new();
+    let hand = |active: bool, held: Value| {
+        json!({"stamp": {"clock_id": "c", "at_us": T0, "sequence": 1}, "session_id": "s",
+            "enabled": true, "latest": [], "event_sequence": 0, "rejected_inputs": 0,
+            "sources": [{"source": "head", "name": "head", "reader_session_id": "r", "ready": true,
+                "fault": null, "observed_us": T0, "armed": true, "active": active, "contact_id": 4,
+                "began_us": T0 - 9, "held_us": held, "active_mask": u16::from(active),
+                "active_names": if active { json!(["head"]) } else { json!([]) },
+                "position": null, "toward_pad": null, "distance": 0.0, "speed": 0.0}]})
+    };
+    run.feed(Input::Mute, "voice", T0, json!({"muted": true}))
+        .feed(Input::Hands, "controls", T0, hand(true, json!(9)));
+    assert_eq!(run.counts.unreadable, 0);
+    let signals = |run: &mut Replay, at: u64| run.world.view(at, false).signals.unwrap();
+    let now = signals(&mut run, T0);
+    assert!(now.mute.unwrap().muted);
+    assert_eq!((now.held.len(), now.held[0].contact_id), (1, Some(4)));
+    run.feed(Input::Hands, "controls", T0, hand(false, json!(9)));
+    assert_eq!(signals(&mut run, T0).held.len(), 1, "a gap in a pat");
+    run.feed(Input::Hands, "controls", T0 + MS, hand(true, Value::Null));
+    assert_eq!(run.counts.unreadable, 0);
+    assert!(signals(&mut run, T0 + MS).held.is_empty());
+    assert!(signals(&mut run, T0 + 4 * S).mute.is_none());
 }
 
 /// With everything at its most, the message still fits the bus: the oldest entries go, never the

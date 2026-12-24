@@ -94,8 +94,9 @@ pub struct StopAsked {
     /// for a press.
     pub id: String,
     pub by: StopBy,
-    /// When the press or the line began: it ends what was asked before, never after.
-    pub began_us: u64,
+    /// It ends what was asked before this, and nothing asked after: when the press began, or when the
+    /// word was heard. Never when its line began, which can be long before.
+    pub said_us: u64,
     pub at_us: u64,
 }
 
