@@ -439,9 +439,10 @@ impl Turns {
             return self.wait_or_pass(request);
         }
         // A device just let go is the first waiting person's, not whoever
-        // asks next. A talk that answers the line the voice answers now takes
-        // no turn from anyone.
-        let promised = !self.answers_that_line(request)
+        // asks next. An answer to the line the voice answers now has no one
+        // to wait for: it is being said.
+        let said_now = device == Device::Voice && self.answer.is_some();
+        let promised = !said_now
             && !self.held.contains_key(&device)
             && self
                 .asked
@@ -518,14 +519,9 @@ impl Turns {
     /// Whether the voice answers a person now, so that `request` has to wait or be let go. Not for a
     /// talk that answers that very line, which the talker takes as said.
     fn voice_answers(&self, request: &ActRequest) -> bool {
-        self.answer.is_some() && !self.answers_that_line(request)
-    }
-
-    /// Whether `request` is a talk that answers the line the voice answers now.
-    fn answers_that_line(&self, request: &ActRequest) -> bool {
         self.answer
             .as_ref()
-            .is_some_and(|answer| request.action.answers.as_ref() == Some(&answer.id))
+            .is_some_and(|answer| request.action.answers.as_ref() != Some(&answer.id))
     }
 
     /// Which move a new one takes the place of, for the body to check against what really plays:

@@ -172,7 +172,7 @@ impl Ended {
 
     /// The end of a talk, as the voice ended the say that carried its words, and at that moment: a
     /// reader of both hears of one end.
-    fn told_by(self, say: &pai_msgs::RobotOutcome) -> pai_msgs::RobotOutcome {
+    fn said_of(self, say: &pai_msgs::RobotOutcome) -> pai_msgs::RobotOutcome {
         pai_msgs::RobotOutcome {
             ask: self.ask,
             cause: self.cause,
