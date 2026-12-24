@@ -347,7 +347,8 @@ struct Told {
 /// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
 /// lamp is `pai-call`'s word, which the stream puts in as it tells the line. The voice's own "not
 /// called" says only that it heard no name and felt no touch, and is left out: the model, told it
-/// of a line it is itself to judge, would read a no that nobody has said.
+/// of a line it is itself to judge, would read a no that nobody has said. Whether someone was turned to the lamp as it was said is told
+/// in words of its own.
 fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
@@ -361,6 +362,9 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     }
     if !line.called.open {
         fields.remove("called");
+    }
+    if fields.remove("faced").is_some() && line.faced {
+        fields.insert(stream::TURNED_TO_YOU.to_owned(), true.into());
     }
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
@@ -741,9 +745,6 @@ fn run(args: Args) -> Result<(), String> {
                     } else {
                         if let Some(reference) = &event.r#ref {
                             fresh.cause_id = Some(reference.clone());
-                            if event.kind == WorldEventKind::FacedLine {
-                                fresh.faced.push(reference.clone());
-                            }
                         }
                         fresh.events.push(event_told(&event));
                     }

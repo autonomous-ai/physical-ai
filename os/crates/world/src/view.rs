@@ -63,12 +63,6 @@ const TRACKS_KEPT: usize = 16;
 /// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
 /// `crates/ears/examples/score_wav.rs`).
 pub const LAUGHTER_ABOVE: f32 = 0.05;
-/// The faces of a line are looked for from this long before it began: the
-/// eyes look every 250 to 600 ms, so a short line still has a look or two.
-pub const FACED_BEFORE_US: u64 = 1_000_000;
-/// At most this many looks with someone turned to the lamp are remembered:
-/// a minute or more of them, longer than a line.
-const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
 /// A sudden sound after none for this long is a new one: a door's slam and
@@ -145,9 +139,6 @@ pub(crate) struct Grown {
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
-    /// When the eyes last saw a face turned to the lamp whose mouth they
-    /// did not see still: times only.
-    faced: VecDeque<u64>,
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view. One out of view is kept, for the id that follows it.
     tracks: VecDeque<(String, String, u64)>,
@@ -471,15 +462,6 @@ impl Grown {
             && let Some(gone) = self.tracks.iter().position(|(id, _, _)| !in_look(id))
         {
             self.tracks.remove(gone);
-        }
-        if seen
-            .iter()
-            .any(|face| face.facing && face.speaking != Some(SpeakingState::No))
-        {
-            self.faced.push_back(at_us);
-            if self.faced.len() > FACED_KEPT {
-                self.faced.pop_front();
-            }
         }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
         if let Some(face) = faces
@@ -873,18 +855,12 @@ impl World {
     }
 
     /// `hearing/line`, once it is over: news when someone was turned to the
-    /// lamp as it was said. A face whose mouth the eyes saw still did not say
-    /// it: someone at the desk while others talk. A mouth not read counts.
+    /// lamp as it was said, as the line itself says (`faced`, contract 0.142).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
         if line.worded {
             self.grown.spoke(at_us);
         }
-        let from = line.start_us.saturating_sub(FACED_BEFORE_US);
-        let looks = &self.grown.faced;
-        if line.r#final
-            && pai_msgs::is_id(&line.line)
-            && looks.iter().any(|look| (from..=at_us).contains(look))
-        {
+        if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
                 .event(WorldEventKind::FacedLine, at_us, Some(line.line.clone()));
         }

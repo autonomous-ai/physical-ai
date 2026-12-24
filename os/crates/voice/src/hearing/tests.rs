@@ -488,6 +488,33 @@ fn by(at: PersonSlot, face: &str) -> Option<Speaker> {
     })
 }
 
+/// The final line says that someone was turned to the lamp as it was said, up to its end: one who
+/// turns to it only while the words are awaited didn't say it to the lamp, and is the next line's.
+#[test]
+fn a_line_says_someone_was_turned_to_the_lamp_as_it_was_said() {
+    let mut turned = face("f1", 0.4, None);
+    turned.facing = Some(true);
+    let turned = faces(vec![turned]);
+    for (seen_at, faced) in [(S + S / 2, true), (3 * S, false)] {
+        let mut hearing = Hearing::new("w");
+        hearing.activity(&activity(3, true, S), S);
+        if seen_at < 2 * S {
+            hearing.faces(&turned, seen_at);
+        }
+        hearing.end(2 * S);
+        if seen_at > 2 * S {
+            hearing.faces(&turned, seen_at);
+        }
+        hearing.words(3, "what time is it", 4 * S);
+        let (_, lines) = hearing.take();
+        let (over, open): (Vec<_>, Vec<_>) = lines.iter().partition(|line| line.r#final);
+        assert_eq!(over.len(), 1, "{lines:?}");
+        assert_eq!(over[0].faced, faced, "{lines:?}");
+        assert!(open.iter().all(|line| !line.faced), "{lines:?}");
+        assert!(lines.iter().all(|line| line.check().is_ok()), "{lines:?}");
+    }
+}
+
 /// Two people change places while a line is open: the place is the same and the person isn't, so
 /// it is said again, and the final line has the face it was last placed on.
 #[test]
@@ -560,6 +587,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
             called: not_called(),
             who,
             face,
+            faced: false,
             start_us: 1,
             words: None,
             sound: None,

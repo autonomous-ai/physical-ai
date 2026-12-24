@@ -112,7 +112,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | Someone | `arrived`, `left` (nobody shown for `here`'s 60 s) | none |
 | A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
 | Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
-| A line | `faced_line`: a line is over (`hearing/line`, final), and someone was turned to the lamp as it was said, from 1 s before it began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
+| A line | `faced_line`: a line is over (`hearing/line`, final), and it says itself that someone was turned to the lamp as it was said (`faced`, 0.142): the voice reads it from the eyes' looks, from 1 s before the line began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
 | A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told); `hand_raised` (someone near raised a hand to the lamp, after none for 3 s: both hands up are one) | none |
 | The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s), `sudden_sound` (a short sound rose out of the quiet, a knock or something dropped, after none for 3 s; from `ears/sudden`. Never one the ears call long, such as a voice beginning, nor one while a gesture of the lamp's own plays, which may be its motors) | none |
 | Tasks | `task_began`, `task_ended` | none |
@@ -145,7 +145,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - This program never reads the words. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
 - The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
 
-pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over and when it began, for `faced_line`: never what was said.
+pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`: never what was said.
 
 ## Running it
 

@@ -537,6 +537,14 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
             ..read.clone()
         },
+        // Whether they faced the lamp is known once it is over.
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            faced: true,
+            ..read.clone()
+        },
         // The face of nobody, and an id that is no code.
         HearingLine {
             who: None,
