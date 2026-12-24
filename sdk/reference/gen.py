@@ -2460,6 +2460,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     return "\n".join([
         "# The lamp developer reference",
         "",
+        "- [CLI and SDK names](commands.md) compares Python and JavaScript calls with their commands.",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
         f"{ROBOT_LISTS_ABOUT}, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
