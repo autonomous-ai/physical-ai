@@ -38,7 +38,8 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the
   hotspot via opidev1 and powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT. A lamp with no air sensor
   on its I2C bus is a normal lamp (the lead's standing order, 9 Dec): noted (`SEN63C_NOTE`), sent as partial, and it goes on; a
-  sensor that answers and gives no reading, or a wrong one, stops the reset. When the reset is done and only the check or the
+  sensor that answers and gives no reading, or a wrong one, stops the reset, and so does the silence of one that passed on this
+  lamp before (`SEN63C_SEEN`). When the reset is done and only the check or the
   power-off failed (opidev1 not reached), `rstoff.sh ID IP` alone finishes it
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS: the SEN63C gate,
   a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict

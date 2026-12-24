@@ -18,7 +18,9 @@
 # lamp-air does not read the device status, so a lamp-air reading that passes
 # is followed by the I2C read with lamp-air stopped for it, then started again
 # (review #12331 A6: fan, laser or CO2 error bits passed on in-range values).
-import atexit, json, os, re, subprocess, sys, time
+# A lamp without the sensor is told at once, by lampOS's health report: "not
+# fitted". That is a FAIL here as well; bench/remote/senrec.sh knows the words.
+import atexit, glob, json, os, re, subprocess, sys, time
 from pathlib import Path
 
 BUS = int(sys.argv[1]) if len(sys.argv) > 1 else 0
@@ -58,9 +60,29 @@ if said.returncode:
     done(False, f"lamp-names.sh beside sen63c-check.py does not say which lampOS this lamp has: {said.stderr.strip()[:160]}")
 names = dict(line.split("=", 1) for line in said.stdout.splitlines())
 AIR, LATEST = names["PRE"] + "-air", names["BUS"] + "/air/state/latest"
+
+
+def not_fitted():
+    """lampOS's own live word for a lamp without the sensor: three looks as the service started, and nobody has answered since. Its log says
+    so once and has lost it a day later (lamp-d152, 25 Dec), or ends on a line of systemd's (lamp-51e3, 17 Dec)."""
+    for f in glob.glob(names["BUS"] + "/*/health/latest"):
+        try:
+            head, body = open(f).read().splitlines()[:2]
+            if time.time() - json.loads(head)["at_unix_ms"] / 1000 < 30:
+                for part in json.loads(body)["items"]:
+                    if part["name"] == "air" and part["age_ms"] < 30000 and part["message"].startswith("not fitted"):
+                        return part["message"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return None
+
+
 if subprocess.run(["systemctl", "is-active", "-q", AIR]).returncode == 0:
     end = time.time() + 45; last = None
     while time.time() < end:
+        absent = not_fitted()
+        if absent:
+            done(False, f"{AIR}: {absent}")
         try:
             head, body = open(LATEST).read().splitlines()[:2]
             age = time.time() - json.loads(head)["at_unix_ms"] / 1000; last = json.loads(body)
@@ -74,7 +96,7 @@ if subprocess.run(["systemctl", "is-active", "-q", AIR]).returncode == 0:
             pass
         time.sleep(2)
     else:
-        why = subprocess.run(["journalctl", "-u", AIR, "-n", "1", "-o", "cat", "--no-pager"],
+        why = subprocess.run(["journalctl", "-b", f"_SYSTEMD_UNIT={AIR}.service", "-n", "1", "-o", "cat", "--no-pager"],
                              capture_output=True, text=True).stdout.strip()
         done(False, f"{AIR} has no fresh reading with CO2 in 45 s (last {last}); {AIR}: {why[:160]}")
     # The status bits are read on I2C, one reader at a time: lamp-air stopped
