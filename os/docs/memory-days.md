@@ -391,15 +391,17 @@ can find a fact said weeks ago without a tool call (#10740's RCA,
 comment 8021690631: the missing fact was the 27-day-old one, and the facts
 list, the mind's recall lines and `about_me`'s preferences all left
 category `fact` out). Who gets it: whoever opens a rich note for a known
-person, only that person's own facts: the voice for the person at the lamp
-(both routes), and on brain-v3 the mind's test-only talk note for
-`PAI_TEST_WHO`; never the room, a rules scope or a guest. As every
+person, only that person's own facts. In the product that is every Days
+`session_open` rich note, the voice's note for the person at the lamp (both
+routes); pai-mind on brain-v3 opens no note today, so its model is not told
+the band. Never the room, a rules scope or a guest. As every
 person's note, it follows PAI_MEMORY_NOTE_RICH's held-name rule (S5). Only
 the night's stored labels choose, no word check: filed `said` with no end
 day (`summaries::SAID_FACT`, the label `about_me` reads), active, not an
 app's, and never a fact citing a kept thing or what rests on one. Only such
 a fact may name health, medicine or money (the night's `privacy`,
-`private_kind`), and the kept thing it rests on is in the note already.
+`private_kind`); the kept thing itself is told only as the note's facts
+or recall tell it.
 Another person named in the person's own fact is not filtered: no stored
 label marks one, and a word check (`sensitive_text`, which the habits use
 since they are offered at every open) is not added; the note's rule "Use a
