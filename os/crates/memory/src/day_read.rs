@@ -180,8 +180,10 @@ impl Marks {
             }
             marks.files.push(file);
         }
-        // An act's id begins with that of what asked it, also where no row says so.
         let ids: HashSet<&str> = marks.rows.iter().map(|row| row.id.as_str()).collect();
+        // What no row is of ties nothing together: a face's track begins many steps, for hours.
+        marks.from.retain(|_, from| ids.contains(from.as_str()));
+        // An act's id begins with that of what asked it, also where no row says so.
         let begun: Vec<(String, String)> = ids
             .iter()
             .filter(|id| !marks.from.contains_key(**id))
@@ -270,20 +272,25 @@ impl Marks {
         let mut room = MOST_BYTES - AROUND;
         for (_, (_, rows)) in things.into_iter().take(THINGS) {
             let mut thing = Vec::new();
-            let mut bytes = 2;
             for row in rows {
                 let mut line = self.line(row.at)?;
                 if let Some(Value::Object(words)) = line.get_mut("words") {
                     words.retain(|name, _| !GIVEN.contains(&name.as_str()));
                 }
-                bytes += serde_json::to_vec(&line)?.len() + 1;
                 thing.push(line);
             }
-            let Some(left) = room.checked_sub(bytes) else {
+            // The latest is told also when it doesn't fit whole, or there would be no way past it.
+            let bytes = thing.iter().map(size).sum::<io::Result<usize>>()?;
+            if bytes > room && !shown.things.is_empty() {
                 shown.more = true;
                 break;
-            };
-            room = left;
+            }
+            let bare = bare(&thing)?;
+            let mut left = room.saturating_sub(bare);
+            for line in &mut thing {
+                left = fit(line, 0, left)?;
+            }
+            room = room.saturating_sub(bytes);
             shown.things.push(thing);
         }
         Ok(shown)
@@ -293,37 +300,71 @@ impl Marks {
     fn whole(&self, id: &str) -> io::Result<Shown> {
         let root = self.root(id);
         let mut shown = Shown::default();
-        let mut room = MOST_BYTES - AROUND;
-        let mut thing = Vec::new();
-        for row in self.rows.iter().filter(|row| self.root(&row.id) == root) {
-            let mut line = self.line(row.at)?;
+        let mut thing = self
+            .rows
+            .iter()
+            .filter(|row| self.root(&row.id) == root)
+            .map(|row| self.line(row.at))
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut left = (MOST_BYTES - AROUND).saturating_sub(bare(&thing)?);
+        for line in &mut thing {
             let mut named = Vec::new();
             parts_of(line.get("words").unwrap_or(&Value::Null), &mut named);
-            let mut parts = Vec::new();
-            let mut bytes = row.at.bytes;
+            let mut parts = Map::new();
+            let mut bytes = 0;
             for is in named {
                 if let Some(at) = self.parts.get(&is)
                     && !shown.parts.contains_key(&is)
+                    && !parts.contains_key(&is)
                 {
                     bytes += at.bytes;
-                    parts.push((is, self.line(*at)?.remove("text").unwrap_or_default()));
+                    parts.insert(is, self.line(*at)?.remove("text").unwrap_or_default());
                 }
             }
-            if let Some(left) = room.checked_sub(bytes) {
-                room = left;
-                shown.parts.extend(parts);
-            } else {
+            left = fit(line, bytes, left)?;
+            if line.contains_key(TOO_LONG) {
                 shown.more = true;
-                line.remove("words");
-                line.insert("too_long".to_owned(), json!(true));
+            } else {
+                shown.parts.extend(parts);
             }
-            thing.push(line);
         }
         if !thing.is_empty() {
             shown.things.push(thing);
         }
         Ok(shown)
     }
+}
+
+type Line = Map<String, Value>;
+
+/// On a row whose words didn't fit.
+const TOO_LONG: &str = "too_long";
+
+fn size(line: &Line) -> io::Result<usize> {
+    Ok(serde_json::to_vec(line)?.len() + 1)
+}
+
+/// The bytes `lines` take without a word of theirs: room for these is kept first.
+fn bare(lines: &[Line]) -> io::Result<usize> {
+    let mut bytes = 0;
+    for line in lines {
+        let words = line.get("words").map(serde_json::to_vec).transpose()?;
+        bytes += size(line)? - words.map_or(0, |words| words.len()) + TOO_LONG.len() + 8;
+    }
+    Ok(bytes)
+}
+
+/// Keeps the words of `line`, which name `parts` bytes of long texts, if they fit in `left`; else it
+/// says that they didn't. What is left then.
+fn fit(line: &mut Line, parts: usize, left: usize) -> io::Result<usize> {
+    let words = line.get("words").map(serde_json::to_vec).transpose()?;
+    let bytes = words.map_or(0, |words| words.len()) + parts;
+    if let Some(left) = left.checked_sub(bytes) {
+        return Ok(left);
+    }
+    line.remove("words");
+    line.insert(TOO_LONG.to_owned(), json!(true));
+    Ok(left)
 }
 
 /// The hashes of the parts `words` names.
@@ -546,6 +587,44 @@ mod tests {
         let earlier = lamp.latest(6, 2);
         assert_eq!(whats(&earlier.things[0]), ["did", "answered"]);
         assert_eq!(earlier.things.len(), 1);
+    }
+
+    /// Two steps the same face began are two things: no row is of the face's track.
+    #[test]
+    fn what_no_row_is_of_ties_nothing_together() {
+        let mut lamp = Lamp::new("t");
+        for (id, at_ms) in [("r1-1", 1), ("r1-2", 2)] {
+            let facts = json!({"cause": "change", "cause_id": "track-4"});
+            lamp.row("stream", id, "asked", at_ms, facts, Value::Null);
+        }
+        assert_eq!(lamp.latest(100, 2).things.len(), 2);
+    }
+
+    /// The latest thing is told also when its words are more than an answer holds, so what was
+    /// earlier can still be come at.
+    #[test]
+    fn a_thing_too_long_for_the_page_is_told_without_its_words() {
+        let mut lamp = Lamp::new("l");
+        for at_ms in [2, 3] {
+            let long = json!({"text": "a".repeat(MOST_BYTES / 2)});
+            lamp.row("talker", "d-2", "answered", at_ms, Value::Null, long);
+        }
+        lamp.row("talker", "d-1", "answered", 1, Value::Null, Value::Null);
+        // Written last, so all three are there with it.
+        assert_eq!(lamp.latest(2, 1).things[0][0]["id"], "d-1");
+        let shown = lamp.latest(100, 2);
+        assert!(shown.more && shown.things.len() == 1);
+        let id = Some("d-2".to_owned());
+        let whole = lamp
+            .ask(&Read {
+                id,
+                before_ms: None,
+            })
+            .unwrap();
+        for thing in [&shown.things[0], &whole.things[0]] {
+            let long: Vec<_> = thing.iter().map(|row| row.contains_key(TOO_LONG)).collect();
+            assert_eq!(long, [false, true]);
+        }
     }
 
     /// After a forget there is nothing to read, and a read of two things at once is refused.
