@@ -2156,12 +2156,12 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
         "since_us": now - 40_000_000, "drawn": true,
     }}});
     let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
-    assert_eq!(Now::of(&world).words(now), told);
+    assert_eq!(Now::of(&world).words(now, |_| None), told);
     // In words alone: the picture holds no ask's id and no monotonic time.
     let seen = view(Some(&world), Some(true), Some(false));
-    assert_eq!(seen.now.words(now), told);
+    assert_eq!(seen.now.words(now, |_| None), told);
     assert!(!seen.picture.contains("light"), "{}", seen.picture);
-    assert_eq!(Now::of(&json!({"self": {}})).words(now), "");
+    assert_eq!(Now::of(&json!({"self": {}})).words(now, |_| None), "");
 }
 
 /// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when
@@ -2801,6 +2801,124 @@ async fn the_lamp_is_told_it_spoke_last() {
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
 }
 
+/// Talk in the room that `pai-call` says wasn't for the lamp is no answer to it: the moment still
+/// says it waits for one. A line for it ends that, and one not judged yet is no word either way.
+#[tokio::test]
+async fn talk_not_for_the_lamp_is_no_answer_to_it() {
+    use crate::stream::{Heard, Said};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.starts_with("You ") && line.contains("spoke"));
+        line.map(str::to_owned)
+    };
+    let line = |at_us: u64, id: &str| Fresh {
+        heard: vec![Heard {
+            at_us,
+            line: id.into(),
+            text: "is lunch here?".into(),
+            to_lamp: None,
+        }],
+        ..heard("is lunch here?")
+    };
+    let verdict = |id: &str, open: bool| {
+        let called = pai_msgs::Called {
+            open,
+            why: open.then_some(pai_msgs::CalledWhy::Window),
+        };
+        vec![(id.to_owned(), called)]
+    };
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 4_000_000,
+            text: "Is it nearly done?".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    assert!(told(10_000_000, said).await.is_some());
+    assert_eq!(told(12_000_000, line(12_000_000, "l-1")).await, None);
+    let judged = Fresh {
+        called: verdict("l-1", false),
+        ..Fresh::default()
+    };
+    assert_eq!(
+        told(24_000_000, judged).await.as_deref(),
+        Some(
+            "You last spoke 20 s ago, and what was said since was not to you: nobody has answered yet."
+        )
+    );
+    let answered = Fresh {
+        called: verdict("l-2", true),
+        ..line(26_000_000, "l-2")
+    };
+    assert_eq!(told(26_000_000, answered).await, None);
+}
+
+/// A step that asks for a talk is followed by one that knows it has asked: from the turn the talk
+/// is given, before a word of it is heard, and while it waits for that turn. The owner heard one
+/// question four times in 50 s (the PM's 15:59 on #12831, 24 Dec).
+#[tokio::test]
+async fn the_next_step_knows_what_the_last_one_asked_to_have_said() {
+    let asks = "thought: I want to know\nactions:\n- talk: ask \"who\" is in the photo";
+    let model = Scripted::new(vec![
+        Turn::says(&[asks]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let out = stream.poll(2_000_000, &awake(), Fresh::default());
+    let Some(Out::Step(step, _)) = out.first() else {
+        panic!("{out:?}");
+    };
+    let ask = crate::stream::act_requests(step, 2_000_000).remove(0);
+    let turns = |voice: serde_json::Value| {
+        let act: pai_msgs::ActNow = serde_json::from_value(json!({
+            "head": {"now": null, "waiting": []},
+            "voice": voice,
+            "skills": {"now": null, "waiting": []},
+        }))
+        .unwrap();
+        act.check().unwrap();
+        let mut view = awake();
+        view.now.waits(&act);
+        view
+    };
+    let held = |id: &str| json!({"id": id, "from": "thought", "since_us": 2_000_000});
+    let mut told = async |now_us: u64, view: View| {
+        // The step under way ends first; the next is told this view.
+        stream.poll(now_us, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(now_us + 1, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        model.asked().last().unwrap().words.clone()
+    };
+    let saying = turns(json!({"now": held(&ask.id), "waiting": []}));
+    let words = told(5_000_000, saying).await;
+    let line = "You are saying this now, or about to: \"ask 'who' is in the photo\" (for ";
+    assert!(words.contains(line), "{words}");
+    // A turn that isn't one of its own talks is not told as one.
+    let another = turns(json!({"now": held("line-9"), "waiting": []}));
+    let words = told(20_000_000, another).await;
+    assert!(!words.contains("You are saying this now"), "{words}");
+    let waits = turns(json!({"now": null, "waiting": [held(&ask.id)]}));
+    let words = told(40_000_000, waits.clone()).await;
+    let line = "waiting for its turn: saying: \"ask 'who' is in the photo\" (your own idea, for ";
+    assert!(words.contains(line), "{words}");
+    // A forget takes the words, not that something waits.
+    stream.forget_said();
+    assert_eq!(stream.asked(&ask.id), None);
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]
@@ -2863,7 +2981,7 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
             {"who": "light", "what": "light.warm", "since_us": now - 120_000_000},
         ]},
     });
-    let told = Now::of(&world).words(now);
+    let told = Now::of(&world).words(now, |_| None);
     assert_eq!(
         told,
         "Someone has been here with you for 40 min.\n\
@@ -2875,11 +2993,14 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
     let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000},
         "seen": {"face_ms_ago": 12 * 60 * 1_000}, "heard": {"spoke_ms_ago": 2_000}});
     assert_eq!(
-        Now::of(&away).words(now),
+        Now::of(&away).words(now, |_| None),
         "You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s \
          ago.\n"
     );
-    assert_eq!(Now::of(&json!({"people_in_view": 0})).words(now), "");
+    assert_eq!(
+        Now::of(&json!({"people_in_view": 0})).words(now, |_| None),
+        ""
+    );
     // The picture keeps whether someone is here and the line's state, never their times.
     let seen = view(Some(&world), Some(true), Some(false));
     let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();
@@ -2926,22 +3047,25 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         "asked": {"share": 30, "at_unix_ms": 1},
     }}});
     assert_eq!(
-        Now::of(&held).words(now),
+        Now::of(&held).words(now, |_| None),
         "Your body: standing, 30% up, for 3 h 5 min (holding the 30% a person asked for).\n"
     );
     // As `world/state` says it before #12703: no since, nothing asked.
     let today = json!({"self": {"posture": {"stand": "folded", "share": 0}}});
-    assert_eq!(Now::of(&today).words(now), "Your body: folded, 0% up.\n");
+    assert_eq!(
+        Now::of(&today).words(now, |_| None),
+        "Your body: folded, 0% up.\n"
+    );
     let pushed = json!({"self": {
         "posture": {"stand": "folding", "share": 60},
         "hand": {"pushed": true, "since_us": now - 4_000_000},
     }});
     assert_eq!(
-        Now::of(&pushed).words(now),
+        Now::of(&pushed).words(now, |_| None),
         "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
-    assert_eq!(Now::of(&let_go).words(now), "");
+    assert_eq!(Now::of(&let_go).words(now, |_| None), "");
 }
 
 /// What was asked and has no turn yet is told, with whose idea it was and for how long, so it isn't
@@ -2965,12 +3089,12 @@ fn the_moment_says_what_still_waits_for_its_turn() {
     let mut told = Now::of(&json!({"self": {}}));
     told.waits(&act);
     assert_eq!(
-        told.words(now),
+        told.words(now, |_| None),
         "Asked for and still waiting for its turn: dance (a person asked for it, for 4 s); \
          something to say (your own idea, for 2 s).\n"
     );
     told.waits(&pai_msgs::ActNow::default());
-    assert_eq!(told.words(now), "");
+    assert_eq!(told.words(now, |_| None), "");
 }
 
 /// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a
@@ -2988,7 +3112,7 @@ fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
         assert_eq!(act.check(), Ok(()));
         let mut told = Now::of(&world);
         told.chosen(&act);
-        told.words(now)
+        told.words(now, |_| None)
     };
     let fold = |asked_by: serde_json::Value, from: &str| {
         json!({"id": "a-1", "from": from, "asked_by": asked_by, "cause": null,

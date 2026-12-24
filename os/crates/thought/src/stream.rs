@@ -195,11 +195,16 @@ pub struct Now {
     pub light: Option<pai_msgs::WorldLight>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
+    /// What has the voice's turn, from `act/now`: from when it was given, so also before its first
+    /// word is heard ([`Now::waits`]).
+    pub voice: Option<Waiting>,
 }
 
-/// An act that waits for the body, the voice or a skill's turn.
+/// An act that waits for the body, the voice or a skill's turn, or has the voice's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waiting {
+    /// The request's id: the stream knows its own talk by it ([`Stream::asked`]).
+    pub id: String,
     /// The move's or the skill's name; none for a talk, whose words `act/now` never has.
     pub what: Option<String>,
     /// Whether a person asked for it, not the lamp by itself.
@@ -276,20 +281,25 @@ impl Now {
             hand,
             light: pai_mind::light_of(world),
             waiting: Vec::new(),
+            voice: None,
         }
     }
 
     /// What still waits for its turn, from `act/now`: the head's first, then the voice's and the
-    /// skills', the next first in each. What is under way is `self.doing`'s to tell.
+    /// skills', the next first in each. What is under way is `self.doing`'s to tell, but for the
+    /// voice's: that has its turn some seconds before a word of it is heard.
     pub fn waits(&mut self, act: &pai_msgs::ActNow) {
+        let held = |held: &pai_msgs::ActHeld| Waiting {
+            id: held.id.clone(),
+            what: held.what.clone(),
+            asked: held.asked_by.is_some(),
+            since_us: held.since_us,
+        };
+        self.voice = act.voice.now.as_ref().map(held);
         self.waiting = [&act.head, &act.voice, &act.skills]
             .into_iter()
             .flat_map(|queue| &queue.waiting)
-            .map(|held| Waiting {
-                what: held.what.clone(),
-                asked: held.asked_by.is_some(),
-                since_us: held.since_us,
-            })
+            .map(held)
             .collect();
     }
 
@@ -307,8 +317,9 @@ impl Now {
         }
     }
 
-    /// In words, at `now_us`: a line for each that is known.
-    pub fn words(&self, now_us: u64) -> String {
+    /// In words, at `now_us`: a line for each that is known. `asked` gives what a talk of the
+    /// stream's own was to say, by its ask's id: `act/now` has no words.
+    pub fn words<'a>(&'a self, now_us: u64, asked: impl Fn(&str) -> Option<&'a str>) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = String::new();
         if let Some(since) = self.here {
@@ -363,12 +374,29 @@ impl Now {
                 .collect();
             text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
         }
+        // Its own talk, from the turn it was given: the next step knows it has asked, before a word
+        // of it is heard. An answer the talker gives is `turn`'s and `self.doing`'s to tell.
+        if let Some(voice) = &self.voice
+            && let Some(what) = asked(&voice.id)
+        {
+            text.push_str(&format!(
+                "You are saying this now, or about to: {} (for {}).\n",
+                one_line(what),
+                long(voice.since_us)
+            ));
+        }
         if !self.waiting.is_empty() {
             let acts: Vec<String> = (self.waiting.iter())
                 .map(|act| {
                     format!(
                         "{} ({}, for {})",
-                        act.what.as_deref().unwrap_or("something to say"),
+                        act.what
+                            .as_deref()
+                            .map(str::to_owned)
+                            .or_else(
+                                || asked(&act.id).map(|what| format!("saying: {}", one_line(what)))
+                            )
+                            .unwrap_or_else(|| "something to say".to_owned()),
                         if act.asked {
                             "a person asked for it"
                         } else {
@@ -1006,6 +1034,9 @@ pub struct Stream {
     heard_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
+    /// What each recent talk of its own steps was to say (its ask's id, its `what`): `act/now` and
+    /// `robot/outcome` name the ask and never the words.
+    talks: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -1078,6 +1109,22 @@ fn told_lines(lines: &[(u64, String)], now_us: u64) -> String {
 }
 
 /// What came, one a line, each with how long ago.
+/// The most asks of its own the stream remembers by id: memory's bound, not a judgement.
+const ASKS_KNOWN: usize = 64;
+
+/// Lets the oldest asks go past [`ASKS_KNOWN`].
+fn keep_newest_of(asks: &mut std::collections::VecDeque<(String, String)>) {
+    while asks.len() > ASKS_KNOWN {
+        asks.pop_front();
+    }
+}
+
+/// Words of the model's or a person's, as one quoted line of the moment.
+fn one_line(words: &str) -> String {
+    let words: String = words.chars().take(SAID_CHARS).collect();
+    format!("\"{}\"", words.replace('"', "'").replace(['\n', '\r'], " "))
+}
+
 fn told(items: &[(u64, String)], now_us: u64) -> String {
     let from = items.len().saturating_sub(MOST_PER_MOMENT);
     let mut text = String::new();
@@ -1125,6 +1172,7 @@ impl Stream {
             words_us: None,
             heard_us: None,
             acts: std::collections::VecDeque::new(),
+            talks: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1272,7 +1320,15 @@ impl Stream {
         self.heard.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
+        // And what it asked to have said.
+        self.talks.clear();
         self.withheld = None;
+    }
+
+    /// What a talk of its own was to say, by its ask's id (`act/request`'s).
+    pub fn asked(&self, ask: &str) -> Option<&str> {
+        let talk = self.talks.iter().rev().find(|(id, _)| id == ask);
+        talk.map(|(_, what)| what.as_str())
     }
 
     /// When each line and note was said that a fresh conversation is still told.
@@ -1419,7 +1475,7 @@ impl Stream {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
-        text.push_str(&view.now.words(now_us));
+        text.push_str(&view.now.words(now_us, |ask| self.asked(ask)));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events, now_us));
@@ -1490,13 +1546,23 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
-        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
-            && self.heard_us.is_none_or(|heard| heard < said)
-        {
-            text.push_str(&format!(
-                "You spoke last, {}, and nobody has answered yet.\n",
-                ago(now_us.saturating_sub(said))
-            ));
+        // Talk in the room that `pai-call` says wasn't for the lamp is no answer to it either: it
+        // took this line away, so the stream asked again what it had just asked.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
+            let since = || self.heard.iter().filter(|heard| heard.at_us >= said);
+            if self.heard_us.is_none_or(|heard| heard < said) {
+                text.push_str(&format!(
+                    "You spoke last, {}, and nobody has answered yet.\n",
+                    ago(now_us.saturating_sub(said))
+                ));
+            } else if since().next().is_some() && since().all(|heard| heard.to_lamp == Some(false))
+            {
+                text.push_str(&format!(
+                    "You last spoke {}, and what was said since was not to you: nobody has \
+                     answered yet.\n",
+                    ago(now_us.saturating_sub(said))
+                ));
+            }
         }
         if !self.did.is_empty() {
             text.push_str("What your body and light did in the last minute, oldest first:\n");
@@ -1707,9 +1773,7 @@ impl Stream {
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }
-        while self.acts.len() > 64 {
-            self.acts.pop_front();
-        }
+        keep_newest_of(&mut self.acts);
         self.did.extend(std::mem::take(&mut fresh.did));
         self.learned.extend(std::mem::take(&mut fresh.learned));
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -1956,6 +2020,12 @@ impl Stream {
                                 }
                             }
                             if step.check().is_ok() {
+                                for act in act_requests(&step, now_us) {
+                                    if act.action.kind == ActionKind::Talk {
+                                        self.talks.push_back((act.id, act.action.what));
+                                    }
+                                }
+                                keep_newest_of(&mut self.talks);
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note
                                         && !kept_nowhere(&step, action)

@@ -175,7 +175,13 @@ says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, f
 that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
-idea, for 2 s).`, so it isn't asked again.
+idea, for 2 s).`, so it isn't asked again. A talk of the stream's own is told with what it was to say,
+which the stream keeps by its ask's id (`Stream::asked`; `act/now` has no words): `saying: "ask who is
+in the photo"`. **Its own talk that has the voice's turn** is told from the moment the turn is given,
+before a word of it is heard: `You are saying this now, or about to: "ask who is in the photo" (for 3
+s).` Before, a step between the ask and the first sound knew nothing of it, and asked again (the PM's
+15:59 on #12831: one question heard four times in 50 s). How such a talk ended names it too: `your
+ask: say "ask who is in the photo" (dropped, busy)`. A forget takes these words.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -235,7 +241,8 @@ camera went unremarked). **A long quiet with someone there** is told too: `Nothi
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
 while the lamp's own words are the last said, so it can leave the others their turn. A line with no
-words in it is no answer. **A picture alone is no news to the history:** it never makes a rest keep its own
+words in it is no answer, and nor is talk `pai-call` said was not for the lamp: `You last spoke 20 s
+ago, and what was said since was not to you: nobody has answered yet.` **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may

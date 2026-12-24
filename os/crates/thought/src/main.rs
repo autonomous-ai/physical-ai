@@ -298,7 +298,14 @@ fn event_told(event: &WorldEvent) -> String {
 /// something that happened: so an act that wasn't done never takes the place of one that was.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
-fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+/// `asked` is what a talk of its own was to say, so the model knows which one ended.
+fn outcome_told(
+    outcome: &RobotOutcome,
+    run: &str,
+    asked: Option<&str>,
+    now_us: u64,
+    fresh: &mut Fresh,
+) {
     let mut went = named(&outcome.outcome);
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
@@ -330,7 +337,13 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         return;
     }
     let whose = if own { "your ask: " } else { "" };
-    fresh.own.push(format!("{whose}{what} ({went})"));
+    let said = asked.map_or_else(String::new, |asked| {
+        format!(
+            " \"{}\"",
+            asked.replace('"', "'").replace(['\n', '\r'], " ")
+        )
+    });
+    fresh.own.push(format!("{whose}{what}{said} ({went})"));
 }
 
 /// A heard line as the stream takes it ([`line_told`]).
@@ -772,7 +785,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
                 {
-                    outcome_told(&outcome, &run, now, &mut fresh);
+                    let asked = stream.asked(&outcome.ask);
+                    outcome_told(&outcome, &run, asked, now, &mut fresh);
                 }
             }
             for message in take(&mut notes) {
@@ -1328,7 +1342,8 @@ mod tests {
                 Some("no_answer"),
             ),
         ] {
-            outcome_told(&outcome, "run", 9, &mut fresh);
+            let asked = (outcome.ask == "run-5-1").then_some("ask who is in the photo");
+            outcome_told(&outcome, "run", asked, 9, &mut fresh);
         }
         let did: Vec<_> = (fresh.did.iter())
             .map(|did| (did.what.as_str(), did.went.as_str()))
@@ -1347,7 +1362,7 @@ mod tests {
             [
                 "your ask: move.look_at_face (dropped, busy)",
                 "your ask: dance (cut, stop)",
-                "your ask: say (dropped, not_said)",
+                "your ask: say \"ask who is in the photo\" (dropped, not_said)",
                 "set_timer (failed, no_answer)",
             ]
         );
@@ -1361,7 +1376,7 @@ mod tests {
         }))
         .unwrap();
         danced.check().unwrap();
-        outcome_told(&danced, "run", 9, &mut fresh);
+        outcome_told(&danced, "run", None, 9, &mut fresh);
         assert_eq!(
             fresh.own.last().unwrap(),
             "your ask: run (did; its light failed, not_reached)"
