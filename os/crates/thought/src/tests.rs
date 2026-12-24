@@ -2880,6 +2880,14 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
          ago.\n"
     );
     assert_eq!(Now::of(&json!({"people_in_view": 0})).words(now), "");
+    // Someone here who looks down, or whom the head turned from, is still here: their face is not
+    // told as gone, or its coming back reads as theirs.
+    let looks_down = json!({"people_in_view": 0, "seen": {"face_ms_ago": 3_000},
+        "here": {"someone": true, "since_us": now - 12 * 60 * 1_000_000}});
+    assert_eq!(
+        Now::of(&looks_down).words(now),
+        "Someone has been here with you for 12 min.\n"
+    );
     // The picture keeps whether someone is here and the line's state, never their times.
     let seen = view(Some(&world), Some(true), Some(false));
     let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();
