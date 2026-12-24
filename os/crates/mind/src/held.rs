@@ -9,6 +9,9 @@
 //! - The next line is given what was heard and what was not, once ([`Held::for_the_next`]), and the
 //!   model decides: go on with it, or turn to the new thing. No word list decides that here.
 //!
+//! A program's note is said in between and lets nothing go: what it came over is kept beside it
+//! ([`Telling::over`]) for the person's next line.
+//!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use pai_msgs::{CallKind, CallVerdict, CutHeard};
@@ -79,6 +82,10 @@ pub struct Telling {
     cut: bool,
     /// How many of its characters were heard, spaces left out, once the voice said.
     heard: Option<u32>,
+    /// Whether it words a program's note, which nobody said.
+    note: bool,
+    /// The person's answer a note's words came after: still held, as a note ends nothing.
+    over: Option<Box<Telling>>,
 }
 
 /// The last answer, and the pause or stop that already had its line.
@@ -90,14 +97,21 @@ pub struct Held {
 }
 
 impl Held {
-    /// `text` of the answer to `line` goes out now.
-    pub fn telling(&self, line: &str, decision: &str, text: &str) {
+    /// `text` of the answer to `line` goes out now; `note` when that line is a program's note.
+    pub fn telling(&self, line: &str, decision: &str, text: &str, note: bool) {
         let Ok(mut telling) = self.telling.lock() else {
             return;
         };
         match telling.as_mut() {
             Some(told) if told.decision == decision => told.words.push_str(text),
             _ => {
+                let over = telling.take().filter(|_| note).and_then(|last| {
+                    if last.note {
+                        last.over
+                    } else {
+                        Some(Box::new(last))
+                    }
+                });
                 *telling = Some(Telling {
                     line: line.to_owned(),
                     decision: decision.to_owned(),
@@ -105,6 +119,8 @@ impl Held {
                     began: Instant::now(),
                     cut: false,
                     heard: None,
+                    note,
+                    over,
                 });
             }
         }
@@ -113,14 +129,17 @@ impl Held {
     /// What is known of a cut by now: the decision whose words the person cut, and what the voice
     /// says was heard of an answer.
     pub fn cut(&self, decision: Option<&str>, heard: Option<&CutHeard>) {
-        if let Ok(mut telling) = self.telling.lock()
-            && let Some(told) = telling.as_mut()
-        {
+        let Ok(mut telling) = self.telling.lock() else {
+            return;
+        };
+        let mut next = telling.as_mut();
+        while let Some(told) = next {
             told.cut |= decision == Some(told.decision.as_str());
             if let Some(heard) = heard.filter(|heard| heard.line == told.line) {
                 told.cut = true;
                 told.heard = Some(heard.heard);
             }
+            next = told.over.as_deref_mut();
         }
     }
 
@@ -161,13 +180,21 @@ impl Held {
     }
 
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
-    /// line that is no pause ends it.
+    /// line of a person's that is no pause ends it, and what a program's note came after with it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
-        let told = self.telling.lock().ok()?.take()?;
-        let paused = last.is_some_and(|last| {
-            last.kind == CallKind::Pause && last.at >= told.began && last.at.elapsed() <= KEPT_FOR
-        });
-        (paused && told.cut).then(|| note(&told.words, told.heard))
+        let mut next = self.telling.lock().ok()?.take();
+        while let Some(told) = next {
+            let paused = last.is_some_and(|last| {
+                last.kind == CallKind::Pause
+                    && last.at >= told.began
+                    && last.at.elapsed() <= KEPT_FOR
+            });
+            if paused && told.cut {
+                return Some(note(&told.words, told.heard));
+            }
+            next = told.over.map(|over| *over);
+        }
+        None
     }
 }
 
@@ -286,8 +313,8 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2));
         let told = || {
             let held = Held::default();
-            held.telling("l-1", "d-1", "One two. ");
-            held.telling("l-1", "d-1", "Three four.");
+            held.telling("l-1", "d-1", "One two. ", false);
+            held.telling("l-1", "d-1", "Three four.", false);
             held
         };
         let cut = CutHeard {
@@ -321,5 +348,47 @@ mod tests {
             }),
         );
         assert!(held.for_the_next(Some(&pause())).is_none());
+    }
+
+    /// The story paused, then two programs' notes: the story is still what the next line is given.
+    /// A "wait" over a note holds the note's own words. A person's own next answer lets both go.
+    #[test]
+    fn a_programs_note_ends_nothing_that_is_held() {
+        let cut = |line: &str| CutHeard {
+            line: line.into(),
+            heard: 7,
+        };
+        let story = || {
+            let held = Held::default();
+            held.telling("l-1", "d-1", "One two. Three four.", false);
+            held.cut(None, Some(&cut("l-1")));
+            let paused = judged(CallKind::Pause, "l-2");
+            std::thread::sleep(Duration::from_millis(2));
+            held.telling("n-1", "d-2", "Tea is ready.", true);
+            held.telling("n-2", "d-3", "Rice is, too.", true);
+            (held, paused)
+        };
+        let (held, paused) = story();
+        let given = held.for_the_next(Some(&paused)).expect("the story");
+        assert!(given.contains("not yet hear: \"Three four.\""), "{given}");
+        assert!(held.for_the_next(Some(&paused)).is_none(), "once");
+        // Its cut told only after the note began is still its own.
+        let held = Held::default();
+        held.telling("l-1", "d-1", "One two. Three four.", false);
+        let paused = judged(CallKind::Pause, "l-2");
+        held.telling("n-1", "d-2", "Tea is ready.", true);
+        held.cut(Some("d-1"), None);
+        let given = held.for_the_next(Some(&paused)).expect("the story");
+        assert!(given.contains("Three four."), "{given}");
+        // Paused over the second note.
+        let (held, _) = story();
+        held.cut(None, Some(&cut("n-2")));
+        let given = held.for_the_next(Some(&judged(CallKind::Pause, "l-3")));
+        let given = given.expect("the note");
+        assert!(given.contains("They heard: \"Rice is,\""), "{given}");
+        // Answered since.
+        let (held, paused) = story();
+        held.telling("l-4", "d-4", "It's ten.", false);
+        assert!(held.for_the_next(Some(&paused)).is_none());
     }
 }

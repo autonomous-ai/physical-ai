@@ -4922,6 +4922,27 @@ async fn a_plain_no_drops_the_offer() {
     assert!(handed.runs().is_empty());
 }
 
+/// A program's note never answers for the person: worded as a no, it drops nothing, it isn't
+/// offered the start, and the person's own yes after it still starts the work.
+#[tokio::test]
+async fn a_programs_note_neither_drops_nor_starts_the_work_waiting() {
+    let handed = Handed::answering(Ok(()));
+    let script = turns(vec![
+        offering("Build me a weather app").into(),
+        vec![Turn::says(&["Your tea is ready."])],
+        confirming().into(),
+    ]);
+    let (mind, model, _) = tasked(script, &handed);
+    hear(&mind, said_by("l-120", "Build me a weather app", Some(1))).await;
+    let (told, _) = hear(&mind, note("l-121", "No thanks.")).await;
+    assert!(told.acts.is_empty(), "{:?}", told.acts);
+    let asked = &model.asked()[2];
+    assert!(!asked.system.contains(DECLINED_NOTE));
+    assert!(!asked.tools.contains(&CONFIRM_TASK.to_owned()));
+    hear(&mind, said_by("l-122", "yes", Some(1))).await;
+    assert_eq!(handed.runs().len(), 1);
+}
+
 #[test]
 fn a_plain_no_is_only_a_no() {
     for no in [
@@ -5577,6 +5598,33 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
     assert!(!asked[2].system.contains(repair::CUT_NOTE), "told once");
 }
 
+/// An app's `voice/say` to be worded reaches the mind as a line nobody said: the model is told so,
+/// and the cut-in stays for the person's next line.
+#[tokio::test]
+async fn a_programs_note_is_told_as_a_note_and_leaves_the_cut_for_the_person() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Once upon a time, a lamp lived on a desk."]),
+            Turn::says(&["Your tea is ready!"]),
+            Turn::says(&["Sure, go on."]),
+        ],
+        Stage::default(),
+    );
+    let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
+    stage
+        .outcomes
+        .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+    let (_, said) = hear(&mind, note("l-2", "Tell the person their tea is ready.")).await;
+    assert_eq!(said.concat(), "Your tea is ready!");
+    hear(&mind, line("l-3", "wait, wait")).await;
+    let asked = model.asked();
+    assert!(!asked[0].system.contains(crate::NOTE_LINE));
+    assert!(asked[1].system.contains(crate::NOTE_LINE));
+    assert!(!asked[1].system.contains(repair::CUT_NOTE));
+    assert!(!asked[2].system.contains(crate::NOTE_LINE));
+    assert!(asked[2].system.contains(repair::CUT_NOTE));
+}
+
 /// [`Given`]'s world with what `pai-call` judged last.
 #[derive(Default)]
 struct Called(crate::held::Calls);
@@ -5639,6 +5687,47 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
         assert!(!asked[2].system.contains("asked you to wait"), "once");
     }
+}
+
+/// A story, "wait", an app's note, "go on": the note is said, and the story is still there to go on
+/// with. A note that comes while a pause has named no line isn't taken for the "wait".
+#[tokio::test]
+async fn a_programs_note_leaves_a_paused_story_for_the_person() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["Your tea is ready!"]),
+        Turn::says(&["Then a ship came."]),
+        Turn::says(&["Your rice is ready!"]),
+    ]);
+    let senses = Arc::new(Called::default());
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let after = |id: &str, words: &str| Line {
+        cut: Some(pai_msgs::CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+        }),
+        ..line(id, words)
+    };
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let pause = Some(pai_msgs::CallKind::Pause);
+    senses.0.keep(judged_as("l-2", false, pause));
+    let (heard, _) = hear_how(&mind, after("l-2", "wait")).await;
+    assert_eq!(heard.ended, quiet::PAUSED);
+    let (_, said) = hear(&mind, note("n-1", "Tell the person their tea is ready.")).await;
+    assert_eq!(said.concat(), "Your tea is ready!");
+    hear(&mind, after("l-3", "go on")).await;
+    let asked = model.asked();
+    assert!(!asked[1].system.contains("asked you to wait"));
+    let story = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+    assert!(asked[2].system.contains(story), "{}", asked[2].system);
+    senses.0.keep(judged_as("", false, pause));
+    let (_, said) = hear(&mind, note("n-2", "Tell the person their rice is ready.")).await;
+    assert_eq!(said.concat(), "Your rice is ready!");
 }
 
 fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_msgs::CallVerdict {
