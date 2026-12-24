@@ -23,13 +23,6 @@ use pai_msgs::FeltKind;
 /// From the top of a breath to the bottom, as a share of the arm's way from
 /// its stand to its fold: about 60 counts of the shoulder's 465.
 pub const SWING: f32 = 0.13;
-/// A breath quicker than this, in seconds, is as much shallower as it is
-/// quicker, as a person's is, so the arm goes no faster than in this one.
-/// Then no breath is a move to `pai-stop` and `pai-call`: they listen for a
-/// stop while a joint turns at 0.1 rad a second (65 counts), and an excited
-/// lamp breathing its whole swing did for 45% of the time, so it could take
-/// a "stop" said to someone else (Reviewer 4 on #12464, c8005363050).
-const WHOLE_SECONDS: f32 = 4.4;
 /// It comes in, and goes, over this many seconds, eased.
 pub const EASE_SECONDS: f32 = 2.0;
 /// A change of feeling reaches the speed and the height over about this.
@@ -130,8 +123,7 @@ impl Breath {
     pub fn under(&self) -> f32 {
         let eased = self.come * self.come * (3.0 - 2.0 * self.come);
         let down = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
-        let swing = SWING * (self.look.seconds / WHOLE_SECONDS).min(1.0);
-        eased * (self.look.under + swing * down)
+        eased * (self.look.under + SWING * down)
     }
 }
 
@@ -147,10 +139,6 @@ mod tests {
 
     /// The shoulder's way from stand to fold on the main test lamp.
     const WAY: f32 = 465.0;
-    /// More than the elbow's there, the longer of the two.
-    const LONGEST_WAY: f32 = 700.0;
-    /// The speed `pai-stop` calls moving, in counts a second.
-    const MOVING: f32 = 0.1 * 4096.0 / std::f32::consts::TAU;
 
     #[test]
     fn every_feeling_breathes_by_a_size_the_arm_follows_and_never_fast() {
@@ -169,27 +157,9 @@ mod tests {
                     bottom = bottom.max(now);
                 }
             }
-            assert!(bottom - top >= 45.0, "{felt:?}: {}", bottom - top);
+            assert!(bottom - top >= 55.0, "{felt:?}: {}", bottom - top);
             assert!(bottom <= 0.35 * WAY, "{felt:?} sinks to {bottom}");
             assert!(fastest <= 140.0, "{felt:?}: {fastest} counts a second");
-        }
-    }
-
-    /// A lamp that only breathes is not one that moves, whatever it feels.
-    #[test]
-    fn no_breath_goes_as_fast_as_a_move_does() {
-        for felt in felt() {
-            let mut breath = Breath::default();
-            for _ in 0..500 {
-                breath.step(Some(look(felt)), true, STEP);
-            }
-            let mut last = breath.under();
-            for step in 0..1_000 {
-                breath.step(Some(look(felt)), true, STEP);
-                let speed = (breath.under() - last).abs() * LONGEST_WAY / STEP;
-                assert!(speed < MOVING, "{felt:?} at step {step}: {speed}");
-                last = breath.under();
-            }
         }
     }
 

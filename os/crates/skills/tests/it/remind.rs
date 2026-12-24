@@ -146,7 +146,8 @@ words = "Time to drink some water.""#,
         &remind,
         &mut tally,
         1_000_000,
-    );
+    )
+    .0;
     assert_eq!(said, "remind at 22:00: set, due 22:00");
     let schedule = schedule.lock().unwrap();
     let names: Vec<&str> = schedule
@@ -192,7 +193,8 @@ words = "Time to drink some water.""#,
         &remind,
         &mut Tally::default(),
         1_000_000,
-    );
+    )
+    .0;
     assert_eq!(said, "remind at 22:00: set, due 22:00");
     assert_eq!(
         served.join().unwrap(),
@@ -222,7 +224,8 @@ words = "Time to stand up and stretch.""#,
         &remind,
         &mut Tally::default(),
         0,
-    );
+    )
+    .0;
     assert!(said.starts_with("remind in 3600 s: set, due "), "{said}");
     assert_eq!(
         schedule.lock().unwrap().calls[1],
@@ -257,7 +260,8 @@ words = "Time to drink some water.""#,
             &remind,
             &mut tally,
             at,
-        );
+        )
+        .0;
         assert_eq!(
             said,
             "remind at 22:00: not set, the same words are set already, due 22:00"
@@ -291,7 +295,8 @@ fn at_most_a_few_a_day_are_set() {
             &remind,
             &mut tally,
             n * hour,
-        );
+        )
+        .0;
         assert!(said.contains(": set, due "), "{said}");
     }
     let more = step("in = \"20m\"\nwords = \"One stretch too many.\"").unwrap();
@@ -302,7 +307,8 @@ fn at_most_a_few_a_day_are_set() {
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert_eq!(
         said,
         format!("remind in 1200 s: not set, {MOST_A_DAY} set within a day already")
@@ -316,7 +322,8 @@ fn at_most_a_few_a_day_are_set() {
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert!(other.contains(": set, due "), "{other}");
     // A day after the first, one more is allowed.
     let later = step("in = \"20m\"\nwords = \"Stretch again.\"").unwrap();
@@ -327,7 +334,8 @@ fn at_most_a_few_a_day_are_set() {
         &later,
         &mut tally,
         24 * hour,
-    );
+    )
+    .0;
     assert!(said.contains(": set, due "), "{said}");
     let schedule = schedule.lock().unwrap();
     // The refused one asked nothing of the actions part.
@@ -360,7 +368,8 @@ words = "Time to drink some water.""#,
             &remind,
             &mut Tally::default(),
             0,
-        );
+        )
+        .0;
         assert!(
             said.contains(
                 "refused, the actions part's set_reminder is not in [permissions] actions"
@@ -493,7 +502,8 @@ words = "Time to drink some water.""#,
         &remind,
         &mut tally,
         0,
-    );
+    )
+    .0;
     assert!(
         said.starts_with("remind at 22:00: not set, what is set could not be read"),
         "{said}"
