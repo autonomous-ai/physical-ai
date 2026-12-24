@@ -180,7 +180,7 @@ SCENES = {
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
-    # The head turns to who begins a line, before its words (the living lamp, contract 0.137).
+    # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),

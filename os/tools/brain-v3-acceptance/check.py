@@ -2736,7 +2736,7 @@ def real_ms(messages):
 
 
 def scene_living_heard(messages, report, args, requests):
-    """Contract 0.137: he begins his second line and the head turns to him before its words come, once, though nobody said the
+    """Contract 0.142: he begins his second line and the head turns to him before its words come, once, though nobody said the
     lamp's name and he is nobody new."""
     turns, words = [], {}
     for m in on(messages, "hearing/turn"):
