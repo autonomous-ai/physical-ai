@@ -2742,7 +2742,8 @@ def scene_seam_one_judge(messages, report, args, requests):
              if final is None or len(said) != 1]
     report.check(not wrong, "one-verdict-each", f"each of {len(lines)} lines had one settled verdict" if not wrong
                  else f"{len(wrong)} of {len(lines)} lines hadn't one settled verdict ({', '.join(wrong)})")
-    early = [line.n for line, final, said in of if final is not None and said and said[0].n < final.n]
+    # By time, not by place: the recorder keeps no order between two topics said in the same instant (Bench M2 (b), 24 Dec).
+    early = [line.n for line, final, said in of if final is not None and said and said[0].at_us < final.at_us]
     report.check(not early, "words-first", "each settled verdict came after its line's words" if not early
                  else f"a settled verdict before its line's words at n={early}")
     for words, called, stops in JUDGED:

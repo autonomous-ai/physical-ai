@@ -1579,7 +1579,7 @@ def ends_test():
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
-def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, early=False, stops=1, answered=True):
+def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, early=False, stops=1, answered=True, instant=False):
     r = Recording().world(4.0)
     for n, (at, text, called, kind) in enumerate(((12, "Hey Lamp, tell me about the history of lamps.", True, None), (18, "stop the timer", True, None),
                                                   (36, "stop", True, "stop"), (72, "the bus stop is far", bus_called, None),
@@ -1590,8 +1590,10 @@ def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, ear
         said = (lambda at: r.add(at, "call/verdict", verdict))
         if early and n == 0:
             said(at + 0.01)
+        if instant:
+            said(at + 0.05)
         r.add(at + 0.05, "hearing/line", {"line": line, "final": True})
-        if line != leave and not (early and n == 0):
+        if line != leave and not instant and not (early and n == 0):
             said(at + 0.1)
         if line == twice:
             said(at + 0.2)
@@ -1607,6 +1609,7 @@ def judge_test():
     expect("seam-one-judge: passes", run(judge_scene()), 0, "PASS overtaken-answered")
     expect("seam-one-judge: a line with no settled verdict fails", run(judge_scene(leave="l-5")), 1, "FAIL one-verdict-each")
     expect("seam-one-judge: two settled verdicts fail", run(judge_scene(twice="l-1")), 1, "FAIL one-verdict-each")
+    expect("seam-one-judge: a verdict in its line's instant, recorded first, passes", run(judge_scene(instant=True)), 0, "PASS words-first")
     expect("seam-one-judge: a verdict before the words fails", run(judge_scene(early=True)), 1, "FAIL words-first")
     expect("seam-one-judge: stop the timer taken for a stop fails", run(judge_scene(timer_stops=True)), 1, "FAIL judged-stop-the-timer")
     expect("seam-one-judge: a bus stop called fails", run(judge_scene(bus_called=True)), 1, "FAIL judged-bus-stop")
