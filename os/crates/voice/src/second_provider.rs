@@ -14525,12 +14525,14 @@ async fn spoken(
                 .unwrap_or(words),
             false => words,
         };
+        // Words of self-harm in either reading.
+        let harm = care_caught || harm_said(&shared, &words);
         // And the lines called before it that were never asked, beside it
         // ([`overtaken`]).
         if settles {
             // Read again, and kept while the older ones are waited for: overtaken
             // meanwhile, the next line's turn asks them all.
-            shared.overtaken.read_again(request, &words);
+            shared.overtaken.read_again(request, &words, harm);
             let older = shared.overtaken.take(request).await;
             if !shared.overtaken.asked(request) {
                 shared.overtaken.put_back(older);
@@ -14544,7 +14546,7 @@ async fn spoken(
             }
             shared.overtaken.ask_beside(request, older);
         }
-        ask_mind(&shared, (request, scope), words, turn, times, care_caught).await;
+        ask_mind(&shared, (request, scope), words, turn, times, harm).await;
         return;
     }
     // `PAI_SIMPLE_CALL`: let out by the rule, so its words may be answered
