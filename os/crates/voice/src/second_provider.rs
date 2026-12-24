@@ -2209,6 +2209,8 @@ struct Shared {
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
     every_line: Option<EveryLine>,
+    /// Told an open line's words so far ([`Engine::telling_words_so_far`]).
+    so_far: Option<EveryLine>,
     /// Told each spoken request as it begins ([`Engine::telling_each_start`]).
     each_start: Option<Arc<dyn Fn(u64) + Send + Sync>>,
     /// What each line was, as `pai-call` settled it ([`Engine::settling`]).
@@ -5548,6 +5550,7 @@ impl Engine {
                 voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
+                so_far: None,
                 each_start: None,
                 settled: None,
                 overtaken: Arc::default(),
@@ -7966,6 +7969,18 @@ impl Engine {
         self
     }
 
+    /// A line's words so far are told to `so_far` while it is still being said,
+    /// each time speech to text settles more of them: they stay as they are and
+    /// more may follow, until [`Self::telling_every_line`] has them whole. The
+    /// person's alone, as those are. Only where `pai-call` settles the lines
+    /// ([`Self::settling`]). Before any turn only.
+    pub fn telling_words_so_far(mut self, so_far: EveryLine) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.so_far = Some(so_far);
+        }
+        self
+    }
+
     /// Each spoken request is told to `begun` as its turn begins here, so a
     /// line that never reached the engine is known to have been dropped
     /// ([`crate::hearing::begun`]). Before any turn only.
@@ -9473,6 +9488,7 @@ impl Engine {
                     // The task already failed the turn itself.
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
                     Err(mpsc::error::TrySendError::Full(_)) => {
+                        crate::hearing::words_unknown(request);
                         self.turn = None;
                         // Given up unheard: a person's (#10680).
                         crate::make_skill_local::lines_since().worded(request);
@@ -11791,6 +11807,7 @@ async fn spoken(
                 .await;
             // Its words never heard: taken as a person's (#10680).
             crate::make_skill_local::lines_since().worded(request);
+            crate::hearing::words_unknown(request);
             if marks.heard_out() {
                 return;
             }
@@ -11861,6 +11878,8 @@ async fn spoken(
     let mut say_words: Vec<String> = Vec::new();
     let mut say_open = false;
     let mut words_heard = OwnWords::default();
+    // What speech to text has settled of the line so far, a segment each.
+    let mut settled_words: Vec<String> = Vec::new();
     // Whether a line is `pai-call`'s to judge, so an older one may wait.
     let settles_here = agent && shared.settled.is_some();
     let mut listened = if settles_here {
@@ -11912,9 +11931,30 @@ async fn spoken(
         }
         tokio::select! {
             () = &mut ahead, if !answer_waits => answer_waits = true,
-            Some(result) = next_listened(&mut listened) => {
+            Some(mut result) = next_listened(&mut listened) => {
+                let settled = result.settled.take();
                 words_heard.listened(result);
                 tell_wordless.send_replace(words_heard.none_so_far());
+                if let Some(words) = settled {
+                    settled_words.push(words);
+                    // The end of the request before it, sent again as this
+                    // one's beginning, is not words of its own.
+                    if let Some(so_far) = &shared.so_far
+                        && !words_heard.only_carried()
+                    {
+                        // As the whole words are made below.
+                        let words = settled_words.join(" ");
+                        let words = if shared.unfinished_words {
+                            crate::unfinished_words::without_fillers(&words)
+                        } else {
+                            words
+                        };
+                        let words = persons_words(&shared, request, &words, &said, &marks);
+                        if !words.trim().is_empty() {
+                            so_far(request, &words);
+                        }
+                    }
+                }
             }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
@@ -11968,6 +12008,7 @@ async fn spoken(
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         // Its words never heard: taken as a person's (#10680).
                         crate::make_skill_local::lines_since().worded(request);
+                        crate::hearing::words_unknown(request);
                         if marks.heard_out() {
                             return;
                         }
@@ -12123,6 +12164,10 @@ async fn spoken(
         }
         finished => finished,
     };
+    // Told as none when the turn is over ([`WordsOwed`]): not a line with none.
+    if finished.is_err() {
+        crate::hearing::words_unknown(request);
+    }
     if let Some(listened_us) = told_ready
         && !finished.as_ref().is_ok_and(|words| words.trim().is_empty())
     {

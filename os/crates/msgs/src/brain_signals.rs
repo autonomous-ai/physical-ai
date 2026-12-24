@@ -5,10 +5,11 @@
 //! ([`crate::WorldView::for_skills`]), and no model is told it as a whole: the mind names each
 //! field it takes.
 use crate::brain_v3::check_id;
+use crate::invalid;
 use crate::{
-    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
-    MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource,
-    VoiceMute,
+    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingLine, HearingTurn,
+    Invalid, Light, MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent,
+    TouchSource, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,10 @@ pub struct WorldSignals {
     /// The line being said, and the newest one once it ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<HearingTurn>,
+    /// The line being said, with its words so far (contract 0.158), so that the mind can begin on
+    /// it. Absent once its final words are there: those are in `happened`, and only they count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<HearingLine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
     /// `pai-call`'s newest word on a line, an early one too.
@@ -157,6 +162,12 @@ impl WorldSignals {
         }
         if let Some(mind) = &self.mind {
             mind.check()?;
+        }
+        if let Some(line) = &self.line {
+            line.check()?;
+            if line.r#final {
+                return invalid("signals.line is a line still being said".into());
+            }
         }
         Ok(())
     }

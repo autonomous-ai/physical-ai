@@ -130,6 +130,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
+| `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-call` alone |
 | `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or, for one said, when its line ended, or when it was heard in a line still open; never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
@@ -155,6 +156,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
 - **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
+- **A line whose words are not known** says so: `heard.words_unknown`, when speech to text failed on it (contract 0.165). With neither that nor `words`, it was a sound with no word in it.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
 - **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.
