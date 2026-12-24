@@ -44,9 +44,11 @@ const TICK: Duration = Duration::from_millis(50);
 const SAY_EVERY_US: u64 = 1_000_000;
 const MOST_AT_ONCE: usize = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
     kind: FeltKind,
+    /// The step that named it first.
+    step: Option<String>,
     since_us: u64,
     until_us: u64,
 }
@@ -102,7 +104,7 @@ impl Rest {
     }
 
     /// The feeling a step named. A name only: it is nobody around, and none is taken asleep.
-    pub fn named(&mut self, kind: FeltKind, now_us: u64) {
+    pub fn named(&mut self, kind: FeltKind, step: Option<&str>, now_us: u64) {
         if self.asleep {
             return;
         }
@@ -113,6 +115,7 @@ impl Rest {
             _ => {
                 self.held = Some(Held {
                     kind,
+                    step: step.map(str::to_owned),
                     since_us: now_us,
                     until_us,
                 });
@@ -124,6 +127,7 @@ impl Rest {
     pub fn calm(&mut self, now_us: u64) {
         if self
             .held
+            .as_ref()
             .is_some_and(|held| now_us.saturating_sub(held.since_us) >= CALM_WAITS_US)
         {
             self.held = None;
@@ -139,6 +143,7 @@ impl Rest {
         }
         if self
             .held
+            .as_ref()
             .is_some_and(|held| self.asleep || now_us >= held.until_us)
         {
             self.held = None;
@@ -146,7 +151,7 @@ impl Rest {
     }
 
     pub fn felt(&self) -> Option<FeltKind> {
-        self.held.map(|held| held.kind)
+        self.held.as_ref().map(|held| held.kind)
     }
 
     /// `awake`, `energy` and `warmth`, which say the feeling as numbers.
@@ -189,9 +194,10 @@ impl Rest {
     pub fn mood(&self, stamp: ClockStamp, session_id: &str) -> MoodState {
         let (awake, energy, warmth) = self.levels();
         MoodState {
-            felt: self.held.map(|held| Felt {
-                kind: held.kind,
-                until_us: held.until_us,
+            felt: self.held.as_ref().map(|held| Felt {
+                since_us: Some(held.since_us),
+                step: held.step.clone(),
+                ..Felt::named(held.kind, held.until_us)
             }),
             breath: Some(MoodBreath {
                 // A phase that rounds up to 1 as f32 is the last below it.
@@ -227,7 +233,7 @@ pub fn named(answer: &str) -> Option<Option<FeltKind>> {
 /// The rule at work on the bus, on its own thread.
 pub struct Keeper {
     asleep: Arc<AtomicBool>,
-    steps: mpsc::Sender<Option<FeltKind>>,
+    steps: mpsc::Sender<(Option<FeltKind>, String)>,
     thread: std::thread::JoinHandle<()>,
 }
 
@@ -245,7 +251,7 @@ impl Keeper {
         let mut says = Says::on(bus, source, scene)?;
         let asleep = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asleep);
-        let (steps, named) = mpsc::channel();
+        let (steps, named) = mpsc::channel::<(Option<FeltKind>, String)>();
         // Never asleep: sleep is parked.
         let mut rest = Rest::new(now_us(), None);
         says.say(&mut rest, now_us());
@@ -258,9 +264,9 @@ impl Keeper {
                     // Before anything changes the pace.
                     rest.breathe(now);
                     senses.take(&mut rest, now);
-                    for kind in named.try_iter() {
+                    for (kind, step) in named.try_iter() {
                         match kind {
-                            Some(kind) => rest.named(kind, now),
+                            Some(kind) => rest.named(kind, Some(&step), now),
                             None => rest.calm(now),
                         }
                     }
@@ -290,7 +296,7 @@ impl Keeper {
     /// A step as it is published: only the feeling its mood answer names is taken.
     pub fn step(&self, step: &ThoughtStep) {
         if let Some(kind) = named(&step.answers.mood) {
-            let _ = self.steps.send(kind);
+            let _ = self.steps.send((kind, step.id.clone()));
         }
     }
 }
@@ -514,7 +520,7 @@ mod tests {
         let day = 24 * 3_600 * S;
         rest.tick(day, false);
         assert!(!rest.asleep());
-        rest.named(FeltKind::Happy, day);
+        rest.named(FeltKind::Happy, None, day);
         rest.tick(day + S, false);
         assert_eq!(rest.felt(), Some(FeltKind::Happy));
     }
@@ -553,17 +559,17 @@ mod tests {
     fn a_feeling_stays_five_seconds_and_goes_ninety_after_its_last_name() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let felt = Rest::felt;
-        rest.named(FeltKind::Happy, 10 * S);
-        rest.named(FeltKind::Sad, 14 * S);
+        rest.named(FeltKind::Happy, None, 10 * S);
+        rest.named(FeltKind::Sad, None, 14 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Happy));
-        rest.named(FeltKind::Happy, 14 * S);
+        rest.named(FeltKind::Happy, None, 14 * S);
         rest.tick(14 * S + FELT_HOLD_US - 1, false);
         assert_eq!(
             felt(&rest),
             Some(FeltKind::Happy),
             "the same name holds it on"
         );
-        rest.named(FeltKind::Sad, 15 * S);
+        rest.named(FeltKind::Sad, None, 15 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Sad));
         rest.tick(15 * S + FELT_HOLD_US - 1, false);
         assert_eq!(felt(&rest), Some(FeltKind::Sad));
@@ -574,11 +580,11 @@ mod tests {
     #[test]
     fn sleep_ends_a_feeling_and_takes_none() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
-        rest.named(FeltKind::Excited, SLEEP_AFTER_US);
+        rest.named(FeltKind::Excited, None, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
         assert_eq!(rest.felt(), None);
-        rest.named(FeltKind::Happy, 2 * SLEEP_AFTER_US);
+        rest.named(FeltKind::Happy, None, 2 * SLEEP_AFTER_US);
         assert_eq!(rest.felt(), None);
     }
 
@@ -586,7 +592,7 @@ mod tests {
     #[test]
     fn a_feeling_does_not_keep_it_awake() {
         let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
-        rest.named(FeltKind::Happy, SLEEP_AFTER_US);
+        rest.named(FeltKind::Happy, None, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
     }
@@ -617,7 +623,7 @@ mod tests {
         ] {
             let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             let before = said(&mut rest, 3 * S);
-            rest.named(kind, 3 * S);
+            rest.named(kind, None, 3 * S);
             let after = said(&mut rest, 3 * S);
             assert_eq!(after.felt.unwrap().kind, kind);
             let (was, now) = (before.breath.unwrap(), after.breath.unwrap());
@@ -625,7 +631,7 @@ mod tests {
             assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
         }
         let mut low = Rest::new(S, Some(SLEEP_AFTER_US));
-        low.named(FeltKind::Sad, 2 * S);
+        low.named(FeltKind::Sad, None, 2 * S);
         let low = said(&mut low, 2 * S);
         assert_eq!(
             (low.awake, low.energy, low.warmth, low.breath),
@@ -654,12 +660,44 @@ mod tests {
         }
     }
 
+    /// One feeling is one beginning, however many steps name it: a reader that asks for a gesture
+    /// as it begins asks once.
+    #[test]
+    fn a_feeling_keeps_its_beginning_and_the_step_that_named_it_first() {
+        let felt_at = |rest: &Rest, now_us: u64| {
+            let stamp = ClockStamp {
+                clock_id: "boot".into(),
+                at_us: now_us,
+                sequence: 1,
+            };
+            let state = rest.mood(stamp, "thought-1");
+            state.check().unwrap();
+            state.felt.unwrap()
+        };
+        let mut rest = Rest::new(S, None);
+        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
+        rest.named(FeltKind::Happy, Some("t-2"), 14 * S);
+        let felt = felt_at(&rest, 14 * S);
+        assert_eq!(
+            (felt.since_us, felt.step.as_deref()),
+            (Some(10 * S), Some("t-1"))
+        );
+        assert_eq!(felt.until_us, 14 * S + FELT_HOLD_US);
+        assert_eq!(felt.dials(), FeltKind::Happy.dials());
+        rest.named(FeltKind::Sad, Some("t-3"), 20 * S);
+        let felt = felt_at(&rest, 20 * S);
+        assert_eq!(
+            (felt.kind, felt.since_us, felt.step.as_deref()),
+            (FeltKind::Sad, Some(20 * S), Some("t-3"))
+        );
+    }
+
     /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
     #[test]
     fn calm_ends_a_feeling_once_it_has_been_seen() {
         let mut rest = Rest::new(S, None);
         rest.calm(2 * S);
-        rest.named(FeltKind::Happy, 10 * S);
+        rest.named(FeltKind::Happy, None, 10 * S);
         rest.calm(12 * S);
         rest.calm(10 * S + CALM_WAITS_US - 1);
         assert_eq!(rest.felt(), Some(FeltKind::Happy));

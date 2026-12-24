@@ -134,6 +134,7 @@ impl Feeling {
         self.at_us = Some(now_us);
         let wanted = self
             .felt
+            .as_ref()
             .filter(|felt| now_us < felt.until_us)
             .map(|felt| felt.kind)
             .filter(|_| (may_show || speaking) && !behaviour);
@@ -170,6 +171,7 @@ impl Feeling {
     /// it too (`glow.rs`).
     pub fn shows(&self, now_us: u64) -> bool {
         self.felt
+            .as_ref()
             .filter(|felt| now_us < felt.until_us)
             .is_some_and(|felt| self.shown == Some(felt.kind) && self.share > 0.0)
     }
@@ -194,10 +196,7 @@ mod tests {
     const S: u64 = 1_000_000;
 
     fn glad_until(until_us: u64) -> Option<Felt> {
-        Some(Felt {
-            kind: FeltKind::Happy,
-            until_us,
-        })
+        Some(Felt::named(FeltKind::Happy, until_us))
     }
 
     /// Steps of 20 ms, as the planner's, from `from` to `to`; the last step.
@@ -268,12 +267,7 @@ mod tests {
         for before in [FeltKind::Curious, FeltKind::Confused] {
             for speaking in [false, true] {
                 for (kind, in_us) in [(FeltKind::Happy, IN_US), (FeltKind::Scared, FAST_US)] {
-                    let felt = |kind| {
-                        Some(Felt {
-                            kind,
-                            until_us: 90 * S,
-                        })
-                    };
+                    let felt = |kind| Some(Felt::named(kind, 90 * S));
                     let mut feeling = Feeling::default();
                     feeling.set(felt(before));
                     run(&mut feeling, 0, 3 * S, true, false);
@@ -295,10 +289,7 @@ mod tests {
     fn sadness_sinks_slowly_and_a_fright_at_once() {
         let begin = |kind| {
             let mut feeling = Feeling::default();
-            feeling.set(Some(Felt {
-                kind,
-                until_us: 90 * S,
-            }));
+            feeling.set(Some(Felt::named(kind, 90 * S)));
             feeling
         };
         let mut sad = begin(FeltKind::Sad);
@@ -350,10 +341,7 @@ mod tests {
         let mut feeling = Feeling::default();
         feeling.set(glad_until(60 * S));
         run(&mut feeling, 0, 3 * S, true, false);
-        feeling.set(Some(Felt {
-            kind: FeltKind::Sad,
-            until_us: 60 * S,
-        }));
+        feeling.set(Some(Felt::named(FeltKind::Sad, 60 * S)));
         // Never glad and low at once: glad goes, then low comes.
         let mut saw_low_while_glad = false;
         let mut now = 3 * S + 20_000;
@@ -414,10 +402,7 @@ mod tests {
             (0.0..0.002).contains(&step)
         }));
         // Another named meanwhile waits for the words to end.
-        later.set(Some(Felt {
-            kind: FeltKind::Sad,
-            until_us: 60 * S,
-        }));
+        later.set(Some(Felt::named(FeltKind::Sad, 60 * S)));
         let kept = speak(&mut later, 3 * S + 20_000, 4 * S);
         assert!(
             kept.iter()

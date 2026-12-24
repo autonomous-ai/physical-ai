@@ -1684,10 +1684,9 @@ mod feeling_light {
                 familiarity: Familiarity::Unknown,
                 familiar: None,
                 breath: None,
-                felt: self.felt.map(|kind| Felt {
-                    kind,
-                    until_us: self.now_us + 60_000_000,
-                }),
+                felt: self
+                    .felt
+                    .map(|kind| Felt::named(kind, self.now_us + 60_000_000)),
             };
             self.mood.publish_json(self.now_us, &mood).unwrap();
             let hold = GateHold {

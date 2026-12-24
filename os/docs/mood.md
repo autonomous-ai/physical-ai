@@ -16,10 +16,22 @@ and every second, good for 2.5 s. It needs no model and no network.
 | The other five | 1 | 0.30 | 0.60 | 1 |
 | Asleep | 0 | 0.30 | 0.60 | 0.7 |
 
-The numbers are authored, not fitted to a lamp. `felt` carries the feeling's
-name and when it ends. It never leaves the lamp, and the numbers do, so `sad`,
-`scared`, `shy`, `sleepy` and `confused` have the numbers of no feeling: no program can read from them that someone
-is low.
+The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
+never leaves the lamp, and the numbers do, so `sad`, `scared`, `shy`, `sleepy`
+and `confused` have the numbers of no feeling: no program can read from them
+that someone is low.
+
+`felt` says:
+
+| Field | What it is |
+|---|---|
+| `kind` | Its name |
+| `dials` | What it is made of: `energy` 0 to 1, `warmth` -1 (cold) to 1 (warm), `direction` -1 (away) to 1 (toward). Each name has its own (`FeltKind::dials`, authored from the living lamp's table, #12872) |
+| `strength` | `small`, `medium` or `big`: how much shows. The stream names none yet, so it is always `small` |
+| `since_us`, `step` | When it began, and the step that named it first. A later step that names it again changes neither |
+| `until_us` | When it ends |
+
+The head, the ring and the breath still go by the name.
 
 **Who reads it:** the head and the ring (sleep, the feeling and the one breath,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)),

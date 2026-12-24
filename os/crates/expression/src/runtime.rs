@@ -426,8 +426,8 @@ pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_ms
     let mood = pai_msgs::MoodState::fresh_in(message?, now_us)?;
     let felt = mood.felt.filter(|_| !mood.asleep)?;
     Some(pai_msgs::Felt {
-        kind: felt.kind,
         until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
+        ..felt
     })
 }
 
@@ -902,7 +902,7 @@ impl Service {
             self.engine
                 .set_rule_asleep(asleep_in(state.as_ref(), began));
             felt = felt_in(state.as_ref(), began);
-            self.engine.set_felt(felt);
+            self.engine.set_felt(felt.clone());
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -1606,10 +1606,7 @@ mod unplug_tests {
                     familiarity: Familiarity::Unknown,
                     familiar: None,
                     breath: None,
-                    felt: Some(Felt {
-                        kind: FeltKind::Happy,
-                        until_us: 60_000_000,
-                    }),
+                    felt: Some(Felt::named(FeltKind::Happy, 60_000_000)),
                 },
             )
             .unwrap();

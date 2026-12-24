@@ -151,13 +151,104 @@ impl FeltKind {
         (Self::Sleepy, "sleepy"),
         (Self::Confused, "confused"),
     ];
+
+    /// What it is made of, from the living lamp's table (#12872, section 3). The body and the light
+    /// are meant to read this and no name.
+    pub const fn dials(self) -> Dials {
+        let (energy, warmth, direction) = match self {
+            Self::Curious => (0.5, 1.0, 1.0),
+            Self::Excited => (1.0, 1.0, 1.0),
+            Self::Happy => (0.85, 1.0, 1.0),
+            Self::Amused | Self::Playful => (0.7, 1.0, 0.0),
+            Self::Surprised => (0.85, 0.0, -1.0),
+            Self::Scared => (0.85, -1.0, -1.0),
+            Self::Shy => (0.15, 1.0, -1.0),
+            Self::Sad => (0.15, -1.0, 0.0),
+            Self::Sleepy => (0.0, 1.0, 0.0),
+            Self::Confused => (0.5, 0.0, 0.0),
+        };
+        Dials {
+            energy,
+            warmth,
+            direction,
+        }
+    }
+}
+
+/// What a feeling is made of (the living lamp, #12872): the movement and the light read the same
+/// three, so that they say one thing.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dials {
+    /// Low to high, 0 to 1.
+    pub energy: f32,
+    /// Cold to warm, -1 to 1.
+    pub warmth: f32,
+    /// Away, neutral or toward, -1 to 1. From or to what, the lamp's attention says.
+    pub direction: f32,
+}
+
+impl Dials {
+    pub fn check(&self) -> Result<(), Invalid> {
+        let sides = [self.warmth, self.direction];
+        let fits = (0.0..=1.0).contains(&self.energy)
+            && sides.iter().all(|dial| (-1.0..=1.0).contains(dial));
+        if fits {
+            Ok(())
+        } else {
+            Err(Invalid(
+                "a feeling's energy goes from 0 to 1, its warmth and direction from -1 to 1".into(),
+            ))
+        }
+    }
+}
+
+/// How strongly it is felt, in the mind's own word, which sets the size of what shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeltStrength {
+    /// Posture and light alone.
+    #[default]
+    Small,
+    /// The head joins.
+    Medium,
+    /// One whole-body gesture.
+    Big,
 }
 
 /// A feeling and until when it holds, on the stamp's monotonic clock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Felt {
     pub kind: FeltKind,
     pub until_us: u64,
+    /// What it is made of. Absent from an older writer: its name's own ([`Self::dials`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dials: Option<Dials>,
+    #[serde(default)]
+    pub strength: FeltStrength,
+    /// When it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// The step that named it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+}
+
+impl Felt {
+    /// `kind` as its name has it, small, until `until_us`.
+    pub fn named(kind: FeltKind, until_us: u64) -> Self {
+        Self {
+            kind,
+            until_us,
+            dials: Some(kind.dials()),
+            strength: FeltStrength::Small,
+            since_us: None,
+            step: None,
+        }
+    }
+
+    pub fn dials(&self) -> Dials {
+        self.dials.unwrap_or_else(|| self.kind.dials())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -241,13 +332,23 @@ impl MoodState {
                 "mood breath needs a phase from 0 to 1 and a pace in its bounds".into(),
             ));
         }
-        if let Some(felt) = self.felt
+        if let Some(felt) = &self.felt
             && (felt.until_us <= self.stamp.at_us
                 || felt.until_us - self.stamp.at_us > MOOD_FELT_MOST_US)
         {
             return Err(Invalid(
                 "mood felt must hold past its stamp, for two minutes at most".into(),
             ));
+        }
+        if let Some(felt) = &self.felt {
+            felt.dials().check()?;
+            if felt.since_us.is_some_and(|since| since > self.stamp.at_us)
+                || felt.step.as_ref().is_some_and(|step| !crate::is_id(step))
+            {
+                return Err(Invalid(
+                    "mood felt began by its stamp, and its step is an id".into(),
+                ));
+            }
         }
         Ok(())
     }
@@ -436,18 +537,65 @@ mod felt_tests {
     #[test]
     fn a_felt_feeling_goes_and_comes_back_whole() {
         for (kind, name) in FeltKind::NAMED {
-            let sent = state(Some(Felt {
-                kind,
-                until_us: 30_000_000,
-            }));
+            let sent = state(Some(Felt::named(kind, 30_000_000)));
             let json = serde_json::to_value(&sent).unwrap();
-            assert_eq!(
-                json["felt"],
-                serde_json::json!({"kind": name, "until_us": 30_000_000u64})
-            );
+            assert_eq!(json["felt"]["kind"], name);
+            assert_eq!(json["felt"]["until_us"], 30_000_000u64);
+            assert_eq!(json["felt"]["strength"], "small");
+            assert_eq!(sent.felt.as_ref().unwrap().dials(), kind.dials());
             let back: MoodState = serde_json::from_value(json).unwrap();
             assert_eq!(back, sent);
             assert!(back.check().is_ok());
+        }
+    }
+
+    /// From a writer before the dials: its name's own, small, and nothing of when it began.
+    #[test]
+    fn an_older_feeling_has_its_names_own_dials() {
+        let felt: Felt = serde_json::from_str(r#"{"kind": "sad", "until_us": 9}"#).unwrap();
+        assert_eq!(felt.dials(), FeltKind::Sad.dials());
+        assert_eq!((felt.strength, felt.since_us), (FeltStrength::Small, None));
+    }
+
+    /// What it is made of and how strong it is say as much as its name, so they leave the lamp no
+    /// more than the name does: they are inside `felt`, which the bridge takes out.
+    #[test]
+    fn the_dials_leave_with_the_name() {
+        let felt = Felt::named(FeltKind::Sad, 30_000_000);
+        let whole = serde_json::to_vec(&state(Some(felt))).unwrap();
+        let seen = MoodState::for_skills(MoodState::TOPIC, &whole, || false);
+        let seen = String::from_utf8(seen.into_owned()).unwrap();
+        for word in ["felt", "dials", "strength", "direction", "sad"] {
+            assert!(!seen.contains(word), "{word}: {seen}");
+        }
+    }
+
+    #[test]
+    fn a_feeling_out_of_its_bounds_is_refused() {
+        let made_of = |energy, warmth, direction| Felt {
+            dials: Some(Dials {
+                energy,
+                warmth,
+                direction,
+            }),
+            ..Felt::named(FeltKind::Happy, 30_000_000)
+        };
+        assert!(state(Some(made_of(1.0, -1.0, 1.0))).check().is_ok());
+        for felt in [
+            made_of(1.1, 0.0, 0.0),
+            made_of(-0.1, 0.0, 0.0),
+            made_of(0.5, 1.1, 0.0),
+            made_of(0.5, 0.0, f32::NAN),
+            Felt {
+                since_us: Some(10_000_001),
+                ..made_of(0.5, 0.0, 0.0)
+            },
+            Felt {
+                step: Some("two words".into()),
+                ..made_of(0.5, 0.0, 0.0)
+            },
+        ] {
+            assert!(state(Some(felt.clone())).check().is_err(), "{felt:?}");
         }
     }
 
@@ -478,11 +626,8 @@ mod felt_tests {
             asleep: bool,
             familiarity: Familiarity,
         }
-        let json = serde_json::to_string(&state(Some(Felt {
-            kind: FeltKind::Happy,
-            until_us: 30_000_000,
-        })))
-        .unwrap();
+        let json =
+            serde_json::to_string(&state(Some(Felt::named(FeltKind::Happy, 30_000_000)))).unwrap();
         let older: Older = serde_json::from_str(&json).unwrap();
         assert_eq!(older.energy, 0.4);
     }
@@ -500,10 +645,7 @@ mod felt_tests {
             (at + MOOD_FELT_MOST_US + 1, false),
             (u64::MAX, false),
         ] {
-            let value = state(Some(Felt {
-                kind: FeltKind::Sad,
-                until_us,
-            }));
+            let value = state(Some(Felt::named(FeltKind::Sad, until_us)));
             assert_eq!(value.check().is_ok(), ok, "until {until_us}");
         }
         assert_eq!(MOOD_FELT_MOST_US, 120_000_000, "the two-minute low spell");
