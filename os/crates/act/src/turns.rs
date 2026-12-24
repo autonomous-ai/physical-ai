@@ -309,12 +309,10 @@ impl Turns {
             .stopped_at_us
             .is_some_and(|stopped| request.at_us < stopped)
         {
-            return Taken::Passed("held");
+            return self.passed_new(request, "held");
         }
         if let Some(why) = held(request, gate) {
-            // An act already asked ends as its part says: only a new one ends here.
-            let asked = self.seen.contains(&request.id);
-            return Taken::Passed(if asked { "seen" } else { why });
+            return self.passed_new(request, why);
         }
         if let Some(taken) = self.renew(request, now_us) {
             return taken;
@@ -336,6 +334,13 @@ impl Turns {
                 Taken::Waits
             }
         }
+    }
+
+    /// A request passed over for `why`, unless its id was asked before: that act ends as its part
+    /// says, and only a new one ends here.
+    fn passed_new(&self, request: &ActRequest, why: &'static str) -> Taken {
+        let asked = self.seen.contains(&request.id);
+        Taken::Passed(if asked { "seen" } else { why })
     }
 
     /// A request whose line has its verdict: weighed as what it now is.
@@ -2276,6 +2281,8 @@ mod tests {
             turns.request(&after, &gate, no, 200),
             Taken::Given(_)
         ));
+        // The nod the stop cut, asked again: its part tells its end, so it isn't passed over anew.
+        assert_eq!(turns.request(&nod, &gate, no, 210), Taken::Passed("seen"));
         // An older stop read late moves nothing back.
         turns.stop(50);
         let between = at("s3-0", "s3", "light", "warm", 80);
