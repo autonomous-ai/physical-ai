@@ -179,15 +179,13 @@ fn admitted(
 ) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
-        Some("pai-mind.service") => {
+        // Both ask for a person with the line they said as its cause.
+        // `pai-act` carries such an ask from the talker or the stream.
+        Some("pai-mind.service" | "pai-act.service") => {
             c.priority <= Priority::Conversation
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
         Some("pai-skills.service") => c.priority <= Priority::Skill,
-        // A step's action always has a cause (its step), so a cause can't
-        // lift it to person as it does the mind's: a person's own ask still
-        // comes by the mind.
-        Some("pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -1109,6 +1107,54 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
+    }
+
+    /// `pai-act` carries a person's ask as the talker sends its own: at the person's rank, with the
+    /// line it answers. Without one it is refused, and a skill never claims a person's rank. The
+    /// lamp's own, at the brain's rank, is taken as before.
+    #[test]
+    fn a_persons_ask_comes_by_the_action_layer_too() {
+        let Some(boot) = pai_bus::kernel_boot_id() else {
+            return;
+        };
+        let ask = |priority: Priority, cause: Option<&str>| BodyMoveRequest {
+            id: "d1".into(),
+            cause: cause.map(str::to_owned),
+            claim: Claim {
+                source: "pai-act".into(),
+                priority,
+                clock_id: boot.to_owned(),
+                until_us: 2_000_000,
+            },
+            renews: None,
+            r#move: "nod".into(),
+            drawn: None,
+            level: None,
+        };
+        let taken = |unit: &str, ask: &BodyMoveRequest| {
+            let (moves, mut sent) = (Loaded::default(), Sent::default());
+            admitted(ask, &moves, &mut sent, 1, 1_000_000, Some(unit))
+                .map(|(clip, priority, _)| (clip.name, priority))
+        };
+        let person = ask(Priority::Person, Some("line-7"));
+        for unit in ["pai-act.service", "pai-mind.service"] {
+            assert_eq!(
+                taken(unit, &person),
+                Ok(("nod", Priority::Person)),
+                "{unit}"
+            );
+            assert_eq!(
+                taken(unit, &ask(Priority::Person, None)),
+                Err(REFUSED),
+                "{unit}"
+            );
+            assert_eq!(
+                taken(unit, &ask(Priority::Skill, Some("s1"))),
+                Ok(("nod", Priority::Skill)),
+                "{unit}"
+            );
+        }
+        assert_eq!(taken("pai-skills.service", &person), Err(REFUSED));
     }
 
     /// A look refused as it would meet the lamp or the desk says so, not `held`.

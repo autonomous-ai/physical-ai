@@ -209,6 +209,8 @@ struct Turn {
     id: String,
     cause: Option<String>,
     rank: u8,
+    /// Whether a person asked for it ([`by_a_person`]).
+    asked: bool,
     until_us: u64,
 }
 
@@ -341,10 +343,10 @@ impl Turns {
         // A device just let go is the first waiting person's, not whoever
         // asks next.
         let promised = !self.held.contains_key(&device)
-            && self.asked.iter().any(|first| {
-                device_of(first.action.kind) == Some(device)
-                    && rank(request.from) >= rank(first.from)
-            });
+            && self
+                .asked
+                .iter()
+                .any(|first| device_of(first.action.kind) == Some(device) && !reflex(request));
         if promised {
             return self.wait_or_pass(request);
         }
@@ -360,7 +362,7 @@ impl Turns {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
-            if rank(request.from) >= turn.rank {
+            if !goes_before(request, turn, device) {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost. One only, as a second would land on other words.
                 if request.when.is_some()
@@ -388,6 +390,7 @@ impl Turns {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 rank: rank(request.from),
+                asked: by_a_person(request),
                 until_us: now_us.saturating_add(lasts_us(request)),
             },
         );
@@ -648,6 +651,7 @@ impl Turns {
                         id: request.id.clone(),
                         cause: request.cause.clone(),
                         rank: rank(request.from),
+                        asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
                 );
@@ -661,8 +665,9 @@ impl Turns {
     fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
         let id = request.id.clone();
-        let cause = request.cause.clone();
-        let priority = priority_of(request.from);
+        // A part takes `person` only with the line, or the call, it is for.
+        let cause = request.cause.clone().or_else(|| request.asked_by.clone());
+        let priority = claim_of(request);
         let what = action.what.trim();
         match action.kind {
             ActionKind::Body => {
@@ -840,6 +845,46 @@ pub fn holds_us(kind: ActionKind) -> u64 {
         MOVE_HOLDS_US
     } else {
         HOLDS_US
+    }
+}
+
+/// The claim one request is sent under: `person` for what a person asked for,
+/// as every part knows it by (the contract's claim lines). A light keeps its asker's: over the person's
+/// own light from the app or a switch it would hide what they set since.
+fn claim_of(request: &ActRequest) -> Priority {
+    if request.action.kind != ActionKind::Light && by_a_person(request) {
+        Priority::Person
+    } else {
+        priority_of(request.from)
+    }
+}
+
+/// Turning to someone who called the lamp by name: the one reflex that asks
+/// here.
+fn called(request: &ActRequest) -> bool {
+    request.from == ActFrom::Attention
+        && request.action.args.get("why").and_then(Value::as_str) == Some("called")
+}
+
+/// Whether a request waits for nobody: turning to a call, or a person's own
+/// app or computer.
+fn reflex(request: &ActRequest) -> bool {
+    called(request) || request.from == ActFrom::App
+}
+
+/// Whether a request goes before the turn that holds its device, and cuts it:
+/// what a person asked for goes before the lamp's own, and never the other way
+/// round. Between two of one kind, the rank. The voice can't cut a talk under
+/// way yet, so there the answer waits it out.
+fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
+    let first = rank(request.from) < turn.rank;
+    if reflex(request) {
+        return first;
+    }
+    match (by_a_person(request), turn.asked) {
+        (true, false) => first || device != Device::Voice,
+        (_, true) => false,
+        (false, false) => first,
     }
 }
 
@@ -1263,6 +1308,49 @@ mod tests {
             }
         }
         assert_eq!(played, ["d1", "d2"]);
+    }
+
+    /// A dance a person asked for cuts the lamp's own move, and nothing of the lamp's own cuts the
+    /// dance: only a call by name does. It is sent as the person's, with the line it answers, which
+    /// is how each part knows it; the lamp's own move and light never are.
+    #[test]
+    fn what_a_person_asked_for_goes_before_the_lamps_own() {
+        let no = &unjudged;
+        let mut dance = req("d1", "l1", "thought", "body", "happy_wiggle");
+        dance.cause = None;
+        dance.asked_by = Some("l1".into());
+        let priority = |taken: &Taken| match given(taken) {
+            Ask::Move { priority, .. } | Ask::Light { priority, .. } => *priority,
+            other => panic!("{other:?}"),
+        };
+        let mut turns = Turns::new();
+        let own = req("s1-0", "s1", "thought", "body", "nod");
+        assert_eq!(
+            priority(&turns.request(&own, &open(), no, 0)),
+            Priority::Skill
+        );
+        let taken = turns.request(&dance, &open(), no, 10);
+        assert_eq!(priority(&taken), Priority::Person);
+        assert!(
+            matches!(given(&taken), Ask::Move { cause: Some(cause), .. } if cause == "l1"),
+            "{taken:?}"
+        );
+        let mark = req("m1", "l0", "talk", "body", "laugh");
+        for lamps in [&turn_to("a1", Some("arrived")), &mark] {
+            assert_eq!(
+                turns.request(lamps, &open(), no, 20),
+                Taken::Passed("busy"),
+                "{lamps:?}"
+            );
+        }
+        let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
+        assert_eq!(priority(&taken), Priority::Conversation);
+        let mut warm = req("d2", "l1", "thought", "light", "warm");
+        warm.asked_by = Some("l1".into());
+        assert_eq!(
+            priority(&turns.request(&warm, &open(), no, 40)),
+            Priority::Skill
+        );
     }
 
     /// What a person asked for is never held: a hold on the lamp's own moves that comes while it

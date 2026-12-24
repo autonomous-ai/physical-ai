@@ -85,8 +85,15 @@ light and a paired computer's moves go as before.
   `pai-actions`' (`what` its name, `args` its arguments). A talk, a task, a note
   and a marked act don't come this way (`not_carried`). Each part has its own
   thread, so a talk being worded holds up no move the talker asks meanwhile.
-- **What a person asked for waits its turn** (`waits`): a request with
-  `asked_by`, or a talk with `answers`, once its line is called. Several go in
+- **What a person asked for goes before the lamp's own**: a request with
+  `asked_by`, or a talk with `answers`, once its line is called. It cuts the
+  lamp's own move or run, and none of the lamp's own cuts it; only turning to a
+  call by name, a person's app or a stop does. It is sent as `person`, with its
+  cause, or the line itself when it names none, which is how each part knows it
+  (a light keeps its asker's claim, so it never hides a light the person set
+  since). The voice can't cut a talk yet, so an answer waits the lamp's remark
+  out.
+- **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
   next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
   computer taking the head (`leased`). Moves asked for under one `cause` are one
