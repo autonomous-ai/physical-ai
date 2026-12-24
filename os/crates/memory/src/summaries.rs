@@ -1634,74 +1634,150 @@ mod tests {
         );
     }
 
-    /// A known person's rich note holds their newest nightly facts in
-    /// `"learned"` (#10740): at most [`crate::days::LEARNED_MOST`], newest
-    /// first, said with no end day (as `about_me` reads them), never
-    /// another person's, an inactive one, an app's or a private kind; not
-    /// in `source_ids`. Not in a note without `rich`, nor in the room's.
-    #[test]
-    fn a_rich_note_holds_the_persons_newest_said_facts_in_learned() {
-        let mut s = Scratch::new("note-learned");
-        for (person, text, at) in [
-            (MAI, "Mai kept thing.".to_owned(), NOW + 1),
-            (LAN, "Lan fact.".to_owned(), NOW + 2),
-            (MAI, "Mai gone fact.".to_owned(), NOW + 3),
-            (MAI, "Mai app fact.".to_owned(), NOW + 4),
-            (MAI, "Mai maybe fact.".to_owned(), NOW + 5),
-            (MAI, "Mai plan fact.".to_owned(), NOW + 6),
-            (MAI, "Mai might move fact.".to_owned(), NOW + 7),
-            (MAI, "Mai pays $40 a week fact.".to_owned(), NOW + 8),
-        ]
-        .into_iter()
-        .chain((0..40).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
-        {
+    /// Mai's and Lan's lines kept at `at`, then made nightly facts as the
+    /// night files them: every text with " fact" a fact, "maybe" filed
+    /// `maybe`, "plan" filed `plan` with an end day, "until" `said` with an
+    /// end day, the rest `said`.
+    fn learned_facts(s: &mut Scratch, lines: &[(&str, String, u64)]) {
+        for (person, text, at) in lines {
             let kept = s.ask(
                 json!({"op":"remember","person":person,"at_unix_ms":at,"text":text}),
-                NOW + 50,
+                NOW + 500,
             );
             assert_eq!(kept["ok"], true, "{kept}");
         }
         for sql in [
             "UPDATE entries SET kind='observation',category='fact' WHERE text LIKE '% fact%'",
-            "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) SELECT rid,person,'fact','2026-10-13',CASE WHEN text LIKE '%plan%' THEN '2026-10-27' END,CASE WHEN text LIKE '%maybe%' THEN '{\"strength\":\"maybe\"}' WHEN text LIKE '%plan%' THEN '{\"strength\":\"plan\"}' ELSE '{\"strength\":\"said\"}' END FROM entries WHERE category='fact'",
-            "UPDATE entries SET active=0 WHERE text='Mai gone fact.'",
-            "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app fact.'",
+            "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) SELECT rid,person,'fact','2026-10-13',CASE WHEN text LIKE '%plan%' OR text LIKE '%until%' THEN '2026-10-27' END,CASE WHEN text LIKE '%maybe%' THEN '{\"strength\":\"maybe\"}' WHEN text LIKE '%plan%' THEN '{\"strength\":\"plan\"}' ELSE '{\"strength\":\"said\"}' END FROM entries WHERE category='fact'",
         ] {
             s.1.db.execute(sql, []).unwrap();
         }
-        let open = |s: &mut Scratch, person: Option<&str>, session: &str, rich: bool| {
-            let mut request = json!({"op":"session_open","session":session,"rich":rich});
-            if let Some(person) = person {
-                request["person"] = json!(person);
-            }
-            let opened = s.ask(request, NOW + 60);
-            assert_eq!(opened["ok"], true, "{opened}");
-            let note: Value =
-                serde_json::from_str(opened["snapshot"]["note"].as_str().unwrap()).unwrap();
-            (note, opened["snapshot"]["source_ids"].clone())
-        };
-        let texts = |note: &Value| -> Vec<String> {
-            note["learned"]
-                .as_array()
-                .map_or(&[][..], Vec::as_slice)
-                .iter()
-                .map(|fact| fact["text"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let (note, ids) = open(&mut s, Some(MAI), "mai", true);
-        let learned = texts(&note);
+    }
+
+    fn open_note(
+        s: &mut Scratch,
+        person: Option<&str>,
+        session: &str,
+        rich: bool,
+        cap: usize,
+    ) -> (Value, Value) {
+        let mut request =
+            json!({"op":"session_open","session":session,"rich":rich,"max_bytes":cap});
+        if let Some(person) = person {
+            request["person"] = json!(person);
+        }
+        let opened = s.ask(request, NOW + 600);
+        assert_eq!(opened["ok"], true, "{opened}");
+        let text = opened["snapshot"]["note"].as_str().unwrap();
+        assert!(text.len() <= cap, "{text}");
+        (
+            serde_json::from_str(text).unwrap(),
+            opened["snapshot"]["source_ids"].clone(),
+        )
+    }
+
+    fn learned_texts(note: &Value) -> Vec<String> {
+        note["learned"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|fact| fact["text"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// With `PAI_MEMORY_NOTE_LEARNED` (#10740), a known person's rich note
+    /// holds their newest nightly facts in `"learned"`: at most
+    /// [`crate::days::LEARNED_MOST`], newest first, by the night's stored
+    /// labels only. Each left-out fact is newer than every told one, so
+    /// each filter bites alone: another person's, an inactive one, an
+    /// app's, a `maybe`, a `plan`, one with an end day, and one citing a
+    /// kept thing or what rests on one (only such a fact may name a private
+    /// kind). Not in `source_ids`. Off, in a note without `rich` or in the
+    /// room's, no field.
+    #[test]
+    fn a_rich_note_holds_the_persons_newest_said_facts_in_learned() {
+        let mut s = Scratch::new("note-learned");
+        let lines: Vec<(&str, String, u64)> = [
+            (MAI, "Mai kept thing.", NOW + 1),
+            (MAI, "Mai profile line.", NOW + 2),
+            (LAN, "Lan fact.", NOW + 100),
+            (MAI, "Mai gone fact.", NOW + 101),
+            (MAI, "Mai app fact.", NOW + 102),
+            (MAI, "Mai maybe fact.", NOW + 103),
+            (MAI, "Mai plan fact.", NOW + 104),
+            (MAI, "Mai until fact.", NOW + 105),
+            (MAI, "Mai pays $40 a week fact.", NOW + 106),
+            (MAI, "Mai rests on the profile fact.", NOW + 107),
+        ]
+        .into_iter()
+        .map(|(person, text, at)| (person, text.to_owned(), at))
+        .chain((0..40).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
+        .collect();
+        learned_facts(&mut s, &lines);
+        for sql in [
+            "UPDATE entries SET active=0 WHERE text='Mai gone fact.'",
+            "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app fact.'",
+            "UPDATE entries SET kind='observation',category='profile' WHERE text='Mai profile line.'",
+            "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai pays $40 a week fact.' AND k.text='Mai kept thing.'",
+            "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai profile line.' AND k.text='Mai kept thing.'",
+            "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai rests on the profile fact.' AND k.text='Mai profile line.'",
+        ] {
+            s.1.db.execute(sql, []).unwrap();
+        }
+        let (off, _) = open_note(&mut s, Some(MAI), "off", true, 16_384);
+        assert!(off.get("learned").is_none(), "{off}");
+        s.1.enable_note_learned();
+        let (note, ids) = open_note(&mut s, Some(MAI), "mai", true, 16_384);
         let newest: Vec<String> = (8..40).rev().map(|n| format!("Mai fact {n}.")).collect();
-        assert_eq!(learned, newest, "{note}");
-        assert_eq!(learned.len(), crate::days::LEARNED_MOST);
+        assert_eq!(learned_texts(&note), newest, "{note}");
+        assert_eq!(newest.len(), crate::days::LEARNED_MOST);
         for fact in note["learned"].as_array().unwrap() {
             assert!(!ids.as_array().unwrap().contains(&fact["id"]), "{ids}");
         }
-        assert_eq!(note["facts"][0]["text"], "Mai kept thing.", "{note}");
-        let (lan, _) = open(&mut s, Some(LAN), "lan", true);
-        assert_eq!(texts(&lan), ["Lan fact."], "{lan}");
-        let (plain, _) = open(&mut s, Some(MAI), "plain", false);
+        assert_eq!(note["facts"], off["facts"], "{note}");
+        let (lan, _) = open_note(&mut s, Some(LAN), "lan", true, 16_384);
+        assert_eq!(learned_texts(&lan), ["Lan fact."], "{lan}");
+        let (plain, _) = open_note(&mut s, Some(MAI), "plain", false, 1_200);
         assert!(plain.get("learned").is_none(), "{plain}");
-        let (room, _) = open(&mut s, None, "room", true);
+        let (room, _) = open_note(&mut s, None, "room", true, 1_200);
         assert!(room.get("learned").is_none(), "{room}");
+    }
+
+    /// The band adds at most [`crate::days::LEARNED_BYTES`], and on a small
+    /// cap (the Live route's 1,200 bytes) it takes only what the promises,
+    /// kept things and preferences leave: their facts are the same as with
+    /// the switch off, the note stays within the cap, and the band is the
+    /// newest that fit, ended by the first that does not.
+    #[test]
+    fn the_learned_band_keeps_its_byte_bound_and_leaves_the_notes_facts_first() {
+        let mut s = Scratch::new("note-learned-bytes");
+        let pad = "x".repeat(250);
+        let lines: Vec<(&str, String, u64)> = (0..4)
+            .map(|n| (MAI, format!("Mai kept thing {n}."), NOW + 1 + n))
+            .chain((0..32).map(|n| (MAI, format!("Mai fact {n} {pad}."), NOW + 10 + n)))
+            .collect();
+        learned_facts(&mut s, &lines);
+        let newest: Vec<String> = (0..32)
+            .rev()
+            .map(|n| format!("Mai fact {n} {pad}."))
+            .collect();
+        let (off, _) = open_note(&mut s, Some(MAI), "off", true, 1_200);
+        s.1.enable_note_learned();
+        let (wide, _) = open_note(&mut s, Some(MAI), "wide", true, 16_384);
+        let told = learned_texts(&wide);
+        assert!(
+            !told.is_empty() && told.len() < crate::days::LEARNED_MOST,
+            "{wide}"
+        );
+        assert_eq!(told[..], newest[..told.len()]);
+        let band = json!(wide["learned"]).to_string().len();
+        assert!(band <= crate::days::LEARNED_BYTES, "{band}");
+        assert!(band + 300 > crate::days::LEARNED_BYTES, "{band}");
+        let (live, _) = open_note(&mut s, Some(MAI), "live", true, 1_200);
+        assert_eq!(live["facts"], off["facts"], "{live}");
+        assert_eq!(live["facts"].as_array().unwrap().len(), 4, "{live}");
+        let told = learned_texts(&live);
+        assert!(!told.is_empty() && told.len() < 4, "{live}");
+        assert_eq!(told[..], newest[..told.len()]);
     }
 }

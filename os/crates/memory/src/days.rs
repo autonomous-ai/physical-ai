@@ -67,16 +67,21 @@ pub const RICH_FACTS: usize = 20;
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
-/// With `rich`, a known person's own note also holds, in `"learned"`, at
-/// most this many of their newest nightly facts (#10740), adding at most
-/// [`LEARNED_BYTES`]; never the room's or another scope's.
-/// ponytail: a newest-first band of 32 lines, so a fact older than the 32
-/// newer ones is left to recall; rank by more than age if that cuts asks.
-/// The miss in #10740 needed the 12th, 13th and 19th newest; a nightly line
-/// is at most 200 bytes, about 80 told, so 32 fit 4 KiB with room, and a
-/// 3.2 KB note stays under half its 16 KB cap.
+/// With `rich` and [`NOTE_LEARNED_SWITCH`], a known person's own note also
+/// holds, in `"learned"`, at most this many of their newest nightly facts
+/// (#10740), adding at most [`LEARNED_BYTES`], in what its promises, kept
+/// things and preferences leave of the cap; never the room's or another
+/// scope's.
+/// ponytail: a newest-first band, so a fact older than the 32 newer ones is
+/// left to recall; rank by more than age if that cuts asks. A fact's claim
+/// is at most 300 bytes (`nightly::GIST_BYTES`), so the byte bound, a
+/// quarter of the default 16,384-byte cap, is the one that usually cuts.
+/// Not measured on a lamp yet.
 pub const LEARNED_MOST: usize = 32;
 pub const LEARNED_BYTES: usize = 4_096;
+/// `pai-memory`'s own switch for the `"learned"` band (#10740): off unless
+/// exactly `on` ([`Days::enable_note_learned`]).
+pub const NOTE_LEARNED_SWITCH: &str = "PAI_MEMORY_NOTE_LEARNED";
 /// A habit whose last day seen (the newest of its `days`) is more than
 /// this many days before today is no longer told (#9425): it fades from
 /// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
@@ -370,6 +375,9 @@ pub struct Days {
     /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
+    /// [`NOTE_LEARNED_SWITCH`]: a rich note holds the person's newest said
+    /// nightly facts. Off unless [`Self::enable_note_learned`].
+    pub(crate) learned_on: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -512,6 +520,7 @@ impl Days {
             unsent: None,
             about_me_more: false,
             about_me_threads: false,
+            learned_on: false,
             epoch: String::new(),
             recall_fused: false,
             semantic: None,
@@ -676,6 +685,12 @@ impl Days {
     /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
         self.about_me_threads = true;
+    }
+
+    /// Switches [`NOTE_LEARNED_SWITCH`] on (#10740): a known person's rich
+    /// note also holds their newest said nightly facts in `"learned"`.
+    pub fn enable_note_learned(&mut self) {
+        self.learned_on = true;
     }
 
     pub fn maintain(&mut self, now: u64) -> Result<u64> {
@@ -3009,29 +3024,12 @@ impl Days {
                 }
             }
         }
-        // Their newest nightly facts (#10740): after the habits, before the
-        // kept facts, newest first until one does not fit.
-        let mut learned: Vec<serde_json::Value> = vec![];
-        if own {
-            let without = render_with(&facts, &about, &summary, &told, &[]).len();
-            for fact in self.note_learned(person)? {
-                if learned.len() == LEARNED_MOST {
-                    break;
-                }
-                learned.push(fact);
-                let with = render_with(&facts, &about, &summary, &told, &learned).len();
-                if with > cap || with - without > LEARNED_BYTES {
-                    learned.pop();
-                    break;
-                }
-            }
-        }
-        // What the summaries, habits and learned facts add, which the
-        // profile band does not count.
-        let summary_bytes = render_with(&facts, &about, &summary, &told, &learned).len()
+        // What the summaries and habits add, which the profile band does
+        // not count.
+        let summary_bytes = render_with(&facts, &about, &summary, &told, &[]).len()
             - render_with(&facts, &None, &None, &[], &[]).len();
         let render =
-            |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told, &learned);
+            |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told, &[]);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
@@ -3125,8 +3123,26 @@ impl Days {
                 fact
             })
             .collect();
-        if !facts.is_empty() {
-            text = render(&facts);
+        // Their newest nightly facts (#10740): in what the promises, kept
+        // things and preferences leave of the cap, newest first until one
+        // does not fit.
+        let mut learned: Vec<serde_json::Value> = vec![];
+        if own && self.learned_on {
+            let without = render(&facts).len();
+            for fact in self.note_learned(person)? {
+                if learned.len() == LEARNED_MOST {
+                    break;
+                }
+                learned.push(fact);
+                let with = render_with(&facts, &about, &summary, &told, &learned).len();
+                if with > cap || with - without > LEARNED_BYTES {
+                    learned.pop();
+                    break;
+                }
+            }
+        }
+        if !facts.is_empty() || !learned.is_empty() {
+            text = render_with(&facts, &about, &summary, &told, &learned);
         }
         let note = Note {
             session: session.into(),
@@ -3178,23 +3194,21 @@ impl Days {
     }
 
     /// A known person's nightly facts for a `rich` note (#10740), newest
-    /// first: only their own, only ones they said with no end day
-    /// ([`crate::summaries::SAID_FACT`], [`crate::strength::Strength::of`], as `about_me`
-    /// reads them), never an app's and never a private kind
-    /// ([`crate::nightly::private`], as the habits are). Read only: not
-    /// facts of the note, not in `source_ids`, never marked used.
+    /// first, by the labels the night stored, no word check: only their
+    /// own, active, filed `said` with no end day
+    /// ([`crate::summaries::SAID_FACT`]), never an app's, and never one
+    /// citing a kept thing or what rests on one: only such a fact may name
+    /// health, medicine or money (`nightly`'s `privacy`, `private_kind`),
+    /// and what it rests on is in the note already. Read only: not facts
+    /// of the note, not in `source_ids`, never marked used.
     fn note_learned(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
         let rows: Vec<(u64, String)> = self
             .db
-            .prepare(&format!("SELECT id,text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category='fact' AND {} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT 256", crate::summaries::SAID_FACT))?
-            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare(&format!("SELECT id,text FROM entries e WHERE person=?1 AND active=1 AND kind='observation' AND category='fact' AND {} AND rid NOT IN (SELECT rid FROM app_facts) AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources k JOIN entries q ON q.rid=k.parent WHERE k.child=p.rid AND q.kind='kept'))) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2", crate::summaries::SAID_FACT))?
+            .query_map(params![person.as_str(), LEARNED_MOST as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows
             .into_iter()
-            .filter(|(_, text)| {
-                crate::strength::Strength::of(text) == crate::strength::Strength::Said
-                    && !crate::nightly::private(text)
-            })
             .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
             .collect())
     }
