@@ -1126,6 +1126,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     ] {
         assert!(pages.note(today, note).unwrap());
     }
+    let pages_dir = pages.root().to_owned();
     server.keeping_pages(pages);
     let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
     let stop = server.stopper();
@@ -1238,6 +1239,16 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     assert!(one.recv(WAIT).unwrap().is_some());
     assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
     assert!(all.recv(Duration::ZERO).unwrap().is_none());
+    // The pages' mark moves with each (contract 0.115), also when memory had none of it, for a
+    // part that was down then; not for a refused one.
+    let mark = || std::fs::read_to_string(pages_dir.join("forgot")).unwrap();
+    let had = mark();
+    let none = socket(&path, theirs(json!(PERSON)));
+    assert_eq!((&none["ok"], &none["removed"]), (&json!(true), &json!(0)));
+    let moved = mark();
+    assert_ne!(moved, had);
+    assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
+    assert_eq!(mark(), moved);
     stop.stop();
     worker.join().unwrap();
 }

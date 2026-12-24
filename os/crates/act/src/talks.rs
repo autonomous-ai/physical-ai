@@ -58,19 +58,17 @@ impl Talks {
     }
 
     /// The ends of the talks over by now. The voice says one after the other, so one before a talk
-    /// that is over has ended too: with no end of its own heard, how isn't known.
+    /// that is over has ended too, though not all of it was heard ([`Self::end_so_far`]).
     pub fn over(&mut self, now_us: u64) -> Vec<RobotOutcome> {
         let ends: Vec<Option<RobotOutcome>> =
             self.open.iter().map(|open| self.end_of(open)).collect();
         let Some(last) = ends.iter().rposition(Option::is_some) else {
             return Vec::new();
         };
-        let over = self.open.drain(..=last).zip(ends);
-        let over = over
-            .map(|(open, end)| {
-                end.unwrap_or_else(|| open.talk.outcome(Went::Failed, "not_known", now_us))
-            })
+        let over = (self.open.iter().zip(ends).take(last + 1))
+            .map(|(open, end)| end.unwrap_or_else(|| self.end_so_far(open, now_us)))
             .collect();
+        self.open.drain(..=last);
         self.let_go();
         over
     }
@@ -94,6 +92,23 @@ impl Talks {
         let said = &ends[..=undone.unwrap_or(ends.len() - 1)];
         end.took_ms = said.iter().map(|end| end.took_ms).sum();
         Some(end)
+    }
+
+    /// The end of a talk that is over with an end or its decision not heard: as its first words
+    /// ended. When those were said and more is known to follow, how that went isn't known; with
+    /// nothing heard of the first either, none of it is.
+    fn end_so_far(&self, open: &Open, now_us: u64) -> RobotOutcome {
+        let Some(first) = self.ends.iter().find(|end| end.ask == open.say) else {
+            return open.talk.clone().outcome(Went::Failed, "not_known", now_us);
+        };
+        let more = (self.says.iter())
+            .any(|says| says.contains(&open.say) && says.iter().any(|say| *say != open.say));
+        let mut end = open.talk.clone().said_of(first);
+        if more && end.outcome == Went::Did {
+            end.outcome = Went::Cut;
+            end.why = Some("not_known".to_owned());
+        }
+        end
     }
 
     fn idle(&self) -> bool {
@@ -221,5 +236,32 @@ mod tests {
         assert_eq!(over[0].why.as_deref(), Some("not_known"));
         assert_eq!(told(1), ("69-0", Went::Did));
         assert!(talks.idle());
+    }
+
+    /// The next talk is over first: the talker names a talk's asks once all of it is written.
+    #[test]
+    fn a_talk_heard_before_its_decision_ends_as_its_first_words_did() {
+        let mut talks = Talks::default();
+        worded(&mut talks, "68-0", "d-4-s1");
+        worded(&mut talks, "69-0", "d-5-s1");
+        worded(&mut talks, "70-0", "d-6-s1");
+        talks.ended(&end("d-4-s1", "did", None, None));
+        talks.decided(decision(&["d-5-s1", "d-5-s2"]));
+        talks.ended(&end("d-5-s1", "did", None, None));
+        talks.decided(decision(&["d-6-s1"]));
+        talks.ended(&end("d-6-s1", "did", None, None));
+        let over = talks.over(9);
+        let went: Vec<_> = over
+            .iter()
+            .map(|end| (end.outcome, end.why.as_deref()))
+            .collect();
+        assert_eq!(
+            went,
+            [
+                (Went::Did, None),
+                (Went::Cut, Some("not_known")),
+                (Went::Did, None)
+            ]
+        );
     }
 }

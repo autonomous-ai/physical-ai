@@ -316,6 +316,11 @@ và lệnh giữ của nó theo đồng hồ ấy.
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
+- **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
+  giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc
+  `fold` khác, một động tác, có người gọi tên hoặc nói với đèn, hoặc an toàn của chính thân đèn. Khi thân đèn phải nằm
+  xuống vì lý do riêng, `stand` kết thúc là `failed` kèm lý do. `act/now` quá 3 s (`pai-act` đã tắt) thì thân đèn lại theo
+  đồng hồ của nó.
 - **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
   `called` khi đèn nhìn người gọi tên nó, hoặc `other` là true khi một động tác đến bằng đường khác (cái gật đầu
   của giọng nói, động tác của ứng dụng). Kết quả của động tác luôn được báo trước khi `body/now` rời nó.

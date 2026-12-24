@@ -6443,10 +6443,7 @@ async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
         let asked = model.asked();
         assert_eq!(asked.len(), 2);
         let system = &asked[1].system;
-        assert!(
-            system.contains("said to you: \"tell me a story\""),
-            "{system}"
-        );
+        assert!(system.contains("- \"tell me a story\""), "{system}");
         assert!(system.contains("asked for nothing"), "{system}");
     }
 }

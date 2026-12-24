@@ -424,8 +424,9 @@ pub(super) struct KeptAnswer {
     /// comes after it is the agent's to say or not ([`cut_in_part`]).
     from: Option<usize>,
     /// The line that may say it hands it on, still unheard, to a newer one:
-    /// it was asked while that line was open ([`ask_ahead`]), or that line was
-    /// ended for it ([`answer_ready`]).
+    /// it was asked while that line was open ([`ask_ahead`]), that line was
+    /// ended for it ([`answer_ready`]), or it is for a line before its own too
+    /// ([`start_answer`]).
     goes_on: bool,
     /// It is what comes after an answer `sayer` cut in its middle, asked while
     /// `sayer` had no words: over once `sayer` has some.
@@ -469,10 +470,11 @@ impl Drop for KeptAnswer {
 /// [`Shared::kept_answer`] in place of any kept before, and read back for the
 /// line's own playback, which sets `sounded` once any of its sound is handed
 /// on. Not kept (a poisoned slot): the playback holds it, as before, and its
-/// end stops it.
+/// end stops it. `for_two`: it is told of a line before it whose answer nobody
+/// heard, so, unheard itself, it is handed on and told of as that one was.
 pub(super) fn start_answer(
     shared: &Shared,
-    request: u64,
+    (request, for_two): (u64, bool),
     chat: BoxStream<'static, net::Result<ChatEvent>>,
     sounded: Arc<AtomicBool>,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -492,7 +494,7 @@ pub(super) fn start_answer(
         sounded,
         stopped: Arc::clone(&stopped),
         from: None,
-        goes_on: false,
+        goes_on: for_two,
         rest: false,
     };
     match shared.kept_answer.lock() {

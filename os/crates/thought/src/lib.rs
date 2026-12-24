@@ -13,6 +13,7 @@ pub mod rest;
 pub mod route;
 pub mod seen;
 pub mod stream;
+pub mod thinking;
 
 /// Why the program can't go on, in words for its journal.
 pub type Failed = String;

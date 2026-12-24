@@ -351,6 +351,29 @@ pub(crate) static LEAN: Clip = Clip {
     frames: &lean(),
 };
 
+/// `body/move`'s `stand` and `fold` (contract 0.119): not clips to play, but the arm's own way up
+/// or down, asked as any move is and over once the lamp is there ([`is_posture`]).
+pub(crate) static STAND: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::STAND,
+    step_ms: 100,
+    frames: &[[0; 5]; 2],
+};
+/// See [`STAND`].
+pub(crate) static FOLD: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::FOLD,
+    ..STAND
+};
+
+/// The one of [`STAND`] and [`FOLD`] with this name.
+pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
+    [&STAND, &FOLD].into_iter().find(|clip| clip.name == name)
+}
+
+/// Whether it is [`STAND`] or [`FOLD`] itself, not a sent move of that name.
+pub(crate) fn is_posture(clip: &'static Clip) -> bool {
+    std::ptr::eq(clip, &STAND) || std::ptr::eq(clip, &FOLD)
+}
+
 /// The lean's frame from which a newer move may take over
 /// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
 /// lean played at another pace hands over at the same share of it.
