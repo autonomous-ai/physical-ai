@@ -666,6 +666,7 @@ fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
+    const CONSENTS: &[Writer] = pai_msgs::ConsentState::WRITERS;
     if service == ACT_ASK {
         ACT
     } else if service == GATE_ASK_STOP {
