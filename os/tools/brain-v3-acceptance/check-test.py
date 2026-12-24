@@ -1807,6 +1807,20 @@ def looks_line_test():
     expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
 
 
+def idle_sitting_test():
+    def run(minutes, swings):
+        r = Recording().world(1.0)
+        for k in range(int(minutes * 60 * 10)):
+            at = 2.0 + k / 10
+            yaw = 80 * math.sin(at * 2) if swings and at > 100 else 0
+            r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+                                            "position": [yaw * 2 * math.pi / 4096, 0, 0, 0, 0]})
+        return r.world(minutes * 60 + 3).run("idle-sitting")
+    expect("idle-sitting: a body that rests is counted", run(7, False), 0, "Moves | 0, 0% of the time")
+    expect("idle-sitting: one that swings by itself is told", run(7, True), 0, "a minute (base_yaw)")
+    expect("idle-sitting: too short is no case", run(3, False), 1, "FAIL case-counted")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -2020,6 +2034,7 @@ def main():
     same_ask_test()
     need_focus_test()
     looks_line_test()
+    idle_sitting_test()
     learned_test()
     note_test()
     first_minute_test()

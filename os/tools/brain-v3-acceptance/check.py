@@ -21,6 +21,7 @@ import base64
 import bisect
 import datetime
 import glob
+import importlib.util
 import json
 import math
 from collections import Counter
@@ -41,7 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3173,6 +3174,28 @@ def scene_seam_looks_line(messages, report, args, requests):
     back = turned_back(path, SWING_COUNTS)
     report.check(not back, "no-swing", f"the base swung back {len(back)} time(s), the most {max(c for _, c in back):.0f} counts, "
                  f"first at {back[0][0]:.1f} s" if back else f"the base never went {SWING_COUNTS} counts back the way it came")
+
+
+# The lamp has risen and turned to him by then.
+IDLE_FROM_S = 40
+
+
+def scene_idle_sitting(messages, report, args, requests):
+    """He sits there and nobody asks for anything: what the body does by itself, counted as the test lamp's idle half hour is
+    (`living-score/idle.py`). Told, not judged: two builds are compared by their tables."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "living-score", "idle.py")
+    spec = importlib.util.spec_from_file_location("idle", path)
+    idle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(idle)
+    with open(args.recording) as rows:
+        lines = [row for row in rows if any(f'"{topic}"' in row for topic in ("body/joint_states", "body/now", "body/gesture"))]
+    began = min((m.recv_us for m in messages), default=0) + IDLE_FROM_S * 1_000_000
+    counted = idle.count([row for row in lines if json.loads(row).get("recv_us", 0) >= began])
+    if not report.check(counted is not None and counted["minutes"] >= 5, "case-counted",
+                        f"{counted['minutes'] if counted else 0} minutes of the body's place after its first {IDLE_FROM_S} s"):
+        return
+    for line in idle.table(counted).splitlines()[2:]:
+        report.say("INFO", "idle", line.strip("| "))
 
 
 def scene_seam_forget(messages, report, args, requests):
