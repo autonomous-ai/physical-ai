@@ -374,6 +374,9 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
     for file in [&key, &settings] {
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
+    // One start at a time: a port found free is another's too until its program has it.
+    static STARTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let starting = STARTS.lock().unwrap();
     let listen = free_port();
     let mut mind = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-mind"))
@@ -389,6 +392,7 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
             .unwrap(),
     );
     wait_for_the_door(listen, &mut mind.0);
+    drop(starting);
     let before = standin.asked().len();
     let now = pai_bus::monotonic_us();
     let ask = serde_json::json!({"line": "line-7", "words": case["words"], "who": null,
