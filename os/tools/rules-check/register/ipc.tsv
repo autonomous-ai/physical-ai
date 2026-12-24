@@ -1,0 +1,3 @@
+ipc/day_record.rs QUEUE	plumbing	the most rows of the day's record waiting to be handed to memory
+ipc/day_record.rs SAYS	plumbing	how often lost rows are told in the journal
+ipc/day_record.rs TAKES	plumbing	the private ask's timeout

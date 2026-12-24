@@ -10,7 +10,7 @@
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
-    SaidLine, Speech, Voice, VoiceState,
+    MindCause, MindDecision, SaidLine, Speech, Voice, VoiceState,
 };
 use std::collections::VecDeque;
 
@@ -30,11 +30,7 @@ pub const REST_MOVES: [&str; 6] = [
 /// tells a reply that never ended as cut after a few seconds, so one not
 /// told by then was lost on the way, and nothing is said of it.
 pub const REPLY_KEPT_US: u64 = 60_000_000;
-/// A line the voice begins this soon after the mind's decision to speak is
-/// that decision's. The mind decides before its words stream, so the first
-/// words follow within the answer time (never past 3 s, decision 7).
-pub const DECISION_US: u64 = 5_000_000;
-/// At most this many decisions given to a line are remembered.
+/// At most this many of the mind's decisions are remembered.
 pub const DECIDED_KEPT: usize = 16;
 /// At most this many replies waiting for their line.
 pub const REPLIES_KEPT: usize = 16;
@@ -62,17 +58,14 @@ pub struct Outcomes {
     ended_us: Option<u64>,
     /// The voice's state and since when.
     voice: Option<(Voice, u64)>,
-    /// Replies whose words began, by request, with when and their cause.
-    replies: VecDeque<(u64, u64, Option<String>)>,
+    /// Replies whose words began, by request, with when.
+    replies: VecDeque<(u64, u64)>,
     /// A line other than a reply that began and has not ended: ask, kind,
-    /// when, cause.
-    line: Option<(String, String, u64, Option<String>)>,
-    /// The mind's newest decision that said something, not yet given to a
-    /// line: its id and when.
-    decision: Option<(String, u64)>,
-    /// The decisions already given to a line, newest last: a decision said
-    /// again under its id is the same one, and gives no second line.
-    decided: VecDeque<String>,
+    /// when.
+    line: Option<(String, String, u64)>,
+    /// The mind's newest decisions that said something to a person's line,
+    /// newest last: each its id, and the lines it answers.
+    decided: VecDeque<(String, Vec<String>)>,
     out: Vec<RobotOutcome>,
 }
 
@@ -170,6 +163,7 @@ impl Outcomes {
             why,
             by,
             by_ask: None,
+            from: None,
             at_us,
             took_ms: began_us.map_or(0, |began| at_us.saturating_sub(began) / 1_000),
             undone: Vec::new(),
@@ -264,11 +258,10 @@ impl Outcomes {
         }
         if was == Some(Voice::Speaking)
             && state.state != Voice::Speaking
-            && let Some((ask, kind, began, cause)) = self.line.take()
+            && let Some((ask, kind, began)) = self.line.take()
         {
-            self.end_caused(
+            self.end(
                 ask,
-                cause,
                 Actor::Voice,
                 &kind,
                 Went::Did,
@@ -283,11 +276,10 @@ impl Outcomes {
     /// The voice is gone, or began again: what it had begun failed.
     pub fn voice_gone(&mut self, at_us: u64) {
         self.voice = None;
-        if let Some((ask, kind, began, cause)) = self.line.take() {
+        if let Some((ask, kind, began)) = self.line.take() {
             let why = Some("voice_gone".into());
-            self.end_caused(
+            self.end(
                 ask,
-                cause,
                 Actor::Voice,
                 &kind,
                 Went::Failed,
@@ -297,12 +289,11 @@ impl Outcomes {
                 Some(began),
             );
         }
-        for (request, began, cause) in std::mem::take(&mut self.replies) {
+        for (request, began) in std::mem::take(&mut self.replies) {
             let why = Some("voice_gone".into());
             let ask = format!("voice-{request}");
-            self.end_caused(
+            self.end(
                 ask,
-                cause,
                 Actor::Voice,
                 "reply",
                 Went::Failed,
@@ -320,33 +311,34 @@ impl Outcomes {
         let Some(request) = speech.request else {
             return;
         };
-        if self.replies.iter().any(|(held, _, _)| *held == request) {
+        if self.replies.iter().any(|(held, _)| *held == request) {
             return;
         }
-        let cause = self.cause(at_us);
-        self.replies.push_back((request, at_us, cause));
+        self.replies.push_back((request, at_us));
         while self.replies.len() > REPLIES_KEPT {
             self.replies.pop_front();
         }
     }
 
-    /// `voice/line`: a reply when it played to its end or was cut; any
+    /// `voice/line`: a reply when it played to its end or was cut, naming
+    /// the line it answers (contract 0.124); any
     /// other line as it begins. A line that says a Brain v3 ask (its `ask`)
     /// is the voice's to end with its own outcome (#11909), so it is not
-    /// begun here, though the line before it still ends as it begins; it
-    /// takes no decision of the mind's as its cause.
+    /// begun here, though the line before it still ends as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         if line.source == LineSource::Reply {
             let Some(request) = line.request else {
                 return;
             };
-            let (began, cause) = self
+            let began = self
                 .replies
                 .iter()
-                .position(|(held, _, _)| *held == request)
+                .position(|(held, _)| *held == request)
                 .and_then(|at| self.replies.remove(at))
-                .map_or((None, None), |(_, began, cause)| (Some(began), cause));
-            let cause = cause.or_else(|| began.and_then(|began| self.cause_after(began)));
+                .map(|(_, began)| began);
+            // One of the voice's own lines is no decision of the mind's.
+            let answers = line.answers.as_deref().filter(|_| line.own.is_none());
+            let cause = answers.and_then(|line| self.cause(line));
             let outcome = if line.cut { Went::Cut } else { Went::Did };
             let ask = format!("voice-{request}");
             self.end_caused(
@@ -363,10 +355,9 @@ impl Outcomes {
             return;
         }
         // The line before it ended as this one began.
-        if let Some((ask, kind, began, cause)) = self.line.take() {
-            self.end_caused(
+        if let Some((ask, kind, began)) = self.line.take() {
+            self.end(
                 ask,
-                cause,
                 Actor::Voice,
                 &kind,
                 Went::Did,
@@ -377,10 +368,7 @@ impl Outcomes {
             );
         }
         if line.ask.as_deref().is_some_and(pai_msgs::is_id) {
-            // Its cause is the voice's outcome's, from the ask. A pending
-            // decision of the mind's is left alone: `voice/line` can't say
-            // whose a claimed line is, and a skill's would take the cause
-            // of the mind's answer (Reviewer 4's P2 on #11928).
+            // Its cause is the voice's outcome's, from the ask.
             return;
         }
         let kind = match line.source {
@@ -390,56 +378,35 @@ impl Outcomes {
             LineSource::Reply => "reply",
         };
         let ask = self.id("voice-line", at_us);
-        // One of the voice's own lines comes from no decision of the mind's,
-        // and leaves a pending one to the answer it is of.
-        let cause = if line.own.is_some() {
-            None
-        } else {
-            self.cause(at_us)
-        };
-        self.line = Some((ask, kind.into(), at_us, cause));
+        self.line = Some((ask, kind.into(), at_us));
     }
 
-    /// `mind/decision` (`pai-mind`): one that said something is the cause
-    /// of the next line the voice begins within [`DECISION_US`]. The voice
-    /// speaks what the mind hands back, one answer at a time, and says no
-    /// decision id itself.
-    pub fn decision(&mut self, id: &str, said: bool, at_us: u64) {
-        let known = self.decided.iter().any(|given| given == id)
-            || self.decision.as_ref().is_some_and(|(held, _)| held == id);
-        if said && pai_msgs::is_id(id) && !known {
-            self.decision = Some((id.into(), at_us));
+    /// `mind/decision` (`pai-mind`): one that said something to a person's
+    /// line is the cause of the reply to that line. What it says of its own
+    /// accord goes by `voice/say`, and carries its cause itself.
+    pub fn decision(&mut self, decision: &MindDecision) {
+        if !decision.said
+            || decision.cause != MindCause::Line
+            || self.decided.iter().any(|(id, _)| *id == decision.id)
+        {
+            return;
         }
-    }
-
-    /// The cause of a reply that began at `began` and ends with none: the
-    /// mind's decision, still held, that went out after its words had
-    /// begun, within [`DECISION_US`]. The mind hands its first words over
-    /// before its decision is published (#11952), so in a stall the voice
-    /// speaks first. Asked at the reply's end, so a decision the next reply
-    /// takes as it begins stays that reply's.
-    fn cause_after(&mut self, began: u64) -> Option<String> {
-        let (id, _) = self
-            .decision
-            .take_if(|(_, at)| *at >= began && *at - began <= DECISION_US)?;
-        self.decided.push_back(id.clone());
+        let mut lines = decision.also.clone();
+        lines.push(decision.cause_id.clone());
+        self.decided.push_back((decision.id.clone(), lines));
         while self.decided.len() > DECIDED_KEPT {
             self.decided.pop_front();
         }
-        Some(id)
     }
 
-    /// The cause of a line beginning at `at_us`: the mind's newest decision
-    /// that said something, once.
-    fn cause(&mut self, at_us: u64) -> Option<String> {
+    /// The cause of a reply to `line`: the mind's newest decision for it.
+    fn cause(&self, line: &str) -> Option<String> {
         let (id, _) = self
-            .decision
-            .take_if(|(_, at)| at_us >= *at && at_us - *at <= DECISION_US)?;
-        self.decided.push_back(id.clone());
-        while self.decided.len() > DECIDED_KEPT {
-            self.decided.pop_front();
-        }
-        Some(id)
+            .decided
+            .iter()
+            .rev()
+            .find(|(_, lines)| lines.iter().any(|told| told == line))?;
+        Some(id.clone())
     }
 
     /// `actions/done`: a command server's receipt. The voice's door, and the
@@ -489,13 +456,6 @@ impl Outcomes {
     /// with nothing said of them: how they went is not known.
     pub fn tick(&mut self, now_us: u64) {
         self.replies
-            .retain(|(_, began, _)| now_us.saturating_sub(*began) <= REPLY_KEPT_US);
-        if self
-            .decision
-            .as_ref()
-            .is_some_and(|(_, at)| now_us.saturating_sub(*at) > DECISION_US)
-        {
-            self.decision = None;
-        }
+            .retain(|(_, began)| now_us.saturating_sub(*began) <= REPLY_KEPT_US);
     }
 }

@@ -764,6 +764,8 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
         .map(|e| (e.ask.as_str(), e.outcome, e.by.as_deref()))
         .collect();
     assert_eq!(ends[0].what, "move.called", "{summary:?}");
+    assert_eq!(ends[0].from, Some(pai_msgs::OutcomeFrom::Reflex));
+    assert!(ends[1..].iter().all(|end| end.from.is_none()));
     assert_eq!(ends[0].outcome, Went::Did);
     assert_eq!(
         summary[1..],
@@ -1964,6 +1966,10 @@ fn after_a_turn(
     let mut ends: Vec<_> = (0..2)
         .map(|_| f.next())
         .inspect(|end| {
+            // Only one that came with no id of its asker's says what it came from.
+            let unasked = !["dance", "next"].contains(&end.ask.as_str());
+            let from = unasked.then_some(pai_msgs::OutcomeFrom::Other);
+            assert_eq!(end.from, from, "{end:?}");
             // One that lost to the other says which ask that was.
             let lost = [Some("replaced"), Some(Request::PLAYING)].contains(&end.why.as_deref());
             let other = if end.ask == "dance" { "next" } else { "dance" };

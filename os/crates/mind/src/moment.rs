@@ -888,13 +888,13 @@ impl Mind {
         decision: Decision,
     ) -> Decision {
         nothing.why.clone_from(&decision.quiet);
-        nothing.say = decision.says.first().cloned();
         let cause = json!({"cause": decision.cause, "cause_id": decision.cause_id});
         self.telling(&decision.id, cause, false).ended(
             &decision,
             decision.quiet.as_deref().unwrap_or_default(),
             "",
         );
+        nothing.say = decision.says.first().cloned();
         reply(nothing);
         self.publish(decision.clone()).await;
         decision

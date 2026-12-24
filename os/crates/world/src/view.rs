@@ -888,11 +888,9 @@ impl World {
         self.grown.settle();
     }
 
-    /// `mind/decision`: the cause of the voice's next line.
-    pub fn decision(&mut self, decision: &crate::contract::MindDecision, at_us: u64) {
-        self.grown
-            .outcomes
-            .decision(&decision.id, decision.said, at_us);
+    /// `mind/decision`: the cause of the reply to the line it answers.
+    pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
+        self.grown.outcomes.decision(decision);
     }
 
     /// An actor's own `robot/outcome`.
