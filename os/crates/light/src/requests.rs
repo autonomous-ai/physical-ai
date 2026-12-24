@@ -677,7 +677,6 @@ mod tests {
         assert!(from("control:pairing", Some(SDK_UNIT)));
         for unit in [
             "pai-skills.service",
-            "pai-choice.service",
             "pai-act.service",
             "pai-expression.service",
             "pai-cloud.service",
@@ -1156,11 +1155,11 @@ mod tests {
         for n in 0..60 {
             let at = n * S;
             let colour = if n % 3 == 0 { "blue" } else { "warm" };
-            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let asked = ask("pai-act", &format!("s{n}-0"), at + 10 * S, colour);
             let light = asked.light.clone();
             assert!(requests.take(asked, at, false));
             went.extend(look(&mut requests, at));
-            requests.reached("pai-choice", &light);
+            requests.reached("pai-act", &light);
         }
         went.extend(look(&mut requests, 80 * S));
         assert_eq!(went.len(), 60);
@@ -1168,14 +1167,14 @@ mod tests {
 
         let mut over = ask("skill:b", "b-1", 95 * S, "red");
         over.claim.priority = Priority::Person;
-        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
-        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(ask("pai-act", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-act", &Light::new(true, "blue", 3).unwrap());
         requests.take(over, 86 * S, false);
         requests.outranked(86 * S, |_, _| {});
-        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        requests.take(ask("pai-act", "h-2", 96 * S, "warm"), 87 * S, false);
         assert_eq!(
             look(&mut requests, 87 * S),
-            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-act"))
         );
     }
 

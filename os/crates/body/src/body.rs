@@ -9748,7 +9748,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
                 // An asker's next claim takes over its own claimed move on
                 // its way home (its hand-over point), as `blend` says a newer
-                // gesture of the same rank may: `pai-choice`'s look over the
+                // gesture of the same rank may: `pai-act`'s look over the
                 // way back of its own lean. Another asker's stays busy.
                 let own_next = handing_on
                     && asked_by >= by.0

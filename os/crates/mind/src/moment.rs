@@ -34,25 +34,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-/// The choice (pai-choice), until `pai-act` takes its place and it goes.
-pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
 /// The shared action layer (pai-act), which asks for the lamp's own minds' talks, each in its turn
 /// (contract 0.52, `docs/act.md`).
 pub const ACT: Writer = Writer::new("pai-act.service", "pai");
 /// What the virtual lamp's container sets (`LAMPOS_CONTAINER=1`); no product unit sets it.
 pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
 
-/// Who may ask: the choice and `pai-act`, each by its unit. Off Linux no kernel names a caller, and the virtual
+/// Who may ask: `pai-act`, by its unit. Off Linux no kernel names a caller, and the virtual
 /// lamp's container runs its parts under no unit: there the mind's own user is taken too, as
-/// pai-skills takes it for `skills/run`, the choice's other private ask. Without it the container's
-/// choice was refused here, and an `own` line, which has no plain way, was never said.
+/// pai-skills takes it for `skills/run`, `pai-act`'s other private ask. Without it the container's
+/// asker was refused here, and an `own` line, which has no plain way, was never said.
 pub fn callers() -> Vec<Writer> {
     callers_in(pai_env::var_os(CONTAINER_ENV).as_deref())
 }
 
 /// [`callers`] for the container variable's value.
 pub(crate) fn callers_in(container: Option<&std::ffi::OsStr>) -> Vec<Writer> {
-    let mut callers = vec![CHOICE, ACT];
+    let mut callers = vec![ACT];
     if cfg!(not(target_os = "linux")) || container.is_some_and(|value| value == "1") {
         callers.push(Writer::same_user());
     }

@@ -476,9 +476,8 @@ pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscr
     bus.subscribe_typed(pai_msgs::LightShow::TOPIC, name, pai_msgs::LightShow::TYPE)
 }
 
-/// The parts that ask the light for the stream: its steps' lights come through `pai-choice`, and
-/// through `pai-act` once it lands.
-const OWN_LIGHT_ASKERS: [&str; 2] = ["pai-choice", "pai-act"];
+/// The part that asks the light for the stream's steps.
+const OWN_LIGHT_ASKER: &str = "pai-act";
 
 /// What `light/show` says, in words for the moment: the request shown over the person's light
 /// if there is one, else the person's own; none when it says neither.
@@ -504,7 +503,7 @@ pub fn lit_of(show: &pai_msgs::LightShow, at_us: u64) -> Option<Lit> {
                 shows.push_str(&format!(", {kind}"));
             }
             let source = request.claim.source.as_str();
-            let whose = if OWN_LIGHT_ASKERS.contains(&source) {
+            let whose = if source == OWN_LIGHT_ASKER {
                 "the light you asked for"
             } else if source.starts_with("expression") {
                 "your mood's glow"
@@ -1668,7 +1667,7 @@ pub fn refused(why: &str) -> bool {
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
 }
 
-/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-choice`
+/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-act`
 /// says it only once `pai-call` took that line as for the lamp. The model may name it in the
 /// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
 /// named, a talk answers the line that started its step, or else the newest line this moment
