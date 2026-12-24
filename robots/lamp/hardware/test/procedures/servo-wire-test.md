@@ -33,11 +33,14 @@ bench/wire-test.sh ID IP quick    # 4 minutes: only the part at the test's speed
    see from which speed on it happens.
 
 At a drop the moving servo stops there. The test measures how long the power
-stays away while nothing moves, lifts the limp servos back and goes on. A servo
+stays away while nothing moves, lifts the limp servos back and goes on. A drop
+on a servo's way back to its place counts for it as well. A servo
 that only missed some answers but kept its torque is counted apart: HAT v2 lamps
 miss 85 to 2,700 answers in 25 minutes with nothing wrong. In the
-end the arm is folded with torque off, and the lamp's own body and updates stay
-off until the next boot. The last line is the answer:
+end, whatever stopped it, the arm and the head are down with torque off, and the
+lamp's own body and updates stay off until the next boot. With something under
+the arm it stands still instead and is held: it says `NOT folded`. The last line
+is the answer:
 
 | It says | It means |
 |---|---|

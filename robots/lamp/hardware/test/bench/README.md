@@ -15,7 +15,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   connection broke it asks the lamp whether its run is on. A run that is gone without a PASS or FAIL (the plug, a stop) ends the wait
   with exit 1 (`run-look.sh`, `run-watch.sh`), and an update of the lamp's own is waited for 17 minutes at most. It makes the
   spoken prompts an older kit did not have, and starts nothing from a copy of the kit outside git;
-  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
+  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE`, `V2_ANY_BUILD` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
   gets `~/.factory-lamp/kit/steps.sh` and a renamed one its own build's, out of this clone (`../tools/steps-for.sh`; it says
   so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
   lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
@@ -30,12 +30,16 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   steps at 50, and `pai-body`'s drop-in), then `rst.sh`. Kept only
   because nothing replaces it yet: lamp-body runs at 50 by default now, and `frun50.sh` leaves
   `lamp-body.service.d/zz-acceleration-50.conf` in /etc (updaters 12 and older refuse every build with it; from 13 on it is moved aside)
-- `holdsim-run.sh ID IP` — waits for the factory result, then `hold-sim.py ID` with lamp-body held off
+- `holdsim-run.sh ID IP` — waits for the factory result, then `hold-sim.py ID` with lamp-body held off; `systemctl stop hold-sim` on the
+  lamp ends it early, the arm folded and let go
 
 ## Resets and power-off
 
 - `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the
-  hotspot via opidev1 and powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
+  hotspot via opidev1 and powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT. A lamp with no air sensor
+  on its I2C bus is a normal lamp (the lead's standing order, 9 Dec): noted (`SEN63C_NOTE`), sent as partial, and it goes on; a
+  sensor that answers and gives no reading, or a wrong one, stops the reset. When the reset is done and only the check or the
+  power-off failed (opidev1 not reached), `rstoff.sh ID IP` alone finishes it
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS: the SEN63C gate,
   a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
 - every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the right host and the right board (the
@@ -81,7 +85,8 @@ to be rid of it would start every stopped part of a set-up lamp, lamp-body too.
 first two when they are sent over ssh (`cat`), beside the others in the same folder. Without it they change nothing.
 
 - `hw-check.sh ID [--restart-body]` — every hardware part; a silent, dead or busy mic is a FAIL, and any FAIL exits 1.
-  lamp-body is held off by the same hold file while the servos are read
+  lamp-body is held off by the same hold file while the servos are read, and left stopped with the servos let go (a hold that a
+  benchmark or the wire test left stays)
 - servo reads: `srvstat.py`, `srvread.py`, `readrate.py`, `rawread.py`, `sscan.py`, `temps.py`, `holdread.py`
 - torque off: `torqueoff.py ID` (reads torque back), `foldoff.py ID` (folds first), `cool.py ID`, `restread.py ID`.
   The arm is folded before any of them, as before every factory run; each refuses another lamp
