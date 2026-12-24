@@ -415,6 +415,7 @@ fn no_words_so_far_says_how_far_was_listened_to() {
     let none = |through| net::Listened {
         through,
         word_at: None,
+        settled: None,
     };
     // A second of the line before it, then its own, read every 10 ms from 5 s.
     own.carried(pai_audio::CAPTURE_RATE as usize);
@@ -431,8 +432,62 @@ fn no_words_so_far_says_how_far_was_listened_to() {
     own.listened(net::Listened {
         through: 2.0,
         word_at: Some(1.7),
+        settled: None,
     });
     assert_eq!(own.none_through(), None);
+}
+
+/// A line's words so far are told while it is still being said, each time
+/// speech to text settles more of it (contract 0.156). Words not settled yet
+/// are not told, and neither is the end of the request before it, sent again as
+/// its beginning, by itself.
+#[tokio::test]
+async fn an_open_lines_words_are_told_as_they_are_settled() {
+    let result = |through, word_at, settled: Option<&str>| net::Listened {
+        through,
+        word_at,
+        settled: settled.map(str::to_owned),
+    };
+    for (at, (results, expected)) in [
+        (
+            vec![
+                result(0.1, Some(0.05), None),
+                result(0.2, Some(0.1), Some("Hey Lamp,")),
+                result(0.3, None, None),
+                result(0.4, Some(0.3), Some("what time is it?")),
+            ],
+            vec!["Hey Lamp,", "Hey Lamp, what time is it?"],
+        ),
+        (vec![result(0.4, None, None)], vec![]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _thread = thread_held();
+        let request = 9_951 + at as u64;
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new([Ok("Hey Lamp, what time is it?".to_owned())].into()),
+            listened_to: Mutex::new([results].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let told: Arc<Mutex<Vec<String>>> = Arc::default();
+        let so_far = told.clone();
+        let mut engine = engine
+            .telling_words_so_far(Arc::new(move |of, words| {
+                assert_eq!(of, request);
+                so_far.lock().unwrap().push(words.to_owned());
+            }))
+            .settling(Arc::new(Settled::default()));
+        engine.submit(start(request));
+        for sequence in 1..=50 {
+            engine.submit(audio(request, sequence));
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(*told.lock().unwrap(), expected, "case {at}");
+    }
 }
 
 /// A called request is asked while a newer sound is still open, and its answer
@@ -443,7 +498,11 @@ fn no_words_so_far_says_how_far_was_listened_to() {
 async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
     let story = "Tell me a story.";
     // The request's last 1.5 s go first in the newer sound.
-    let listened = |through, word_at| net::Listened { through, word_at };
+    let listened = |through, word_at| net::Listened {
+        through,
+        word_at,
+        settled: None,
+    };
     for (at, (results, newer, over)) in [
         (vec![listened(2.0, None)], "", true),
         (
@@ -837,7 +896,11 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
         let base = 9_901 + 10 * at as u64;
         let results = results
             .into_iter()
-            .map(|(through, word_at)| net::Listened { through, word_at })
+            .map(|(through, word_at)| net::Listened {
+                through,
+                word_at,
+                settled: None,
+            })
             .collect();
         let script = Arc::new(Script {
             agent_route: true,
