@@ -986,7 +986,17 @@ fn a_lines_recall_is_not_asked_by_the_name_that_calls_the_lamp() {
     for (words, asked) in [
         ("Hey Lamp, are you there?", "are you there?"),
         ("hey lamp what did Biscuit chew", "what did Biscuit chew"),
-        ("Hi, Lamb. What time is it?", "What time is it?"),
+        ("Hi, Lamp. What time is it?", "What time is it?"),
+        ("Hi, Lamb. What time is it?", "Hi, Lamb. What time is it?"),
+        (
+            "Hey, Lam is coming to dinner.",
+            "Hey, Lam is coming to dinner.",
+        ),
+        ("Lam, my cousin, is here.", "Lam, my cousin, is here."),
+        (
+            "Hey, lamb is what I want for dinner.",
+            "Hey, lamb is what I want for dinner.",
+        ),
         ("Lamp, my sister is coming.", "my sister is coming."),
         ("What did Biscuit chew, Lamp?", "What did Biscuit chew"),
         ("Hey Lamp.", ""),
