@@ -1967,6 +1967,7 @@ async fn a_thing_named_again_has_its_newest_place() {
                 at_us: at * 1_000_000 - 100_000,
                 jpeg: vec![at as u8],
                 changed_pct: None,
+                large: None,
             }],
             ..Fresh::default()
         };

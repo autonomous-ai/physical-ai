@@ -1313,8 +1313,9 @@ impl Stream {
     }
 
     /// Where its eyes have been, by what its own steps named: `Your eyes: on him for 4 min now.
-    /// Before that: the mug, 20 s; nothing, 1 min.`, the newest first. Told it, the stream stayed
-    /// with someone who had just spoken in 3 plays of 3, not 1 (Builder 4's count on #12872).
+    /// Before that: the mug, 20 s; nothing, 1 min.`, the newest first. Told it, the stream
+    /// stayed with someone who had just spoken in 10 chains of 18, not 1 of 9, and in a quiet stretch
+    /// it settles sooner (Builder 4's count on #12872).
     pub(crate) fn eyes(&self, now_us: u64) -> Option<String> {
         let (held, which) = self.attends.as_ref()?;
         let mut text = format!(
