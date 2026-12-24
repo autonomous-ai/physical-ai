@@ -1752,8 +1752,9 @@ No health, money or other person's private matter is kept unless the
 person asked the lamp to remember it; an episode of a task they handed to
 their agent may name it too (#10672, `nightly::own_task`; not their
 reply to its news), no other kind. Profile lines join the session note's
-preferences; the rest are found by `search` and `recall` with
-`nightly:true`. Episodes, feelings and patterns fade after 90 days
+preferences, and a known person's newest said facts its `"learned"` field
+(#10740, memory-days.md "Learned facts in a person's note"); the rest are
+found by `search` and `recall` with `nightly:true`. Episodes, feelings and patterns fade after 90 days
 unused (found by a search or recall, or a pattern seen again, is use), and
 at the 512-item cap the least used of them gives way to a new item, never
 one resting on a kept thing. Nothing is spoken or shown. Any forget a person asks

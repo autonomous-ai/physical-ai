@@ -740,6 +740,28 @@ giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad
 Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
 note".
 
+## Điều đã học trong ghi chú của một người (`rich`, #10740)
+
+Với `rich:true`, ghi chú riêng của một người đã biết (id `p-`) có thêm trường
+`"learned"` (`[{id,text}]`, `Days::note_learned`): các điều hằng đêm mới nhất
+của chính họ, để câu hỏi kiểu "bạn đã biết gì về tôi?" tìm được một điều nói
+từ vài tuần trước mà không cần gọi công cụ (#10740: điều 27 ngày tuổi bị
+sót, vì danh sách điều trong ghi chú, các dòng recall của mind và
+`about_me` đều bỏ loại `fact`). Chỉ những điều chính họ nói, không có ngày
+hết hạn, đọc như `about_me` đọc (`summaries::SAID_FACT`, `Strength::of`):
+không bao giờ là `plan`, `maybe` hay điều có hạn tới một ngày; không bao giờ
+của người khác, đã không còn hiệu lực hay của một app; không bao giờ là loại
+riêng tư (`nightly::private`, như thói quen). Mới nhất trước, tối đa 32
+(`LEARNED_MOST`), thêm tối đa 4.096 byte (`LEARNED_BYTES`), lấy từ giới hạn
+sau thói quen và trước các điều; điều đầu tiên không vừa thì dừng. Lần sót
+cần điều mới thứ 12, 13 và 19; điều cũ hơn để recall tìm. Không phải điều:
+không nằm trong `source_ids` (64 nguồn của voice như trước), không bao giờ
+đánh dấu đã dùng; quên một điều thì ghi chú đã đóng băng mất hiệu lực. Ghi
+chú của căn phòng, của một phạm vi quy tắc, của khách và ghi chú không có
+`rich` không bao giờ có trường này; không có điều nào như vậy thì ghi chú
+giống hệt trước, từng byte. Bản tiếng Anh: [memory-days.md](../memory-days.md),
+"Learned facts in a person's note".
+
 ## Bản ghi dịch vụ (`service_record`, `PAI_SERVICE_RECORDS` của voice)
 
 Công tắc `PAI_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064; kế hoạch bản ghi
