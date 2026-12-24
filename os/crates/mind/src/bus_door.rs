@@ -140,10 +140,14 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
     }
 }
 
-/// `voice/line` and memory's forgets, read as a line is answered, and the lamp's lines of the
-/// last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
+/// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered, and the lamp's
+/// lines of the last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
+    /// Every line a person said, handed to the mind or not.
+    heard: Option<pai_bus::Subscriber>,
+    /// The newest [`crate::LINES_KEPT`] of those with words: when, its id, and its words.
+    heard_kept: VecDeque<(u64, String, String)>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
     /// When the newest forget came: 0 before any.
@@ -154,16 +158,63 @@ impl SaidLately {
     /// Subscribed from the start: both are events, which keep no value to read later. With no
     /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
     fn new(bus: &Bus) -> Self {
-        use pai_msgs::SaidLine;
+        use pai_msgs::{HearingLine, SaidLine};
         let forgets = subscribe_forgets(bus).ok();
         Self {
             lines: forgets.as_ref().and_then(|_| {
                 bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
                     .ok()
             }),
+            heard: forgets.as_ref().and_then(|_| {
+                bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
+                    .ok()
+            }),
+            heard_kept: VecDeque::new(),
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
+        }
+    }
+
+    /// Takes in what waits on the three topics.
+    fn read(&mut self) {
+        let Self {
+            lines,
+            heard,
+            heard_kept,
+            forgets,
+            kept,
+            forgot_us,
+        } = self;
+        if let Some(lines) = lines {
+            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
+                }
+            }
+        }
+        if let Some(heard) = heard {
+            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
+                    && line.check().is_ok()
+                    && let Some(words) = line.words
+                {
+                    heard_kept.push_back((message.header.at_us, line.line, words));
+                }
+            }
+        }
+        // Read after the lines, so a line is never kept past a forget that came after it.
+        if let Some(forgets) = forgets {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
+                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
+                heard_kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
+            }
+        }
+        while heard_kept.len() > crate::LINES_KEPT {
+            heard_kept.pop_front();
         }
     }
 }
@@ -519,28 +570,8 @@ impl Senses for BusSenses {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
         };
-        let SaidLately {
-            lines,
-            forgets,
-            kept,
-            forgot_us,
-        } = &mut *said;
-        if let Some(lines) = lines {
-            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
-                    && !line.text.trim().is_empty()
-                {
-                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
-                }
-            }
-        }
-        // Read after the lines, so a line is never kept past a forget that came after it.
-        if let Some(forgets) = forgets {
-            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
-                *forgot_us = message.header.at_us.max(*forgot_us);
-                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
-            }
-        }
+        said.read();
+        let kept = &mut said.kept;
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
@@ -555,6 +586,15 @@ impl Senses for BusSenses {
                 cut: *cut,
             })
             .collect()
+    }
+
+    fn heard_words(&self, line: &str) -> Option<String> {
+        let mut said = self.said.lock().ok()?;
+        said.read();
+        let mut heard = said.heard_kept.iter().rev();
+        heard
+            .find(|(_, id, _)| id == line)
+            .map(|(_, _, words)| words.clone())
     }
 
     fn forgot_us(&self) -> u64 {

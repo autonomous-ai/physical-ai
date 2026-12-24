@@ -7110,6 +7110,55 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     );
 }
 
+/// The stream answers a line the voice never handed the mind, or handed it with no words: its words
+/// are the voice's own telling of it, until a forget. Not the words of one still being said.
+#[tokio::test]
+async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
+    use pai_msgs::{HearingLine, MemoryForgot};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut heard = |id: &str, words: Option<&str>| {
+        let mut line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
+            "start_us": 1});
+        if let Some(words) = words {
+            line["words"] = words.into();
+        }
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+    };
+    heard("h-1.2-3", None);
+    heard("h-1.2-3", Some("guess what"));
+    heard("h-1.2-4", None);
+    let model = Scripted::new(vec![]);
+    let mind = Mind::new(model, senses, Arc::new(Kept::default()), Stage::none());
+    hear(&mind, line("h-1.2-3", "")).await;
+    let ask = |id: &str| {
+        let talk = mind.talk_of(&pai_msgs::MindTalk {
+            task: None,
+            id: "t-1.2-0".into(),
+            what: "ask what it is".into(),
+            answers: Some(id.into()),
+            args: Default::default(),
+        });
+        moment::talk_ask(&talk, false, false)
+    };
+    assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
+    assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
+    // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
+    if cfg!(not(target_os = "linux")) {
+        let mut memory = bus
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        memory
+            .publish_json(crate::clock::now_us(), &json!({}))
+            .unwrap();
+        assert!(ask("h-1.2-3").ends_with("It answers what the person just said to you."));
+    }
+}
+
 #[test]
 fn a_steps_awareness_is_current_by_its_own_time() {
     let minute = 60 * 1_000_000;
