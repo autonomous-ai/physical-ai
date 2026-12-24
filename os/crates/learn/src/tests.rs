@@ -15,6 +15,7 @@ fn outcome(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         by_ask: None,
         at_us,
         took_ms,
+        undone: Vec::new(),
     }
 }
 

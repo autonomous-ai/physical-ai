@@ -299,6 +299,34 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // A run that was done, without one of its steps; and no step is undone by being done.
+    let light = Undone {
+        what: "light".into(),
+        outcome: Went::Failed,
+        why: "not_reached".into(),
+        by: None,
+    };
+    let danced = |step: Undone| RobotOutcome {
+        undone: vec![step],
+        ..read.clone()
+    };
+    assert_eq!(danced(light.clone()).check(), Ok(()));
+    for bad in [
+        Undone {
+            outcome: Went::Did,
+            ..light.clone()
+        },
+        Undone {
+            why: "The ring was away".into(),
+            ..light.clone()
+        },
+        Undone {
+            what: String::new(),
+            ..light
+        },
+    ] {
+        assert!(danced(bad).check().is_err());
+    }
     // `by_ask` is that one's ask, left out where there is none.
     assert!(
         serde_json::to_value(&outranked)
