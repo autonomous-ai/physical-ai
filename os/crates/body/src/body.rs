@@ -8299,6 +8299,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // speaking, the energy level's listening (`mood_lean`).
     let mut lean_by = LEAN;
     let mut breath = crate::breath::Breath::default();
+    // The posture it sits in at rest (`crate::rest`).
+    let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -10636,7 +10638,38 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     arm_written[1],
                 ],
             };
-            let (frame, mm) = cog::worst_frame(pose, clip.frames);
+            // A move of the arm takes the lamp out of its posture and its
+            // breath as it begins, over two seconds: each frame is judged
+            // from where the arm is by then, never from a pose it has left.
+            // What keeps both where they are (below, `kept`) keeps the arm
+            // where it is under the move too: an app's own move, a hand, a
+            // read missed. Then it is judged from there.
+            let stays = blind
+                || in_hand_now
+                || (playing_app && from_outside(clip))
+                || stalls[3..].iter().any(|stall| stall.hold.is_some());
+            let leaves = !stays
+                && !idle::is_move(clip)
+                && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
+            let back_up = |frame: usize| -> [f32; 2] {
+                let Some(up) = standing.filter(|_| leaves) else {
+                    return [0.0; 2];
+                };
+                let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
+                let (now_down, then_down) = (rest.down(), rest.down_after(after));
+                let breath_left = breath.under() - breath.under_after(after);
+                std::array::from_fn(|joint| {
+                    let way = f32::from(up.pose[3 + joint]) - f32::from(up.folded[joint]);
+                    way * (now_down[joint] - then_down[joint] + breath_left)
+                })
+            };
+            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+                let mut then = pose.map(f32::from);
+                for (count, back) in then[3..].iter_mut().zip(back_up(frame)) {
+                    *count += back;
+                }
+                then
+            });
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
@@ -11110,8 +11143,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || playing.is_some_and(|(clip, _)| {
                         clip.frames.iter().all(|frame| frame[3..] == [0, 0])
                     }));
-            let head_far =
-                commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
+            let head_far = commanded[0]
+                > bounds(
+                    home_now,
+                    1.0 - breath.under() - rest.down().into_iter().fold(0.0, f32::max),
+                    limits.stand_roll,
+                )
+                .1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
             // Nor does it breathe in an arrival's moment when the looks come with no picture's age: the gaze turns on those only
@@ -11134,18 +11172,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     shifts && mood == Mood::Resting,
                     step,
                 );
+                // Its posture is its own while nothing has hold of it. A
+                // feeling, a move of the arm or an app takes it out, and it
+                // settles into another once that is over. A talk and a move
+                // of the head alone leave it as it sits.
+                match look.map(|asked| asked.rest) {
+                    None | Some(None) => rest.step(None, step),
+                    Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
+                    Some(_) => {}
+                }
             }
-            let under = breath.under();
+            let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
                 let now_at = f32::from(*goal);
                 let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
-                *goal = (now_at + (folded - stood) * under)
+                *goal = (now_at + (folded - stood) * (under + down[index]))
                     .round()
                     .clamp(least, most) as u16;
             }
         } else {
             breath = crate::breath::Breath::default();
+            rest.forget();
         }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand
