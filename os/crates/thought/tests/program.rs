@@ -243,7 +243,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the call in the moment, after the history.
+    // The stand-in was asked with the call in the moment, after the opening.
     let asked = standin.asked();
     let body = asked
         .iter()
@@ -258,6 +258,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
+    // The opening, an entry at least with its record, and the moment.
     assert!(messages.len() >= 4, "{messages:?}");
     // The line itself was told in the first step to start after it came: nonstop, that may be
     // the call's or one just before it.
@@ -397,7 +398,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
-        // The call's step after the forget, and the history it was asked with, hold nothing
+        // The call's step after the forget, and the opening it was asked with, hold nothing
         // from before it. (The line itself may come while the forget asks memory again, and is
         // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
@@ -599,7 +600,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: move.look_at_face (did)")
+            .contains("ago, your act: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
@@ -611,7 +612,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+            .contains("they: cut in, 0.8 s after")
     }) {
         assert!(
             Instant::now() < deadline,

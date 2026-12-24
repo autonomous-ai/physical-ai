@@ -293,12 +293,15 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
-/// How an act ended, for the next moment. One the body or the light began is told by what it did,
-/// for as long as that is told. One that never began, and every other part's, is told once, as
-/// something that happened: so an act that wasn't done never takes the place of one that was.
+/// How an act ended, whichever part's, and one that never began too: told in every moment, once,
+/// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    // What was said is told by its words (`voice/line`), cut short or not.
+    if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
+        return;
+    }
     let mut went = named(&outcome.outcome);
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
@@ -317,20 +320,15 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     }
     let what = outcome.what.clone();
     let own = outcome.ask.starts_with(&format!("{run}-"));
-    if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
-        if own {
-            went.push_str(", your ask");
-        }
-        fresh.did.push(stream::Did {
-            at_us: now_us,
-            ask: outcome.ask.clone(),
-            what,
-            went,
-        });
-        return;
+    if own {
+        went.push_str(", your ask");
     }
-    let whose = if own { "your ask: " } else { "" };
-    fresh.own.push(format!("{whose}{what} ({went})"));
+    fresh.did.push(stream::Did {
+        at_us: now_us,
+        ask: outcome.ask.clone(),
+        what,
+        went,
+    });
 }
 
 /// A heard line as the stream takes it ([`line_told`]).
@@ -735,7 +733,12 @@ fn run(args: Args) -> Result<(), String> {
                     // and `conversation` every line in a busy room brings.
                     if event.kind == WorldEventKind::Outcome {
                         // Told below from `robot/outcome` itself, which says what and why.
-                    } else if !event.kind.starts_a_step() {
+                        continue;
+                    }
+                    if event.kind.is_of_a_line() {
+                        fresh.once.push(event_told(&event));
+                    }
+                    if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -1328,6 +1331,7 @@ mod tests {
             ),
             ended("run-5-0", "skills", "dance", "cut", Some("stop")),
             ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
+            ended("run-5-2", "voice", "say", "did", None),
             ended(
                 "other-1",
                 "actions",
@@ -1348,19 +1352,14 @@ mod tests {
                 ("move.nod", "did, your ask"),
                 ("light.blue", "did, your ask"),
                 ("light.pink", "did"),
-            ]
-        );
-        assert_eq!(
-            fresh.own,
-            [
-                "your ask: move.look_at_face (dropped, busy)",
-                "your ask: dance (cut, stop)",
-                "your ask: say (dropped, not_said)",
-                "set_timer (failed, no_answer)",
+                ("move.look_at_face", "dropped, busy, your ask"),
+                ("dance", "cut, stop, your ask"),
+                ("say", "dropped, not_said, your ask"),
+                ("set_timer", "failed, no_answer"),
             ]
         );
         // None is among those that start a step.
-        assert!(fresh.events.is_empty());
+        assert!(fresh.events.is_empty() && fresh.own.is_empty());
         // A skill's run says what of it wasn't done.
         let danced: RobotOutcome = serde_json::from_value(serde_json::json!({
             "ask": "run-6-0", "who": "skills", "what": "run", "outcome": "did", "at_us": 5,
@@ -1371,8 +1370,8 @@ mod tests {
         danced.check().unwrap();
         outcome_told(&danced, "run", 9, &mut fresh);
         assert_eq!(
-            fresh.own.last().unwrap(),
-            "your ask: run (did; its light failed, not_reached)"
+            fresh.did.last().unwrap().went,
+            "did; its light failed, not_reached, your ask"
         );
     }
 
