@@ -119,19 +119,21 @@ pub fn tools() -> [Value; 2] {
     [
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: how you are to speak or behave with them, \
-             what you are to leave out, or who you are to be. Without this you do it wrong again \
-             tomorrow. Not for this one answer, not for a time or a day (that is a reminder), and \
-             not for something about them, which is remember. When it changes one they asked \
-             before, take that one back as well.",
+            "Keep what the person asks of you for good: who you are to be, how you are to speak or \
+             behave with them, or what you are to leave out. Playing along in one answer keeps \
+             nothing: without this you have forgotten it by the next. Not for this one answer, \
+             not for a time or a day (that is a reminder), and not for something about them, which \
+             is remember. When it changes one they asked before, take that one back as well.",
             json!({"type": "object", "properties": {"text": {"type": "string",
                    "description": "one short sentence to yourself, with every condition they gave"}},
                    "required": ["text"]}),
         ),
         function(
             NOT_ANY_MORE,
-            "Take back one thing the person asked of you before, when they no longer want it, or \
-             want you to be yourself again. Only one that is under \"What they asked of you\".",
+            "Take back one thing the person asked of you before, when they no longer want that one. \
+             When they want you to be yourself again, only who they asked you to be ends: whatever \
+             else they asked stays until they take it back too. Only one that is under \"What they \
+             asked of you\".",
             json!({"type": "object", "properties": {"number": {"type": "integer",
                    "description": "its number there"}}, "required": ["number"]}),
         ),

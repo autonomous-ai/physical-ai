@@ -3774,7 +3774,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marked: 0,
         sent_chars: 0,
         marks_out: None,
-        person: None,
+        person_of_all: None,
         asked: asked::Told::default(),
         forgot: false,
         telling: crate::record::Telling::default(),
