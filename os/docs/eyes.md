@@ -1953,6 +1953,7 @@ this room" until someone asks to be recognised.
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | the voice; pai-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
+  | `forget_id` (memory's id, never a name) | pai-mind | "forget my face" and "forget everything about me", on that person's own yes ([0.169](contract/0.169.md)); the answer names nobody |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
@@ -1960,7 +1961,8 @@ this room" until someone asks to be recognised.
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
   - The voice is `pai-voice.service` run as root; pai-cloud is
-    `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
+    `pai-cloud.service`, pai-skills `pai-skills.service`, pai-mind
+    `pai-mind.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
     `/etc/passwd` at start: with none, none of them may ask); pai-memory is
     `pai-memory.service` run as its own user, `pai-memory` (its uid read the

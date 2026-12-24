@@ -1244,7 +1244,10 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     for (n, body) in [
         json!({"op":"forget_all"}),
         json!({"op":"forget","id":1}),
-        json!({"op":"forget_person","person":PERSON}),
+        json!({"op":"forget_person"}),
+        json!({"op":"forget_person","person":null}),
+        json!({"op":"forget_person","person":"everyone"}),
+        json!({"op":"forget_person","person":PERSON,"all":true}),
         json!({"op":"forget_about","about":[]}),
         json!({"op":"forget_about","about":[[]]}),
         json!({"op":"forget_about","about":[[" "]]}),
@@ -1337,6 +1340,12 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     assert_ne!(moved, had);
     assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
     assert_eq!(mark(), moved);
+    // Everything of one person, on their yes to the mind: told as the app's removal is, and
+    // nobody else's goes.
+    let whole = json!({"op":"forget_person","person":PERSON});
+    assert_eq!(forget.call("f4", &whole, WAIT).unwrap()["ok"], true);
+    assert!(all.recv(WAIT).unwrap().is_some());
+    assert!(kept(other).contains("echeck"), "{}", kept(other));
     stop.stop();
     worker.join().unwrap();
 }

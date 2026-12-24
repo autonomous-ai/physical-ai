@@ -278,6 +278,18 @@ impl Recognition {
                 Ok(_) => serde_json::json!({"error": "not_known"}),
                 Err(error) => serde_json::json!({"error": error.to_string()}),
             },
+            // By memory's id, as pai-mind asks it, with the eyes' own answer.
+            Some(Ask::ForgetId(id)) => match self.people.name_of(&id) {
+                None => serde_json::json!({"forgot": false}),
+                Some(name) => match self.people.forget(&name) {
+                    Ok(forgot) => {
+                        self.here = None;
+                        self.known.keep(None, None, None);
+                        serde_json::json!({"forgot": forgot.forgot, "unsearched": forgot.unsearched})
+                    }
+                    Err(_) => serde_json::json!({"error": "storage"}),
+                },
+            },
             Some(Ask::Remember(_) | Ask::RememberOne { .. }) if self.taking.is_some() => {
                 serde_json::json!({"error": "busy"})
             }

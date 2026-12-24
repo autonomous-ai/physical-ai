@@ -2368,7 +2368,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
             }
             for (ask, asker, to) in asks {
+                // By memory's id: the name is looked up here, and never said back.
+                let ask = match ask {
+                    Some(Ask::ForgetId(id)) => match who.people.name_of(&id) {
+                        Some(name) => Some(Ask::Forget(name)),
+                        None => Some(Ask::ForgetId(id)),
+                    },
+                    ask => ask,
+                };
                 let reply = match ask {
+                    // Nobody has it: let go before, by the app say.
+                    Some(Ask::ForgetId(_)) => serde_json::json!({"forgot": false}),
                     // The bus's match only while the camera is permitted, as
                     // its answer always was.
                     Some(Ask::Who) => pai_eyes::services::identity_permitted(

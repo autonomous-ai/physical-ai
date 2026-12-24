@@ -30,6 +30,9 @@
 //!   eyes check only that the bridge asks and the kit is on, never who asked
 //!   the bridge: with the kit on, the bridge serves `eyes/who` on the lamp's
 //!   network with no pairing, so anyone who reaches it may ask those four.
+//! - **pai-mind**, `pai-mind.service` run as `pai`: that one face be let go
+//!   (`{"forget_id":"p-…"}`, by memory's id, never a name), once that person
+//!   said yes to it (contract 0.169). Nothing else: it learns no name here.
 //! - **Root by hand**: uid 0 in a login session, a person's own root shell
 //!   on the lamp (`sudo` over ssh), on positive evidence only: its cgroup,
 //!   read when it connected, is `/user.slice/user-N.slice/session-M.scope`
@@ -72,6 +75,8 @@ pub const KIT_UNIT: &str = "pai-bridge.service";
 /// recalls for the one known at the lamp when a person's line opens,
 /// `docs/memory.md` "Recall ahead of the turn").
 pub const MEMORY_UNIT: &str = "pai-memory.service";
+/// pai-mind's unit, run as `pai`: it asks that one face be let go, on that person's own yes.
+pub const MIND_UNIT: &str = "pai-mind.service";
 /// pai-memory's own user.
 pub const MEMORY_USER: &str = "pai-memory";
 
@@ -105,6 +110,7 @@ pub const ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(KIT_UNIT, "pai"),
     pai_bus::Writer::new(MEMORY_UNIT, MEMORY_USER),
+    pai_bus::Writer::new(MIND_UNIT, "pai"),
     pai_bus::Writer::by_hand(),
 ];
 
@@ -139,6 +145,8 @@ pub enum Asker {
     /// [`MEMORY_UNIT`] as [`MEMORY_USER`]: who is known at the lamp, and
     /// nothing else.
     Memory,
+    /// [`MIND_UNIT`] as `pai`: one face let go by its id, and nothing else.
+    Mind,
     /// Root in a login session: a person's own root shell.
     ByHand,
 }
@@ -166,6 +174,8 @@ pub fn asker_of(
         kit_on().then_some(Asker::Kit)
     } else if caller::is_unit_as(caller, uids.memory, MEMORY_UNIT) {
         Some(Asker::Memory)
+    } else if caller::is_unit_as(caller, pai, MIND_UNIT) {
+        Some(Asker::Mind)
     } else {
         caller
             .filter(|caller| in_session && caller.uid == 0 && caller.unit.is_none())
@@ -182,7 +192,7 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Cloud, Kit, Memory, Skills, Voice};
+    use Asker::{Cloud, Kit, Memory, Mind, Skills, Voice};
     let askers: &[Asker] = match ask {
         // The voice's remember_my_face; the kit's documented remember.
         Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
@@ -195,6 +205,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
         // forget_my_face, the app's face.remove, the kit's forget.
         Ask::Forget(_) => &[Voice, Cloud, Kit],
+        Ask::ForgetId(_) => &[Mind],
         // The voice's names, the kit's list.
         Ask::List => &[Voice, Kit],
         // The owner's page alone (face.list).
@@ -244,6 +255,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::VisitsYes(_)) => "visits yes",
         Some(Ask::VisitsNo(_)) => "visits no",
         Some(Ask::Forget(_)) => "forget",
+        Some(Ask::ForgetId(_)) => "forget by id",
         Some(Ask::List) => "list",
         Some(Ask::ListWaiting) => "list with the waiting",
         Some(Ask::Who) => "who",
@@ -308,7 +320,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, pai-mind, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -396,6 +408,7 @@ mod tests {
             (r#"{"known":true}"#, &[Voice, Skills, Memory]),
             (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
             (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
+            (r#"{"forget_id":"p-be9688998f085098"}"#, &[Mind]),
         ]
     }
 
@@ -408,6 +421,7 @@ mod tests {
             (Asker::Skills, caller(LAMPOS, Some(SKILLS_UNIT)), false),
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
             (Asker::Memory, caller(MEMORY, Some(MEMORY_UNIT)), false),
+            (Asker::Mind, caller(LAMPOS, Some(MIND_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
     }
@@ -546,14 +560,14 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        assert_eq!(lines.len(), 16, "every request kind");
+        assert_eq!(lines.len(), 17, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 16, "one line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 17, "one line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {

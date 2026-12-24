@@ -133,6 +133,149 @@ impl Senses for Whose {
     }
 }
 
+/// "Forget everything about me" is asked back once and done on that person's own yes, at their next
+/// line and no other: memory first, then the face, each under the person's id, and the yes itself
+/// is never kept. The model is told what went, and what stays.
+#[tokio::test]
+async fn everything_of_one_person_goes_on_their_own_next_yes_alone() {
+    let (ada, nobody) = (Some("face-3"), Some("face-1"));
+    // Who says what after the question, and whether it goes.
+    for (after, goes) in [
+        (vec![(ada, "Yes, do it")], true),
+        // Somebody else in between neither says the yes nor ends the question.
+        (vec![(nobody, "Yes, do it"), (ada, "Yes")], true),
+        (vec![(nobody, "Yes, do it")], false),
+        (vec![(None, "Yes, do it")], false),
+        // Their next line was another one: the question is over.
+        (vec![(ada, "What time is it?"), (ada, "Yes, do it")], false),
+    ] {
+        let confirm = || {
+            [
+                Turn::says(&[]).calling(forget_me::CONFIRM, json!({})),
+                Turn::says(&["Okay."]),
+            ]
+        };
+        let mut turns = vec![
+            Turn::says(&[]).calling(forget_me::FORGET_ME, json!({"what": "everything"})),
+            Turn::says(&["Shall I forget everything about you?"]),
+        ];
+        for (_, words) in &after {
+            // The model calls it at every yes, also where it isn't offered.
+            if words.starts_with("Yes") {
+                turns.extend(confirm());
+            } else {
+                turns.push(Turn::says(&["Noon."]));
+            }
+        }
+        let model = Scripted::new(turns);
+        let stage = Arc::new(
+            Stage::default()
+                .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+                .answering(
+                    acts::EYES_WHO,
+                    Ok(json!({"forgot": true, "name_id_free": true})),
+                ),
+        );
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Whose::default()),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let said = |at: usize, face: Option<&str>, words: &str| Line {
+            face: face.map(str::to_owned),
+            ..line(&format!("l-{at}"), words)
+        };
+        hear(&mind, said(1, ada, "Forget everything about me")).await;
+        assert!(stage.asked().is_empty(), "gone before the yes");
+        let asked = model.asked();
+        assert!(!asked[0].tools.contains(&forget_me::CONFIRM.to_owned()));
+        assert!(format!("{:?}", asked[1]).contains(forget_me::ASKS));
+        for (at, (face, words)) in after.iter().enumerate() {
+            hear(&mind, said(at + 2, *face, words)).await;
+        }
+        let asked: Vec<_> = (stage.asked().into_iter())
+            .map(|(name, _, body)| (name, body))
+            .collect();
+        let whole = [
+            (
+                "memory/forget",
+                json!({"op": "forget_person", "person": ADA}),
+            ),
+            ("eyes/who", json!({"forget_id": ADA})),
+        ];
+        assert_eq!(asked, whole[..if goes { 2 } else { 0 }], "{after:?}");
+        let told = format!("{:?}", model.asked().last().unwrap());
+        assert_eq!(told.contains(forget_me::STAYS), goes, "{after:?}");
+        if goes {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let kept = format!("{:?}", stage.journalled.lock().unwrap());
+            let yes = after.last().unwrap().1;
+            assert!(!kept.contains(&format!("\"{yes}\"")), "{kept}");
+        }
+    }
+}
+
+/// Each part is told as it went: memory's refusal leaves the face, so it can be asked again; the
+/// eyes' leaves it told as kept; and a face alone asks nothing of memory.
+#[test]
+fn a_forget_tells_only_what_its_keepers_said() {
+    let offer =
+        |what: &str| forget_me::Offer::of(&json!({"what": what}), Some(ADA), "l-1").unwrap();
+    let gone = Ok(json!({"forgot": true}));
+    let refused = || Err("storage".to_owned());
+    for (what, memory, eyes, asks, ok, face) in [
+        (
+            "everything",
+            Ok(json!({"ok": true})),
+            gone.clone(),
+            2,
+            true,
+            "gone",
+        ),
+        ("everything", refused(), gone.clone(), 1, false, "kept"),
+        (
+            "everything",
+            Ok(json!({"ok": true})),
+            refused(),
+            2,
+            false,
+            "kept",
+        ),
+        ("face", refused(), gone, 1, true, "gone"),
+        (
+            "face",
+            refused(),
+            Ok(json!({"forgot": false})),
+            1,
+            true,
+            "not kept",
+        ),
+        (
+            "face",
+            refused(),
+            Ok(json!({"error": "storage"})),
+            1,
+            false,
+            "kept",
+        ),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, memory)
+            .answering(acts::EYES_WHO, eyes);
+        let told = forget_me::run(&stage, &offer(what), "a-1");
+        assert_eq!(stage.asked().len(), asks, "{what} {told}");
+        assert_eq!(
+            (&told["ok"], &told["face"]),
+            (&json!(ok), &json!(face)),
+            "{what} {told}"
+        );
+    }
+    // Nobody the eyes know: nothing is offered.
+    let unknown = forget_me::Offer::of(&json!({"what": "face"}), None, "l-1").unwrap_err();
+    assert_eq!(unknown["tell"], forget_me::CANT_TELL_WHO);
+}
+
 /// A line said by somebody memory knows is kept as theirs, with what they asked kept, and the
 /// recall and a forget reach their own as well as the room's. One nobody can be told by is the
 /// room's: what those in view told it is recalled as theirs, and a forget says what it didn't

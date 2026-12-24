@@ -159,6 +159,10 @@ impl Operation {
             Self::Recall
                 if unit == Some(LEARN.unit)
                     && matches!(op, Some("exchanges_after" | "history_issued")) => {}
+            // Everything of one person, on their own yes: the app's shape and id check.
+            Self::Forget if unit == Some(MIND.unit) && op == Some("forget_person") => {
+                return protocol::narrow(body.to_string().as_bytes()).map_err(|_| denied());
+            }
             // One thing of the room's and the asker's, by its key words, and no other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if op != Some("forget_about") || forgotten_subjects(object).is_none() {

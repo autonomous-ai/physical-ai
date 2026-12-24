@@ -53,6 +53,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], person?}`: the room's talk and kept things, and those of the `person` who asks ([0.169](contract/0.169.md)), and page lines, with all of a subject's words ([0.105](contract/0.105.md)) |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
+| `memory/forget` | same | pai-mind.service as pai | The same `forget_person`, on that person's own yes (contract 0.169), beside its `forget_about` |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 | `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |

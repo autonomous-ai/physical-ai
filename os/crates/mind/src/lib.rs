@@ -20,6 +20,7 @@ pub mod caller;
 pub mod clauses;
 pub mod clock;
 pub mod for_me;
+pub mod forget_me;
 pub mod held;
 pub mod http;
 pub mod marks;
@@ -631,6 +632,8 @@ pub struct Mind {
     app_named: Arc<std::sync::Mutex<app_tools::Named>>,
     /// The work prepared last, until it is started, declined, lapses or another is prepared.
     offer: std::sync::Mutex<Option<Offer>>,
+    /// What a person asked to have forgotten of them, until their next line ([`forget_me`]).
+    forgetting: std::sync::Mutex<Option<forget_me::Offer>>,
     /// Bumped, under the offer's lock, by every task start and every plain no, whether or not an
     /// offer was in the slot: a confirm whose run proved nothing ran puts its offer back only if
     /// no line revoked it meanwhile, and `keep()` keeps a fresh offer only if no line revoked it
@@ -995,6 +998,7 @@ impl Mind {
             tasks,
             app_named: Arc::default(),
             offer: std::sync::Mutex::new(None),
+            forgetting: std::sync::Mutex::default(),
             revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
@@ -1212,6 +1216,8 @@ impl Mind {
             marks_out: marks,
             person: None,
             person_of_all: None,
+            forget: None,
+            forget_yes: None,
             asked: asked::Told::default(),
             forgot: false,
             telling: self.telling(
@@ -1258,6 +1264,14 @@ impl Mind {
             && answer.read_back
         {
             self.keep(fresh);
+        }
+        // The same for what somebody asked to have forgotten: their yes answers a question asked.
+        if let Some(offer) = answer.forget.take()
+            && ended == ended::WHOLE
+            && answer.read_back
+            && let Ok(mut forgetting) = self.forgetting.lock()
+        {
+            *forgetting = Some(offer);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -1416,6 +1430,13 @@ impl Mind {
         // not to be looked at, or about the reports.
         if !line.is_note() {
             tools.extend(asked::tools());
+            tools.push(forget_me::tool());
+            if let Some(offer) = self.forget_waiting(line, answer) {
+                system.push_str("\n\n");
+                system.push_str(&offer.note());
+                tools.push(forget_me::confirm_tool());
+                answer.forget_yes = Some(offer);
+            }
         } else {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
@@ -1429,7 +1450,10 @@ impl Mind {
         tools.push(search::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();
+            let taken: Vec<Value> = (tools.iter().cloned())
+                .chain(tasks::tools(true))
+                .chain([forget_me::confirm_tool()])
+                .collect();
             let named = self
                 .app_named
                 .lock()
@@ -1731,7 +1755,7 @@ impl Mind {
             text
         };
         // Words after the prepare returned: the read-back the offer waits on.
-        if visible && answer.fresh.is_some() {
+        if visible && (answer.fresh.is_some() || answer.forget.is_some()) {
             answer.read_back = true;
         }
         let begins = visible && !answer.said;
@@ -1937,6 +1961,19 @@ impl Mind {
                     serde_json::json!({"ok": false, "why": "not_asked"})
                 } else {
                     self.asked_call(call, format!("{id}-a{}", at + 1), answer)
+                        .await
+                };
+                results.push(result);
+                continue;
+            }
+            if matches!(
+                call.name.as_str(),
+                forget_me::FORGET_ME | forget_me::CONFIRM
+            ) {
+                let result = if line.is_note() {
+                    serde_json::json!({"ok": false, "why": "not_asked"})
+                } else {
+                    self.forget_call(call, format!("{id}-a{}", at + 1), line, answer)
                         .await
                 };
                 results.push(result);
@@ -2415,6 +2452,51 @@ impl Mind {
         .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
     }
 
+    /// What waits for a yes this line may say ([`forget_me::Offer::may_be_answered`]). It is let go
+    /// at its person's next line, whatever they say there, and when its time is up; somebody
+    /// else's line leaves it.
+    fn forget_waiting(&self, line: &Line, answer: &Answer) -> Option<forget_me::Offer> {
+        let mut forgetting = self.forgetting.lock().ok()?;
+        let person = answer.person.as_deref();
+        let held = forgetting.take_if(|held| {
+            person == Some(held.person.as_str()) || held.at.elapsed() > tasks::CONFIRM_WITHIN
+        })?;
+        // With somebody else's words in the same line, the yes may be theirs.
+        let person = answer.person_of_all.as_deref();
+        held.may_be_answered(&line.line, person).then_some(held)
+    }
+
+    /// Either function of [`forget_me`]: the first offers, the second does what this line's person
+    /// was asked about, once.
+    async fn forget_call(
+        &self,
+        call: &Call,
+        ask: String,
+        line: &Line,
+        answer: &mut Answer,
+    ) -> Value {
+        if call.name == forget_me::FORGET_ME {
+            let person = answer.person_of_all.as_deref();
+            return match forget_me::Offer::of(&call.args, person, &line.line) {
+                Ok(offer) => {
+                    answer.forget = Some(offer);
+                    answer.read_back = false;
+                    serde_json::json!({"ok": true, "done": false, "next": forget_me::ASKS})
+                }
+                Err(told) => told,
+            };
+        }
+        let Some(offer) = answer.forget_yes.take() else {
+            return serde_json::json!({"ok": false, "why": "nothing_asked"});
+        };
+        // Whatever went, this line isn't kept: it would begin them again.
+        answer.forgot = true;
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || forget_me::run(actors.as_ref(), &offer, &ask))
+            .await
+            .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
+    }
+
     /// The learned list, inside its own short wait, beside the recall.
     async fn learned(&self) -> Vec<String> {
         let senses = self.senses.clone();
@@ -2545,6 +2627,10 @@ struct Answer {
     person: Option<String>,
     /// Whose the line is kept as, with those answered with it ([`Line::person_of_all`]).
     person_of_all: Option<String>,
+    /// What they asked in this answer to have forgotten, not yet asked back.
+    forget: Option<forget_me::Offer>,
+    /// What this line may say yes to.
+    forget_yes: Option<forget_me::Offer>,
     /// What the model was told that they asked of the lamp.
     asked: asked::Told,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).

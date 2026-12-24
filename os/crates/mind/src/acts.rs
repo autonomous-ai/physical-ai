@@ -165,6 +165,12 @@ pub const MEMORY_FORGET: Service = Service {
     stem: "pai_msgs/Forget",
     private: true,
 };
+/// The eyes' own list of whose face is whose: asked to let one go, and nothing else.
+pub const EYES_WHO: Service = Service {
+    name: pai_msgs::known::WHO_SERVICE,
+    stem: pai_msgs::known::WHO_TYPE,
+    private: true,
+};
 pub const CONSENT_ASK: Service = Service {
     name: pai_msgs::ConsentAskRequest::SERVICE,
     stem: pai_msgs::ConsentAskRequest::STEM,
@@ -282,6 +288,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let covered = COVERED_SKILLS.contains(&skill)
                 || name == crate::search::NAME
                 || matches!(name, crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK)
+                || matches!(
+                    name,
+                    crate::forget_me::FORGET_ME | crate::forget_me::CONFIRM
+                )
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -666,6 +676,7 @@ fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
+    const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
     const CONSENTS: &[Writer] = pai_msgs::ConsentState::WRITERS;
     if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
@@ -675,6 +686,8 @@ fn servers(service: Service) -> &'static [Writer] {
         GATE
     } else if service == CONSENT_ASK {
         CONSENTS
+    } else if service == EYES_WHO {
+        EYES
     } else {
         ACTIONS
     }
@@ -742,6 +755,7 @@ impl BusActors {
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "eyes/who" => private(bus, "eyes/who", EYES_WHO.stem, service),
             "consent/ask" => private(bus, "consent/ask", CONSENT_ASK.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),

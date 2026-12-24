@@ -740,6 +740,19 @@ impl People {
             .and_then(|person| person.id.clone())
     }
 
+    /// The name of the one memory knows by `id`: by the id kept for them, or, for a person with
+    /// none, by the id of their name, as it is told beside them.
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        let theirs = |person: &&Person| match person.id.as_deref().filter(|_| self.stable_ids) {
+            Some(kept) => kept == id,
+            None => pai_msgs::known::person_id(&person.name) == id,
+        };
+        self.people
+            .iter()
+            .find(theirs)
+            .map(|person| person.name.clone())
+    }
+
     /// Whether memory's by-name id for `name` (`person_id` of it, the voice's
     /// key without the stable id) is nobody else's: false only with
     /// `PAI_MEMORY_STABLE_ID=on` when a record not called `name` holds it,
@@ -1698,6 +1711,8 @@ pub enum Ask {
     /// Their no: not named to others any more.
     VisitsNo(String),
     Forget(String),
+    /// The same by memory's id for them, `{"forget_id":"p-…"}`: the mind knows nobody by name.
+    ForgetId(String),
     List,
     /// The names, and the faces from photos that wait
     /// for their person's yes: only pai-cloud asks this, for the owner's
@@ -1838,6 +1853,14 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
                 .iter()
                 .all(|id| pai_msgs::known::is_person_id(id)))
         .then_some(Ask::TellableCheck(tellable_check));
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ForgetId {
+        forget_id: String,
+    }
+    if let Ok(ForgetId { forget_id }) = serde_json::from_slice(line) {
+        return pai_msgs::known::is_person_id(&forget_id).then_some(Ask::ForgetId(forget_id));
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -5694,6 +5717,8 @@ mod tests {
                 Some("p-ca978112ca1bbdca"),
                 "{day}"
             );
+            assert_eq!(people.name_of("p-ca978112ca1bbdca").as_deref(), Some("A"));
+            assert_eq!(people.name_of("p-0123456789abcdef"), None);
             // Familiarity as kept, where the file has it.
             let saved: serde_json::Value = serde_json::from_str(text).unwrap();
             assert_eq!(
@@ -6427,6 +6452,16 @@ mod tests {
             Some(Ask::Remember("A".into()))
         );
         assert_eq!(ask_of(br#"{"forget":"A"}"#), Some(Ask::Forget("A".into())));
+        assert_eq!(
+            ask_of(br#"{"forget_id":"p-be9688998f085098"}"#),
+            Some(Ask::ForgetId("p-be9688998f085098".into()))
+        );
+        for no_id in [
+            r#"{"forget_id":"A"}"#,
+            r#"{"forget_id":"p-be9688998f085098","list":true}"#,
+        ] {
+            assert_eq!(ask_of(no_id.as_bytes()), None, "{no_id}");
+        }
         assert_eq!(
             ask_of(br#"{"remember":"A","one_face":true}"#),
             Some(Ask::RememberOne {
