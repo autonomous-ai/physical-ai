@@ -4613,7 +4613,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MemoryForgotOne` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. Said by memory with `--bus-root`, after the asker's answer; `pai-thought` lets the day's picture descriptions go on it, and `pai-mind` the lines heard in the room. `memory_topics()` lists it
+Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. Said by memory with `--bus-root`, after the asker's answer; `pai-thought` lets the day's picture descriptions go on it, and `pai-mind` all that was said before it. `memory_topics()` lists it
 
 - **Published by:** Memory, with `--bus-root`
 - **Listened to by:** not said in docs/bus.md
@@ -7110,7 +7110,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindHearRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, `cut` (`CutHeard`) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117), and `care: true` on a care turn, which the mind doesn't journal (0.121). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
+The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, `cut` (`CutHeard`: `line`, `heard`, and `unheard: true` when none of it was played, 0.131) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117), and `care: true` on a care turn, which the mind doesn't journal (0.121). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
 
 Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
@@ -7139,7 +7139,8 @@ Example values (made up from the type, not from a lamp):
   "start_us": 1,
   "cut": {
     "line": "example",
-    "heard": 1
+    "heard": 1,
+    "unheard": true
   },
   "earlier": [
     {
@@ -7417,7 +7418,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ThoughtStep` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `seen_at_us` (when the newest picture it was shown was taken, absent when shown none), `last_saw` (`at_us`, `what`: for a step shown none, what the last picture showed and when it was taken), `felt` (`kind`, `since_us`: the feeling it holds and since when, absent when calm), `withheld` (`care`, `forgot`: it was told of words the day's record may not have, so its own are kept out too, contract 0.124; absent when not), `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's id; never for `clock`), `answers` (ten, `notes` left out when empty, short text of at most 480 bytes, one line, possibly empty: `seeing`, `listening`, `people`, `mood`, `awareness`, `thought`, `habits`, `selection`, `learning`, `notes`), at most 8 `actions` (`kind`: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`, never a `voice`: a `talk` is what to say, which `pai-mind` words; `what`, short text; `answers`, the `hearing/line` it answers: a `talk`'s goes only on `pai-call`'s yes, and any other act's is the line in which a person asked for it, absent when it is the lamp's own idea; `args`, at most 8 by short code, 1,024 bytes as JSON). **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `seen_at_us` (when the newest picture it was shown was taken, absent when shown none), `last_saw` (`at_us`, `what`: for a step shown none, what the last picture showed and when it was taken), `felt` (`kind`, `since_us`: the feeling it holds and since when, absent when calm), `withheld` (`care`: it was told of words the day's record may not have, so its own are kept out too, contract 0.124; absent when not), `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's id; never for `clock`), `answers` (ten, `notes` left out when empty, short text of at most 480 bytes, one line, possibly empty: `seeing`, `listening`, `people`, `mood`, `awareness`, `thought`, `habits`, `selection`, `learning`, `notes`), at most 8 `actions` (`kind`: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`, never a `voice`: a `talk` is what to say, which `pai-mind` words; `what`, short text; `answers`, the `hearing/line` it answers: a `talk`'s goes only on `pai-call`'s yes, and any other act's is the line in which a person asked for it, absent when it is the lamp's own idea; `args`, at most 8 by short code, 1,024 bytes as JSON). **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
 
 Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 
@@ -7428,7 +7429,7 @@ Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 | `seen_at_us` | integer (may be absent) | µs | When the newest picture the step was shown was taken (0.116), on the same clock: how old its `seeing` is. |
 | `last_saw` | object, see [`StepSaw`](#type-stepsaw) (may be absent) | — | What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave none for a while. |
 | `felt` | object, see [`StepFelt`](#type-stepfelt) (may be absent) | — | The feeling it holds after this step, and since when (0.116). |
-| `withheld` | one of `care`, `forgot` (may be absent) | — | It was told of a care turn's words, or of some said before a forget, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
+| `withheld` | one of `care`, `forgot` (may be absent) | — | It was told of a care turn's words, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
 | `cause` | one of `change`, `clock` | — | — |
 | `cause_id` | string (may be absent) | — | What changed, for a `StepCause::Change`: the line's, the event's or the outcome's id. |
 | `answers` | object, see [`StepAnswers`](#type-stepanswers) | — | — |
@@ -7821,6 +7822,7 @@ How much of a cut answer was heard (`MindHearRequest::cut`).
 |---|---|---|---|
 | `line` | string | — | The line it answered. |
 | `heard` | integer | — | The characters of it played to their end, spaces left out. |
+| `unheard` | boolean (may be absent) | — | None of it was played at all, as the line came first (0.131). |
 
 <a id="type-deviceanswer"></a>
 
