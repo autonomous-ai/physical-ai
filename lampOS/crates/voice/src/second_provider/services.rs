@@ -1353,6 +1353,24 @@ impl Voice {
         }
     }
 
+    /// The voice a line of no turn is said in ([`Services::speak`]: the wait's
+    /// sounds, the fixed lines and the care line, rendered ahead): the lamp's
+    /// own while the person's own HeyGen voice speaks, this one else. HeyGen
+    /// takes 30 requests a minute, and the lines rendered as the route starts
+    /// took them all, so the person's first answers were held at the limit
+    /// and said in the lamp's voice. The speech cache's fixed lines stay the
+    /// lamp's the same way (`crate::say::tts_cache`).
+    fn for_a_line_ahead(self) -> Self {
+        match self {
+            Self::OwnPcm(own, lamps, _)
+                if own.provider() == crate::second_config::PcmProvider::HeyGen =>
+            {
+                *lamps
+            }
+            voice => voice,
+        }
+    }
+
     /// The person's own voice gives way to the lamp's own, `why` its second
     /// failure ([`net::Tts::give_way`]); nothing for any other voice.
     fn give_way(&self, why: &net::Error) {
@@ -1696,7 +1714,7 @@ impl Services for Net {
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
         let (voice, own) = self.turn_voice();
-        in_one_voice_near(voice, own, text, None)
+        in_one_voice_near(voice.for_a_line_ahead(), own, text, None)
     }
 
     fn speak_for(
@@ -2805,6 +2823,77 @@ pub(crate) mod tests {
             net::own_voice_lost_line("HeyGen"),
             "Your HeyGen voice isn't working right now, so I'm back to my own voice."
         );
+    }
+
+    /// A line rendered ahead, of no turn, is never asked of the person's own
+    /// HeyGen voice, whose 30 requests a minute are its answers': the lamp's
+    /// own voice says it, and a failure of that one leaves the person's voice
+    /// theirs. An answer's piece is still the person's, and Gradium, with no
+    /// such limit, says both.
+    #[tokio::test]
+    async fn a_line_ahead_leaves_the_persons_heygen_requests_to_its_answers() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        for provider in [PcmProvider::HeyGen, PcmProvider::Gradium] {
+            let name = provider.name();
+            let heygen = provider == PcmProvider::HeyGen;
+            for lamps_status in [200, 503] {
+                let (own_url, own_asked) = recording(
+                    answer_head(200, 4),
+                    bytes(&[3, 4]),
+                    PERSONS_PCM_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let lamps_body = if lamps_status == 200 {
+                    bytes(&[5, 6])
+                } else {
+                    Vec::new()
+                };
+                let (lamps_url, lamps_asked) = recording(
+                    answer_head(lamps_status, lamps_body.len()),
+                    lamps_body,
+                    LAMPS_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let mut config = config_at(
+                    &format!("line-ahead-{name}-{lamps_status}"),
+                    LAMPS_KEY,
+                    &lamps_url,
+                    "http://127.0.0.1:9",
+                );
+                config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+                    provider,
+                    key: crate::second_config::Key::for_test(PERSONS_PCM_KEY),
+                    voice: "NoJdNY6JTz".into(),
+                });
+                let lost = Arc::new(net::OwnVoiceLost::default());
+                let net = Net::new(config, Arc::new(Vec::new))
+                    .unwrap()
+                    .speaking_in_the_persons_pcm_voice_at(&own_url, lost.clone());
+
+                let ahead = spoken(net.speak("Hold on.".into())).await;
+                let own_lines = own_asked.lock().unwrap().len();
+                if heygen {
+                    assert_eq!(own_lines, 0, "{name}: never asked for a line ahead");
+                    assert!(!lamps_asked.lock().unwrap().is_empty());
+                    assert_eq!(ahead.is_ok(), lamps_status == 200);
+                } else {
+                    assert_eq!(ahead, Ok(vec![3, 4]), "{name}: its own voice");
+                    assert_eq!(own_lines, 1);
+                    assert!(lamps_asked.lock().unwrap().is_empty());
+                }
+                assert!(net.speaks_the_persons_pcm(), "{name} {lamps_status}");
+                assert!(lost.said().is_empty(), "{name} {lamps_status}");
+
+                assert_eq!(
+                    spoken(net.speak_for("Hello there.".into(), turn_of(1).unwrap())).await,
+                    Ok(vec![3, 4]),
+                    "{name}: an answer's piece is the person's voice's"
+                );
+                assert_eq!(own_asked.lock().unwrap().len(), own_lines + 1);
+            }
+        }
     }
 
     /// With the person's own Gradium or HeyGen voice, the turn's voice is
