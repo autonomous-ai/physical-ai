@@ -78,6 +78,7 @@ install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-l
 voice_was=no; systemctl is-active -q $PRE-voice && voice_was=yes
 # The voice before lamp-controls: one that listens on without it keeps its microphones closed, also after a restart (#2818).
 systemctl stop $PRE-voice; systemctl stop $PRE-controls
+systemctl is-active -q $PRE-controls && fail "$PRE-controls did not stop"
 ctl=$(bash "$HERE/hatv2-controls.sh") || fail "$(sed -n 's/^RECORD PRIVACY_PINS=FAIL: //p' <<<"$ctl")"
 echo "$ctl"
 if [ $WAY != pai ]; then   # the renamed lampOS reads BT_3 itself

@@ -80,7 +80,7 @@ GAZE=${GAZE:-755,555}; NUDGE_TARGET=${NUDGE_TARGET:-2010}
 names() {
   . "$HOME_DIR/lamp-names.sh" 2>/dev/null
   CTL_HOLD=/run/systemd/system/$PRE-controls.service.d/zz-factory-hat-v2.conf   # HAT v2: Controls held off for this run
-  V2_MARK=${PINS%.json}.before-hatv2-dev.json                                   # the lamp's own pins, kept by hatv2-controls.sh
+  V2_MARK=${PINS%.json}.before-hatv2-dev.json                                   # lampOS's mark of a HAT v2 lamp (hatv2-controls.sh)
 }
 [[ -f $HOME_DIR/lamp-names.sh ]] && names
 # The first lampOS build whose lamp-controls takes HAT v2's privacy section
@@ -230,7 +230,7 @@ trap report EXIT
 
 # --- what an unset run holds, and lets go when it ends (cleanup, armed before anything is held) ---
 stage=waiting                               # run: the updates are held, and parts of the lamp may be stopped
-voice_on=no; input_pid=""; board_read=no
+voice_on=no; input_pid=""; wired=no         # wired: Controls' files are right for the board that is there
 amp_pid=""                                  # HAT v2: the amp's holder
 V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
 # The voice holds the C-Media speaker (device_speaker), so every prompt failed
@@ -277,7 +277,8 @@ own_off() {
 # A lamp set up from the app has v1's, which reads this board's privacy slide backwards; a run that stopped before its end
 # left it so from the next power-on, and free to rename itself (24 Dec). Held off until the next boot, not only stopped:
 # lamp-voice Wants it, and input-check.py and servo-calibrate.py start again what they stopped. A runtime drop-in whose
-# condition never holds makes every start a no-op; /run is emptied at boot. Returns 1, with the reason in V2_WHY.
+# condition never holds makes every start a no-op; /run is emptied at boot. Returns 1, with the reason in V2_WHY. The files are
+# written whatever else goes wrong, a Controls that does not stop too: it is the next power-on that reads them.
 v2_wiring() {
   local out rc vr
   V2_WHY=""
@@ -289,34 +290,60 @@ v2_wiring() {
   # microphones closed, also after a restart (#2818).
   quiet_voice; systemctl stop $PRE-voice
   if systemctl is-active -q $PRE-controls; then
-    systemctl stop $PRE-controls || { V2_WHY="$PRE-controls did not stop: it holds line 37 (the amp's mute)"; return 1; }
+    systemctl stop $PRE-controls || V2_WHY="$PRE-controls did not stop: it holds line 37 (the amp's mute)"
   fi
-  systemctl start $PRE-controls 2>/dev/null
-  systemctl is-active -q $PRE-controls && { V2_WHY="$PRE-controls could not be held off ($CTL_HOLD)"; return 1; }
-  rec "CONTROLS=held off until the next boot (HAT v2: this run reads the lines itself)"
+  if [[ -z $V2_WHY ]]; then
+    systemctl start $PRE-controls 2>/dev/null
+    systemctl is-active -q $PRE-controls && V2_WHY="$PRE-controls could not be held off ($CTL_HOLD)" ||
+      rec "CONTROLS=held off until the next boot (HAT v2: this run reads the lines itself)"
+  fi
   [[ -f $HOME_DIR/hatv2/hatv2-controls.sh ]] || { V2_WHY="no $HOME_DIR/hatv2/hatv2-controls.sh: copy the kit again"; return 1; }
   out=$(bash "$HOME_DIR/hatv2/hatv2-controls.sh" 2>&1); rc=$?; echo "$out"
   mapfile -t vr < <(sed -n 's/^RECORD //p' <<<"$out"); rec ${vr[@]+"${vr[@]}"}
   [[ $rc == 0 ]] || { V2_WHY=$(sed -n 's/^RECORD PRIVACY_PINS=FAIL: //p' <<<"$out"); V2_WHY=${V2_WHY:-$(tail -1 <<<"$out")}; return 1; }
+  wired=yes
   # The early way's reader, new on this lamp, would take the slide's two lines, which this run reads itself.
   if systemctl cat lamp-dev-privacy.service >/dev/null 2>&1 && [[ " ${V2_OWN[*]-} " != *" lamp-dev-privacy "* ]]; then
     own_off lamp-dev-privacy; systemctl daemon-reload; systemctl stop lamp-dev-privacy
   fi
+  [[ -z $V2_WHY ]]
+}
+# HAT v1 with HAT v2's wiring, or only lampOS's mark of such a lamp: a card that was in a HAT v2 lamp, or was made for one, or a
+# HAT changed back. The slide reads backwards there too, neither its button nor its reset has a name, and the mark holds its
+# rename for good. Its own files are put back (hatv2/hatv2-controls.sh stock). Returns 1, with the reason in V2_WHY.
+v1_wiring() {
+  local out rc vr
+  V2_WHY=""
+  if lamp_slide_v2 || [[ -e $V2_MARK ]]; then
+    [[ -f $HOME_DIR/hatv2/hatv2-controls.sh ]] || { V2_WHY="no $HOME_DIR/hatv2/hatv2-controls.sh: copy the kit again"; return 1; }
+    out=$(bash "$HOME_DIR/hatv2/hatv2-controls.sh" stock 2>&1); rc=$?; echo "$out"
+    mapfile -t vr < <(sed -n 's/^RECORD //p' <<<"$out"); rec ${vr[@]+"${vr[@]}"}
+    [[ $rc == 0 ]] || { V2_WHY=$(sed -n 's/^RECORD PRIVACY_PINS=FAIL: //p' <<<"$out"); V2_WHY=${V2_WHY:-$(tail -1 <<<"$out")}; return 1; }
+  fi
+  wired=yes
+}
+# The wiring of a lamp whose board this run has not read, or whose files it did not get to write: a run that failed in its first
+# checks (no camera, the feed), was stopped while it wrote them, or never began because the lamp renamed itself meanwhile. The
+# files are asked, not the mark beside them: a card can carry the mark with v1's wiring, and so does a lamp whose run was cut between
+# the two.
+wire_unread_board() {
+  local out
+  out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); echo "$out"
+  out=$(grep -m1 '^HAT=v[12] ' <<<"$out") && rec "$out"
+  case $out in
+    "HAT=v2 "*) lamp_slide_v2 || v2_wiring || say "WARN HAT v2: $V2_WHY" ;;
+    "HAT=v1 "*) v1_wiring || say "WARN HAT v1: $V2_WHY" ;;
+  esac
 }
 cleanup() {
-  local u own=() out
+  local u own=()
   # Stopped while it waited for an update of the lamp's own: that must not lose a part now (21233 refused for good, 24 Dec).
   [[ $stage == run ]] || { report; return; }
   body_off                                   # against the reloads below; stopped and let go at the end, as ever
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
-  # A run that failed in its first checks (no camera, the feed) has not read the board: a HAT v2 lamp gets its wiring now.
-  if [[ $board_read == no && ! -e $V2_MARK ]]; then
-    out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); echo "$out"
-    out=$(grep -m1 '^HAT=v[12] ' <<<"$out") && rec "$out"
-    if [[ $out == "HAT=v2 "* ]]; then v2_wiring || say "WARN HAT v2: $V2_WHY"; fi
-  fi
+  [[ $wired == yes ]] || wire_unread_board
   # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
   # holders of v2's lines back, the amp's after the run's holder let line 37 go.
   if [[ ${#V2_OWN[@]} -gt 0 && $v2_setup_done != yes ]]; then
@@ -363,8 +390,13 @@ if [[ $MODE == unset || ${RESET:-no} == yes ]]; then   # a self-test that ends i
 elif [[ $(bash "$HOME_DIR/lamp-updates.sh" state) == mixed ]]; then fail "$MIXED"
 fi
 # steps.sh is lampOS's own and names its programs and files itself: the copy here has to be one for the names this lamp has. A
-# lamp that renamed itself while the run waited has the wrong one; nothing of it has been stopped yet, and nothing is.
+# lamp that renamed itself while the run waited has the wrong one, and the run is started again; the lamp's body is left alone.
+# But a HAT v2 lamp comes out of its rename with v1's wiring, privacy ON read as open, and held as it is now it gets nothing of
+# lampOS's to put that right: its wiring is written before the run ends, and only Controls, and for a moment the voice, stopped.
 grep -q /opt/pai/ "$HOME_DIR/steps.sh" && steps_for=pai || steps_for=lamp
+if [[ $steps_for != "$PRE" && $MODE == unset ]]; then
+  wire_unread_board; [[ $voice_on == yes ]] && systemctl start $PRE-voice
+fi
 [[ $steps_for == "$PRE" ]] || { body_may_start; fail "steps.sh is for lampOS's $([[ $PRE == pai ]] && echo "old names, and this lamp has the renamed lampOS" || echo "new names, and this lamp has the old ones"): start the run again (bench/frun.sh takes the lamp's own; STEPS=<file> another)"; }
 stage=run
 # On the renamed lampOS the record says so, and whether the old names are still there as links. lamp-guard.sh asks for it: a
@@ -518,11 +550,16 @@ fi
 out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); rc=$?; echo "$out"
 HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 [[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
-export HAT; board_read=yes
+export HAT
 rec "$(grep -m1 '^HAT=' <<<"$out")"
 # HAT v2's wiring at once, before anything can fail or reboot the lamp: from here on its privacy slide is read the right way
 # round at every power-on, and lampOS's updater knows it for a HAT v2 lamp.
-if [[ $HAT == v2 ]]; then v2_wiring || fail "HAT v2: $V2_WHY"; fi
+if [[ $HAT == v2 ]]; then v2_wiring || fail "HAT v2: $V2_WHY"
+else
+  v1_wiring || fail "HAT v1: $V2_WHY"
+  # Its slide reads right again, but the amp's service takes a head pad's line and asound.conf names cards this board has not.
+  (( ${#V2_OWN[@]} == 0 )) || fail "this board is a HAT v1, and its card is set up for a HAT v2 (${V2_OWN[*]}, its sound): flash the card again"
+fi
 
 # HAT v2: the fan test and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
 # read only at boot (kyle-aus, 23 Dec: "need test fan, fan speed, cpu stress test, pass, before
