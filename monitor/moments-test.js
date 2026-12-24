@@ -92,7 +92,7 @@ test("the one list of what happened: each thing once, and each step has what it 
   const line = e(12, T + 100, { kind: "heard", ref: "h-9", heard: { words: "I need to focus.", faced: true, called: { open: true, why: "conversation" } } });
   const said = e(13, T + 900, { kind: "said", ref: "a31", said: { text: "Okay.", answers: "h-9", cut: false } });
   const went = e(14, T + 1200, { kind: "outcome", ref: "a32", went: { who: "body", what: "move.nod", outcome: "did", undone: [] } });
-  const list = (at, ...entries) => msg("world/happened", at, { entries });
+  const list = (at, ...entries) => msg("world/state", at, { happened: { entries } });
   const by = (n, at, had) => { const s = step(n, at); if (had) s[3].happened_n = had; return s; };
   const m = made([by(1, T), list(T + 110, line), list(T + 910, line, said), list(T + 1210, went), by(2, T + 9000)]);
   assert.deepEqual(m.happened.map(x => x.n), [12, 13, 14]); assert.equal(m.happened[0].at, T + 100);
@@ -111,6 +111,12 @@ test("the one list of what happened: each thing once, and each step has what it 
   assert.deepEqual(tell(app).words, ["by a skill", "for kitchen timer"]);
   assert.equal(made([step(1, T)]).open("step", made([step(1, T)]).steps()[0].id, []).had.happened, null);      // a build without it
   x.clear(); assert.equal(x.happened.length, 0);
+});
+test("the place of a face is shown, and only what a person would call a change is one", () => {
+  const world = (at, x, near) => msg("world/state", at, { people: [{ track: "t7", near, face: { at: [x, 0.2] } }], happened: { n: 1, entries: [] } });
+  const m = made([world(T, 0.31, false), world(T + 1000, 0.32, true)]);
+  assert.deepEqual(m.facts(T + 1000, T)[0].values.map(v => [v.name, v.text, v.changed]), [["near", "yes", true], ["face at", "0.32, 0.2", false]]);
+  assert.equal(m.latest("world/state", T + 1000)[1].happened, undefined);
 });
 test("ten minutes are kept, and a forget takes everything but the clocks", () => {
   const m = made([...LINE, step(1, T)]);

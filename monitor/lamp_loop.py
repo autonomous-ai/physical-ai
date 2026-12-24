@@ -698,14 +698,17 @@ def rules_for(topic, receipt):
     return RECEIPT if receipt else None
 
 
-def allowed(rules, payload):
-    """The allowed fields of one message's JSON payload, or None. Everything else is dropped here."""
+def parsed(payload):
+    """One message's JSON object, or None."""
     try:
         body = json.loads(payload)
     except ValueError:
         return None
-    if not isinstance(body, dict):
-        return None
+    return body if isinstance(body, dict) else None
+
+
+def allowed(rules, body):
+    """The allowed fields of one message, or None. Everything else is dropped here."""
     if rules is FORGOT:
         return {"forgot": True}
     return pick(rules, body)
@@ -900,15 +903,12 @@ class Listener:
                     if whole and n <= len(self.whole):
                         raw = bytes(self.whole[:n])
                         cut = raw.find(b"\n")
-                        f = allowed(rules, raw[cut + 1:]) if cut >= 0 and rules is not None else None
-                        if DEBUG and cut >= 0 and (n - cut - 1 <= WHOLE_MOST or topic == Happened.TOPIC):
-                            try:
-                                body = json.loads(raw[cut + 1:])
-                            except ValueError:
-                                body = None
-                            if isinstance(body, dict):
-                                self.wholes.append([topic, ms, body, pid])
-                        del raw
+                        sent = DEBUG and (n - cut - 1 <= WHOLE_MOST or topic == Happened.TOPIC)
+                        body = parsed(raw[cut + 1:]) if cut >= 0 and (sent or rules is not None) else None
+                        f = allowed(rules, body) if body is not None and rules is not None else None
+                        if sent and body is not None:
+                            self.wholes.append([topic, ms, body, pid])
+                        del raw, body
                         if f:
                             self.fields.append([topic, ms, f, pid])
                 if total:
@@ -936,31 +936,35 @@ class Listener:
 
 
 class Happened:
-    """world/happened comes whole each second: every entry goes to the page once, by its number. One from before a forget
-    never goes: a list sent before pai-world let go of it may come after the forget."""
-    TOPIC = "world/happened"
+    """world/state carries the whole list of what happened each time: every entry goes to the page once, by its number.
+    One from before a forget never goes: a list sent before pai-world let go of it may come after the forget. Of the
+    pages of memory beside it only their size goes: what a model was given of them is in the day's record."""
+    TOPIC = "world/state"
 
     def __init__(self):
         self.last = self.forgot_us = 0
 
     def once(self, wholes, mono_less_unix_ms):
-        """The batch's messages, with only the entries that are new in each list, and without a list that has none."""
+        """The batch's messages, each world with only the entries that are new in it, and with none when there are none."""
         for topic, ms, _, _ in wholes:
             if topic in ("memory/forgot", "memory/forgot_one"):
                 self.forgot_us = max(self.forgot_us, (ms + mono_less_unix_ms) * 1000)
         out = []
         for topic, ms, body, pid in wholes:
-            if topic == self.TOPIC:
-                all_ = [e for e in body.get("entries") or [] if isinstance(e, dict) and type(e.get("n")) is int]
+            if topic == self.TOPIC and body.get("memory") is not None:
+                body = dict(body, memory={"bytes": len(json.dumps(body["memory"], ensure_ascii=False).encode())})
+            if topic == self.TOPIC and "happened" in body:
+                told = body["happened"] if isinstance(body["happened"], dict) else {}
+                all_ = [e for e in told.get("entries") or [] if isinstance(e, dict) and type(e.get("n")) is int]
                 # the list's own number is the last one given: the newest entry's falls when a forget takes entries out
-                newest = body["n"] if type(body.get("n")) is int else max((e["n"] for e in all_), default=self.last)
+                newest = told["n"] if type(told.get("n")) is int else max((e["n"] for e in all_), default=self.last)
                 if newest < self.last:
                     self.last = 0               # the robot started again, and its count with it
                 new = [e for e in all_ if e["n"] > self.last and not (type(e.get("at_us")) is int and e["at_us"] <= self.forgot_us)]
                 self.last = newest
-                if not new:
-                    continue
-                body = dict(body, entries=new)
+                body = {k: v for k, v in body.items() if k != "happened"}
+                if new:
+                    body["happened"] = {"n": newest, "entries": new}
             out.append([topic, ms, body, pid])
         return out
 

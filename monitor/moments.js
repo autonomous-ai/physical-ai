@@ -38,7 +38,7 @@
     while (i && key(arr[i - 1]) > key(x)) i--;
     if (!i || key(arr[i - 1]) !== key(x)) arr.splice(i, 0, x);
   };
-  // One entry of world/happened in words: {quote, by, words: [...], open}. What it doesn't know it still tells, by its names.
+  // One entry of what happened (`happened` in world/state) in words: {quote, by, words: [...], open}. What it doesn't know it still tells, by its names.
   function tell(e) {
     const line = e.ref ? { open: "line", id: e.ref } : null, act = e.ref ? { open: "act", id: e.ref } : null;
     const call = c => c ? (c.open ? "for it" + (c.why ? ": " + plain(c.why) : "") : "not for it" + (c.why ? ": " + plain(c.why) : "")) : "not judged yet";
@@ -67,7 +67,7 @@
       this.ends = new Map();                   // step id -> {tstep, tend} from the journal
       this.choices = new Map();                // act id -> pai-choice's journal line
       this.lines = new Map();                  // heard line id -> {line, verdicts, listening, model}
-      this.happened = [];                      // world/happened: each entry once, in its order, with `at` and when it came
+      this.happened = [];                      // what happened, of world/state: each entry once, in its order, with `at` and when it came
       this.newest = 0;
       this.version = (this.version || 0) + 1;
     }
@@ -79,13 +79,17 @@
       if (kind === "x") { this.clear(); return; }                // the robot can't be heard, so a forget couldn't be
       if (kind === "m") {
         if (topic === "memory/forgot" || topic === "memory/forgot_one") this.clear();
+        if (topic === "world/state" && body.happened) {
+          const { happened, ...now } = body;                      // the list is kept by itself, each entry once
+          for (const e of happened.entries || []) insertBy(this.happened, Object.assign({}, e, { at: this.unix(e.at_us, at), came: at }), x => x.n);
+          body = now;
+        }
         let arr = this.topics.get(topic);
         if (!arr) this.topics.set(topic, arr = []);
         insert(arr, [at, body]);
         if (topic === "act/turns") push(this.turns, body.id, [at, body]);
         else if (topic === "act/request") push(this.requests, body.id, [at, body]);
         else if (topic === "robot/outcome") push(this.outcomes, body.ask, [at, body]);
-        else if (topic === "world/happened") for (const e of body.entries || []) insertBy(this.happened, Object.assign({}, e, { at: this.unix(e.at_us, at), came: at }), x => x.n);
         else if (topic === "hearing/line") this.line(body.line).line = [at, body];
         else if (topic === "call/verdict") this.line(body.line).verdicts.push([at, body]);
         else if (topic === "thought/listening") this.line(body.line).listening = [at, body];
@@ -228,7 +232,7 @@
       const was = then == null ? null : this.latest("world/state", then), old = new Map();
       if (was) for (const row of table(was[1], was[0], this.offset)) for (const v of row.values) old.set(row.name + "/" + v.name, v.text);
       const rows = table(w[1], w[0], this.offset);
-      for (const row of rows) for (const v of row.values) v.changed = !!was && old.get(row.name + "/" + v.name) !== v.text;
+      for (const row of rows) for (const v of row.values) v.changed = !!was && !MEASURED.test(v.name) && old.get(row.name + "/" + v.name) !== v.text;
       return rows;
     }
 
@@ -340,6 +344,8 @@
     }
   }
 
+  // Where a face or a head is: it moves a little with every look, so it is shown and never called a change.
+  const MEASURED = /^(face|head) /;
   // world/state as rows: one for each part of it and one for each person, every field there, so a new one shows itself.
   // A time ("…_ms_ago", "…_s", "since_us") is an age beside the row's name, never a change.
   function table(view, at, offset) {

@@ -140,8 +140,8 @@ class TenMinutes(unittest.TestCase):
     def test_each_entry_of_the_one_list_goes_to_the_page_once(self):
         h, less = lamp_loop.Happened(), -1000000                  # this robot began at 1,000,000 ms
         entry = lambda n, at_ms: {"n": n, "kind": "near", "at_us": (at_ms - 1000000) * 1000}
-        a_list = lambda ms, *entries, n=None: ["world/happened", ms, {"n": n or max(e["n"] for e in entries), "entries": list(entries)}, 7]
-        numbers = lambda *batch: [[e["n"] for e in w[2]["entries"]] for w in h.once(list(batch), less) if w[0] == "world/happened"]
+        a_list = lambda ms, *entries, n=None: ["world/state", ms, {"people": [], "happened": {"n": n or max(e["n"] for e in entries), "entries": list(entries)}}, 7]
+        numbers = lambda *batch: [[e["n"] for e in w[2]["happened"]["entries"]] for w in h.once(list(batch), less) if "happened" in w[2]]
         e = [entry(n, 1001000 + n) for n in range(6)]
         self.assertEqual(numbers(a_list(1002000, e[1], e[2]), ["x/y", 1, {}, 7]), [[1, 2]])
         self.assertEqual(numbers(a_list(1003000, e[1], e[2])), [])                    # each second, the same: nothing
@@ -151,8 +151,13 @@ class TenMinutes(unittest.TestCase):
         self.assertEqual(numbers(a_list(1004050, e[3], entry(4, 1003900), late), ["memory/forgot", 1004000, {}, 7]), [[5]])
         # a forget took the newest out: the count is where it was, so nothing left comes twice
         self.assertEqual(numbers(a_list(1004500, entry(2, 1004100), n=5)), [])
-        self.assertEqual(numbers(["world/happened", 1004600, {"n": 5, "entries": []}, 7]), [])
+        self.assertEqual(numbers(["world/state", 1004600, {"happened": {"n": 5, "entries": []}}, 7]), [])
         self.assertEqual(numbers(a_list(1005000, entry(1, 1004900))), [[1]])          # the robot started again, and its count
+        # the world itself always goes, without the list when nothing is new; the pages of memory go as their size alone
+        world = lambda **more: ["world/state", 1006000, dict({"seq": 9}, **more), 7]
+        self.assertEqual(h.once([world(happened={"n": 1, "entries": [entry(1, 1004900)]}, memory={"today": "she likes tea"})], less),
+                         [world(memory={"bytes": 26})])
+        self.assertEqual(h.once([world()], less), [world()])
 
     def test_nothing_is_kept_while_a_forget_would_not_be_heard(self):
         old, serve.KEPT = serve.KEPT, kept.Kept()
