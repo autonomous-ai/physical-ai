@@ -98,8 +98,16 @@ Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_SESSION_FACT=on
 # Not here: PAI_NAMES=checked, which needs the eyes on the bus (PAI_EYES_WHO_SOCKET set, pai-eyes
 # with its recogniser); this package's eyes run without them, so it would do nothing.
-# Nor the second route (PAI_VOICE_ROUTE=second): nothing in this package writes
-# /etc/pai/voice/second.json, and without it that voice does not start.
+# The voice's one route (docs/second-voice.md, "Second only"), at the product's values but for the chat: this package
+# has no pai-mind, so the voice answers with its own (deepseek). Through the relay with the key provider.json names. This package does not write second.json: the voice places the product's own there as it
+# starts when none is there (second_config::place_product_if_missing); a lamp's own is kept.
+Environment=PAI_VOICE_ROUTE=second
+Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
+Environment=PAI_SECOND_CHAT=deepseek
+Environment=PAI_SECOND_SEARCH=deepseek
+Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
+# PAI_SIMPLE_CALL accepts a detector wake or a direct "Hey Lamp" greeting, as on a product lamp.
+Environment=PAI_SIMPLE_CALL=on
 Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
 # The camera's grant to the eyes, on the bus (voice/camera_permit, #10152): set, this voice has eyes.
 Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit

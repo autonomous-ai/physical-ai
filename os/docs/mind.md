@@ -312,7 +312,9 @@ was said before, the lamp's own words too, and the line. Voices are told as "voi
 never by an id or a name.
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
-the line, but nothing with `care`. A face that was lost and found again is the same voice. How they
+the line. A line of self-harm (`care`) and the answer to it are told too, as the stream is told
+them: without them the next line of such a talk was mostly taken as said to somebody else (#12831).
+The voice's own line of care has no words there, so it is told only that one was said. A face that was lost and found again is the same voice. How they
 stood is told only when it is known whose face spoke; with no known face, the line is "somebody"'s.
 
 The model answers with one word: `lamp`, `person`, `phone`, `self`, `pet` or `radio`. The first whole

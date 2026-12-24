@@ -3358,8 +3358,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     never the person's, and is marked bare the same way, so with the Days
     memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
-    held forget run on that yes and the Live route's
-    (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
+    held forget run on that yes goes through the same guard in
     `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
@@ -5025,40 +5024,45 @@ the memory owner's call on 5 Nov. Days checks each item alone: a bad item is
 dropped and counted, the good ones are kept (where Tiers threw the whole
 night away).
 
-- **When:** 03:00 to 06:00 local, after 20 minutes with nothing heard and
-  no line handed on (`nightly::stir`), with the privacy slide open and told
-  within the last second (`nightly::privacy`). One thread of its own,
-  looking every minute; nothing on a reply's path. The quiet is
-  `PAI_MEMORY_NIGHTLY_QUIET_S` when set, whole seconds from 60 to 14400
-  (Leo, 3 Dec: a row proves the pass starts by itself in minutes); any
-  other value is said once and the 20 minutes hold. The journal's
-  `nightly on` line says the quiet in use, in seconds.
+- **When:** a day of a known person's that is over and that nobody has
+  read yet is read, however long ago it was, the oldest first (with
+  `PAI_NIGHTLY_ANY_QUIET=on`, as in the product; off, only from 03:00 to
+  06:00 local, and only days this run of the voice heard). The pass works
+  beside the answers and is never in their way, so it waits for no quiet.
+  It begins nothing only while
+  - someone is speaking to the lamp or being answered (`nightly::talk`: the
+    voice's own loop says at each pass whether a person's turn is open);
+  - the privacy slide is closed, or was not told open within the last
+    second (`nightly::privacy`);
+  - the day's calls, bytes or tokens are spent (**Bounds**).
+
+  One thread of its own, looking every minute; nothing on a reply's path.
+- **It says when it waits, and why.** While a day waits, the journal has one
+  line each time the reason changes: `nightly: waiting: someone is speaking
+  to the lamp or being answered; …`, `waiting: the privacy slide is closed`,
+  `waiting: it is not night yet`, `waiting for tomorrow: today's calls,
+  bytes or tokens are spent`, or `no day over is left to read`. Each line
+  ends with how many person-days wait and how many are set aside until
+  tomorrow; counts only.
+- **Which days:** Days knows them. The voice asks it `nightly_pending`
+  (person ids, days and how far each was read, never words;
+  `memory-days.md`) at the thread's first look, when the local day turns
+  and after each day read, so a restart or a busy week loses no day; with no
+  answer (Days not listening yet, at boot) it asks again at each later look.
+  An older pai-memory answers `unknown_op`, and the list is this run's. An
+  exchange is kept 30 days: a day still unread then goes with it.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
   on, the person the eyes know at the lamp (`known_faces`) is noted for
-  that day (the memory's writer runs in the route workers, not the night's
-  process); a day before today, within 3 days, at most 32 person-days
-  held, in memory only. Days itself gives only that person's own records
-  with their own words.
-- **Any quiet window (`PAI_NIGHTLY_ANY_QUIET=on`, #9396, Leo's proposal;
-  off unless set, on in the product (#9674)):** the hours are dropped. At
-  any hour, once a day has ended, the first look where the
-  quiet (20 minutes, or `PAI_MEMORY_NIGHTLY_QUIET_S`), the slide and the budget hold runs the pass; the budget (16
-  calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
-  and weekly chapters follow the same gate. From the night thread's
-  first look the voice asks Days `nightly_pending {days_back:3}` (the
-  known persons' days with exchanges that no nightly apply has reached,
-  ids and days only, never words; `memory-days.md`) and merges it into the
-  list, so a restart or an update before the pass loses no day. With no
-  answer (Days not listening yet, at boot) it asks again at each later
-  look, until `ok:true`; an older pai-memory answers `unknown_op`, and
-  the list is this run's, as off. The nobody-at-the-desk gate is
-  not wired yet: `PAI_DESK_OWNER_HOLD` (#9372) has merged and is on in the
-  product (#9390), but the pass does not read it, so a pass may run while
-  someone sits quietly at the desk (a marked hook in `nightly.rs`), and
-  this switch is on in the product (#9674) with that gate unwired. Off,
-  byte for byte as before.
+  that day too (the memory's writer runs in the route workers, not the
+  night's process); at most 32 person-days held at once, in memory only.
+  Days itself gives only that person's own records with their own words.
+- **The budget** (16 calls, 1 MiB, 200k tokens) is counted per local day, and
+  weekly chapters follow the same gate. The nobody-at-the-desk gate is not
+  wired: `PAI_DESK_OWNER_HOLD` (#9372) is on in the product (#9390), but the
+  pass does not read it (a marked hook in `nightly.rs`), so a pass may run
+  while someone sits quietly at the desk. It says and shows nothing.
 - **What is sent:** `nightly_prepare {person, day, after_id}` (with
   `knowledge:true` for the owner's days while patterns are on, "Habits over
   nights"); the
@@ -5077,25 +5081,26 @@ night away).
   night (the relay's `usage`, else a token a byte; a call whose reserve
   does not fit is not made), 60 s a call, a reply at most 60 KiB, and an
   apply line within Days' 64 KiB (else an empty proposal).
-- **Yielding:** speech heard, a line handed on, or the slide closing drops
-  the call in flight within 20 ms and applies nothing; the day is asked
-  again after the next quiet. A timeout or an unread reply is applied as an
-  empty proposal (with `PAI_NIGHTLY_RETRY_ONCE`, on in the product, only
-  at the second failure: below), which closes the job with nothing kept, so
-  nothing is retried in a loop. A refused prepare lets that day go.
+- **Yielding:** the slide closing drops the call in flight within 20 ms and
+  applies nothing; the day is asked again at a later look, and the dropped
+  call still counts. Speech does not drop it: the call is on a connection of
+  its own, away from the answers. Days answers one ask at a time, so what
+  the call read is given to it (`nightly_apply`) only once no turn is open.
+- **A day is read when a reply was read,** not when a call was made. After a
+  timeout or a reply that did not read nothing is applied: the day stays
+  unread in Days and is set aside until the local day turns, so the other
+  days go on and nothing is retried in a loop. So is a day whose prepare
+  Days refused. (A weekly chapter or a summary whose call failed is still
+  applied empty.)
 - **One more try (`PAI_NIGHTLY_RETRY_ONCE=on`, off unless set, on in the
-  product with the memory stack, #9390; #9378):** a
-  day's call that timed out or whose reply did not read is not applied at
-  once: like a call stopped by speech, nothing is applied and the day waits,
-  and Days gives the same job back at the next look that finds the lamp
-  quiet with the slide open. That second call counts against the same
-  night's calls, bytes and tokens (spent, it waits for the next night). A
-  second failure of the same job applies it empty and closes it, as with the
-  switch off; there is never a third call. The count is per job and in the
-  voice's memory only: a restart forgets it, with the pending days. The
-  journal has one line a retry, counts only (`nightly: the model's call timed
-  out; asked once more after the next quiet; tonight C of 16 calls, …`).
-  Weekly chapters are not retried. Off, nothing changes, byte for byte.
+  product with the memory stack, #9390; #9378):** a day's call that failed
+  is first asked once more the same day, at a later look, within the same
+  budget. A second failure of the same job sets the day aside; there is
+  never a third call that day. The count is per job and in the voice's
+  memory only. The journal has one line a retry, counts only (`nightly: the
+  model's call timed out; asked once more at a later look; tonight C of 16
+  calls, …`), and one when the day is set aside (`…; the day stays unread;
+  …`). Weekly chapters are not retried.
 - **The journal:** one line a step, `nightly: applied, accepted N (kind n,
   …), dropped N (…), reasons …; tonight C of 16 calls, …`: counts per kind
   and drop reason only, never a word of the day, the proposal or a
@@ -5118,16 +5123,18 @@ night away).
   lamp's live memory: it applies past nights, so on the live memory what
   it keeps would land in a real person's memory beside what the lamp's own
   nights kept.
-- **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
-  batches; the call, byte and token caps and a new night; speech and the
-  slide during a call; a timeout and an unread reply; one more try after a
-  failure, closed empty after a second, within the caps; the switches passed
-  through; counts-only journal; with any quiet window: a missed night at a
-  daytime quiet window, never while someone talks or the slide is closed,
-  the per-day budget, a restart rebuilt from Days, an older memory's
-  `unknown_op`, and off unchanged) and `nightly_prompt::tests`, against fixed
-  Days answers as the contract has them (the memory side is a separate
-  pull request).
+- **Tests:** `nightly::tests` (the hours, a turn and the slide, each reason
+  said once; a day of weeks ago read, the oldest first; people and days;
+  batches; the call, byte and token caps and a new night; the slide during a
+  call; speech during one, which finishes and is given once the turn ends; a timeout and an unread reply leaving the day unread
+  until the next day; one more try after a failure, set aside after a
+  second, within the caps; the switches passed through; counts-only journal;
+  with `PAI_NIGHTLY_ANY_QUIET`: a missed night by day, never while someone
+  talks or the slide is closed, the per-day budget, every unread day Days
+  names read from where it was read to, a failed day not asked again before
+  the day turns, an older memory's `unknown_op`, and off unchanged) and
+  `nightly_prompt::tests`, against fixed Days answers as the contract has
+  them.
 
 ### Each person's own (#764)
 
@@ -5520,9 +5527,7 @@ then use that person's scope:
   bare face id in the eyes' answer binds to a boot only when written strictly after
   its first frame the voice read, and in doubt is refused, #3037 and
   Fourth's P2 on #3038; the eyes' own `known-speaker` file is to replace
-  it). The second route only: Live (`PAI_VOICE_ROUTE=gemini`) never
-  records who was seen saying a line, so there a room's forget is always
-  refused. Then they are asked for under the eyes' name; else, with
+  it). Then they are asked for under the eyes' name; else, with
   someone else's face speaking while they sit nearest, no face read
   speaking, a line not judged or a stale name from the eyes, the model hears
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
@@ -6190,12 +6195,9 @@ returned after revocation. A write already accepted by Memory cannot be undone
 by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
-not proof of the speaker. On a route whose switch is off
-(`PAI_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
-always on since 11 Dec), provider context, snapshots and history still require their own
-session isolation: this does not establish that a session already containing
-one person's private context is safe for another person. With Live's switch on,
-a line nobody known is named for still goes into the open session. Voice
+not proof of the speaker. The voice's scoped context is always on since 11 Dec;
+this boundary alone does not establish that a session already containing
+one person's private context is safe for another person. Voice
 matching remains diagnostic until that isolation and real-person qualification
 are complete (#1675).
 
@@ -6536,8 +6538,7 @@ and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it` and
 `a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`
 (`crates/tasks/tests/harness.rs`).
 
-Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
-written turns and reminders as the room's, and a skill's look walk that
+Not covered: a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
 told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
@@ -6959,39 +6960,6 @@ Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
 `a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
 and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
 memory's `tests/guest_room.rs`.
-
-### Live route session scope
-
-With `PAI_LIVE_SCOPED_SESSION=on` (off unless set), a spoken line on the Live
-route goes only into a session opened for the person it was admitted for
-(`crate::scoped_session`). Whose a Live session is otherwise follows the
-counted person, who changes only after someone else known has been named for
-10 s; a line admitted meanwhile for B went into A's session, which already holds
-A's kept things, thread and conversation.
-
-- **Someone known in another known person's session:** the line is not sent.
-  It fails as not delivered (the same report as a line refused for a lost
-  connection), and the session is opened again, fresh, for B between turns.
-  B's next line is answered in B's own session. The cost is that first line.
-- **For two minutes after a line admitted for someone known**, the session is
-  theirs, ahead of the count of who is at the lamp (`Thread::admitted`), so
-  the count catching up later does not open it again for A. Closing or
-  changing the camera forgets it.
-- **Two or more known people taking turns** within two minutes share a room
-  session, told neither's kept things or thread: one line is lost when the
-  second first speaks, and none after, however often they alternate (the
-  reviewer's P2 on #1865). Once only one of them has spoken in the last two
-  minutes, the session is theirs again, opened between turns without
-  refusing a line.
-- **Not refused:** a line admitted for the room, any line in a room session
-  (it holds nobody's private context; the session is still opened again for a
-  known person between turns), and written requests and reminders. A known
-  person who keeps talking turned away from the eyes keeps their session, as
-  before.
-- **Latency:** the check is a mutex and a comparison before the line is sent;
-  the new session costs one session open between turns, as any renewal. Not
-  measured on a lamp, and no lamp run yet.
-
 
 The added admission work targets less than 100 microseconds: no filesystem or
 network I/O and no waiting for the cache mutex. Privacy invalidation is atomic

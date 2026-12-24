@@ -39,13 +39,12 @@
 mod recent_turn;
 use recent_turn::RecentTurn;
 
-use pai_gemini::{Attempt, Connect, Dialer, ResumptionHandle, SessionConfig, SessionId};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
     io::Write,
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     sync::Mutex,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -235,10 +234,6 @@ pub struct Thread {
     named: Option<String>,
     /// Whom the newest session was opened for: the only exchanges it is told.
     opened_for: Option<String>,
-    /// With `PAI_LIVE_SCOPED_SESSION`, each known person a spoken line was
-    /// admitted for in the last two minutes, with their newest such line
-    /// ([`Self::admitted`]).
-    admitted: Vec<(String, Instant)>,
     /// A written request not yet answered ([`Self::written`]).
     note: Option<Pending>,
     /// How new a thread file this holds: the modification time of the file
@@ -494,7 +489,6 @@ impl Thread {
             whose: None,
             named: None,
             opened_for: None,
-            admitted: Vec::new(),
             note: None,
             held: None,
             count_only: None,
@@ -543,20 +537,6 @@ impl Thread {
     /// who keeps talking while turned away from the eyes is not recognised
     /// and must not lose their conversation; the room's after that.
     fn session_person(&self, now: Instant) -> Option<String> {
-        // Lines admitted for someone known, lately ([`Self::admitted`]):
-        // one person's, then theirs, before the count of who is at the lamp
-        // catches up. Two or more known people taking turns: the room's, so
-        // neither is told the other's things and no line is dropped at each
-        // change of speaker (the reviewer's P2 on #1865).
-        let mut lately = self
-            .admitted
-            .iter()
-            .filter(|(_, at)| now.saturating_duration_since(*at) < QUIET_BEFORE_ROOM);
-        match (lately.next(), lately.next()) {
-            (Some((person, _)), None) => return Some(person.clone()),
-            (Some(_), Some(_)) => return None,
-            _ => {}
-        }
         if self.whose.is_some() || self.opened_for.is_none() {
             return self.whose.clone();
         }
@@ -569,15 +549,9 @@ impl Thread {
     }
 
     /// The person at the lamp is not the one the session was opened for.
-    pub fn switch_due(&self, now: Instant) -> bool {
+    #[cfg(test)]
+    fn switch_due(&self, now: Instant) -> bool {
         self.session_person(now) != self.opened_for
-    }
-
-    /// Whether to open a new session for the person at the lamp now: only
-    /// between turns, with no request open and none of an answer still to
-    /// be handed on. A change during a turn waits for its end.
-    pub fn switch_now(&self, turn_open: bool, output_pending: bool, now: Instant) -> bool {
-        self.switch_due(now) && !turn_open && !output_pending
     }
 
     /// A session is being opened now, for whoever is at the lamp: returns
@@ -592,26 +566,6 @@ impl Thread {
             pending.whose = self.opened_for.clone();
         }
         changed
-    }
-
-    /// A spoken line was admitted for `person`, a memory id
-    /// (`PAI_LIVE_SCOPED_SESSION`, [`crate::scoped_session`]): for the next
-    /// two minutes the session is theirs, or the room's while someone else
-    /// known has spoken too, and a session opened otherwise is opened again
-    /// between turns. Returns whether the session now open is someone
-    /// else's, so the line must not go into it.
-    pub fn admitted(&mut self, person: &str, now: Instant) -> bool {
-        self.admitted.retain(|(other, at)| {
-            other != person && now.saturating_duration_since(*at) < QUIET_BEFORE_ROOM
-        });
-        self.admitted.push((person.to_owned(), now));
-        crate::scoped_session::refuses(Some(person), self.opened_for.as_deref())
-    }
-
-    /// The camera was closed or changed: who a line was admitted for is
-    /// no longer known.
-    pub fn admitted_unknown(&mut self) {
-        self.admitted.clear();
     }
 
     /// Whom the session being opened is for.
@@ -644,11 +598,10 @@ impl Thread {
         };
         // Who is at the lamp and whom the session was opened for are this
         // process's own; each exchange keeps its `whose` through the file.
-        let (whose, named, opened_for, admitted, note) = (
+        let (whose, named, opened_for, note) = (
             self.whose.take(),
             self.named.take(),
             self.opened_for.take(),
-            std::mem::take(&mut self.admitted),
             self.note.take(),
         );
         let (count_only, quoted, closed_at, closed_request) = (
@@ -722,7 +675,6 @@ impl Thread {
         self.whose = whose;
         self.named = named;
         self.opened_for = opened_for;
-        self.admitted = admitted;
         self.note = note;
         // The sentence in hand stays out of a thread read meanwhile.
         self.count_only = count_only;
@@ -1795,15 +1747,6 @@ impl Thread {
             && self.closed_at.is_none_or(|closed| exchange.at > closed)
     }
 
-    /// Whether the lamp said something to someone so lately that a
-    /// conversation may still be going on.
-    /// How long ago the lamp last said words in the thread's exchanges, as
-    /// [`Self::going_on`] counts them; `None` when it said none: for the
-    /// journal (#1712).
-    pub fn said_last_ago(&self, now: Instant) -> Option<Duration> {
-        self.said_last_ago_but(now, &[])
-    }
-
     /// [`Self::said_last_ago`], the lamp's answers to `but` left out.
     pub fn said_last_ago_but(&self, now: Instant, but: &[u64]) -> Option<Duration> {
         self.exchanges
@@ -2850,223 +2793,6 @@ impl Default for Thread {
     }
 }
 
-/// Opens each session with the thread so far added to its instruction.
-pub struct Recalling {
-    config: SessionConfig,
-    tools: crate::tools::Settings,
-    /// The person at the lamp has changed once: no resumption handle is
-    /// presented again, since one could carry the earlier person's
-    /// conversation into the new session.
-    // ponytail: off for the rest of the process after the first change,
-    // even for a later reconnect of one person's session; lamps run with
-    // resumption off (the relay does not forward it), and the thread
-    // covers a fresh session. Per-handle ownership if that changes.
-    fresh_only: bool,
-    file: Option<PathBuf>,
-    /// What each session is given, shared with the provider loop (#1472).
-    given: Option<std::sync::Arc<crate::session_tools::Given>>,
-}
-
-/// Whether a Live connect may present its resumption handle: as the session
-/// allows, and never while the memory wants a fresh context after
-/// journalling stopped (`PAI_MEMORY_JOURNAL_RESUMES`, Friday's P1 and P3 on
-/// #2226): what the provider held of the earlier session, forgotten words
-/// included, is then left behind.
-pub(crate) fn presents_resumption(allowed: bool) -> bool {
-    allowed && !crate::remember::wants_fresh_live()
-}
-
-impl Recalling {
-    pub fn new(config: SessionConfig) -> Self {
-        Self {
-            config,
-            tools: crate::tools::Settings::default(),
-            fresh_only: false,
-            file: None,
-            given: None,
-        }
-    }
-
-    /// Each session's functions are kept here, and a renewal for a changed
-    /// catalog opens the next one fresh ([`crate::session_tools`]).
-    pub fn given(mut self, given: std::sync::Arc<crate::session_tools::Given>) -> Self {
-        self.given = Some(given);
-        self
-    }
-
-    /// Each session first takes the thread from this file if another voice
-    /// route wrote it since ([`Thread::reload`]).
-    pub fn file(mut self, file: Option<PathBuf>) -> Self {
-        self.file = file;
-        self
-    }
-
-    /// Each session is also told what the model may do other than speak
-    /// ([`crate::tools`]), as that stands when the session opens.
-    pub fn tools(mut self, tools: crate::tools::Settings) -> Self {
-        self.tools = tools;
-        self
-    }
-
-    /// As [`Recalling::equipped_with`], the functions read here, for a
-    /// test: a session is opened through [`Recalling::opened`], which reads
-    /// them once.
-    #[cfg(test)]
-    fn equipped(&self, config: SessionConfig) -> SessionConfig {
-        self.equipped_with(config, crate::tools::declared(&self.tools))
-    }
-
-    /// `config` with the functions `tools`, declared now. The executive's
-    /// come and go with the executive. One the link would refuse is left
-    /// out, the rest are kept, and the journal says which and why (#799):
-    /// no setting leaves a session without functions, or says nothing.
-    fn equipped_with(&self, config: SessionConfig, tools: Vec<pai_gemini::Tool>) -> SessionConfig {
-        // What this session is given, against which a changed catalog is
-        // told apart, and the journal's line for it (#1472).
-        if let Some(given) = &self.given {
-            given.record(&tools);
-        }
-        eprintln!("{}", crate::session_tools::setup_line(&tools, &self.tools));
-        // Without the light's, the volume's or the reminders' functions it
-        // is told what it can't do right now, and with `use_skill` its
-        // skills' lines (#1668), in the room kept for them.
-        let config = match crate::session_tools::told_after(&tools, &self.tools) {
-            Some(line) => {
-                let told = format!("{}{line}", config.instruction_text());
-                config.clone().instruction(&told).unwrap_or_else(|_| {
-                    eprintln!(
-                        "pai-voice: the session is not told what it can't do right now, nor its skills: its instruction is full"
-                    );
-                    config
-                })
-            }
-            None => config,
-        };
-        let (kept, left_out) = crate::tools::admitted(tools);
-        if !left_out.is_empty() {
-            eprintln!(
-                "pai-voice: left out of the session, which the link would refuse, keeping the other {}: {}",
-                kept.len(),
-                left_out.join(", ")
-            );
-        }
-        config.clone().tools(kept).unwrap_or(config)
-    }
-
-    /// The configuration for a session opened now, told the time and this
-    /// thread, nothing kept after it.
-    #[cfg(test)]
-    fn recalled(&self, thread: &Thread, now: Instant, time: Option<&str>) -> SessionConfig {
-        self.recalled_keeping(thread, now, time, 0)
-    }
-
-    /// What a session opened now is given: its functions declared once;
-    /// from the thread's recall, the room the line of what it can't do
-    /// right now needs ([`crate::session_tools::not_ready`]), and none when
-    /// it can do it all, so a session with its functions keeps its whole
-    /// recall; the recall (`recall(keep)`, none when there is no thread);
-    /// and those same functions. One read decides the line, the room and
-    /// what the session is sent (the reviewer and Jarvis on #1513).
-    fn opened(&self, recall: impl FnOnce(usize) -> Option<SessionConfig>) -> SessionConfig {
-        let tools = crate::tools::declared(&self.tools);
-        let keep =
-            crate::session_tools::told_after(&tools, &self.tools).map_or(0, |line| line.len());
-        let config = recall(keep).unwrap_or_else(|| self.config.clone());
-        self.equipped_with(config, tools)
-    }
-
-    /// As [`Recalling::recalled`], `keep` bytes left after the thread.
-    fn recalled_keeping(
-        &self,
-        thread: &Thread,
-        now: Instant,
-        time: Option<&str>,
-        keep: usize,
-    ) -> SessionConfig {
-        let written = self.config.instruction_text();
-        let time = time.unwrap_or_default();
-        let told = |more: &str| {
-            if more.is_empty() {
-                return Some(self.config.clone());
-            }
-            self.config
-                .clone()
-                .instruction(&format!("{written}{more}"))
-                .ok()
-        };
-        // The thread takes the room the file, the time and what `keep`
-        // keeps leave it; a time too long to add leaves the session as it
-        // always was.
-        let room =
-            pai_gemini::MAX_INSTRUCTION_BYTES.saturating_sub(written.len() + time.len() + keep);
-        thread
-            .recall(now, room)
-            .and_then(|thread| told(&format!("{time}{thread}")))
-            .or_else(|| told(time))
-            .unwrap_or_else(|| self.config.clone())
-    }
-}
-
-impl Recalling {
-    /// Whether the session being opened may present a resumption handle:
-    /// not once the person at the lamp has changed, nor for a session
-    /// renewed for a changed catalog, which is opened fresh because
-    /// Google's resumption with other functions is not tested (#1472). The
-    /// renewal's flag is taken here, once. Nor for one renewed because it
-    /// holds the typed name and a line it may not have comes (#2602,
-    /// `crate::person::open_fresh_live`).
-    fn presents_handle(&mut self) -> bool {
-        let renewed = self.given.as_ref().is_some_and(|given| given.take_fresh());
-        let for_the_name = crate::person::take_fresh_live();
-        !renewed && !for_the_name && !self.fresh_only
-    }
-}
-
-impl Connect for Recalling {
-    fn connect(&mut self, session: SessionId, mut resume: Option<ResumptionHandle>) -> Attempt {
-        // The session is for whoever is at the lamp now, and only theirs:
-        // their thread below, and their kept things.
-        let person = match THREAD.lock() {
-            Ok(mut thread) => {
-                self.fresh_only |= thread.opening(Instant::now());
-                thread.opened_for().map(str::to_owned)
-            }
-            Err(_) => None,
-        };
-        // After a stop, a reconnect is made fresh, so journalling can go on
-        // (Friday's P1 on #2226): what the provider held of the earlier
-        // session, forgotten words included, is left behind.
-        if !presents_resumption(self.presents_handle()) {
-            resume = None;
-        }
-        let mut time = crate::local_time::told_here(self.tools.clock, self.tools.places);
-        // Work asked of the staff is theirs, stories included (#854); said
-        // after the persona, which asks for stories to be told gladly.
-        time = crate::agent_tasks::noted(time, self.tools.tasks.as_ref());
-        // The legacy cached note, or an explicitly opted-in Days snapshot
-        // with its provenance and a total acquisition budget of 300 ms.
-        if let Some(socket) = &self.tools.memory {
-            // Fresh when no resumption is presented: Live's server-side
-            // context then holds nothing of an earlier session (#2176 row 1b).
-            let kept = crate::remember::told_for_fresh_session(
-                socket,
-                session.get(),
-                person.as_deref(),
-                resume.is_none(),
-            );
-            if !kept.is_empty() {
-                time = Some(time.unwrap_or_default() + &kept);
-            }
-        }
-        let config = self.opened(|keep| {
-            current(self.file.as_deref(), |thread| {
-                self.recalled_keeping(thread, Instant::now(), time.as_deref(), keep)
-            })
-        });
-        Dialer::new(config).connect(session, resume)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3124,404 +2850,6 @@ mod tests {
         for exchange in finished {
             assert!(!exchange.said.contains("door") && !exchange.said.contains("Dentist"));
         }
-    }
-
-    /// What a session is sent at setup follows the switch: nothing about
-    /// functions with it off, the voice's own with it on.
-    #[test]
-    fn a_session_is_opened_with_the_functions_the_model_may_call_now() {
-        let config = || {
-            SessionConfig::new(
-                pai_gemini::GOOGLE_ENDPOINT,
-                pai_gemini::Credential::api_key("test-only").unwrap(),
-            )
-            .unwrap()
-        };
-        let setup = |recalling: &Recalling| -> serde_json::Value {
-            let text = pai_gemini::wire::encode_setup(&recalling.equipped(config())).unwrap();
-            serde_json::from_str(&text).unwrap()
-        };
-        let plain = Recalling::new(config());
-        assert!(setup(&plain)["setup"].get("tools").is_none());
-        let declining = Recalling::new(config()).tools(crate::tools::Settings {
-            decline: true,
-            exec: None,
-            memory: None,
-            clock: false,
-            ..Default::default()
-        });
-        let told = setup(&declining);
-        let declared = &told["setup"]["tools"][0]["functionDeclarations"];
-        assert_eq!(declared.as_array().unwrap().len(), 1);
-        assert_eq!(declared[0]["name"], crate::tools::NOT_FOR_ME);
-        assert!(declared[0].get("parameters").is_none());
-    }
-
-    /// #1472: a session is equipped from the executive's catalog as it
-    /// stands when it opens, so the one opened after the light's functions
-    /// came back declares them. This was already so before #1472; the
-    /// renewal (`provider_worker/tests/catalog.rs`) relies on it.
-    #[test]
-    fn a_session_opened_after_the_catalog_changed_declares_what_it_holds_now() {
-        let folder = std::env::temp_dir().join(format!("lv-thread-cat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let catalog = |names: &[&str]| {
-            let tools: Vec<_> = names
-                .iter()
-                .map(|name| serde_json::json!({"name": name, "description": "Do it."}))
-                .collect();
-            std::fs::write(
-                folder.join(crate::tools::CATALOG_FILE),
-                serde_json::json!({"tools": tools}).to_string(),
-            )
-            .unwrap();
-        };
-        let recalling = Recalling::new(
-            SessionConfig::new(
-                pai_gemini::GOOGLE_ENDPOINT,
-                pai_gemini::Credential::api_key("test-only").unwrap(),
-            )
-            .unwrap(),
-        )
-        .tools(crate::tools::Settings {
-            exec: Some(folder.clone()),
-            ..Default::default()
-        });
-        let declared = |recalling: &Recalling| -> Vec<String> {
-            let config = recalling.equipped(recalling.config.clone());
-            let text = pai_gemini::wire::encode_setup(&config).unwrap();
-            let setup: serde_json::Value = serde_json::from_str(&text).unwrap();
-            setup["setup"]["tools"][0]["functionDeclarations"]
-                .as_array()
-                .map(|all| {
-                    all.iter()
-                        .map(|tool| tool["name"].as_str().unwrap().to_owned())
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        catalog(&["volume_up"]);
-        assert_eq!(declared(&recalling), ["volume_up"]);
-        catalog(&["volume_up", "light_colour"]);
-        assert_eq!(declared(&recalling), ["volume_up", "light_colour"]);
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    /// #1668: with `use_skill`, a session is given that one function for
-    /// every skill, its instruction lists the skills after the rest, and
-    /// the room for that list is kept from the thread when it is opened.
-    #[test]
-    fn with_use_skill_a_session_is_told_its_skills_after_its_instruction() {
-        let folder = std::env::temp_dir().join(format!("lv-thread-skills-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join(crate::tools::SKILLS_DIR)).unwrap();
-        std::fs::write(
-            folder.join(crate::tools::CATALOG_FILE),
-            serde_json::json!({"tools":[
-                {"name":"light_colour","description":"Colour."},
-                {"name":"volume_up","description":"Louder."}]})
-            .to_string(),
-        )
-        .unwrap();
-        std::fs::write(
-            folder
-                .join(crate::tools::SKILLS_DIR)
-                .join(crate::tools::CATALOG_FILE),
-            serde_json::json!({"tools":[{"name":"dance","description":"When asked to dance."}]})
-                .to_string(),
-        )
-        .unwrap();
-        let config = SessionConfig::new(
-            pai_gemini::GOOGLE_ENDPOINT,
-            pai_gemini::Credential::api_key("test-only").unwrap(),
-        )
-        .unwrap()
-        .instruction("You are a lamp.")
-        .unwrap();
-        let settings = crate::tools::Settings {
-            exec: Some(folder.clone()),
-            use_skill: true,
-            ..Default::default()
-        };
-        let section = crate::use_skill::section(
-            &crate::tools::skill_tools(&settings),
-            &crate::tools::core_skills(&settings),
-        );
-        assert!(
-            section.contains("- dance: When asked to dance."),
-            "{section}"
-        );
-        // Neither `go_to_sleep` nor `prepare_to_unplug` is declared: how
-        // instead is told after the skills (#4595).
-        let none =
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None);
-        let recalling = Recalling::new(config.clone()).tools(settings.clone());
-        let equipped = recalling.equipped(config.clone());
-        assert_eq!(
-            equipped.instruction_text(),
-            format!("You are a lamp.{section}{none}")
-        );
-        let opened = recalling.opened(|keep| {
-            assert_eq!(keep, section.len() + none.len());
-            None
-        });
-        assert_eq!(
-            opened.instruction_text(),
-            format!("You are a lamp.{section}{none}")
-        );
-        // Without the switch: dance is its own function, and nothing of
-        // the skills is told after the instruction.
-        let off = Recalling::new(config.clone()).tools(crate::tools::Settings {
-            use_skill: false,
-            ..settings
-        });
-        assert_eq!(
-            off.equipped(config).instruction_text(),
-            format!("You are a lamp.{none}")
-        );
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    /// The first builder's lamp run on #1495 (13:57): a session opened
-    /// while the light's functions were out said it changed the light five
-    /// times and made no call. One given none of them is told it can't
-    /// change the light right now, after the rest of its instruction; one
-    /// given them is told nothing of it, and nor is a voice without an
-    /// executive.
-    #[test]
-    fn a_session_without_the_lights_functions_is_told_it_cannot_change_the_light() {
-        let folder = std::env::temp_dir().join(format!("lv-thread-nolight-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let catalog = |names: &[&str]| {
-            let tools: Vec<_> = names
-                .iter()
-                .map(|name| serde_json::json!({"name": name, "description": "Do it."}))
-                .collect();
-            std::fs::write(
-                folder.join(crate::tools::CATALOG_FILE),
-                serde_json::json!({"tools": tools}).to_string(),
-            )
-            .unwrap();
-        };
-        let config = SessionConfig::new(
-            pai_gemini::GOOGLE_ENDPOINT,
-            pai_gemini::Credential::api_key("test-only").unwrap(),
-        )
-        .unwrap()
-        .instruction("You are a lamp.")
-        .unwrap();
-        let recalling = Recalling::new(config.clone()).tools(crate::tools::Settings {
-            exec: Some(folder.clone()),
-            ..Default::default()
-        });
-        let told = |recalling: &Recalling| {
-            recalling
-                .equipped(recalling.config.clone())
-                .instruction_text()
-                .to_owned()
-        };
-        // Neither `go_to_sleep` nor `prepare_to_unplug` is declared: how
-        // instead is told after it (#4595).
-        let none =
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None);
-        catalog(&["volume_up"]);
-        assert_eq!(
-            told(&recalling),
-            format!("You are a lamp.{}{none}", crate::session_tools::NO_LIGHT)
-        );
-        assert!(told(&recalling).contains("Never say you changed it."));
-        // The catalog gone (pai-actions down): told it can't change its
-        // light or its voice either (the first builder's lamp run on #1513:
-        // "I've turned my voice down" with no function at all).
-        std::fs::remove_file(folder.join(crate::tools::CATALOG_FILE)).unwrap();
-        assert!(told(&recalling).ends_with(&format!(
-            "You cannot change your light or change how loud your voice is right now: \
-             they are not ready. If someone asks for any of them, say so in a few words \
-             of your own, not the same way twice. Never say you did it.{none}"
-        )));
-        catalog(&["volume_up", "light_colour"]);
-        assert_eq!(told(&recalling), format!("You are a lamp.{none}"));
-        assert_eq!(
-            told(&Recalling::new(config)),
-            format!("You are a lamp.{none}")
-        );
-        // The thread leaves it room. With an instruction that leaves a
-        // little less than the line and the thread together, the thread is
-        // not recalled and the line is; without the room kept, the thread
-        // would be, and the line would not fit.
-        catalog(&["volume_up"]);
-        let mut thread = Thread::new();
-        let now = Instant::now();
-        thread.person("My name is Sam, and I sit at this desk.", true, now);
-        thread.lamp(3, "Nice to meet you, Sam.", now);
-        let recall = thread.recall(now, usize::MAX).unwrap().len();
-        let long = "x".repeat(
-            pai_gemini::MAX_INSTRUCTION_BYTES
-                - crate::session_tools::NO_LIGHT.len()
-                - none.len()
-                - recall
-                + 20,
-        );
-        let near_full = Recalling::new(recalling.config.clone().instruction(&long).unwrap()).tools(
-            crate::tools::Settings {
-                exec: Some(folder.clone()),
-                ..Default::default()
-            },
-        );
-        // Through `opened`, as `connect` opens a session.
-        let open = |recalling: &Recalling| {
-            recalling.opened(|keep| {
-                assert!(
-                    keep == none.len() || keep == crate::session_tools::NO_LIGHT.len() + none.len(),
-                    "{keep}"
-                );
-                Some(recalling.recalled_keeping(&thread, now, None, keep))
-            })
-        };
-        assert_eq!(
-            open(&near_full).instruction_text(),
-            format!("{long}{}{none}", crate::session_tools::NO_LIGHT)
-        );
-        // The catalog gone: the longer line's room is kept, and it fits too
-        // (the reviewer on #1549).
-        std::fs::remove_file(folder.join(crate::tools::CATALOG_FILE)).unwrap();
-        let line = crate::session_tools::told_after(&[], &near_full.tools).unwrap();
-        assert!(line.len() > crate::session_tools::NO_LIGHT.len() + none.len());
-        let longer = "x".repeat(pai_gemini::MAX_INSTRUCTION_BYTES - line.len() - recall + 20);
-        let near_full_longer = Recalling::new(
-            recalling.config.clone().instruction(&longer).unwrap(),
-        )
-        .tools(crate::tools::Settings {
-            exec: Some(folder.clone()),
-            ..Default::default()
-        });
-        assert_eq!(
-            near_full_longer
-                .opened(|keep| {
-                    assert_eq!(keep, line.len());
-                    Some(near_full_longer.recalled_keeping(&thread, now, None, keep))
-                })
-                .instruction_text(),
-            format!("{longer}{line}")
-        );
-        // With the light, only the how-to is kept: its recall has the rest.
-        catalog(&["volume_up", "light_colour"]);
-        let whole = open(&near_full);
-        assert!(whole.instruction_text().contains("My name is Sam"));
-        assert!(
-            !whole
-                .instruction_text()
-                .contains(crate::session_tools::NO_LIGHT)
-        );
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    /// The reviewer on #1484: a session renewed for a changed catalog
-    /// presents no handle, once; the next presents one again, unless the
-    /// person at the lamp has changed, after which none ever does.
-    #[test]
-    fn a_session_renewed_for_its_functions_is_opened_without_a_handle_once() {
-        let given = std::sync::Arc::new(crate::session_tools::Given::default());
-        let mut recalling = Recalling::new(
-            SessionConfig::new(
-                pai_gemini::GOOGLE_ENDPOINT,
-                pai_gemini::Credential::api_key("test-only").unwrap(),
-            )
-            .unwrap(),
-        )
-        .given(given.clone());
-        assert!(recalling.presents_handle());
-        given.open_fresh();
-        assert!(!recalling.presents_handle());
-        assert!(recalling.presents_handle());
-        // Renewed because it holds the typed name (#2602): once, too.
-        crate::person::open_fresh_live();
-        assert!(!recalling.presents_handle());
-        assert!(recalling.presents_handle());
-        recalling.fresh_only = true;
-        assert!(!recalling.presents_handle());
-        assert!(!recalling.presents_handle());
-        // Without a record, as before #1472.
-        let mut plain = Recalling::new(recalling.config.clone());
-        assert!(plain.presents_handle());
-    }
-
-    /// The first builder on #1588: the session renewed when the light comes
-    /// back in a conversation is opened fresh, with the light's functions,
-    /// not told it can't change it, and with the conversation recalled, so
-    /// "and a bit warmer" right after "make your light orange" is still
-    /// understood.
-    #[test]
-    fn a_session_renewed_for_the_light_back_recalls_the_conversation() {
-        let folder = std::env::temp_dir().join(format!("lv-thread-back-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let catalog = |names: &[&str]| {
-            let tools: Vec<_> = names
-                .iter()
-                .map(|name| serde_json::json!({"name": name, "description": "Do it."}))
-                .collect();
-            std::fs::write(
-                folder.join(crate::tools::CATALOG_FILE),
-                serde_json::json!({"tools": tools}).to_string(),
-            )
-            .unwrap();
-        };
-        let given = std::sync::Arc::new(crate::session_tools::Given::default());
-        let mut recalling = Recalling::new(
-            SessionConfig::new(
-                pai_gemini::GOOGLE_ENDPOINT,
-                pai_gemini::Credential::api_key("test-only").unwrap(),
-            )
-            .unwrap()
-            .instruction("You are a lamp.")
-            .unwrap(),
-        )
-        .tools(crate::tools::Settings {
-            exec: Some(folder.clone()),
-            ..Default::default()
-        })
-        .given(given.clone());
-        let now = Instant::now();
-        let open = |recalling: &Recalling, thread: &Thread| {
-            recalling
-                .opened(|keep| Some(recalling.recalled_keeping(thread, now, None, keep)))
-                .instruction_text()
-                .to_owned()
-        };
-        let has_light = || given.now().unwrap().contains("light_colour");
-        // Opened in the gap: no light, and told so.
-        catalog(&["volume_up"]);
-        let mut thread = Thread::new();
-        // Then how instead of a sleep or an unplug it has no function for
-        // (#4595).
-        assert!(open(&recalling, &thread).ends_with(&format!(
-            "{}{}",
-            crate::session_tools::NO_LIGHT,
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None)
-        )));
-        assert!(!has_light());
-        // Asked, and the lamp said it can't.
-        thread.person("Make your light orange.", true, now);
-        thread.lamp(1, "I can't change my light right now.", now);
-        // The light back: the session is renewed, fresh.
-        catalog(&["volume_up", "light_colour"]);
-        given.open_fresh();
-        assert!(!recalling.presents_handle());
-        let renewed = open(&recalling, &thread);
-        assert!(has_light());
-        assert!(
-            !renewed.contains("You cannot change your light"),
-            "{renewed}"
-        );
-        assert!(renewed.contains("Make your light orange."), "{renewed}");
-        assert!(
-            renewed.contains("I can't change my light right now."),
-            "{renewed}"
-        );
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     const ROOM: usize = 8_192;
@@ -4401,228 +3729,6 @@ mod tests {
         assert_eq!(thread.recall(at(730), GOING_ON.len() + 10), None);
     }
 
-    /// Second answers while Gemini is away and writes the thread; Gemini's
-    /// next session is told that talk. A forgetting after Second wrote keeps
-    /// the file from bringing it back.
-    #[test]
-    fn a_thread_another_route_wrote_while_this_one_was_away_is_told_again() {
-        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-voice-thread-reload-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("thread.json");
-        // File timestamps can be a few ms coarser than the wall clock.
-        let tick = || std::thread::sleep(Duration::from_millis(30));
-        let now = Instant::now();
-        let wall = SystemTime::now();
-        // Gemini talks, and writes its file.
-        let mut gemini = Thread::new();
-        gemini.person("My name is Sam.", true, now);
-        gemini.lamp(3, "Nice to meet you, Sam.", now);
-        write_file(&path, &gemini.save(now, wall).unwrap()).unwrap();
-        gemini.wrote(&path);
-        assert!(!gemini.reload(&path, now, wall), "its own file is not news");
-        // The outage: Second reads the file, talks, and writes it whole.
-        tick();
-        let mut second = Thread::load(&std::fs::read_to_string(&path).unwrap(), now, wall);
-        second.person("Is it raining?", true, now);
-        second.lamp(7, "Not right now.", now);
-        write_file(&path, &second.save(now, wall).unwrap()).unwrap();
-        // Gemini returns: its first session is told the outage's talk.
-        let config = SessionConfig::new(GOOGLE_ENDPOINT, Credential::api_key("test-only").unwrap())
-            .unwrap()
-            .instruction("You are a lamp.")
-            .unwrap();
-        let recalling = Recalling::new(config).file(Some(path.clone()));
-        assert!(gemini.reload(&path, now, wall));
-        let told = recalling.recalled(&gemini, now, None);
-        assert!(
-            told.instruction_text().ends_with(
-                "Person: My name is Sam.\nYou: Nice to meet you, Sam.\nPerson: Is it raining?\nYou: Not right now.\n"
-            ),
-            "{}",
-            told.instruction_text()
-        );
-        assert!(!gemini.reload(&path, now, wall), "once");
-        // Second writes again during another outage, then something is
-        // forgotten before Gemini connects: the file is not taken back.
-        tick();
-        second.person("Remember my code is 1234.", true, now);
-        second.lamp(8, "Kept.", now);
-        write_file(&path, &second.save(now, wall).unwrap()).unwrap();
-        tick();
-        gemini.forget();
-        assert!(!gemini.reload(&path, now, wall));
-        assert_eq!(gemini.recall(now, ROOM), None);
-        // A file written after the forgetting is.
-        tick();
-        let mut after = Thread::new();
-        after.person("Hello again.", true, now);
-        after.lamp(9, "Hello.", now);
-        write_file(&path, &after.save(now, wall).unwrap()).unwrap();
-        assert!(gemini.reload(&path, now, wall));
-        assert!(!gemini.recall(now, ROOM).unwrap().contains("1234"));
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn a_new_session_is_told_the_thread_and_an_empty_one_changes_nothing() {
-        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
-        let config = SessionConfig::new(GOOGLE_ENDPOINT, Credential::api_key("test-only").unwrap())
-            .unwrap()
-            .instruction("You are a lamp.")
-            .unwrap();
-        let recalling = Recalling::new(config);
-        let mut thread = Thread::new();
-        let now = Instant::now();
-        assert_eq!(
-            recalling.recalled(&thread, now, None).instruction_text(),
-            "You are a lamp."
-        );
-        // The time alone, and before the thread when there is one.
-        assert_eq!(
-            recalling
-                .recalled(&thread, now, Some("\n\nThe time\nNoon."))
-                .instruction_text(),
-            "You are a lamp.\n\nThe time\nNoon."
-        );
-        thread.person("My name is Sam.", true, now);
-        thread.lamp(3, "Nice to meet you, Sam.", now);
-        let both = recalling.recalled(&thread, now, Some("\n\nThe time\nNoon."));
-        assert!(
-            both.instruction_text()
-                .starts_with("You are a lamp.\n\nThe time\nNoon.\n\nA moment ago\n")
-        );
-        // A thread with no room left leaves the time; a time too long, nothing.
-        let long = "x".repeat(pai_gemini::MAX_INSTRUCTION_BYTES - 200);
-        let full = Recalling::new(recalling.config.clone().instruction(&long).unwrap());
-        assert_eq!(
-            full.recalled(&thread, now, Some("\n\nThe time\nNoon."))
-                .instruction_text(),
-            format!("{long}\n\nThe time\nNoon.")
-        );
-        assert_eq!(
-            full.recalled(&thread, now, Some(&"y".repeat(300)))
-                .instruction_text(),
-            long
-        );
-        let told = recalling.recalled(&thread, now, None);
-        assert!(
-            told.instruction_text()
-                .starts_with("You are a lamp.\n\nA moment ago\n")
-        );
-        assert!(
-            told.instruction_text()
-                .ends_with("Person: My name is Sam.\nYou: Nice to meet you, Sam.\n")
-        );
-    }
-
-    /// #764: each session is one person's. Played with the eyes' presence
-    /// as the worker counts it and the instruction a new session is sent.
-    #[test]
-    fn a_session_is_told_only_the_thread_of_the_person_it_is_opened_for() {
-        use crate::known_faces::{GONE_AFTER, Presence};
-        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
-        let config = SessionConfig::new(GOOGLE_ENDPOINT, Credential::api_key("test-only").unwrap())
-            .unwrap()
-            .instruction("You are a lamp.")
-            .unwrap();
-        let recalling = Recalling::new(config);
-        let start = Instant::now();
-        let at = |seconds: u64| start + Duration::from_secs(seconds);
-        let (a, b) = (
-            crate::remember::person_id("Minh"),
-            crate::remember::person_id("Sam"),
-        );
-        let mut presence = Presence::default();
-        let mut thread = Thread::new();
-        let mut seen = |thread: &mut Thread, known: Option<&str>, now: Instant| {
-            let whose = presence
-                .seen(known.map(str::to_owned), now)
-                .map(str::to_owned);
-            thread.at_lamp(whose);
-            thread.seen_now(known.map(str::to_owned));
-        };
-        let opened = |thread: &mut Thread, now: Instant| {
-            thread.opening(now);
-            recalling
-                .recalled(thread, now, None)
-                .instruction_text()
-                .to_owned()
-        };
-        // The room talks first, then Minh sits down.
-        thread.person("Is it raining?", true, at(0));
-        thread.lamp(1, "Not yet.", at(1));
-        seen(&mut thread, Some(&a), at(2));
-        assert!(thread.switch_now(false, false, at(2)));
-        let minh = opened(&mut thread, at(2));
-        assert!(!minh.contains("raining"), "only theirs: {minh}");
-        thread.person("Keep my locker code, 417.", true, at(3));
-        thread.lamp(2, "Kept: 417.", at(4));
-        // (b) Minh looks away for a few seconds: the same session.
-        seen(&mut thread, None, at(10));
-        assert!(!thread.switch_due(at(10)));
-        seen(&mut thread, Some(&a), at(12));
-        // (a) Minh unseen 30 s and nothing said for two minutes: a new
-        // session for the room, nothing of Minh's. Unseen 30 s alone is not
-        // enough while the conversation is recent.
-        seen(
-            &mut thread,
-            None,
-            at(12) + GONE_AFTER - Duration::from_secs(1),
-        );
-        assert!(!thread.switch_due(at(41)));
-        seen(&mut thread, None, at(12) + GONE_AFTER);
-        assert!(!thread.switch_now(false, false, at(42)));
-        assert!(!thread.switch_due(at(4 + 119)));
-        assert!(thread.switch_now(false, false, at(4 + 120)));
-        let room = opened(&mut thread, at(124));
-        assert!(!room.contains("417"), "{room}");
-        assert!(room.contains("Not yet."), "the room's own: {room}");
-        assert!(!thread.switch_due(at(124)));
-        // (c) Minh, then Sam in their place: once the eyes have known Sam
-        // for 10 s with Minh unseen (`SOMEONE_ELSE_AFTER`), Sam's session
-        // has only Sam's.
-        seen(&mut thread, Some(&a), at(130));
-        opened(&mut thread, at(130));
-        seen(&mut thread, Some(&b), at(131));
-        assert!(!thread.switch_now(false, false, at(131)));
-        seen(&mut thread, Some(&b), at(141));
-        // (e) Sam speaks before the switch: deferred while the turn is open
-        // or its answer is still being handed on, and the exchange is Sam's.
-        thread.person("What is my locker code?", true, at(142));
-        assert!(
-            !thread.switch_now(true, false, at(142)) && !thread.switch_now(false, true, at(142))
-        );
-        thread.lamp(3, "I don't remember.", at(143));
-        assert!(thread.switch_now(false, false, at(143)));
-        let sam = opened(&mut thread, at(144));
-        assert!(!sam.contains("417") && !sam.contains("Not yet."), "{sam}");
-        assert!(sam.contains("I don't remember."), "{sam}");
-        // (d) Minh comes back: their thread is there again.
-        seen(&mut thread, Some(&a), at(150));
-        seen(&mut thread, Some(&a), at(160));
-        let back = opened(&mut thread, at(160));
-        assert!(back.contains("Kept: 417."), "{back}");
-        assert!(!back.contains("I don't remember.") && !back.contains("Not yet."));
-        // The file keeps whose each exchange is, as a memory id only.
-        let text = thread.save(at(161), SystemTime::now()).unwrap();
-        assert!(text.contains(&a) && text.contains(&b) && !text.contains("Minh"));
-        let mut read = Thread::load(&text, at(161), SystemTime::now());
-        read.at_lamp(Some(b.clone()));
-        read.opening(at(161));
-        let told = read.recall(at(161), ROOM).unwrap();
-        assert!(told.contains("I don't remember.") && !told.contains("417"));
-        let forged = text.replace(&a, "../Minh");
-        let mut read = Thread::load(&forged, at(161), SystemTime::now());
-        read.at_lamp(Some("../Minh".into()));
-        read.opening(at(161));
-        assert_eq!(read.recall(at(161), ROOM), None);
-    }
-
     /// The reviewer on #1100: each exchange is the person's the eyes name
     /// as it is made, the counted person's only when nobody is named; the
     /// counted person decides only whose session it is. So what a newcomer
@@ -4835,71 +3941,6 @@ mod tests {
                 "Walter, did I get that right?".to_owned()
             )]
         );
-    }
-
-    /// `PAI_LIVE_SCOPED_SESSION`: a line admitted for someone known makes
-    /// the session theirs before the count catches up, refuses only another
-    /// known person's session, and stops counting two minutes on or once
-    /// the camera closes.
-    #[test]
-    fn an_admitted_person_owns_the_next_session_for_two_minutes() {
-        let now = Instant::now();
-        let a = crate::remember::person_id("A");
-        let b = crate::remember::person_id("B");
-        let mut thread = Thread::new();
-        thread.at_lamp(Some(a.clone()));
-        thread.opening(now);
-        assert!(thread.admitted(&b, now), "B in A's session");
-        assert!(thread.switch_due(now), "the count still says A");
-        assert!(thread.opening(now));
-        assert_eq!(thread.opened_for(), Some(b.as_str()));
-        assert!(!thread.admitted(&b, now));
-        assert!(
-            thread.switch_due(now + QUIET_BEFORE_ROOM),
-            "back to the count"
-        );
-        thread.admitted_unknown();
-        assert!(thread.switch_due(now));
-        let mut room = Thread::new();
-        room.opening(now);
-        assert!(!room.admitted(&a, now), "a room session is never refused");
-        assert!(room.switch_due(now), "but is opened again for them");
-    }
-
-    /// The reviewer's P2 on #1865: two known people taking turns lose one
-    /// line, when the second first speaks, and then talk on in a room
-    /// session, told neither's things; none of their later lines is
-    /// refused or opens a session. Once one has been quiet two minutes, the
-    /// session is the other's again, opened between turns.
-    #[test]
-    fn two_known_people_taking_turns_share_a_room_session() {
-        let now = Instant::now();
-        let a = crate::remember::person_id("A");
-        let b = crate::remember::person_id("B");
-        let mut thread = Thread::new();
-        thread.at_lamp(Some(a.clone()));
-        thread.opening(now);
-        assert!(!thread.admitted(&a, now), "A in A's session");
-        assert!(!thread.switch_due(now));
-        assert!(thread.admitted(&b, now), "B's first line, in A's session");
-        assert!(thread.switch_due(now));
-        thread.opening(now);
-        assert_eq!(thread.opened_for(), None, "the room's");
-        let second = Duration::from_secs(1);
-        for turn in 1..=20u32 {
-            let at = now + second * turn;
-            let person = if turn % 2 == 0 { &a } else { &b };
-            assert!(!thread.admitted(person, at), "turn {turn} refused");
-            assert!(!thread.switch_due(at), "turn {turn} reopened");
-        }
-        let later = now + second * 20 + QUIET_BEFORE_ROOM;
-        assert!(
-            !thread.admitted(&a, later),
-            "a room session is never refused"
-        );
-        assert!(thread.switch_due(later), "B quiet two minutes: A's again");
-        thread.opening(later);
-        assert_eq!(thread.opened_for(), Some(a.as_str()));
     }
 
     /// The reviewer-lead's P2 on #4479, and #4508 (carried lines may be
@@ -5868,7 +4909,7 @@ mod tests {
                 thread.lamp(second, "Then the bus came.", at(second));
             }
             assert_eq!(
-                thread.switch_now(false, false, at(second)),
+                thread.switch_due(at(second)),
                 second >= 50 + 120,
                 "{second} s"
             );
@@ -5892,7 +4933,7 @@ mod tests {
     fn with_nobody_ever_known_nothing_changes() {
         let mut thread = Thread::new();
         let start = Instant::now();
-        assert!(!thread.switch_due(start) && !thread.switch_now(false, false, start));
+        assert!(!thread.switch_due(start) && !thread.switch_due(start));
         assert!(!thread.opening(start));
         for request in 0..(EXCHANGES as u64 + 4) {
             thread.person("hello", true, start);
@@ -5943,10 +4984,7 @@ mod tests {
         let mut before = Thread::new();
         before.opening(at(0));
         read(&mut Presence::default(), &mut before, at(0));
-        assert!(
-            before.switch_now(false, false, at(0)),
-            "the recorded renewal"
-        );
+        assert!(before.switch_due(at(0)), "the recorded renewal");
 
         let mut thread = Thread::new();
         thread.at_start(Some("Ann"));
@@ -5956,7 +4994,7 @@ mod tests {
         let mut presence = Presence::default();
         for second in [0, 1, 30] {
             read(&mut presence, &mut thread, at(second));
-            assert!(!thread.switch_now(false, false, at(second)), "{second} s");
+            assert!(!thread.switch_due(at(second)), "{second} s");
         }
         // The count starts from the start's reading (the reviewer on
         // #1388): a stale file or another name at the loop's first reading
@@ -5970,7 +5008,7 @@ mod tests {
             for (presence, renews) in [(&mut seeded, false), (&mut Presence::default(), true)] {
                 let whose = presence.seen(first.map(str::to_owned), at(1));
                 thread.at_lamp(whose.map(crate::remember::person_id));
-                assert_eq!(thread.switch_now(false, false, at(1)), renews, "{first:?}");
+                assert_eq!(thread.switch_due(at(1)), renews, "{first:?}");
             }
         }
         // Nobody named at start: as before, the room's.
@@ -6295,7 +5333,7 @@ mod tests {
         thread.close_conversation_with(3, at(1));
         thread.lamp_for(3, "Okay, I'll stop there.", at(2), None);
         assert!(!thread.going_on(at(3)));
-        assert_eq!(thread.said_last_ago(at(3)), None);
+        assert_eq!(thread.said_last_ago_but(at(3), &[]), None);
         thread.lamp_for(4, "It's three o'clock.", at(4), None);
         assert!(thread.going_on(at(5)));
     }
@@ -6310,12 +5348,14 @@ mod tests {
         thread.lamp_for(1, "Sunny all day.", now, None);
         assert!(thread.going_on(at(5)));
         assert!(thread.going_on_with(2, at(5)).is_none(), "the room's");
-        assert_eq!(thread.said_last_ago(at(5)), Some(Duration::from_secs(5)));
+        assert_eq!(
+            thread.said_last_ago_but(at(5), &[]),
+            Some(Duration::from_secs(5))
+        );
         assert_eq!(thread.closed_at(), None);
         thread.close_conversation(at(2));
         assert_eq!(thread.closed_at(), Some(at(2)));
         assert!(!thread.going_on(at(5)), "closed");
-        assert_eq!(thread.said_last_ago(at(5)), None);
         assert_eq!(thread.said_last_ago_but(at(5), &[]), None);
         // The exchange itself is kept for memory, the journal and summaries.
         assert_eq!(thread.recent(at(5), REMEMBERED_FOR, EXCHANGES).len(), 1);
@@ -6344,7 +5384,10 @@ mod tests {
         // An exchange opened after the close counts as before.
         thread.lamp_for(3, "Anything else?", at(10), None);
         assert!(thread.going_on(at(12)));
-        assert_eq!(thread.said_last_ago(at(12)), Some(Duration::from_secs(2)));
+        assert_eq!(
+            thread.said_last_ago_but(at(12), &[]),
+            Some(Duration::from_secs(2))
+        );
     }
 
     /// #6218 (always on): an exchange held by a running

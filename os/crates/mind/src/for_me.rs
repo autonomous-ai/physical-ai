@@ -13,6 +13,9 @@ use std::fmt::Write as _;
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
 
+/// What stands for words of the lamp's that the list doesn't tell.
+const UNTOLD: &str = "(your words aren't told here)";
+
 /// Who said something.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {
@@ -67,8 +70,9 @@ pub struct Heard {
 
 impl Heard {
     /// The line, over at `over_us`, with what `world/state` has of the room: all it still tells of
-    /// what was said before, but nothing with `care`. None without words, as nobody can say whom a
-    /// sound was for.
+    /// what was said before, a line of self-harm (`care`) and the answer to it too: without them
+    /// the next line of such a talk looks like one for somebody else. None without words, as nobody
+    /// can say whom a sound was for.
     pub fn of(line: &HearingLine, over_us: u64, world: &WorldView) -> Option<Self> {
         let words = line.words.clone()?;
         let entries = || {
@@ -77,10 +81,12 @@ impl Heard {
         };
         let before = entries().filter_map(|entry| {
             let (who, words) = match (&entry.heard, &entry.said) {
-                (Some(heard), _) if !heard.care && entry.r#ref.as_ref() != Some(&line.line) => {
+                (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     (who_said(heard.face.as_deref(), world), heard.words.clone()?)
                 }
-                (_, Some(said)) if !said.care => (Who::Lamp, said.text.clone()),
+                // The voice's own line of care is in the list without its words.
+                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
+                (_, Some(said)) => (Who::Lamp, said.text.clone()),
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
@@ -352,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn it_is_filled_from_the_world_with_no_care_and_not_the_line_itself() {
+    fn it_is_filled_from_the_world_and_not_with_the_line_itself() {
         let heard = |at: u64, id: &str, words: &str, care: bool| {
             serde_json::json!({"kind": "heard", "at_us": at * S, "ref": id,
                 "heard": {"words": words, "who": 1, "face": "f0", "faced": true, "care": care}})
@@ -366,7 +372,8 @@ mod tests {
             serde_json::json!([
                 heard(60, "l-1", "Hello?", false),
                 heard(70, "l-2", "a care line", true),
-                said(72, "an answer to it", true),
+                said(72, "an answer to it", false),
+                said(76, "", true),
                 said(80, "Lima.", false),
                 {"kind": "sudden_sound", "at_us": 90 * S},
                 heard(102, "l-9", "Can you call me back?", false),
@@ -380,6 +387,9 @@ mod tests {
              The one who spoke was facing you before they spoke too.\n\
              Said before, oldest first:\n\
              - 42 s ago, voice A said: \"Hello?\"\n\
+             - 32 s ago, voice A said: \"a care line\"\n\
+             - 30 s ago, you said: \"an answer to it\"\n\
+             - 26 s ago, you said: \"(your words aren't told here)\"\n\
              - 22 s ago, you said: \"Lima.\"\n\
              Just now, voice A said: \"Can you call me back?\""
         );

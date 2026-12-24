@@ -1,5 +1,9 @@
 # Gemini session reliability
 
+> The Gemini Live route this page describes was removed from `pai-voice` on
+> 23 December 2026 ([second-voice.md](second-voice.md), "Second only"). It is
+> kept as the record of that route.
+
 Scope: `crates/gemini` and `crates/voice/src/provider_worker.rs`.
 
 The shared branch integrates Agent 1 through `d6b813695` with additional review

@@ -13,10 +13,8 @@
 //!   shape with the key in `x-api-key`; ready for Exa, whose key the lamp
 //!   does not have.
 //!
-//! OpenRouter's web plugin (`PAI_SECOND_SEARCH=openrouter`) is not here: it
-//! rides on OpenRouter's chat request (`Chat::openrouter`). DeepSeek's runs
-//! on every product lamp (lamp-4ace from 19 Oct, lamp-29e7 on 30 Oct);
-//! OpenRouter's and Exa's were never run against their services.
+//! DeepSeek's runs on every product lamp (lamp-4ace from 19 Oct, lamp-29e7
+//! on 30 Oct); Exa's was never run against its service.
 use super::{Error, Result, chunk, http_client, post};
 use serde_json::{Value, json};
 use std::time::Duration;

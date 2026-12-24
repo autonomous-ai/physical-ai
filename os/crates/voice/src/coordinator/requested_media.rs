@@ -113,12 +113,10 @@ impl Reply {
         // said with the call (#5764). Later provider audio clears it
         // (`append_provider_audio`), so newer words must retire again.
         self.media.ticket = service.offer(offer);
-        if self.media.ticket.is_some() {
-            self.cloud.movable = false;
-        }
         self.media.ticket.is_some()
     }
 
+    #[cfg(test)]
     pub(super) fn requested_audio_bound(&self) -> bool {
         self.media.ticket.is_some()
     }
