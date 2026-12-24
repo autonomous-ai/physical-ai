@@ -94,10 +94,15 @@ checked by `ThoughtStep::check` before it goes out; one that fails is said as re
 
 ## The day so far
 
-When the history passes 24,000 characters, a second call writes the day so far from all but the
-newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
-step running and no change waiting. After that, the opening is followed by "The day so far" and
-the 4 newest exchanges.
+When the moment lines and replies exceed 24,000 UTF-8 bytes, a background call writes the
+day so far from the previous summary and all but the newest four exchanges. A second background
+call sends the opening, this summary and the retained exchanges to warm the model's prompt cache.
+The stream discards its reply. It swaps only the summarized prefix when no step is running and
+no change arrived. Every exchange added during either call survives.
+
+Each call has 20 seconds. Failure, an empty reply or a summary over 4,096 characters leaves
+the live history intact and delays retry by 30 seconds. Going asleep or offline cancels pending
+work. Cache reuse depends on the model server.
 
 ## `thought/step`
 

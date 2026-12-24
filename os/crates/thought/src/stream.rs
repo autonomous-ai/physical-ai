@@ -12,7 +12,8 @@
 //! next step's moment holds everything since the last whole step.
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
-//! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
+//! exchanges. Warm the replacement prefix before a quiet swap.
+mod summary;
 use crate::record::{self, Refused};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
@@ -32,7 +33,7 @@ pub const PACE_TALKING: Duration = Duration::from_secs(10);
 pub const PACE_EMPTY: Duration = Duration::from_secs(15);
 /// The most one step may take, request to its last word.
 pub const STEP_WITHIN: Duration = Duration::from_secs(20);
-/// The history's size, in characters, past which the older exchanges are summarised.
+/// The history's size, in UTF-8 bytes, past which the older exchanges are summarised.
 pub const LONG_CHARS: usize = 24_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
 pub const KEEP_EXCHANGES: usize = 4;
@@ -152,17 +153,18 @@ impl Conversation {
         }
     }
 
-    fn system(&self) -> String {
-        match &self.summary {
-            Some(summary) => format!("{}\n\nThe day so far:\n{summary}", self.opening),
-            None => self.opening.clone(),
-        }
-    }
-
     /// The request for a step: the conversation so far, then the whole new moment.
     pub fn ask(&self, moment: &str) -> Ask {
-        let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (line, answer) in &self.history {
+        self.ask_from(self.summary(), 0, moment)
+    }
+
+    fn ask_from(&self, summary: Option<&str>, start: usize, moment: &str) -> Ask {
+        let system = match summary {
+            Some(summary) => format!("{}\n\nThe day so far:\n{summary}", self.opening),
+            None => self.opening.clone(),
+        };
+        let mut messages = vec![json!({"role": "system", "content": system})];
+        for (line, answer) in &self.history[start..] {
             messages.push(json!({"role": "user", "content": line}));
             messages.push(json!({"role": "assistant", "content": answer}));
         }
@@ -287,19 +289,12 @@ struct Running {
     call: Call,
 }
 
-struct Summarising {
-    older: usize,
-    call: Call,
-}
-
 /// The stream's state between polls.
 pub struct Stream {
     model: Arc<dyn Model>,
     conversation: Conversation,
     running: Option<Running>,
-    summarising: Option<Summarising>,
-    /// A summary come back, waiting for a quiet moment: its text and how many exchanges it holds.
-    ready: Option<(String, usize)>,
+    summary: summary::Summary,
     next_id: u64,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
@@ -331,8 +326,7 @@ impl Stream {
             model,
             conversation: Conversation::new(opening),
             running: None,
-            summarising: None,
-            ready: None,
+            summary: summary::Summary::default(),
             next_id: 1,
             due_us: None,
             events: Vec::new(),
@@ -424,6 +418,7 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
             }
+            self.summary = summary::Summary::default();
             self.due_us = None;
             return out;
         }
@@ -476,40 +471,15 @@ impl Stream {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
-        self.summarise(changed, &mut out);
-        out
-    }
-
-    fn summarise(&mut self, changed: bool, out: &mut Vec<Out>) {
-        if let Some(summarising) = self.summarising.as_mut()
-            && let Some(said) = summarising.call.taken()
-        {
-            let older = summarising.older;
-            self.summarising = None;
-            if let Ok(text) = said {
-                let text = text.trim().to_owned();
-                if !text.is_empty() {
-                    self.ready = Some((text, older));
-                }
-            }
-        }
-        if self.ready.is_some() && self.running.is_none() && !changed {
-            let (summary, older) = self.ready.take().expect("a summary is ready");
-            self.conversation.swap(summary, older);
+        if let Some(older) = self.summary.poll(
+            now_us,
+            &self.model,
+            &mut self.conversation,
+            self.running.is_none() && !changed,
+        ) {
             out.push(Out::Summarised(older));
         }
-        if self.summarising.is_none()
-            && self.ready.is_none()
-            && self.conversation.chars() > LONG_CHARS
-            && self.conversation.exchanges() > KEEP_EXCHANGES
-        {
-            let older = self.conversation.exchanges() - KEEP_EXCHANGES;
-            let ask = self.conversation.summary_ask(older);
-            self.summarising = Some(Summarising {
-                older,
-                call: Call::start(&self.model, ask),
-            });
-        }
+        out
     }
 }
 

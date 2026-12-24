@@ -314,6 +314,7 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
     let steps = 5;
     let mut turns: Vec<Turn> = (0..steps).map(|_| Turn::says(&[long.as_str()])).collect();
     turns.push(Turn::says(&["He worked all morning."]));
+    turns.push(Turn::says(&["Ready."]));
     turns.push(Turn::says(&[RECORD]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -333,7 +334,7 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
         Some("He worked all morning.")
     );
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES);
-    assert_eq!(model.asked().len(), steps + 1);
+    assert_eq!(model.asked().len(), steps + 2);
     // The next step is asked with the day so far and the kept exchanges.
     stream.poll(now, &awake(), Fresh::default());
     until_said(&mut stream, now + 1, &awake()).await;
