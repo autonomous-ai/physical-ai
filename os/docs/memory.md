@@ -421,9 +421,10 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **When:** after the asker has its answer, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
-- **Not told:** a refused forget, a `forget_last`, a forget of one thing,
-  and every other request.
-- **One thing** (`forget_about`, contract 0.105) is told on
+- **Not told:** a refused forget, a forget of one thing, and every other
+  request.
+- **One thing** (`forget_about`, contract 0.105, and over the socket each other
+  request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
   with nothing in it, once it is done and whether or not memory held any of
   it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard

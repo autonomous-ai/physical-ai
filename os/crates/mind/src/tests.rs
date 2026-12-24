@@ -391,6 +391,112 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     }
 }
 
+/// The day's record (contract 0.124): what the model was given and all it answered, each act's
+/// result under the act's own id and the words said, by the decision's id. Of a care turn, and of
+/// an answer told what was said in it, the ids and times alone.
+#[tokio::test]
+async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
+    let call = json!({"words": ["recheck party"]});
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling("forget", call),
+        Turn::says(&["Nothing ", "found."]),
+        Turn::says(&["I'm here."]),
+        Turn::says(&["Twelve degrees."]),
+    ]);
+    let stage = Arc::new(
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 0}))),
+    );
+    let senses = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(model, Arc::new(senses), Arc::new(Kept::default()), stage);
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+
+    let (decision, _) = hear(&mind, line("l-1", "Forget about the recheck party")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    let kinds: Vec<&str> = told.iter().map(|row| row.what.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "facts", "asked", "answered", "result", "asked", "answered", "ended"
+        ]
+    );
+    for row in &told {
+        assert_eq!((row.check(), &row.id), (Ok(()), &decision.id));
+        assert_eq!(row.facts["cause_id"], "l-1");
+    }
+    assert_eq!(told[0].words["world"], standing());
+    let asked = told[1].words["messages"].as_array().unwrap();
+    assert_eq!(asked[1]["content"], "Forget about the recheck party");
+    // Who the lamp is and the functions offered, once each and named where they stood.
+    assert_eq!(told[1].parts[0].text, PERSONA);
+    assert_eq!(asked[0]["content"][0]["part"], told[1].parts[0].is.as_str());
+    assert_eq!(
+        told[1].words["offered"]["part"],
+        told[1].parts[1].is.as_str()
+    );
+    assert_eq!(told[2].words["calls"][0]["name"], "forget");
+    assert_eq!(told[3].facts["ask"], format!("{}-a1", decision.id));
+    // The second ask has only what is new: the calls, and what they came to.
+    assert_eq!(told[4].words["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(told[5].words["text"], "Nothing found.");
+    assert_eq!(told[5].facts["ended"], "whole");
+    assert_eq!(told[6].words["sent"], "Nothing found.");
+
+    let care = Line {
+        care: true,
+        ..line("l-2", "I can't go on")
+    };
+    hear(&mind, care).await;
+    hear(&mind, line("l-3", "How cold is it?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 8);
+    for row in told {
+        assert_eq!(row.withheld, Some(pai_msgs::memory_record::Withheld::Care));
+        assert!(row.words.is_empty() && row.parts.is_empty());
+        assert_eq!(row.check(), Ok(()));
+    }
+}
+
+/// Once one thing is forgotten the talk goes on, so the talker still knows the lamp's own lines from
+/// before, which may name it. Its answers keep their ids in the record and none of their words.
+#[tokio::test]
+async fn an_answer_told_of_what_was_said_before_a_forget_leaves_no_words() {
+    let model = Scripted::new(vec![
+        Turn::says(&["The recheck party is at six."]),
+        Turn::says(&["Which party?"]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    hear(&mind, line("l-1", "When is the party?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 4);
+    assert!(told.iter().all(|row| row.withheld.is_none()));
+
+    senses.0.store(clock::now_us(), Ordering::SeqCst);
+    hear(&mind, line("l-2", "What did you say?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 4);
+    for row in told {
+        assert_eq!(
+            row.withheld,
+            Some(pai_msgs::memory_record::Withheld::Forgot)
+        );
+        assert!(row.words.is_empty() && row.parts.is_empty());
+        assert_eq!(row.facts["cause_id"], "l-2");
+    }
+}
+
 /// A program's note (an app's `voice/say` to be worded, a hello, a task's news) is answered but
 /// never journalled as something the person said; the person's own next line is.
 #[tokio::test]
@@ -3245,6 +3351,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        telling: crate::record::Telling::default(),
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)

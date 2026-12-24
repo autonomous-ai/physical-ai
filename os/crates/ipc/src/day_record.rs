@@ -5,7 +5,7 @@
 //! Nothing waits for it: a row goes to a thread of its own by a bounded queue, and one that finds the
 //! queue full, or that memory doesn't take, is let go and counted in the journal.
 use pai_bus::{Bus, service::Client};
-use pai_msgs::memory_record::{self, Part, Row};
+use pai_msgs::memory_record::{self, Part, Row, Withheld};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use std::io;
@@ -43,7 +43,7 @@ pub struct About {
     record: DayRecord,
     id: String,
     began_us: u64,
-    care: bool,
+    withheld: Option<Withheld>,
 }
 
 impl DayRecord {
@@ -59,12 +59,12 @@ impl DayRecord {
         Ok(Self { to, lost })
     }
 
-    /// A hand on `rows` itself, for the tests of a program that hands them over.
-    pub fn onto(rows: SyncSender<Row>) -> Self {
-        Self {
-            to: rows,
-            lost: Arc::default(),
-        }
+    /// A hand whose rows go to the test, as they would to memory.
+    #[cfg(any(test, feature = "test-seam"))]
+    pub fn for_test() -> (Self, Receiver<Row>) {
+        let (to, rows) = sync_channel(QUEUE);
+        let lost = Arc::default();
+        (Self { to, lost }, rows)
     }
 
     /// The rows of the thing `id`, which begins now.
@@ -73,27 +73,22 @@ impl DayRecord {
             record: self.clone(),
             id: id.to_owned(),
             began_us: crate::monotonic_us(),
-            care: false,
+            withheld: None,
         }
     }
 }
 
 impl About {
-    /// Its words are of self-harm (contract 0.121), or may say such words again: none are handed
-    /// over from here on.
-    pub fn care(&mut self) {
-        self.care = true;
-    }
-
-    /// It holds words said since `began_us` (`crate::monotonic_us`), before the thing itself began: a
-    /// forget since then holds its words back too.
-    pub fn since(&mut self, began_us: u64) {
-        self.began_us = self.began_us.min(began_us);
+    /// No words of it are handed over from here on: they are a care turn's or from before a forget,
+    /// or it was told of such words and may say them again.
+    pub fn withhold(&mut self, why: Withheld) {
+        self.withheld = Some(why);
     }
 
     /// Hands over a row at `at_us`, on the lamp's one clock. `facts` are ids, times and codes,
     /// always kept; `words` are all else, with the `parts` they name.
     pub fn row(&self, what: &str, at_us: u64, facts: Value, words: Value, parts: Vec<Part>) {
+        let out = self.withheld.is_some();
         let row = Row {
             id: self.id.clone(),
             what: what.to_owned(),
@@ -102,10 +97,10 @@ impl About {
                 .map_or(0, |since| since.as_millis() as u64),
             at_us,
             began_us: self.began_us,
-            care: self.care,
+            withheld: self.withheld,
             facts: fields(facts),
-            words: if self.care { Map::new() } else { fields(words) },
-            parts: if self.care { Vec::new() } else { parts },
+            words: if out { Map::new() } else { fields(words) },
+            parts: if out { Vec::new() } else { parts },
         };
         if self.record.to.try_send(row).is_err() {
             self.record.lost.fetch_add(1, Ordering::SeqCst);
@@ -191,13 +186,13 @@ mod tests {
         let row = rows.try_recv().unwrap();
         assert_eq!((row.check(), row.parts.len()), (Ok(()), 1));
         assert_eq!(row.words["messages"][1], "hello");
-        about.care();
+        about.withhold(Withheld::Care);
         say(&about);
         // The queue is full: the next is let go and counted, and nobody waited.
         say(&about);
         assert_eq!(record.lost.load(Ordering::SeqCst), 1);
         let row = rows.try_recv().unwrap();
-        assert_eq!((row.check(), row.care), (Ok(()), true));
+        assert_eq!((row.check(), row.withheld), (Ok(()), Some(Withheld::Care)));
         assert!(row.words.is_empty() && row.parts.is_empty());
         assert_eq!((row.facts["round"].as_u64(), row.at_us), (Some(1), 7));
     }
