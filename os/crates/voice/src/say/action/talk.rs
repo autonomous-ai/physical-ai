@@ -40,6 +40,10 @@ const NO_LINE: &str = "invalid_line";
 /// The refusal of more of a talk whose goal has ended.
 const OVER: &str = "cut";
 
+/// How long a stop waits to be taken by the voice's other process, which has
+/// nothing else to do on that ask's thread.
+const STOP_WITHIN: Duration = Duration::from_secs(1);
+
 /// A talk with a goal open.
 struct Open {
     talk: String,
@@ -294,7 +298,7 @@ struct Watch {
 impl Watch {
     fn stop(&self) {
         let talk = self.talk.clone();
-        let _ = give(&self.hand, &Handed::Stop { talk }, Duration::from_secs(1));
+        let _ = give(&self.hand, &Handed::Stop { talk }, STOP_WITHIN);
     }
 
     fn run(self) {
