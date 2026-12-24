@@ -163,6 +163,16 @@ def sweep(joint, lo, hi):
         elif time.time() - since > limit:
             stop[0] = stop[0] or f"{NAME[joint]}: held up at {pos[joint]}"
     moving[0] = 0
+    # Home again, at 300, and a second there: a drop on this way counts for this joint as well.
+    way, since, there = 1 if STAND[joint] > pos[joint] else -1, time.time(), None; goal(joint, STAND[joint])
+    while not stop[0] and time.time() - since < 15.0 and (there is None or time.time() - there < 1.0):
+        look()
+        if lost:
+            x = drop(joint, way, STAND[joint]); goal(joint, STAND[joint])
+            if x:
+                out.append(x); since, there = time.time(), None
+        elif there is None and abs(pos[joint] - STAND[joint]) <= 60:
+            there = time.time()
     drops = lambda w: [x for x in out if x[0] == w]
     print(f"ROW {joint},{SPEED},{done[1]},{len(drops(1))},{done[-1]},{len(drops(-1))},{' '.join(f'{(x[1] - FOLD[joint]) * 360 / 4096:.0f}' for x in out)},{'+'.join(str(i) for i in sorted({i for x in out for i in x[4]}))}", flush=True)
     part = lambda w: f"{sum(x[0] == w for x in out)} in {done[w]}" + ("" if not any(x[0] == w for x in out) else " at " + ", ".join(deg(joint, x[1]) for x in out if x[0] == w))
@@ -201,23 +211,32 @@ try:
             lines.append(sweep(joint, lo, hi)); say(lines[-1])
             if stop[0]:
                 break
-            goal(joint, STAND[joint]); until(lambda: abs(pos[joint] - STAND[joint]) <= 60, 15.0)
-            until(lambda: False, 1.0)
-            for i in sorted(lost):   # a drop on the way home counts for the joint that came home
-                say(f"power away from {NAME[i]} as {NAME[joint]} came home"); until(lambda: not lost, 10.0); goal(i, STAND[i], 200)
     elif not stop[0]:
         stop[0] = f"it did not reach its stand: {pos}"
 finally:
-    until(lambda: not lost, 5.0); why, stop[0] = stop[0], None
+    # Down and let go, whatever stopped it: that is still so at the next read (60 C, a load that takes 0.3 s to fall, a second stop
+    # signal), so stop is not looked at here. Only a shoulder or elbow that strains for a second, on something under the arm, ends it.
+    end = time.time() + 5.0
+    while lost and time.time() < end:
+        look()
+    why = stop[0]; over.clear(); end = time.time() + 15.0
     for sid in FOLD:
         goal(sid, FOLD[sid])
-    if until(lambda: all(abs(pos[i] - FOLD[i]) <= 60 for i in (2, 3)), 15.0):
+    home = lambda *ids: all(abs(pos[i] - FOLD[i]) <= 60 for i in ids)
+    head = lambda: home(5) or 5 in lost or over.get(5, 0.0) >= 1.0   # down, or it cannot come: no power, or held
+    while not (home(2, 3) and head()) and time.time() < end and max(over.get(2, 0.0), over.get(3, 0.0)) < 1.0:
+        look()
+    if home(2, 3):
         for _ in range(3):
             for sid in FOLD:
                 ask(sid, 3, [40, 0], 0)
-        say(f"{'stopped: ' + why if why else 'done'}; folded, torque off on all five")
+        say(f"{'stopped: ' + why if why else 'done'}; folded, torque off on all five"
+            + ("" if home(5) else "; the head has no power" if 5 in lost else f"; the head is still up, at {deg(5, pos[5])}, and limp"))
     else:
-        say(f"{'stopped: ' + why if why else 'done'}; NOT folded at {pos}: torque left on so the arm does not drop")
+        for sid in FOLD:
+            goal(sid, pos[sid])
+        why = why or "the arm did not fold"
+        say(f"stopped: {why}; NOT folded at {pos}: all stand still, torque left on so the arm does not drop")
     csv.close()
 if missed[0]:
     lines.append(f"{missed[0]} short silences of a servo that kept its power (missed answers, not a loose wire)")

@@ -473,10 +473,12 @@ CUT_VOLT, CUT_REST = 8.0, 11.0; supply, torque_on, cut_at = {}, {}, [0.0]
 events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0, "power cuts": 0}
 last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
 fatal = [None]; logged = [0]
+folding = [False]   # fold_and_release has begun: what stopped the run is often still so while the arm comes down, and ends nothing more
 # systemctl stop, Ctrl-C or a dropped ssh: fold the arm and torque off on the
 # way out, not left standing (review #12331 A5: only SIGTERM was caught).
+# systemd sends SIGTERM twice when the unit's own script is gone first.
 for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-    signal.signal(_sig, lambda n, _f: fatal.__setitem__(0, fatal[0] or f"stopped ({signal.Signals(n).name})"))
+    signal.signal(_sig, lambda n, _f: fatal.__setitem__(0, fatal[0] or (None if folding[0] else f"stopped ({signal.Signals(n).name})")))
 
 
 def note(text):
@@ -524,7 +526,7 @@ def sample(sid, dt):
             mark[sid] = (pos, now)
         hot_run.setdefault(sid, collections.deque(maxlen=201)).append(s[3])
     stuck = not FAST or now - mark[sid][1] > 0.3
-    if ALL and ALL_SPEED <= 200:   # feeling its way through a place nobody has seen: a light touch ends it, before anything goes fast
+    if ALL and ALL_SPEED <= 200 and not folding[0]:   # feeling its way through a place nobody has seen: a light touch ends it, before anything goes fast
         felt[sid] = felt.get(sid, 0.0) + min(dt, 0.1) if load > (450 if sid in (2, 3) else 350) else 0.0
         if felt[sid] >= 0.2 and not fatal[0]:
             fatal[0] = f"servo {sid}: something is in its way at {pos}, load {load}"
@@ -610,15 +612,18 @@ def rest_check():
         fatal[0] = f"no clean temperature for {REST_LOST / 60:g} min from servo {stale[0]}"
 
 
+def still(speed=300):
+    """Every servo that answers holds where it is now, so nothing goes on pressing."""
+    for sid in FOLD:
+        q = state(sid)
+        if q:
+            goal(sid, q[0], speed)
+
+
 def fold_after_cut():
     """The arm down after a servo lost its 12 V. Nothing moves until all five have power, and all stop where they are when
     one loses it again: on lamp-a024, 24 Dec 21:27, the elbow was deaf for 5.7 s, missed its goal, and the shoulder folded
     alone and laid the head on the desk. False when it is not down: whoever has power holds, so the arm stays as it is."""
-    def still(speed=300):
-        for sid in FOLD:
-            q = state(sid)
-            if q:
-                goal(sid, q[0], speed)
     for _ in range(6):
         still(); good, end = 0, time.time() + 20.0
         while good < 10 and time.time() < end:
@@ -649,6 +654,11 @@ def fold_after_cut():
 
 
 def fold_and_release(reason):
+    """Down, slowly, and let go. Only what is new on the way ends that: a servo that loses its 12 V (the benchmark: then as after
+    any cut) or strains for LOAD_SECS on something under the arm. A light touch, or a load that takes 0.3 s to fall after the turn
+    back, used to end it at the first read, with the arm still coming down and nobody reading its load (25 Dec, on lamp-a024's
+    traces). An arm that does not get down stands still."""
+    folding[0] = True
     say(f"STOP: {reason}; folding slowly")
     if time.time() - cut_at[0] < 5.0 or any(state(sid) is None and state(sid) is None for sid in FOLD):
         if fold_after_cut():
@@ -657,7 +667,7 @@ def fold_and_release(reason):
             say("folded; torque off on all five")
             return
         if FULL or ALL:      # the benchmark: nothing lets go of the arm after it, so whoever has power holds it up
-            say("NOT folded: torque left on so the arm does not drop")
+            still(); say("NOT folded: all stand still, torque left on so the arm does not drop")
             return
         # A factory run lets all five go right after this, and the arm would come down all at once: those that answer fold, slowly.
     for sid in FOLD:
@@ -669,11 +679,13 @@ def fold_and_release(reason):
     lost = [sid for sid in FOLD if state(sid) is None]
     began = time.time(); last_read.update({sid: began for sid in FOLD})
     folded = watch({sid: g for sid, g in FOLD.items() if sid not in lost}, 15.0) and len(lost) < len(FOLD); fatal[0] = why
+    if not folded and (FULL or ALL) and cut_at[0] > began:
+        folded = fold_after_cut()
     if lost:
         say(f"no answer from servo {', '.join(map(str, lost))}: told to fold, not seen to")
         time.sleep(max(0.0, began + 5.0 - time.time()))
     if not folded:
-        say("NOT folded: torque left on so the arm does not drop")
+        still(); say("NOT folded: all stand still, torque left on so the arm does not drop")
         return
     for sid in range(1, 6):
         torque(sid, 0)
