@@ -337,8 +337,8 @@ pub fn lent<C, R>(
 }
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
+/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {

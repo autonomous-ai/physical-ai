@@ -909,10 +909,11 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     }
 }
 
-/// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
-/// before it, so "yesterday" in it reads from that day; a kept thing as before.
+/// With the lamp's zone and clock, a recalled exchange says the day it was said, the day before
+/// and the day after it, so "yesterday" or "tomorrow" in it reads from that day; a kept thing as
+/// before.
 #[test]
-fn a_recalled_exchange_says_its_day_and_the_day_before() {
+fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
@@ -924,8 +925,9 @@ fn a_recalled_exchange_says_its_day_and_the_day_before() {
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
-            "earlier, on Thursday 17 December (the day before was Wednesday 16 December), they \
-             said: my sister came over yesterday (you answered then: Nice.)",
+            "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
+             after was Friday 18 December), they said: my sister came over yesterday (you \
+             answered then: Nice.)",
             "kept: sister visits often"
         ]
     );
