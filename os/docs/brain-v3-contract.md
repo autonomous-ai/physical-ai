@@ -150,6 +150,34 @@ The gate is the one place that says whether the lamp may take anything in. It on
 
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
+## One turn-giver, and it queues (proposed, not built)
+
+Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today `pai-act` gives turns only to those who ask it. The talker's own acts (`body/move`, `skills/run`, `actions/call`), a skill's steps and the idle life go straight to the parts, so the body ranks them again by who sent them. An ask that comes second is thrown away as `busy`. That is why "Hey Lamp, do a dance" was refused while the lamp was still turning to the person.
+
+**The rule of the queue, whole:** a person's ask goes before the lamp's own, and cuts it. Anything else waits its turn, in the order it came. A stop ends all of it, on its own path, as today.
+
+**What each message gains:**
+
+- **`act/request`:**
+  - `asked_by: line id | null`: the line in which a person asked for this. The talker sets it on an act it calls to answer a line, never on a move marked in its words. A call by name, a touch or a person's app counts as asking too (`asked_by` its id). Null is the lamp's own idea. This takes the place of the rank by sender.
+  - `from` may be `skill`, with the run's id as `cause`.
+  - `action: {kind: "withdraw", what: id}`: the asker no longer wants what it asked. It ends if it has begun, and leaves the queue if it hasn't.
+- **`act/now`** (new; kept, on change; `pai-act` writes): for each device, `{now: {id, from, asked_by, cause, what, since_us} | null, waiting: [the same, oldest first]}`. For a talk `what` is empty, so no words are in it. The stream and the talker are told it in their picture, so the model knows what is playing and what still waits, and may withdraw it. `pai-expression` moves the idle life only while the head's `now` is null.
+- **`body/move`**, from `pai-act` alone in the end:
+  - `instead: ask id | null`: the move this one takes the place of. Null means nothing should be playing. The body checks it against what plays, and refuses `playing` with that ask's id if they differ. So it needs no rank of its own.
+  - `{end: ask id}`: ends that move and nothing else. There is no way to do that today.
+- **`robot/outcome`:** its `by` says who cut an act today. When another ask took its place, it names that ask's id, so the model can be told what replaced its move.
+
+**How long an ask waits** is never a time. It leaves the queue when it is withdrawn, when a newer ask of the same asker for the same device takes its place, when what it belongs to is over (a mark's phrase has passed, its step's move before it failed, its run ended), when a stop comes, or when the program that asked is gone.
+
+**A skill's run is one turn.** `pai-act` starts it (`skills/run`) with the `asked_by` of the ask behind it, and the run's own steps come back to `act/request` under it. They go in the run's turn, so a mark in the same answer waits for the run, or its phrase passes and it's let go. Neither cuts the other.
+
+**What `pai-act` also carries:** a `timer` (today), a `task` sent alone and a `note`, which it lets go today. A `note` becomes `memory/remember`, a `task` the talk that offers it (0.109).
+
+**What stays in `pai-body`:** the stop, a hand on the lamp, the joints' limits and strain, and a paired computer's lease.
+
+**What can then go, in code:** the six ranks by sender and `busy`; in `pai-act` the fixed times a turn holds (20 s, 10 s) and a mark waits (2 s, 60 s), once every part tells how each ask ended; in `pai-body` `wins`, `socket_rank` and the rest of `claims.rs` that compares askers.
+
 ## Who settles the light, and who draws it
 
 `pai-light` takes `light/command` and `light/request`, settles which light shows at rest and says it on `light/show`. **The voice draws it for now,** with the turn's faces and the mute light, which never wait for `pai-light`. The ring itself moves to `pai-light` later.
