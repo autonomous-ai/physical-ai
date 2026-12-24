@@ -2,7 +2,8 @@
 
 Mac-side scripts for the factory round (#1700), one lamp at a time, plus a few scripts run on the
 lamp itself. They find the kit in `../tools` and `~/.factory-lamp/kit`. Call them from bash (zsh
-does not split `$O`). Every script that writes to a lamp first checks that its hostname is
+does not split `$O`). They work on lampOS's old names and on the renamed lampOS alike:
+`../tools/lamp-names.sh` goes to the lamp with each of them and says which it has. Every script that writes to a lamp first checks that its hostname is
 `lamp-ID`, and stops if it is not; a lamp-side script takes the ID as its first argument for that.
 The hands-free runner `autolamp.sh` is in `attic/`: the hardware lead switched it off on 9 Dec.
 Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
@@ -11,7 +12,9 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 
 - `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `LAMP_COLOR=dune frun.sh ID IP` records the lamp's colour (default charcoal). `frun.sh` clears the old
   `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
-  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says. It sends the kit's commit (`KIT`) and the
+  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
+  gets `~/.factory-lamp/kit/steps.sh` and a renamed one its own build's, out of this clone (`../tools/steps-for.sh`; it says
+  so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
   lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
   than the one started for stops the run (`END0=<address> frun.sh ID IP` starts it on that board only)
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
@@ -20,7 +23,8 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `burnsafe.sh ID IP` — lampOS stopped (`stoplampos.sh ID`), burn-in, then `rst.sh` only if memory and storage PASS
 - `skipoff.sh ID IP` — burn-in recorded SKIPPED (internal-use lamp), then `rst.sh`
 - `rec-off.sh ID IP VERDICT PEAK` — a burn-in recorded by hand, then `rst.sh`
-- `env50off.sh ID IP` — factory env at acceleration 50 (`frun50.sh`, `steps-acc50.sh`), then `rst.sh`. Kept only
+- `env50off.sh ID IP` — factory env at acceleration 50 (`frun50.sh`, `steps-acc50.sh`; on a renamed lamp its own build's
+  steps at 50, and `pai-body`'s drop-in), then `rst.sh`. Kept only
   because nothing replaces it yet: lamp-body runs at 50 by default now, and `frun50.sh` leaves
   `lamp-body.service.d/zz-acceleration-50.conf` in /etc (updaters 12 and older refuse every build with it; from 13 on it is moved aside)
 - `holdsim-run.sh ID IP` — waits for the factory result, then `hold-sim.py ID` with lamp-body held off
@@ -38,7 +42,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `rstoff.sh` (`off/`), `rstoff-ship.sh`, `rstoff-park.sh`, `rstoff-nf.sh` (`offnf/`: no factory PASS needed) — the hotspot
   check and power-off through opidev1. Each exits 1 when the lamp was not reached, its check said `VERDICT: NOT`,
   or it still answers; `rst*.sh` and `finish.sh` then report the failure
-- **`../tools/lamp-guard.sh` goes to the lamp with every one of them**, `hotchk.sh` and `offhot.sh` too, and no lamp is
+- **`../tools/lamp-guard.sh` goes to the lamp with every one of them** (and `lamp-names.sh` with it), `hotchk.sh` and `offhot.sh` too, and no lamp is
   reset or switched off without its `GUARD|ok`: not while an update or the rename is under way, not after lampOS refused
   one for good or a rename left a mark, not with a real file at a moved old name, not with the privacy slide closed. A
   pass also needs the whole factory record, by a kit that says which one it is. The lead's `ship` and `park` ways print
@@ -53,11 +57,11 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 - `camhot.sh ID` — camera on USB, video node, one frame to `cam/`
 - `offhot.sh ID` — power it off, exit 1 when `lamp-guard.sh` says what stands in the way
 - `lamp-plainoff-run.sh` — opidev1-side runner: power off without the hotspot check (no script sends it; put
-  `../tools/lamp-guard.sh` beside it in `/tmp`)
+  `../tools/lamp-guard.sh` and `lamp-names.sh` beside it in `/tmp`)
 
 The `lamp-check.sh` these run (in `chk/`, `park/`, `ship/`, `offnf/`; `rstoff.sh` sends `chk/`'s) holds lamp-body
 off while it reads the servos: a drop-in `[Unit] ConditionPathExists=!/run/lamp-test/hold-body` in
-`/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf` plus the hold file (a runtime mask does not keep
+`/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf` (`pai-body.service.d` on a renamed lamp) plus the hold file (a runtime mask does not keep
 lamp-body stopped on these lamps), taken away when the read is done.
 
 ## Status
@@ -66,6 +70,9 @@ lamp-body stopped on these lamps), taken away when the read is done.
 - `remote/info.sh`, `remote/burnrec.sh` — lamp-side helpers `attic/autolamp.sh` used; nothing in bench/ calls them now
 
 ## On the lamp (as root, lamp-body stopped for the servo tools)
+
+`hw-check.sh`, `untester.sh`, `stoplampos.sh`, `foldoff.py` and `hold-sim.py` need `../tools/lamp-names.sh`: in front of the
+first two when they are sent over ssh (`cat`), beside the others in the same folder. Without it they change nothing.
 
 - `hw-check.sh ID [--restart-body]` — every hardware part; a silent, dead or busy mic is a FAIL, and any FAIL exits 1.
   lamp-body is held off by the same hold file while the servos are read
