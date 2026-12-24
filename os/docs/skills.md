@@ -833,6 +833,14 @@ skills".)
   Policy gate it chose (the ask on `skills/ask`, its answer on
   `policy/decisions`, the ask's number and the 2.5 s wait), since
   `pai-policy` was removed from Brain v3 (#11999).
+- **A run's moves take their turn by `pai-act`** (stage 1, seam 1). Where a
+  `pai-act` reads `act/request`, each `gesture` and `move` is asked there, a
+  move whole, with the run's ask as its `cause`, and the run waits for that
+  move's one `robot/outcome` before its next: no time is counted. Ended by
+  anyone, or never given a turn, the run goes no further and says why. When
+  `act/now` is no longer said, or no longer names the move and no end was
+  told, the run says it isn't known. A long dance's two parts, a `mood` and a
+  `look_at` still go as below, and so does every move where no `pai-act` runs.
 - **The steps.** `gesture`, `move` and `mood` are events on `body/request` on a
   lamp, or datagrams to the body's `mood.sock` (default `/run/pai-body/`)
   where pai-body can't name pai-skills as its sender (#10709), and `look_at` a message on

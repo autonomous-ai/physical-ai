@@ -16,9 +16,9 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, BodyGesture, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
-    LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome,
-    SkillEvent, SkillStage, Speech, StandAsked, Undone, Voice, VoiceState, Went,
+    ActFor, ActRequest, BodyGesture, GestureState, Hand, LampDid, Light, LightOutranked,
+    LightReached, LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation,
+    RobotOutcome, SkillEvent, SkillStage, Speech, StandAsked, Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -6320,6 +6320,8 @@ struct Played {
     /// The skill, when its asks name nobody (no `PAI_BODY_REQUESTS`): a long
     /// dance's two asks still carry its name ([`long_dance`]).
     dancer: Option<String>,
+    /// The ask it runs for, which its moves name as their cause.
+    asked: Option<String>,
     /// Its moves are sent under `pai_skills::UNNAMED` (#1671): `body/gesture`
     /// says the name sent, and leaves the lamp through the bridge.
     hides: bool,
@@ -6499,6 +6501,8 @@ struct Sent {
     /// Whether the body was reached: a clip it was never told of is waited out as any other, and
     /// never counts as played.
     told: bool,
+    /// Its ask of `pai-act`, when it went that way: its one end is told there.
+    turn: Option<Turn>,
 }
 
 impl Sent {
@@ -6507,6 +6511,132 @@ impl Sent {
         self.at + self.rest
     }
 }
+
+/// A move asked of `pai-act` (`act/request`, stage 1's seam 1), which gives it the head's turn: how it
+/// went is the one `robot/outcome` under its id, whether the body ended it or it never had a turn.
+struct Turn {
+    id: String,
+    outcomes: Subscriber,
+    bus: Bus,
+    /// `act/now` has named it.
+    listed: bool,
+}
+
+impl Turn {
+    /// Asks for `call`, a gesture or a move drawn whole, for `cause`. None where no `pai-act` runs:
+    /// the body is asked itself then, as before.
+    fn ask(bus: &Bus, call: &Call, cause: Option<&str>) -> io::Result<Option<Self>> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let (what, drawn) = match call {
+            Call::Gesture(name) => (name, None),
+            Call::Move(clip) => {
+                let drawn = pai_msgs::DrawnMove {
+                    step_ms: clip.step_ms,
+                    frames: clip.frames.clone(),
+                    hand_over_at_ms: clip.hand_over_at_ms,
+                };
+                (&clip.name, Some(drawn))
+            }
+            _ => return Ok(None),
+        };
+        let mut out =
+            bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "skills")?;
+        let at_us = pai_ipc::monotonic_us();
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // No skill's name in it: a run may hide what it did.
+        let id = format!("skill-{at_us}-{number}");
+        let request = ActRequest {
+            id: id.clone(),
+            at_us,
+            cause: cause.map(str::to_owned),
+            // `pai-act` knows whose the run is: it gave it its turn.
+            asked_by: None,
+            from: pai_msgs::ActFrom::Skill,
+            action: pai_msgs::StepAction {
+                kind: pai_msgs::ActionKind::Body,
+                what: what.clone(),
+                args: Default::default(),
+                answers: None,
+            },
+            when: None,
+            drawn,
+        };
+        request.check().map_err(|why| io::Error::other(why.0))?;
+        // Before the ask, so that no end is missed.
+        let outcomes = bus.subscribe_typed(
+            RobotOutcome::TOPIC,
+            &format!("skills_move_{number}"),
+            RobotOutcome::TYPE,
+        )?;
+        out.publish_json(at_us, &request)?;
+        // Found as the ask goes out, as the body's is ([`ask_body_on_bus`]).
+        let Some(act) = out
+            .subscribers()
+            .into_iter()
+            .find(|one| one.socket.split('.').next() == Some(ACT_READER))
+        else {
+            return Ok(None);
+        };
+        if act.delivered == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                format!(
+                    "{} was not taken (dropped {})",
+                    ActRequest::TOPIC,
+                    act.dropped
+                ),
+            ));
+        }
+        Ok(Some(Self {
+            id,
+            outcomes,
+            bus: bus.clone(),
+            listed: false,
+        }))
+    }
+
+    /// How it went, once that is known. A `pai-act` that is gone, or that no longer names it with no
+    /// end told, says nothing more of it: no time is counted here.
+    fn end(&mut self) -> Option<Result<(), Stopped>> {
+        // Read first: a turn's end is told before `act/now` leaves it out.
+        let now = said_lately::<pai_msgs::ActNow>(&self.bus, pai_msgs::ActNow::TOPIC);
+        while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
+            let Ok(end) = message.parse::<RobotOutcome>() else {
+                continue;
+            };
+            if end.ask != self.id {
+                continue;
+            }
+            if end.outcome == Went::Did {
+                return Some(Ok(()));
+            }
+            let why = end.why.unwrap_or_else(|| "not_known".into());
+            let words = format!("{} did not play to its end ({why})", end.what);
+            let mut stopped = Stopped::new(words, end.outcome, &why);
+            stopped.cut.by = end.by;
+            return Some(Err(stopped));
+        }
+        let listed = now.as_ref().is_some_and(|now| {
+            now.head
+                .now
+                .iter()
+                .chain(&now.head.waiting)
+                .any(|act| act.id == self.id)
+        });
+        if now.is_none() || (self.listed && !listed) {
+            return Some(Err(Stopped::new(
+                "how the move went was never said",
+                Went::Failed,
+                "not_known",
+            )));
+        }
+        self.listed |= listed;
+        None
+    }
+}
+
+/// `pai-act`'s subscriber name on `act/request`: a tap or a recording gives no turns.
+const ACT_READER: &str = "act";
 
 /// Whether `gesture` is about the clip `name` sent with `source`: its
 /// name, and no other asker's, when the body names whose it was (#940).
@@ -6680,6 +6810,7 @@ fn perform(
     };
     let mut played = Played {
         dancer: (!asks_body).then(|| skill.to_owned()),
+        asked: asked.map(str::to_owned),
         hides,
         ..Played::default()
     };
@@ -7064,6 +7195,7 @@ fn act(
                     gestures: body_gestures(bus),
                     behind,
                     told: true,
+                    turn: None,
                     at: clock::now(),
                     rest: before + Duration::from_micros(us + CLIP_GAP_US),
                     name,
@@ -7100,7 +7232,28 @@ fn act(
                         sockets,
                     )
                 }
-                _ => make(call, sockets, bus, asker),
+                // A long dance's two parts blend in the body, which holds the second for the first's
+                // asker: that one still asks it there.
+                _ => match (&mut played.last, call) {
+                    (Some(last), Call::Gesture(_) | Call::Move(_)) if dance.is_none() => {
+                        let name = &last.name;
+                        match Turn::ask(bus, call, played.asked.as_deref()) {
+                            Ok(Some(turn)) => {
+                                let step = Step::done(format!("move {name}: asked for its turn"));
+                                last.turn = Some(turn);
+                                step
+                            }
+                            Ok(None) => make(call, sockets, bus, asker),
+                            Err(error) => Step::undone(
+                                format!("move {name}: pai-act was not reached ({error})"),
+                                act_name(call),
+                                Went::Failed,
+                                "not_reached",
+                            ),
+                        }
+                    }
+                    _ => make(call, sockets, bus, asker),
+                },
             },
         };
         if let (Some(last), Call::Gesture(_) | Call::Move(_)) = (&mut played.last, call) {
@@ -7261,6 +7414,17 @@ fn rest_until(until: Instant, stops: Stops) -> bool {
 /// one at a time. What became of it is said only by a run that named itself (the reviewer on
 /// #1473). With no end said, the wait is the clip's longest length.
 fn rest_with(last: &mut Sent, stops: Stops) -> Option<Stopped> {
+    if let Some(turn) = last.turn.as_mut() {
+        loop {
+            if let Some(end) = turn.end() {
+                return end.err();
+            }
+            if stops.came() {
+                return Some(Stopped::by_a_stop());
+            }
+            clock::sleep(SHOW_LOOKS);
+        }
+    }
     let mut why = None;
     let mut began = false;
     loop {
@@ -7468,6 +7632,21 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<Stopped> {
     // because it was pushed or paused says `over` too (#1230), and no more
     // is sent after it.
     let stopped = || body_stopped(bus);
+    if let Some(turn) = sent.turn.as_mut() {
+        loop {
+            if let Some(why) = stopped() {
+                return Some(why);
+            }
+            match turn.end() {
+                Some(Ok(())) => return stopped(),
+                Some(Err(mut why)) => {
+                    why.words.push_str(", so nothing more is sent");
+                    return Some(why);
+                }
+                None => clock::sleep(POLL),
+            }
+        }
+    }
     let Some(gestures) = sent.gestures.as_mut() else {
         return Some(Stopped::new(
             "body/gesture could not be read, so when the clip before ended is not known",
@@ -12472,6 +12651,7 @@ mod tests {
             .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
             .unwrap();
         let mut sent = Sent {
+            turn: None,
             behind: None,
             told: true,
             gestures: body_gestures(&bus),
@@ -12592,6 +12772,7 @@ mod tests {
                 .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
                 .unwrap();
             let mut last = Sent {
+                turn: None,
                 gestures: body_gestures(&bus),
                 behind: long.then_some(false),
                 told: true,
@@ -12644,6 +12825,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         let mut last = Sent {
+            turn: None,
             gestures: body_gestures(&bus),
             behind: None,
             told: true,
@@ -13388,6 +13570,135 @@ mod tests {
             .collect();
         assert_eq!(undone, ["light", "say"]);
         assert_eq!(ran.went.ended().0, Went::Failed);
+    }
+
+    /// Stage 1's seam 1: with a `pai-act` there, a run asks it for each move and waits for that move's
+    /// one end, whoever tells it: done, and the next is asked for; ended by a person, and nothing more
+    /// is; a `pai-act` that no longer names it with no end told, and the run says it isn't known.
+    /// Nothing goes to the body itself.
+    #[test]
+    fn a_runs_moves_take_their_turn_by_pai_act() {
+        use pai_msgs::{ActFrom, ActHeld, ActNow, Actor};
+        for (last, went) in [
+            (Some(Went::Did), (Went::Did, None, None)),
+            (Some(Went::Cut), (Went::Cut, Some("hand"), Some("person"))),
+            (None, (Went::Failed, Some("not_known"), None)),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    ..Permissions::default()
+                },
+            );
+            let body = UnixDatagram::bind(&sockets.mood).unwrap();
+            body.set_nonblocking(true).unwrap();
+            let mut asks = bus.subscribe(ActRequest::TOPIC, ACT_READER).unwrap();
+            let mut ends = bus
+                .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")
+                .unwrap();
+            let mut now = bus
+                .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+                .unwrap();
+            now.publish_json(1, &ActNow::default()).unwrap();
+            let act = std::thread::spawn(move || {
+                let mut told = Vec::new();
+                for end in [Some(Went::Did), last] {
+                    let ask = asks.recv(Duration::from_secs(10)).unwrap().unwrap();
+                    let ask: ActRequest = ask.parse().unwrap();
+                    assert_eq!(ask.check(), Ok(()));
+                    let mut plays = ActNow::default();
+                    plays.head.now = Some(ActHeld {
+                        id: ask.id.clone(),
+                        from: ask.from,
+                        asked_by: None,
+                        cause: ask.cause.clone(),
+                        what: Some(ask.action.what.clone()),
+                        since_us: 2,
+                    });
+                    now.publish_json(2, &plays).unwrap();
+                    std::thread::sleep(Duration::from_millis(400));
+                    if let Some(went) = end {
+                        let cut = went == Went::Cut;
+                        let end = RobotOutcome {
+                            ask: ask.id.clone(),
+                            cause: ask.cause.clone(),
+                            who: Actor::Body,
+                            what: format!("move.{}", ask.action.what),
+                            outcome: went,
+                            why: cut.then(|| "hand".into()),
+                            by: cut.then(|| "person".into()),
+                            by_ask: None,
+                            undone: Vec::new(),
+                            from: None,
+                            at_us: 3,
+                            took_ms: 400,
+                        };
+                        assert_eq!(end.check(), Ok(()));
+                        ends.publish_json(3, &end).unwrap();
+                    }
+                    now.publish_json(4, &ActNow::default()).unwrap();
+                    told.push(ask);
+                }
+                told
+            });
+            let (made, _told) = mpsc::channel();
+            let wave = pai_body::moves::Move {
+                name: "wave".into(),
+                step_ms: 40,
+                frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
+                hand_over_at_ms: None,
+            };
+            let ran = perform(
+                "greets",
+                (
+                    &[Call::Gesture("happy".into()), Call::Move(wave.clone())],
+                    &[],
+                    &[],
+                ),
+                &sockets,
+                &bus,
+                None,
+                (None, true, false, Some("run-1")),
+                (made, None),
+            );
+            let said = ran.joined();
+            let told = act.join().unwrap();
+            assert_eq!(
+                (ran.went.undone.is_empty(), ran.went.begun),
+                (last == Some(Went::Did), true),
+                "{said}"
+            );
+            if last != Some(Went::Did) {
+                let undone = &ran.went.undone[0];
+                assert_eq!(
+                    (
+                        undone.outcome,
+                        Some(undone.why.as_str()),
+                        undone.by.as_deref()
+                    ),
+                    went,
+                    "{said}"
+                );
+                assert_eq!(undone.what, "move.wave");
+            }
+            assert_eq!(told[0].action.what, "happy");
+            assert!(told[0].drawn.is_none() && told[0].id != told[1].id);
+            assert_eq!(told[1].drawn.as_ref().unwrap().frames, wave.frames);
+            for ask in &told {
+                assert_eq!(
+                    (ask.from, ask.cause.as_deref()),
+                    (ActFrom::Skill, Some("run-1"))
+                );
+                assert!(!ask.id.contains("greets"));
+            }
+            assert!(
+                body.recv(&mut [0; 512]).is_err(),
+                "it asked the body: {said}"
+            );
+        }
     }
 
     /// A clip the body was never told of (its socket is gone) isn't one that played: a run of it

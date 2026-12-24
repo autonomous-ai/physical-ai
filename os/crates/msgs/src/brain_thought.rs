@@ -503,6 +503,8 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
+        // A skill's run: each move it makes.
+        pai_bus::Writer::new("pai-skills.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
