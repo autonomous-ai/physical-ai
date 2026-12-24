@@ -2,6 +2,9 @@
 # servo-bench.sh ID IP [MINUTES=25] — the servo benchmark on one test lamp (README, "Servo benchmark"): yaw, roll and head
 # pitch over their whole range, shoulder and elbow as in the v2 stress, every read logged and copied to this Mac.
 #   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"
+#   servo-bench.sh ID IP mode one              one joint at a time (the start)
+#   servo-bench.sh ID IP mode all [SPEED] [ACCEL]   all five at once, 600 and 40; over 1000 only with the base clamped or
+#                                its plate on (the lamp can tip): CLAMPED=yes says that a person has seen to it
 #   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
 #   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
 #   servo-bench.sh ID IP pull    copies the logs here, the loop goes on
@@ -19,6 +22,12 @@ loop)
   for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
   sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
+mode)
+  case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40}" ;; *) echo "mode one, or mode all [SPEED] [ACCEL]"; exit 1 ;; esac
+  if [ "${4:-}" = all ] && [ "${5:-600}" -gt 1000 ] && [ "${CLAMPED:-}" != yes ]; then echo "over 1000 the lamp can tip: clamp its base or fit the plate, then CLAMPED=yes"; exit 1; fi
+  on "echo $m | tr ' ' '\n' > /home/orangepi/servo-bench-mode" && root "sh -c 'install -m 644 /home/orangepi/servo-bench-mode $B/mode; touch $B/next'"
+  on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
+  sleep 25; on "cat $B/loop-status $B/status"; exit ;;
 stop)
   root "touch $B/stop"; on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
   for i in $(seq 40); do s=$(on "cat $B/loop-status"); case $s in ENDED*|PROBLEM*) break ;; esac; sleep 3; done; echo "$s"; pull; exit ;;

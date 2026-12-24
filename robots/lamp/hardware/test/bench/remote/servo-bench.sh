@@ -21,8 +21,10 @@ systemctl stop $B; systemctl is-active -q $B && { say "STOPPED: $B did not stop"
 fi
 echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2>/dev/null), $B stopped; SoC $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
 grep -h -E '^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL|BODY_POSES)=' /var/lib/lamp-test/factory.env; cat /etc/lampOS/body/lamp.env | grep BODY_POSES
-say "RUNNING $MIN min"
-SERVO_STRESS_CPU=${CPU:-1} SERVO_STRESS_RING=${CPU:-1} SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
+# how it moves: servo-bench/mode (bench/servo-bench.sh ID IP mode ...), read at the start of each block
+ALL=0; SPEED=600; ACCEL=40; [ -f /var/lib/lamp-test/servo-bench/mode ] && . /var/lib/lamp-test/servo-bench/mode
+say "RUNNING $MIN min$([ $ALL = 1 ] && echo ", all five at once at $SPEED counts a second")"
+SERVO_STRESS_CPU=${CPU:-1} SERVO_STRESS_RING=${CPU:-1} SERVO_STRESS_ALL=$ALL SERVO_STRESS_SPEED=$SPEED SERVO_STRESS_ACCEL=$ACCEL SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
 tail -400 /var/lib/lamp-test/servo-stress.log > "$D/servo-stress.log"
 chmod -R a+rX /var/lib/lamp-test/servo-bench
 say "DONE exit $rc: $(grep -m1 'RECORD SERVO_STRESS=' "$D/run.log" | tail -1 | cut -c1-300)"

@@ -30,6 +30,7 @@ while [ ! -e "$R/stop" ]; do
   fi
   chmod -R a+rX "$R"
   [ -e "$R/stop" ] && break
+  if [ -e "$R/next" ]; then rm -f "$R/next"; st "BLOCK $n cut short for a new mode"; continue; fi
   case $why in
     PASS*) heat=0; st "BLOCK $n done: $why" ;;
     *" C at rest"*) heat=$((heat + 1)); st "COOLING after block $n: $why"
