@@ -356,6 +356,19 @@ nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không t
 đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
 không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.
 
+Lần thử được xét khi chuyển động kết thúc: khớp đã tới điểm dừng mà không đi
+xa hơn nghĩa là đã gặp lại nó. Trước đây `perk_up` kết thúc trước khi luật
+kẹt kịp đếm đủ một giây, nên điểm dừng bị quên và mọi chuyển động sau lại đẩy
+vào đó.
+
+Khi điểm dừng đã bị gặp lại, đầu của đèn đang đứng nghỉ thấp hơn nó 90 số đếm
+(`MOVE_HEADROOM`, 8 độ), kể cả thấp hơn vị trí gốc, chừng nào điểm dừng còn
+được ghi nhớ. Trước đây đầu nghỉ ngay tại điểm dừng nên `perk_up` không còn
+chỗ để ngẩng. Giờ `perk_up` hoặc `look_up` mức 1 chạy trọn vẹn đến điểm dừng
+mà không đẩy vào nó. Không giới hạn nào được nới. Điểm dừng chưa có chuyển
+động nào thử thì không đổi gì, và hướng nhìn hoặc tư thế do ứng dụng đang giữ
+thân đèn yêu cầu không bị dời.
+
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 
 `pai_body::aim::aim` cho biết năm số đếm khớp nào hướng camera về một hướng: `across_deg` tính vòng từ phía trước đèn (dương là bên trái, như `look_left` xoay) và `up_deg` tính từ mặt phẳng ngang lên. Nó dùng mọi khớp, không chỉ khớp xoay đế và khớp gật đầu như cái nhìn hiện nay (PM 12:55 trên #12464). Đây là một hàm thuần: trong thân đèn chưa có gì gọi nó, một thay đổi sau sẽ nối nó vào chỗ thân đèn nhìn.

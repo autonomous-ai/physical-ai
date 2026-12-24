@@ -140,6 +140,14 @@ impl ReachStop {
         }
     }
 
+    /// The highest a stood head's own posture may rest while this stop is
+    /// kept, so that a move up has [`MOVE_HEADROOM`] under it: none until a
+    /// move has tried past it and met it again, as one never tried may be no
+    /// stop at all, and the first move up finds that out.
+    fn rests_under(&self) -> Option<f32> {
+        (self.under && self.tried).then_some(f32::from(self.at) + MOVE_HEADROOM)
+    }
+
     /// Still kept at step `steps`, the joint at `position`, the arm `stand`
     /// up: not once seen past it, the arm moved, or its time is out.
     fn holds(&self, steps: u64, position: u16, stand: f32) -> bool {
@@ -8092,6 +8100,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut eased_at = [0u64; EASES_ALLOWED];
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
+    // The stop the move that plays tries past, and the farthest its joint has
+    // been that way since.
+    let mut trying: [Option<(ReachStop, u16)>; 3] = [None; 3];
     // Where each met resistance short of its own goal last, the side, and
     // when: met again there within a minute, it is kept as a stop. Last,
     // whether a move was trying past a kept one.
@@ -10272,6 +10283,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         );
                         short_of_goal[index] = Some((stop.at, stop.under, report.steps, true));
                         reach_stops[index] = None;
+                        let at = report
+                            .last
+                            .map(|last| last[COMMANDED[index].index()].position);
+                        trying[index] = at.map(|at| (stop, at));
                     }
                 }
                 // A blend carries the old gesture's pose itself (the carry
@@ -10612,11 +10627,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         );
                     }
                     playing = None;
+                    // Its joint came to the stop it tried and no farther, and the move was over
+                    // before the stall rule's second of pushing: met again all the same. Forgotten
+                    // here, every move after it pushed at the stop and fell short.
+                    for index in 0..3 {
+                        if let Some((stop, farthest)) = trying[index].take()
+                            && reach_stops[index].is_none()
+                            && farthest.abs_diff(stop.at) <= STALL_SLACK
+                        {
+                            reach_stops[index] = Some(ReachStop {
+                                since: report.steps,
+                                stand,
+                                tried: true,
+                                ..stop
+                            });
+                        }
+                    }
                 }
                 _ => playing = None,
             }
         }
         if playing.is_none() {
+            trying = [None; 3];
             carry = None;
             relook = None;
         }
@@ -11347,6 +11379,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // A glance does not take the wander, nor the unplugged body.
             wander_awake[index] &= glancing.is_none() && !unplug_latched;
+            // Under a stop a move has tried and met again, the head's own posture rests
+            // `MOVE_HEADROOM` below it, under its home too: resting at the stop, it left every
+            // `perk_up` none of its 90 counts until the stop was forgotten (the PM's 06:01 on
+            // #12464, 24 Dec). Stood only; what a holder asks of the head is never moved.
+            let rests_under = reach_stops[index]
+                .filter(|_| index == 0 && head_share(stand) > 0.0)
+                .filter(|_| aimed.is_none() && holders_pose.is_none())
+                .and_then(|stop| stop.rests_under())
+                .map(|under| under.min(high_bound));
             let wanted = match glancing {
                 // The base is not turned for a glance, only for a turn asked
                 // of it (`rest_reach`).
@@ -11360,6 +11401,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         Some(base) if index == 2 => (base, turn),
                         _ => (from[index], extra[index]),
                     };
+                    let from = rests_under.map_or(from, |under| from.max(under));
                     (from + asked.clamp(-reach, reach))
                         .clamp(low[index].min(from), high[index].max(from))
                 }
@@ -11381,6 +11423,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     } else {
                         low_bound
                     };
+                    let low_bound = rests_under.map_or(low_bound, |under| low_bound.max(under));
                     let wanted = unbounded.clamp(low_bound, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
@@ -12316,6 +12359,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A joint pushing at a goal it does not reach, and not moving, is
         // told to stop: its goal becomes where it is. Never torque off.
+        for (tried, joint) in trying.iter_mut().zip(COMMANDED) {
+            if let Some((stop, farthest)) = tried {
+                let at = samples[joint.index()].position;
+                *farthest = if stop.under {
+                    at.min(*farthest)
+                } else {
+                    at.max(*farthest)
+                };
+            }
+        }
         // The joints told so on this step, in servo order.
         let mut stopped_pushing = [false; 5];
         // Counted down on every step, whatever else this one does.
