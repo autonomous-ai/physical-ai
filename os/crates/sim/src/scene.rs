@@ -77,6 +77,9 @@
 //!   host's time, and it refuses a request stamped on another clock, so it is
 //!   asked on a bus on real time, and a scene with a `remind` plays at real
 //!   time (`--speed 1`, never faster).
+//! - `feel KIND` and `feel KIND STRENGTH`: a test asks the lamp to feel something (`mood/feel`, served by `pai-thought`):
+//!   a feeling's name, with `small`, `medium` or `big` (small when it isn't said), or `calm`, which ends the one held. The
+//!   lamp's own stream still names feelings of its own; `mood/state`'s `felt.step` tells which is the test's.
 //! - `end`: the scene ends here (else at its last event).
 //!
 //! **The mind (`--mind`).** In a fast scene the real voice can't hear a line:
@@ -94,11 +97,11 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged,
-    JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged, FeelAsk,
+    FeltStrength, JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply,
+    MindWordsRequest, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy,
+    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    StopHeard, SuddenSound, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -305,6 +308,8 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// A test asks the lamp to feel this, this strongly.
+    Feel(String, FeltStrength),
     /// Laughing until this scene time.
     Laugh(Duration),
     /// A short sudden sound in the room.
@@ -423,6 +428,22 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
+            ("feel", rest) if !rest.is_empty() => {
+                let (kind, strength) = rest
+                    .split_once(char::is_whitespace)
+                    .unwrap_or((rest, "small"));
+                let strength = match strength.trim() {
+                    "small" => FeltStrength::Small,
+                    "medium" => FeltStrength::Medium,
+                    "big" => FeltStrength::Big,
+                    _ => {
+                        return Err(bad(
+                            "feel takes a feeling's name, then small, medium or big",
+                        ));
+                    }
+                };
+                Act::Feel(kind.to_owned(), strength)
+            }
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
@@ -434,7 +455,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, feel KIND STRENGTH, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -949,6 +970,26 @@ fn hear_out(bus: Bus, line: String) {
     });
 }
 
+/// How long the stream has to take or refuse a feeling, in real time.
+const FEEL_ANSWERS_WITHIN: Duration = Duration::from_secs(2);
+
+/// Asks the lamp to feel something, as a test does, on the scene's clock as the stream is. Refused, it is said and the scene goes on: what the lamp then shows, and
+/// that nothing was asked of it, are in the recording.
+fn ask_to_feel(bus: &Bus, kind: &str, strength: FeltStrength) -> io::Result<()> {
+    let mut client =
+        pai_bus::service::Client::new_private(bus, FeelAsk::SERVICE, FeelAsk::STEM, "scene")?;
+    let ask = serde_json::to_value(FeelAsk {
+        kind: kind.to_owned(),
+        dials: None,
+        strength,
+    })?;
+    let id = format!("scene-feel-{}", pai_bus::monotonic_us());
+    if let Err(error) = client.call(&id, &ask, FEEL_ANSWERS_WITHIN) {
+        eprintln!("pai-sim: {} {kind}: {error}", FeelAsk::SERVICE);
+    }
+    Ok(())
+}
+
 /// How long the schedule has to answer, in real time.
 const SCHEDULE_ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
@@ -1230,6 +1271,9 @@ pub fn play_with(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::NewFace => person.face += 1,
+                Act::Feel(kind, strength) => {
+                    ask_to_feel(bus, kind, *strength)?;
+                }
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
                     if out.mute.is_none() {
@@ -2046,6 +2090,16 @@ mod tests {
             assert!((is - want).abs() < 0.001, "{seen:?}");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_feeling_is_asked_by_name_and_strength() {
+        let events = parse("0 arrive\n5 feel sad\n9 feel sad big\n12 feel calm\n15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Feel("sad".into(), FeltStrength::Small));
+        assert_eq!(events[2].act, Act::Feel("sad".into(), FeltStrength::Big));
+        assert_eq!(events[3].act, Act::Feel("calm".into(), FeltStrength::Small));
+        assert!(parse("5 feel").is_err());
+        assert!(parse("5 feel sad huge").is_err());
     }
 
     /// `face new` is the same face in the same place under the next id.

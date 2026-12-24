@@ -41,7 +41,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "living-heard",
+           "seam-need-focus", "seam-looks-line", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "living-heard", "living-feelings",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3575,6 +3575,33 @@ def scene_thought_feelings(messages, report, args, requests):
         report.check(mid["sad"] - mid[other] >= FEEL_DIFFER_DEG, f"sad-lower-than-{other}",
                      f"sad's middle {mid['sad']:.1f} degrees, {other}'s {mid[other]:.1f} (at least {FEEL_DIFFER_DEG:.0f} lower)")
     report.check(mid["happy"] <= mid["calm"] + 0.5, "happy-not-lower", f"happy's middle {mid['happy']:.1f} degrees, calm's {mid['calm']:.1f}")
+
+
+FEELINGS_ASKED = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
+FEELING_HELD_MS = 9_000     # `living-feelings.scene` holds each 10 s; a second's room for the state that says it
+
+
+def scene_living_feelings(messages, report, args, requests):
+    """Each of the eleven feelings is asked by a test (`mood/feel`), one at a time from calm, and held till the scene ends it:
+    `mood/state` names it under a test's step, and no feeling of the stream's own comes between. How each then looks is a film's
+    and a person's to judge (`run-scene.py living-feelings --film`), not this check's."""
+    spans, last = [], None
+    for m in sorted(on(messages, "mood/state"), key=lambda m: m.n):
+        felt = m.payload.get("felt")
+        felt = felt if isinstance(felt, dict) else {}
+        now = (felt.get("kind"), felt.get("step"))
+        if now != last:
+            spans.append([now, m.recv_us, m.recv_us])
+            last = now
+        spans[-1][2] = m.recv_us
+    named = [s for s in spans if s[0][0]]
+    own = sorted({s[0][0] for s in named if not str(s[0][1] or "").startswith("test.")})
+    report.check(not own, "tests-alone", f"the stream named feelings of its own: {', '.join(own)}" if own
+                 else "every feeling shown is one the test asked for")
+    for kind in FEELINGS_ASKED:
+        held = [(s[2] - s[1]) / 1000 for s in named if s[0][0] == kind]
+        report.check(len(held) == 1 and held[0] >= FEELING_HELD_MS, f"{kind}-held",
+                     f"held {', '.join(f'{ms / 1000:.1f} s' for ms in held) or 'never'}, to be once for 10 s")
 
 
 def main(argv):

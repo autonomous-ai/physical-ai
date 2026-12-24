@@ -1,0 +1,30 @@
+# How each feeling looks (the living lamp, #12872): someone sits and works, and nobody talks. A test asks the lamp for each of
+# its eleven feelings by name (`mood/feel`), 8 s of calm before each and 10 s of it. The stream itself names none, so what the
+# body and the light do is that feeling's own. Run it with `pai-sim run DIR --brain --thought-script living-feelings.thought.json`,
+# and for a film of it `run-scene.py living-feelings --film`.
+0:05 arrive
+0:08 sit
+0:30 feel calm
+0:38 feel curious
+0:48 feel calm
+0:56 feel excited
+1:06 feel calm
+1:14 feel happy
+1:24 feel calm
+1:32 feel amused
+1:42 feel calm
+1:50 feel playful
+2:00 feel calm
+2:08 feel surprised
+2:18 feel calm
+2:26 feel scared
+2:36 feel calm
+2:44 feel shy
+2:54 feel calm
+3:02 feel sad
+3:12 feel calm
+3:20 feel sleepy
+3:30 feel calm
+3:38 feel confused
+3:48 feel calm
+3:56 end
