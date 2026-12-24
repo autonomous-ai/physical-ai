@@ -1584,7 +1584,8 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow};
     use pai_msgs::{
-        Familiarity, Felt, FeltKind, GateHold, LightRequest, MoodState, PatternKind, Priority,
+        ActFrom, ActRequest, Familiarity, Felt, FeltKind, FeltStrength, GateHold, LightRequest,
+        MoodState, PatternKind, Priority,
     };
     use std::time::Duration;
 
@@ -1605,6 +1606,10 @@ mod feeling_light {
         now_us: u64,
         state: Voice,
         felt: Option<FeltKind>,
+        /// Since when it feels it big; none is a small feeling.
+        big_since: Option<u64>,
+        /// What `pai-act` would read.
+        acts: Subscriber,
         /// What `gate/hold` holds.
         holds: Vec<String>,
         /// Whether the voice still says where it is.
@@ -1630,7 +1635,8 @@ mod feeling_light {
                 .with_local_time(offset)
                 .with_gate(&bus)
                 .with_mood_breath(&bus)
-                .with_feeling_light(&bus);
+                .with_feeling_light(&bus)
+                .with_big_gestures(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
@@ -1653,6 +1659,10 @@ mod feeling_light {
                 asks: bus
                     .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
                     .unwrap(),
+                acts: bus
+                    .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
+                    .unwrap(),
+                big_since: None,
                 now_us: bus.now().monotonic_us,
                 service,
                 bus,
@@ -1684,9 +1694,14 @@ mod feeling_light {
                 familiarity: Familiarity::Unknown,
                 familiar: None,
                 breath: None,
-                felt: self
-                    .felt
-                    .map(|kind| Felt::named(kind, self.now_us + 60_000_000)),
+                felt: self.felt.map(|kind| Felt {
+                    strength: self
+                        .big_since
+                        .map_or(FeltStrength::Small, |_| FeltStrength::Big),
+                    since_us: self.big_since,
+                    step: self.big_since.map(|_| "t-1".to_owned()),
+                    ..Felt::named(kind, self.now_us + 60_000_000)
+                }),
             };
             self.mood.publish_json(self.now_us, &mood).unwrap();
             let hold = GateHold {
@@ -1777,6 +1792,45 @@ mod feeling_light {
                 "the head shows it still"
             );
         }
+    }
+
+    /// A big feeling asks `pai-act` for one gesture, for the step that named it, and a small one for
+    /// none. Begun under the gate's hold or the lamp's words, it comes once they are over.
+    #[test]
+    fn a_big_feeling_asks_for_one_gesture_when_the_head_may_show_it() {
+        let acts = |lamp: &mut Lamp| -> Vec<ActRequest> {
+            std::iter::from_fn(|| lamp.acts.recv(Duration::ZERO).unwrap())
+                .map(|message| {
+                    assert_eq!(message.header.source, glow::SOURCE);
+                    message.parse().unwrap()
+                })
+                .collect()
+        };
+        let mut lamp = Lamp::new(NOON);
+        lamp.felt = Some(FeltKind::Happy);
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "a small one");
+        lamp.big_since = Some(lamp.now_us);
+        lamp.state = Voice::Speaking;
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "under its own words");
+        lamp.state = Voice::Resting;
+        lamp.holds = vec!["move".into()];
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "held");
+        lamp.holds.clear();
+        lamp.run(20);
+        let asked = acts(&mut lamp);
+        let [ask] = &asked[..] else {
+            panic!("{asked:?}");
+        };
+        ask.check().unwrap();
+        assert_eq!(ask.from, ActFrom::Expression);
+        assert_eq!(ask.cause.as_deref(), Some("t-1"));
+        assert_eq!(
+            ask.action.what,
+            pai_expression::gesture::nearest(FeltKind::Happy.dials())[0]
+        );
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from

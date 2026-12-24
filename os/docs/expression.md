@@ -304,6 +304,22 @@ coming in and never going while it speaks) and `alive_engine::what_the_lamp_feel
 `a_feeling_named_while_the_lamp_speaks_shows_with_its_words`, through the planner beside the same lamp
 feeling nothing.
 
+
+### A big feeling's gesture
+
+`strength: big` on `mood/state`'s `felt` plays one of v1's recorded gestures as the
+feeling begins (`crates/expression/src/big.rs`, the living lamp, #12872).
+
+- **Which:** the one nearest to the feeling's dials (`gesture::nearest`) that wasn't the
+  last one played. A gesture's warmth and direction are authored, its energy is how fast
+  the recording goes.
+- **When:** once for each feeling (`since_us`), as the head may first begin to show it at
+  rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
+  played again.
+- **How:** asked of `pai-act` on `act/request` (`from: expression`, `cause` the step that
+  named the feeling), at the lowest rank. A move the person, the talker or the stream asked
+  for goes first, and one that comes meanwhile cuts it. Passed over, it isn't asked again.
+
 ## Optional idle layer, sleep and waking
 
 Task 36 (#714), in [alive.md](alive.md): with an `alive` part in the

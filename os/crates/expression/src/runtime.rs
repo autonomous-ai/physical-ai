@@ -608,6 +608,8 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// A big feeling's gesture (`big.rs`).
+    big: Option<(Publisher, crate::big::Big)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -697,6 +699,7 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            big: None,
             notice: crate::notice::Notice::default(),
             presence: None,
             light_on_host: None,
@@ -769,6 +772,24 @@ impl Service {
                 self.presence = Some((bus.clone(), None, None));
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
+    }
+
+    /// Play a big feeling's gesture (`big.rs`), asked of `pai-act` on the bus this service reads,
+    /// which on a scene is the scene's, as `pai-act` is on it.
+    pub fn with_big_gestures(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
+            pai_msgs::ActRequest::TOPIC,
+            &pai_msgs::ActRequest::declaration(),
+            crate::glow::SOURCE,
+        ) {
+            Ok(mut asks) => {
+                // On a scene its stamps are the scene clock's, and `pai-act` judges them by it.
+                asks.stamp_monotonic_clock();
+                self.big = Some((asks, crate::big::Big::default()));
+            }
+            Err(error) => eprintln!("pai-expression: no gesture for a big feeling: {error}"),
         }
         self
     }
@@ -1083,6 +1104,13 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
+        if let Some((asks, big)) = &mut self.big {
+            let may = output.body.is_some() && !paused && self.engine.may_glow().begin;
+            if let Some(ask) = big.step(at_us, felt.as_ref(), may) {
+                eprintln!("pai-expression: a big feeling asks for {}", ask.action.what);
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+        }
         if let Some((asks, glow)) = &mut self.glow {
             let may = if output.body.is_none() {
                 crate::glow::May::default()

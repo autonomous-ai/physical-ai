@@ -3,6 +3,7 @@
 //! planner opens no device and starts no background worker.
 
 mod alive;
+pub mod big;
 mod catalogue;
 mod engine;
 pub mod feeling;
