@@ -325,6 +325,10 @@ turn: `pai-tasks` keeps its own queue.
   again since) starts nothing.
 - **No `settle` together:** it only gives a lamp's own light back, so it is neither offered nor taken in an
   invitation. A light given back (`settle`) ends as `did` as it is sent: the ring is told no id and tells no end.
+- **Agreed comes before the lamp's own:** the plan's move cuts a glance or a move of the lamp's own minds, and
+  none of those cuts it while it plays. It is sent as `person`, as the body cuts what plays only for a higher
+  claim. What a person asked for, a turn to a call by name, a person's app and a stop go before it, and every hold
+  holds it as before.
 - **Off:** a plan called off before its start never starts; a move under way is ended by the body, and a light lapses with its claim.
 - **A person's stop** ends it here as it ends any turn, with no word from `pai-lamps` or the network: a plan waiting
   for its start, asked before the stop, never starts.

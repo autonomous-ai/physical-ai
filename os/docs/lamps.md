@@ -45,6 +45,13 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 - **At most eight lamps** are in one plan.
 - **A late yes** is told "closed", and its lamp stays out.
 
+## An agreed move and the lamp's own
+
+**This adds one deciding line** to `pai-act`'s fixed order ([act.md](act.md), "Lamps together"): an agreed plan's move goes before the invited lamp's own glance and moves, and is sent to the body as `person`, the one claim that cuts a glance already playing.
+
+- **Why:** on two virtual lamps with people talking near the invited one, 0 of 20 dances played to the end without it, and 20 of 20 with it.
+- **The PM's doubt:** a lamp's own wish shouldn't reach the body as a person's. So it may be taken out, or done another way; it is one commit.
+
 ## What another lamp can't do
 
 Nothing between lamps is signed. Anyone on the network can send a message under any name, and read every one. So:

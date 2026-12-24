@@ -291,6 +291,8 @@ struct Turn {
     /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
     /// the turn to their call ([`reflex`]).
     asked: bool,
+    /// Whether it's a move agreed with other lamps ([`Turns::agreed`]).
+    agreed: bool,
     until_us: u64,
 }
 
@@ -298,6 +300,8 @@ struct Turn {
 #[derive(Debug, Default)]
 pub struct Turns {
     held: HashMap<Device, Turn>,
+    /// The id of the plan's move being asked now ([`Turns::agreed`]).
+    agreed: Option<String>,
     /// The answer to a person the voice gives now (`voice/now`): it asked for
     /// no turn, and has the voice for as long as the voice says so.
     answer: Option<ActHeld>,
@@ -392,6 +396,17 @@ impl Turns {
     /// The person's own light, as `light/state` says it.
     pub fn person_light(&mut self, light: pai_msgs::Light) {
         self.person = light.check().is_ok().then_some(light);
+    }
+
+    /// The act under `id` is a move agreed with other lamps, for a set time:
+    /// it goes before the lamp's own, which don't cut it (`docs/act.md`,
+    /// "Lamps together").
+    pub(crate) fn agreed(&mut self, id: &str) {
+        self.agreed = Some(id.to_owned());
+    }
+
+    fn is_agreed(&self, request: &ActRequest) -> bool {
+        self.agreed.as_deref() == Some(request.id.as_str())
     }
 
     /// One request at `now_us`, under `gate`. `verdict` is `pai-call`'s on a
@@ -603,6 +618,7 @@ impl Turns {
         if promised {
             return self.wait_or_pass(request);
         }
+        let agreed = self.is_agreed(request);
         if let Some(turn) = self.held.get(&device) {
             // A move marked in the lamp's words never follows another: played
             // after it, it would land on other words.
@@ -610,7 +626,9 @@ impl Turns {
                 && request.when.is_none()
                 && request.cause.is_some()
                 && request.cause == turn.act.cause
-                && rank(request.from) == turn.rank;
+                && rank(request.from) == turn.rank
+                // Begun late it isn't together.
+                && (!agreed || turn.asked);
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
             let next_step = same_plan && request.from == ActFrom::Skill;
@@ -623,7 +641,7 @@ impl Turns {
             }
             let instead =
                 next_step || device == Device::Head && self.takes_the_place(request, turn);
-            if !instead && !goes_before(request, turn, device) {
+            if !instead && !goes_before(request, agreed, turn, device) {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost. One only, as a second would land on other words.
                 if request.when.is_some()
@@ -653,6 +671,7 @@ impl Turns {
                 act: act_of(request, now_us),
                 rank: rank(request.from),
                 asked: by_a_person(request) || reflex(request),
+                agreed,
                 until_us: now_us.saturating_add(lasts_us(request)),
             },
         );
@@ -1198,6 +1217,7 @@ impl Turns {
                         act: act_of(&request, now_us),
                         rank: rank(request.from),
                         asked: by_a_person(&request),
+                        agreed: false,
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
                 );
@@ -1227,7 +1247,15 @@ impl Turns {
         let id = request.id.clone();
         // A part takes `person` only with the line, or the call, it is for.
         let cause = request.cause.clone().or_else(|| request.asked_by.clone());
-        let priority = claim_of(request);
+        // The part cuts what plays only for a higher claim: a move agreed with
+        // other lamps is asked as what a person asked for. It names the step
+        // that agreed to it, as `person` needs.
+        let priority =
+            if self.is_agreed(request) && action.kind == ActionKind::Body && cause.is_some() {
+                Priority::Person
+            } else {
+                claim_of(request)
+            };
         let what = action.what.trim();
         match action.kind {
             ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
@@ -1503,11 +1531,18 @@ fn reflex(request: &ActRequest) -> bool {
 /// Whether a request goes before the turn that holds its device, and cuts it:
 /// what a person asked for goes before the lamp's own, and never the other way
 /// round. Between two of one kind, the rank. The voice can't cut a talk under
-/// way yet, so there the answer waits it out.
-fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
+/// way yet, so there the answer waits it out. A move agreed with other lamps
+/// (`agreed`) goes before the lamp's own, and none of the lamp's own cuts it.
+fn goes_before(request: &ActRequest, agreed: bool, turn: &Turn, device: Device) -> bool {
     let first = rank(request.from) < turn.rank;
     if reflex(request) {
         return first;
+    }
+    if turn.agreed && !by_a_person(request) {
+        return false;
+    }
+    if agreed && !turn.asked {
+        return true;
     }
     match (by_a_person(request), turn.asked) {
         (true, false) => first || device != Device::Voice,
@@ -3656,5 +3691,88 @@ mod tests {
         assert!(turns.now().posture.is_some());
         turns.stands(Stand::Standing, 40);
         assert_eq!(turns.now().posture, None);
+    }
+
+    /// A plan's move, as `lamps.rs` asks it: under the step that joined.
+    fn planned(turns: &mut Turns, cause: &str) -> Taken {
+        let plan = req("5f2a-move", cause, "thought", "body", "nod");
+        turns.agreed(&plan.id);
+        turns.request(&plan, &open(), &unjudged, 1)
+    }
+
+    fn glance(id: &str, why: &str) -> ActRequest {
+        let mut look = req(id, "attention", "attention", "body", "look");
+        look.action.args.insert("why".into(), why.into());
+        look
+    }
+
+    #[test]
+    fn a_move_agreed_with_other_lamps_cuts_the_lamps_own() {
+        // Its glance, its own move, and a move of the very step that joined.
+        for own in [
+            glance("a1", "speaking"),
+            req("s1-0", "s0", "thought", "body", "nod"),
+            req("s1-1", "s1", "thought", "body", "nod"),
+        ] {
+            let mut turns = Turns::new();
+            given(&turns.request(&own, &open(), &unjudged, 1));
+            let taken = planned(&mut turns, "s1");
+            assert!(
+                matches!(
+                    given(&taken),
+                    Ask::Move { priority: Priority::Person, instead: Some(Some(of)), .. } if *of == own.id
+                ),
+                "{}: {taken:?}",
+                own.id
+            );
+        }
+    }
+
+    #[test]
+    fn the_lamps_own_never_cuts_an_agreed_move_and_a_person_and_a_call_do() {
+        for own in [
+            glance("a1", "speaking"),
+            req("s2-0", "s2", "thought", "body", "nod"),
+        ] {
+            let mut turns = Turns::new();
+            given(&planned(&mut turns, "s1"));
+            let taken = turns.request(&own, &open(), &unjudged, 2);
+            assert_eq!(taken, Taken::Passed("busy"), "{}", own.id);
+        }
+        let mut asked = req("p1", "l1", "talk", "body", "nod");
+        asked.asked_by = Some("l1".into());
+        for first in [asked, glance("a2", "called")] {
+            let mut turns = Turns::new();
+            given(&planned(&mut turns, "s1"));
+            given(&turns.request(&first, &open(), &unjudged, 2));
+        }
+    }
+
+    #[test]
+    fn an_agreed_move_waits_for_nothing_a_person_asked_and_no_hold_lifts_for_it() {
+        let mut asked = req("p1", "l1", "talk", "body", "nod");
+        asked.asked_by = Some("l1".into());
+        let mut turns = Turns::new();
+        given(&turns.request(&asked, &open(), &unjudged, 1));
+        assert_eq!(planned(&mut turns, "s1"), Taken::Passed("busy"));
+        let mut held = open();
+        held.hold = Some(GateHold {
+            scopes: vec!["move".into()],
+            why: None,
+        });
+        let mut turns = Turns::new();
+        let plan = req("5f2a-move", "s1", "thought", "body", "nod");
+        turns.agreed(&plan.id);
+        let taken = turns.request(&plan, &held, &unjudged, 1);
+        assert!(matches!(taken, Taken::Passed(_)), "{taken:?}");
+    }
+
+    /// Sent as `person`, an agreed move is still the lamp's own to a stop.
+    #[test]
+    fn a_stop_ends_an_agreed_move() {
+        let mut turns = Turns::new();
+        given(&planned(&mut turns, "s1"));
+        turns.stop(10, 10);
+        assert!(!turns.has("5f2a-move"));
     }
 }
