@@ -231,7 +231,7 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
-  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`… */
+  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, ``… */
   readonly mind_state: Topic<"mind/state", MindState>;
   /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   readonly mood_state: Topic<"mood/state", MoodState>;
@@ -338,10 +338,6 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
-  /** What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`… */
-  readonly thought_attends: Topic<"thought/attends", ThoughtAttends>;
-  /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
-  readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
   readonly update_check: Topic<"update/check", UpdateCheck>;
   /** The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. */
@@ -1342,11 +1338,8 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
-/** What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.143), from `pai-thought` alone: kept until a step names another, said on a change and once a second. */
+/** What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names another. */
 export type ThoughtAttends = { step: string; to: AttendsTo; since_us: number; said_at_us?: number | null; seen_at_us?: number | null; at?: brain_thought_Place | null };
-
-/** Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on a change, and once a second. */
-export type ThoughtNow = { thinking: boolean; why?: string | null; since_us: number };
 
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 
