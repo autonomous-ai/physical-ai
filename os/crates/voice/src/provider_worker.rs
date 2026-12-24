@@ -44,9 +44,6 @@ pub struct Files {
     /// Whether "the lamp" said in passing is no call
     /// (`--name-in-passing-ignored`, #829).
     pub name_in_passing_ignored: bool,
-    /// Whether a spoken cut-in over the lamp's answer is told to the model
-    /// (`--cut-in-told`, `PAI_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
-    pub cut_in_told: bool,
     /// Whether a stop said over the lamp's answer is answered with one fixed
     /// line, not asked of the model (`--spoken-stop-ends`,
     /// `PAI_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
@@ -159,7 +156,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (first_output, flags) = crate::first_output::take(flags)?;
     let (sounds_checked, flags) = crate::not_speech::take_checked(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
-    let (cut_in_told, flags) = crate::cut_in_told::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
     let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
@@ -203,7 +199,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         first_output,
         sounds_checked,
         staff_note,
-        cut_in_told,
         spoken_stop_ends,
         holding_answer,
         messages,
@@ -370,17 +365,6 @@ pub enum ProviderInput {
     Paused {
         request: u64,
         privacy_generation: u64,
-    },
-    /// The request's line was ended by a confident verdict
-    /// (`PAI_ENDPOINT_PAUSE_JOIN=on`, [`crate::pause_join`]), sent just
-    /// before its End, only then: the second route keeps its answer's first
-    /// sound back `kept_ms` more, so speech set off in the grace cuts it
-    /// short unheard and is joined to it. The Live worker takes nothing
-    /// from it.
-    PauseJoin {
-        request: u64,
-        privacy_generation: u64,
-        kept_ms: u64,
     },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
@@ -550,6 +534,11 @@ pub enum ProviderInput {
         /// true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         news: bool,
+        /// A person's line typed on the lamp itself (`crate::typed_line`): the person's words,
+        /// not the lamp's note, answered as a line said to it, called for `typed`. Sent only
+        /// when true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        typed: bool,
     },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
@@ -825,6 +814,22 @@ pub enum ProviderOutput {
     /// says no `turn_lost` over it. Sent after the line's audio, before its
     /// `TurnFailed`; nothing is asked or answered.
     DownLineSaid {
+        request: u64,
+    },
+    /// A phrase of `request`'s answer is marked, told under `of`
+    /// (`voice/phrase`). The route reads the marks and the coordinator, a
+    /// process of its own, times them at the speaker
+    /// ([`crate::phrases::Phrases::observe`]). Sent before the piece of words
+    /// the phrase begins in; never what the mark stands for.
+    Marked {
+        request: u64,
+        of: String,
+        mark: pai_msgs::WordMark,
+    },
+    /// All the sound of the newest piece of `request`'s answer is sent: a
+    /// phrase near its end has its time before the next piece comes. Only
+    /// for an answer with a marked phrase.
+    PieceOver {
         request: u64,
     },
     /// With the make's one run path (always on, #7371),
@@ -1311,7 +1316,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_holding_flag_is_opt_in_and_parsed_after_the_cut_in_flag() {
+    fn the_holding_flag_is_opt_in_and_parsed_after_the_spoken_stop_flag() {
         let dir = Path::new("/run/test");
         assert!(!parse_flags(dir, &[]).unwrap().0.holding_answer);
         let flag = crate::holding_answer::FLAG.to_owned();
@@ -1321,9 +1326,9 @@ pub(crate) mod tests {
                 .0
                 .holding_answer
         );
-        let combined = vec![crate::cut_in_told::FLAG.to_owned(), flag.clone()];
+        let combined = vec![crate::spoken_stop::FLAG.to_owned(), flag.clone()];
         let files = parse_flags(dir, &combined).unwrap().0;
-        assert!(files.cut_in_told && files.holding_answer);
+        assert!(files.spoken_stop_ends && files.holding_answer);
         assert!(parse_flags(dir, &[flag.clone(), flag]).is_err());
         assert!(parse_flags(dir, &["--holding-answer=on".into()]).is_err());
     }

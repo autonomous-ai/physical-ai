@@ -21,7 +21,14 @@ pub enum Piece {
     Done,
     /// A short reason, for the journal: never the model's words.
     Failed(String),
+    /// The service's usage limit is reached (`usage_limit`): it answers again at this time, in
+    /// seconds since 1970 UTC, if it said.
+    UsageLimit(Option<i64>),
 }
+
+/// What a journal says of [`Piece::UsageLimit`], as any other status is told in
+/// [`Piece::Failed`].
+pub const USAGE_LIMIT_WHY: &str = "status 429: code=usage_limit";
 
 /// One function call the model asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +89,7 @@ const MOST_KEY_BYTES: u64 = 4_096;
 
 /// A private file's bytes: refused if it is a link, owned by another user than this process's
 /// or root, has any of `refused_mode`'s bits, or is past `most` bytes.
-fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>> {
+pub(crate) fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>> {
     use std::io::Read;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let refused = |why: &str| {
@@ -245,13 +252,19 @@ impl Settings {
 
     /// The key, from its file: the owner's alone, as the voice requires of its settings.
     pub fn key(&self) -> io::Result<String> {
-        let bytes =
-            read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077).map_err(|error| {
+        self.key_unless(0o077)
+    }
+
+    /// The key, unless its file has any of `refused_mode`'s bits.
+    fn key_unless(&self, refused_mode: u32) -> io::Result<String> {
+        let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, refused_mode).map_err(
+            |error| {
                 io::Error::new(
                     error.kind(),
                     format!("the model's key file (llm_credential_file in the settings), {error}"),
                 )
-            })?;
+            },
+        )?;
         let key = String::from_utf8(bytes)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the key file is not text"))?;
         let key = key.trim().to_owned();
@@ -276,6 +289,8 @@ pub struct ChatModel {
     last_used: Arc<Mutex<Option<std::time::Instant>>>,
     /// Whether a refusal says the service's reason ([`refusal`]) after its status.
     refusals: bool,
+    /// The most the answer's head is waited for.
+    head_within: Duration,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -293,8 +308,25 @@ fn tls() -> io::Result<rustls::ClientConfig> {
 impl ChatModel {
     /// From the second route's settings file.
     pub fn from_config(path: &Path) -> io::Result<Self> {
-        let settings = Settings::read(path)?;
-        Self::new(settings.route()?, &settings.key()?)
+        Self::from_config_keyed(path, None)
+    }
+
+    /// From the second route's settings file, with the key from `key_file` in place of the file
+    /// the settings name: on a lamp both are the unit's credentials (systemd's copies, readable by
+    /// the mind's own user), while the settings name the voice's root-only key.
+    pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
+        let mut settings = Settings::read(path)?;
+        let key = match key_file {
+            // systemd's copy for a unit's own user can be root's file with the user named beside
+            // it (an ACL), which shows as read by its group (0440): the folder is that user's
+            // alone. Never one others may read or its group may write.
+            Some(key_file) => {
+                settings.llm_credential_file = key_file.to_path_buf();
+                settings.key_unless(0o037)?
+            }
+            None => settings.key()?,
+        };
+        Self::new(settings.route()?, &key)
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
@@ -314,6 +346,7 @@ impl ChatModel {
             authorization: Arc::new(format!("Bearer {key}")),
             last_used: Arc::default(),
             refusals: false,
+            head_within: FIRST_WITHIN,
         })
     }
 
@@ -322,6 +355,17 @@ impl ChatModel {
     /// says it.
     pub fn telling_refusals(mut self) -> Self {
         self.refusals = true;
+        self
+    }
+
+    /// Whether `other` is this chat, one a clone of the other.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.route, &other.route)
+    }
+
+    /// The answer's head waited for at most `within`, for a model another one stands behind.
+    pub fn head_within(mut self, within: Duration) -> Self {
+        self.head_within = within;
         self
     }
 
@@ -411,6 +455,28 @@ impl ChatModel {
         }
         Value::Object(body)
     }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+}
+
+/// The longest `retry-after` taken as a time to say: past it, none is.
+const MOST_RETRY_AFTER: i64 = 30 * 86_400;
+
+/// Whether a 429's `body` names the relay's usage limit (#7346), and when it ends: its
+/// `reset_at`, else `retry_after` seconds from `now`, if it said. None for any other refusal, as a
+/// burst's. The voice reads its own chat's refusals the same way (`second_provider/net.rs`).
+fn usage_limit(body: &[u8], retry_after: Option<i64>, now: i64) -> Option<Option<i64>> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    let error = &value.get(0).unwrap_or(&value)["error"];
+    (error["code"] == "usage_limit").then(|| {
+        let reset = error["reset_at"].as_str().and_then(pai_local_time::unix_of);
+        let after = retry_after.filter(|after| (0..=MOST_RETRY_AFTER).contains(after));
+        reset.or_else(|| after.map(|after| now + after))
+    })
 }
 
 /// The most bytes of a refusal's reason.
@@ -546,17 +612,31 @@ impl Model for ChatModel {
                 .header("content-type", "application/json")
                 .header("authorization", model.authorization.as_str())
                 .body(body);
-            let response = match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+            let response = match tokio::time::timeout(model.head_within, request.send()).await {
                 Ok(Ok(response)) if response.status().is_success() => {
                     model.used();
                     response
                 }
                 Ok(Ok(response)) => {
-                    let mut why = format!("status {}", response.status().as_u16());
-                    if model.refusals
-                        && let Ok(Ok(body)) =
-                            tokio::time::timeout(FIRST_WITHIN, response.bytes()).await
+                    let status = response.status().as_u16();
+                    let mut why = format!("status {status}");
+                    let retry_after = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|value| value.to_str().ok()?.trim().parse().ok());
+                    let body = if model.refusals || status == 429 {
+                        tokio::time::timeout(FIRST_WITHIN, response.bytes()).await
+                    } else {
+                        Ok(Ok(Default::default()))
+                    };
+                    let body = body.ok().and_then(Result::ok).unwrap_or_default();
+                    if status == 429
+                        && let Some(back_at) = usage_limit(&body, retry_after, unix_now())
                     {
+                        let _ = tx.send(Piece::UsageLimit(back_at)).await;
+                        return;
+                    }
+                    if model.refusals {
                         let told = refusal(&body);
                         if !told.is_empty() {
                             why.push_str(": ");
@@ -649,6 +729,8 @@ impl Model for ChatModel {
 pub enum End {
     Done,
     Failed,
+    /// The service's usage limit, until this time.
+    UsageLimit(i64),
     /// Nothing more, until the asker stops listening: a model that has hung.
     Hang,
 }
@@ -786,6 +868,7 @@ impl Model for Scripted {
             }
             match turn.end {
                 End::Done => drop(tx.send(Piece::Done).await),
+                End::UsageLimit(at) => drop(tx.send(Piece::UsageLimit(Some(at))).await),
                 End::Failed => drop(tx.send(Piece::Failed("scripted".into())).await),
                 End::Hang => tx.closed().await,
             }
@@ -803,5 +886,30 @@ impl Model for Unset {
         let (tx, rx) = mpsc::channel(1);
         let _ = tx.try_send(Piece::Failed("no model settings".into()));
         rx
+    }
+}
+
+#[cfg(test)]
+mod limit {
+    use super::*;
+
+    /// The relay's usage limit (#7346) is told from a burst's 429, and its end is read.
+    #[test]
+    fn a_429_that_names_the_usage_limit_says_when_it_ends() {
+        let limit = |body: &str, after| usage_limit(body.as_bytes(), after, 1_000);
+        let relay = r#"{"error":{"code":"usage_limit","reset_at":"2026-11-17T07:00:00+07:00"}}"#;
+        assert_eq!(limit(relay, Some(60)), Some(Some(1_794_873_600)));
+        assert_eq!(
+            limit(&format!("[{relay}]"), None),
+            Some(Some(1_794_873_600))
+        );
+        let bare = r#"{"error":{"code":"usage_limit"}}"#;
+        assert_eq!(limit(bare, Some(60)), Some(Some(1_060)));
+        assert_eq!(limit(bare, Some(i64::MAX)), Some(None));
+        assert_eq!(
+            limit(r#"{"error":{"code":"rate_limit_exceeded"}}"#, Some(1)),
+            None
+        );
+        assert_eq!(limit("<html>Too Many</html>", None), None);
     }
 }

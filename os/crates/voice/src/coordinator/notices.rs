@@ -487,6 +487,27 @@ impl NoticeDelivery {
             feed: Some(feed),
         }
     }
+    /// The samples of it handed to the speaker.
+    pub(super) fn handed(&self) -> u64 {
+        match self {
+            Self::Selected { cursor, .. } => *cursor as u64,
+            _ => 0,
+        }
+    }
+    /// Where in an exact line's sound each piece done so far ends, and how
+    /// much of it has come ([`crate::phrases::Phrases::laid`]).
+    pub(super) fn laid(&self) -> (Vec<u64>, u64) {
+        match self {
+            Self::Selected {
+                feed: Some(feed), ..
+            } => feed.laid(),
+            Self::Selected { recording, .. } => {
+                let whole = recording.samples.len() as u64;
+                (vec![whole], whole)
+            }
+            _ => (Vec::new(), 0),
+        }
+    }
     /// For sound played from a feed: whether all of it came (none of a
     /// long exact line's pieces went unrendered). None for a recording.
     pub(super) fn fed_whole(&self) -> Option<bool> {

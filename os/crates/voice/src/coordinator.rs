@@ -2882,6 +2882,9 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
+        // A line typed on the lamp itself (`crate::typed_line`): bound with the say service,
+        // and taken only when the lamp is free, as any written turn is.
+        crate::typed_line::start();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813): a socket for pai-cloud, made
@@ -3833,6 +3836,8 @@ fn observe_provider_output(
         | ProviderOutput::StepCallHeard { .. }
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
+        | ProviderOutput::Marked { .. }
+        | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
         ProviderOutput::MakesUnderWay { .. } => {}
@@ -4149,7 +4154,6 @@ fn flush_provider_input_with(
             | ProviderInput::Called { request, .. }
             | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
-            | ProviderInput::PauseJoin { request, .. }
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::CountOnly { request, .. }
             | ProviderInput::StepCall { request, .. }
@@ -4405,7 +4409,6 @@ fn provider_arguments(
     arguments.extend(crate::sight::arguments_from_environment());
     arguments.extend(crate::thread::arguments_from_environment());
     arguments.extend(crate::session_fact::arguments_from_environment());
-    arguments.extend(crate::room_told::arguments_from_environment());
     arguments.extend(crate::air_told::arguments_from_environment());
     arguments.extend(crate::health_told::arguments_from_environment());
     arguments.extend(crate::tools::arguments_from_environment());
@@ -4420,7 +4423,6 @@ fn provider_arguments(
     arguments.extend(crate::first_output::arguments_from_environment());
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
-    arguments.extend(crate::cut_in_told::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
@@ -5491,6 +5493,11 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// A loop test's own bus for what the voice tells, and the phrases its
+    /// second route marks.
+    pub(super) static TEST_PHRASES: std::cell::RefCell<
+        Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
+    > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
     /// stops (`gate/stop`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
@@ -5870,8 +5877,6 @@ fn conversation_with_gate_inner(
     // The turn in hand that was only the lamp's name, and when its speech
     // ended (the call taking the next line).
     let mut call_turn: Option<(u64, u64)> = None;
-    let pause_join = false;
-    let mut pause_turn: Option<(u64, u64)> = None;
     // The turn that was asked while the room was busy, and when the lamp
     // began to be heard answering it.
     let mut asked_in_busy_room: Option<u64> = None;
@@ -6351,6 +6356,15 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
         hand_in = Some(given);
     }
+    // When each marked phrase plays (`voice/phrase`), and when the last sound
+    // the speaker took ends, by its turn.
+    #[cfg_attr(not(test), expect(unused_mut))]
+    let mut phrases = crate::phrases::shared();
+    #[cfg(test)]
+    if let Some((bus, marked)) = TEST_PHRASES.with(|slot| slot.borrow_mut().take()) {
+        (bus_out, phrases) = (Some(bus), marked);
+    }
+    let mut sounding_until: Option<(u64, u64)> = None;
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
     let mut expression_out = rig
@@ -7980,6 +7994,7 @@ fn conversation_with_gate_inner(
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
+            phrases.observe(&event);
             let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
@@ -8000,6 +8015,7 @@ fn conversation_with_gate_inner(
             if words_heard(&event) {
                 last_turn_us = monotonic_us();
             }
+            line_words_back(&event, reply);
             if let (
                 Some(hold),
                 ProviderOutput::Transcript {
@@ -8198,6 +8214,9 @@ fn conversation_with_gate_inner(
                 // Put on its turn by `observe_provider_output`.
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
+                // Taken by `Phrases::observe`.
+                | ProviderOutput::Marked { .. }
+                | ProviderOutput::PieceOver { .. }
                 | ProviderOutput::Cases { .. }
                 | ProviderOutput::MakeWaiting { .. }
                 | ProviderOutput::StayedQuiet { .. } => {}
@@ -9633,14 +9652,6 @@ fn conversation_with_gate_inner(
                             .map(|current| (current.owner.turn(), answer_unheard(current))),
                         candidate.first_read_at_us,
                     );
-                    // A follow-up inside the pause grace can join the first line.
-                    let after_the_pause = crate::pause_join::goes_on(
-                        pause_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.trigger_read_at_us,
-                    );
                     if paused {
                         // Paused by the keeper: a new sound takes no turn,
                         // whether or not one is under way; that one goes on.
@@ -9902,6 +9913,7 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
+                    keep_rest_of_line(&phrases, reply.as_ref());
                     let heard_of_cut = heard_of_cut(
                         said_as_heard,
                         reply.as_ref(),
@@ -10096,9 +10108,7 @@ fn conversation_with_gate_inner(
                             reply.as_ref().map_or(0, |current| current.owner.turn())
                         );
                     }
-                    if after_the_pause {
-                        pause_join_taken(&mut pause_turn, reply.as_ref(), trace)?;
-                    } else if after_the_call {
+                    if after_the_call {
                         call_turn = None;
                         eprintln!(
                             "pai-voice: request {}: the line after the bare name, taken at once",
@@ -10527,26 +10537,6 @@ fn conversation_with_gate_inner(
                             (provider_queue.len(), provider_queue_bound),
                         ) {
                             provider_queue.push_back(voiced);
-                        }
-                        // Ended by a confident verdict: its answer is kept
-                        // back for the grace (`PAI_ENDPOINT_PAUSE_JOIN`).
-                        pause_turn = None;
-                        if let Some((kept, speech_end_us)) = pause_join_note(
-                            pause_join,
-                            detector.last_endpoint(),
-                            current.owner.turn(),
-                            current.local_only.is_some(),
-                            snapshot.microphone_generation(),
-                            (input_end_us, monotonic_us()),
-                            (provider_queue.len(), provider_queue_bound),
-                        ) {
-                            provider_queue.push_back(kept);
-                            pause_turn = Some((current.owner.turn(), speech_end_us));
-                            record(
-                                trace,
-                                json!({"kind":"pause_join","turn":current.owner.turn(),"speech_ended_at_us":speech_end_us,"at_us":monotonic_us(),
-                                    "grace_ms":crate::pause_join::GRACE.as_millis() as u64}),
-                            )?;
                         }
                         queue_setup_input(
                             &mut provider_queue,
@@ -10995,6 +10985,16 @@ fn conversation_with_gate_inner(
                 && !sound_finished;
             if let Some(bus) = bus_out.as_mut() {
                 bus.reply_ended(turn, !played_whole, monotonic_us());
+                // A reply cut short is taken away before it comes here
+                // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
+                // no cut.
+                let failed = matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }));
+                let how = if failed || current.notice.fed_whole() == Some(false) {
+                    pai_msgs::PhrasesEnd::Cut
+                } else {
+                    pai_msgs::PhrasesEnd::Done
+                };
+                bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
@@ -11212,6 +11212,46 @@ fn conversation_with_gate_inner(
             mic.tick(clock);
         }
         let taken = playback_mask.take_taken();
+        if let Some(piece) = taken.last() {
+            let (_, until_us) = crate::expression_out::sounds(
+                piece.frames,
+                piece.queued_frames,
+                piece.queue_observed_at_us,
+            );
+            sounding_until = Some((piece.turn, until_us));
+        }
+        if let Some(bus) = bus_out.as_mut() {
+            let exact = reply
+                .as_ref()
+                .filter(|current| current.notice.origin() == SpeechOrigin::ExactLine);
+            if let Some(current) = exact {
+                let turn = current.owner.turn();
+                if !phrases.has(turn)
+                    && let Some(marked) = current.say.as_ref().and_then(crate::say::Ticket::marked)
+                {
+                    phrases.line(turn, marked.of, marked.marks, marked.words);
+                }
+                if phrases.has(turn) {
+                    let (ends, put) = current.notice.laid();
+                    phrases.laid(turn, &ends, put);
+                }
+            }
+            // Held back for a person, what waits has no time to play at.
+            let playing = reply
+                .as_ref()
+                .filter(|current| current.playback.is_some() && !attending)
+                .and_then(|current| {
+                    let (_, until_us) =
+                        sounding_until.filter(|(turn, _)| *turn == current.owner.turn())?;
+                    let handed = match current.notice.origin() {
+                        SpeechOrigin::ExactLine => current.notice.handed(),
+                        _ => current.handed,
+                    };
+                    Some(crate::phrases::Playing { handed, until_us })
+                });
+            let turn = reply.as_ref().map(|current| current.owner.turn());
+            bus.phrases(phrases.tick(turn, playing, clock), clock);
+        }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
             // playing: when its start will open, and the speaker's queue
@@ -11844,6 +11884,49 @@ fn conversation_with_gate_inner(
                     })?;
                 last_publish = monotonic_us();
                 back_owed_since = None;
+            }
+        }
+        // A line typed on the lamp itself (`crate::typed_line`, the PM's 15:14 on #12464): a
+        // person's line, started as a written turn marked typed when the lamp is free, as the
+        // give-way line below is. Muted or paused, refused at once; still not free after
+        // `WAIT_FREE`, refused as busy. Never over a person or the lamp's own words, but one
+        // `pai-call` judged a stop or a pause has already cut them (`crate::pause_in`).
+        if let Some(ask) = crate::typed_line::next() {
+            let muted =
+                paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
+            if muted {
+                ask.answer(crate::typed_line::Outcome::refused("muted"));
+            } else if reply.is_none()
+                && provider_queue.is_empty()
+                && speaker_pending.is_none()
+                && !admission.owns_stream()
+                && !submission_draining
+                && playback_mask.available(clock)
+                && snapshot.listening_ready(now())
+                && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
+            {
+                snapshot = commit_written_turn(
+                    owner,
+                    reply,
+                    &mut provider_queue,
+                    &ask.text,
+                    false,
+                    crate::typed_line::BASIS,
+                    provider_session,
+                    rig.playout_start_now(),
+                    trace,
+                    |state| rig.publish(state),
+                )?;
+                last_publish = monotonic_us();
+                let request = reply.as_ref().map_or(0, |current| current.owner.turn());
+                record(
+                    trace,
+                    json!({"kind":"typed_line_taken","turn":request,"at_us":monotonic_us()}),
+                )?;
+                let line = ask.line.clone();
+                ask.answer(crate::typed_line::Outcome::taken(line, request));
+            } else {
+                crate::typed_line::put_back(ask);
             }
         }
         // The owner's Update now (#7517): once a round, to someone near, the
@@ -13405,7 +13488,7 @@ fn conversation_with_gate_inner(
                         room_busy: !past && room_busy,
                         replying: reply.is_some(),
                         turn_open: !provider_queue.is_empty()
-                            || admission.owns_stream()
+                            || !admission.idle_for_reminder()
                             || submission_draining,
                         not_ready: !snapshot.listening_ready(now())
                             || unasked_session(&cloud, unasked_paused).is_none(),
@@ -13420,10 +13503,7 @@ fn conversation_with_gate_inner(
             && let Some(news) = task_news.as_mut()
             && !reminder_waiting
             && overdue_pause
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
+            && open_for_news(reply, &provider_queue, &admission, submission_draining)
             && snapshot.listening_ready(now())
             && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
         {
@@ -13480,10 +13560,7 @@ fn conversation_with_gate_inner(
             && !news.short_unanswered(overdue_answered)
             && overdue_there
             && (overdue_whole || !room_busy)
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
+            && open_for_news(reply, &provider_queue, &admission, submission_draining)
             && snapshot.listening_ready(now())
             && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             && let Some(ticket) = news_for_skill(news, says.as_mut(), news_by_skill, &mut news_held)
@@ -13586,6 +13663,38 @@ fn conversation_with_gate_inner(
             std::thread::sleep(wait);
         }
     }
+}
+
+/// A line's finished words back (`output`), joined to the turn of the reply
+/// in hand as they come (the words carry no request; the turn ledger joins
+/// them to the last admitted turn instead): when that line cut news none of which
+/// played and has no words, the news keeps its offer once more
+/// ([`crate::task_news::line_words`], #10162).
+fn line_words_back(output: &ProviderOutput, reply: &Option<Reply>) {
+    if let ProviderOutput::Transcript {
+        request: None,
+        text,
+        finished: true,
+    } = output
+    {
+        crate::task_news::line_words(reply.as_ref().map(|current| current.owner.turn()), text);
+    }
+}
+
+/// Whether the lamp may begin its news now: no reply, nothing for the
+/// provider, nothing draining, and no line admitted or still pending
+/// ([`InputAdmission::idle_for_reminder`], as a due reminder waits): a sound
+/// pending as news began cut it before any of it played (#10162).
+fn open_for_news(
+    reply: &Option<Reply>,
+    provider_queue: &VecDeque<ProviderInput>,
+    admission: &InputAdmission,
+    submission_draining: bool,
+) -> bool {
+    reply.is_none()
+        && provider_queue.is_empty()
+        && admission.idle_for_reminder()
+        && !submission_draining
 }
 
 /// Close the one coordinator withholding interval. This never changes input,
@@ -14508,7 +14617,7 @@ fn play_stream(
             )?;
             return Ok(None);
         }
-        crate::say::Admitted::Opened { by, ticket, feed } => (by, ticket, feed),
+        crate::say::Admitted::Opened { by, ticket, feed } => (by, *ticket, feed),
     };
     record(
         trace,
@@ -16244,6 +16353,7 @@ fn commit_written_turn(
         quoted: false,
         // A task's news, its short line or the whole (#10162).
         news: basis == crate::task_news::BASIS,
+        typed: basis == crate::typed_line::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -16313,7 +16423,29 @@ fn hear_the_call(
 fn heard_of(current: &Reply) -> crate::said_as_heard::HeardOfCut {
     crate::said_as_heard::HeardOfCut {
         request: current.owner.turn(),
-        samples: current.handed,
+        samples: match current.notice.origin() {
+            SpeechOrigin::ExactLine => current.notice.handed(),
+            _ => current.handed,
+        },
+    }
+}
+
+/// What was not said whole of the mind's own line `reply`, as a newer line
+/// cuts it, kept for that line: with no words, it says the rest (#11514).
+fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
+    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
+    else {
+        return;
+    };
+    let words = current
+        .say
+        .as_ref()
+        .and_then(crate::say::Ticket::minds_words);
+    if let Some(words) = words {
+        let (ends, put) = current.notice.laid();
+        let handed = current.notice.handed();
+        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
+        phrases.line_cut(current.owner.turn(), rest);
     }
 }
 
@@ -16422,6 +16554,15 @@ fn commit_admitted_input(
     let replacing = reply.is_some();
     let over_the_lamps_voice = lamps_voice_heard(reply.as_ref());
     let mut interrupted = take_interrupted_reminder(reply);
+    // News none of which played, cut by this line: offered once more, and
+    // that cut not counted if the line ends with no words (#10162).
+    let cut_news = reply.as_ref().and_then(|current| {
+        current
+            .news_not_heard
+            .clone()
+            .filter(|_| !current.news_begun())
+            .map(|not_heard| (not_heard, current.news.clone()))
+    });
     cancel_reply(owner, reply, trace, "user_interrupted")?;
     let input = if replacing {
         AdmittedInput::Interruption
@@ -16431,6 +16572,9 @@ fn commit_admitted_input(
     *speaker_pending = None;
     provider_queue.clear();
     let turn = owner.admit(now(), input)?;
+    if let Some((not_heard, keys)) = cut_news {
+        crate::task_news::cut_unplayed_by(turn.turn(), not_heard, keys);
+    }
     let plan = owner.plan_output(now(), turn, OutputKind::Speech, None)?;
     let mut snapshot = owner.snapshot(now())?;
     publish(snapshot)?;
@@ -17515,52 +17659,6 @@ fn voiced_note(
         median: levels.get(levels.len() / 2).copied().unwrap_or(0),
         upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
     })
-}
-
-/// Consume the grace only once the follow-up has taken the turn.
-fn pause_join_taken(
-    pause_turn: &mut Option<(u64, u64)>,
-    reply: Option<&Reply>,
-    trace: &mut SessionState,
-) -> Result<()> {
-    *pause_turn = None;
-    let turn = reply.map(|current| current.owner.turn());
-    eprintln!(
-        "pai-voice: request {}: set off in the grace after a line a confident verdict ended, taken at once (PAI_ENDPOINT_PAUSE_JOIN)",
-        turn.unwrap_or(0)
-    );
-    record(
-        trace,
-        json!({"kind":"pause_join_taken","turn":turn,"at_us":monotonic_us()}),
-    )
-}
-
-/// With `PAI_ENDPOINT_PAUSE_JOIN` (`on`) on the second route: the note that
-/// keeps a confidently ended line's answer back for the rest of its grace
-/// ([`ProviderInput::PauseJoin`]), and when its speech ended, for the turn
-/// whose speech ended at the block read at `ended_us`, the note sent at
-/// `now_us`. None for any other end, an offline turn (its request never went
-/// out), or a queue at its bound, whose last slot is the End's.
-fn pause_join_note(
-    on: bool,
-    decision: Option<&EndpointDecision>,
-    request: u64,
-    local_only: bool,
-    privacy_generation: u64,
-    (ended_us, now_us): (u64, u64),
-    (queued, pcm_bound): (usize, usize),
-) -> Option<(ProviderInput, u64)> {
-    let speech_end_us = crate::pause_join::paused_end(on, decision, ended_us)
-        .filter(|_| !local_only && queued < pcm_bound)?;
-    let kept_ms = crate::pause_join::kept_for(speech_end_us, now_us).as_millis() as u64;
-    Some((
-        ProviderInput::PauseJoin {
-            request,
-            privacy_generation,
-            kept_ms,
-        },
-        speech_end_us,
-    ))
 }
 
 /// Setup proof may use an unoccupied PCM slot before End. A full queue
@@ -22244,6 +22342,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

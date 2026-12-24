@@ -19,6 +19,9 @@
 //! Each act is noted once, by the first of these that happens. An act the
 //! lamp did of itself with no cause (a body's or a light's reflex) is not
 //! watched: nobody asked for it, and nobody answers it.
+pub mod learner;
+pub mod list;
+
 use pai_msgs::{
     Actor, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent, WorldEventKind,
 };

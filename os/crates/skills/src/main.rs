@@ -23,6 +23,7 @@ use pai_msgs::{
 use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
 use pai_skills::requested_audio::{self, Authority};
 use pai_skills::routine::Permit;
+use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
     Admission, BODY_REQUESTS_ENVIRONMENT, CLIP_GAP_US, Call, Engine, Permissions, Run, body_ask,
@@ -1686,6 +1687,10 @@ fn serve(
         DID.with(|did| did.borrow_mut().on = true);
         // Brain v3: a run `gate/hold` holds is not started.
         pai_skills::gate::start(&bus);
+        // Brain v3: a person's stop ends every run under way.
+        if let Err(error) = pai_skills::stops::listen(&bus) {
+            eprintln!("pai-skills: gate/stop is not read, so a stop ends no run here: {error}");
+        }
         // Brain v3: and each is this actor's own robot/outcome. On a scene's
         // clock its times are the scene's and its headers say so, as the
         // impulses' own outcome (`one-clock`).
@@ -1768,6 +1773,11 @@ fn serve(
             }
             // A read done waits only for its local day (#5288).
             engine.done(&skill);
+            if let Some(before) = runs.ran_before.remove(&skill)
+                && WaitingLine::taken_back(&skill)
+            {
+                engine.tool_not_run(&skill, before);
+            }
             runs.done(&skill, &engine, &mut out, &runner);
         }
         take_skips(
@@ -2115,6 +2125,10 @@ const ROBOT_OUTCOME: &str = "robot/outcome";
 const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
+/// How long a person's ask waits for the lamp's own run of that skill to end, once that run's
+/// line is taken back ([`WaitingLine`]): less than [`RUN_ANSWER_WITHIN`], so nothing is made for
+/// an ask already answered.
+const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
 /// is words, so the service is private), passed to the main loop, which
@@ -2129,6 +2143,8 @@ struct BriefAsk {
 struct RunAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<serde_json::Value>,
+    /// As it reached the main loop.
+    since: Instant,
 }
 
 /// The program's side of the impulses: what is raised, the `skills/run`
@@ -2139,6 +2155,8 @@ struct ImpulseSide {
     topic: Publisher,
     outcomes: Publisher,
     asks: mpsc::Receiver<RunAsk>,
+    /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
+    waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
     briefs: mpsc::Receiver<BriefAsk>,
     /// This process's start, and the direct acts begun, for their ids.
@@ -2200,6 +2218,7 @@ impl ImpulseSide {
                             let ask = RunAsk {
                                 body: request.body.clone(),
                                 answer,
+                                since: Instant::now(),
                             };
                             if asks_in.send(ask).is_err() {
                                 return;
@@ -2241,6 +2260,7 @@ impl ImpulseSide {
             topic,
             outcomes,
             asks,
+            waiting: Vec::new(),
             briefs,
             tag: start_tag(),
             directs: 0,
@@ -2342,6 +2362,25 @@ impl ImpulseSide {
         if let Err(error) = self.outcomes.publish_json(at_us, told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
+    }
+
+    /// Whether `ask` waits a moment for the skill's run under way to end: a person's, and that run
+    /// is one the lamp started itself, which gives way as its first line still waited. The ask is
+    /// then a run of its own, with its own choices and note.
+    fn waits(&self, ask: &RunAsk, runs: &Runs) -> bool {
+        let Some(skill) = ask.body["skill"].as_str() else {
+            return false;
+        };
+        (self.running.contains_key(skill) || runs.busy.contains(skill))
+            && ask.since.elapsed() < GIVES_WAY_WITHIN
+            && asked_for(&ask.body, ActFor::Own) == ActFor::Person
+            && pai_skills::impulses::claim_refused(
+                &ask.body["claim"],
+                pai_bus::kernel_boot_id(),
+                pai_ipc::monotonic_us(),
+            )
+            .is_none()
+            && WaitingLine::gives_way(skill)
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
@@ -2580,16 +2619,31 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        // What waits for the person's own yes at its tool (rule R12: work
-        // handed to an agent, a linked service written or read) is never
-        // started on another part's word.
-        if run.calls.iter().any(|call| {
-            matches!(
-                call,
-                Call::Task(_) | Call::ServiceWrite(_) | Call::ServiceRead(_)
-            )
+        // Whose it is, by the whole run: what is owed stays owed with its say
+        // left out for the mind.
+        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
+        // A linked service written or read waits for the person's own yes at its tool (rule
+        // R12), never started on another part's word. Work handed to an agent goes on a
+        // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
+        // decides, by no words of the person's), and on nobody else's. Its hand-over still
+        // holds the owner's yes for the folder and its grants, and the day's bounds.
+        let persons = by_function && act == ActFor::Person;
+        if run.calls.iter().any(|call| match call {
+            Call::ServiceWrite(_) | Call::ServiceRead(_) => true,
+            Call::Task(_) => !persons,
+            _ => false,
         }) {
             return refuse("needs_owner");
+        }
+        let tasks: Vec<Call> = run
+            .calls
+            .iter()
+            .filter(|call| matches!(call, Call::Task(_)))
+            .cloned()
+            .collect();
+        if let Some(why) = tasks_refused(skill, &tasks, &runner.tasks.borrow()) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse("task_not_run");
         }
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
@@ -2603,13 +2657,19 @@ impl ImpulseSide {
             eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
             return refuse(why);
         }
-        // Whose it is, by the whole run: what is owed stays owed with its say
-        // left out for the mind.
-        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
+        let mut note = None;
         if by_function && act == ActFor::Person {
-            leave_out_the_note(&mut calls);
+            note = leave_out_the_note(&mut calls)
+                // One that comes with the lamp makes what was asked, and its note is only a cue
+                // for a line beside it, which the mind says itself; an installed one's is what
+                // its developer wrote to be said. One made here is untrusted words.
+                .filter(|_| {
+                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
+                })
+                // What is started is always said, so a person can stop it.
+                .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
         }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
@@ -2621,13 +2681,48 @@ impl ImpulseSide {
             publish_events(&mut run, out);
             engine.made(skill, now_us);
         } else if by_function {
+            runs.ran_before
+                .insert(skill.to_owned(), engine.tool_ran_at(skill));
             engine.tool_ran(skill, now_us);
         } else {
             engine.ran_now(skill, now_us);
         }
+        // A person waits for what it finds, as at the voice's own call of its function
+        // (`tool_call`): its answer lifts the quiet, and its failure is told. Never marked as
+        // named aloud: each of its writes keeps its yes.
+        mark_voice_asked(
+            skill,
+            &tasks,
+            true,
+            pai_voice::person::private_room(),
+            unix_ms(),
+        );
         self.running.insert(skill.to_owned(), Asked::of(body, id));
+        // Nothing but the note for the asker's line: given back with the answer, as the voice's
+        // own call is told it (`tool_call`), and the run is over.
+        if by_function
+            && act == ActFor::Person
+            && !runner.made.borrow().contains(skill)
+            && let [Call::Say(note)] = calls.as_slice()
+        {
+            publish_events(&mut run, out);
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "note given to its asker".into(),
+                    allowed: None,
+                },
+            );
+            self.run_ended(skill, "");
+            return json!({"accepted": true, "next": note});
+        }
         start_or_queue(run, calls, true, runs, out, runner);
-        json!({"accepted": true})
+        match note {
+            Some(note) => json!({"accepted": true, "next": note}),
+            None => json!({"accepted": true}),
+        }
     }
 
     /// A run `skills/run` let through ended: its outcome, with the ask's id
@@ -2679,20 +2774,31 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
     }
 }
 
+/// The note given back for work handed to an agent when its skill has none of its own to give.
+const WORK_STARTED: &str =
+    "You've started this. Say in a few words what you're starting; what it finds comes later.";
+
 /// A function's run a person asked of the mind: its `say` is the note for the line of whoever
 /// called it, and the mind says that line itself, so what the run makes goes at once, never held
 /// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
-/// begun under the mind's own answer). A run that makes nothing but words keeps them.
-fn leave_out_the_note(calls: &mut Vec<Call>) {
+/// begun under the mind's own answer). The note left out, if any. A run that makes nothing but
+/// words keeps them: its note is the answer, and goes back to the mind to word.
+fn leave_out_the_note(calls: &mut Vec<Call>) -> Option<String> {
     let words = |call: &Call| {
         matches!(
             call,
             Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
         )
     };
-    if calls.iter().any(|call| !words(call) && *call != Call::Look) {
-        calls.retain(|call| !words(call));
+    if !calls.iter().any(|call| !words(call) && *call != Call::Look) {
+        return None;
     }
+    let note = calls.iter().find_map(|call| match call {
+        Call::Say(note) => Some(note.clone()),
+        _ => None,
+    });
+    calls.retain(|call| !words(call));
+    note
 }
 
 /// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
@@ -2936,12 +3042,12 @@ fn one_line(text: &str) -> Option<String> {
     Some(format!("{head}…"))
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810) and the stream
+/// Who may ask `skills/brief`: the mind (its unit runs as `pai`) and the stream
 /// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
 /// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
     ])
 }
@@ -3011,17 +3117,18 @@ fn made_for(
     }
 }
 
-/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Who may ask `skills/run`: the action layer and the mind, by their units. Off
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The choice, its own program (pai-choice, split out of pai-policy).
-        pai_bus::Writer::new("pai-choice.service", "pai"),
-        // The mind runs as root, as the voice does (its unit, #11810).
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        // The shared action layer, which carries the stream's `skill` acts out
+        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        pai_bus::Writer::new("pai-act.service", "pai"),
+        // The mind runs as pai, its key a credential of its unit.
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ])
 }
 
@@ -3118,8 +3225,19 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 side.impulses.withdraw(&skill);
             }
         }
-        while let Ok(ask) = side.asks.try_recv() {
-            let answer = side.run(&ask.body, engine, runs, out, runner);
+        let mut asks = std::mem::take(&mut side.waiting);
+        asks.extend(side.asks.try_iter());
+        for ask in asks {
+            if side.waits(&ask, runs) {
+                side.waiting.push(ask);
+                continue;
+            }
+            // Its asker was told, or is about to be: never run after that.
+            let answer = if ask.since.elapsed() < GIVES_WAY_WITHIN {
+                side.run(&ask.body, engine, runs, out, runner)
+            } else {
+                json!({"accepted": false, "why": "under_way"})
+            };
             if answer["accepted"] != true {
                 eprintln!(
                     "pai-skills: skills/run refused for {}: {}",
@@ -3361,6 +3479,10 @@ struct Runs {
     /// By skill, what its run under way tells once its body and light are
     /// made: with a say, once the voice began it.
     begun: HashMap<String, mpsc::Receiver<()>>,
+    /// By skill, when its function had last run before its run under way (`[again]`'s clock):
+    /// given back when that run ends with its line taken back, so a dance never made is not
+    /// "just danced" ([`WaitingLine`]).
+    ran_before: HashMap<String, Option<u64>>,
 }
 
 impl Runs {
@@ -3382,6 +3504,7 @@ impl Runs {
     /// and the one after it is tried.
     fn done(&mut self, skill: &str, engine: &Engine, out: &mut Publisher, runner: &Runner) {
         self.busy.remove(skill);
+        WaitingLine::done(skill);
         while let Some(run) = self.queued.get_mut(skill).and_then(VecDeque::pop_front) {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
@@ -6162,6 +6285,7 @@ fn perform(
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> String {
+    let stops = Stops::for_run(skill);
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         return prepare_unplug(skill, sockets, bus);
@@ -6322,12 +6446,31 @@ fn perform(
                     clock::sleep,
                     |line| eprintln!("pai-skills: skill:{skill}: {line}"),
                 ),
-                None => say(&sockets.say, what, skill, asking, rest_permits, on_begun),
+                None => {
+                    let waits = WaitingLine::of(skill, calls, stops);
+                    let outcome = say_with(
+                        &sockets.say,
+                        what,
+                        skill,
+                        asking,
+                        rest_permits,
+                        &mut on_begun,
+                        waits.as_ref().map(|waits| &waits.line.ask),
+                    );
+                    // A person asked for the skill while the line waited: theirs is made instead.
+                    if waits.is_some_and(|waits| waits.gave_way()) {
+                        format!("{outcome}, superseded by a person's ask")
+                    } else {
+                        outcome
+                    }
+                }
             };
             said.extend(begun);
             said.push(outcome);
             // Nothing after a say never begun, as nothing with it.
-            if was_begun {
+            if was_begun && stops.came() {
+                said.push(format!("{}: nothing after the line is made", stops::WHY));
+            } else if was_begun {
                 act(
                     &after,
                     sockets,
@@ -6361,6 +6504,8 @@ fn perform(
                         "the line was cut (the voice went from speaking to listening): nothing after it is made"
                             .into(),
                     );
+                } else if stops.came() {
+                    said.push(format!("{}: nothing after the line is made", stops::WHY));
                 } else {
                     act(
                         &after,
@@ -6374,32 +6519,11 @@ fn perform(
                     );
                 }
             }
-            wait_out(skill, calls, bus, changed.lasting_us, &mut said);
+            wait_out(skill, calls, bus, changed.lasting_us, stops, &mut said);
         }
     }
     if let Some(last) = played.last.as_mut() {
-        clock::sleep(last.until().saturating_duration_since(clock::now()));
-        // The last clip has no next to wait on it: one the body dropped or
-        // ended meanwhile is said here, why and who holds the body (#940).
-        // Only for a run that named itself to the body
-        // (`PAI_BODY_REQUESTS=on`) and a drop the body told
-        // (`--arbitration on`): with both off, a run says what it always
-        // did (the reviewer on #1473).
-        let named = last.source.is_some();
-        if let Some(gestures) = last.gestures.as_mut().filter(|_| named) {
-            while let Ok(Some(message)) = gestures.recv(Duration::ZERO) {
-                if let Ok(gesture) = message.parse::<BodyGesture>()
-                    && gesture.state == GestureState::Dropped
-                    && gesture.why.is_some()
-                    // A long dance's first, handed on to its second.
-                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON)
-                    && is_clip(&gesture, &last.name, last.source.as_deref())
-                {
-                    said.push(dropped(&gesture));
-                    break;
-                }
-            }
-        }
+        said.extend(rest_with(last, stops));
     }
     // A light held until its trigger ends (a dim, or a colour such as a
     // pale breath, #1681) waits for that end, however long, the ring's
@@ -6409,8 +6533,7 @@ fn perform(
     });
     let held_until_ends = held.is_some();
     if let Some(end) = held {
-        let _ = end.recv();
-        said.push("held until its trigger ended".into());
+        said.push(trigger_ended(&end, stops));
     }
     match glow {
         Some(glow) => said.extend(glow.give_back()),
@@ -6598,9 +6721,9 @@ fn act(
 
 /// A light show (#1679): each frame's light in turn, asked of the ring with
 /// `PAI_LIGHT_REQUESTS=on` or set through the actions part, held its while.
-/// It stops before a frame once the body was pushed, the lamp paused, or
-/// words of a later turn were heard (someone spoke: the lamp stops and
-/// listens), as a search does ([`SearchStop`]). The voice listening alone
+/// It stops before a frame once a person said stop, the body was pushed,
+/// the lamp paused, or words of a later turn were heard (someone spoke: the
+/// lamp stops and listens), as a search does ([`SearchStop`]). The voice listening alone
 /// does not stop it: on lamp-52e6 a line of room sound, 0 words heard,
 /// stopped a show in its third frame (#5744). What it showed is given back
 /// with the run's light.
@@ -6612,7 +6735,7 @@ fn show(
     glow: &mut Option<Glow>,
 ) -> String {
     // Subscribed before the first frame: words heard during it are kept.
-    let mut stop = SearchStop::new(bus);
+    let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill));
     let mut shown = 0;
     for frame in frames {
         if let Some(why) = stop.why(bus) {
@@ -6664,7 +6787,16 @@ const SHOW_LOOKS: Duration = Duration::from_millis(200);
 /// The run's while, slept out. A search's (its pose held until someone
 /// speaks, #1685) ends within a fifth of a second of the voice listening to
 /// someone: its pose is let go, and the light then given back.
-fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut Vec<String>) {
+///
+/// Any run's ends as soon on a person's stop.
+fn wait_out(
+    skill: &str,
+    calls: &[Call],
+    bus: &Bus,
+    lasting_us: u64,
+    stops: Stops,
+    said: &mut Vec<String>,
+) {
     let until_spoken = calls.iter().any(|call| {
         matches!(
             call,
@@ -6674,12 +6806,15 @@ fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut 
             }
         )
     });
+    let until = clock::now() + Duration::from_micros(lasting_us);
     if !until_spoken {
-        clock::sleep(Duration::from_micros(lasting_us));
+        if rest_until(until, stops) {
+            end_hold(skill);
+            said.push(format!("{}: its while ended", stops::WHY));
+        }
         return;
     }
-    let until = clock::now() + Duration::from_micros(lasting_us);
-    let mut stop = SearchStop::new(bus);
+    let mut stop = SearchStop::new(bus, stops);
     while clock::now() < until {
         // Words heard, the lamp paused or the body pushed ends it (the
         // peer read on #1766; a line of no words does not, #1871).
@@ -6692,13 +6827,97 @@ fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut 
     }
 }
 
+/// Waits for a held light's trigger to end, or for a person's stop: which.
+fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> String {
+    loop {
+        match end.recv_timeout(SHOW_LOOKS) {
+            Err(mpsc::RecvTimeoutError::Timeout) if stops.came() => {
+                return format!("{}: no longer held", stops::WHY);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            _ => return "held until its trigger ended".into(),
+        }
+    }
+}
+
+/// Sleeps until `until`, or until a person's stop: whether one came.
+fn rest_until(until: Instant, stops: Stops) -> bool {
+    while clock::now() < until {
+        if stops.came() {
+            return true;
+        }
+        clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
+    }
+    false
+}
+
+/// Waits while the run's last clip plays: until the body says on `body/gesture` that it ended, a
+/// person's stop, or its longest length. A dance ended after a second must not keep its light on
+/// and its skill `under_way` for the rest of the length it never played. What to say of a clip the
+/// body dropped or ended for another: why, and who holds the body (#940).
+///
+/// On a lamp a run doesn't name itself and `body/gesture` gives only the move's name and state
+/// (`PAI_BODY_REQUESTS` and `--arbitration` off), so the move is known by its name; the body plays
+/// one at a time. What became of it is said only by a run that named itself (the reviewer on
+/// #1473). With no end said, the wait is the clip's longest length.
+fn rest_with(last: &mut Sent, stops: Stops) -> Option<String> {
+    let mut why = None;
+    let mut began = false;
+    loop {
+        let heard = last
+            .gestures
+            .as_mut()
+            .and_then(|gestures| gestures.recv(Duration::ZERO).ok().flatten());
+        // Everything said so far is read before the wait ends, on a stop too.
+        let Some(message) = heard else {
+            if clock::now() >= last.until() || stops.came() {
+                break;
+            }
+            clock::sleep(SHOW_LOOKS.min(last.until().saturating_duration_since(clock::now())));
+            continue;
+        };
+        let Ok(gesture) = message.parse::<BodyGesture>() else {
+            continue;
+        };
+        if !is_clip(&gesture, &last.name, last.source.as_deref()) {
+            continue;
+        }
+        match gesture.state {
+            GestureState::Began => {
+                began = true;
+                last.behind = None;
+            }
+            // Handed on to the next motion is an end like any other; only a drop the body gave a
+            // reason for is said (`--arbitration on`).
+            GestureState::Dropped
+                if why.is_none()
+                    && last.source.is_some()
+                    && gesture.why.is_some()
+                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON) =>
+            {
+                why = Some(dropped(&gesture));
+            }
+            // The end of a clip asked before this one, under the same name.
+            GestureState::Over if !began && last.behind.is_none() => continue,
+            GestureState::Over | GestureState::Dropped => {}
+        }
+        // A long dance's first ends before its second begins, under the same name.
+        if last.behind == Some(false) {
+            last.behind = Some(true);
+        } else if gesture.state != GestureState::Began {
+            break;
+        }
+    }
+    why
+}
+
 /// The newest turn heard on `voice/heard`, as the main loop read it, with
 /// the voice's boot it was heard from: the bus keeps no latest of an event
 /// topic. Read before each call (#2179).
 static NEWEST_HEARD: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
-/// What ends a search (#1685): the body pushed, the lamp paused, or words
-/// heard. The voice listening is not enough: on lamp-52e6 a line of office
+/// What ends a search (#1685): a person's stop, the body pushed, the lamp
+/// paused, or words heard. The voice listening is not enough: on lamp-52e6 a line of office
 /// noise, 0 words heard, ended a search after its first look (Fifth's row 3,
 /// #1871). Words of the turn that asked for the search, or an earlier one,
 /// do not end it: on Live the last pieces of the asking line can come after
@@ -6710,10 +6929,11 @@ struct SearchStop {
     /// The turn of the newest words heard as the search began, and the
     /// voice boot it was heard from.
     asked: Option<(String, u64)>,
+    stops: Stops,
 }
 
 impl SearchStop {
-    fn new(bus: &Bus) -> Self {
+    fn new(bus: &Bus, stops: Stops) -> Self {
         static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let heard = bus
@@ -6724,10 +6944,17 @@ impl SearchStop {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
-        Self { heard, asked }
+        Self {
+            heard,
+            asked,
+            stops,
+        }
     }
 
     fn why(&mut self, bus: &Bus) -> Option<String> {
+        if self.stops.came() {
+            return Some(stops::WHY.into());
+        }
         if let Some(why) = body_stopped(bus) {
             return Some(why);
         }
@@ -6916,7 +7143,8 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<String> {
 /// Neither within CUT_SETTLES, or the voice not known: cut.
 fn spoken(bus: &Bus) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
-    let mut heard = SearchStop::new(bus);
+    // Only its words are read here ([`SearchStop::words`]).
+    let mut heard = SearchStop::new(bus, Stops::for_run(""));
     let state = || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
@@ -8320,14 +8548,122 @@ impl SayHandle {
     /// Takes the ask back if the voice hasn't begun it: cancelled on its
     /// connection when written, never written when not yet.
     fn take_back_unless_begun(&self) {
+        self.take_back(|| {});
+    }
+
+    fn was_taken_back(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .taken_back
+    }
+
+    /// [`Self::take_back_unless_begun`], `first` called before the voice is told: whether it is
+    /// taken back, now or before.
+    fn take_back(&self, first: impl FnOnce()) -> bool {
         let mut held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
         // Taken back once only: a stop (#8475) and the answer may both ask.
         if held.begun || held.taken_back {
-            return;
+            return held.taken_back;
         }
         held.taken_back = true;
+        first();
         if let Some(stream) = held.stream.as_ref() {
             let _ = writeln!(&*stream, "{}", pai_voice::say::CANCEL_LINE);
+        }
+        true
+    }
+}
+
+/// The first line of a run the lamp started itself, while the voice may hold it: a talk holds such
+/// a line until a minute after it ends, and the run waits inside it. A dance waited 5 minutes so on
+/// the test lamp (24 Dec), past five stops, and every dance asked for meanwhile was refused as under
+/// way. So a person's stop, or a person's ask for the same skill, takes the line back, which ends the
+/// run with nothing made; the ask is then made as a run of its own ([`ImpulseSide::waits`]). An owed
+/// line (a reminder's) waits as it did.
+struct WaitingLine {
+    line: Arc<Waiting>,
+    /// Dropped as the wait is over: its stop's watch ends with it.
+    _watch: mpsc::Sender<()>,
+}
+
+#[derive(Default)]
+struct Waiting {
+    ask: SayHandle,
+    /// A person asked for the skill meanwhile.
+    asked: std::sync::atomic::AtomicBool,
+}
+
+/// By skill, the first line of its run under way ([`WaitingLine`]), until that run is done.
+static WAITING_LINES: Mutex<Option<HashMap<String, Arc<Waiting>>>> = Mutex::new(None);
+
+impl WaitingLine {
+    /// How soon a stop ends the wait.
+    const STOPS_WITHIN: Duration = Duration::from_millis(50);
+
+    fn of(skill: &str, calls: &[Call], stops: Stops) -> Option<Self> {
+        if pai_skills::gate::lamps(calls) != ActFor::Own {
+            return None;
+        }
+        let line = Arc::new(Waiting::default());
+        WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(skill.to_owned(), Arc::clone(&line));
+        let (watch, over) = mpsc::channel::<()>();
+        let watched = Arc::clone(&line);
+        std::thread::spawn(move || {
+            while over.recv_timeout(Self::STOPS_WITHIN) == Err(mpsc::RecvTimeoutError::Timeout) {
+                if stops.came() {
+                    return watched.ask.take_back_unless_begun();
+                }
+            }
+        });
+        Some(Self {
+            line,
+            _watch: watch,
+        })
+    }
+
+    /// Whether the line was taken back for a person who asked for the skill.
+    fn gave_way(&self) -> bool {
+        self.line.asked.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// A person asked for `skill`, whose run is under way: whether that run is ending with nothing
+    /// made, its line taken back by this ask, one before it, or a stop.
+    fn gives_way(skill: &str) -> bool {
+        let line = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_ref()
+            .and_then(|lines| lines.get(skill).cloned());
+        line.is_some_and(|line| {
+            line.ask.take_back(|| {
+                line.asked.store(true, std::sync::atomic::Ordering::Release);
+            })
+        })
+    }
+
+    /// Whether the line of `skill`'s run was taken back, so nothing of that run was made.
+    fn taken_back(skill: &str) -> bool {
+        WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_ref()
+            .and_then(|lines| lines.get(skill))
+            .is_some_and(|line| line.ask.was_taken_back())
+    }
+
+    /// `skill`'s run is done: nothing of it waits.
+    fn done(skill: &str) {
+        if let Some(lines) = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_mut()
+        {
+            lines.remove(skill);
         }
     }
 }
@@ -8869,15 +9205,18 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
             // (#1685); any other, each second.
             let (until_spoken, bus) = (*until_spoken, bus.clone());
             let looks = if until_spoken { SHOW_LOOKS } else { MOOD_EVERY };
+            // The body ends the pose on a person's stop itself; asked again
+            // here a second later it would only come back.
+            let stops = Stops::for_run(&skill);
             std::thread::spawn(move || {
-                let mut stop = until_spoken.then(|| SearchStop::new(&bus));
+                let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
                 let mut next = clock::now() + MOOD_EVERY;
                 while next < until {
                     clock::sleep(looks.min(next.saturating_duration_since(clock::now())));
                     if !holding(&skill, number) {
                         break;
                     }
-                    if stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
+                    if stops.came() || stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
                         end_hold(&skill);
                         break;
                     }
@@ -8945,7 +9284,7 @@ fn stand(share: u8, bus: &Bus) -> String {
 /// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
 /// `size` asked of the body: on `body/gaze_command` where pai-body can name
 /// this program as its sender ([`named_on_bus`], #10709), else, as before, a
-/// datagram on its gaze socket `gaze`, as pai-eyes still sends its faces.
+/// datagram on its gaze socket `gaze`.
 fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
     if named_on_bus() {
         return look_on_bus(bus, sight);
@@ -9136,6 +9475,45 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A person's stop ends a run's while and a light held until its trigger
+    /// ends, each within a look; with no stop both last.
+    #[test]
+    fn a_stop_ends_a_runs_while() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let stops = Stops::counted(&COUNT, false);
+        let began = Instant::now();
+        assert!(!rest_until(began + Duration::from_millis(300), stops));
+        assert!(began.elapsed() >= Duration::from_millis(300));
+        let (ends, end) = mpsc::channel();
+        ends.send(()).unwrap();
+        assert_eq!(trigger_ended(&end, stops), "held until its trigger ended");
+        COUNT.fetch_add(1, Ordering::Release);
+        let began = Instant::now();
+        assert!(rest_until(began + Duration::from_secs(60), stops));
+        assert_eq!(
+            trigger_ended(&end, stops),
+            "a person's stop: no longer held",
+            "its trigger still holds"
+        );
+        assert!(began.elapsed() < Duration::from_secs(1));
+    }
+
+    /// `skills/run` takes the action layer's asks and the mind's, each from
+    /// its own unit and user: on a lamp the kernel names them, so a skill
+    /// the stream asks through `pai-act` runs, and the retired choice's unit
+    /// asks nothing (Reviewer 1 on #12548).
+    #[test]
+    fn skills_run_takes_the_action_layer_and_the_mind() {
+        let callers = skills_run_callers();
+        assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
+        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
+        assert!(
+            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
+            "the retired choice still asks skills/run"
+        );
+    }
 
     /// #10709's A42: the owner's name is memory's `memory/person`; with no
     /// memory on the bus, no owner is known, at once and with no name.
@@ -11533,6 +11911,187 @@ mod tests {
         assert!(left > Duration::from_millis(7_500), "{left:?}");
     }
 
+    /// A run lasts as long as its last clip really plays: a dance the body ended after a second, or
+    /// one that is over, frees the skill and its light at once; a long dance only with its second.
+    #[test]
+    fn a_run_ends_when_the_body_says_its_last_clip_ended() {
+        use GestureState::{Began, Dropped, Over};
+        let cut = Some("ended: by conversation");
+        let handed_on = Some(pai_body::moves::HANDED_ON);
+        let dance = Some("skill:dance");
+        let left = "the body dropped dance_groove (ended: by conversation, held by the stream)";
+        // The clip's asker, whether it is a long dance's second, what the body says of it and by
+        // whom it was asked, whether the run ends early, and what it says.
+        type Said<'a> = &'a [(GestureState, Option<&'a str>, Option<&'a str>)];
+        type Case<'a> = (Option<&'a str>, bool, Said<'a>, bool, Option<&'a str>);
+        let cases: [Case; 12] = [
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Over, None, dance)],
+                true,
+                None,
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, handed_on, dance)],
+                true,
+                None,
+            ),
+            // As on a lamp: the run and the body name nobody, and nothing more is said.
+            (
+                None,
+                false,
+                &[(Began, None, None), (Dropped, None, None)],
+                true,
+                None,
+            ),
+            (None, false, &[(Dropped, None, None)], true, None),
+            // Still playing; the end of an earlier clip; another asker's end.
+            (dance, false, &[(Began, None, dance)], false, None),
+            (dance, false, &[(Over, None, dance)], false, None),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, Some("mind"))],
+                false,
+                None,
+            ),
+            (
+                None,
+                false,
+                &[(Began, None, None), (Over, None, None)],
+                true,
+                None,
+            ),
+            // A long dance: its first's end is not the run's.
+            (
+                dance,
+                true,
+                &[(Dropped, handed_on, dance), (Began, None, dance)],
+                false,
+                None,
+            ),
+            (
+                dance,
+                true,
+                &[
+                    (Over, None, dance),
+                    (Began, None, dance),
+                    (Dropped, cut, dance),
+                ],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                true,
+                &[(Dropped, cut, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+        ];
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&UNSTOPPED, false);
+        for (n, (source, long, says, early, said)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut body = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let mut last = Sent {
+                gestures: body_gestures(&bus),
+                behind: long.then_some(false),
+                at: clock::now(),
+                rest: Duration::from_millis(1_500),
+                name: "dance_groove".into(),
+                source: source.map(str::to_owned),
+            };
+            for (state, why, whose) in says {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state: *state,
+                    source: whose.map(str::to_owned),
+                    why: why.map(str::to_owned),
+                    by: why.map(|_| "the stream".to_owned()),
+                    mark: None,
+                };
+                body.publish_json(1, &event).unwrap();
+            }
+            let told = rest_with(&mut last, stops);
+            assert_eq!(told.as_deref(), said, "case {n}");
+            assert_eq!(clock::now() < last.until(), early, "case {n}");
+        }
+    }
+
+    /// "Do a dance" as a lamp plays it: one clip, asked with no name (`PAI_BODY_REQUESTS` off),
+    /// ended by the body after a moment, which says its name and state alone. The run ends then.
+    #[test]
+    fn one_dance_cut_short_on_a_lamp_frees_its_skill() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut says = bus
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+            .unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut played = Played {
+            dancer: Some("dance".into()),
+            ..Played::default()
+        };
+        act(
+            &[Call::Gesture("dance_groove".into())],
+            &sockets,
+            &bus,
+            None,
+            &mut Changed::default(),
+            &mut played,
+            &mut None,
+            &mut Vec::new(),
+        );
+        let mut datagram = [0u8; 256];
+        let length = body.recv(&mut datagram).unwrap();
+        assert_eq!(&datagram[..length], br#"{"gesture":"dance_groove"}"#);
+        let cut = std::thread::spawn(move || {
+            for state in [GestureState::Began, GestureState::Dropped] {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state,
+                    source: None,
+                    why: None,
+                    by: None,
+                    mark: None,
+                };
+                says.publish_json(1, &event).unwrap();
+                clock::sleep(Duration::from_millis(300));
+            }
+        });
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut last = played.last.unwrap();
+        assert_eq!(
+            rest_with(&mut last, Stops::counted(&UNSTOPPED, false)),
+            None
+        );
+        let left = last.until().saturating_duration_since(clock::now());
+        assert!(left > Duration::from_secs(4), "{left:?}");
+        cut.join().unwrap();
+    }
+
     /// A long dance's second dance is sent as soon as the body says the first
     /// began, so the body can lay it over the first. Any other clip asked
     /// twice still waits for the body to say the first is over.
@@ -11998,6 +12557,119 @@ mod tests {
             // Never told that its body was made: the sender is gone.
             assert!(told.recv().is_err());
         }
+    }
+
+    /// The voice, holding a line as it does while a person talks: once the asker takes it back it
+    /// answers `dropped`. Gives what it was sent after the ask.
+    fn voice_that_holds(say: &Path, asked: mpsc::Sender<()>) -> std::thread::JoinHandle<String> {
+        let voice = UnixListener::bind(say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap());
+            let (mut ask, mut then) = (String::new(), String::new());
+            lines.read_line(&mut ask).unwrap();
+            asked.send(()).unwrap();
+            lines.read_line(&mut then).unwrap();
+            let dropped = json!({"outcome": "dropped", "why": pai_voice::say::STOPPED_BY_ASKER});
+            writeln!(stream, "{dropped}").unwrap();
+            then
+        })
+    }
+
+    /// The lamp's own dance waited 5 minutes for a talk to end, its line first (24 Dec): a person
+    /// who asks for one ends it with nothing made, so theirs can run.
+    #[test]
+    fn a_run_waiting_for_its_line_gives_way_to_a_persons_ask() {
+        let dir = tempfile::Builder::new()
+            .prefix("wl")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_nonblocking(true).unwrap();
+        let (asked, waits) = mpsc::channel();
+        let voice = voice_that_holds(&sockets.say, asked);
+        let skill = "waits-to-dance";
+        let person = std::thread::spawn(move || {
+            waits.recv_timeout(Duration::from_secs(5)).unwrap();
+            // Twice: the run is ending for the second ask too.
+            WaitingLine::gives_way(skill) && WaitingLine::gives_way(skill)
+        });
+        let (made, _told) = mpsc::channel();
+        let said = perform(
+            skill,
+            (
+                &[Call::Say("Dance!".into()), Call::Gesture("nod".into())],
+                &[],
+                &[],
+            ),
+            &sockets,
+            &bus,
+            None,
+            (None, false, false),
+            (made, None),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(person.join().unwrap(), "it kept waiting");
+        assert!(body.recv(&mut [0; 512]).is_err(), "it moved: {said}");
+        let (outcome, why, ..) = pai_skills::impulses::run_ended(&said);
+        assert_eq!(
+            (outcome, why.as_deref()),
+            ("dropped", Some("superseded")),
+            "{said}"
+        );
+        WaitingLine::done(skill);
+        assert!(!WaitingLine::gives_way(skill), "nothing waits any more");
+    }
+
+    /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
+    /// at all; and a line the voice has begun is never taken back.
+    #[test]
+    fn a_persons_stop_ends_a_run_waiting_for_its_line() {
+        static STOPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&STOPS, false);
+        let own = [Call::Say("Dance!".into())];
+        let owed = [Call::SayFrom(pai_skills::Source::Tasks, Some(1))];
+        assert!(WaitingLine::of("owes-a-line", &owed, stops).is_none());
+        let begun = WaitingLine::of("has-begun", &own, stops).unwrap();
+        begun.line.ask.begun();
+        assert!(!WaitingLine::gives_way("has-begun"));
+        assert!(!begun.gave_way());
+
+        let dir = tempfile::Builder::new()
+            .prefix("ws")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let socket = dir.path().join("say.sock");
+        let (asked, held) = mpsc::channel();
+        let voice = voice_that_holds(&socket, asked);
+        let waits = WaitingLine::of("is-stopped", &own, stops).unwrap();
+        std::thread::spawn(move || {
+            held.recv_timeout(Duration::from_secs(5)).unwrap();
+            STOPS.fetch_add(1, std::sync::atomic::Ordering::Release);
+        });
+        let outcome = say_with(
+            &socket,
+            "say",
+            "is-stopped",
+            json!({"note": "Dance!"}),
+            &[],
+            || panic!("never begun"),
+            Some(&waits.line.ask),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(outcome.starts_with("say: dropped"), "{outcome}");
+        assert!(!waits.gave_way(), "a stop, not an ask");
+        // An ask right after the stop waits for that run's end too.
+        assert!(WaitingLine::gives_way("is-stopped"));
     }
 
     /// An already awake morning (the first builder's ruling on
@@ -14271,21 +14943,14 @@ mod tests {
             assert!(by_function, "{pose}");
             assert_eq!(stands(&run), [share], "{pose}");
         }
-        // No height given: only its line, which the mind words itself, so no stand moves.
+        // No height given: no stand moves.
         let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
         assert!(stands(&run).is_empty());
         // A height it doesn't have is refused as the function refuses it.
         assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
-        // Pose's only step is its line, so its args choose no height.
-        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
-        eprintln!(
-            "impulse: {:?}",
-            made.as_ref().map(|(run, by)| (&run.calls, by))
-        );
-        let (run, by_function) = made.expect("Pose's steps, its line");
-        assert!(!by_function);
-        assert!(stands(&run).is_empty());
+        // Pose has none, so it is refused, and its args choose no height.
+        assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused

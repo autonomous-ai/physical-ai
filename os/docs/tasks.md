@@ -57,8 +57,18 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
-pai-mind may ask `tasks/status`, `tasks/prepare` and `tasks/run` beside
-Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with its code. A taken one is `did`,
+pai-mind and pai-act (the action layer, the one writer of the parts'
+asks, which carries a step's task in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
+`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+and the mind hold the yes before a confirm. For pai-act, which carries what
+the stream asks, and the stream steps on everything it hears and sees,
+pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
+unless the task is one pai-act prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
+the one it was prepared on (`same_line`), that line was called for the lamp
+on `call/verdict` and began after the offer, by the verdict's `waited_ms`
+(`not_called`), so the line that asked for the work is never its own yes.
+Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
@@ -85,6 +95,34 @@ only read the latter. lamp-update asks it on the bus first and on the app
 socket only when the bus gives no answer (no bus, or a pai-tasks one build
 apart that serves only the socket; `openclaw_install::Tasks`). Sign-in
 exchanges stay on their sockets.
+
+## The night's tidy for routines
+
+Once a day `pai-tasks` finds the owner's routines in their memory pages and
+writes them back as their page's `## Routines` section, for the stream's
+opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
+routine is a fact, never a rule.
+
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
+  `mood/state` says the lamp has fallen asleep (it never does while sleep is
+  parked), and the last tidy was at least 20 hours before (the store's
+  `night-routines.last`, so a restart doesn't run it twice). A night whose
+  read or model failed tries again the next time nobody
+  is around.
+- **What it reads:** the owner's page and their last 14 days' pages, through
+  `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
+  alone.
+- **What it asks:** the model, through pai-cloud's forwarder with its token, as
+  the watch judge does (`think`): the routines seen on 3 or more days, each a
+  line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
+  people.
+- **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
+- **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
+  with none that doesn't say `none` writes nothing, so a bad night never
+  clears the section; `none` clears it.
+- **What it says:** one journal line, `[pai-tasks] night's tidy: N days read, M
+  routines written for the owner` or `nothing written (why)`, never a word of
+  the pages.
 
 ## What exists and what we take
 
@@ -863,7 +901,13 @@ X ms`, or `failed (KIND) after X ms`); news held and why, once for each
 reason (`pai-voice: task news held: task N, REASON, X ms since it
 landed`, the reason the first gate shut: `reminder_waiting`,
 `speech_not_paused`, `nobody_there`, `room_busy`,
-`lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
+`lamp_replying`, `turn_open`, `not_ready`; `turn_open` includes a line
+still pending, a sound not yet admitted, as a due reminder waits for one
+(`InputAdmission::idle_for_reminder`, #10162). After a hand Stop while a
+line was in flight, admission stays not idle until the next sound begins,
+so news, like a reminder, waits for that next sound; a sign-in's news
+too, so a sign-in code can wait for the next sound after such a Stop);
+news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
 ## Wire interface
@@ -8250,17 +8294,30 @@ used only to say it.
   "stop" said before any word played commits as a cut-in, so it is
   `user_interrupted` and offers it once more like any cut-in. Once:
   cut again before any word played, it is let go (journal: "none of the
-  news (…) played a second time: let go"). Not for news partly played (the
+  news (…) played a second time: let go"). A cut by a person's line that
+  then ends with no words (a sound) does not count (#10162), at most twice
+  for each news (`task_news::RETRIES_KEPT_MOST`): when that line's
+  finished words come back empty, the reader is told (`Wake::RetryKept`),
+  the news keeps its offer once more, and news let go at that cut is
+  offered once more after all (journal: "task news (…) cut by a line with
+  no words: the retry is kept"). Past two, a wordless cut counts as a line
+  with words does (journal: "… 2 retries kept already, so this cut
+  counts"), so a sound that comes with every telling ends after four
+  tellings at most. A line with words counts as before. Not for news partly played (the
   retell retired in #9075 stays retired), progress or a sign-in's news.
   Played meanwhile on another turn (the person asked, `check_agent_task`,
   and the answer began or was heard whole), it is not told again
   (`Wake::Heard`). No switch.
   Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
   `news_heard_while_offered_once_more_is_not_told_again`,
-  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`,
+  `a_cut_by_a_line_with_no_words_keeps_the_retry`,
+  `only_the_cutting_lines_own_empty_words_keep_the_retry`,
+  `a_sound_at_every_telling_keeps_the_retry_only_so_often`
   (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
-  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
-  (coordinator).
+  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`,
+  `news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words`,
+  `news_does_not_begin_over_a_pending_line` (coordinator).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again

@@ -74,9 +74,6 @@ pub struct Senses {
     /// The reset button held, for the reset's red (#5929): from 2 s it
     /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
     pub reset: Option<crate::ring_head::RingHead>,
-    /// A computer seeing or hearing through the lamp (`light/mark`): its
-    /// mark over every frame drawn ([`crate::ring_mark`]).
-    pub marks: Option<crate::ring_mark::Marks>,
 }
 
 /// The shutdown's warning while the primary button is held in its window
@@ -359,16 +356,6 @@ pub fn run_continuous(
     let reset = bus_root
         .map(|root| crate::ring_head::RingHead::on_source(root, pai_msgs::TouchSource::Reset))
         .transpose()?;
-    // Whenever there is a bus: the mark is never behind a switch.
-    let marks = bus_root.and_then(|root| {
-        match boot_clock().and_then(|clock| crate::ring_mark::Marks::on(root, &clock)) {
-            Ok(marks) => Some(marks),
-            Err(error) => {
-                eprintln!("pai-voice ring: a computer's mark is not taken: {error}");
-                None
-            }
-        }
-    });
     let senses = Senses {
         capture_barrier,
         caps,
@@ -377,7 +364,6 @@ pub fn run_continuous(
         update,
         button,
         reset,
-        marks,
         light,
         eye,
         eye_strong,
@@ -715,7 +701,6 @@ fn service(
         mut update,
         mut button,
         mut reset,
-        mut marks,
     } = senses;
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
@@ -792,6 +777,10 @@ fn service(
             }
             _ => {}
         }
+        // The lamp's breath and feeling, on every pass: a feeling that comes in
+        // the middle of the lamp's words colours them (`ring_face`).
+        let breath = mood.as_mut().and_then(|mood| mood.tick(at));
+        face.feels(mood.as_ref().and_then(|mood| mood.felt()));
         // The head is optional input: read after revocation and expiry, and
         // only a bounded few at a time (#849 review).
         if let Some(head) = head.as_mut() {
@@ -924,29 +913,14 @@ fn service(
                             .as_ref()
                             .filter(|_| face.lit().on && warning.is_none())
                             .and_then(|unplug| unplug.prepare(at));
-                        let marked = marks.as_mut().is_some_and(|marks| marks.shown(at));
                         let pixels = warning.unwrap_or_else(|| {
-                            let pixels = presentation.as_ref().map_or_else(
+                            presentation.as_ref().map_or_else(
                                 || draw(&mut face, &frame, at, ceiling.get()),
                                 |presentation| presentation.pixels,
-                            );
-                            if marked {
-                                crate::ring_mark::marked(pixels)
-                            } else {
-                                pixels
-                            }
+                            )
                         });
                         match ring.show(&pixels, ceiling, frame.permit) {
                             Ok(write) => {
-                                // The mark was in a frame shown: its askers
-                                // are told, and only now.
-                                if marked
-                                    && warning.is_none()
-                                    && crate::ring_mark::visible(&pixels, ceiling)
-                                    && let Some(marks) = marks.as_mut()
-                                {
-                                    marks.drew(at);
-                                }
                                 if let (Some(unplug), Some(presentation)) =
                                     (unplug.as_mut(), presentation.as_ref())
                                 {
@@ -989,8 +963,8 @@ fn service(
             face.pattern(light.pattern());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
+            face.dims_words(light.dims_words());
         }
-        let breath = mood.as_mut().and_then(|mood| mood.tick(at));
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.
         let look = update
@@ -1055,23 +1029,11 @@ fn service(
                 (unplug.as_mut(), presentation.as_ref())
             {
                 rested = false;
-                let marked = marks.as_mut().is_some_and(|marks| marks.shown(at));
-                let pixels = if marked {
-                    crate::ring_mark::marked(presentation.pixels)
-                } else {
-                    presentation.pixels
-                };
                 if let Some(receipt) = ring
-                    .show_resting(&pixels, ceiling)
+                    .show_resting(&presentation.pixels, ceiling)
                     .map_err(io::Error::other)?
                 {
                     unplug.drew(receipt.finished_at().as_micros(), presentation)?;
-                    if marked
-                        && crate::ring_mark::visible(&pixels, ceiling)
-                        && let Some(marks) = marks.as_mut()
-                    {
-                        marks.drew(at);
-                    }
                 }
             } else {
                 let mut pixels = face.render(Mood::Resting, 0, at, ceiling.get());
@@ -1083,26 +1045,8 @@ fn service(
                 if share > 0.0 {
                     pixels = crate::ring_night::over(&pixels, share, at);
                 }
-                // A computer's mark over all of it, night included; kept
-                // apart from a computer's own pixels, so they can't hide it.
-                let marked = marks.as_mut().is_some_and(|marks| marks.shown(at));
-                if marked {
-                    pixels = if face.draws_own_pixels() {
-                        crate::ring_mark::marked_apart(pixels)
-                    } else {
-                        crate::ring_mark::marked(pixels)
-                    };
-                }
                 let own_light = face.rests_on_its_light(at);
-                let painted = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
-                rested = painted;
-                if painted
-                    && marked
-                    && crate::ring_mark::visible(&pixels, ceiling)
-                    && let Some(marks) = marks.as_mut()
-                {
-                    marks.drew(at);
-                }
+                rested = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
             }
         }
         stall_pass.done();
@@ -1355,7 +1299,7 @@ fn rest<S: FrameSink>(
         .map_err(io::Error::other)?
     else {
         // Nothing painted (a cue up, a turn owning the lamp, a lease
-        // lapsed): no mark was shown either (Thirteen on #4521).
+        // lapsed).
         return Ok(false);
     };
     if let Some(light) = light {
@@ -1543,64 +1487,6 @@ mod drawn_tests {
         assert!(owned.show_resting(&pixels, ceiling).unwrap().is_none());
         let mut open = ring_with(Permission::Allowed, false);
         assert!(open.show_resting(&pixels, ceiling).unwrap().is_some());
-    }
-
-    /// #4521's camera mark over a computer's pixels (#4943's fourth before
-    /// ready): the resting frame draws the computer's pixels, and the mark
-    /// goes over them with the pixels beside it dark, so a ring painted red
-    /// all round can't hide the mark's red.
-    #[test]
-    fn the_camera_mark_draws_over_a_computers_pixels_and_stands_apart() {
-        let mark = crate::ring_mark::MARK_PIXEL;
-        let beside = [
-            (mark + 1) % PIXEL_COUNT,
-            (mark + PIXEL_COUNT - 1) % PIXEL_COUNT,
-        ];
-        let mut face = Face::new();
-        face.pixels(Some(&[[255, 0, 0]; PIXEL_COUNT]));
-        let pixels = face.render(Mood::Resting, 0, 1_000_000, 120);
-        assert!(face.draws_own_pixels());
-        assert_eq!(pixels[5], pai_ring::Rgb::new(120, 0, 0));
-        let marked = crate::ring_mark::marked_apart(pixels);
-        assert_eq!(marked[mark], crate::ring_mark::MARK_BRIGHT);
-        for at in beside {
-            assert_eq!(marked[at], pai_ring::Rgb::BLACK);
-        }
-        // The computer's own red at a third: the mark is the brightest red.
-        assert_eq!(marked[5], pai_ring::Rgb::new(40, 0, 0));
-        // Thirteen's case on #4943: red dots with dark neighbours all round,
-        // the mark's own look. Marked, every dot is dimmer than the mark.
-        let mut dots = [[0u8; 3]; PIXEL_COUNT];
-        for at in (3..PIXEL_COUNT).step_by(3) {
-            dots[at] = [255, 0, 0];
-        }
-        let mut face = Face::new();
-        face.pixels(Some(&dots));
-        let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
-        let marked = crate::ring_mark::marked_apart(drawn);
-        for (at, pixel) in marked.iter().enumerate().filter(|(at, _)| *at != mark) {
-            assert!(pixel.red < marked[mark].red, "pixel {at}: {pixel:?}");
-        }
-        // Unmarked, the mark's own pixel never shows a computer's red, so no
-        // computer can draw a mark with the camera off.
-        let mut fake = [[0u8; 3]; PIXEL_COUNT];
-        fake[mark] = [255, 0, 0];
-        let mut face = Face::new();
-        face.pixels(Some(&fake));
-        let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
-        assert_eq!(drawn[mark], pai_ring::Rgb::BLACK);
-        let mut white = fake;
-        white[mark] = [255, 255, 255];
-        face.pixels(Some(&white));
-        assert_eq!(
-            face.render(Mood::Resting, 0, 1_100_000, 120)[mark],
-            pai_ring::Rgb::new(120, 120, 120)
-        );
-        // Without a computer's pixels, the mark is #4521's own, alone.
-        let mut plain = Face::new();
-        let resting = plain.render(Mood::Resting, 0, 1_000_000, 120);
-        assert!(!plain.draws_own_pixels());
-        assert_eq!(crate::ring_mark::marked(resting)[1], resting[1]);
     }
 
     /// The shutdown's warning and the unplug's presentation win over the

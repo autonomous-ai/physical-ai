@@ -13,7 +13,7 @@ mod view;
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
-    TOUCH_US, ViewCadence, same_view,
+    ViewCadence, same_view,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -80,6 +80,8 @@ pub const MUTE_US: u64 = 3_000_000;
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// When it gave its first view.
+    begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
@@ -149,7 +151,7 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
-        self.grown.presence(presence.someone, at_us);
+        self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
     pub fn room(&mut self, room: &RoomState, at_us: u64) {
@@ -312,16 +314,18 @@ impl World {
             scores,
             own_voice,
             window,
+            styles,
             ..
         } = sound
         {
             if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
-            // Laughter too ([`view`]).
+            // Laughter and music too ([`view`]).
             let length = window.end_us.saturating_sub(window.start_us);
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
+            self.music(scores.music, styles, *own_voice, quiet, at_us);
         }
     }
 

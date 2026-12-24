@@ -138,6 +138,15 @@ fn run() -> Result<()> {
         .into());
     }
     match args.as_slice() {
+        // type JSON: a line typed on the lamp itself, `{"text":…}`, handed to
+        // the running voice (`typed_line`, the PM's 15:14 on #12464). One JSON
+        // line out: taken, with its line and request, or refused with why.
+        [command, json] if command == "type" => {
+            println!(
+                "{}",
+                pai_voice::typed_line::ask(Path::new(pai_voice::typed_line::SOCKET), json)
+            );
+        }
         // How often a short sound got an answer, from the lamp's own
         // records (#800): one line a short turn, then counts. Reads only;
         // what was heard is printed as kinds, never as words.

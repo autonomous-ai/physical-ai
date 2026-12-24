@@ -5,10 +5,10 @@
 //! `body/gaze_command` (`docs/attention-focus.md`). It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
-use pai_bus::{Bus, Message, Subscriber, monotonic_us};
+use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    Actor, Bodies, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState,
-    WorldView,
+    ActRequest, Actor, Bodies, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard,
+    WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -38,8 +38,11 @@ struct Counts {
     received: u64,
     unreadable: u64,
     failing: u64,
-    /// Aims said on `body/gaze_command`, one after each look.
+    /// Aims said on `body/gaze_command`: one after each look, and one when the
+    /// looks stop.
     aimed: u64,
+    /// Turns to someone asked on `act/request`.
+    asked: u64,
 }
 
 /// Takes what is waiting on `subscriber`, without waiting, and gives each
@@ -154,12 +157,21 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // The head's aim: pai-body takes it from pai-attention.service as pai
     // (`pai_body::targets::GAZE`), within its 250 ms.
     let mut aim = bus.publisher_declared(Gaze::TOPIC, &Gaze::declaration(), PUBLISHER)?;
+    // Turning to someone, asked of the shared action layer (`pai-act`, rank 3).
+    let mut turns =
+        bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), PUBLISHER)?;
+    let boot = clock
+        .as_ref()
+        .map(|clock| clock.boot.clone())
+        .or_else(|| kernel_boot_id().map(str::to_owned))
+        .unwrap_or_default();
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     if clock.is_some() {
         // Its stamps are that clock's, so a reader on it judges them by it.
         out.stamp_monotonic_clock();
         aim.stamp_monotonic_clock();
+        turns.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut attention = Attention::new();
@@ -231,10 +243,23 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
         });
         let now_us = now();
-        // The head is aimed once a look, as the eyes' own aim was: from the
-        // newest look read, the focus as it stands after it.
-        if looked && aim.publish_json(now_us, &attention.aim(now_us)).is_ok() {
+        // The head is aimed once a look, from the newest look read, the focus
+        // as it stands after it; and once more, at nobody, when the looks stop.
+        let gaze = if looked {
+            Some(attention.aim(now_us))
+        } else {
+            attention
+                .looks_stopped(now_us)
+                .then_some(Gaze { face: None })
+        };
+        if gaze.is_some_and(|gaze| aim.publish_json(now_us, &gaze).is_ok()) {
             counts.aimed += 1;
+        }
+        if let Some(turn) = attention.ask(now_us, &boot)
+            && turn.check().is_ok()
+            && turns.publish_json(now_us, &turn).is_ok()
+        {
+            counts.asked += 1;
         }
         if let Some(focus) = attention.take(now_us)
             && focus.check().is_ok()
@@ -251,7 +276,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             .with("received", counts.received)
             .with("unreadable", counts.unreadable)
             .with("failing", counts.failing)
-            .with("aimed", counts.aimed);
+            .with("aimed", counts.aimed)
+            .with("asked", counts.asked);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now_us, &diagnostic);
             said_at = Some(now_us);

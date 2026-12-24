@@ -42,6 +42,30 @@ pub const MOST_SOURCES: usize = 16;
 /// cue a new pairing shows.
 pub const SDK: &str = "control:";
 
+/// The one system service of the lamp's a request may name a paired
+/// computer from ([`SDK`]), as the kernel names its sender: pai-control's. A
+/// request that names one from another of the lamp's services ([`PART`]) is
+/// refused ([`sent_by_its_own`]).
+pub const SDK_UNIT: &str = "pai-control.service";
+
+/// How every service of the lamp's own is named: its parts
+/// (`pai-skills.service`) and an installed app's (`pai-app@….service`).
+pub const PART: &str = "pai-";
+
+/// Whether `request` may stand as the source it names, sent by `unit`: the
+/// system service the kernel named as its sender (`pai_bus::caller`). Only
+/// pai-control's may name a paired computer ([`SDK`]), which stands over the
+/// lamp's own lights ([`standing`]), so a part or an app that calls itself
+/// `control:…` from its own service is refused. With no service named (not
+/// Linux, a person's own shell, or a sender already gone when it is read,
+/// whose cgroup can't be read any more), or a service that isn't the lamp's
+/// (a CI runner, and the virtual lamp's programs under one), a request is
+/// taken as it names itself, as every request was before.
+pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
+    !request.claim.source.starts_with(SDK)
+        || unit.is_none_or(|unit| unit == SDK_UNIT || !unit.starts_with(PART))
+}
+
 /// The person's own preview from the app while they drag its colour
 /// (`pai-cloud`'s `SOURCE`, at `conversation`): the person's, so over the
 /// SDK's light as their own light is.
@@ -316,6 +340,13 @@ impl Requests {
         }
     }
 
+    /// A request whose sender may not name its source
+    /// ([`sent_by_its_own`]): never taken, and one with an `id` is told
+    /// `dropped`, why `refused`. What its source holds stays as it was.
+    pub fn refuse_sender(&mut self, request: &LightRequest, now_us: u64) {
+        self.refuse(request, "refused", now_us);
+    }
+
     /// An ask that was never taken.
     fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
         // What it carries was not checked, or did not pass.
@@ -550,6 +581,23 @@ mod tests {
         assert_eq!(colour(&requests, 20 * S), None, "the person's light again");
     }
 
+    /// An app's light stays as it asked through every change of what the lamp
+    /// feels (blue's c7998511901 on #12464): the feeling asks at `idle`
+    /// (`pai-expression`'s `glow.rs`), and shows once the app's has lapsed.
+    #[test]
+    fn an_apps_light_stays_as_asked_while_the_lamps_feeling_changes() {
+        for app in ["skill:a", "control:c_1"] {
+            let mut requests = Requests::new(BOOT);
+            assert!(requests.take(request(app, Priority::Skill, 10 * S, "blue"), 0, false));
+            for (at, felt) in [(1, "yellow"), (3, "pink"), (5, "orange")] {
+                let feeling = request("expression", Priority::Idle, 12 * S, felt);
+                assert!(requests.take(feeling, at * S, false));
+                assert_eq!(colour(&requests, at * S + 1), Some("blue"), "{app}");
+            }
+            assert_eq!(colour(&requests, 10 * S), Some("orange"), "{app}");
+        }
+    }
+
     /// The PM, 12:04 23 Dec on #12464: the SDK keeps whatever it holds, and
     /// no rank below it takes it. A paired computer's light stays over the
     /// lamp's own, a newer skill's and the brain's turns at `conversation`
@@ -619,6 +667,39 @@ mod tests {
         // The person's own light: everything below it gives way.
         requests.person_asked(13 * S);
         assert_eq!(colour(&requests, 14 * S), None, "the person's light");
+    }
+
+    #[test]
+    fn only_pai_controls_service_may_name_a_paired_computer() {
+        let from =
+            |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
+        assert!(from("control:c_1", Some(SDK_UNIT)));
+        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for unit in [
+            "pai-skills.service",
+            "pai-act.service",
+            "pai-expression.service",
+            "pai-cloud.service",
+            "pai-bridge.service",
+            "pai-app@glow.service",
+            "pai-app-net@glow.service",
+        ] {
+            assert!(!from("control:c_1", Some(unit)), "{unit}");
+            // Its own source stays its own.
+            assert!(from("skill:glow", Some(unit)), "{unit}");
+        }
+        // With no service named, or one that isn't the lamp's (the CI
+        // runner the virtual lamp and these tests run under), as the source
+        // says, as before.
+        assert!(from("control:c_1", None));
+        assert!(from(
+            "control:c_1",
+            Some("actions.runner.org-lamp.arm64-1.service")
+        ));
+        assert!(from("control:c_1", Some("ssh.service")));
+        // pai-control's own may name another source; that one stands by its
+        // priority alone.
+        assert!(from("skill:glow", Some(SDK_UNIT)));
     }
 
     #[test]
@@ -1074,11 +1155,11 @@ mod tests {
         for n in 0..60 {
             let at = n * S;
             let colour = if n % 3 == 0 { "blue" } else { "warm" };
-            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let asked = ask("pai-act", &format!("s{n}-0"), at + 10 * S, colour);
             let light = asked.light.clone();
             assert!(requests.take(asked, at, false));
             went.extend(look(&mut requests, at));
-            requests.reached("pai-choice", &light);
+            requests.reached("pai-act", &light);
         }
         went.extend(look(&mut requests, 80 * S));
         assert_eq!(went.len(), 60);
@@ -1086,14 +1167,14 @@ mod tests {
 
         let mut over = ask("skill:b", "b-1", 95 * S, "red");
         over.claim.priority = Priority::Person;
-        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
-        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(ask("pai-act", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-act", &Light::new(true, "blue", 3).unwrap());
         requests.take(over, 86 * S, false);
         requests.outranked(86 * S, |_, _| {});
-        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        requests.take(ask("pai-act", "h-2", 96 * S, "warm"), 87 * S, false);
         assert_eq!(
             look(&mut requests, 87 * S),
-            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-act"))
         );
     }
 

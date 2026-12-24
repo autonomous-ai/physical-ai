@@ -303,11 +303,18 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
         .iter()
         .filter(|m| !m.before && !m.same())
         .collect();
-    assert!(!differing.is_empty());
     assert!(
         differing
             .iter()
-            .all(|m| m.differences().contains(&"people_in_view".to_owned())),
+            .any(|m| m.differences().contains(&"people_in_view".to_owned()))
+    );
+    assert!(
+        differing
+            .iter()
+            // With nobody in view after them, it differs in when a face was
+            // last seen alone.
+            .all(|m| m.differences().contains(&"people_in_view".to_owned())
+                || (m.live["people_in_view"] == 0 && m.differences() == ["seen"])),
         "{:?}",
         differing
             .iter()
@@ -368,6 +375,7 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
                 state,
                 since_us: since,
                 request: Some(4),
+                words: None,
             };
             voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
             while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {

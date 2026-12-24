@@ -88,7 +88,7 @@ impl Endpoint {
                 Writer::new("pai-seen.service", "pai"),
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
-                Writer::new("pai-mind.service", "root"),
+                Writer::new("pai-mind.service", "pai"),
             ],
         )?;
         Self::serve(&bus, server, lines)
@@ -200,6 +200,21 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     }
 }
 
+/// The `marks` taken out of a goal's `body`: where the phrases begin that
+/// something goes with (contract 0.94). One that doesn't read is left out:
+/// the line is said all the same.
+fn marks(body: &mut Value) -> Option<Box<[pai_msgs::WordMark]>> {
+    let Value::Array(given) = body.as_object_mut()?.remove("marks")? else {
+        return None;
+    };
+    let read = given
+        .into_iter()
+        .filter_map(|mark| serde_json::from_value::<pai_msgs::WordMark>(mark).ok())
+        .filter(|mark| mark.check().is_ok())
+        .take(pai_msgs::WordMark::MOST);
+    Some(read.collect())
+}
+
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
     /// a Brain v3 ask refused for a claim held above it, or for what `gate`
@@ -223,8 +238,10 @@ impl Lines {
             .as_deref()
             .ok_or("not allowed")
             .and_then(|unit| {
-                let (body, cause, claim) = ask::split(&goal.body)?;
-                let request = line(&body, unit)?;
+                let (mut body, cause, claim) = ask::split(&goal.body)?;
+                let marks = marks(&mut body);
+                let mut request = line(&body, unit)?;
+                request.line.marks = marks;
                 let ask = Ask::admit(&goal.call_id, cause, claim, unit, read_at_us)?;
                 // Brain v3: the lamp's own say is not taken while the gate
                 // holds its speech (`gate`). Read here, on the action's own

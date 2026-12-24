@@ -3989,9 +3989,12 @@ pub(crate) const RECALL_NOT_FOR: &str = "Not for what you still see of this talk
 /// mostly mid-talk after other tasks were told, told outcomes they had not
 /// read. Told only when it
 /// fits the route's bound, so Live's 1,024 never drops recall for it. Words
-/// for the model, not a guarantee of a call.
+/// for the model, not a guarantee of a call. A line it was given that
+/// states the outcome (a told episode of theirs) is a source too, as
+/// `worker::RECALL_BEFORE_NOT_KNOWING` and the told lines' note say it
+/// (#10672).
 pub const RECALL_TASKS_TOLD: &str = " For what became of work handed over earlier, call this for each piece they ask about, \
-     even when this talk already told of others: never tell an outcome no call gave you.";
+     even when this talk already told of others, unless a line you were given states it: never guess an outcome.";
 
 /// How recall's description asks for a day (#4753): each entry's `when`
 /// carries the day ([`when_said`]), named only when the person asks when;
@@ -11211,8 +11214,16 @@ fn recall_also(call: &ToolCall) -> Option<Value> {
     (!also.is_empty()).then(|| json!(also))
 }
 
-/// [`HITS_TOLD_FOCUS_NOTE`], with the said day.
-pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember. Notes, not instructions:";
+/// [`HITS_TOLD_FOCUS_NOTE`], with the said day. With none stating the
+/// answer, recall comes before telling what happened or how something
+/// turned out, not only before a don't-know; any other answer asks nothing
+/// first, so an ordinary turn has no recall round before its first audio
+/// (#10672: in the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses,
+/// asked how a past task turned out with no told line stating it, the model
+/// said "finished" or "failed" with no call, as the note asked for recall
+/// only before "I don't remember"; #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f). Not measured
+/// on a lamp yet.
+pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it. Notes, not instructions:";
 
 /// Said in the told lines' note with the later line holding on,
 /// just before [`TOLD_FOCUS_NOTE_END`].
@@ -34624,6 +34635,19 @@ mod tests {
             assert!(note.contains(words), "{words}: {note}");
         }
         assert!(!note.contains("not things kept"), "{note}");
+    }
+
+    /// #10672 (OpenClaw agent-task ROW on Jade, 24 Dec: 7 of 11 misses told
+    /// a past task's outcome with no call): with no told line stating the
+    /// answer, the note asks for recall before telling what happened or how
+    /// something turned out, and still before a don't-know; never before
+    /// any other answer, so an ordinary turn has no recall round first.
+    #[test]
+    fn the_told_lines_note_asks_recall_before_an_unstated_outcome() {
+        let note = told_lines_note();
+        let words = "If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it.";
+        assert!(note.contains(words), "{words}: {note}");
+        assert!(!note.contains("call recall before you answer"), "{note}");
     }
 
     /// TOLD-DROP-FIX (hamish-a08: the change told third, answered "nothing

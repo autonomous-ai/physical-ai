@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 /// The longest a paused answer is kept to be gone on with.
 pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
 /// One heard before any line began names none: the first line handed over within this is it.
-pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(2);
+/// `pai-call` takes a line for its own as long after (`HEARD_BEFORE_WORDS_US`): one came after 1.94 s.
+pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(3);
 
 /// How long after a line that cut the lamp's words came its verdict may still be on its way:
 /// `pai-call` judges it from the same final words the voice hands over, and nothing orders the
@@ -159,6 +160,15 @@ impl Held {
         })
     }
 
+    /// What the model is asked when a sound cut the last answer and no words came of it: what was
+    /// heard, what was not, and the choice, which is the model's. The answer stays held after a
+    /// quiet, for the next such sound. None when that answer is not the one held.
+    pub fn for_no_words(&self, cut: &CutHeard) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        let told = telling.as_ref().filter(|told| told.line == cut.line)?;
+        Some(no_words(&told.words, cut.heard))
+    }
+
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
     /// line that is no pause ends it.
     pub fn for_the_next(&self, last: Option<&Judged>) -> Option<String> {
@@ -187,7 +197,28 @@ fn split(words: &str, heard: u32) -> (&str, &str) {
 
 /// What the model is told beside the line that follows a pause.
 fn note(words: &str, heard: Option<u32>) -> String {
-    let was = match heard.map(|heard| split(words, heard)) {
+    let was = was(words, heard);
+    format!(
+        "(For you to know: the person asked you to wait while you were speaking, so you paused. \
+{was} What they say now may ask for the rest, or be about something new.)"
+    )
+}
+
+/// What stands in the person's place when no words came of the sound that cut the answer.
+fn no_words(words: &str, heard: u32) -> String {
+    let was = was(words, Some(heard));
+    format!(
+        "(Nobody's words: a sound cut in while you were speaking, and you stopped. More often than not \
+it is only a noise in the room, or your own voice or your own moving; now and then it is a person, \
+too short or unclear to make out. {was} Choose as a person would. Most would just go on from where \
+they were, with the words not heard yet and nothing before them. Or ask in a few words whether they \
+said something. Or, if you had said enough, write only [quiet].)"
+    )
+}
+
+/// What was heard of `words`, and what was not.
+fn was(words: &str, heard: Option<u32>) -> String {
+    match heard.map(|heard| split(words, heard)) {
         None => format!(
             "You were saying: \"{}\" They may not have heard all of it.",
             words.trim()
@@ -199,13 +230,7 @@ fn note(words: &str, heard: Option<u32>) -> String {
         Some((said, rest)) => {
             format!("They heard: \"{said}\" They did not yet hear: \"{rest}\"")
         }
-    };
-    format!(
-        "(For you to know, not to answer: the person asked you to wait, and you paused your last \
-answer. {was} If what they say now asks you to go on, go on from where they stopped hearing you, \
-without repeating what they heard and without saying that you go on. If it is something else, \
-answer that, and let the rest go.)"
-    )
+    }
 }
 
 #[cfg(test)]
@@ -237,6 +262,15 @@ mod tests {
         let quiet = |line: &str, last: &Judged| held.asks_for_quiet(line, Some(last));
         assert_eq!(quiet("l-2", &pause), Some(CallKind::Pause));
         assert_eq!(quiet("l-3", &pause), None, "that is the next");
+        // A line that cut its words is handed over once its words are in.
+        let ago = |ms| Judged {
+            at: Instant::now()
+                .checked_sub(Duration::from_millis(ms))
+                .expect("up that long"),
+            ..judged(CallKind::Pause, "")
+        };
+        assert_eq!(quiet("l-3", &ago(2_500)), Some(CallKind::Pause));
+        assert_eq!(quiet("l-3", &ago(3_500)), None);
         for kind in [CallKind::Pause, CallKind::Stop] {
             let named = judged(kind, "l-4");
             assert_eq!(quiet("l-4", &named), Some(kind));

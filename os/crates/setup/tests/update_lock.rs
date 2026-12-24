@@ -1276,13 +1276,16 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         assert_eq!(ears.now, if cloud { 6 * S } else { S }, "{line}");
         let mut want = vec![("try-restart pai-voice.service".to_owned(), true)];
         if cloud {
+            // A model key: the mind's too, just before the voice.
+            want.insert(0, ("try-restart pai-mind.service".to_owned(), true));
             want.push(("try-restart pai-cloud.service".to_owned(), true));
         }
         assert_eq!(units.calls, want, "{line}");
         assert_eq!(said.len(), want.len(), "{said:?}");
         if cloud {
             assert!(
-                said[1].starts_with("pai-cloud restarted to load the person's model key"),
+                said[0] == "the mind restarted to load the person's model key"
+                    && said[2].starts_with("pai-cloud restarted to load the person's model key"),
                 "{said:?}"
             );
         }
@@ -1308,7 +1311,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
     let said = keys::restart_after(&done.unwrap(), &mut ears, &records, &mut units);
     assert!(units.calls.is_empty());
     assert!(
-        said[0].contains("the voice and pai-cloud take them at its next start"),
+        said[0].contains("the mind, the voice and pai-cloud take them at its next start"),
         "{said:?}"
     );
     // A cloud-only change (`agents.model.set` or `remove`, #10758) names
@@ -1316,6 +1319,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
     let cloud_only = keys::Done {
         restart_voice: false,
         restart_cloud: true,
+        restart_mind: false,
         restart_phonon: false,
         said: "the agents' model was set".to_owned(),
     };
@@ -1389,13 +1393,15 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
         assert_eq!(
             units.calls,
             vec![
+                ("try-restart pai-mind.service".to_owned(), S, true),
                 ("try-restart pai-voice.service".to_owned(), S, true),
                 ("try-restart pai-cloud.service".to_owned(), 6 * S, true),
             ],
             "busy {busy}: {said:?}"
         );
         assert!(
-            said[1].starts_with("pai-cloud restarted to load the person's model key"),
+            said[0] == "the mind restarted to load the person's model key"
+                && said[2].starts_with("pai-cloud restarted to load the person's model key"),
             "{said:?}"
         );
         let _ = fs::remove_dir_all(folder);
@@ -1415,6 +1421,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
         let done = Done {
             restart_voice: true,
             restart_cloud: false,
+            restart_mind: false,
             restart_phonon: true,
             said: "Phonon on the lamp was chosen, voice Toby".to_owned(),
         };
@@ -1451,6 +1458,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
     let done = Done {
         restart_voice: true,
         restart_cloud: false,
+        restart_mind: false,
         restart_phonon: false,
         said: "the person's ElevenLabs key: it works, kept".to_owned(),
     };
@@ -1617,6 +1625,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
         assert_eq!(
             Owed::read(&owed_file),
             Owed {
+                mind: false,
                 voice: true,
                 cloud: false,
                 phonon: true
@@ -1692,6 +1701,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
     let done = Done {
         restart_voice: true,
         restart_cloud: true,
+        restart_mind: true,
         restart_phonon: false,
         said: "the person's DeepSeek key: it works, kept".to_owned(),
     };
@@ -1711,6 +1721,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
     assert_eq!(
         readers.calls,
         [
+            "try-restart pai-mind.service",
             "try-restart pai-voice.service",
             "try-restart pai-cloud.service"
         ]
@@ -1750,6 +1761,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
     assert_eq!(
         Owed::read(&owed_file),
         Owed {
+            mind: false,
             voice: true,
             cloud: false,
             phonon: true
@@ -1761,6 +1773,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
         Debt {
             generation: 4,
             phonon: Some(0),
+            mind: None,
             voice: Some(3),
             cloud: Some(4)
         }
@@ -1786,8 +1799,9 @@ struct Lamp {
     here: Result<bool, String>,
 }
 
-const UNITS: [&str; 3] = [
+const UNITS: [&str; 4] = [
     "pai-phonon.service",
+    "pai-mind.service",
     "pai-voice.service",
     "pai-cloud.service",
 ];
@@ -1869,16 +1883,18 @@ fn phonon_removed() -> pai_setup::keys::Done {
     pai_setup::keys::Done {
         restart_voice: true,
         restart_cloud: false,
+        restart_mind: false,
         restart_phonon: true,
         said: "Phonon on the lamp was removed".to_owned(),
     }
 }
 
-/// A model key kept: the voice and pai-cloud owe a restart.
+/// A model key kept: the mind, the voice and pai-cloud owe a restart.
 fn model_key_kept() -> pai_setup::keys::Done {
     pai_setup::keys::Done {
         restart_voice: true,
         restart_cloud: true,
+        restart_mind: true,
         restart_phonon: false,
         said: "the person's DeepSeek key: it works, kept".to_owned(),
     }
@@ -1958,6 +1974,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
     assert_eq!(
         Owed::read(&owed_file),
         Owed {
+            mind: false,
             voice: false,
             cloud: false,
             phonon: true
@@ -2034,6 +2051,7 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
             assert_eq!(
                 Owed::read(&owed_file),
                 Owed {
+                    mind: false,
                     voice: false,
                     cloud: false,
                     phonon: true
@@ -2127,6 +2145,7 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
                 Debt::read(&owed_file),
                 Debt {
                     generation: 2,
+                    mind: Some(2),
                     voice: Some(2),
                     ..Debt::default()
                 }
@@ -2244,9 +2263,10 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
         "{said:?}"
     );
     let lamp = lamp.lock().unwrap();
-    // Phonon paid for the first change; the voice and pai-cloud on the second.
+    // Phonon paid for the first change; the mind, the voice and pai-cloud on the second.
     assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
     assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
+    assert_eq!(lamp.holds("pai-mind.service"), Some("second"));
     assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
     assert_eq!(lamp.count("restart pai-phonon.service"), 1);
     assert_eq!(lamp.count("try-restart pai-voice.service"), 2);
@@ -2274,6 +2294,7 @@ fn requests_publishing_at_once_each_keep_their_own_generation() {
                 let done = Done {
                     restart_voice: true,
                     restart_cloud: helper % 2 == 0,
+                    restart_mind: helper % 4 == 0,
                     restart_phonon: helper % 3 == 0,
                     said: String::new(),
                 };
@@ -2376,6 +2397,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
         assert_eq!(
             Owed::read(&owed_file),
             Owed {
+                mind: false,
                 voice: true,
                 cloud: false,
                 phonon: true
@@ -2495,6 +2517,7 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                 assert_eq!(
                     Owed::read(&owed_file),
                     Owed {
+                        mind: false,
                         voice: true,
                         cloud: false,
                         phonon: true
@@ -2825,6 +2848,7 @@ fn a_cloud_only_change_restarts_pai_cloud_alone() {
     let done = Done {
         restart_voice: false,
         restart_cloud: true,
+        restart_mind: false,
         restart_phonon: false,
         said: "the agents' model was set".to_owned(),
     };
@@ -2836,6 +2860,7 @@ fn a_cloud_only_change_restarts_pai_cloud_alone() {
     assert_eq!(
         Owed::read(&owed_file),
         Owed {
+            mind: false,
             voice: false,
             cloud: true,
             phonon: false
@@ -2872,6 +2897,7 @@ fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
     keys::owe(&phonon_removed(), &owed_file).unwrap();
     fs::remove_file(&choice).unwrap();
     let owed = Owed {
+        mind: false,
         voice: true,
         cloud: false,
         phonon: true,

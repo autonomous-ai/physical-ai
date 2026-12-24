@@ -364,7 +364,7 @@ What a hold holds is `GateHold::holds`' to say, by [the contract's table](brain-
 
 | Whose ask | Who | Held? |
 |---|---|---|
-| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
+| A person's | a unit that speaks for a person: `pai-voice` (a person's line), `pai-cloud` (the app), `pai-control`, `pai-bridge` (an app on the lamp), `pai-tasks` (an agent's task the person said yes to), `pai-setup`, or a root shell at the lamp. Or one whose claim says `person`, from `pai-mind` or `pai-controls`, the parts the contract lets say it | never |
 | A skill's run | `pai-skills` | not here: it weighs each run before it begins ([skills.md](skills.md), "Held by the gate"), and a run it let begin may be a reminder's or a warning's, which its asks here don't say |
 | The choice's go | `pai-mind`, when its claim says `skill` | not here: the choice weighed it, and it may be something owed |
 | The lamp's own | every other caller | by `own`, `all`, or its output's own scope |

@@ -16,7 +16,9 @@
 //! reading is taken, where pai-world takes only a look's newest: the same,
 //! as each reading replaces the one before. At each `world/state` pai-world said, the moment is taken at that
 //! message's own stamp, with the quiet hours it said, and the two are set
-//! side by side. `seq` is the publisher's count and is left out of both. A
+//! side by side. `seq` is the publisher's count and is left out of both, and so is `news`: a
+//! change is news once it has held a moment, counted from pai-world's own looks, which a
+//! recording doesn't have, so the replay tells it a moment later. A
 //! `world/state` stamped before the recording began (the value the topic
 //! kept when the recorder subscribed) was made of messages the recording
 //! never saw: it is said, and not compared.
@@ -118,10 +120,13 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `state` as JSON, without the publisher's count.
-fn without_seq(mut state: Value) -> Value {
+/// `state` as JSON, without what a replay can't give: the publisher's count, the news, and since
+/// when it watched.
+fn comparable(mut state: Value) -> Value {
     if let Value::Object(fields) = &mut state {
         fields.remove("seq");
+        fields.remove("news");
+        fields.remove("watching_s");
     }
     state
 }
@@ -244,8 +249,8 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             done.moments.push(Moment {
                 n,
                 at_us: header.at_us,
-                live: without_seq(live),
-                replayed: without_seq(replayed),
+                live: comparable(live),
+                replayed: comparable(replayed),
                 before: header.at_us < made.recv_us,
             });
             continue;

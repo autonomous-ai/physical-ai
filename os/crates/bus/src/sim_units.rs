@@ -152,6 +152,22 @@ impl Table {
         self.put(pid, unit, user, true)
     }
 
+    /// `pid` stands in for one more part, beside the rows it has: a scene's
+    /// player says the voice's topics and the stop model's from one process.
+    pub fn standing_in_too(&mut self, pid: u32, unit: &str, user: &str) -> io::Result<()> {
+        let start = process(pid).ok_or(io::ErrorKind::NotFound)?.start;
+        self.change(|rows| {
+            rows.retain(|row| row.pid != pid || (row.start == start && row.unit != unit));
+            rows.push(Row {
+                pid,
+                start,
+                unit: unit.to_owned(),
+                user: user.to_owned(),
+                only: true,
+            });
+        })
+    }
+
     fn put(&mut self, pid: u32, unit: &str, user: &str, only: bool) -> io::Result<()> {
         let start = process(pid).ok_or(io::ErrorKind::NotFound)?.start;
         self.change(|rows| {
@@ -285,6 +301,18 @@ pub(crate) fn named(root: &Path, pid: u32) -> Option<(String, String)> {
     named_in(&rows, pid, process)
 }
 
+/// The unit the virtual lamp's table gives `pid`, for a part that judges a datagram's sender (the kernel names it no unit there).
+/// Always `None` in a lamp's build.
+pub fn unit_of_part(root: &Path, pid: u32) -> Option<String> {
+    #[cfg(feature = "sim-paths")]
+    return named(root, pid).map(|(unit, _)| unit);
+    #[cfg(not(feature = "sim-paths"))]
+    {
+        let _ = (root, pid);
+        None
+    }
+}
+
 /// [`named`] over `rows`, with `process` for each process's facts.
 #[cfg(any(feature = "sim-paths", test))]
 fn named_in(
@@ -308,6 +336,30 @@ fn named_in(
         at = now.parent;
     }
     None
+}
+
+/// Whether `pid`'s own rows name it as `unit` run as `user`: a process that
+/// stands in for more than one part has a row for each, and [`named`] gives
+/// only the first. `sim-paths` builds only.
+#[cfg(feature = "sim-paths")]
+pub(crate) fn stands_for(root: &Path, pid: u32, unit: &str, user: &str) -> bool {
+    given(root).is_some_and(|rows| stands_for_in(&rows, pid, unit, user, process))
+}
+
+/// [`stands_for`] over `rows`, with `process` for the process's facts.
+#[cfg(any(feature = "sim-paths", test))]
+fn stands_for_in(
+    rows: &[Row],
+    pid: u32,
+    unit: &str,
+    user: &str,
+    process: impl Fn(u32) -> Option<Process>,
+) -> bool {
+    process(pid).is_some_and(|now| {
+        rows.iter().any(|row| {
+            row.pid == pid && row.start == now.start && row.unit == unit && row.user == user
+        })
+    })
 }
 
 #[cfg(feature = "sim-paths")]
@@ -390,6 +442,31 @@ mod tests {
         );
         assert_eq!(named_in(&rows, 70, facts), None, "a child of the stand-in");
         assert!(parse("50\t3\tpai-tasks.service\tpai\tonly\n")[0].only);
+    }
+
+    #[test]
+    fn a_process_standing_in_for_two_parts_is_each_and_no_other() {
+        let mut stop = row(50, 3, "pai-stop.service");
+        stop.only = true;
+        let rows = [row(50, 3, "pai-voice.service"), stop];
+        let facts = |start| move |_: u32| Some(Process { start, parent: 1 });
+        let is = |unit, user, start| stands_for_in(&rows, 50, unit, user, facts(start));
+        assert!(is("pai-voice.service", "pai", 3));
+        assert!(is("pai-stop.service", "pai", 3));
+        assert!(
+            !is("pai-body.service", "pai", 3),
+            "a part it has no row for"
+        );
+        assert!(!is("pai-stop.service", "root", 3), "another user");
+        assert!(
+            !is("pai-stop.service", "pai", 4),
+            "a later process with its pid"
+        );
+        assert_eq!(
+            named_in(&rows, 50, facts(3)),
+            Some(("pai-voice.service".into(), "pai".into())),
+            "its first row is still its name"
+        );
     }
 
     #[test]

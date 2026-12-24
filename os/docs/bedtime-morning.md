@@ -110,9 +110,9 @@ excluding its end.
 
 Evening and morning each have one daily chance and require Voice to
 have reported resting for 30 seconds. On Brain v3 each run their triggers
-start is raised as an impulse on `skills/impulses`, and `pai-choice` decides
-the moment, or drops it ([skills.md](skills.md), "The ask"). With no
-`skills/impulses` to raise it on, no automatic presentation starts.
+start starts nothing by itself: `pai-thought`, the lamp's stream, picks when a
+skill runs, and asks for it on `skills/run` ([skills.md](skills.md), "The
+stream picks when a skill runs").
 Record the ask mode in the lamp comparison; the policy-mode night path is
 not qualified by the host tests.
 

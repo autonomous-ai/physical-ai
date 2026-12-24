@@ -28,19 +28,11 @@ impl Fixture {
             RUN.fetch_add(1, Ordering::Relaxed)
         ))
         .unwrap();
-        // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills,
-        // Choice and Act.
+        // Every caller runs as pai. The development host lacks the product's
+        // pai account, so each asks as root here, the only one in the list.
+        assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
         let pai_fixture = [Writer::new(unit, "root")];
-        let allowed = if matches!(
-            unit,
-            "pai-skills.service" | "pai-choice.service" | "pai-act.service"
-        ) {
-            assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
-            &pai_fixture[..]
-        } else {
-            crate::claims::CALLERS
-        };
+        let allowed = &pai_fixture[..];
         let server = Server::bind_for_test(
             &bus,
             Request::SERVICE,
@@ -167,8 +159,38 @@ fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
     assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
 }
 
+/// A look at a thing is one someone in the room sees: farther than a glance
+/// and held over a second; level 1 is the glance (`pai-act`'s).
+#[test]
+fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
+    for (name, axis, far, near) in [
+        ("look_left", 2, -200, -60),
+        ("look_right", 2, 200, 60),
+        ("look_down", 0, 100, 40),
+        ("look_up", 0, -40, -40),
+    ] {
+        let most = |clip: &clips::Clip| {
+            let at = |frame: &&[i16; 5]| frame[axis].abs();
+            clip.frames.iter().max_by_key(at).unwrap()[axis]
+        };
+        let (look, glance) = (
+            clips::look(name, None).unwrap(),
+            clips::look(name, Some(1)).unwrap(),
+        );
+        assert_eq!((most(look), most(glance)), (far, near), "{name}");
+        assert_eq!((look.name, glance.name), (name, name));
+        assert_eq!(look.frames[0], [0; 5]);
+        assert_eq!(look.frames.last(), Some(&[0; 5]));
+        if far != near {
+            let there = look.frames.iter().filter(|frame| frame[axis] == far);
+            assert!(there.count() * 100 >= 1_200, "{name}");
+        }
+    }
+    assert!(clips::look("nod", None).is_none());
+}
+
 /// A lean asked through `body/move` is said done once it is in
-/// (`clips::LEAN_IN_STEPS`), so `pai-choice`'s next move follows over its
+/// (`clips::LEAN_IN_STEPS`), so `pai-act`'s next move follows over its
 /// way back. Its own end, when the look takes over, is not said again.
 #[test]
 fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
@@ -249,7 +271,8 @@ fn every_named_move_plays_and_reports_once() {
         assert!(!idle::is_move(clip));
         // v1's moves play whole, as recorded (up to 18 s): a longer run.
         let v1 = crate::v1_moves::NAMES.iter().any(|(v1, _)| *v1 == name);
-        let (mut lamp, mut clock) = folded(Duration::from_secs(if v1 { 45 } else { 22 }));
+        let aim = crate::aim::named(name).is_some();
+        let (mut lamp, mut clock) = folded(Duration::from_secs(if v1 || aim { 45 } else { 22 }));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let time = clock.time.clone();
@@ -301,11 +324,11 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
-        } else if v1 && end.outcome == Went::Dropped {
+        } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.
             assert_eq!(end.why.as_deref(), Some("anti_tip"), "{end:?}");
-            eprintln!("v1 move {name}: refused as recorded by the anti-tip rule from this pose");
+            eprintln!("{name}: refused whole by the anti-tip rule from this pose");
         } else {
             assert_eq!(end.outcome, Went::Did, "{end:?}");
             if face {
@@ -319,6 +342,60 @@ fn every_named_move_plays_and_reports_once() {
             .unwrap()
             .is_none()
     );
+}
+
+/// v1's `idle` asked by name (contract 0.86) under the energy level, as the product runs: it is played
+/// as asked and told `did`, though the body's own shift at rest, which has
+/// the same name, is told to nobody.
+#[test]
+fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not() {
+    let limits = Limits {
+        energy: true,
+        ..gesture_limits()
+    };
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 25_000_000;
+    assert!(f.ask("calm", "idle", Priority::Conversation, boot, until));
+    let (clip, priority, source) = f.door.borrow().take().unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut pending = Some(clip);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let one = (time.get() >= Duration::from_secs(12))
+                .then(|| pending.take())
+                .flatten();
+            (
+                Asked {
+                    gesture: one,
+                    ..Asked::default()
+                },
+                priority,
+                one.map(|_| source),
+            )
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let end = f.next();
+    assert_eq!((end.ask.as_str(), end.what.as_str()), ("calm", "move.idle"));
+    assert_eq!((end.outcome, end.why), (Went::Did, None));
+    assert!(idle::is_move(&clips::IDLE));
+    for level in 1..=5 {
+        let asked = crate::v1_moves::played("idle", Some(level)).unwrap();
+        assert!(!idle::is_move(asked), "{level}");
+        assert!(idle::is_move(crate::energy::livelier(&clips::IDLE, level)));
+    }
 }
 
 /// A curious move (piece Q) plays at the level its asker chose: the body
@@ -345,6 +422,30 @@ fn a_curious_move_plays_at_the_level_asked() {
         let (clip, ..) = f.door.borrow().take().unwrap();
         let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
         assert!(std::ptr::eq(clip, wanted), "{id}");
+    }
+}
+
+/// `nod` and `headshake` asked by name with no `level` play as the conversation's always have
+/// (Peter-actor on #12640): the door takes their own clips' frames and pace, not the whole
+/// recording, whatever list says so.
+#[test]
+fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
+        let body = serde_json::json!({"id":name,"cause":"step-1","move":name,
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(name, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{name}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        assert_eq!(
+            (clip.name, clip.step_ms, clip.frames),
+            (own.name, own.step_ms, own.frames),
+            "{name}"
+        );
     }
 }
 
@@ -544,46 +645,28 @@ fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo()
     assert!(f.door.borrow().take().is_none());
 }
 
-/// The stream's step actions come by pai-choice (contract 0.33), and by
-/// pai-act, which ranks the lamp's own minds' moves, once pai-choice goes
-/// (the PM's 09:39 and 10:05 on #12464): a
-/// move by name up to conversation, never person (a step's cause is no
-/// person's ask), never a drawn move, and each ends once as the body's
-/// outcome.
+/// The stream's step actions come by pai-act, which ranks the lamp's own
+/// minds' moves (the PM's 09:39 and 10:05 on #12464): a move by name up to
+/// conversation, never person (a step's cause is no person's ask), never a
+/// drawn move, and each ends once as the body's outcome. The retired choice's
+/// unit asks nothing.
 #[test]
 fn the_stream_s_steps_ask_by_name_up_to_conversation() {
-    for unit in ["pai-choice.service", "pai-act.service"] {
-        let mut f = Fixture::new(unit);
-        let clock = pai_bus::kernel_boot_id().unwrap();
-        let until = pai_bus::monotonic_us() + 20_000_000;
-        assert!(
-            !f.ask("person", "nod", Priority::Person, clock, until),
-            "{unit}"
-        );
-        assert!(
-            !f.ask("safety", "nod", Priority::Safety, clock, until),
-            "{unit}"
-        );
-        let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-        assert_eq!(
-            f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
-            Some("refused"),
-            "{unit}"
-        );
-        assert!(
-            f.door.borrow().take().is_none(),
-            "{unit}: none reached the servos"
-        );
-        assert!(
-            f.ask("step-1", "nod", Priority::Conversation, clock, until),
-            "{unit}"
-        );
-        assert!(f.door.borrow().take().is_some(), "{unit}");
-        assert!(
-            f.ask("step-2", "nod", Priority::Skill, clock, until),
-            "{unit}"
-        );
-    }
+    assert!(!crate::claims::CALLERS.contains(&Writer::new("pai-choice.service", "pai")));
+    let mut f = Fixture::new("pai-act.service");
+    let clock = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    assert!(!f.ask("person", "nod", Priority::Person, clock, until));
+    assert!(!f.ask("safety", "nod", Priority::Safety, clock, until));
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    assert_eq!(
+        f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
+        Some("refused")
+    );
+    assert!(f.door.borrow().take().is_none(), "none reached the servos");
+    assert!(f.ask("step-1", "nod", Priority::Conversation, clock, until));
+    assert!(f.door.borrow().take().is_some());
+    assert!(f.ask("step-2", "nod", Priority::Skill, clock, until));
 }
 
 #[test]
@@ -1546,17 +1629,27 @@ fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
             None,
             || Some((Mood::Speaking, 60)),
             || {
+                // The turned look holds the body as a paired computer's
+                // does, so the look to the side is that computer's own:
+                // under the lease only the holder's ask plays (the PM's
+                // 12:04 on #12464).
+                let held = turned.is_some() && time.get() >= Duration::from_secs(6);
                 (
                     Asked {
                         gesture: (time.get() >= Duration::from_secs(14))
                             .then(|| look.take())
                             .flatten(),
-                        held: turned.is_some() && time.get() >= Duration::from_secs(6),
+                        held,
                         aim: turned.map(|yaw| [yaw, 0.0]),
+                        replace: held,
                         ..Asked::default()
                     },
-                    Priority::Conversation,
-                    None,
+                    if held {
+                        Priority::Skill
+                    } else {
+                        Priority::Conversation
+                    },
+                    held.then(|| Source::new("control:c_1")).flatten(),
                 )
             },
             |g| {

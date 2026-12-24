@@ -397,7 +397,8 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   Lệnh dừng được ưu tiên. Một ngoại lệ, không cần công tắc (#11514): một
   câu không có lời nào (kể cả lời tạm), bắt đầu khi câu trả lời của đèn cho
   một câu nói đang phát và đã được viết xong, sau khi đã phát được một phần,
-  thì đèn nói nốt phần còn lại một lần, từ đầu đoạn bị cắt (not-speech.md).
+  thì đèn nói nốt phần còn lại một lần, từ đầu đoạn bị cắt; nếu đó là
+  câu trả lời của bộ óc thì bộ óc được hỏi bây giờ nên nói gì (not-speech.md).
   Câu nối, việc đếm số lần cắt và việc hỏi lại mô hình của công tắc cũ vẫn
   đã bị gỡ.
 - `PAI_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):

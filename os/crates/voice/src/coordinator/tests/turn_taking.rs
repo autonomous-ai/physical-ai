@@ -1332,6 +1332,86 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
     }
 }
 
+/// #10162: news does not begin while a line is pending, a sound not yet
+/// admitted, as a due reminder does not: it would cut the news before any
+/// of it played. Once that line is let go, it may.
+#[test]
+fn news_does_not_begin_over_a_pending_line() {
+    // The lamp's audio sent with no word yet that it was written: a sound
+    // heard now waits, pending, for that evidence.
+    let mut h = Harness::new(TurnTaking::V1Baseline);
+    let queue = VecDeque::new();
+    assert!(open_for_news(&None, &queue, &h.admission, false));
+    h.dispatch(10_000);
+    let pending_at = (2..=20u64).find_map(|n| {
+        assert!(h.feed(n * 10_000, 0.99).unwrap().is_none());
+        (!h.admission.idle_for_reminder() && !h.admission.owns_stream())
+            .then_some(h.base + n * 10_000)
+    });
+    let at = pending_at.expect("a line pending before it is admitted");
+    assert!(!open_for_news(&None, &queue, &h.admission, false));
+    h.admission.release_prospective(at).unwrap();
+    assert!(open_for_news(&None, &queue, &h.admission, false));
+}
+
+/// #10162: news none of which played, cut by the person's line as it was
+/// admitted, is offered once more; when that line's words come back with
+/// none in them, the cut is not counted (`Wake::RetryKept`). Words leave it
+/// counted.
+#[test]
+fn news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words() {
+    use crate::task_news::{NotHeard, Wake};
+    for (words, kept) in [("", true), ("What time is it?", false)] {
+        let mut h = Harness::duplex(1_000_000);
+        let (tx, cuts) = std::sync::mpsc::channel::<Wake>();
+        {
+            let reply = h.reply.as_mut().unwrap();
+            reply.news = vec!["s1:2:3".to_owned()];
+            reply.news_not_heard = Some(NotHeard(tx));
+        }
+        for n in 1..=50 {
+            assert!(h.feed(n * 10_000, 0.0).unwrap().is_none());
+        }
+        let accepted = (1..=15)
+            .find_map(|n| h.feed(500_000 + n * 10_000, 0.99).unwrap())
+            .expect("the line admitted");
+        h.commit(accepted);
+        assert_eq!(
+            cuts.try_iter().collect::<Vec<_>>(),
+            [Wake::Unplayed("s1:2:3".into())]
+        );
+        // Neither the lamp's own words nor a piece not finished is the line's.
+        for not_its in [
+            ProviderOutput::Transcript {
+                request: Some(h.old().turn()),
+                text: String::new(),
+                finished: true,
+            },
+            ProviderOutput::Transcript {
+                request: None,
+                text: String::new(),
+                finished: false,
+            },
+        ] {
+            line_words_back(&not_its, &h.reply);
+        }
+        line_words_back(
+            &ProviderOutput::Transcript {
+                request: None,
+                text: words.into(),
+                finished: true,
+            },
+            &h.reply,
+        );
+        let expected: Vec<Wake> = if kept {
+            vec![Wake::RetryKept("s1:2:3".into())]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{words:?}");
+    }
+}
+
 /// A quick correction takes the turn before the first answer arrives.
 #[test]
 fn a_short_correction_does_not_wait_for_the_first_answer() {
@@ -1347,77 +1427,5 @@ fn a_short_correction_does_not_wait_for_the_first_answer() {
         let queue = h.commit(accepted);
         assert_ne!(h.old(), old);
         assert!(matches!(queue.front(), Some(ProviderInput::Start { .. })));
-    }
-}
-
-#[test]
-fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
-    // The 400 ms endpoint has just closed the first line. Speech resumes
-    // 620 ms later (inside the grace) or 1.6 s later (a separate turn).
-    for (join, gap_ms, joins) in [(true, 620, true), (true, 1_600, false), (false, 620, false)] {
-        let mut h = Harness::duplex((gap_ms + 500) * 1_000);
-        let old = h.old();
-        let decision = crate::activity::EndpointDecision {
-            basis: crate::pause_join::CONFIDENT,
-            silence_ms: 400,
-            probability: Some(0.91),
-            fallback: None,
-            verdict: None,
-            call_wait_ms: None,
-            short_asks: 0,
-            speech_ms: None,
-            rechecked_from: None,
-            unfinished_wait_ms: None,
-        };
-        let mut paused = pause_join_note(
-            join,
-            Some(&decision),
-            old.turn(),
-            false,
-            1,
-            (h.base, h.base),
-            (0, 64),
-        )
-        .map(|(note, end)| {
-            assert!(matches!(
-                note,
-                ProviderInput::PauseJoin { kept_ms: 1_100, .. }
-            ));
-            (old.turn(), end)
-        });
-        for n in 1..=gap_ms / 10 {
-            assert!(h.feed(n * 10_000, 0.0).unwrap().is_none());
-        }
-        let tail = (1..=15)
-            .find_map(|n| h.feed(gap_ms * 1_000 + n * 10_000, 0.99).unwrap())
-            .expect("tail admitted within 150 ms");
-        let after_pause = crate::pause_join::goes_on(
-            paused,
-            h.reply
-                .as_ref()
-                .map(|r| (r.owner.turn(), answer_unheard(r))),
-            tail.candidate.trigger_read_at_us,
-        );
-        assert_eq!(after_pause, joins);
-        let queue = h.commit(tail);
-        assert_ne!(h.old(), old);
-        assert!(
-            matches!(queue.front(), Some(ProviderInput::Start {request, ..}) if *request == h.old().turn())
-        );
-        if after_pause {
-            pause_join_taken(&mut paused, h.reply.as_ref(), &mut h.trace).unwrap();
-            assert!(paused.is_none());
-        }
-        let recorded = h
-            .trace
-            .iter()
-            .filter(|event| event["kind"] == "pause_join_taken")
-            .map(|event| event["turn"].as_u64().unwrap())
-            .collect::<Vec<_>>();
-        if joins {
-            assert_eq!(recorded, [h.old().turn()]);
-        } else {
-            assert!(recorded.is_empty());
-        }
     }
 }

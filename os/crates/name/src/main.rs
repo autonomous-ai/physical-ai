@@ -3,6 +3,7 @@
 use pai_bus::{Bus, Notice, Publisher};
 use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
+    follows::{Follows, Source},
     hear::Hearer,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings},
@@ -160,61 +161,6 @@ fn step_of(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "--step-ms is 80, 40, 20 or 10".to_owned())
 }
 
-/// Whether a block follows on from the last one: by the microphone's own
-/// count, and by its owner's monotonic clock when it sent each, never by
-/// when this process got to them, nor by a wall clock. Timing by arrival would mistake
-/// processing delays for gaps. A lamp with no battery clock has its wall clock
-/// set 30 to 70 s after boot (`pai-schedule.service`), which would make a
-/// gap of nothing or hide a real one. Times count within one publisher (its
-/// name and the boot it picked); a new one is a fresh start.
-#[derive(Default)]
-struct Source {
-    /// The publisher's name and boot, its next count, and when it sent the
-    /// last block, by its monotonic clock.
-    epoch: Option<(String, String)>,
-    next: Option<u64>,
-    at_us: Option<u64>,
-}
-
-#[derive(Debug, PartialEq)]
-enum Follows {
-    On,
-    /// The count skipped: sound was lost.
-    Lost,
-    /// Sent [`GAP`] or more after the last by its owner's clock (the
-    /// microphone was closed, or its owner stalled), or by another
-    /// publisher, or with that clock gone back.
-    Gap,
-}
-
-impl Source {
-    fn block(&mut self, source: &str, boot: &str, sequence: u64, at_us: u64) -> Follows {
-        let same = self
-            .epoch
-            .as_ref()
-            .is_some_and(|(name, picked)| name == source && picked == boot);
-        let first = self.epoch.is_none();
-        if !same {
-            self.epoch = Some((source.to_owned(), boot.to_owned()));
-        }
-        let lost = same && self.next.is_some_and(|next| sequence != next);
-        let gap = !first
-            && (!same
-                || self
-                    .at_us
-                    .is_some_and(|at| at_us < at || at_us - at >= GAP.as_micros() as u64));
-        self.next = Some(sequence + 1);
-        self.at_us = Some(at_us);
-        if lost {
-            Follows::Lost
-        } else if gap {
-            Follows::Gap
-        } else {
-            Follows::On
-        }
-    }
-}
-
 /// `--wake`'s score: from 0.01 to 0.5.
 fn wake_of(value: &str) -> Result<f32, String> {
     value
@@ -365,7 +311,11 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let mut reported = Instant::now();
     let mut told = Instant::now();
     let mut behind = Duration::ZERO;
-    let at_us = |now: Instant| now.saturating_duration_since(started).as_micros() as u64;
+    // The host's clock, as the voice compares it with its own.
+    let at_us = |now: Instant| {
+        let ago_us = u64::try_from(now.elapsed().as_micros()).unwrap_or(u64::MAX);
+        pai_bus::monotonic_us().saturating_sub(ago_us)
+    };
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
@@ -543,12 +493,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
             let loudest = loudness.take();
-            // Embeddings from the shared layers, and those a grid took from
-            // the whole model, its frames not the shared ones.
-            let (shared_in_all, whole_in_all) = hearer.models().shared_counts();
+            // The shared layers' rows worked out, and those a grid took that
+            // another had worked out.
+            let (rows_worked, rows_shared) = hearer.models().shared_counts();
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 shared_in_all={shared_in_all} whole_in_all={whole_in_all}{} behind_ms={}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 rows_worked_in_all={rows_worked} rows_shared_in_all={rows_shared}{} behind_ms={}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
@@ -749,9 +699,9 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
         println!("{file}\thighest\t{:.2}\t{highest:.4}", seconds(at_step));
     }
     if worked > 0 {
-        let (given, differed) = hearer.models().shared_counts();
+        let (rows, shared) = hearer.models().shared_counts();
         eprintln!(
-            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each; shared embeddings {given}, from the whole model {differed}",
+            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each; {rows} rows of the shared layers worked out, {shared} taken from another grid",
             busy.as_secs_f64() * 1e3 / worked as f64
         );
     }

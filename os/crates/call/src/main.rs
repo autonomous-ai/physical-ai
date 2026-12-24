@@ -6,10 +6,11 @@
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_call::{Call, PUBLISHER, SUBSCRIBER};
+use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level, NameHeard,
-    RobotOutcome, StopHeard, ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    Acting, Actor, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level,
+    NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening, TouchEvent,
+    TouchGesture, TouchSource, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -79,12 +80,22 @@ fn a_tap(touch: &TouchEvent) -> bool {
         && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
 }
 
-/// Which word the stop model heard, read beside the checked [`StopHeard`]:
-/// a hearing that doesn't say is a pause, unsure until the line's words tell.
-#[derive(serde::Deserialize)]
-struct Word {
-    #[serde(default)]
-    word: Option<CallKind>,
+/// The stop words heard in the sound, taken from `pai-stop` alone, as the kernel names it (Linux,
+/// every lamp): one makes the lamp go still at once.
+#[cfg(target_os = "linux")]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        StopHeard::TOPIC,
+        SUBSCRIBER,
+        StopHeard::TYPE,
+        StopHeard::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
 }
 
 /// What the stream took each line for, taken from `pai-thought` alone, as the kernel names it
@@ -167,10 +178,14 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
-    let mut stops = bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)?;
+    let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
+    let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
+    let mut acting = Acting::new();
+    let mut stops = stop_words(&bus)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut thought = listening(&bus)?;
     let mut out =
@@ -191,8 +206,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         // A line's start, a tap's times and the words' end are the
         // publishers' own, on the host's monotonic clock as the contract has
         // them. A hearing is timed by when it is read, less how long before
-        // the name began. Whether the lamp speaks is read first, so a line
-        // or a tap read with it is judged by it.
+        // the name began. Whether the lamp speaks or acts is read first, so a
+        // line or a tap read with it is judged by it.
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
@@ -202,6 +217,28 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
+        any |= take(&mut posture, &mut counts, |message| {
+            match message.parse::<BodyPosture>() {
+                Ok(body) if body.check().is_ok() => {
+                    acting.posture(&body, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut skills, &mut counts, |message| {
+            match message.parse::<SkillEvent>() {
+                Ok(event) if event.check().is_ok() => {
+                    acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        let now_us = clock_now();
+        if acting.moves(now_us) == Some(true) || acting.runs(now_us) {
+            call.acting(now_us);
+        }
         any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
@@ -221,10 +258,28 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 _ => false,
             }
         });
+        any |= take(&mut nears, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // One at the bar is on `name/heard` too, with its own start.
+                    if heard.score < LEAST_SCORE {
+                        let ago_us = u64::from(heard.ago_ms) * 1_000;
+                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut stops, &mut counts, |message| {
-            match (message.parse::<StopHeard>(), message.parse::<Word>()) {
-                (Ok(heard), Ok(word)) if heard.check().is_ok() => {
-                    call.stop_heard(word.word, clock_now());
+            match message.parse::<StopHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // With no word it is a pause, unsure until the line's words tell.
+                    let word = heard.word.map(|word| match word {
+                        StopWord::Stop => CallKind::Stop,
+                        StopWord::Pause => CallKind::Pause,
+                    });
+                    call.stop_heard(word, clock_now());
                     true
                 }
                 _ => false,
@@ -233,7 +288,37 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     call.words(&line, clock_now());
+                    // Why a near hearing called or didn't: how its words open, by
+                    // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
+                    // 0.843 didn't, and nothing told why).
+                    if line.r#final
+                        && let Some(score) = call.nearly_named(&line.line)
+                    {
+                        eprintln!(
+                            "pai-call: line {} nearly had its name ({score:.3}), and opens with {}",
+                            line.line,
+                            pai_call::opens_with(line.words.as_deref().unwrap_or_default())
+                        );
+                    }
+                    // Whether the words came, and lifted the pause: on the test lamp
+                    // they didn't in 7 of 7 lines with the name (hear-m2, #12464,
+                    // 24 Dec). How many words, never which.
+                    if let Some(stood) = before {
+                        let stands = call.stop_stands(&line.line) == Some(true);
+                        let words = line.words.as_deref().unwrap_or_default();
+                        eprintln!(
+                            "pai-call: line {} is over with {} words, a stop heard in it: {}",
+                            line.line,
+                            words.split_whitespace().count(),
+                            match (stood, stands) {
+                                (_, true) => "it stands",
+                                (true, false) => "the words took it back",
+                                (false, false) => "taken back before them",
+                            }
+                        );
+                    }
                     true
                 }
                 _ => false,

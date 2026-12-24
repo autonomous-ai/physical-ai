@@ -1324,6 +1324,8 @@ pub struct BusOut {
     said: Publisher,
     /// `voice/line` (#4209): each line the lamp says, once.
     line: Publisher,
+    /// `voice/phrase`: when the marked phrases of the lamp's words play.
+    phrase: Publisher,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
@@ -1419,6 +1421,11 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            phrase: bus.publisher_declared(
+                pai_msgs::VoicePhrase::TOPIC,
+                &pai_msgs::VoicePhrase::declaration(),
+                SOURCE,
+            )?,
             replying: None,
             reply_alone: false,
             reply_verbatim: false,
@@ -1713,6 +1720,16 @@ impl BusOut {
         let _ = finished;
     }
 
+    /// When the marked phrases of the lamp's words play (`voice/phrase`).
+    pub fn phrases(&mut self, told: Vec<pai_msgs::VoicePhrase>, now_us: u64) {
+        for phrase in told {
+            crate::bus_out::loud(
+                self.phrase.publish_json(now_us, &phrase),
+                self.phrase.topic(),
+            );
+        }
+    }
+
     /// The reply to `request` has played out: told as its line, `cut` if
     /// it was talked over or stopped before its end (its words are then
     /// what the model wrote, not what was heard).
@@ -1794,6 +1811,9 @@ impl BusOut {
         if text.is_empty() {
             return;
         }
+        if let Some(told) = say_told(app, ask) {
+            eprintln!("{told}");
+        }
         let line = SaidLine {
             text: text.to_owned(),
             by,
@@ -1806,6 +1826,19 @@ impl BusOut {
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
+}
+
+/// The journal's line for an asked line as it begins to play, never its
+/// words: no request plays it, so nothing else there says it was said
+/// (24 Dec, #12464). None for a line no ask named.
+fn say_told(app: Option<&str>, ask: Option<&str>) -> Option<String> {
+    ask.map(|ask| {
+        format!(
+            "pai-voice: says ask {} from {}",
+            ask.escape_debug(),
+            app.unwrap_or("-").escape_debug()
+        )
+    })
 }
 
 fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
@@ -1821,6 +1854,21 @@ fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// An asked line says in the journal that it plays, with its ask on one
+    /// line whatever an app named it; a line nobody asked for says nothing.
+    #[test]
+    fn an_asked_line_is_told_as_it_plays() {
+        assert_eq!(
+            say_told(Some("mind"), Some("d-1-216-s1")).as_deref(),
+            Some("pai-voice: says ask d-1-216-s1 from mind")
+        );
+        assert_eq!(
+            say_told(None, Some("a\nb")).as_deref(),
+            Some("pai-voice: says ask a\\nb from -")
+        );
+        assert_eq!(say_told(Some("timer"), None), None);
+    }
 
     /// #7267, Seventh's read on #7288: a turn that handed work over ends
     /// as that hand-over (its tools and time added), so the latest decision

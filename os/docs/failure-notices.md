@@ -311,6 +311,11 @@ held, since a lamp that goes offline would suddenly sound like someone else
 (the first builder, 17:46). The person at lamp-06c1 listens to them before
 the install change merges.
 
+Since 23 Dec 2026 the default English voice is Piper, and these three lines
+(`provider_unavailable`, `back_online`, `voice_service_unreachable`) are
+still recorded in Rachel's: they are to be rendered again with
+`render_line_second`, released, and pinned in `deploy/product/models.json`.
+
 | kind | words | file |
 |---|---|---|
 | `provider_unavailable` | "Sorry, I can't reach the internet right now. I'll be back soon." | `provider-unavailable.en-US.wav` |

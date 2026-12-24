@@ -26,14 +26,11 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    // The stream's step actions (contract 0.33), carried out by pai-choice.
-    Writer::new("pai-choice.service", "pai"),
     // The lamp's own minds' moves (the stream, the reflexes, the talk),
-    // ranked by pai-act and sent by it alone, once pai-choice goes (the
-    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
-    // its core is.
+    // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on
+    // #12464).
     Writer::new("pai-act.service", "pai"),
 ];
 
@@ -190,7 +187,7 @@ fn admitted(
         // A step's action always has a cause (its step), so a cause can't
         // lift it to person as it does the mind's: a person's own ask still
         // comes by the mind.
-        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
+        Some("pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -210,13 +207,12 @@ fn admitted(
                 UNPLAYABLE
             })?,
         Some(_) => return Err(REFUSED),
-        None => clips::LOOKS
-            .iter()
-            .find(|clip| clip.name == ask.r#move)
+        None => clips::look(&ask.r#move, ask.level)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -269,6 +265,8 @@ fn reason(why: &str) -> &'static str {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
+    } else if why == crate::aim_run::NOT_CLEAR {
+        "collides"
     } else if why == crate::moves::REPLACED {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
@@ -414,7 +412,7 @@ impl Ledger {
             self.said = false;
         }
         // A lean asked through `body/move` is done once it is in: said then,
-        // so the step's next move (`pai-choice`) follows over its way back
+        // so the step's next move (`pai-act`) follows over its way back
         // rather than after it. Its own end is not said again: the ask's slot
         // takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
@@ -518,7 +516,6 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
-        ("pai-choice", "pai-choice.service"),
         ("pai-act", "pai-act.service"),
     ]
     .into_iter()
@@ -693,6 +690,8 @@ impl Door {
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
+        // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
+        crate::aim_run::warm();
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
@@ -1058,14 +1057,12 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        let choice = root.join("pai-choice");
         let act = root.join("pai-act");
-        for file in [&body, &mind, &skills, &choice, &act] {
+        for file in [&body, &mind, &skills, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
-        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
         assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
@@ -1112,5 +1109,11 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
+    }
+
+    /// A look refused as it would meet the lamp or the desk says so, not `held`.
+    #[test]
+    fn a_look_with_no_clear_way_is_told_as_collides() {
+        assert_eq!(super::reason(crate::aim_run::NOT_CLEAR), "collides");
     }
 }

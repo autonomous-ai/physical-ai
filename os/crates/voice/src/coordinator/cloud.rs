@@ -174,7 +174,6 @@ impl CloudRequest {
             | ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
@@ -214,7 +213,6 @@ impl CloudRequest {
             | ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }

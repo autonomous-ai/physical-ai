@@ -63,7 +63,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
     pub line: String,
-    /// What the person said.
+    /// What the person said. Empty only with `cut`: a sound cut that answer and no words came of
+    /// it, and the mind says what is said now, if anything (contract 0.110).
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
@@ -104,7 +105,9 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+        if (self.words.trim().is_empty() && self.cut.is_none())
+            || self.words.len() > Self::WORDS_MOST
+        {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
@@ -202,12 +205,27 @@ impl MindWordsRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWordsReply {
     pub words: Vec<String>,
+    /// The phrases something goes with, apart from the words: never in them,
+    /// so the voice can't say one. The voice tells when each plays
+    /// (`voice/phrase`, under the line's id).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::WordMark>,
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
+    /// Why it `failed`, when the caller can say something of it
+    /// ([`MindWordsReply::USAGE_LIMIT`]); absent for any other failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// When the model answers again, in seconds since 1970 UTC, if its
+    /// service said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_at: Option<i64>,
 }
 
 impl MindWordsReply {
+    /// The model's service has given all it gives until `back_at`.
+    pub const USAGE_LIMIT: &str = "usage_limit";
     pub const TYPE: &str = "pai_msgs/MindWordsReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/words/reply";
@@ -244,6 +262,14 @@ pub struct MindTalk {
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
+    /// What the stream thought would go with it (contract 0.97), as the step's action had it:
+    /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub args: BTreeMap<String, serde_json::Value>,
+    /// Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has
+    /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
 }
 
 impl MindTalk {
@@ -251,11 +277,34 @@ impl MindTalk {
     /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
     /// is one the mind takes.
     pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// How the lamp feels saying it, in one word.
+    pub const FEELING: &str = "feeling";
+    /// The moves that would go with it, by name.
+    pub const MOVES: &str = "moves";
+    /// The light that would, as a light action's `what`.
+    pub const LIGHT: &str = "light";
+    /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
+    /// as [`Self::task`], and never in `args`.
+    pub const TASK: &str = "task";
+    /// The `what` of a talk that is nothing but the offer of its `task` (contract 0.109): with no
+    /// work to offer it isn't said, unless it answers a person's line.
+    pub const OFFER_TASK: &str = "offer to hand this to your agent";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
+        let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
+        if self.args.len() > crate::ThoughtStep::ARGS_MOST
+            || bytes > crate::ThoughtStep::ARGS_BYTES_MOST
+        {
+            return invalid("talk: more args than a step's action has".into());
+        }
         if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
             return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
+        }
+        if let Some(task) = &self.task
+            && (task.trim().is_empty() || task.len() > Self::WHAT_MOST)
+        {
+            return invalid(format!("talk: task is 1 to {} bytes", Self::WHAT_MOST));
         }
         if let Some(line) = &self.answers {
             check_id("answers", line)?;
@@ -506,7 +555,7 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
-    pub const NAMED: [&str; 27] = [
+    pub const NAMED: [&str; 43] = [
         "nod",
         "headshake",
         "look_left",
@@ -536,6 +585,27 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
+        // v1's `goodbye` and `playful` (contract 0.69), never mood-socket gestures.
+        "goodbye",
+        "playful",
+        // v1's `idle` (contract 0.86), the calm feeling's move.
+        "idle",
+        // v1's eight music dances.
+        "music_chill",
+        "music_classical",
+        "music_groove",
+        "music_hiphop",
+        "music_hype",
+        "music_jazz",
+        "music_rock",
+        "music_waltz",
+        // Whole-arm looks shaped like v1's aim presets (contract 0.71, piece Q; `pai-body`'s `aim`):
+        // down at a page on the desk, at the person, up at the wall ahead, and to either side.
+        "aim_desk",
+        "aim_user",
+        "aim_wall",
+        "aim_left",
+        "aim_right",
     ];
 
     pub fn declaration() -> Declaration {

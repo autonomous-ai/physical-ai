@@ -64,6 +64,9 @@ pub(super) struct MoodIntake {
     pub length: usize,
     pub heard: Heard,
     pub asker: Asker,
+    /// Sent by a program's way in: the PhysicalAI SDK's bridge, or
+    /// pai-control for a paired computer (`Asked::program`).
+    pub program: bool,
     pub selection: Option<Selection>,
     /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
     /// names the sender (not as the payload says).
@@ -176,6 +179,16 @@ impl Door {
         held: Option<Gesture>,
     ) -> io::Result<MoodIntake> {
         let length = bytes.len();
+        let own_unit = caller
+            .as_ref()
+            .and_then(|caller| {
+                let table = pai_bus::Bus::from_environment()
+                    .ok()
+                    .and_then(|bus| pai_bus::sim_units::unit_of_part(bus.root(), caller.pid));
+                caller.unit.clone().or(table)
+            })
+            .as_deref()
+            .and_then(Unit::of);
         let who = match &self.judge {
             Some(judge) => match judge.borrow_mut().allow(caller.as_ref(), Kind::of(bytes)) {
                 Ok(who) => Some(who),
@@ -188,6 +201,7 @@ impl Door {
                             refusal.text()
                         )),
                         asker: Asker::default(),
+                        program: false,
                         selection: None,
                         app: false,
                     });
@@ -204,7 +218,34 @@ impl Door {
                 asker.priority = Some(priority);
             }
             asker.replace = replace;
+            // Only pai-control names its asks `control:<client>`. Another
+            // sender's such name is taken off, so its `replace` is never a
+            // paired computer's, nor the lease holder's (Reviewer 4's HOLD on
+            // #12570: a skill's could move a body held by someone else).
+            if !Judge::names_control(who)
+                && asker
+                    .source
+                    .as_deref()
+                    .is_some_and(pai_body::moves::from_control)
+            {
+                asker.source = None;
+            }
         }
+        // By the unit the kernel named. Where no unit is known (the developer's
+        // own user on the virtual lamp, or a door that judges nobody), the
+        // name it wrote is all there is. The virtual lamp's own parts are that
+        // user too, but its table names their units (`sim-paths`).
+        let program = match who {
+            Some(Who::Part(unit)) => matches!(unit, Unit::Control | Unit::Bridge),
+            Some(Who::Root) => false,
+            Some(Who::Own) | None => {
+                matches!(own_unit, Some(Unit::Control | Unit::Bridge))
+                    || asker
+                        .source
+                        .as_deref()
+                        .is_some_and(pai_body::moves::from_control)
+            }
+        };
         call.operation(operation);
         let (selection, reason) = match &heard {
             Heard::Gesture(clip) => {
@@ -236,6 +277,7 @@ impl Door {
             length,
             heard,
             asker,
+            program,
             selection,
             app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })

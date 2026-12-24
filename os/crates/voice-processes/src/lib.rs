@@ -44,10 +44,14 @@ pub enum Command {
     /// What the second route's chat says to a cut-in told its note
     /// (`pai-voice probe-cut-in`, #3997): counts only, run by hand.
     ProbeCutIn,
+    /// A line typed on the lamp itself, handed to the running voice
+    /// (`pai-voice type '{"text":…}'`, the voice's `typed_line`): run as root
+    /// by the page Inside the lamp over its SSH session.
+    Type,
 }
 
 impl Command {
-    pub const ALL: [Command; 16] = [
+    pub const ALL: [Command; 17] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -64,6 +68,7 @@ impl Command {
         Command::ProbeTools,
         Command::ProbeReminders,
         Command::ProbeCutIn,
+        Command::Type,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -84,6 +89,7 @@ impl Command {
             Command::ProbeTools => "probe-tools",
             Command::ProbeReminders => "probe-reminders",
             Command::ProbeCutIn => "probe-cut-in",
+            Command::Type => "type",
         }
     }
 

@@ -108,6 +108,7 @@ impl Lamp {
             state: pai_msgs::TurnState::Ended,
             since_us: pai_bus::monotonic_us(),
             request: Some(request),
+            words: None,
         };
         self.bus
             .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "world")
@@ -209,6 +210,32 @@ fn a_cut_answer_is_named_by_its_line() {
         })
     );
     assert_eq!(asked(5, "world-line-5", Some((2, 7))), None);
+}
+
+/// A sound that cut the mind's answer and brought no words reaches its model,
+/// with what was heard of that answer; one that cut no answer is no ask.
+#[tokio::test]
+async fn a_sound_that_cut_the_minds_answer_is_asked_of_its_model() {
+    let lamp = Lamp::new(vec![
+        Turn::says(&["One came. ", "Two came."]),
+        Turn::says(&["Two came."]),
+    ]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    lamp.hearing("world-line-3", 3);
+    let events: Vec<_> = ask.send(line(3, "tell me a story")).collect().await;
+    assert!(matches!(events.last(), Some(Ok(ChatEvent::Done))));
+    lamp.hearing("world-line-4", 4);
+    let sound = AgentLine {
+        cut: Some((3, "Onecame.".len() as u32)),
+        ..line(4, "")
+    };
+    let events: Vec<_> = ask.send(sound).collect().await;
+    assert!(
+        matches!(&events[..], [Ok(ChatEvent::Text(text)), Ok(ChatEvent::Done)] if text == "Two came.")
+    );
+    let asked = lamp.model.asked();
+    assert!(asked[1].words.contains("They heard: \"One came.\""));
+    assert!(ask.request(&lamp.bus, &line(5, "")).is_err());
 }
 
 /// A line typed at a computer, or one the person has already followed with

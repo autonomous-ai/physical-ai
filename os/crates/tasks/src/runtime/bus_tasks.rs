@@ -14,6 +14,9 @@ use pai_bus::{
 use pai_msgs::{Actor, RobotOutcome, Went};
 use std::collections::VecDeque;
 
+#[path = "bus_yes.rs"]
+mod yes;
+
 // The agent grant route in pai-control uses only these public reads.
 // Its gated prepare, confirm and private result reads stay on its app path.
 const CONTROL: &str = "pai-control.service";
@@ -24,6 +27,11 @@ const VOICE: &str = "pai-voice.service";
 /// voice's route. Its cancel of an offer it lets go is not among them: such
 /// prepared work lapses here (`CONFIRM_MS`).
 const MIND: &str = "pai-mind.service";
+/// Brain v3's action layer (the PM's 09:39 and 09:40 on #12464): `pai-act` is the one writer of
+/// the parts' asks, a step's task among them, in `pai-choice`'s place, so it is a caller of the
+/// mind's ops, on the same route and no more. Its confirm is checked here for a person's yes
+/// (`yes`).
+const ACT: &str = "pai-act.service";
 const MIND_OPS: &[&str] = &["status", "prepare", "confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
@@ -150,6 +158,8 @@ pub(super) struct Bridge {
     outcomes: Option<Publisher>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
+    /// The action layer's offers and the lines called for the lamp, for its confirms' yes.
+    yeses: yes::Yeses,
 }
 
 /// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
@@ -208,7 +218,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         } else {
             Route::Public
         }),
-        Some(MIND) if !request.app() && MIND_OPS.contains(&request.name()) => {
+        Some(MIND | ACT) if !request.app() && MIND_OPS.contains(&request.name()) => {
             Ok(if request.trusted() {
                 Route::Voice
             } else {
@@ -240,7 +250,8 @@ fn writers(op: &str) -> Vec<Writer> {
         writers.push(Writer::new(CONTROL, "pai"));
     }
     if MIND_OPS.contains(&op) {
-        writers.push(Writer::new(MIND, "root"));
+        writers.push(Writer::new(MIND, "pai"));
+        writers.push(Writer::new(ACT, "pai"));
     }
     writers
 }
@@ -297,6 +308,7 @@ impl Bridge {
             answers: VecDeque::new(),
             outcomes,
             asks: BTreeMap::new(),
+            yeses: yes::Yeses::bind(bus),
         })
     }
 
@@ -304,6 +316,14 @@ impl Bridge {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {
                 let (index, req, _) = self.calls.swap_remove(i);
+                // An offer the action layer prepared: its confirm needs a yes after it (`yes`).
+                if self.services[index].op == "prepare"
+                    && req.caller.unit.as_deref() == Some(ACT)
+                    && let Ok(Some(id)) = result.as_ref().map(|answer| answer["id"].as_u64())
+                {
+                    let cause = req.body["cause"].as_str().map(str::to_owned);
+                    self.yeses.prepared(id, cause, Instant::now());
+                }
                 let _ = self.services[index].server.reply(req, result);
             }
         }
@@ -414,6 +434,10 @@ impl Bridge {
                 Request::Confirm { id, cause, .. } => (*id, cause.clone()),
                 _ => return Err("bad_request"),
             };
+            // The action layer's confirm starts work only on a person's yes, checked here.
+            if goal.caller.unit.as_deref() == Some(ACT) {
+                self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
+            }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == id)
                 || self
@@ -485,6 +509,7 @@ impl Bridge {
     }
 
     pub(super) fn tick(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>) {
+        self.yeses.read();
         self.services(owner);
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
             let _ = self.goal(owner, goal);
@@ -649,9 +674,11 @@ mod tests {
     /// Brain v3's mind asks `tasks/status`, `tasks/prepare` and `tasks/run`
     /// beside the voice, on the voice's route, and nothing else.
     fn the_mind_may_prepare_and_confirm_only() {
-        let mind = Writer::new(MIND, "root");
+        let mind = Writer::new(MIND, "pai");
+        let act = Writer::new(ACT, "pai");
         for op in ["status", "prepare", "confirm"] {
             assert!(writers(op).contains(&mind), "{op}");
+            assert!(writers(op).contains(&act), "{op}");
         }
         for op in [
             "cancel",
@@ -662,6 +689,7 @@ mod tests {
             "answer",
         ] {
             assert!(!writers(op).contains(&mind), "{op}");
+            assert!(!writers(op).contains(&act), "{op}");
         }
         let confirm = parse(
             "confirm",
@@ -671,8 +699,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(route(&confirm, Some(MIND)), Ok(Route::Voice));
-        // The route admits the mind only for its own ops.
-        assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(MIND)).is_err());
+        assert_eq!(route(&confirm, Some(ACT)), Ok(Route::Voice));
+        // The route admits the mind and the action layer only for their own ops.
+        for unit in [MIND, ACT] {
+            assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(unit)).is_err());
+        }
         // A claim that is not the contract's `Claim` is refused.
         let bad = parse(
             "confirm",

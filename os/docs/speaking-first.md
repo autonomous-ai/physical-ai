@@ -503,6 +503,11 @@ is not. One JSON line in:
   read-relative expiry. Routine clients preserve their original transition
   deadline here; a delayed connection or read cannot give the hum a new
   lifetime. Existing clients that omit it keep their current behavior.
+- On the bus only (`voice/say`), an exact line's optional `marks`,
+  `[{id, at}]`, are where in its `text` the phrases begin that a move or a
+  light goes with. They are never said; `voice/phrase` tells when each
+  plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
+  One that doesn't read is left out, and the line is said all the same.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):
@@ -1048,6 +1053,11 @@ nobody has been heard for 0.3 s, and may wait 8 s for that. Its other words,
 and every other say, need a full second with nobody heard; the mind gives
 its own 3 s. On the main test lamp on 23 December people talked on in the room, that
 second never came, and each answer ran out unsaid (`expired`).
+
+**The mind's own line isn't held for the conversation** (24 Dec). Any other part's exact line waits until 45 s after the
+last exchange. The mind's own lives 3 s, so in that time none could be said: on the main test lamp 23 of 39 expired
+(#12464). It still waits while the lamp speaks, while an answer is owed, and for its second with nobody heard. The rest
+of it, asked while its first words play, has 8 s to begin.
 
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).

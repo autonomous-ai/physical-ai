@@ -28,13 +28,25 @@ HEAR="@HEAR@"   # how the voice hands a line to the mind: bus:mind/hear
 # while B is on, so a change is said and never fails the check.
 MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"
 MARK=/run/pai-b-arm
+# A running voice keeps its restart guard in its record: muted, with record.json.restart-guard
+# naming the record's clock_id and through_us (pai-voice's hand_controls.rs). That's no one's mute.
+voices_guard() {   # $1 the record, $2 what it holds
+  [ -f "$1.restart-guard" ] || return 1
+  { read -r clock; read -r through; } < "$1.restart-guard" || return 1
+  [ -n "$clock" ] && [ -n "$through" ] || return 1
+  echo "$2" | grep -Eq "\"clock_id\"[[:space:]]*:[[:space:]]*\"$clock\"" &&
+    echo "$2" | grep -Eq "\"through_us\"[[:space:]]*:[[:space:]]*$through([^0-9]|\$)" &&
+    ! echo "$2" | grep -q '"reason"'
+}
 mute_now() {   # the strongest record's: muted, asleep or open; one that can't be read is a mute
   w=open
   for f in $MUTE; do
     [ -e "$f" ] || continue
     if ! t=$(cat "$f" 2>/dev/null); then w=muted; continue; fi
     echo "$t" | grep -Eq '"muted"[[:space:]]*:[[:space:]]*true' || continue
-    if echo "$t" | grep -Eq '"sleep"[[:space:]]*:[[:space:]]*true'; then [ $w = muted ] || w=asleep; else w=muted; fi
+    if voices_guard "$f" "$t"; then continue; fi
+    # The gate says a sleep as sleep: true, the voice as reason: "sleep".
+    if echo "$t" | grep -Eq '"sleep"[[:space:]]*:[[:space:]]*true|"reason"[[:space:]]*:[[:space:]]*"sleep"'; then [ $w = muted ] || w=asleep; else w=muted; fi
   done
   echo $w
 }

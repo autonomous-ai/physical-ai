@@ -1,7 +1,8 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
-//! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
+//! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
+//! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
 //! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
@@ -9,6 +10,7 @@
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
+use pai_mind::own::OwnFirst;
 use pai_mind::{Mind, http};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -16,7 +18,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -25,6 +27,10 @@ struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// The key in place of the file the settings name (the unit's credential on a lamp).
+    key_file: Option<PathBuf>,
+    /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
+    own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
     skills: PathBuf,
     /// Another clock to run on: its file and its boot id.
@@ -36,6 +42,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut key_file = None;
+    let mut own_keys = None;
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
@@ -45,6 +53,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--key-file" => key_file = Some(PathBuf::from(value()?)),
+            "--own-keys" => own_keys = Some(PathBuf::from(value()?)),
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
@@ -53,6 +63,9 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         }
     }
     let bus_root = bus_root.ok_or("--bus-root is required")?;
+    if key_file.is_some() && second_config.is_none() {
+        return Err("--key-file needs --second-config".into());
+    }
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
@@ -72,6 +85,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        key_file,
+        own_keys,
         skills,
         clock,
         login_callers,
@@ -103,10 +118,12 @@ fn run(args: Args) -> Result<(), String> {
     let mut warmed = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let chat = ChatModel::from_config(path).map_err(|error| error.to_string())?;
+            let chat = ChatModel::from_config_keyed(path, args.key_file.as_deref())
+                .map_err(|error| error.to_string())?;
             eprintln!("pai-mind: the fast model is {}", chat.told());
-            warmed = Some(chat.clone());
-            Arc::new(chat)
+            let first = OwnFirst::new(args.own_keys.clone(), chat.clone());
+            warmed = Some((chat, first.clone()));
+            Arc::new(first)
         }
         None => {
             eprintln!("pai-mind: no --second-config: every line fails at once");
@@ -149,12 +166,11 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
         Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
-    if let Some(chat) = warmed {
+    if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
-        let first = chat.clone();
         runtime.spawn(async move {
-            match first.reach().await {
+            match chat.reach().await {
                 Ok(status) if (200..300).contains(&status) => {
                     eprintln!("pai-mind: its model answers (HTTP {status})");
                 }
@@ -162,7 +178,10 @@ fn run(args: Args) -> Result<(), String> {
                 Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
             }
         });
-        runtime.spawn(warm_ahead(bus.clone(), chat));
+        if args.own_keys.is_some() {
+            report_own_model(&asks, first.clone())?;
+        }
+        runtime.spawn(warm_ahead(bus.clone(), first));
     }
     let listener = runtime
         .block_on(tokio::net::TcpListener::bind(args.listen))
@@ -211,6 +230,38 @@ fn run(args: Args) -> Result<(), String> {
     })
 }
 
+/// Says how the person's own model is, once a second while they have one, for the lamp's health
+/// (`mind-model`): the app shows its warning. With none it says once that it stops, so its silence
+/// isn't taken for a fault.
+fn report_own_model(bus: &pai_bus::Bus, model: OwnFirst) -> Result<(), String> {
+    let mut out = bus
+        .publisher_declared(
+            pai_msgs::Diagnostic::TOPIC,
+            &pai_msgs::Diagnostic::declaration(),
+            pai_mind::own::HEALTH_PUBLISHER,
+        )
+        .map_err(|error| format!("diagnostics: {error}"))?;
+    std::thread::Builder::new()
+        .name("mind-model".into())
+        .spawn(move || {
+            let mut said = true;
+            loop {
+                let health = model.health();
+                if health.is_some() || said {
+                    said = health.is_some();
+                    let report = health
+                        .unwrap_or_else(|| pai_msgs::Diagnostic::stopping(pai_mind::own::HEALTH));
+                    if let Err(error) = out.publish_json(pai_bus::monotonic_us(), &report) {
+                        eprintln!("pai-mind: diagnostics: {error}");
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        })
+        .map_err(|error| format!("mind-model thread: {error}"))?;
+    Ok(())
+}
+
 /// How often the world view is looked at for a talk beginning. A short line ("Hey Lamp, what time
 /// is it?") is over in under two seconds, and the connection takes part of that to open.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
@@ -236,7 +287,7 @@ fn talk_near(world: &serde_json::Value) -> bool {
 /// while the world view has someone just come, a talk with the lamp or a line being said, whenever
 /// the connection has been idle past `WARM_AFTER`, so at most once in that time. The answer's first
 /// word then waits for no TLS.
-async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
+async fn warm_ahead(bus: pai_bus::Bus, model: OwnFirst) {
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
         // A file read: off the runtime that streams the answers.
@@ -252,8 +303,11 @@ async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
         })
         .await
         .unwrap_or(false);
-        if talk && chat.cold() {
-            chat.warm().await;
+        if talk {
+            let chat = model.next();
+            if chat.cold() {
+                chat.warm().await;
+            }
         }
     }
 }
@@ -306,7 +360,7 @@ mod tests {
         // Here for a minute, nothing said: nothing is opened.
         let quiet = json!({"at_ms": 60_000, "here": {"someone": true, "since_us": 1}});
         world.publish_json(pai_bus::monotonic_us(), &quiet).unwrap();
-        let warming = tokio::spawn(warm_ahead(bus.clone(), chat));
+        let warming = tokio::spawn(warm_ahead(bus.clone(), OwnFirst::new(None, chat)));
         let opened = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
         assert!(opened.is_err(), "opened with nothing said");
         let mut line = quiet;
@@ -339,6 +393,22 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        assert!(args.key_file.is_none());
+        let keyed = given(&[
+            "--bus-root",
+            "/b",
+            "--second-config",
+            "/c/second",
+            "--key-file",
+            "/c/key",
+        ])
+        .unwrap();
+        assert_eq!(keyed.key_file, Some(PathBuf::from("/c/key")));
+        assert!(
+            given(&["--bus-root", "/b", "--key-file", "/c/key"])
+                .unwrap_err()
+                .contains("--second-config")
+        );
         // The door is the voice's alone unless opened by hand.
         assert!(!args.login_callers);
         assert!(

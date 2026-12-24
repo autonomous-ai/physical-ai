@@ -373,6 +373,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
 
     // The service is bound once the program is up: ask until it answers.
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -834,6 +835,8 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
             thread::sleep(Duration::from_millis(100));
         };
         assert_eq!(answer["accepted"], true, "{height}: {answer}");
+        // One that comes with the lamp: its note is a cue for a line the mind says itself.
+        assert!(answer["next"].is_null(), "{height}: {answer}");
         let taken = Instant::now();
         loop {
             let kept = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap();
@@ -866,4 +869,353 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         0,
         "no line was asked"
     );
+}
+
+/// A run the lamp started itself, its line held by the voice as a talk goes on, gives way to a
+/// person's ask for that skill (a dance held 5 minutes so on the test lamp, 24 Dec): the first ends
+/// `superseded` with nothing made, and theirs is a run of its own. They get the dance they chose,
+/// and a skill that is only its note gives it back. The lamp's own second ask is refused.
+#[test]
+fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
+    let dir = tempfile::Builder::new()
+        .prefix("hl")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    for skill in ["dance", "faq"] {
+        copy(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../skills")
+                .join(skill),
+            &root.join("skills").join(skill),
+        );
+    }
+    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
+    // The voice: it holds each line until its asker takes it back.
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    let (asked, waits) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        use std::io::{BufRead, Write};
+        for mut stream in listener.incoming().flatten() {
+            let mut lines = std::io::BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = asked.send(lines.next().unwrap().unwrap());
+            if lines.next().is_some_and(|line| line.is_ok()) {
+                let why = pai_voice::say::STOPPED_BY_ASKER;
+                let _ = writeln!(stream, "{}", json!({"outcome": "dropped", "why": why}));
+            }
+        }
+    });
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-held".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let ask = |id: &str, priority: &str, skill: &str, args: &Value| -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let body = json!({"id": id, "cause": format!("{id}-cause"), "skill": skill,
+                "impulse": null, "args": args,
+                "claim": {"source": "test", "priority": priority,
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000}});
+            let answer = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) => return answer,
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let mut told: Vec<Value> = Vec::new();
+    for (skill, own, theirs) in [
+        ("dance", json!({"style": "calm"}), json!({"style": "jazz"})),
+        ("faq", json!({}), json!({})),
+    ] {
+        let id = |who: &str| format!("{skill}-{who}");
+        let first = ask(&id("own"), "skill", skill, &own);
+        assert_eq!(first["accepted"], true, "{first}");
+        waits
+            .recv_timeout(Duration::from_secs(5))
+            .expect("its line never reached the voice");
+        let again = ask(&id("again"), "skill", skill, &own);
+        assert_eq!(again["why"], "under_way", "{again}");
+        let persons = ask(&id("person"), "person", skill, &theirs);
+        assert_eq!(persons["accepted"], true, "{persons}");
+        if skill == "dance" {
+            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut moved = [0; 512];
+            loop {
+                let read = body.recv(&mut moved).expect("the dance they chose");
+                let moved = String::from_utf8_lossy(&moved[..read]).into_owned();
+                assert!(!moved.contains("dance_chill") && !moved.contains("dance_waltz"));
+                if moved.contains("dance_jazz") {
+                    break;
+                }
+            }
+        } else {
+            assert!(persons["next"].is_string(), "its note is lost: {persons}");
+        }
+        while !told.iter().any(|told| told["ask"] == id("own")) {
+            let message = outcomes
+                .recv(Duration::from_secs(10))
+                .unwrap()
+                .expect("the first run's end");
+            told.push(serde_json::from_slice(&message.payload).unwrap());
+        }
+        let ended: Vec<&Value> = told
+            .iter()
+            .filter(|told| told["ask"] == id("own"))
+            .collect();
+        assert_eq!(ended.len(), 1, "{told:?}");
+        assert_eq!(ended[0]["outcome"], "dropped", "{told:?}");
+        assert_eq!(ended[0]["why"], "superseded", "{told:?}");
+        assert_eq!(ended[0]["cause"], format!("{skill}-own-cause"), "{told:?}");
+    }
+    assert!(
+        waits.try_recv().is_err(),
+        "a person's ask waited for a line"
+    );
+}
+
+/// A person's "what can you do?", asked by the mind as the FAQ skill's function: the run is
+/// nothing but its note, the lamp's own words on it, which goes back to the mind with the answer
+/// to word itself. The voice is asked for no line, and the run ends at once.
+#[test]
+fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
+    let dir = tempfile::Builder::new()
+        .prefix("nt")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/faq"),
+        &root.join("skills/faq"),
+    );
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    // Twice: the first is over by the second, never `under_way`.
+    for id in ["d-1-a1", "d-2-a1"] {
+        // Its start takes seconds, more on a busy machine.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let answer = loop {
+            let body = json!({"id": id, "cause": "l-1", "skill": "faq", "impulse": null,
+                "claim": {"source": "mind", "priority": "person",
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000},
+                "args": {"topic": "abilities"}});
+            let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) if answer["why"] != "busy" => break answer,
+                other => assert!(Instant::now() < deadline, "{other:?}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(answer["accepted"], true, "{answer}");
+        let note = answer["next"].as_str().unwrap();
+        assert!(note.starts_with("Answer their question"), "{note}");
+        assert!(note.contains("set timers and reminders"), "{note}");
+        let told = loop {
+            let message = outcomes
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the run's end");
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["ask"] == id {
+                break told;
+            }
+        };
+        assert_eq!(told["outcome"], "did", "{told}");
+        assert_eq!(told["cause"], "l-1", "{told}");
+    }
+    assert!(listener.accept().is_err(), "no line was asked");
+}
+
+/// A developer's skill that moves and lights beside its note (the tutorial's pep talk), asked by
+/// the mind as its function: the nod is made at once, and the note, what its developer wrote to
+/// be said, goes back with the answer. The voice is asked for no line.
+#[test]
+fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
+    let dir = tempfile::Builder::new()
+        .prefix("pt")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills/pep-talk"),
+        &root.join("skills/pep-talk"),
+    );
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    // The body's socket for a clip.
+    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
+    body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env_remove("PAI_BODY_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let answer = loop {
+        let body = json!({"id": "d-1-a1", "cause": "l-1", "skill": "pep-talk", "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call("d-1-a1", &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(answer["accepted"], true, "{answer}");
+    let note = answer["next"].as_str().expect("its note");
+    assert!(
+        note.starts_with("Give the person a short pep talk"),
+        "{note}"
+    );
+    let mut clip = [0; 512];
+    let length = body.recv(&mut clip).expect("the nod, at once");
+    let clip = String::from_utf8_lossy(&clip[..length]);
+    assert!(clip.contains("nod"), "{clip}");
+    assert!(listener.accept().is_err(), "no line was asked");
+}
+
+/// The tutorial's evening plan, whose work goes to an agent, asked by the mind as its function:
+/// a person's ask starts it, and its note goes back so the lamp says what it is starting. The
+/// lamp's own ask never does.
+#[test]
+fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
+    let dir = tempfile::Builder::new()
+        .prefix("w")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../sdk/guide/tutorials/skills/evening-plan");
+    let skill = root.join("skills/evening-plan");
+    copy(&guide, &skill);
+    copy(&guide.join("scripts"), &skill.join("scripts"));
+    // Put on from the Store: only such a skill, or one its owner pushed, may carry a script.
+    let installed = pai_skills::package::Installed {
+        sha256: "ab".repeat(32),
+        manifest: pai_skills::package::Manifest {
+            format: 1,
+            name: "evening-plan".into(),
+            version: "1.0.0".into(),
+            files: Vec::new(),
+        },
+        from_store: true,
+    };
+    fs::write(
+        skill.join(pai_skills::package::INSTALLED_FROM),
+        serde_json::to_vec(&installed).unwrap(),
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1").args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--state-dir".as_ref(),
+        root.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |id: &str, priority: &str| loop {
+        let body = json!({"id": id, "cause": "l-1", "skill": "evening-plan", "impulse": null,
+            "claim": {"source": "mind", "priority": priority,
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let own = ask("d-1-a1", "skill");
+    assert_eq!(own["accepted"], false, "{own}");
+    assert_eq!(own["why"], "needs_owner", "{own}");
+    let persons = ask("d-2-a1", "person");
+    assert_eq!(persons["accepted"], true, "{persons}");
+    let note = persons["next"].as_str().expect("what to say");
+    assert!(note.contains("think it over"), "{note}");
 }

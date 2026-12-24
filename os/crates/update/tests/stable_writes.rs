@@ -303,21 +303,25 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("4fab3d94a13b14f176666d3f81623c2139189a980f4ccf9ae9cecc9d95257d63")
+            Some("4586f9d1391553315b43f98d5b0e3f9cd7c504dbdb699b672470cabed047ee5a")
         }
-        "product/pai-choice.service" => {
-            Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
+        "product/pai-act.service" => {
+            Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
         }
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
         "product/pai-mind.service" => {
-            Some("ef5b2259e74304fec5a523a06468f23238444b6f07335e39e80a794db716af8b")
+            Some("93ca473ad0e8cc53bdb9657297ddd483d5fe78adb5b90bbb72546f715a474d91")
         }
         "product/pai-thought.service" => {
-            Some("97b808538f4ae6b323efe4ff9b641391cb3e0bb54d9a3877a73dd8d2b00096e3")
+            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
         "product/pai-call.service" => {
             Some("1bc90c6a0597e52312930d5e9646442941ba44c6fd962d08207ecd5ff46731f1")
+        }
+        // The mind's web look-ups, from its crate's folder (#12578).
+        "product/pai-search.service" => {
+            Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -399,9 +403,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // value changes, so an update or a rollback runs every skill as before.
         // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
         // lamp's sleep now. Text only: no key or value changes.
+        // #12713 (Brain v3): pose has no "okay" of its own: its say step and
+        // `speak = true` are gone, so the stand is asked at once.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "d11b8010e1d089aaf53a62457f4496672708044c487ba39013d0ca56d8a624c7",
+            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -527,7 +533,9 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
          # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
-         InaccessiblePaths=-/var/lib/pai-gate\n",
+         InaccessiblePaths=-/var/lib/pai-gate\n\
+         # The day's descriptions of what the lamp saw (thought.md).\n\
+         InaccessiblePaths=-/var/lib/pai-thought\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
@@ -574,6 +582,14 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "lamp-4ace/pai-eyes.service",
         " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    // The head's aim is `pai-attention`'s alone, on `body/gaze_command`
+    // (#12761): the eyes send the body no aim, so their line names no body
+    // socket. pai-eyes takes an old line's --body-socket once and ignores it.
+    (
+        "product/pai-eyes.service",
+        " --body-socket /run/pai-body/gaze.sock",
         "",
     ),
     (
@@ -1338,7 +1354,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 73);
+    // `pai-search` (#12578).
+    assert_eq!(install::PRODUCT.len(), 74);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1376,8 +1393,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // the product's and lamp-4ace's record's; and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
-    // ruling 1 of 23 Dec 2026 (`added_digest`).
-    assert_eq!(build.units.len(), 88);
+    // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
+    assert_eq!(build.units.len(), 89);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

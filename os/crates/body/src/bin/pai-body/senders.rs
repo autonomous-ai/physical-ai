@@ -27,7 +27,7 @@ pub(super) enum Unit {
 }
 
 impl Unit {
-    fn of(name: &str) -> Option<Self> {
+    pub fn of(name: &str) -> Option<Self> {
         match name {
             "pai-voice.service" => Some(Self::Voice),
             "pai-control.service" => Some(Self::Control),
@@ -211,6 +211,14 @@ impl Judge {
                 replace: true,
             },
         }
+    }
+
+    /// Whether `who` may name its asks pai-control's (`control:<client>`,
+    /// `pai_body::moves::from_control`), the only asks whose `replace` the
+    /// body takes, and the lease holder's own: pai-control, or the
+    /// developer's own program, which stands for every part.
+    pub fn names_control(who: Who) -> bool {
+        matches!(who, Who::Part(Unit::Control) | Who::Own)
     }
 
     /// A request's claim held to `who`'s ceiling: the priority it gets, the

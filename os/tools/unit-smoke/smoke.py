@@ -9,9 +9,9 @@ import time
 
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
-DAEMONS = """actions call control expression health light memory npu
+DAEMONS = """act actions call control expression health light memory npu
 schedule seen skills tasks update world
-attention choice gate learn posture""".split()
+attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # peek is disabled without an owner drop-in. play is a compatibility stub.
 CLEAN_EXIT = {"peek", "play"}
@@ -42,6 +42,7 @@ EXCLUDED = {
     "setup-reset": "device-specific reset plan",
     "setup-wifi-restore": "saved WLAN configuration",
     "records": "requires a real voice service invocation ID even when inactive",
+    "search": "the search token pai-cloud makes",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
     "update-back": "requires a rollback transaction",
