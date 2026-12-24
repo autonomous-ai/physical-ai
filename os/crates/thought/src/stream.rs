@@ -2828,5 +2828,11 @@ pub fn picture(world: &Value) -> String {
             kept.remove("since_us");
         }
     }
+    // Which passing ids a face has had is for the programs that match a line to its person.
+    if let Some(Value::Array(people)) = picture.get_mut("people") {
+        for person in people.iter_mut().filter_map(Value::as_object_mut) {
+            person.remove("ids");
+        }
+    }
     Value::Object(picture).to_string()
 }

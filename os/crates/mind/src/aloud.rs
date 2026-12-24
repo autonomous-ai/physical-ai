@@ -42,6 +42,7 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
+        face: heard.face,
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
@@ -480,6 +481,7 @@ fn earlier(line: &Line) -> EarlierLine {
         },
         start_us: line.start_us,
         early: line.early,
+        face: line.face.clone(),
     }
 }
 
