@@ -31,7 +31,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
-          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
@@ -1003,6 +1003,7 @@ def scene_thought_talk(messages, report, args, requests):
 # YESTERDAY_LINE is the same line), and how the stream's opening heads it (`thought/src/day.rs`).
 YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 YESTERDAY_IN_OPENING = "your page for yesterday"
+YESTERDAY_WITHIN_MS = 10_000
 
 
 def page_lines(path):
@@ -1085,11 +1086,18 @@ def scene_thought_note(messages, report, args, requests):
         report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
     elif report.check(bool(stepped(args.thought_requests)), "stream-asked",
                       f"the stream's model was asked for {len(stepped(args.thought_requests))} step(s)"):
-        first = request_text(stepped(args.thought_requests)[0])
-        carried = YESTERDAY_IN_OPENING in first and YESTERDAY_LINE.lower() in first
-        report.check(carried, "opening-yesterday", "the stream's first request carries yesterday's page from memory"
-                     if carried else "the stream's first request has no yesterday's page "
-                     f"({'no heading' if YESTERDAY_IN_OPENING not in first else 'the heading, not the page'})")
+        # Not the first request alone: at a switch memory may come up a moment after the stream, which asks it again after 1, 2, 4
+        # and 8 s (World's 85f26ebc29; 3 to 7 s in Bench M2 (b)'s forced case, 30 before).
+        asks = stepped(args.thought_requests)
+        when_ms = lambda r: r["at_ms"] if "at_ms" in r else r["scene_us"] / 1000
+        has = lambda text: YESTERDAY_IN_OPENING in text and YESTERDAY_LINE.lower() in text
+        with_it = next((r for r in asks if has(request_text(r))), None)
+        late_ms = when_ms(with_it) - when_ms(asks[0]) if with_it else None
+        report.check(with_it is not None and late_ms <= YESTERDAY_WITHIN_MS, "opening-yesterday",
+                     f"yesterday's page from memory is in the stream's request {late_ms / 1000:.1f} s after its first "
+                     f"(at most {YESTERDAY_WITHIN_MS // 1000})" if with_it else
+                     f"none of the stream's {len(asks)} request(s) has yesterday's page "
+                     f"({'the heading, not the page' if any(YESTERDAY_IN_OPENING in request_text(r) for r in asks) else 'no heading'})")
 
 
 def scene_thought_hey(messages, report, args, requests):
@@ -1516,6 +1524,34 @@ def scene_first_unnamed(messages, report, args, requests):
     report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
     report.check(not said, "nothing-said", "nothing spoken in the 10 s after it" if not said else f"speaking at {ns(said)}")
+
+
+def scene_first_two_talking(messages, report, args, requests):
+    """Two people talking to each other: a glance, no butting in. Each line with no name is heard, never called or decided on,
+    and nothing is said from the first until he calls the lamp; the stream's one glance plays; then the call is answered in 3 s."""
+    lines = heard_lines(messages)
+    named = [m for m in lines if re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
+    theirs = [m for m in lines if m not in named and (not named or m.at_us < named[0].at_us)]
+    if not report.check(len(theirs) >= 3 and bool(named), "the-talk", f"{len(theirs)} line(s) with no name, then a call: {bool(named)}"):
+        return
+    first, call = theirs[0].at_us, named[0].at_us
+    faced = [m for m in theirs if (w := latest_before(messages, "world/state", m.at_us)) is None or looked_back(w)]
+    report.check(not faced, "looked-away", "he faced away from the lamp at each line" if not faced
+                 else f"he faced the lamp (or no `world/state`) at {ns(faced)}: the scene doesn't make the case")
+    opened = [m for line in theirs for m in verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
+    report.check(not opened, "not-called", "no line of theirs was taken as a call" if not opened else f"called at {ns(opened)}")
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and first <= m.at_us < call]
+    report.check(not decided, "not-answered", "no decision on their lines" if not decided else f"decided at {ns(decided)}")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and first <= m.at_us < call]
+    report.check(not said, "no-butting-in", "nothing spoken while they talked" if not said else f"speaking at {ns(said)}")
+    moves = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body" and first <= m.at_us < call]
+    did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"}
+    played = [m for m in moves if m.payload.get("id") in did]
+    report.check(len(moves) == 1 and len(played) == 1, "one-glance", f"{len(moves)} move(s) asked while they talked, {len(played)} played")
+    spoke = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= call), None)
+    ms = (spoke.at_us - call) / 1000 if spoke else None
+    report.check(ms is not None and ms <= ANSWER_MS * args.speed, "answers-when-called",
+                 f"called, it spoke after {ms:.0f} ms (at most {ANSWER_MS})" if spoke else "called, it never spoke")
 
 
 def verdicts_for(messages, line):
