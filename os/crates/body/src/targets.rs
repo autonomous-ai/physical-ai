@@ -81,6 +81,18 @@ fn fresh(header: &Header, now: Now<'_>) -> bool {
     }
 }
 
+/// How long ago a fresh message was sent, on the clock [`fresh`] judged it by:
+/// what it waited on the bus and in the queue before this step read it.
+fn waited(header: &Header, now: Now<'_>) -> Duration {
+    match header.stamp_clock(&now) {
+        StampClock::Monotonic => {
+            Duration::from_micros(now.monotonic_us.saturating_sub(header.at_us))
+        }
+        StampClock::Wall => Duration::from_millis(now.unix_ms.saturating_sub(header.at_unix_ms)),
+        StampClock::OtherBoot => Duration::ZERO,
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct MoodCommand {
@@ -116,7 +128,7 @@ impl Seen {
 pub struct Targets<T> {
     input: Subscriber,
     expected: &'static str,
-    decode: fn(&Message) -> Option<T>,
+    decode: fn(&Message, Duration) -> Option<T>,
     /// A virtual lamp's scene ([`Targets::on_scene`]): the same topic read
     /// on the scene's clock, for what the scene's parts stamp on it.
     scene: Option<Subscriber>,
@@ -124,7 +136,7 @@ pub struct Targets<T> {
 
 impl Targets<MoodCommand> {
     pub fn moods(bus: &Bus) -> io::Result<Self> {
-        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, MOOD, |m| {
+        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, MOOD, |m, _| {
             m.parse().ok()
         })
     }
@@ -156,11 +168,12 @@ impl Targets<Aimed> {
             #[serde(default)]
             age_ms: Option<u32>,
         }
-        Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m| {
+        Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m, waited| {
             let Command { face, age_ms } = m.parse().ok()?;
             Some(Aimed {
                 seen: Seen { face },
-                age: age_ms.map(|ms| Duration::from_millis(ms.into())),
+                // Said as the aim was sent: its wait since is added.
+                age: age_ms.map(|ms| Duration::from_millis(ms.into()) + waited),
             })
         })
     }
@@ -172,7 +185,7 @@ impl<T> Targets<T> {
         topic: &str,
         expected: &'static str,
         writers: &'static [Writer],
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
     ) -> io::Result<Self> {
         // Checked subscriptions never read the unauthenticated retained file.
         let input = bus.subscribe_from(topic, crate::ask::SOURCE, expected, writers)?;
@@ -229,7 +242,7 @@ impl<T> Targets<T> {
     fn newest_of(
         input: &mut Subscriber,
         expected: &'static str,
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
         deadline: Instant,
         most: usize,
     ) -> Option<T> {
@@ -250,15 +263,15 @@ impl<T> Targets<T> {
     fn accept(
         input: &Subscriber,
         expected: &'static str,
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
         message: &Message,
     ) -> Option<T> {
-        let h = &message.header;
+        let (h, now) = (&message.header, input.now());
         let wanted = h.kind == Kind::Latest
             && h.type_name.as_deref() == Some(expected)
-            && fresh(h, input.now())
+            && fresh(h, now)
             && message.payload.len() <= 512;
-        wanted.then(|| decode(message)).flatten()
+        wanted.then(|| decode(message, waited(h, now))).flatten()
     }
 }
 
@@ -673,8 +686,15 @@ mod tests {
         let mut aged = serde_json::to_value(face).unwrap();
         aged["age_ms"] = json!(180);
         eyes.publish_json(5, &aged).unwrap();
-        let age = Some(Duration::from_millis(180));
-        assert_eq!(input.newest(), Some(Aimed { seen: face, age }));
+        let aimed = input.newest().expect("the aim");
+        assert_eq!(aimed.seen, face);
+        let said = Duration::from_millis(180);
+        assert!(aimed.age.is_some_and(|age| age >= said), "{aimed:?}");
+        // What it waited in the queue is part of its picture's age.
+        eyes.publish_json(6, &aged).unwrap();
+        std::thread::sleep(Duration::from_millis(40));
+        let age = input.newest().and_then(|aimed| aimed.age).expect("an age");
+        assert!(age >= said + Duration::from_millis(39), "{age:?}");
     }
 
     fn face_at(x: f32) -> Seen {
