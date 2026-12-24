@@ -611,6 +611,10 @@ pub struct ActRequest {
     /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnMove>,
+    /// The work for the agent, whole and in the person's words, for a task longer than `what`
+    /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<String>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -626,6 +630,8 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// A task's arg that starts work: the id of the ask that offered it.
+    pub const START: &str = "start";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -665,6 +671,15 @@ impl ActRequest {
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());
+        }
+        if self.action.kind == ActionKind::Task {
+            match self.action.args.get(Self::START) {
+                Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
+                Some(_) => return invalid("args.start is an ask's id".into()),
+                None => {}
+            }
+        } else if self.work.is_some() {
+            return invalid("only a task has work".into());
         }
         self.action.check()
     }

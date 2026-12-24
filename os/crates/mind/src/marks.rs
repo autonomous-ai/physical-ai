@@ -72,6 +72,7 @@ impl Marked {
             },
             when,
             drawn: None,
+            work: None,
         })
     }
 }

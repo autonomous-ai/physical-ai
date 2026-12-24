@@ -11,7 +11,8 @@
 //! - `skill`: `skills/run`.
 //! - `timer`, `call`: `actions/call`.
 //! - `note`: `memory/note`.
-//! - `task`: passed over as not carried yet, until its part's ask is agreed.
+//! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
+//!   person's yes ([`tasks`]).
 //!
 //! It decides nothing about meaning: no word lists, no paces, no caps (the
 //! product owner, 23 Dec 2026). Only safety and privacy hold: an unheard or
@@ -27,6 +28,7 @@ pub mod opening;
 pub mod phrases;
 mod record;
 mod talks;
+pub mod tasks;
 pub mod turns;
 
 use pai_bus::{
@@ -91,6 +93,9 @@ struct Answer {
     replied: Replied,
     /// The talk it answers for, whose end is told here: nothing else names it.
     talk: Option<Ended>,
+    /// The work for the agent it answers for, told here as far as `pai-tasks` doesn't
+    /// ([`Replied::ends`]).
+    work: Option<Ended>,
 }
 
 /// How the talker answered a talk.
@@ -112,6 +117,8 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
+    /// Of work for the agent: how the ask ended, when `pai-tasks` tells no end of it.
+    ends: Option<Went>,
 }
 
 impl Replied {
@@ -208,7 +215,8 @@ impl Ended {
             who: self.who,
             what: self.what,
             outcome: went,
-            why: Some(why.to_owned()),
+            // What was done has no reason to give.
+            why: (!why.is_empty()).then(|| why.to_owned()),
             by: None,
             by_ask: None,
             from: None,
@@ -666,14 +674,10 @@ impl Act {
                 return;
             }
         };
-        // A marked act has its own way in, and the talker words a talk itself.
-        // A task has no part to answer for it yet, and only the stream keeps
-        // notes this way.
+        // A marked act has its own way in, the talker words a talk itself, and
+        // only the stream keeps notes this way.
         if request.when.is_some()
-            || matches!(
-                request.action.kind,
-                ActionKind::Talk | ActionKind::Task | ActionKind::Note
-            )
+            || matches!(request.action.kind, ActionKind::Talk | ActionKind::Note)
         {
             self.reply(call, refused("not_carried"));
             return;
@@ -707,7 +711,13 @@ impl Act {
                 behind: self.turns.ahead_of(&request),
                 ..ActAskReply::default()
             },
-            turns::Taken::Passed(why) => refused(why),
+            // Refused here, so pai-tasks was never asked: an offer it was to start still stands.
+            turns::Taken::Passed(why) => ActAskReply {
+                result: (request.action.kind == ActionKind::Task
+                    && request.action.args.contains_key(ActRequest::START))
+                .then(|| json!({"waits": true})),
+                ..refused(why)
+            },
         };
         self.taken(&request, taken, now_us);
         if by_its_part {
@@ -761,15 +771,6 @@ impl Act {
     /// What became of a request: sent, told on `act/turns`, and journaled.
     fn taken(&mut self, request: &ActRequest, taken: turns::Taken, now_us: u64) {
         match taken {
-            // No part takes a task by itself yet, so nothing else would tell its end.
-            turns::Taken::Given(turns::Ask::Other {
-                id,
-                kind: pai_msgs::ActionKind::Task,
-            }) => {
-                let gate = self.gate(now_us);
-                self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
-                self.tell(request, "passed", Some("not_carried"), now_us);
-            }
             turns::Taken::Given(ask) => {
                 self.tell(request, "given", None, now_us);
                 self.send(ask, now_us);
@@ -800,8 +801,8 @@ impl Act {
         }
     }
 
-    /// One act to its part: the light on `light/request` at once, what isn't
-    /// carried yet let go, the rest on the asks' thread.
+    /// One act to its part: the light on `light/request` at once, the rest on
+    /// the asks' thread.
     fn send(&mut self, ask: turns::Ask, now_us: u64) {
         match ask {
             turns::Ask::Light {
@@ -840,11 +841,6 @@ impl Act {
                     };
                     self.end(ended, Went::Failed, "not_sent", now_us);
                 }
-            }
-            turns::Ask::Other { id, kind } => {
-                (self.note)(format!("act/request {id}: {kind:?} not carried yet"));
-                let gate = self.gate(now_us);
-                self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
             }
             ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
@@ -1082,7 +1078,13 @@ impl Act {
                 self.record.light(&show, now_us);
             }
         }
-        while let Ok(Answer { id, replied, talk }) = self.answers.try_recv() {
+        while let Ok(Answer {
+            id,
+            replied,
+            talk,
+            work,
+        }) = self.answers.try_recv()
+        {
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
@@ -1099,6 +1101,9 @@ impl Act {
                     None => None,
                 };
                 self.talks.answered(talk, say);
+            }
+            if let (Some(work), Some(went)) = (work, replied.ends) {
+                self.end(work, went, &replied.why, now_us);
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
                 let (_, call) = self.asking.swap_remove(at);
@@ -1408,6 +1413,7 @@ struct Parts {
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
+    tasks: Sender<turns::Ask>,
 }
 
 impl Parts {
@@ -1419,21 +1425,21 @@ impl Parts {
             mind: part("act-mind"),
             actions: part("act-actions"),
             memory: part("act-memory"),
+            tasks: part("act-tasks"),
         }
     }
 
-    /// `ask` to its part's thread. The light and what isn't carried yet never
-    /// come here ([`Act::send`]).
+    /// `ask` to its part's thread. The light never comes here ([`Act::send`]).
     fn send(&self, ask: turns::Ask) {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
-            turns::Ask::Move { .. }
-            | turns::Ask::End { .. }
-            | turns::Ask::Light { .. }
-            | turns::Ask::Other { .. } => &self.body,
+            turns::Ask::Task { .. } => &self.tasks,
+            turns::Ask::Move { .. } | turns::Ask::End { .. } | turns::Ask::Light { .. } => {
+                &self.body
+            }
         };
         let _ = part.send(ask);
     }
@@ -1449,6 +1455,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
         let mut memory = None::<Client>;
+        let mut tasks = None::<tasks::Work>;
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -1460,15 +1467,30 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 }),
                 _ => None,
             };
+            let work = match &ask {
+                turns::Ask::Task { line, start, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: line.clone(),
+                    who: pai_msgs::Actor::Tasks,
+                    what: if start.is_some() { "run" } else { "prepare" }.to_owned(),
+                }),
+                _ => None,
+            };
             let clients = Clients {
                 body: &mut body,
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
                 memory: &mut memory,
+                tasks: &mut tasks,
             };
             let replied = act(&bus, clients, ask);
-            let answer = Answer { id, replied, talk };
+            let answer = Answer {
+                id,
+                replied,
+                talk,
+                work,
+            };
             if answers.send(answer).is_err() {
                 return;
             }
@@ -1485,6 +1507,8 @@ struct Clients<'a> {
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
+    /// `pai-tasks`, with the work it has prepared.
+    tasks: &'a mut Option<tasks::Work>,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -1642,8 +1666,46 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 .and_then(|client| client.call(&note.id, &asked, ACT_WAIT));
             taken(reply, clients.memory)
         }
-        // The light is sent at once, and the rest isn't carried yet.
-        Ask::Light { .. } | Ask::Other { .. } => Replied::refused("not_here"),
+        Ask::Task {
+            id,
+            line,
+            work,
+            start,
+            priority,
+        } => {
+            let asked = tasks::TaskAsk {
+                id,
+                cause: line,
+                claim: claim(priority),
+            };
+            let tasks = clients
+                .tasks
+                .get_or_insert_with(|| tasks::Work::new(bus.clone()));
+            match start {
+                None => match tasks.offer(&asked, &work) {
+                    // Nothing started: the asker still has to ask the person.
+                    Ok(target) => Replied {
+                        result: Some(json!({"prepared": true, "target": target})),
+                        ends: Some(Went::Did),
+                        ..Replied::taken()
+                    },
+                    Err(why) => Replied {
+                        ends: Some(Went::Dropped),
+                        ..Replied::refused(&why)
+                    },
+                },
+                Some(of) => match tasks.start(&asked, &of) {
+                    Ok(()) => Replied::taken(),
+                    Err(not) => Replied {
+                        ends: (!not.sent).then_some(Went::Dropped),
+                        result: Some(json!({"waits": not.waits})),
+                        ..Replied::refused(&not.why)
+                    },
+                },
+            }
+        }
+        // The light is sent at once.
+        Ask::Light { .. } => Replied::refused("not_here"),
     }
 }
 
@@ -2447,13 +2509,8 @@ mod tests {
         ] {
             act.taken(&request(id, kind, what), turns::Taken::Passed(why), 7);
         }
-        // A task no part takes by itself, though its turn came.
         let task = request("9-7", "task", "find the news");
-        let ask = turns::Ask::Other {
-            id: "9-7".into(),
-            kind: pai_msgs::ActionKind::Task,
-        };
-        act.taken(&task, turns::Taken::Given(ask), 7);
+        act.taken(&task, turns::Taken::Passed("held"), 7);
         // One line said it wasn't for the lamp: the outcome says no more than `act/turns` does.
         act.taken(
             &request("9-6", "talk", "answer them"),
@@ -2480,7 +2537,7 @@ mod tests {
                 ("9-1", "talk", "held"),
                 ("9-2", "run.dance", "busy"),
                 ("9-3", "light", "held"),
-                ("9-7", "task", "not_carried"),
+                ("9-7", "task", "held"),
                 ("9-6", "talk", "held"),
             ]
         );
@@ -2522,6 +2579,7 @@ mod tests {
                     ..Replied::refused(why)
                 },
                 talk: Some(talk(id)),
+                work: None,
             };
             answers_in.send(answer).unwrap();
         }
@@ -2614,6 +2672,7 @@ mod tests {
                 ..Replied::taken()
             },
             talk: Some(talk("9-0")),
+            work: None,
         };
         answers_in.send(answer).unwrap();
         act.read(7);
