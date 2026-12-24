@@ -87,7 +87,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
-`pai-skills` được gửi loại này. Body kiểm tra nó như khi nhận qua socket: tầm với
+`pai-skills` được gửi loại này, hoặc `pai-act` khi chuyển nguyên vẹn động tác của skill. Body kiểm tra nó như khi nhận qua socket: tầm với
 của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
 giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
 của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Body không chơi được thì trả lời
