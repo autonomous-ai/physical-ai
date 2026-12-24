@@ -160,10 +160,11 @@ Stage 2, the idle life (#12464). It builds on "One turn-giver, and it queues" (0
 - **`fold`** lowers it to its folded pose. What the body does once folded stays its own: with `--body v2`, torque off after two seconds with nothing asked.
 - **Each is a turn that ends when the lamp is there.** Its `robot/outcome` is `did` then, at once if it is there already, and `failed` with why if it can't get there. What was asked next follows.
 - **The posture then stays until something changes it.** No time ends it. These do:
-  - the next `stand` or `fold`;
+  - the next `stand` or `fold`, whoever asks it: the model knows whose the last one was (below);
   - **a person**: spoken to, called by name or asked for a move, a folded lamp stands, as today. It doesn't fold in the middle of that by its own ask, since a person's ask goes first (0.113);
   - **a move the lamp asks of itself while folded** stands it first, as today. It then stays up until it chooses to fold;
   - **the body's own safety**: load, heat, a hand, a slump, unplugging, a pause and a hand's sleep fold it or hold it as today. A `stand` asked meanwhile ends `failed` with that why, and isn't kept for later.
+- **Who chose the posture is told, so the lamp's next thought doesn't undo what a person asked.** `act/now` gains `posture: {what: "stand" | "fold", id, asked_by: line id | null, since_us} | null`: the last of the two that ended `did`, from the request `pai-act` gave the turn to. The stream reads it beside `body/posture` ("Your body: folded, for 1 minute, because they asked you to"), and decides. It is told only while `body/posture` agrees with it: a fold for safety is told as that. Null when it isn't known, as after `pai-act` starts again. Nothing refuses the lamp's own `stand`.
 - **When nobody can choose, the lamp folds once nobody is there.** With a person there it stays as it is, so one failed step never folds it in front of them. Somebody there is `world/state`'s own word; not known counts as nobody.
   - **The stream can't think:** `pai-thought` is gone, asleep or offline, or its model doesn't answer (no internet, the usage limit). `pai-act` asks `fold`, after any turn that plays or waits.
   - **`pai-act` is gone:** its `act/now` is older than it is good for. The body folds by itself, from `room/presence`, which it reads today.
