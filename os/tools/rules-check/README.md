@@ -18,7 +18,8 @@ or "at most" lines given to a model. It prints a row for each, ready to paste.
 | `call/asked.rs STOPS` | `judgment` | 24 Dec audit: a word list decides what "stop" is |
 | `prompts/record.md Never say …` | `judgment` | 24 Dec audit |
 
-- **place:** `crate/file NAME`, the file's path under the crate's `src/`. A line in a prompt file goes into
+- **place:** `crate/file NAME`, the file's path under the crate's `src/`, or `crate/file Type::NAME` for one inside an
+  `impl`. A line in a prompt file goes into
   `register/prompts.tsv`, under the file's name.
 - **kind:** `safety`, `signal`, `reflex` or `plumbing` for a rule that stays; `judgment` for one that should be the
   model's.

@@ -12,7 +12,8 @@ rule:
           that talk to a model).
 
 No tool can tell which of these decide something, so the author says it: each needs a row in the register beside this
-script, `place<TAB>kind<TAB>why`. The place is printed ready to paste, as `crate/file NAME`; its row goes into
+script, `place<TAB>kind<TAB>why`. The place is printed ready to paste, as `crate/file NAME`, or
+`crate/file Type::NAME` for one inside an `impl`; its row goes into
 register/<crate>.tsv, in sorted order (a file per crate, so two pull requests seldom meet in one). A line in a prompt
 file goes into register/prompts.tsv. The kinds are design-rules.md's section 2:
 
@@ -21,7 +22,7 @@ file goes into register/prompts.tsv. The kinds are design-rules.md's section 2:
   audit found. A judgment the change itself adds fails, unless its why cites the PM's ruling as `ruled c<comment id>`.
 
 A reviewer reads the new rows: calling a judgment "plumbing" is there to be seen in the diff. A rule that moved (the
-same name gone from another place in the same change) isn't new. A changed value is printed and doesn't fail.
+same name and value gone from another place in the same change) isn't new. A changed value is printed and doesn't fail.
 Left out: a message type's VERSION, and the crates that never run on a robot (sim, voice-eval).
 Not found: a bare number in a comparison (`if n > 3`), and a rule written as plain code. Those stay the reviewer's.
 
@@ -42,7 +43,11 @@ NUMBER = r"(?:u8|u16|u32|u64|u128|i8|i16|i32|i64|i128|usize|isize|f32|f64)"
 NAMED = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const|static)\s+([A-Z][A-Z0-9_]*)\s*:\s*([^=]+?)\s*=\s*(.*)$")
 RULE_TYPE = re.compile(rf"^(?:{NUMBER}|(?:std::time::|core::time::)?Duration|&?(?:'static )?\[.*(?:str|\b{NUMBER}\b|Duration).*\])$")
 BARE = re.compile(r"Duration::from_(?:secs|millis|micros|nanos|mins|hours)(?:_f32|_f64)?\(\s*[0-9][0-9_.]*\s*\)")
-STRING = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
+# Comments and character literals are read as themselves, so a quote mark inside one (`'"'`) opens no string.
+OWNER = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl(?:<.*?>)?\s+(?:.*\sfor\s+)?&?(?:\w+::)*(?P<type>\w+)|"
+                   r"(?:const\s+|async\s+)*(?:fn|mod|trait)\s+(?P<name>\w+))")
+STRING = re.compile(r'''//[^\n]*|/\*.*?\*/|b?'(?:\\[^\n']+|\\'|[^'\\\n])'|'''
+                    r'''(?<!\w)b?r(?P<hash>\#*)"(?P<raw>.*?)"(?P=hash)|"(?P<text>(?:[^"\\]|\\.)*)"''', re.S)
 SAYS = re.compile(r"\b(?:never|always|at most|no more than|do not|don't)\b", re.I)
 TALKS_TO_A_MODEL = {"thought", "mind", "learn", "memory", "skills"}
 PROMPT_FILE = re.compile(r"^os/(?:deploy/(?:robots/[^/]+/thought|character)/.*|crates/[^/]+/src/.*prompt[^/]*)\.(?:md|txt)$")
@@ -53,19 +58,21 @@ def is_test(path):
 
 
 def without_tests(text):
-    """The source without its `#[cfg(test)]` items and its comment lines (rustfmt closes an item at its own indent)."""
+    """The source without its `#[cfg(test)]` items and its comment lines. An item is a module, a function, a statement, a
+    field or an argument: rustfmt closes a block at its own indent, and a line further left is past the item."""
     kept, indent, waiting = [], None, False
     for line in text.splitlines():
         body = line.strip()
         lead = len(line) - len(line.lstrip())
+        if indent is not None and body and lead < indent:
+            indent = None   # past the item: this line is the code after it
         if indent is not None:
             if waiting:
-                if body.startswith("#["):
-                    continue
-                waiting = False
-                if body.endswith((";", "}")):
-                    indent = None
-            elif lead == indent and body.startswith("}"):
+                if body and not body.startswith(("#[", "//")):
+                    waiting = False
+                    if body.endswith((";", "}", ",")):
+                        indent = None
+            elif lead == indent and body.startswith(("}", "]", ")")) and not body.endswith("{"):
                 indent = None
             continue
         if body.startswith("#[cfg(test)]"):
@@ -76,12 +83,42 @@ def without_tests(text):
     return "\n".join(kept)
 
 
+def strings(code):
+    """The text of every string in the code, raw ones too."""
+    for hit in STRING.finditer(code):
+        text = hit["raw"] if hit["raw"] is not None else hit["text"]
+        if text is not None:
+            yield text
+
+
 def sentences(text):
     """The sentences that tell a model never, always, at most: spaces folded, so re-wrapping a prompt adds none."""
     folded = " ".join(re.sub(r"\\\s*\n\s*", "", text).split())
     for sentence in re.split(r"(?<=[.!?:;])\s+", folded):
         if SAYS.search(sentence) and len(sentence.split()) >= 4:
             yield sentence.strip()
+
+
+def whole_value(first, after):
+    """A named rule's value to its `;`, spaces and the last comma out, so a list on several lines is read whole."""
+    value = first
+    for line in after[:400]:
+        if value.rstrip().endswith(";"):
+            break
+        value += line
+    return re.sub(r",(?=[\])])", "", re.sub(r"\s", "", value)).rstrip(";")
+
+
+def owner(lines, n):
+    """What a named rule inside a block belongs to, as `BodyPosture::`: one file says EVERY once for each message."""
+    lead = len(lines[n]) - len(lines[n].lstrip())
+    for line in reversed(lines[:n]):
+        if lead and line.strip() and len(line) - len(line.lstrip()) < lead:
+            block = OWNER.match(line)
+            if block:
+                return (block["type"] or block["name"]) + "::"
+            lead = len(line) - len(line.lstrip())
+    return ""
 
 
 def rules(files):
@@ -97,31 +134,35 @@ def rules(files):
         if crate in OFF_THE_ROBOT:
             continue
         where = crate + "/" + path.split("/src/", 1)[1]
-        for line in code.splitlines():
+        lines = code.splitlines()
+        for n, line in enumerate(lines):
             named = NAMED.match(line)
             if named and RULE_TYPE.match(named[2]) and named[1] != "VERSION":
-                found[("number", where, named[1])] += 1
-                values[(where, named[1])] = named[3]
+                name = owner(lines, n) + named[1]
+                found[("number", where, name)] += 1
+                values[(where, name)] = whole_value(named[3], lines[n + 1:])
             elif not named:
                 found.update(("bare", where, re.sub(r"\s", "", hit)) for hit in BARE.findall(line))
         if crate in TALKS_TO_A_MODEL or "prompt" in path:
-            for string in STRING.findall(code):
+            for string in strings(code):
                 found.update(("prompt", where, s) for s in sentences(string))
     return found, values
 
 
-def added(base, head):
-    """What head has more of than base, a rule that only moved to another place left out."""
+def added(base, head, old, new):
+    """What head has more of than base. A rule gone from one place and found in another with the same value only moved;
+    the same name with another value is a new rule (`WITHIN` and `EVERY` are in many files)."""
     gone = Counter()
-    for (kind, _, what), n in (base - head).items():
-        gone[(kind, what)] += n
-    new = []
+    for (kind, where, what), n in (base - head).items():
+        gone[(kind, what, old.get((where, what)))] += n
+    more = []
     for (kind, where, what), n in sorted((head - base).items()):
-        moved = min(n, gone[(kind, what)])
-        gone[(kind, what)] -= moved
+        key = (kind, what, new.get((where, what)))
+        moved = min(n, gone[key])
+        gone[key] -= moved
         if n > moved:
-            new.append((kind, where, what))
-    return new
+            more.append((kind, where, what))
+    return more
 
 
 def place(where, what):
@@ -209,7 +250,7 @@ def main(argv=None):
     except ValueError as error:
         print(f"rules-check: {error}", file=sys.stderr)
         return 2
-    more = added(was, now)
+    more = added(was, now, old, new)
     for key in sorted(k for k in old if k in new and old[k] != new[k]):
         print(f"note: {place(*key)} changed: {old[key][:60]} -> {new[key][:60]}")
     why = problems(more, rows)
