@@ -5479,6 +5479,36 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     assert!(back <= 12, "it swung back {back} of {farthest}");
 }
 
+/// "I heard you" (0.142) asks for a look as each line begins, before anyone
+/// knows whether it has words, so a sound asks for one too (Reviewer 1 on
+/// #12879). Someone sits there quietly and the room makes a sound every 5 s,
+/// longer than the gaze waits to go home: the head is on them from the first,
+/// and doesn't go home and come again at each.
+#[test]
+fn sounds_with_no_words_do_not_send_the_head_to_someone_and_home_again() {
+    let (mut lamp, clock) = folded(Duration::from_secs(30));
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let mut next = Duration::from_secs(15);
+    let (looks, farthest, back) =
+        looked_at_a_person(lamp, clock, Duration::from_secs(14), move |now| {
+            let due = now >= next;
+            if due {
+                next = now + Duration::from_secs(5);
+            }
+            due
+        });
+    assert_eq!(looks, 3);
+    assert!((125..=150).contains(&farthest), "went {farthest} of 137");
+    assert!(back <= 12, "it went home {back} of {farthest}");
+}
+
 /// Someone comes to a folded lamp, and the look at them is asked before it has
 /// risen (Reviewer 4 on #12831). The base turns part of the way as the lamp
 /// rises, and the look, which begins once it stands, turns the rest: measured
