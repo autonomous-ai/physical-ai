@@ -304,6 +304,15 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
     }
+    // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
+    for step in &outcome.undone {
+        went.push_str(&format!(
+            "; its {} {}, {}",
+            step.what,
+            named(&step.outcome),
+            step.why
+        ));
+    }
     let what = outcome.what.clone();
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
@@ -1263,6 +1272,19 @@ mod tests {
         );
         // None is among those that start a step.
         assert!(fresh.events.is_empty());
+        // A skill's run says what of it wasn't done.
+        let danced: RobotOutcome = serde_json::from_value(serde_json::json!({
+            "ask": "run-6-0", "who": "skills", "what": "run", "outcome": "did", "at_us": 5,
+            "took_ms": 1,
+            "undone": [{"what": "light", "outcome": "failed", "why": "not_reached"}],
+        }))
+        .unwrap();
+        danced.check().unwrap();
+        outcome_told(&danced, "run", 9, &mut fresh);
+        assert_eq!(
+            fresh.own.last().unwrap(),
+            "your ask: run (did; its light failed, not_reached)"
+        );
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.
