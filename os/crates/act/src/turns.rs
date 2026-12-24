@@ -2896,9 +2896,10 @@ mod tests {
         assert_eq!(taken, Taken::Passed("empty"));
     }
 
-    /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
+    /// The mood's light is no light of the mind's to go down or up from.
     #[test]
     fn a_dim_never_goes_down_from_the_moods_light() {
+        let no = &unjudged;
         let mut turns = Turns::new();
         turns.person_light(pai_msgs::Light::new(true, "blue", 5).unwrap());
         let mut glow = req("feeling-1", "feeling", "expression", "light", "yellow");
@@ -2942,6 +2943,7 @@ mod tests {
         );
     }
 
+    /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
     #[test]
     fn a_light_marked_in_the_words_outlasts_them() {
         const { assert!(SAID_LIGHT_US > HOLDS_US && SAID_LIGHT_US < pai_msgs::Claim::MOST_US) };

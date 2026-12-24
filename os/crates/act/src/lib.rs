@@ -2809,9 +2809,6 @@ mod tests {
             .clone()
     }
 
-    /// A light is an ask of its own, with its id and cause, so the ring
-    /// tells how it went; a `settle` gives the light back with no id and its
-    /// claim already lapsed, and is never told itself as dropped.
     /// Each cause of the mood's has a name of its own at the ring, never the
     /// mind's, so a feeling renewed twice a second ends no light the mind asked.
     #[test]
@@ -2840,6 +2837,9 @@ mod tests {
         assert_eq!(lift.id.as_deref(), Some("notice-1"));
     }
 
+    /// A light is an ask of its own, with its id and cause, so the ring
+    /// tells how it went; a `settle` gives the light back with no id and its
+    /// claim already lapsed, and is never told itself as dropped.
     #[test]
     fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
         let shown = |back: bool, lasts_us: u64| Shown {
