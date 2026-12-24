@@ -3,13 +3,13 @@
 //! planner opens no device and starts no background worker.
 
 mod alive;
-pub mod big;
 mod catalogue;
 mod engine;
 pub mod feeling;
 pub mod gesture;
 pub mod glow;
 pub mod local_time;
+pub mod moves;
 pub mod notice;
 pub mod replay;
 pub mod runtime;

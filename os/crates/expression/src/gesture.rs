@@ -40,6 +40,24 @@ const DRAWN: [(&str, f32, f32); 17] = [
     ("stretching", 0.5, 0.0),
 ];
 
+/// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
+/// authored from the design's table, as no recording gives them. One that suits two feelings is here
+/// twice: a droop is as good for a cold sag as for a warm one, and a look away for a fright as for
+/// shyness.
+const OF_THE_HEAD: [(&str, [f32; 3]); 11] = [
+    ("perk_up", [1.0, 1.0, 1.0]),
+    ("peek", [0.5, 1.0, 1.0]),
+    ("lean", [0.25, 1.0, 1.0]),
+    ("bob", [0.75, 1.0, 0.0]),
+    ("tilt", [0.5, 0.0, 0.0]),
+    ("look_down", [0.0, -1.0, 0.0]),
+    ("look_down", [0.0, 1.0, 0.0]),
+    ("look_left", [1.0, -1.0, -1.0]),
+    ("look_right", [1.0, -1.0, -1.0]),
+    ("look_left", [0.0, 1.0, -1.0]),
+    ("look_right", [0.0, 1.0, -1.0]),
+];
+
 /// How fast a clip's joints go together, on the whole: counts a second.
 fn speed(clip: &pai_body::clips::Clip) -> f32 {
     let steps = clip.frames.windows(2);
@@ -80,9 +98,35 @@ fn all() -> &'static [(&'static str, Dials)] {
 
 /// The gestures for a feeling made of `felt`, the nearest first.
 pub fn nearest(felt: Dials) -> Vec<&'static str> {
-    let mut near: Vec<_> = all().iter().collect();
+    by_nearness(felt, all().iter().copied())
+}
+
+/// The head's move for a feeling made of `felt`: the nearest, with any other that is as near. There
+/// are few, so the next nearest is another feeling's: a droop after a laugh.
+pub fn nearest_of_the_head(felt: Dials) -> Vec<&'static str> {
+    let moves = OF_THE_HEAD.map(|(name, [energy, warmth, direction])| {
+        let dials = Dials {
+            energy,
+            warmth,
+            direction,
+        };
+        (name, dials)
+    });
+    let least = moves.iter().map(|(_, dials)| apart(&felt, dials));
+    let least = least.fold(f32::INFINITY, f32::min);
+    let near = moves
+        .into_iter()
+        .filter(|(_, dials)| apart(&felt, dials) <= least);
+    near.map(|(name, _)| name).collect()
+}
+
+fn by_nearness(
+    felt: Dials,
+    moves: impl IntoIterator<Item = (&'static str, Dials)>,
+) -> Vec<&'static str> {
+    let mut near: Vec<_> = moves.into_iter().collect();
     near.sort_by(|one, other| apart(&felt, &one.1).total_cmp(&apart(&felt, &other.1)));
-    near.into_iter().map(|(name, _)| *name).collect()
+    near.into_iter().map(|(name, _)| name).collect()
 }
 
 #[cfg(test)]
@@ -147,6 +191,30 @@ mod tests {
             ["shock", "fear"]
         );
         assert_eq!(nearest(pai_msgs::FeltKind::Confused.dials())[0], "confused");
+    }
+
+    /// The design's table at medium, and that every one is the body's own name.
+    #[test]
+    fn the_designs_feelings_find_a_move_of_the_head() {
+        use pai_msgs::FeltKind as Kind;
+        for (kind, moves) in [
+            (Kind::Curious, &["peek"][..]),
+            (Kind::Happy, &["perk_up"]),
+            (Kind::Excited, &["perk_up"]),
+            (Kind::Amused, &["bob"]),
+            (Kind::Playful, &["bob"]),
+            (Kind::Surprised, &["look_left", "look_right"]),
+            (Kind::Scared, &["look_left", "look_right"]),
+            (Kind::Shy, &["look_left", "look_right"]),
+            (Kind::Sad, &["look_down"]),
+            (Kind::Sleepy, &["look_down"]),
+            (Kind::Confused, &["tilt"]),
+        ] {
+            assert_eq!(nearest_of_the_head(kind.dials()), moves, "{kind:?}");
+        }
+        for (name, _) in OF_THE_HEAD {
+            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&name), "{name}");
+        }
     }
 
     /// One nobody designed.

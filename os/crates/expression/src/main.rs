@@ -375,7 +375,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     service = service.with_energy(&bus);
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
-    service = service.with_feeling_light(&bus).with_big_gestures(&bus);
+    service = service.with_feeling_light(&bus).with_feeling_moves(&bus);
     if scene.is_some() {
         service = service
             .with_light_on_host(&host, pai_ipc::monotonic_us)

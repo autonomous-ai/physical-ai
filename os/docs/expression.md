@@ -305,14 +305,19 @@ coming in and never going while it speaks) and `alive_engine::what_the_lamp_feel
 feeling nothing.
 
 
-### A big feeling's gesture
+### The move a feeling makes
 
-`strength: big` on `mood/state`'s `felt` plays one of v1's recorded gestures as the
-feeling begins (`crates/expression/src/big.rs`, the living lamp, #12872).
+A `medium` or a `big` feeling (`strength` of `mood/state`'s `felt`) makes one move as it
+begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
-- **Which:** the one nearest to the feeling's dials (`gesture::nearest`) that wasn't the
-  last one played. A gesture's warmth and direction are authored, its energy is how fast
-  the recording goes.
+- **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
+  (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
+  authored, its energy is how fast the recording goes.
+- **Which, at `medium`:** one of the body's moves of the head, the nearest
+  (`gesture::OF_THE_HEAD`, all authored): `perk_up` for happy and excited, `peek` for curious,
+  `bob` for amused and playful, `tilt` for confused, `look_down` for sad and sleepy,
+  `look_left` and `look_right` in turn for shy, scared and surprised. On a lamp whose roll
+  has no reach, only the lift of `tilt` shows.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
   rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
   played again.

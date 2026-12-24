@@ -608,8 +608,8 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
-    /// A big feeling's gesture (`big.rs`).
-    big: Option<(Publisher, crate::big::Big)>,
+    /// The move a medium or a big feeling makes (`moves.rs`).
+    moves: Option<(Publisher, crate::moves::Moves)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -702,7 +702,7 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
-            big: None,
+            moves: None,
             notice: crate::notice::Notice::default(),
             presence: None,
             hears: None,
@@ -785,9 +785,9 @@ impl Service {
         self
     }
 
-    /// Play a big feeling's gesture (`big.rs`), asked of `pai-act` on the bus this service reads,
+    /// Make the move of a medium or a big feeling (`moves.rs`), asked of `pai-act` on the bus this service reads,
     /// which on a scene is the scene's, as `pai-act` is on it.
-    pub fn with_big_gestures(mut self, bus: &Bus) -> Self {
+    pub fn with_feeling_moves(mut self, bus: &Bus) -> Self {
         match bus.publisher_declared(
             pai_msgs::ActRequest::TOPIC,
             &pai_msgs::ActRequest::declaration(),
@@ -796,9 +796,9 @@ impl Service {
             Ok(mut asks) => {
                 // On a scene its stamps are the scene clock's, and `pai-act` judges them by it.
                 asks.stamp_monotonic_clock();
-                self.big = Some((asks, crate::big::Big::default()));
+                self.moves = Some((asks, crate::moves::Moves::default()));
             }
-            Err(error) => eprintln!("pai-expression: no gesture for a big feeling: {error}"),
+            Err(error) => eprintln!("pai-expression: no move for a feeling: {error}"),
         }
         self
     }
@@ -1113,10 +1113,10 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
-        if let Some((asks, big)) = &mut self.big {
+        if let Some((asks, moves)) = &mut self.moves {
             let may = output.body.is_some() && !paused && self.engine.may_glow().begin;
-            if let Some(ask) = big.step(at_us, felt.as_ref(), may) {
-                eprintln!("pai-expression: a big feeling asks for {}", ask.action.what);
+            if let Some(ask) = moves.step(at_us, felt.as_ref(), may) {
+                eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
         }

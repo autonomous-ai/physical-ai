@@ -1641,7 +1641,7 @@ mod feeling_light {
                 .with_gate(&bus)
                 .with_mood_breath(&bus)
                 .with_feeling_light(&bus)
-                .with_big_gestures(&bus);
+                .with_feeling_moves(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };

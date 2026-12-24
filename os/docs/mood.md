@@ -33,9 +33,9 @@ that someone is low.
 
 The head ([expression.md](expression.md#the-feeling-in-the-head-brain-v3)), the
 ring ([alive.md](alive.md)) and the breath ([body.md](body.md)) read the dials and
-never the name. A `big` one also
-plays one gesture ([expression.md](expression.md#a-big-feelings-gesture)); `medium`
-looks as `small` does yet.
+never the name. A `medium` one
+also makes one move of the head, and a `big` one plays one gesture
+([expression.md](expression.md#the-move-a-feeling-makes)).
 
 **A test can ask for a feeling** (`mood/feel`, `pai_msgs::FeelAsk`), so that how
 it shows can be filmed and scored. As root, signed in to the lamp:

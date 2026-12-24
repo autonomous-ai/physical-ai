@@ -1,37 +1,43 @@
-//! A big feeling plays one whole-body gesture (the living lamp, #12872, section 3: "Strength sets
-//! the size"). Small and medium ask for none: they are the head's, the breath's and the ring's.
+//! The move a feeling makes as it begins (the living lamp, #12872, section 3: "Strength sets the
+//! size"). A small one makes none: it is the posture's and the light's. At medium the head joins, with
+//! one of the body's own head moves. A big one plays one of v1's whole-body gestures.
 //!
-//! Which one is found by what the feeling is made of ([`crate::gesture::nearest`]), never by its
-//! name, and is the nearest that wasn't the last one played, so it is not the same twice running.
+//! Which one is found by what the feeling is made of ([`crate::gesture::nearest`],
+//! [`crate::gesture::nearest_of_the_head`]), never by its name. Of the gestures it is the nearest that
+//! wasn't the last one played, so it is not the same twice running; of the head's few moves, the
+//! nearest, taking turns with one that is as near.
 //!
 //! It is asked of `pai-act` as every move is, at the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
-//! may show it. One that had begun before this program did has had its gesture.
+//! may show it. One that had begun before this program did has had its move.
 use pai_msgs::{ActFrom, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
 
 #[derive(Clone, Debug, Default)]
-pub struct Big {
+pub struct Moves {
     /// When this program first looked, and since when the feeling last answered holds.
     from_us: Option<u64>,
     since_us: Option<u64>,
     played: Option<&'static str>,
 }
 
-impl Big {
-    /// The gesture to ask at `now_us`, if one is due. `may`: the head may begin to show the
+impl Moves {
+    /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`).
     pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
         let from_us = *self.from_us.get_or_insert(now_us);
-        let felt = felt.filter(|felt| felt.strength == FeltStrength::Big)?;
+        let felt = felt?;
+        let near = match felt.strength {
+            FeltStrength::Small => return None,
+            FeltStrength::Medium => crate::gesture::nearest_of_the_head(felt.dials()),
+            FeltStrength::Big => crate::gesture::nearest(felt.dials()),
+        };
         let since_us = felt.since_us.filter(|since| *since >= from_us)?;
         if !may || self.since_us == Some(since_us) {
             return None;
         }
         self.since_us = Some(since_us);
-        let near = crate::gesture::nearest(felt.dials());
-        let gesture = near
-            .into_iter()
-            .find(|gesture| Some(*gesture) != self.played)?;
+        let other = near.iter().find(|gesture| Some(**gesture) != self.played);
+        let gesture = *other.or(near.first())?;
         self.played = Some(gesture);
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
@@ -68,24 +74,40 @@ mod tests {
     }
 
     /// Steps of 20 ms, as the planner's: what was asked and when.
-    fn run(big: &mut Big, from: u64, to: u64, felt: &Felt, may: bool) -> Vec<(u64, ActRequest)> {
+    fn run(
+        moves: &mut Moves,
+        from: u64,
+        to: u64,
+        felt: &Felt,
+        may: bool,
+    ) -> Vec<(u64, ActRequest)> {
         (from..to)
             .step_by(20_000)
-            .filter_map(|now| Some((now, big.step(now, Some(felt), may)?)))
+            .filter_map(|now| Some((now, moves.step(now, Some(felt), may)?)))
             .collect()
     }
 
     #[test]
-    fn a_big_feeling_plays_one_gesture_as_it_begins_and_a_smaller_one_none() {
+    fn a_feeling_makes_one_move_of_its_size_as_it_begins_and_a_small_one_none() {
         for (kind, name) in FeltKind::NAMED {
             for strength in [FeltStrength::Small, FeltStrength::Medium, FeltStrength::Big] {
-                let mut big = Big::default();
-                big.step(S, None, true);
-                let asks = run(&mut big, 2 * S, 60 * S, &felt(kind, strength, 2 * S), true);
-                if strength != FeltStrength::Big {
-                    assert!(asks.is_empty(), "{name} {strength:?}");
-                    continue;
-                }
+                let mut moves = Moves::default();
+                moves.step(S, None, true);
+                let asks = run(
+                    &mut moves,
+                    2 * S,
+                    60 * S,
+                    &felt(kind, strength, 2 * S),
+                    true,
+                );
+                let near = match strength {
+                    FeltStrength::Small => {
+                        assert!(asks.is_empty(), "{name}");
+                        continue;
+                    }
+                    FeltStrength::Medium => crate::gesture::nearest_of_the_head(kind.dials()),
+                    FeltStrength::Big => crate::gesture::nearest(kind.dials()),
+                };
                 let [(at, ask)] = &asks[..] else {
                     panic!("{name}: {asks:?}");
                 };
@@ -93,20 +115,21 @@ mod tests {
                 ask.check().unwrap();
                 assert_eq!(ask.cause.as_deref(), Some("t-2000000"));
                 assert_eq!(ask.from, ActFrom::Expression);
-                assert_eq!(ask.action.what, crate::gesture::nearest(kind.dials())[0]);
+                assert_eq!(ask.action.what, near[0]);
+                assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&near[0]));
             }
         }
     }
 
     #[test]
     fn the_same_feeling_again_is_not_the_same_gesture() {
-        let mut big = Big::default();
-        big.step(S, None, true);
+        let mut moves = Moves::default();
+        moves.step(S, None, true);
         let played: Vec<_> = (1..7)
             .map(|time| {
                 let since = time * 10 * S;
                 let glad = felt(FeltKind::Happy, FeltStrength::Big, since);
-                let asks = run(&mut big, since, since + 5 * S, &glad, true);
+                let asks = run(&mut moves, since, since + 5 * S, &glad, true);
                 assert_eq!(asks.len(), 1);
                 asks[0].1.action.what.clone()
             })
@@ -119,17 +142,17 @@ mod tests {
     #[test]
     fn it_waits_for_the_head_and_a_restart_plays_nothing_again() {
         let glad = felt(FeltKind::Happy, FeltStrength::Big, 2 * S);
-        let mut big = Big::default();
-        big.step(S, None, true);
-        assert!(run(&mut big, 2 * S, 8 * S, &glad, false).is_empty());
-        assert_eq!(run(&mut big, 8 * S, 20 * S, &glad, true)[0].0, 8 * S);
-        assert!(run(&mut Big::default(), 3 * S, 20 * S, &glad, true).is_empty());
+        let mut moves = Moves::default();
+        moves.step(S, None, true);
+        assert!(run(&mut moves, 2 * S, 8 * S, &glad, false).is_empty());
+        assert_eq!(run(&mut moves, 8 * S, 20 * S, &glad, true)[0].0, 8 * S);
+        assert!(run(&mut Moves::default(), 3 * S, 20 * S, &glad, true).is_empty());
         let undated = Felt {
             since_us: None,
             ..glad
         };
-        let mut big = Big::default();
-        big.step(S, None, true);
-        assert!(run(&mut big, 2 * S, 20 * S, &undated, true).is_empty());
+        let mut moves = Moves::default();
+        moves.step(S, None, true);
+        assert!(run(&mut moves, 2 * S, 20 * S, &undated, true).is_empty());
     }
 }
