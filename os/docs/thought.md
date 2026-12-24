@@ -74,7 +74,8 @@ second's word. When the pages differ from the opening's, they take the opening's
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 
-**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+**A forget,** of everything (`memory/forgot`) or of one thing (`memory/forgot_one`, contract 0.108).
+`pai-thought` reads both from `pai-memory.service` alone. On either it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far, the lamp's own lines and what waited for the next moment all
@@ -461,8 +462,7 @@ the day.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
   day at once, the description under way and the picture held, since any of them may hold what was
   forgotten; so does
-  a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
-  camera closes, the one under way and the picture held go. A factory reset wipes the folder.
+  a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the one under way and the picture held go. A factory reset wipes the folder.
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
@@ -480,9 +480,9 @@ the step was told. Nothing the stream does reads them, and no step waits for the
   and when each picture was taken, never a picture.
 - **`answered`:** all the model wrote, and how it ended.
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
-  (`care` on `hearing/line`), and each one after a forget of one thing, since the conversation goes on and
-  may still say it. Both end with a fresh conversation, once nothing said or noted before it, nor a
-  moment it chose to keep before it, is told either. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
+  (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor
+  a moment it chose to keep before it, is told either. A forget, of everything or of one thing, lets all of
+  that go. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
   out of the record too.
 - **Not in it:** the summaries of the day so far, and the descriptions of the pictures, which have their
   own day above. A summary is in the next step's text.

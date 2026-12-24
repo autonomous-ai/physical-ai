@@ -275,7 +275,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
     // sender, not `pai-memory.service`, so the program rightly refuses it.
     let forgets_taken = cfg!(not(target_os = "linux"));
-    // One thing forgotten first (contract 0.108): what it saw goes, the conversation doesn't.
+    // One thing forgotten first (contract 0.108): what it saw goes, and the conversation with it.
     if forgets_taken {
         assert!(
             std::fs::read_to_string(&seen_file)
@@ -302,8 +302,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         next_step(&mut steps, &mut program);
         let asked = standin.asked();
         assert!(
-            asked.last().unwrap().body.to_string().contains("line-7"),
-            "the conversation goes on"
+            !asked.last().unwrap().body.to_string().contains("line-7"),
+            "the conversation starts afresh"
         );
     }
     let mut forgets = bus

@@ -577,8 +577,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
-    // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
-    // which now finds none of what was forgotten, and the conversation starts afresh.
+    // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
+    // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
+    // the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
@@ -765,12 +766,11 @@ fn run(args: Args) -> Result<(), String> {
                     });
                 }
             }
+            // One thing's forget is as everything's here: the conversation may hold it anywhere, so
+            // it all goes (the PM's yes, #12831, 24 Dec 14:47).
             let one_forgotten = !take(&mut forgets_one).is_empty();
             let all_forgotten = !take(&mut forgets).is_empty();
-            if one_forgotten {
-                stream.forgot_one();
-            }
-            if all_forgotten {
+            if one_forgotten || all_forgotten {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -794,11 +794,8 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 stream.forget_said();
                 mood = None;
-            }
-            // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
-            // can't tell which description or picture shows what was forgotten. The conversation
-            // goes on after one thing's.
-            if all_forgotten || one_forgotten {
+                // What it saw goes too: it can't tell which description or picture shows what was
+                // forgotten.
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();

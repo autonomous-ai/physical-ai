@@ -3604,10 +3604,10 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     assert!(!last.words.is_empty());
 }
 
-/// After a forget of one thing the conversation goes on and may still say it: its steps leave no words
-/// and say so on `thought/step`, until a fresh one is told nothing said before it (contract 0.124).
+/// After a line of self-harm the record has none of the stream's words, over a wake too, until nothing
+/// from before it is told: a forget lets it all go (contract 0.124).
 #[tokio::test]
-async fn a_forget_of_one_thing_holds_back_the_conversations_words() {
+async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
     let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model, "opening".into()).recorded(hand, "qwen");
@@ -3632,31 +3632,33 @@ async fn a_forget_of_one_thing_holds_back_the_conversations_words() {
     }
     let (rows, said) = step(&mut stream, &kept, 1_000_000).await;
     assert!(rows.iter().any(|row| !row.words.is_empty()) && said.is_none());
-    stream.forgot_one();
+    let care = Fresh {
+        care: true,
+        ..Fresh::default()
+    };
+    stream.poll(9_000_000, &View::default(), care);
     let held = |rows: &[pai_msgs::memory_record::Row]| {
         rows.len() > 1
             && (rows.iter()).all(|row| {
-                row.withheld == Some(Withheld::Forgot)
-                    && row.words.is_empty()
-                    && row.parts.is_empty()
+                row.withheld == Some(Withheld::Care) && row.words.is_empty() && row.parts.is_empty()
             })
     };
     let (rows, said) = step(&mut stream, &kept, 10_000_000).await;
-    assert!(held(&rows) && said == Some(Withheld::Forgot), "{rows:?}");
+    assert!(held(&rows) && said == Some(Withheld::Care), "{rows:?}");
     // A wake's fresh conversation is still told what was said before it.
-    let party = Fresh {
+    let told = Fresh {
         said: vec![crate::stream::Said {
             at_us: 11_000_000,
-            text: "the party is on Friday".into(),
+            text: "I'm here with you".into(),
             cut: false,
         }],
         ..Fresh::default()
     };
-    stream.poll(11_000_000, &View::default(), party);
+    stream.poll(11_000_000, &View::default(), told);
     let _ = stream.afresh("opening".into());
     let (rows, said) = step(&mut stream, &kept, 20_000_000).await;
-    assert!(held(&rows) && said == Some(Withheld::Forgot), "{rows:?}");
-    // With those gone too, a fresh one has its words again.
+    assert!(held(&rows) && said == Some(Withheld::Care), "{rows:?}");
+    // A forget, of one thing too, lets those go: a fresh one has its words again.
     let _ = stream.afresh("opening".into());
     stream.forget_said();
     let (rows, said) = step(&mut stream, &kept, 30_000_000).await;
