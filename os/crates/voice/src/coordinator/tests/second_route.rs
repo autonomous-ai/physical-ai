@@ -824,9 +824,14 @@ impl Peers {
                 });
             }
         }
-        if let Some(When::Accepted(count)) = self.script.pause
-            && self.accepted >= count
-        {
+        let pauses = match self.script.pause {
+            Some(When::Accepted(count)) => self.accepted >= count,
+            Some(When::SpokeAgain(frames)) => self
+                .speech_offset
+                .is_some_and(|offset| self.frames >= offset + frames),
+            _ => false,
+        };
+        if pauses {
             self.script.pause = None;
             TEST_CALL.with(|slot| slot.borrow_mut().as_mut().unwrap()(monotonic_us()));
         }
@@ -2905,6 +2910,93 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         );
     }
     assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
+}
+
+/// In a busy room nothing said over the start of an answer makes a line. A
+/// stop that `pai-stop` hears then cuts the answer, and its verdict names no
+/// line: the voice makes one of the word, so that its words are judged. A
+/// pause that is a line's own makes no second one.
+#[test]
+fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
+    use crate::receipt_history::SPOKEN_PAUSE;
+    let _one = super::pilot_faults::one_session();
+    for (line, lines) in [("", 2), ("line-1", 1)] {
+        let root = PathBuf::from(format!("/tmp/lv-kept-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut call = pai_bus::Bus::new(&root)
+            .unwrap()
+            .publisher_declared(
+                pai_msgs::CallVerdict::TOPIC,
+                &pai_msgs::CallVerdict::declaration(),
+                "call",
+            )
+            .unwrap();
+        let says: Says = Box::new(move |at_us| {
+            let verdict = pai_msgs::CallVerdict {
+                line: line.into(),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Window),
+                },
+                score: None,
+                waited_ms: 0,
+                at_us,
+                kind: Some(pai_msgs::CallKind::Pause),
+                unsure: true,
+                settled: false,
+                over: Vec::new(),
+                stop_sound: false,
+                ended_us: None,
+            };
+            call.publish_json(at_us, &verdict).unwrap();
+        });
+        TEST_CALL.with(|slot| *slot.borrow_mut() = Some(says));
+        TEST_PAUSES.with(|slot| {
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(true));
+        // A word of 400 ms over the answer, heard as a stop 100 ms later.
+        let run = run(Script {
+            only: true,
+            turn_taking: TurnTaking::Duplex,
+            echo_evidence: true,
+            second_packets: 100,
+            speak_again: Some(When::Accepted(5)),
+            speak_again_bursts: Some((40, 40, 40)),
+            pause: Some(When::SpokeAgain(50)),
+            mute_at_frame: Some(2_000),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(false));
+        TEST_PAUSES.with(|slot| *slot.borrow_mut() = None);
+        TEST_CALL.with(|slot| *slot.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(&root);
+        run.assert_clean();
+        let summary = run.summary();
+        let cuts = run
+            .events("hand_control_cancel")
+            .iter()
+            .filter(|event| event["reason"] == SPOKEN_PAUSE)
+            .count();
+        assert_eq!(cuts, 1, "the word stops the lamp: {summary}");
+        let begun: Vec<u64> = dedup(
+            &run.seen
+                .second
+                .iter()
+                .filter(|input| matches!(input, ProviderInput::Start { .. }))
+                .map(request_of)
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(begun.len(), lines, "{line:?} {begun:?}\n{summary}");
+        // What was said is in it, though it was over before the line began.
+        let word = run.seen.second.iter().any(|input| {
+            matches!(input, ProviderInput::Audio { request, samples, .. }
+                if *request != begun[0] && samples.contains(&2_000))
+        });
+        assert_eq!(word, lines == 2, "{line:?}\n{summary}");
+    }
 }
 
 /// #2904: a push on the body while the lamp says it will look ends the
