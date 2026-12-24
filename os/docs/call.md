@@ -75,8 +75,8 @@ A line is called, in this order:
 2. **`window`**: the line began while the lamp spoke, or within 20 s of
    where its words ended, played to their end or cut: a stop keeps the
    window (the product owner, 27 Nov 2026: "any conversation has a 20s
-   window"). Or it began within 15 s of the end of a line called by its
-   name or a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
+   window"). Or it began within 15 s of the end of a line with its name
+   in it, whatever called that line, or called by a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
    "in Hanoi"). A stop ends that carry.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
