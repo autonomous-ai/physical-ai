@@ -42,7 +42,7 @@ One focus: which face the lamp attends to, and why (`called`, `speaking`, `facin
 - **On a lamp:** `os/deploy/product/pai-attention.service`
 - **Tests:** beside the code and in `os/crates/attention/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-attention`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-record`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `seam-asked-stop`, `seam-record`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
 
 <!-- /facts -->
 
