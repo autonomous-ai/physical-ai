@@ -1,4 +1,4 @@
-# lampOS actions: carries out what the model asks for: light, reminders (lampOS/docs/actions.md).
+# lampOS actions: carries out what the model asks for: the light (lampOS/docs/actions.md).
 # The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS actions (pai-actions)

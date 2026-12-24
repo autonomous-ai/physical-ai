@@ -510,6 +510,17 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // 0.173: the timers and reminders are pai-schedule's own.
+    (
+        "product/pai-actions.service",
+        "Environment=PAI_SCHEDULE_TOOLS=on\n\
+         Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock\n\
+         # A reminder every so many minutes or hours, 15 minutes to 24 hours (repeat_reminder's interval, #4710 2 Nov):\n\
+         # on lamp-9adf on 3 Nov \"remind me to drink water every fifteen minutes\" was set and came due on time.\n\
+         # The room's reminder list says how many more belong to someone, a count only, never what or whose\n\
+         # (the memory owner's option 2, 4 Nov): never told as the whole list.\n",
+        "",
+    ),
     // 0.174: two comments that named pai-actions for the volume and the recordings.
     (
         "product/pai-control.service",
@@ -525,7 +536,7 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-actions.service",
         "# lampOS actions: carries out what the model asks for: volume, light, reminders",
-        "# lampOS actions: carries out what the model asks for: light, reminders",
+        "# lampOS actions: carries out what the model asks for: the light",
     ),
     (
         "product/pai-actions.service",

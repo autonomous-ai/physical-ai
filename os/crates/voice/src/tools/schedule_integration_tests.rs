@@ -1,6 +1,6 @@
 //! Real Voice routing and Schedule's own tools and engine, isolated in this
 //! process behind a fixture socket. No provider, account, audio or lamp is used.
-use super::*;
+use super::{tests::VOLUME, *};
 use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
@@ -225,8 +225,9 @@ fn every_voice_route_reaches_schedules_own_tools_and_returns_its_resolved_result
             .iter()
             .map(|tool| tool.name.as_str())
             .collect::<Vec<_>>(),
-        SCHEDULE_NAMES
+        VOLUME
             .into_iter()
+            .chain(SCHEDULE_NAMES)
             .chain([pai_schedule::tools::MOVE])
             .collect::<Vec<_>>()
     );
@@ -288,7 +289,7 @@ fn voice_off_declares_no_schedule_function_and_never_routes_schedule_calls() {
     let schedule = Schedule::new();
     let tools = Tools::new(&schedule);
     let off = tools.settings(false);
-    assert!(declared(&off).is_empty());
+    assert!(declared(&off).iter().all(|tool| is_volume_tool(&tool.name)));
     for name in SCHEDULE_NAMES {
         assert_eq!(route(&off, name), Route::Nobody);
     }

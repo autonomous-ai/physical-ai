@@ -4722,8 +4722,9 @@ mod tests {
             crate::agent_tasks::CHECK,
             crate::known_faces::REMEMBER,
             crate::known_faces::FORGET,
-            "light_on",
         ];
+        expected.extend(VOLUME);
+        expected.push("light_on");
         // Schedule's own, whatever the executive's catalog lists.
         expected.extend(SCHEDULE_NAMES);
         expected.push(pai_schedule::tools::MOVE);
@@ -4765,7 +4766,7 @@ mod tests {
             schedule_tools: false,
             ..settings.clone()
         };
-        assert_eq!(declared_names(&schedule_off), expected[..11]);
+        assert_eq!(declared_names(&schedule_off), expected[..11 + VOLUME.len()]);
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&schedule_off, name), Route::Nobody);
         }
@@ -4814,7 +4815,7 @@ mod tests {
                 .iter()
                 .map(|tool| tool.name.as_str())
                 .collect::<Vec<_>>(),
-            ["light_on"]
+            [&VOLUME[..], &["light_on"]].concat()
         );
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&off, name), Route::Nobody);
@@ -4835,7 +4836,7 @@ mod tests {
             ..off
         };
         let offered = declared(&on);
-        assert_eq!(offered.len(), 8);
+        assert_eq!(offered.len(), VOLUME.len() + 8);
         assert!(offered.iter().all(|tool| tool.description != "Stale tool"));
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&on, name), Route::Schedule(dir.clone()));
@@ -6358,7 +6359,12 @@ mod tests {
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
         assert_eq!(
             names,
-            [NOT_FOR_ME, "remember", "recall", "forget", "light_on"]
+            [
+                &[NOT_FOR_ME, "remember", "recall", "forget"],
+                &VOLUME[..],
+                &["light_on"]
+            ]
+            .concat()
         );
         for name in ["remember", "recall", "forget"] {
             assert_eq!(
@@ -6375,7 +6381,7 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(names, [NOT_FOR_ME, "light_on"]);
+        assert_eq!(names, [&[NOT_FOR_ME], &VOLUME[..], &["light_on"]].concat());
         // The executive is never asked to remember: it is not its work.
         assert_eq!(route(&without, "remember"), Route::Nobody);
         std::fs::remove_dir_all(dir).unwrap();
@@ -6518,8 +6524,8 @@ mod tests {
             clock: false,
             ..Default::default()
         };
-        // No file yet: the executive has not started.
-        assert_eq!(declared(&with).len(), 1);
+        // No file yet: the executive has not started, and the volume is the voice's own.
+        assert_eq!(declared(&with).len(), 1 + VOLUME.len());
         let write = |text: &str| std::fs::write(dir.join(CATALOG_FILE), text).unwrap();
         write(
             r#"{"tools":[{"name":"light_on","description":"Turn the light on."},
@@ -6527,8 +6533,11 @@ mod tests {
             {"name":"not_for_me","description":"A name the voice keeps."}]}"#,
         );
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
-        assert_eq!(names, [NOT_FOR_ME, "light_on", "light_colour"]);
-        // The executive's alone, when the voice's own is off.
+        assert_eq!(
+            names,
+            [&[NOT_FOR_ME], &VOLUME[..], &["light_on", "light_colour"]].concat()
+        );
+        // The lamp's parts' alone, when the voice's own is off.
         let alone = Settings {
             decline: false,
             exec: Some(dir.clone()),
@@ -6536,7 +6545,7 @@ mod tests {
             clock: false,
             ..Default::default()
         };
-        assert_eq!(declared(&alone).len(), 2);
+        assert_eq!(declared(&alone).len(), VOLUME.len() + 2);
         // One function the link would refuse, a name twice, a file that is
         // not the shape or not JSON, a file too large: none of it is told.
         for unsound in [
@@ -6547,7 +6556,7 @@ mod tests {
             "not json",
         ] {
             write(unsound);
-            assert_eq!(declared(&with).len(), 1, "{unsound}");
+            assert_eq!(declared(&with).len(), 1 + VOLUME.len(), "{unsound}");
         }
         // And each is said, with why (#799).
         let refused = |text: &str| {
@@ -6574,7 +6583,7 @@ mod tests {
             r#"{{"tools":[{{"name":"light_on","description":"a"}}],"pad":"{}"}}"#,
             "p".repeat(MAX_CATALOG_BYTES as usize)
         ));
-        assert_eq!(declared(&with).len(), 1);
+        assert_eq!(declared(&with).len(), 1 + VOLUME.len());
         assert_eq!(
             read_catalog(&dir.join(CATALOG_FILE)).unwrap_err(),
             format!("tools.json is over {MAX_CATALOG_BYTES} bytes")
@@ -6592,8 +6601,8 @@ mod tests {
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
         assert_eq!(names.len(), pai_gemini::MAX_TOOLS);
         assert_eq!(
-            [&names[0], &names[1], &names[31]],
-            [NOT_FOR_ME, "f0", "f30"]
+            [&names[0], &names[5], &names[31]],
+            [NOT_FOR_ME, "f0", "f26"]
         );
         // No file: no executive, nothing to say.
         std::fs::remove_file(dir.join(CATALOG_FILE)).unwrap();
@@ -6828,7 +6837,7 @@ mod tests {
             r#"{"tools":[{"name":"light_on","description":"Turn the light on."}]}"#,
         )
         .unwrap();
-        assert_eq!(declared(&settings).len(), 1);
+        assert_eq!(declared(&settings).len(), VOLUME.len() + 1);
         assert_eq!(
             route(&settings, "check_my_work"),
             Route::Executive(dir.clone())
@@ -6845,7 +6854,10 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(names, ["light_on", "check_my_work"]);
+        assert_eq!(
+            names,
+            [&VOLUME[..], &["light_on", "check_my_work"]].concat()
+        );
         assert_eq!(
             route(&settings, "check_my_work"),
             Route::Executive(dir.join(SKILLS_DIR))
@@ -6854,11 +6866,15 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The volume's functions, the voice's own wherever a part of the lamp's is there.
+    pub(super) const VOLUME: [&str; 4] =
+        ["volume_up", "volume_down", "volume_mute", "volume_unmute"];
+
     /// The executive's seventeen and three skills, as on a product lamp
     /// with Desk tutor installed (#1668).
     fn many_skills(name: &str) -> (PathBuf, Settings) {
         let dir = directory(name);
-        let executive: Vec<Value> = (0..25)
+        let executive: Vec<Value> = (0..21)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(
@@ -6882,7 +6898,7 @@ mod tests {
         )
         .unwrap();
         // Thirty before the skills, as on a product lamp: the voice's own
-        // five here, and the executive's twenty-five standing in for the rest.
+        // five here, and the volume's four, and the executive's twenty-one standing in for the rest.
         let settings = Settings {
             decline: true,
             exec: Some(dir.clone()),
@@ -6908,7 +6924,7 @@ mod tests {
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         // Two more of the lamp's own: 32 before `use_skill`.
-        let lights: Vec<Value> = (0..27)
+        let lights: Vec<Value> = (0..23)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
@@ -6919,15 +6935,15 @@ mod tests {
             told.iter().any(|name| name == crate::use_skill::NAME),
             "{told:?}"
         );
-        assert!(!told.iter().any(|name| name == "light_26"), "{told:?}");
+        assert!(!told.iter().any(|name| name == "light_22"), "{told:?}");
         assert_eq!(
             route(&settings, crate::use_skill::NAME),
             Route::UseSkill(Box::new(settings.clone()))
         );
-        // Reports on: the voice's seven and twenty-five actions are 32, and
+        // Reports on: the voice's seven, the volume's four and twenty-one actions are 32, and
         // three skills more; the cut is `reports_state`, then the two that
         // are not core, and every action and `dance` stay.
-        let lights: Vec<Value> = (0..25)
+        let lights: Vec<Value> = (0..21)
             .map(|n| json!({"name": format!("light_{n}"), "description": "A light."}))
             .collect();
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
@@ -6935,7 +6951,7 @@ mod tests {
         settings.reports_stop = true;
         let told = names(declared(&settings));
         assert_eq!(told.len(), pai_gemini::MAX_TOOLS);
-        for kept in ["light_24", "dance", crate::reports_stop::NAME] {
+        for kept in ["light_20", "dance", crate::reports_stop::NAME] {
             assert!(told.iter().any(|name| name == kept), "{kept}: {told:?}");
         }
         for cut in [
@@ -7213,14 +7229,14 @@ mod tests {
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         let live = names(core_tools(&settings));
         assert_eq!(live.len(), pai_gemini::MAX_TOOLS, "{live:?}");
-        assert!(!live.iter().any(|name| name == "light_24"), "{live:?}");
+        assert!(!live.iter().any(|name| name == "light_20"), "{live:?}");
         let chat = names(crate::second_provider::worker::chat_tools(
             &settings,
             &[],
             false,
         ));
         assert!(
-            (0..25).all(|n| chat.contains(&format!("light_{n}"))),
+            (0..21).all(|n| chat.contains(&format!("light_{n}"))),
             "{chat:?}"
         );
         assert!(chat.len() <= crate::second_provider::MAX_TOOLS);
@@ -7330,7 +7346,7 @@ mod tests {
     #[test]
     fn reports_add_two_functions_and_the_last_skills_are_cut_past_32() {
         let (dir, mut settings) = many_skills("reports-count");
-        // Off: the voice's own five and the executive's twenty-five, and two
+        // Off: the voice's own five, the volume's four and the executive's twenty-one, and two
         // of the three skills' functions; show_verdict is past 32.
         assert_eq!(core_tools(&settings).len(), 30);
         let off: Vec<String> = declared(&settings)
@@ -7349,7 +7365,7 @@ mod tests {
         let names: Vec<&str> = on.iter().map(|tool| tool.name.as_str()).collect();
         assert_eq!(names[5], crate::reports_stop::NAME);
         assert!(!names.contains(&crate::reports_stop::STATE_NAME));
-        assert!((0..25).all(|n| names.contains(&format!("light_{n}").as_str())));
+        assert!((0..21).all(|n| names.contains(&format!("light_{n}").as_str())));
         let cut: Vec<&str> = off
             .iter()
             .map(String::as_str)
@@ -8114,6 +8130,7 @@ mod tests {
         };
         let told: Vec<(String, String)> = declared(&settings)
             .into_iter()
+            .filter(|tool| !is_volume_tool(&tool.name))
             .map(|tool| (tool.name, tool.description))
             .collect();
         assert_eq!(
@@ -8140,6 +8157,7 @@ mod tests {
         let live = std::os::unix::net::UnixListener::bind(own.join(CALL_SOCKET)).unwrap();
         let names: Vec<String> = declared(&settings)
             .into_iter()
+            .filter(|tool| !is_volume_tool(&tool.name))
             .map(|tool| tool.name)
             .collect();
         assert_eq!(names, ["light_on", "dance"]);
@@ -9612,7 +9630,8 @@ mod tests {
             exec: Some(exec.clone()),
             ..Default::default()
         };
-        assert!(declared(&off).is_empty());
+        let named: Vec<String> = declared(&off).into_iter().map(|tool| tool.name).collect();
+        assert_eq!(named, VOLUME);
         for name in crate::services::NAMES {
             assert_eq!(route(&off, name), Route::Nobody, "{name}");
         }
