@@ -98,7 +98,7 @@ fn an_act_the_gate_holds_is_dropped_by_the_gate_and_not_started() {
         .unwrap();
     assert_eq!(ask(&socket, claimed("ask-2", "skill"))["code"], "held");
     assert!(!asked());
-    gate.publish_json(bus.now().monotonic_us, &hold(&["light"]))
+    gate.publish_json(bus.now().monotonic_us, &hold(&["speak"]))
         .unwrap();
     assert_eq!(ask(&socket, claimed("ask-3", "skill"))["ok"], true);
     // Let go: as before.
