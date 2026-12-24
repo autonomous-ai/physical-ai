@@ -486,6 +486,7 @@ def power_cut(sid, how):
         fatal[0] = f"servo {sid}: power lost, {how}: its wire or plug"
 
 
+felt = {}
 mark, hot_run = {}, {}   # FAST: where a servo last got on, its last temperatures
 
 
@@ -514,6 +515,10 @@ def sample(sid, dt):
             mark[sid] = (pos, now)
         hot_run.setdefault(sid, collections.deque(maxlen=201)).append(s[3])
     stuck = not FAST or now - mark[sid][1] > 0.3
+    if ALL and ALL_SPEED <= 200:   # feeling its way through a place nobody has seen: a light touch ends it, before anything goes fast
+        felt[sid] = felt.get(sid, 0.0) + min(dt, 0.1) if load > (450 if sid in (2, 3) else 350) else 0.0
+        if felt[sid] >= 0.2 and not fatal[0]:
+            fatal[0] = f"servo {sid}: something is in its way at {pos}, load {load}"
     over[sid] = over[sid] + dt if load > LOAD_MAX and stuck else 0.0
     if over[sid] >= (STUCK_SECS if FAST else LOAD_SECS):
         events["s over load"] += 1; over[sid] = 0.0
@@ -790,6 +795,8 @@ def all_at_once(secs):
     def turn(sid):
         lo, hi = span[sid]; to[sid] = lo if to.get(sid) == hi else hi
         goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+    if cyc[0] % 2 and 1 in span:   # every other round the base starts to the other side, so the arm is up on both
+        to[1] = span[1][1]
     for sid in span:
         turn(sid)
     lift()
@@ -820,7 +827,7 @@ def all_at_once(secs):
                     there.setdefault(sid, time.time())
                     if len(there) == 2 and time.time() - max(there.values()) >= (ALL_TALL_HOLD if step[0] == ALL_TOP else 0.0):
                         lift()
-            elif time.time() - since[sid] > MOVE_TIMEOUT and not fatal[0]:
+            elif time.time() - since[sid] > max(MOVE_TIMEOUT, 2400 / ramp[0] + 5) and not fatal[0]:
                 fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {to[sid]} with all five moving"
 
 

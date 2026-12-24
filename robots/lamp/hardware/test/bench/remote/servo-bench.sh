@@ -22,6 +22,7 @@ echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2
 grep -h -E '^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL|BODY_POSES)=' /var/lib/lamp-test/factory.env; cat /etc/lampOS/body/lamp.env | grep BODY_POSES
 # how it moves: servo-bench/mode (bench/servo-bench.sh ID IP mode ...), read at the start of each block
 ALL=0; SPEED=600; ACCEL=40; TALL=1; STILL=; [ -f /var/lib/lamp-test/servo-bench/mode ] && . /var/lib/lamp-test/servo-bench/mode
+[ "${FEEL:-0}" = 1 ] && SPEED=100   # the loop's first minutes: slow over all the moves, a light touch ends it
 say "RUNNING $MIN min$([ $ALL = 1 ] && echo ", all five at once at $SPEED counts a second$([ $TALL = 0 ] && echo ", without the tall pose")$([ -n "$STILL" ] && echo ", servo $STILL still")")"
 SERVO_STRESS_CPU=${CPU:-1} SERVO_STRESS_RING=${CPU:-1} SERVO_STRESS_ALL=$ALL SERVO_STRESS_SPEED=$SPEED SERVO_STRESS_ACCEL=$ACCEL SERVO_STRESS_TALL=$TALL SERVO_STRESS_STILL=$STILL SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
 tail -400 /var/lib/lamp-test/servo-stress.log > "$D/servo-stress.log"

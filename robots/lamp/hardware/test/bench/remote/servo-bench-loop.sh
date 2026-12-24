@@ -21,6 +21,11 @@ systemctl stop lamp-update
 mkdir -p "${BF%/*}" "${BH%/*}"; : > "$BF"; printf '[Unit]\nConditionPathExists=!%s\n' "$BF" > "$BH"; systemctl daemon-reload
 systemctl stop $B
 n=0; heat=0; cut=0
+if [ -z "${BENCH_NO_FEEL:-}" ] && grep -q '^ALL=1' "$R/mode" 2>/dev/null; then   # nobody may have seen the place: 5 min slow first
+  st "FEELING its way: 5 min slow over all the moves"; HELD=1 CPU=0 FEEL=1 /bin/bash "$H/servo-bench.sh" "$ID" 5
+  D=$(readlink "$R/last"); why=$(grep -m1 '^RECORD SERVO_STRESS=' "$D/run.log" 2>/dev/null | cut -d= -f2- | cut -c1-160); nice gzip -f "$D/trace.csv" 2>/dev/null; chmod -R a+rX "$R"
+  case $why in PASS*) st "FELT its way: nothing touched" ;; *) [ -e "$R/stop" ] || { st "PROBLEM while it felt its way: ${why:-no result, see $D/run.log}"; exit 1; } ;; esac
+fi
 while [ ! -e "$R/stop" ]; do
   n=$((n + 1)); st "BLOCK $n running"
   HELD=1 CPU=0 /bin/bash "$H/servo-bench.sh" "$ID" 25
