@@ -107,6 +107,10 @@ The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the
 `robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
 `reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
 
+A cut that no words came of (`mind/hear` with empty `words` and a `cut`, contract 0.110) is the
+model's too (`Held::for_no_words`): told what was heard and what was not, it goes on with the rest,
+asks whether they said something, or stays quiet. It gets no functions, and a failure says nothing.
+
 ## The twelve rules
 
 The mind's side of [the twelve rules that stay in code](../../docs/brain-v3-rules-in-code.md)
