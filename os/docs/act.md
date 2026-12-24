@@ -80,7 +80,9 @@ light and a paired computer's moves go as before.
 - **What a person asked for waits its turn** (`waits`): a request with
   `asked_by`, or a talk with `answers`, once its line is called. Several go in
   the order they came, each when its device is free, and before the lamp's own
-  next idea. The holds are weighed again as it goes, and a stop ends it. This
+  next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
+  computer taking the head (`leased`). Moves asked for under one `cause` are one
+  plan, so one that fails or is cut ends those after it. This
   is the first step of "One turn-giver, and it queues" in
   `brain-v3-contract.md`.
 - **A step's later moves** (the same `cause`, the same rank) follow in order:

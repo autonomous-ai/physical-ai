@@ -365,7 +365,9 @@ impl Turns {
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
+                let cut = turn.cause.clone();
                 self.pass_following("busy");
+                self.pass_asked(cut.as_deref(), "busy");
             }
         }
         let Some(ask) = self.ask(request, now_us) else {
@@ -484,12 +486,13 @@ impl Turns {
             .held
             .iter()
             .find_map(|(device, turn)| (turn.id == id).then_some(*device))?;
-        self.held.remove(&device);
+        let ended = self.held.remove(&device);
         if device != Device::Head {
             return None;
         }
         if !matches!(went, Went::Did) {
             self.pass_following("before_ended");
+            self.pass_asked(ended.and_then(|turn| turn.cause).as_deref(), "before_ended");
             return None;
         }
         self.next_move(gate, now_us)
@@ -506,6 +509,21 @@ impl Turns {
         let following = std::mem::take(&mut self.following);
         self.passed_over
             .extend(following.into_iter().map(|request| (request, why)));
+    }
+
+    /// The moves a person asked for in one line, or one step, are one plan:
+    /// "look left, then nod". One of `cause` ended early, so those of it still
+    /// waiting go no further.
+    fn pass_asked(&mut self, cause: Option<&str>, why: &'static str) {
+        let Some(cause) = cause else {
+            return;
+        };
+        let (ended, kept): (Vec<_>, Vec<_>) = self.asked.drain(..).partition(|request| {
+            request.action.kind == ActionKind::Body && request.cause.as_deref() == Some(cause)
+        });
+        self.asked = kept.into();
+        self.passed_over
+            .extend(ended.into_iter().map(|request| (request, why)));
     }
 
     /// At `now_us`: turns past their claim let go; each talk whose verdict
@@ -803,10 +821,11 @@ fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
-    // A talk answering a line is that person's, and goes only on the line's
-    // own verdict: the line that ends the quiet after a stop is answered,
-    // though the gate may still hold `all` as it is read (#12765).
-    let act = if request.action.kind == ActionKind::Talk && request.action.answers.is_some() {
+    // What a person asked for is never held (contract 0.9). A talk answering
+    // a line goes only on the line's own verdict: the line that ends the
+    // quiet after a stop is answered, though the gate may still hold `all` as
+    // it is read (#12765).
+    let act = if by_a_person(request) {
         ActFor::Person
     } else {
         ActFor::Own
@@ -1209,6 +1228,91 @@ mod tests {
             }
         }
         assert_eq!(played, ["d1", "d2"]);
+    }
+
+    /// What a person asked for is never held: a hold on the lamp's own moves that comes while it
+    /// waits doesn't lose it, nor one there as it is asked. The lamp's own nod is held.
+    #[test]
+    fn what_a_person_asked_for_is_never_held() {
+        let no = &unjudged;
+        let mut dance = req("d1", "l1", "talk", "body", "happy_wiggle");
+        dance.asked_by = Some("line-7".into());
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a1", Some("called")), &open(), no, 0);
+        assert_eq!(turns.request(&dance, &open(), no, 10), Taken::Waits);
+        for scope in ["move", "own", "all"] {
+            let holding = Gate {
+                hold: Some(GateHold {
+                    scopes: vec![scope.into()],
+                    why: Some("asleep".into()),
+                }),
+                ..open()
+            };
+            let mut nod = req("s1-0", "s1", "thought", "body", "nod");
+            assert_eq!(
+                Turns::new().request(&nod, &holding, no, 0),
+                Taken::Passed("held"),
+                "{scope}"
+            );
+            nod.asked_by = Some("line-7".into());
+            assert!(
+                matches!(Turns::new().request(&nod, &holding, no, 0), Taken::Given(_)),
+                "{scope}"
+            );
+        }
+        let holding = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["move".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        assert_eq!(turns.outcome("a1", &Went::Did, &holding, 100), None);
+        let done = turns.poll(&holding, no, 100);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "d1"),
+            "{done:?}"
+        );
+    }
+
+    /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no
+    /// further. A move asked for in another line still plays.
+    #[test]
+    fn a_plan_a_person_asked_for_ends_with_its_failed_move() {
+        let no = &unjudged;
+        let asked = |id: &str, cause: &str, what: &str| {
+            let mut act = req(id, cause, "talk", "body", what);
+            act.asked_by = Some(cause.into());
+            act
+        };
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a1", Some("called")), &open(), no, 0);
+        for (id, cause, what) in [
+            ("r1-0", "l1", "look_left"),
+            ("r1-1", "l1", "nod"),
+            ("r2-0", "l2", "bob"),
+        ] {
+            assert_eq!(
+                turns.request(&asked(id, cause, what), &open(), no, 10),
+                Taken::Waits
+            );
+        }
+        turns.outcome("a1", &Went::Did, &open(), 20);
+        turns.poll(&open(), no, 20);
+        turns.outcome("r1-0", &Went::Failed, &open(), 30);
+        let passed = turns.passed_over();
+        assert_eq!(
+            passed
+                .iter()
+                .map(|(r, why)| (r.id.as_str(), *why))
+                .collect::<Vec<_>>(),
+            [("r1-1", "before_ended")]
+        );
+        let done = turns.poll(&open(), no, 30);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "r2-0"),
+            "{done:?}"
+        );
     }
 
     /// While a paired computer holds the head, every move of the lamp's own
