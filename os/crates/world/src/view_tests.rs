@@ -1665,6 +1665,17 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     assert_eq!(skills.skill.as_deref(), Some("calm"));
     assert_eq!(skills.ask.as_deref(), Some("run-4"));
     assert_eq!(skills.since_us, Some(begun + S));
+    // Asked for again under a new id, as the stream does at each step: the
+    // same light, since the same time.
+    run.feed(
+        Input::LightShow,
+        "light",
+        begun + 4 * S,
+        over("skill:calm", Some("run-5"), begun + 4 * S),
+    );
+    let again = light(&mut run, begun + 4 * S).unwrap();
+    assert_eq!(again.ask.as_deref(), Some("run-5"));
+    assert_eq!(again.since_us, skills.since_us);
     // A talk's face is over it: the ring says nothing of it.
     assert!(!skills.drawn);
     run.feed(Input::LightDrawn, "ring", begun + 4 * S, blue.clone());
