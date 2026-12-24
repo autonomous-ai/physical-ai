@@ -4862,6 +4862,8 @@ fn gesture_run_full(
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture,
                 expression: (glancing && expression_at.get() >= Duration::from_secs(6))
                     .then_some([-30.0, 0.0, 0.0]),
@@ -5033,6 +5035,8 @@ fn expression_stream(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
+            thing: None,
             gesture: None,
             expression: asked(time.get()),
             called: false,
@@ -5513,6 +5517,99 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     assert!(back <= 12, "it swung back {back} of {farthest}");
 }
 
+/// #12872, piece 4 (Reviewer 4's two): someone sits there while the stream
+/// attends to a thing (`let_go`). The head lets them go, but they are still
+/// there: the lamp stays up for them, long after one with nobody has folded,
+/// and a call after all that time turns to them.
+#[test]
+fn someone_let_go_of_still_keeps_the_lamp_up_and_is_turned_to_when_they_call() {
+    let s = Duration::from_secs;
+    let (mut lamp, mut clock) = folded(s(1_005));
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let yaw_now = Rc::new(Cell::new(HOME[2]));
+    let taken = yaw_now.clone();
+    let mut last = Duration::ZERO;
+    // A look as they come, and one as they call at 1,000 s.
+    let mut looks = vec![s(1_000), s(15)];
+    let mut yaws: Vec<(Duration, i32)> = Vec::new();
+    let (mut stood, mut folded_at) = (false, None);
+    let (mut played, mut was_playing) = (0, false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = asked_at.get();
+            let someone = now >= s(14);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                Seen {
+                    face: someone.then_some(crate::gaze::Sight {
+                        x: (f32::from(HOME[2]) + 137.0 - f32::from(taken.get())) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            let look = looks.last().is_some_and(|at| now >= *at);
+            if look {
+                looks.pop();
+            }
+            Asked {
+                seen,
+                let_go: (s(30)..s(1_000)).contains(&now),
+                someone: Some(someone),
+                gesture: look.then_some(&crate::clips::FACE_LOOK),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            let at = seen_at.get();
+            yaw_now.set(glimpse.positions[2]);
+            yaws.push((at, i32::from(glimpse.positions[2]) - i32::from(HOME[2])));
+            stood |= glimpse.stand >= 1.0;
+            if stood && glimpse.stand < 1.0 && at < s(1_004) {
+                folded_at.get_or_insert(at);
+            }
+            let plays = glimpse.gesture == Some("look_at_face");
+            played += u32::from(plays && !was_playing);
+            was_playing = plays;
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let round = |from: u64, to: u64| {
+        let yaws = yaws.iter().filter(|(at, _)| (s(from)..s(to)).contains(at));
+        let (low, high) = yaws.fold((i32::MAX, i32::MIN), |(low, high), (_, yaw)| {
+            (low.min(*yaw), high.max(*yaw))
+        });
+        (low, high)
+    };
+    assert_eq!(folded_at, None, "it folded with someone there");
+    assert!(round(28, 30).0 >= 85, "at them first: {:?}", round(28, 30));
+    let (low, high) = round(50, 1_000);
+    assert!(low >= -30 && high <= 30, "let go: {low} to {high}");
+    assert_eq!(played, 2, "the look at the call was dropped");
+    assert!(round(1_003, 1_004).0 >= 85, "{:?}", round(1_003, 1_004));
+}
+
 /// Someone comes to a folded lamp, and the look at them is asked before it has
 /// risen (Reviewer 4 on #12831). The base turns part of the way as the lamp
 /// rises, and the look, which begins once it stands, turns the rest: measured
@@ -5530,6 +5627,93 @@ fn a_look_asked_of_a_folded_lamp_turns_only_what_is_left_once_it_has_risen() {
     assert_eq!(looks, 1);
     assert!((85..=150).contains(&farthest), "went {farthest} of 137");
     assert!(back <= 12, "it swung back {back} of {farthest}");
+}
+
+/// The stream attends to a thing, then to another (#12872, contract 0.134).
+/// The second one's picture was taken as the base turned to the first, more
+/// than four seconds before it is said: the head still goes to where the thing
+/// is. It stays at each while that is said, and goes home once it isn't. A
+/// newer place of the mug, 30 counts off, is where the head already is.
+#[test]
+fn the_head_goes_to_the_thing_attended_to_and_stays_until_it_is_let_go() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(40));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
+    let mut last = Duration::ZERO;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            let now = asked_at.get();
+            if now.saturating_sub(last) < Duration::from_millis(250) {
+                return Asked::default();
+            }
+            last = now;
+            // The mug, 120 counts one way, said from 15 s and placed anew at
+            // 18 s; the cup, 80 the
+            // other way, from 20 s to 27 s.
+            let thing = match now.as_secs() {
+                15..18 => Some((1, 120.0, Duration::from_millis(13_500))),
+                18..20 => Some((3, 150.0, Duration::from_millis(17_500))),
+                20..27 => Some((2, -80.0, Duration::from_millis(15_700))),
+                _ => None,
+            }
+            .map(|(look, round, taken): (u32, f32, Duration)| {
+                let yaws = taken_from.borrow();
+                let yaw = yaws.iter().rev().find(|(at, _)| *at <= taken).unwrap().1;
+                crate::targets::Thing {
+                    x: (f32::from(HOME[2]) + round - f32::from(yaw)) / 342.0,
+                    y: 0.0,
+                    age: now - taken,
+                    look,
+                }
+            });
+            Asked {
+                seen: Some(Seen { face: None }),
+                seen_age: Some(Duration::from_millis(180)),
+                thing,
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            yaws.borrow_mut()
+                .push((seen_at.get(), glimpse.positions[2]))
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let went = went.borrow();
+    let between = |from: f32, to: f32| {
+        let yaws = went
+            .iter()
+            .filter(|(at, _)| (from..to).contains(&at.as_secs_f32()))
+            .map(|(_, yaw)| i32::from(*yaw) - i32::from(HOME[2]));
+        (yaws.clone().min().unwrap(), yaws.max().unwrap())
+    };
+    let near = |(low, high): (i32, i32), at: i32| low >= at - 15 && high <= at + 15;
+    let (mug, cup, home) = (
+        between(18.0, 20.0),
+        between(24.0, 27.0),
+        between(34.0, 38.0),
+    );
+    assert!(near(mug, 120), "at the mug: {mug:?}");
+    assert!(near(cup, -80), "at the cup: {cup:?}");
+    assert!(near(home, 0), "home again: {home:?}");
 }
 
 /// While an app holds the body the lamp stands at the height asked for and
@@ -5853,6 +6037,8 @@ fn speaking_run_with(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
+            thing: None,
             gesture: None,
             expression: (time.get() >= from && time.get() < until).then_some(offsets),
             called: false,
@@ -6699,6 +6885,8 @@ fn rest_glances_watched(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
+            thing: None,
             gesture: None,
             expression: glances
                 .iter()
@@ -6904,6 +7092,8 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: None,
                 expression: (glance && (GLANCE_FROM..Duration::from_secs(18)).contains(&now))
                     .then_some([40.0, 0.0, 0.0]),
@@ -8560,6 +8750,8 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
+            thing: None,
             gesture: None,
             expression: None,
             called: false,
@@ -8646,6 +8838,8 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
+            thing: None,
             gesture: (!std::mem::replace(&mut asked_once, true)).then_some(&crate::clips::NOD),
             expression: None,
             called: false,
@@ -8750,6 +8944,8 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: due.then_some(&crate::clips::STRETCHING),
                 expression: None,
                 called: false,
@@ -9533,6 +9729,8 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                         }),
                     }),
                     seen_age: None,
+                    let_go: false,
+                    thing: None,
                     gesture: None,
                     expression: None,
                     called: false,
@@ -9632,6 +9830,8 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                     }),
                 }),
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: None,
                 expression: None,
                 called: false,
@@ -9736,6 +9936,8 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                     }),
                 }),
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: None,
                 expression: None,
                 called: false,
@@ -12407,6 +12609,8 @@ fn called_run_by(
                         }),
                 }),
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: None,
                 expression: None,
                 called,
@@ -12524,6 +12728,8 @@ fn called_standing_run(
                         }),
                 }),
                 seen_age: None,
+                let_go: false,
+                thing: None,
                 gesture: None,
                 expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 called,
