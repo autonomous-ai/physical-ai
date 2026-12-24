@@ -700,41 +700,6 @@ fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
     assert!(!late("unsaid", json!({}), Some(1_000)));
 }
 
-/// Stage 1, seam 1: a skill's step comes through `pai-act`, which passes the skill's own drawn move
-/// on unread. The body's checks are the same whoever sends it.
-#[test]
-fn a_skills_drawn_move_passed_on_by_pai_act_is_taken_under_the_same_checks() {
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    let mut far = still.clone();
-    far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
-    let mut f = Fixture::new("pai-act.service");
-    let far = f.draw("far", "wave", &far, json!({}));
-    assert_eq!(far.why.as_deref(), Some("unplayable"));
-    let own = f.draw("own", "nod", &still, json!({}));
-    assert_eq!(own.why.as_deref(), Some("unplayable"));
-    assert!(f.door.borrow().take().is_none(), "none reached the servos");
-    assert!(f.draw("wave", "wave", &still, json!({})).accepted);
-    assert_eq!(f.door.borrow().take().unwrap().0.name, "wave");
-}
-
-/// Stage 1, seam 1: a move already on its way as the person said stop isn't played after it. One
-/// asked since is, and so is one that doesn't say when it was asked.
-#[test]
-fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    let mut f = Fixture::new("pai-act.service");
-    let mut late = |id: &str, more: Value, stopped: Option<u64>| {
-        assert!(f.draw(id, "wave", &still, more).accepted);
-        let source = f.door.borrow().take().unwrap().2;
-        crate::claims::asked_before(source, stopped)
-    };
-    assert!(late("before", json!({"asked_at_us": 999}), Some(1_000)));
-    assert!(!late("as", json!({"asked_at_us": 1_000}), Some(1_000)));
-    assert!(!late("after", json!({"asked_at_us": 1_001}), Some(1_000)));
-    assert!(!late("no-stop", json!({"asked_at_us": 999}), None));
-    assert!(!late("unsaid", json!({}), Some(1_000)));
-}
-
 #[test]
 fn same_named_asks_get_distinct_results_and_the_person_wins() {
     let mut f = Fixture::new("pai-mind.service");
