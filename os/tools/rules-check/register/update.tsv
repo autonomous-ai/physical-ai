@@ -1,8 +1,13 @@
+update/apply.rs LOW_STAND_LOOKS	plumbing	how many times an update reads the body's journal for a stand it refused, inside the update step's own 60 s; from main
+update/apply.rs LOW_STAND_LOOK_EVERY	plumbing	the wait between those reads; from main
 update/hardware.rs CARDS	plumbing	the names and USB ids of the sound cards a lamp can have
 update/hardware.rs RECORD_MOST	plumbing	the most bytes read of the factory record
 update/hat_board.rs PAIRS	plumbing	how often the board's wiring is asked before it is believed
 update/hat_board.rs SETTLE	plumbing	the wait for a wire to follow a pull, as the factory gives it
 update/hat_board.rs SLIDES_SECOND_END	plumbing	the pin the privacy slide is wired to on a HAT v2 board
+update/migration/host/body_v2.rs MOST_FACTORY_ENV	plumbing	the most bytes read of the factory's own record; from main
+update/migration/host/body_v2.rs OWN_RANGE_MARGIN	safety	the body's own margin inside a servo's stored limits, so an update never gives a stand the body would refuse; a test holds the two equal; from main
+update/migration/host/body_v2.rs V1_STAND_PITCH	safety	the v1 stand's head pitch, by which a v2 lamp still standing on it is told; from main
 update/migration/host/settings/carry_21233.rs SETTINGS_21233	plumbing	where each of an old build's settings goes in the new layout
 update/migration/job.rs V2_TRACES	plumbing	the files the factory leaves only on a HAT v2 board
 update/migration/job/switch.rs FENCE_ASKS	plumbing	how many times an unread grant is asked for again
