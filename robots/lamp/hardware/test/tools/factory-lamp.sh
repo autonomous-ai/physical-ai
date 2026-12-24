@@ -36,7 +36,7 @@
 # given, a lamp with the renamed lampOS gets its own build's, steps-for.sh),
 # STEPS_SHA (its sha256, insisted on), PROMPTS (from make-prompts.sh),
 # STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET, LAMP_COLOR (the lamp's
-# colour, typed by the lead each run; default charcoal).
+# colour, typed by the lead each run; default charcoal), V2_ANY_BUILD=yes (bench/frun.sh).
 # $STATE/device-tests.key (0600, from the team, never committed): each run
 # sends its record to the Device Tests API (device-tests.sh).
 #
@@ -207,7 +207,7 @@ start)
     else say "WARN lamp-$id: its end0 address cannot be read, so nothing tells this board from another of its name"; fi
     [[ -z $others ]] || say "WARN lamp-$id is the name of another board too (end0 $others in this Mac's records); this one is $e"
     kit || { say "lamp-$id: the kit could not be copied: skipped"; continue; }
-    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} --setenv=LAMP_COLOR=$LC --setenv=KIT=$KIT --setenv=END0=$e --setenv=END0_OTHERS=$others /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
+    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} --setenv=LAMP_COLOR=$LC --setenv=V2_ANY_BUILD=${V2_ANY_BUILD:-no} --setenv=KIT=$KIT --setenv=END0=$e --setenv=END0_OTHERS=$others /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
       && say "lamp-$id: started; it says each step itself (follow: factory-lamp.sh follow $id)" \
       || say "lamp-$id: not started (a run is already going, or systemd-run failed)"
   done ;;

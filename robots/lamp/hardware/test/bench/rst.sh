@@ -2,4 +2,4 @@
 D=$(dirname "$0"); ID=$1; IP=$2; O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$IP
 bash "$D/sengate.sh" $ID $IP || { echo "VERDICT: SEN63C FAIL, not reset"; exit 1; }
 bash "$D/reset-lamp.sh" $ID $IP pass || exit 1
-bash "$D/rstoff.sh" $ID $IP </dev/null || { echo "VERDICT: lamp-$ID reset, but its hotspot check or power-off FAILED (above)"; exit 1; }
+bash "$D/rstoff.sh" $ID $IP </dev/null || { echo "VERDICT: lamp-$ID reset, but its hotspot check or power-off FAILED (above). The reset is done: only rstoff.sh $ID $IP again"; exit 1; }
