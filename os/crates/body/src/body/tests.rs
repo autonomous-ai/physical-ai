@@ -4910,7 +4910,7 @@ fn gesture_run_full(
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             };
@@ -5081,7 +5081,7 @@ fn expression_stream(
             someone: None,
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
-            stopped: false,
+            stopped: None,
             held_still: false,
             program: false,
         },
@@ -6204,7 +6204,7 @@ fn speaking_run_with(
             someone: None,
             quiet: false,
             heard: false,
-            stopped: false,
+            stopped: None,
             held_still: false,
             program: false,
         },
@@ -7054,7 +7054,7 @@ fn rest_glances_watched(
             someone: None,
             quiet: false,
             heard: false,
-            stopped: false,
+            stopped: None,
             held_still: false,
             program: false,
         },
@@ -7258,7 +7258,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -8914,7 +8914,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             someone: None,
             quiet: false,
             heard: false,
-            stopped: false,
+            stopped: None,
             held_still: false,
             program: false,
         },
@@ -9001,7 +9001,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             someone: None,
             quiet: false,
             heard: false,
-            stopped: false,
+            stopped: None,
             held_still: false,
             program: false,
         },
@@ -9106,7 +9106,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -9887,7 +9887,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     someone: None,
                     quiet: false,
                     heard: false,
-                    stopped: false,
+                    stopped: None,
                     held_still: false,
                     program: false,
                 }
@@ -9987,7 +9987,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -10092,7 +10092,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -12764,7 +12764,7 @@ fn called_run_by(
                 someone: None,
                 quiet: false,
                 heard: heard_by(now),
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -12882,7 +12882,7 @@ fn called_standing_run(
                 someone: None,
                 quiet: false,
                 heard: false,
-                stopped: false,
+                stopped: None,
                 held_still: false,
                 program: false,
             }
@@ -30717,7 +30717,7 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
                     } else {
                         None
                     },
-                    stopped: stop || nod,
+                    stopped: (stop || nod).then_some(u64::MAX),
                     ..Asked::default()
                 };
                 (asked, by)
@@ -30744,6 +30744,77 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
                 "{by:?} {fates:?}"
             );
         }
+    }
+}
+
+/// Contract 0.122: a stop ends what was asked before it, and a move asked after it plays on, also
+/// one asked in the very step the stop reaches the body. One that doesn't say when it was asked ends.
+#[test]
+fn a_persons_stop_leaves_what_was_asked_after_it() {
+    let secs = Duration::from_secs;
+    let run = |said_us: Option<u64>, together: bool| {
+        let (mut lamp, mut clock) = folded(secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let (mut stretched, mut stopped) = (false, false);
+        let mut fates = Vec::new();
+        run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let stretch = !stretched && now >= secs(8);
+                stretched |= stretch;
+                let stop = !stopped && now >= secs(if together { 8 } else { 9 });
+                stopped |= stop;
+                let source = Source::new("pai-act").map(|mut source| {
+                    source.claim = Some(crate::moves::MoveTag {
+                        ticket: 1,
+                        until_us: u64::MAX,
+                        // Made after the stop's words: it says nothing of who asked.
+                        asked_at_us: Some(2_000),
+                        instead: crate::moves::Instead::Unsaid,
+                    });
+                    source.said_us = said_us;
+                    source
+                });
+                let asked = Asked {
+                    gesture: stretch.then_some(&crate::clips::STRETCHING),
+                    stopped: stop.then_some(1_000),
+                    ..Asked::default()
+                };
+                (asked, Priority::Person, source.filter(|_| stretch))
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        fates
+    };
+    let ended = ("stretching", crate::body::STOPPED);
+    let dropped = ("stretching", crate::body::STOP_DROPPED);
+    for asked in [None, Some(999)] {
+        assert!(run(asked, false).contains(&ended), "{asked:?}");
+        assert!(run(asked, true).contains(&dropped), "{asked:?}");
+    }
+    for together in [false, true] {
+        let fates = run(Some(1_000), together);
+        assert!(
+            fates.contains(&("stretching", "taken: it plays")),
+            "{fates:?}"
+        );
+        assert!(
+            !fates.contains(&ended) && !fates.contains(&dropped),
+            "{fates:?}"
+        );
     }
 }
 
@@ -30784,7 +30855,7 @@ fn a_persons_stop_ends_what_plays_with_a_hand_on_the_head() {
                     let asked = Asked {
                         gesture: stretch.then_some(&crate::clips::STRETCHING),
                         held_by_test: now >= hand_from && now < secs(10),
-                        stopped: stop,
+                        stopped: stop.then_some(u64::MAX),
                         ..Asked::default()
                     };
                     (asked, by)

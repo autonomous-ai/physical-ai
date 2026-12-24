@@ -99,6 +99,8 @@ REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
 REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
+SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
+SEAM_STOP_MIND = os.path.join(SCENE_FILES, "seam-asked-stop.model.json")
 SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
 SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
 SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
@@ -167,6 +169,8 @@ SCENES = {
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
+    "seam-asked-stop": dict(file="seam-asked-stop.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,

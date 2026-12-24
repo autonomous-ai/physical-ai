@@ -1730,6 +1730,44 @@ def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, ear
     return r
 
 
+def asked_stop_scene(leave=None, said_us=None, went="cut", after=False, twice=False, kind=None, ended=True, unnamed="for_me", said=False):
+    """`seam-asked-stop`'s two lines, each over four moves: one called at 21 s, one the stream says is for the lamp at 56 s."""
+    r = Recording().world(4.0)
+    for name, at, text, why in (("called", 21, "Stay where you are, please.", "window"), ("unnamed", 56, "you can sit still for a bit", unnamed)):
+        start = at * S
+        for k, what in enumerate(("nod", "lean", "nod", "lean")):
+            r.add(at - 1, "act/request", {"id": f"{name}-{k}", "cause": name, "from": "thought", "action": {"kind": "body", "what": what}})
+        r.add(at, "voice/heard", {"text": text})
+        r.add(at, "hearing/line", {"line": f"l-{name}", "final": True, "start_us": start})
+        r.add(at + 0.1, "call/verdict", {"line": f"l-{name}", "called": {"open": why is not None, "why": why}, "settled": True, "over": ["move"],
+                                         **({"ended_us": start + 1000} if ended else {}), **({"kind": kind} if kind else {})})
+        if name != leave:
+            when = said_us or (start + 1000 if ended else start)
+            for extra in range(2 if twice else 1):
+                r.add(at + 0.8 + extra, "gate/stop", {"id": f"l-{name}", "by": "said", "at_us": start, "said_us": when})
+        r.add(at + 0.9, "mind/decision", {"cause_id": f"l-{name}", "said": said})
+        r.outcome(at + 0.8, f"{name}-0", name, who="body", what="move.nod", outcome=went)
+        for k in (1, 2, 3):
+            made = after and k == 1
+            r.outcome(at + (3 if made else 0.8), f"{name}-{k}", name, who="body", what="move.lean", outcome="did" if made else "dropped")
+    return r
+
+
+def asked_stop_test():
+    run = lambda r: r.run("seam-asked-stop")
+    expect("seam-asked-stop: passes", run(asked_stop_scene()), 0, "PASS called-cuts")
+    expect("seam-asked-stop: with no end said, as old as the line's start passes", run(asked_stop_scene(ended=False)), 0, "PASS called-when-asked")
+    expect("seam-asked-stop: no stop for the called line fails", run(asked_stop_scene(leave="called")), 1, "FAIL called-stop")
+    expect("seam-asked-stop: a stop as old as its answer fails", run(asked_stop_scene(said_us=22 * S)), 1, "FAIL called-when-asked")
+    expect("seam-asked-stop: the move played on fails", run(asked_stop_scene(went="did")), 1, "FAIL called-cuts")
+    expect("seam-asked-stop: the dance going on after it fails", run(asked_stop_scene(after=True)), 1, "FAIL called-nothing-after")
+    expect("seam-asked-stop: two stops for one line fail", run(asked_stop_scene(twice=True)), 1, "FAIL called-one-stop")
+    expect("seam-asked-stop: a line `pai-call` stopped itself fails", run(asked_stop_scene(kind="stop")), 1, "FAIL called-judged")
+    expect("seam-asked-stop: words said after the stop fail", run(asked_stop_scene(said=True)), 1, "FAIL called-says-nothing")
+    expect("seam-asked-stop: no stop for the line with no name fails", run(asked_stop_scene(leave="unnamed")), 1, "FAIL unnamed-stop")
+    expect("seam-asked-stop: the line with no name never taken as the lamp's fails", run(asked_stop_scene(unnamed=None)), 1, "FAIL unnamed-judged")
+
+
 def judge_test():
     run = lambda r: r.run("seam-one-judge")
     expect("seam-one-judge: passes", run(judge_scene()), 0, "PASS overtaken-answered")
@@ -2146,6 +2184,7 @@ def main():
     giver_test()
     ends_test()
     judge_test()
+    asked_stop_test()
     waits_test()
     age_test()
     nobody_test()

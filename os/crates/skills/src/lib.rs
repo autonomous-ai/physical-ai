@@ -3291,6 +3291,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -7927,6 +7928,9 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
+    /// than it doesn't end the run.
+    pub said_us: Option<u64>,
 }
 
 impl Run {
@@ -7937,6 +7941,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8323,6 +8328,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -9090,6 +9096,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9393,6 +9400,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                said_us: None,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9490,6 +9498,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            said_us: None,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -9997,6 +10006,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -10149,6 +10159,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                said_us: None,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10796,6 +10807,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -10840,6 +10852,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11480,6 +11493,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11518,6 +11532,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11893,6 +11908,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11932,6 +11948,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11976,6 +11993,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12181,6 +12199,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12312,6 +12331,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12432,6 +12452,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12590,6 +12611,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12611,6 +12633,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
