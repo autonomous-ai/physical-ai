@@ -7785,6 +7785,34 @@ async fn a_line_begun_after_a_stop_is_answered_though_the_stop_is_known_later() 
     }
 }
 
+/// A stop said between two lines, and known only while one answer to both is made, ends that answer.
+/// The line said after the stop still has its own (Reviewer 4 on #12831).
+#[tokio::test]
+async fn a_stop_between_two_lines_answered_together_leaves_the_newer_one_its_answer() {
+    let turns = vec![
+        Turn::says(&["Never heard."]),
+        Turn::says(&["On the shelf, "]).every(Duration::from_secs(2)),
+        Turn::says(&["It's three."]),
+    ];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Dropped), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
+        .await;
+    let stopping = async {
+        while model.asked().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        room.judged.keep(&stop_said("h-1.2-4", 3_000));
+    };
+    let time = said_ago("h-1.2-5", "and what time is it?", 1);
+    let (heard, ()) = tokio::join!(mind.hear_aloud(time), stopping);
+    let decision = heard.expect("answered").decision;
+    assert_eq!(decision.cause_id, "h-1.2-5");
+    assert_eq!(decision.also, Vec::<String>::new());
+    assert_eq!(model.asked().len(), 3);
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.last().unwrap().1, "It's three.");
+}
+
 /// The voice knows only of the lines it asks. One that went along with such a line whose answer
 /// nobody heard goes along with the next too, and with none after an answer that was heard
 /// (Reviewer 4 on #12831).
