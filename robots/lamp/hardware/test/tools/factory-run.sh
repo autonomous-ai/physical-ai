@@ -417,7 +417,7 @@ if [[ $MODE == selftest ]]; then
   # lamp-setup's reset-now in a unit of its own, which reboots into setup.
   # It is a pass-mode reset: lamp-guard.sh says what stands in its way, as for every reset of the bench.
   status "RUNNING reset"
-  out=$(bash "$HOME_DIR/lamp-guard.sh" pass 2>&1); echo "$out"; why=$(tail -1 <<<"$out")
+  out=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1); echo "$out"; why=$(tail -1 <<<"$out")
   if [[ $why != "GUARD|ok" ]]; then
     why=${why#GUARD|refused|}
     rec "RESET=refused $(date '+%F %T %z'): $why"
@@ -427,6 +427,7 @@ if [[ $MODE == selftest ]]; then
   read -ra lamp_parts <<<"$listed"
   systemctl stop $DONE_PATH && systemctl stop $TARGET ${lamp_parts[@]+"${lamp_parts[@]}"} \
     || fail "the lamp could not be stopped before the reset"
+  release_servos                             # lamp-body leaves them holding, and after the reset nothing lets them go
   rec "RESET=started $(date '+%F %T %z')"
   report                                     # while the lamp is still online
   status "PASS selftest, resetting"

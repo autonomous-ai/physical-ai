@@ -1,30 +1,36 @@
 #!/bin/bash
-# lamp-guard.sh state|pass — on the lamp, as root: what stands in the way of a factory reset, or of switching the lamp off.
+# lamp-guard.sh start|any|ship|pass — on the lamp, as root: what stands in the way of a factory reset, or of switching the lamp off.
 # One line for each thing, "NO|<why>", then "GUARD|ok" or "GUARD|refused|" and all of them; exit 0 only for ok. It reads, and
-# changes nothing.
-# What only a pass asks for is "NOTE|<why>" with state, so that a lamp reset on the lead's word shows what it did not pass.
+# changes nothing. What only a stricter word asks for is "NOTE|<why>", so that a lamp reset on the lead's word shows what it did
+# not pass.
 #
 # One place for every way the bench resets a lamp or switches it off: bench/remote/reset.sh (every mode), the self-test's
 # own reset (factory-run.sh), the power-off checks (bench/*/lamp-okoff.sh) and the two power-offs without a check
 # (bench/cam/offnow.sh, bench/lamp-plainoff-run.sh). A caller that cannot run it, or does not get GUARD|ok, does nothing.
 #
-# state  the lamp itself, in every mode:
+# any    the lamp itself, in every mode, the lead's order for a lamp that did not pass included:
 #   - an update or the rename under way. A reset or a power-off cuts it, and the third cut in a row refuses that build for good.
-#   - a build newer than the installed one refused, or a mark a rename left behind: no factory reset takes them away, and the
-#     lamp would never update again. A run that stopped a part in the middle of the step to 21233 did this (24 Dec).
+#     And a factory run, a servo benchmark, the wire test or a burn-in: the arm may be up.
+#   - a build newer than the installed one refused, an install that was cut, or a mark a rename left behind: no factory reset
+#     takes them away, and the lamp would not update again. A run that stopped a part in the middle of the step to 21233 did
+#     this (24 Dec).
 #   - both the old and the renamed lampOS's target as units (lamp-names.sh, mixed): no update takes such a lamp.
-#   - on the renamed lampOS, something at a moved store's old name that is not the move's own link. Its factory reset takes
-#     the set-up marker away first, then refuses for good: no hotspot, no voice (the updater's retire-rename).
-#   - the privacy slide closed, not readable, or (HAT v2) read backwards: the customer's lamp would not hear, or would hear
-#     with privacy on.
-# pass   and the factory record: PASS by a kit that says which one it is (KIT, frun.sh), on this board (MAC_END0), with the CPU
-#        stress passed; on HAT v2 also the fan, the inputs and the board setup. HAT v1 has no fan test. On the renamed lampOS the
-#        PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit that a lamp made
-#        from an older image starts, and an earlier PASS says nothing of that.
+#   - on the renamed lampOS, something at a moved store's old name that is not the move's own link, or an old settings folder that
+#     is not a real one (lamp-names.sh, lamp_old_folders). Its factory reset takes the set-up marker away first, then refuses for
+#     good: no hotspot, no voice (the updater's retire-rename).
+#   - the privacy slide closed or read backwards, by the board that is there now, not the one in the record: the customer's lamp
+#     would not hear, or would hear with privacy on.
+# ship   for a lamp that goes to a customer on the lead's word (SHIP_VERDICT, noted after the last run), also what no word of
+#        his covers: the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
+#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed).
+# pass   and the whole record: PASS by a kit that says which one it is (KIT, frun.sh), and no self-test that failed since. On the
+#        renamed lampOS the PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit
+#        that a lamp made from an older image starts, and an earlier PASS says nothing of that.
+# start  what a reset would refuse at the end of a run, asked at its beginning (factory-run.sh): the marks and the old names.
 #
 # lamp-names.sh beside it says by which names (units, folders, bus) this lamp is asked: whoever sends this file sends both.
-# LAMP_ROOT is a folder standing for / (a test's); LAMP_GPIO a program that reads chip 1 in place of the GPIO device,
-# called as LINE:up|down..., printing one level each.
+# LAMP_GUARD_OWN is the unit the caller itself is in, not counted as a run that is on. LAMP_ROOT is a folder standing for / (a
+# test's); LAMP_GPIO a program that reads chip 1 in place of the GPIO device, called as LINE:up|down..., printing one level each.
 set -u
 [ -f "$(dirname "$0")/lamp-names.sh" ] || { echo "GUARD|refused|no lamp-names.sh beside lamp-guard.sh: copy the kit again"; exit 1; }
 . "$(dirname "$0")/lamp-names.sh"
@@ -32,8 +38,11 @@ X=${LAMP_ROOT:-}
 U=$X/etc/systemd/system; R=$X/var/lib/lampos-update; E=$X/var/lib/lamp-test/factory.env
 all=""
 no() { echo "NO|$*"; all="${all:+$all; }$*"; }
-short() { if [ "$ask" = pass ]; then no "$*"; else echo "NOTE|$*"; fi; }   # the record falls short
+ship() { case $ask in ship|pass) no "$*" ;; *) echo "NOTE|$*" ;; esac; }     # what a lamp to a customer needs, whoever says so
+pass() { if [ $ask = pass ]; then no "$*"; else echo "NOTE|$*"; fi; }      # what only a pass asks for
 get() { sed -n "s/^$1=//p" "$E" 2>/dev/null | tail -1; }
+# Whether key $1 was written after key $2: factory-run.sh writes each at the end of the record.
+after() { awk -F= -v a="$1" -v b="$2" '$1 == a { x = NR } $1 == b { y = NR } END { exit !(x > y) }' "$E" 2>/dev/null; }
 renamed() { [ $PRE = pai ]; }
 
 held=""   # said beside a wait that the bench's own hold would make endless
@@ -41,7 +50,10 @@ for f in $HELDS; do
   [ -e "$f" ] && held=" (its updates are held: lamp-updates.sh free, then switch it off and on, so that it can)"
 done
 under_way() {
-  local f
+  local f u
+  for u in factory-run servo-bench servo-bench-loop wire-test lamp-burn-in; do
+    [ $u != "${LAMP_GUARD_OWN:-}" ] && systemctl is-active -q $u && no "$u is on, and the arm may be up: let it end, or systemctl stop $u"
+  done
   for f in journal self migration-active; do
     [ -e "$R/$f.json" ] && no "lampOS is updating itself ($f.json): wait until it is done$held"
   done
@@ -50,24 +62,41 @@ under_way() {
 }
 
 left_behind() {
-  local said bad once f
+  local said bad once cut f b began back how
   [ $KIND != mixed ] || no "$MIXED"
-  # Builds at or below the installed one do no harm. A record that cannot be read is no answer. A refusal because a part was
-  # held still ("held") is dropped by the updater itself after a reboot, once; every other one stays (records.rs, lapse_held).
-  said=$(jq -er 'if (.installed.sequence | type) != "number" then error("no installed build") else . end
-    | .installed.sequence as $on | (.held_retried // []) as $again
-    | [(.refused // [])[] | select(.sequence > $on)
-        | {said: "\(.sequence) (\(.why // .kind // "no reason"))", once: (.kind == "held" and .retried != true and (.sequence as $s | $again | index($s)) == null)}]
-    | (map(select(.once | not)), map(select(.once))) | map(.said) | join(", ")' "$R/state.json" 2>/dev/null) || no "the updater's record (state.json) cannot be read"
-  { read -r bad; read -r once; } <<<"$said"
-  [ -n "${bad:-}" ] && no "lampOS refused an update for good, and a reset keeps that: $bad. Flash the lamp again"
+  # Builds at or below the installed one do no harm. A record that cannot be read is no answer. The updater tries again by itself,
+  # once, a build refused because a part was held still ("held", records.rs, lapse_held), and on the renamed lampOS one whose
+  # part did not start, while that try is armed (retry_for). By the old names it also refuses the rename for good while an
+  # install that was cut has left work open (migration/job.rs, ready_for).
+  said=$(jq -er --argjson renamed $(renamed && echo true || echo false) 'if (.installed.sequence | type) != "number" then error("no installed build") else . end
+    | . as $s | .installed.sequence as $on | (.held_retried // []) as $again
+    | [(.refused // [])[] | select(.sequence > $on) | .sequence as $n
+        | {said: "\(.sequence) (\(.why // .kind // "no reason"))", once: (.retried != true and
+            ((.kind == "held" and ($again | index($n)) == null) or ($renamed and .kind == "part_unwell"
+              and $s.startup.armed == true and $s.startup.target.sequence == $n and ($s.spent_through // 0) < $n)))}]
+    | (map(select(.once | not)), map(select(.once)) | map(.said) | join(", ")),
+      (if ($renamed | not) and ($s.systemd_owed == true or ($s.settings_writing // {}) != {} or $s.startup != null) then "cut" else "" end)' \
+    "$R/state.json" 2>/dev/null) || no "the updater's record (state.json) cannot be read"
+  { read -r bad; read -r once; read -r cut; } <<<"$said"
+  if [ -n "${bad:-}" ] && renamed; then no "lampOS refused an update, and a reset keeps that: $bad. It takes only a newer build than that one: wait for it, or flash the lamp again"
+  elif [ -n "${bad:-}" ]; then no "lampOS refused an update for good, and a reset keeps that: $bad. Flash the lamp again"; fi
   [ -n "${once:-}" ] && no "lampOS put an update back and tries it once more after a reboot: $once. Let it do that first$held"
-  [ -s "$R/self-refused" ] && no "a new updater was put back (self-refused in the updater's folder). Flash the lamp again"
-  for f in held reversed kept; do
-    # a lamp that has moved keeps migration-kept.json: that is its receipt
-    [ $f = kept ] && renamed && continue
-    [ -e "$R/migration-$f.json" ] && no "a rename was left behind (migration-$f.json): the lamp would never update again. Flash it again"
-  done
+  [ -n "${cut:-}" ] && no "an install of lampOS was cut and has left work open in state.json: this lamp would never take the rename. Flash it again"
+  # A new lamp-update put back on another boot than it began on is taken once more (own.rs, refused_for_good): a pulled plug does that.
+  how=once
+  while read -r b; do
+    began=$(awk -v b="$b" '$1 == b { print $2 }' "$R/self-began" 2>/dev/null); back=$(awk -v b="$b" '$1 == b { print $2 }' "$R/self-put-back" 2>/dev/null)
+    if grep -qxF -- "$b" "$R/self-retried" 2>/dev/null || [ -z "$began" ] || [ -z "$back" ] || [ "$began" = "$back" ]; then how=never; fi
+  done < <(cat "$R/self-refused" 2>/dev/null)
+  if [ -s "$R/self-refused" ]; then
+    if [ $how = once ]; then no "a new lamp-update was put back at a power cut, and is taken once more: let the lamp update itself first$held"
+    else no "a new lamp-update was put back for good (self-refused in the updater's folder). Flash the lamp again"; fi
+  fi
+  [ -e "$R/migration-held.json" ] && no "a rename was left behind for a person to look at (migration-held.json): the lamp would never update again. Flash it again"
+  # On a lamp that has moved, migration-kept.json is the receipt, and an earlier try that was put back counts for nothing any more.
+  if renamed && [ -e "$R/migration-kept.json" ]; then return; fi
+  [ -e "$R/migration-reversed.json" ] && no "a rename was put back (migration-reversed.json): lampOS tries it again after 6 hours if it had stopped nothing yet, else never. Let the lamp try$held, or flash it again"
+  ! renamed && [ -e "$R/migration-kept.json" ] && no "a rename was left behind (migration-kept.json): the lamp would never update again. Flash it again"
 }
 
 old_names() {   # the renamed lampOS only: every old name is the lamp's own on the others
@@ -205,63 +234,84 @@ print(*out)
 PY
 }
 
-slide() {   # open, closed, or what it says instead
-  local s hat a b
-  hat=$(get HAT); hat=${hat%% *}
-  if [ "$hat" != v1 ] && [ "$hat" != v2 ]; then   # no run has read the board: PL4 holds its level on v2, follows the pull on v1
-    read -r a b < <(levels 4:up 4:down); [ -n "${b:-}" ] || { echo "the board cannot be told"; return; }
-    hat=v1; [ "$a" = "$b" ] && hat=v2
-  fi
-  # The early way's drop-in reads the slide right on the old names only: the rename sets it aside, with its reader.
-  if [ $hat = v2 ] && { renamed || [ ! -e "$U/lamp-controls.service.d/zz-hatv2-dev.conf" ]; } &&
-     ! jq -e '.privacy.active_low == false' "$PINS" >/dev/null 2>&1; then echo backwards; return; fi
+slide() {   # BOARD: the one that is there now; SLIDE: open, closed, backwards, or what it says instead
+  local s="" a b
+  # PL4 holds its level on a HAT v2 and follows the pull on a v1: a HAT, or a card, can have been changed since the record. The
+  # early way's reader holds the line (HAT v2); then, and wherever it cannot be read, the record says it.
+  read -r a b < <(levels 4:up 4:down)
+  if [ -n "${b:-}" ]; then BOARD=v1; [ "$a" = "$b" ] && BOARD=v2; else BOARD=$(get HAT); BOARD=${BOARD%% *}; fi
+  case $BOARD in v1|v2) ;; *) SLIDE="the board cannot be told"; return ;; esac
+  # each board's wiring reads the other's slide the wrong way round
+  if [ $BOARD = v2 ]; then lamp_slide_v2 || { SLIDE=backwards; return; }
+  elif lamp_slide_v2; then SLIDE=backwards; return; fi
   if systemctl is-active -q lamp-dev-privacy; then
     s=$(cat "$X/run/lamp-dev/privacy" 2>/dev/null)
   elif systemctl is-active -q $PRE-controls; then
     s=$(tail -1 "$BUS/controls/state/latest" 2>/dev/null |
       jq -r '.privacy | if . == null then "no slide" elif .fault then "a fault: " + (.fault | tostring) elif .muted then "closed" else "open" end' 2>/dev/null)
-  elif [ $hat = v2 ]; then   # the slide's two ends: PL9 high is privacy on, between the positions too; both low is a short
+  elif [ $BOARD = v2 ]; then   # the slide's two ends: PL9 high is privacy on, between the positions too; both low is a short
     read -r a b < <(levels 9:up 4:up); case ${a:-}${b:-} in 1?) s=closed ;; 01) s=open ;; 00) s="a short, both ends low" ;; *) s="" ;; esac
   else
     read -r a < <(levels 9:up); case ${a:-} in 0) s=closed ;; 1) s=open ;; *) s="" ;; esac
   fi
-  echo "${s:-nothing}"
+  SLIDE=${s:-nothing}
+}
+
+# ship: the lead's word is for the result he was told of, so it counts only when it was noted after it.
+lead_since() {
+  [ $ask != ship ] || { [[ $(get SHIP_VERDICT) == "lead ships"* ]] && after SHIP_VERDICT $1; } ||
+    no "the lead has given no ship verdict since that result (SHIP_VERDICT=lead ships ...)"
 }
 
 record() {
   local r v at kit mac now
   r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT)
-  [ "$r" = PASS ] || short "the factory record is not PASS (${r:-no run in it})"
-  if renamed && [ -z "$(get LAMPOS_NAMES)" ]; then short "the record is from before this lamp renamed itself: run factory env again"; fi
-  [[ $(get SERVO_STRESS_CPU_RESULT) == PASS* ]] || short "no CPU stress PASS in the record: run factory env again"
-  if [[ $(get HAT) == v2* ]]; then
-    for r in FAN_TEST INPUTS HATV2_SETUP; do
-      v=$(get $r); v=${v:-none}
-      [[ $v == PASS* ]] || short "HAT v2 without $r=PASS in the record (${v:0:80}): run factory env again"
-    done
+  if [ "$r" != PASS ]; then
+    pass "the factory record is not PASS (${r:-no run in it})"; lead_since RESULT_UNSET_AT
   fi
+  r=$(get RESULT_SELFTEST)
+  if [[ $r == FAIL* ]] && after RESULT_SELFTEST RESULT_UNSET_AT; then
+    pass "the self-test since that run did not pass (${r:0:120}): run it, or factory env, again"; lead_since RESULT_SELFTEST_AT
+  fi
+  if renamed && [ -z "$(get LAMPOS_NAMES)" ]; then pass "the record is from before this lamp renamed itself: run factory env again"; fi
+  v=$(get SERVO_STRESS_CPU_RESULT); [[ $v == PASS* ]] || ship "no CPU stress PASS in the record (${v:0:80}): run factory env again"
+  for r in INPUTS $([ "$BOARD" = v2 ] && echo FAN_TEST HATV2_SETUP); do
+    v=$(get $r); v=${v:-none}
+    [[ $v == PASS* ]] || ship "no $r=PASS in the record (${v:0:80}): run factory env again"
+  done
+  v=$(get HAT); case $BOARD in v1|v2) [ "${v%% *}" = "$BOARD" ] || ship "the record is of a HAT ${v:-that no run has read}, and this lamp has a HAT $BOARD: run factory env again" ;; esac
   # The kit that gave this PASS, not one named by another run: an older copy of the kit says nothing of itself.
   kit=$(get KIT)
   [[ $kit =~ ^[0-9a-f]{7,40}(\+changed)?$ && $(get RESULT_UNSET_KIT) == "$kit $at" ]] ||
-    short "the record does not say which kit gave this PASS (KIT): run factory env again with this kit (bench/frun.sh)"
+    pass "the record does not say which kit gave this PASS (KIT): run factory env again with this kit (bench/frun.sh)"
   mac=$(get MAC_END0); now=$(cat "$X/sys/class/net/end0/address" 2>/dev/null)
-  [ -z "$mac" ] || [ -z "$now" ] || [ "$mac" = "$now" ] || short "the record is of another board ($mac), this one is $now: run factory env again"
+  if [ -z "$now" ]; then ship "this board's end0 address cannot be read, so nothing says that the record is its own"
+  elif [ -z "$mac" ]; then ship "the record does not say which board it is of (MAC_END0): run factory env again"
+  elif [ "$mac" != "$now" ]; then ship "the record is of another board ($mac), this one is $now: run factory env again"; fi
+  v=$(lamp_feed); [ -z "$v" ] || ship "$v"
+  v=$(get SERVO_RELEASED); [[ $v != NO* ]] || echo "NOTE|the last run did not let the servos go (${v:0:120}): they may be holding, and hot"
 }
 
-ask=${1:-}
-case $ask in state|pass) ;; *) sed -n '2p' "$0"; echo "GUARD|refused|not asked for state or pass"; exit 1 ;; esac
-under_way; left_behind
+ask=${1:-}; BOARD=""; SLIDE=""
+case $ask in start|any|ship|pass) ;; *) sed -n '2p' "$0"; echo "GUARD|refused|not asked for start, any, ship or pass"; exit 1 ;; esac
+[ $ask = start ] || under_way
+left_behind
 if renamed; then
   old=$(old_names) || no "the old names could not be read"
   while IFS= read -r l; do [ -z "$l" ] || no "$l"; done <<<"$old"
+  for l in $(lamp_old_folders); do
+    no "$l is not a folder of its own: after lampOS's next update the lamp's factory reset would stop half way, for good. Factory env puts it right, or: sudo bash /home/orangepi/lamp-names.sh mend"
+  done
 fi
-s=$(slide)
-case $s in
-  open) ;;
-  closed) no "the privacy slide is closed: open it (HAT v2: position 1), or the lamp does not hear" ;;
-  backwards) no "this HAT v2 lamp reads its privacy slide backwards (v1's wiring): run factory env again" ;;
-  *) no "the privacy slide cannot be told ($s)" ;;
-esac
-record
+if [ $ask != start ]; then
+  slide
+  case $SLIDE in
+    open) ;;
+    closed) no "the privacy slide is closed: open it (HAT v2: position 1), or the lamp does not hear" ;;
+    backwards) no "this HAT $BOARD lamp reads its privacy slide backwards ($([ $BOARD = v2 ] && echo v1 || echo v2)'s wiring): run factory env again" ;;
+    *) ship "the privacy slide cannot be told ($SLIDE)" ;;
+  esac
+  record
+fi
 [ -z "$all" ] || { echo "GUARD|refused|$all"; exit 1; }
 echo "GUARD|ok"

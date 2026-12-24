@@ -1,7 +1,8 @@
 #!/bin/bash
 # lamp-names.sh — the names lampOS goes by on this lamp: its units, folders, programs, bus and set-up marker. Every script of
 # the kit has them from here. Sourced, or put in front of a script sent over ssh, it sets them; run by its own name it prints
-# them as KEY=value, which is how the kit's Python programs ask.
+# them as KEY=value, which is how the kit's Python programs ask. Below them are a few questions more than one script asks of a
+# lamp by these names: lamp_speaker, lamp_slide_v2, lamp_feed, lamp_old_folders ("lamp-names.sh mend" as root mends those).
 #
 # KIND  old    lampOS up to 21233: units lamp-*, /etc/lampOS
 #       moved  the renamed lampOS (23970 and later), come to by an update: units pai-*, /etc/pai. The old unit names are
@@ -68,6 +69,52 @@ lamp_speaker() {
   SPK_DIR=${SPK_DROPIN%/*}
 }
 
+# HAT v2: whether Controls reads the privacy slide the right way round on this lamp, by v2's section in its pins file or, by the
+# old names only, by the early way's drop-in, which has the kit's own reader read it (the rename sets that drop-in aside).
+# hatv2/hatv2-controls.sh writes either. The file beside the pins that marks a HAT v2 lamp for lampOS's updater
+# (*.before-hatv2-dev.json) does not say it: a card can carry the mark with v1's pins, and a cut leaves the two like that too.
+lamp_slide_v2() {
+  jq -e '.privacy.active_low == false' "$PINS" >/dev/null 2>&1 ||
+    { [ $PRE = lamp ] && [ -e "${LAMP_UNITS:-${LAMP_ROOT:-}/etc/systemd/system}/lamp-controls.service.d/zz-hatv2-dev.conf" ]; }
+}
+
+# Why lampOS's next release would not come to this lamp by itself; nothing said: it does. What lamp-update really runs is looked
+# at, the last ExecStart of its unit and drop-ins, not their whole text: a drop-in that pins a lamp to one release leaves the
+# unit's own line, with the stable address in it, above it. The address is its CDN mirror (#6256 F2) or the GitHub release.
+lamp_feed() {
+  local run
+  run=$(systemctl cat lamp-update 2>/dev/null | awk '/^ExecStart=/ { x = $0; sub(/^ExecStart=/, "", x) } END { print x }')
+  case $run in
+    *cdn.autonomous.ai/lampos/stable/*|*releases/download/lampos-stable/*) ;;
+    "") echo "lamp-update's command was not found"; return ;;
+    *) echo "lamp-update is not on the stable feed but on $(grep -o -- '--channel-url [^ ]*' <<<"$run" || echo "$run"), so no later release would come: take the drop-in away that says so (systemctl cat lamp-update)"; return ;;
+  esac
+  systemctl is-enabled -q lamp-update 2>/dev/null || echo "lamp-update does not start at a power-on: systemctl enable lamp-update"
+}
+
+# The renamed lampOS, come to by an update: the two old settings folders with a moved file in them, body and policy, have to be
+# real folders. On a lamp that renamed itself before its first calibration /etc/lampOS/body is not there. lampOS makes every old
+# settings name that is missing a link to the new one at the lamp's next ordinary update (settings_links.rs), and from then on
+# the factory reset refuses for good, its set-up marker already gone, since the old name of a moved file lies below a link
+# (private_stores.rs, present). Below a real folder it links the files one by one, and the reset goes through: both tried with
+# 25181's own code. Says each folder that is not a real one; with "mend" it makes them so, and says only what it could not.
+lamp_old_folders() {
+  local x=${LAMP_ROOT:-} d old f
+  [ $PRE = pai ] && [ -e "$x/var/lib/lampos-update/migration-kept.json" ] && [ -d "$x/etc/lampOS" ] || return 0
+  for d in body policy; do
+    old=$x/etc/lampOS/$d
+    [ -d "$old" ] && [ ! -L "$old" ] && continue
+    if [ "${1:-}" = mend ] && { [ ! -e "$old" ] && [ ! -L "$old" ] || [ "$(readlink "$old")" = "../pai/$d" ]; }; then
+      rm -rf "$old.hw-new" && mkdir -m 755 "$old.hw-new" || { echo "/etc/lampOS/$d"; continue; }
+      for f in "$x/etc/pai/$d"/*; do   # the names lampOS's own link led to, each as lampOS links it
+        [ -f "$f" ] && ln -s "../../pai/$d/${f##*/}" "$old.hw-new/${f##*/}"
+      done
+      rm -f "$old" && mv "$old.hw-new" "$old" && continue
+    fi
+    echo "/etc/lampOS/$d"
+  done
+}
+
 lamp_names_say() {
   local k
   for k in KIND PRE OPT ETC TARGET DONE_PATH SETUP_DONE SELFTEST_DIR BODY_USER LOCKS BUS SETUP_BIN RESET_PLAN WIPE_UNIT PINS CONTROLS_JSON ENV_FILE HELD HELDS; do
@@ -76,5 +123,7 @@ lamp_names_say() {
 }
 
 lamp_names
-case ${0##*/} in lamp-names.sh) lamp_names_say; [ $KIND != mixed ] || { echo "$MIXED" >&2; exit 1; }; exit 0 ;; esac
+case ${0##*/} in lamp-names.sh)
+  if [ "${1:-}" = mend ]; then lamp_old_folders mend; exit; fi   # as root, by hand
+  lamp_names_say; [ $KIND != mixed ] || { echo "$MIXED" >&2; exit 1; }; exit 0 ;; esac
 [ $KIND != mixed ]   # what the script that sources this looks at

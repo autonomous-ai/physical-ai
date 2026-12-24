@@ -18,5 +18,5 @@ test -e $SETUP_DONE && bad="$bad still-set-up"
 for f in $HELDS; do test -e $f && bad="$bad updates-held"; done   # tools/lamp-updates.sh: it would never update
 lamp_speaker   # SPK_DIR, the drop-ins of the unit that sets the speaker at a power-on
 [ "$V2" ] || grep -qs "sset Speaker" $SPK_DIR/*.conf || bad="$bad no-speaker-level"
-g=$(bash /tmp/lamp-guard.sh state 2>&1 | tail -1); [ "$g" = "GUARD|ok" ] || { echo "VERDICT: NOT powered off: ${g#GUARD|refused|}"; exit 1; }
+g=$(bash /tmp/lamp-guard.sh any 2>&1 | tail -1); [ "$g" = "GUARD|ok" ] || { echo "VERDICT: NOT powered off: ${g#GUARD|refused|}"; exit 1; }
 echo "VERDICT: powered off on the lead's order (not a ship verdict); notes:${bad:- none}"; systemctl poweroff

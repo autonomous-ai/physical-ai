@@ -11,7 +11,7 @@ for id in "$@"; do
   h=$(sshpass -p orangepi ssh $O $L hostname 2>/dev/null)
   [ "$h" = "lamp-$id" ] || { echo "lamp-$id: hostname is '$h', skipped"; continue; }
   sshpass -p orangepi scp -q $O /tmp/lamp-guard.sh /tmp/lamp-names.sh $L:/tmp/ || { echo "lamp-$id: NOT powered off: lamp-guard.sh and lamp-names.sh could not be sent"; continue; }
-  sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash -c "cat /var/lib/lamp-test/factory-run.status; . /tmp/lamp-names.sh; test -e \$SETUP_DONE && echo SETUP-DONE; bash /tmp/lamp-guard.sh state && systemctl poweroff || echo NOT powered off"'
+  sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash -c "cat /var/lib/lamp-test/factory-run.status; . /tmp/lamp-names.sh; test -e \$SETUP_DONE && echo SETUP-DONE; bash /tmp/lamp-guard.sh any && systemctl poweroff || echo NOT powered off"'
   for i in $(seq 20); do timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null || break; sleep 2; done
   timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null && echo "lamp-$id: still answering" || echo "lamp-$id: off"
 done
