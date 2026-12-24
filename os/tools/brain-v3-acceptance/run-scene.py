@@ -164,6 +164,8 @@ SCENES = {
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+    "seam-stop-waits": dict(file="seam-stop-waits.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,

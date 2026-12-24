@@ -1702,6 +1702,26 @@ def waits_test():
     expect("seam-answer-waits: no remark is no case", run(waits_scene(remark=False)), 1, "FAIL case-remark")
 
 
+def stop_waits_test():
+    def run(again=False, settled=18.0, remark=True, quiet=20.4):
+        r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "what time is my next meeting"})
+        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "words": "what time is my next meeting"}, source="voice")
+        if remark:
+            r.add(17.0, "voice/state", {"state": "speaking"})
+        if settled:
+            r.add(settled, "call/verdict", {"line": "l1", "settled": True, "called": {"open": True, "why": "for_me"}}, source="call")
+        r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop."})
+        r.add(quiet, "voice/state", {"state": "resting"})
+        if again:
+            r.add(21.5, "voice/state", {"state": "speaking"}).add(23.0, "voice/state", {"state": "resting"})
+        return r.world(45.0).run("seam-stop-waits")
+    expect("seam-stop-waits: the remark ends and nothing follows, passes", run(), 0, "PASS answer-never-begins")
+    expect("seam-stop-waits: the answer begins after the stop fails", run(again=True), 1, "FAIL answer-never-begins")
+    expect("seam-stop-waits: the remark goes on fails", run(quiet=26.0), 1, "FAIL stopped-within-1s")
+    expect("seam-stop-waits: nothing settled yet is no case", run(settled=None), 1, "FAIL case-waiting")
+    expect("seam-stop-waits: no remark is no case", run(remark=False), 1, "FAIL case-waiting")
+
+
 def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
     r = Recording().world(4.0)
     r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
@@ -1792,8 +1812,8 @@ def need_focus_test():
             rows.append(row)
         r.files = {"thought.jsonl": stream_asked(rows)}
         return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
-    expect("seam-need-focus: the same ask again is one entry, passes", run_minute(0), 0, "PASS a-repeat-folds")
-    expect("seam-need-focus: an entry for each time it repeats itself fails", run_minute(1), 1, "FAIL a-repeat-folds")
+    expect("seam-need-focus: the same ask again as one entry is told as a count", run_minute(0), 0, "INFO history: 0 entries begun over 50 steps")
+    expect("seam-need-focus: an entry for each time it repeats itself is told as a count", run_minute(1), 0, "INFO history: 16 entries begun over 50 steps")
     expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
     expect("seam-need-focus: told by the time, not by an age, passes", run(told='at 10:00, they said to you: "i need to focus"\nat 10:00, you said: "okay, i\'ll let you work."'),
            0, "PASS told-his-words")
@@ -1814,6 +1834,8 @@ def repeat_test():
         for k in range(answers):
             r.add(23.0 + k, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
         told = focus + focus[1:2] * twice
+        for k in range(95):   # how a room sounds is no news to the stream
+            r.add(29.0 + k / 2, "world/events", {"kind": "room_quiet"}, source="world")
         r.files = {"thought.jsonl": stream_asked([sent(30.0 + k, told + ["nothing new"] * (1 + grow * k)) for k in range(50)])}
         return r.world(88.0).run("repeat-focus", "--thought-asked", "{dir}/thought.jsonl")
     expect("repeat-focus: an entry for each thing that happened, passes", run_focus(), 0, "PASS grows-by-events")
@@ -1841,6 +1863,35 @@ def repeat_test():
     expect("repeat-long: both models have it ten minutes later, passes", run_long(), 0, "PASS talker-has-it")
     expect("repeat-long: lost to the talker fails", run_long(talker=False), 1, "FAIL talker-has-it")
     expect("repeat-long: lost to the stream fails", run_long(stream=False), 1, "FAIL stream-has-it")
+
+
+def happened_test():
+    line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
+    said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
+    nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
+    def run(*lists, reply=False):
+        r = Recording().world(4.0).add(5.0, "world/happened", {"n": 10, "entries": []}, source="world")
+        r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
+        r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply"}, source="voice")
+        r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome="did").outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
+        if reply:
+            r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
+        for k, entries in enumerate(lists):
+            r.add(25.0 + 5 * k, "world/happened", {"n": 20, "entries": entries}, source="world")
+        _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL happened-" in printed), printed
+    expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
+    expect("happened: a line told twice fails", run([line, said, nod], [line, said, nod, dict(line, n=14)]), 1, "FAIL happened-once: a line heard is there 2")
+    expect("happened: a line never told fails", run([said, nod], [nod]), 1, "FAIL happened-once: a line heard is there 0")
+    expect("happened: a say told by its words and by its end fails",
+           run([line, said, nod, {"n": 15, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "did"}}], [nod]), 1,
+           "FAIL happened-once: voice say did is there 2")
+    reply = {"n": 15, "kind": "outcome", "at_us": 4, "ref": "voice-7", "went": {"who": "voice", "what": "reply", "outcome": "did"}}
+    expect("happened: a reply told by its words and again by its end fails", run([line, said, nod], [reply], reply=True), 1,
+           "FAIL happened-once: voice reply did is there 2")
+    expect("happened: a reply told by its words alone passes", run([line, said, nod], [nod], reply=True), 0, "PASS happened-once")
+    expect("happened: an entry whose words change fails", run([line, said, nod], [dict(line, heard={"words": "I need"}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
 def looks_line_test():
@@ -2075,6 +2126,7 @@ def main():
     ends_test()
     judge_test()
     waits_test()
+    stop_waits_test()
     age_test()
     nobody_test()
     stand_test()
@@ -2083,6 +2135,7 @@ def main():
     same_ask_test()
     need_focus_test()
     repeat_test()
+    happened_test()
     looks_line_test()
     learned_test()
     note_test()
