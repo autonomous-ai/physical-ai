@@ -320,6 +320,37 @@ fn bus_recovery_is_from_durable_pending_work_not_just_the_latest_file() {
     let another = receive_due(&bus, |d| d.pending == 1);
     assert_eq!(another.oldest.unwrap().id, 1);
 }
+/// A reminder set before the update, by pai-actions' own request, is still there after it, under
+/// the same id, to the tools pai-schedule now answers itself; it comes due once and, said, not again.
+#[test]
+fn a_reminder_set_by_the_old_way_is_kept_and_rings_once_through_the_new() {
+    let mut s = Running::new();
+    let old = s.set(60);
+    s.stop();
+    s.advance(1_000);
+    s.start();
+    let tool = |name: &str, args: Value| s.ask(json!({"op": "call", "name": name, "args": args}));
+    let listed = tool("list_reminders", json!({}));
+    let items = listed["result"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{listed}");
+    assert_eq!(items[0]["id"], old["id"]);
+    // A new one leaves the old one as it is.
+    let set = tool("set_timer", json!({"text": "Tea", "seconds": 600}));
+    assert_eq!(set["result"]["status"], "committed", "{set}");
+    assert_ne!(set["result"]["id"], old["id"]);
+    s.advance(61_000);
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    let due = receive_due(&bus, |due| due.pending == 1).oldest.unwrap();
+    assert_eq!((json!(due.id), due.delivery), (old["id"].clone(), 1));
+    let said = json!({"op":"ack","guard":s.guard(),"id":due.id,"delivery":due.delivery});
+    assert_eq!(s.ask(said)["ok"], true);
+    receive_due(&bus, |due| due.pending == 0);
+    s.stop();
+    s.start();
+    s.advance(120_000);
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    assert!(receive_due(&bus, |_| true).oldest.is_none(), "rang once");
+}
 #[test]
 fn cancellation_and_ack_update_the_retained_notice() {
     let s = Running::new();

@@ -102,6 +102,8 @@ sim-paths = []
 workspace = true
 
 [dev-dependencies]
+# A stand-in Schedule behind the door its tools ask at.
+pai-schedule = { path = "../schedule", features = ["test-seam"] }
 # Brain v3's scripted model (its test rig, part 3): the second route's own chat
 # client is tested against it, so the mind's tests script a model this client reads.
 pai-model-standin = { path = "../model-standin" }

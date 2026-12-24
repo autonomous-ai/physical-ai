@@ -1831,12 +1831,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // think sockets (kit_stand_ins.rs). The picture with no camera asked for is the stand-in eyes' (`kit_card` above).
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::actions(&bin, &bus_root, dir)? {
-                Some((program, given)) => children.push(
-                    watched_group(program)
-                        .args(given)
-                        .envs(pai_sim::kit_parts::actions_environment(&bin, dir))
-                        .spawn_part()?,
-                ),
+                Some((program, given)) => {
+                    children.push(watched_group(program).args(given).spawn_part()?)
+                }
                 None => eprintln!(
                     "pai-sim: no pai-actions beside pai-sim: light_colour and the other actions are off"
                 ),

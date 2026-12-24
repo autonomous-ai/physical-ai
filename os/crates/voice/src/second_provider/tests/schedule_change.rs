@@ -20,7 +20,7 @@
 use super::*;
 
 /// What pai-actions answers a cancel that took its timer or reminder away
-/// (`crates/actions/src/schedule.rs`).
+/// (`crates/schedule/src/tools.rs`).
 fn cancelled(id: u64) -> Value {
     json!({
         "status": "committed",
@@ -202,13 +202,13 @@ impl Schedule {
                         "clock": "07:11"
                     })
                 }
-                (pai_actions::schedule::MOVE, Some(at)) => {
+                (pai_schedule::tools::MOVE, Some(at)) => {
                     let (old, mut set) = kept.remove(at);
                     set["time"] = args["time"].clone();
                     kept.push((next, set));
                     json!({"moved": true, "status": "committed", "id": next, "old_id": old, "clock": args["time"]})
                 }
-                (pai_actions::schedule::MOVE, None) => json!({"moved": false, "matches": []}),
+                (pai_schedule::tools::MOVE, None) => json!({"moved": false, "matches": []}),
                 _ => json!({"ok": true}),
             };
             Box::pin(async move { answer })
@@ -532,7 +532,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
                     vec![
                         call(
                             "move",
-                            pai_actions::schedule::MOVE,
+                            pai_schedule::tools::MOVE,
                             json!({"id": 7, "time": "16:30"}),
                         ),
                         call("forget", "forget", json!({"about": "old secret"})),
@@ -593,7 +593,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
             engine.submit(end(1));
             turn(&mut engine).await
         });
-    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE, "forget"]);
+    assert_eq!(schedule.ran(), [pai_schedule::tools::MOVE, "forget"]);
     let asked = script.asked.lock().unwrap();
     assert!(
         serde_json::to_string(&asked[0])
@@ -650,7 +650,7 @@ fn a_cancel_or_a_move_said_back_to_the_lamp_still_runs() {
         !rule_now
             .lock()
             .unwrap()
-            .holds_call(1, pai_actions::schedule::MOVE)
+            .holds_call(1, pai_schedule::tools::MOVE)
     );
     let schedule = Schedule::holding(&[stretch()]);
     let said_lines = turn_on(
@@ -660,13 +660,13 @@ fn a_cancel_or_a_move_said_back_to_the_lamp_still_runs() {
         vec![
             calling(vec![call(
                 "c1",
-                pai_actions::schedule::MOVE,
+                pai_schedule::tools::MOVE,
                 json!({"id": 9, "time": "16:30"}),
             )]),
             saying("Moved to 4:30 pm every day."),
         ],
     );
-    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE]);
+    assert_eq!(schedule.ran(), [pai_schedule::tools::MOVE]);
     assert_eq!(
         schedule.kept(),
         [json!({"text": "stretch", "time": "16:30", "repeat": "daily"})]

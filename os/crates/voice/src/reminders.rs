@@ -113,7 +113,7 @@ pub(crate) fn cannot_ring(
 ) -> Option<serde_json::Value> {
     // A move sets the one moved again (#8840).
     let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder")
-        || name == pai_actions::schedule::MOVE;
+        || name == pai_schedule::tools::MOVE;
     let dir = var(LEDGER_VARIABLE).map(PathBuf::from)?;
     let fresh = || {
         std::fs::metadata(dir.join(CANNOT_RING_FILE))
@@ -125,7 +125,7 @@ pub(crate) fn cannot_ring(
 
 #[cfg(test)]
 thread_local! {
-    /// [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`] as a test of this
+    /// [`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`] as a test of this
     /// thread sets it.
     static ASKS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
@@ -172,13 +172,13 @@ fn asked_before(request: u64) -> Option<(String, String)> {
     Some((lines, thread.lamp_question_said(request)?.to_owned()))
 }
 
-/// Whether [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`] is on here.
+/// Whether [`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`] is on here.
 fn asks_how_long() -> bool {
     #[cfg(test)]
     if let Some(on) = ASKS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    pai_actions::schedule::asks_how_long_from_environment()
+    pai_schedule::tools::asks_how_long_from_environment()
 }
 
 /// The words that state a length or a clock time when no digit does:
@@ -257,14 +257,14 @@ fn gives_when(heard: &str) -> bool {
 /// [`crate::going_on_asks::names_a_schedule_item`], Sixth's P3 on #8321),
 /// while one that only says "remind" or the lamp ("Remind me to take my
 /// pills.") still lends (the Reviewer-lead's P2 on #8274). With
-/// [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`]
+/// [`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`]
 /// on, in English only (the words are English), and only for a line a
 /// person said: a typed text, or a line not known, checks nothing.
 pub(crate) fn when_not_heard(name: &str, request: u64, heard: bool) -> Option<serde_json::Value> {
     let ask = match name {
         "set_timer" => "For how long?",
         // A move's new time is the person's too (#8840), never the model's.
-        "set_reminder" | pai_actions::schedule::MOVE => "What time?",
+        "set_reminder" | pai_schedule::tools::MOVE => "What time?",
         _ => return None,
     };
     if !asks_how_long()

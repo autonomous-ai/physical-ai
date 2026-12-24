@@ -282,7 +282,7 @@ pub fn calls(bus: &pai_bus::Bus, source: &str) -> pai_bus::service::Calls {
 }
 
 /// A call id no other call has: this process, when it first called, and its count.
-fn call_id() -> String {
+pub(crate) fn call_id() -> String {
     use std::sync::{
         OnceLock,
         atomic::{AtomicU64, Ordering},

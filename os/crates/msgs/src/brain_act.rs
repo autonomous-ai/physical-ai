@@ -244,7 +244,7 @@ pub struct ActAskReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The part's own note to the asker and its result (`skills/run`,
-    /// `actions/call`), as they came: never kept, never journaled.
+    /// `actions/call`, `schedule/call`), as they came: never kept, never journaled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,12 +262,13 @@ impl ActAskReply {
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
     /// Its askers, as the kernel names them: the talker, and for what a person asks another way the
-    /// voice's own tools, their app and their paired computer.
+    /// voice's own tools, their app, their paired computer and a skill's step.
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-voice.service", "root"),
         pai_bus::Writer::new("pai-cloud.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-skills.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {

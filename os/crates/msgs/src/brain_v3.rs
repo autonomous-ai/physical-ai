@@ -387,9 +387,22 @@ pub enum Actor {
     Actions,
     Skills,
     Tasks,
+    /// `pai-schedule`: timers and reminders set, moved, snoozed or cancelled, never one said.
+    Schedule,
 }
 
 impl Actor {
+    /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
+    /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
+    pub const SCHEDULE_CALLS: [&str; 6] = [
+        "set_timer",
+        "set_reminder",
+        "repeat_reminder",
+        "cancel_reminder",
+        "snooze_reminder",
+        "move_reminder",
+    ];
+
     /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
     /// `pai-voice`: the talker's, then the app's and a paired computer's.
     pub const VOLUME_CALLS: [&str; 7] = [
@@ -406,6 +419,8 @@ impl Actor {
     pub fn of_call(name: &str) -> Self {
         if Self::VOLUME_CALLS.contains(&name) {
             Self::Voice
+        } else if Self::SCHEDULE_CALLS.contains(&name) {
+            Self::Schedule
         } else {
             Self::Actions
         }

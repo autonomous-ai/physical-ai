@@ -24,7 +24,6 @@
 
 pub mod gate;
 pub mod light;
-pub mod schedule;
 pub mod server;
 
 use serde_json::{Value, json};

@@ -129,7 +129,7 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
                 light: Some(BusLight::graced(bus, Duration::from_millis(300)).unwrap()),
             };
             let now = move || base + Duration::from_millis(ahead_ms.load(Ordering::Acquire));
-            serve_with_clock(&home, &mut executive, &stop, None, None, &now)
+            serve_with_clock(&home, &mut executive, &stop, None, &now)
         })
     };
     let look_again = || {
@@ -329,7 +329,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
                 light: Some(Lit::new()),
             };
             let now = move || base + Duration::from_millis(ahead_ms.load(Ordering::Acquire));
-            serve_with_clock(&home, &mut executive, &stop, Some(health), None, &now)
+            serve_with_clock(&home, &mut executive, &stop, Some(health), &now)
         })
     };
     until("ready", || home.join(READY_FILE).exists());

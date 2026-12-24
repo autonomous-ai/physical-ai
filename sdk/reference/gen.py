@@ -1962,7 +1962,7 @@ SERVICES = {
     },
     "actions/call": {
         "socket": "actions",
-        "does": "Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.",
+        "does": "Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. `actions/tools` lists them.",
         "request": [("name", "string", "The function's name."), ("args", "object", "Its arguments, as its `parameters` say; `{}` unless given.")],
         "response": "The executive's own answer, commonly `{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`. Some functions have their own fields, such as `{\"ok\":true,\"level\":…}` for volume. With `PAI_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.",
         "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"result": "My light is blue now."}}),
@@ -1991,8 +1991,8 @@ SERVICES = {
     },
     "schedule/call": {
         "socket": "schedule",
-        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.",
-        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
+        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not. `call` does one of the voice's own reminder functions, with no guard.",
+        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack`, `noticed` or `call`."), ("name", "string", "With `call`: `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`, `snooze_reminder` or `move_reminder`."), ("args", "object", "With `call`: its arguments, such as `{\"text\": \"tea\", \"seconds\": 60}`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
         "response": "The schedule's answer as it gives it.",
         "example": ({"op": "status"}, {"ok": True, "store_id": "…", "revision": 7, "pending": 0}),
         "excerpt": True,

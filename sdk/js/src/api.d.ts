@@ -399,7 +399,7 @@ export declare const topics: {
 };
 
 export declare const services: {
-  /** Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. */
+  /** Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. */
   readonly actions_call: Service<"actions/call", { name?: string; args?: Record<string, unknown> }, { ok?: boolean; result?: Record<string, unknown>; [key: string]: unknown }>;
   /** The executive's functions now, from its `tools.json`. */
   readonly actions_tools: Service<"actions/tools", Record<string, never>, { tools?: unknown[]; [key: string]: unknown }>;
@@ -427,7 +427,7 @@ export declare const services: {
   readonly robot_socket: Service<"robot/socket", { path?: string; line?: unknown; timeout_ms?: unknown; lines?: unknown }, { lines?: unknown[]; [key: string]: unknown }>;
   readonly lamp_socket: Service<"robot/socket", { path?: string; line?: unknown; timeout_ms?: unknown; lines?: unknown }, { lines?: unknown[]; [key: string]: unknown }>;
   /** Ask the schedule (timers and reminders), one line and its answer. */
-  readonly schedule_call: Service<"schedule/call", { op?: string; [key: string]: unknown }, { ok?: boolean; store_id?: string; revision?: number; pending?: number; [key: string]: unknown }>;
+  readonly schedule_call: Service<"schedule/call", { op?: string; name?: string; args?: Record<string, unknown>; [key: string]: unknown }, { ok?: boolean; store_id?: string; revision?: number; pending?: number; [key: string]: unknown }>;
   /** Call an installed skill's tool, as the voice does. */
   readonly skills_call: Service<"skills/call", { name?: string; args?: Record<string, unknown> }, { ok?: boolean; result?: Record<string, unknown>; [key: string]: unknown }>;
   /** Check a skill folder, installing nothing. */
@@ -498,7 +498,7 @@ export type ActionServer = "actions" | "body_mood" | "body_gaze" | "tasks" | "sa
 export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";
 
 /** An actor: the one program that owns an output and takes asks for it. */
-export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks";
+export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" | "schedule";
 
 /** How an agent stands, as Harness last listed it (`harness ps`). */
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";

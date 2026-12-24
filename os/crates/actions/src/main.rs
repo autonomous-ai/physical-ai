@@ -13,8 +13,7 @@ use std::{path::PathBuf, process::ExitCode, sync::atomic::AtomicBool};
 const USAGE: &str = "usage: pai-actions --dir ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]";
 const HELP: &str = "The lamp's executive: carries out what the voice's model asks the lamp to do to itself.\n\
   --dir        where tools.json, call.sock and ready are kept (the unit's runtime directory)\n\
-  --bus-root   the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows\n\
-  PAI_SCHEDULE_TOOLS=on enables six reminder tools, asked of Schedule on the bus's schedule/call with --bus-root, else on PAI_SCHEDULE_SOCKET, an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.";
+  --bus-root   the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Arguments {
@@ -65,28 +64,6 @@ fn main() -> ExitCode {
             eprintln!("pai-actions: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
-    };
-    let schedule = match pai_actions::schedule::Adapter::from_environment() {
-        Ok(adapter) => adapter,
-        Err(error) => {
-            eprintln!("pai-actions: invalid Schedule configuration: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    // With a bus, the reminder tools ask Schedule on its bus service, never
-    // its socket (#10152); a bus root that can't be used leaves them on the
-    // socket, said once.
-    let schedule = match (schedule, arguments.bus.as_deref()) {
-        (Some(adapter), Some(root)) => match pai_bus::Bus::new(root) {
-            Ok(bus) => Some(adapter.on_bus(&bus)),
-            Err(error) => {
-                eprintln!(
-                    "pai-actions: Schedule stays on its socket: the bus root cannot be used: {error}"
-                );
-                Some(adapter)
-            }
-        },
-        (schedule, _) => schedule,
     };
     // The lamp's health hears from this part on the same bus.
     let health = arguments.bus.as_ref().and_then(|root| {
@@ -142,7 +119,6 @@ fn main() -> ExitCode {
         &mut executive,
         &AtomicBool::new(false),
         health,
-        schedule.as_ref(),
         calls,
     ) {
         Ok(()) => ExitCode::SUCCESS,

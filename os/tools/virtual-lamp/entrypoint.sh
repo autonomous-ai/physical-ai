@@ -166,8 +166,8 @@ SKILLSPID=""; ACTIONSPID=""
 # Each part this script starts itself, outside pai-sim, gets its row in pai-sim's table in the bus root (#11774), as pai-sim's own parts do: the unit and user its product
 # unit names, so a part's private bus services take it as that part. Said when it can't be written; the part runs on (its bus calls may then be refused).
 part_started() { /usr/local/bin/pai-sim units started "$dir/bus" "$1" "$2" 2>> "$PRIV/units.log" || echo "lamp-container: $2 has no row in pai-sim's table (see $PRIV/units.log): its private bus calls may be refused" >&2; }
-# Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), started before
-# pai-actions, which offers the schedule's functions (set_timer, set_reminder ...) when PAI_SCHEDULE_TOOLS is on and the socket answers.
+# Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), which
+# also does the reminder functions (set_timer, set_reminder ...) on schedule/call.
 SCHEDPID=""
 if [ -x /usr/local/bin/pai-schedule ]; then
   mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
@@ -189,8 +189,7 @@ fi
 if [ -x /usr/local/bin/pai-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( PAI_SCHEDULE_TOOLS=on PAI_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
-    PAI_REQUESTED_AUDIO=on \
+  ( PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!; part_started "$ACTIONSPID" pai-actions
 fi

@@ -393,7 +393,7 @@ impl Claim {
                 matches!(
                     name,
                     "set_timer" | "set_reminder" | "repeat_reminder" | "snooze_reminder"
-                ) || name == pai_actions::schedule::MOVE
+                ) || name == pai_schedule::tools::MOVE
             }
             Self::ReminderTime => Self::Schedule.made_by(name) || name == "list_reminders",
             Self::LightKept => {

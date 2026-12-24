@@ -84,7 +84,7 @@ kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 # The schedule, the expression and the controls answer, and no part ended.
 kit() { ROBOT=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m pai "$@" 2>&1 || true; }
 need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
-need 'status: committed' "$(kit service call actions/call '{"name":"set_timer","args":{"text":"tea","seconds":60}}')" pai-schedule
+need 'status: committed' "$(kit service call schedule/call '{"op":"call","name":"set_timer","args":{"text":"tea","seconds":60}}')" pai-schedule
 need 'enabled: true' "$(kit topic sub expression/state --once --seconds 10)" pai-expression
 need 'enabled: true' "$(kit topic sub controls/state --once --seconds 10)" pai-controls
 ! grep 'ended; the lamp goes on without it' "$work/sim.log" || { cat "$work/sim.log"; exit 1; }

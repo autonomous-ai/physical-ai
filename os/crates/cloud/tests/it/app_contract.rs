@@ -11,6 +11,7 @@ use pai_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
 use pai_cloud::wire::Identity;
 use pai_msgs::{Light, LightRequest};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -412,25 +413,31 @@ fn the_faces_page_reads_names_and_removes_one() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// A stand-in pai-schedule answering each request with `replies[op]`, in
-/// its own one-line protocol, for as many requests as `replies` holds.
-fn schedule(socket: &PathBuf, replies: Vec<(&'static str, Value)>) -> std::thread::JoinHandle<()> {
-    let listener = UnixListener::bind(socket).unwrap();
-    std::thread::spawn(move || {
-        for (op, reply) in replies {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            let asked: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(asked["op"], op, "{asked}");
-            stream.write_all(format!("{reply}\n").as_bytes()).unwrap();
+type Replies = std::sync::Arc<std::sync::Mutex<VecDeque<(&'static str, Value)>>>;
+
+/// The app's door to a stand-in store that answers each request with the next of `replies`, and
+/// those not asked for yet.
+fn schedule(replies: Vec<(&'static str, Value)>) -> (pai_schedule::door::Door, Replies) {
+    use pai_schedule::tools::Ask;
+    let left = Replies::new(VecDeque::from(replies).into());
+    let replies = left.clone();
+    let from = pai_msgs::ActFrom::App;
+    let door = pai_schedule::door::Door::to_a_stand_in("cloud", from, move |line, _| {
+        // A forget names whose it is, and has no caller.
+        if line["op"] == "call" {
+            assert_eq!(line["caller"]["everyone"], true, "{line}");
         }
-    })
+        let ask = Ask::of(line).expect("a tool's ask");
+        Ok(ask.answer(&|request| {
+            let (op, reply) = replies.lock().unwrap().pop_front().expect("a reply");
+            assert_eq!(serde_json::to_value(request).unwrap()["op"], op);
+            reply
+        }))
+    });
+    (door, left)
 }
 
-/// #2195 (Mobile on #1396): with the schedule's socket, the app's Lamp 2
+/// #2195 (Mobile on #1396): with the schedule, the app's Lamp 2
 /// page reads the lamp's timers and reminders, each as the lamp keeps it,
 /// and cancels one, through pai-schedule (a stand-in here) and the client
 /// the voice's own reminder functions use. Its refusals are its fixed
@@ -440,7 +447,6 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     const STORE: &str = "0123456789abcdef0123456789abcdef";
     let root = PathBuf::from(format!("/tmp/lcs-{}", std::process::id()));
     let places = lamp(&root);
-    let socket = root.join("schedule.sock");
     let sample = pai_schedule::time::ClockSample {
         unix_ms: 1_791_964_800_000,
         boot_ms: 0,
@@ -455,32 +461,30 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     .unwrap();
     let item = json!({"id": 1, "delivery": 1, "text": "stretch", "kind": "reminder",
         "state": "scheduled", "due_unix_ms": resolved.unix_ms, "local": resolved.local,
-        "repeat": null, "snoozed": false, "late": false});
-    let serving = schedule(
-        &socket,
-        vec![
-            (
-                "list",
-                json!({"ok": true, "store_id": STORE, "revision": 0, "items": [item], "next_after_id": null}),
-            ),
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 0}),
-            ),
-            (
-                "cancel",
-                json!({"ok": true, "store_id": STORE, "revision": 1, "id": 1, "delivery": 1, "cancelled": true}),
-            ),
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 1}),
-            ),
-            (
-                "cancel",
-                json!({"ok": false, "error": "not_found", "message": "no such item"}),
-            ),
-        ],
-    );
+        "repeat": null, "snoozed": false, "late": false,
+        "set_day": "today", "set_local": resolved.local, "set_by_room": true});
+    let (door, left) = schedule(vec![
+        (
+            "list_set",
+            json!({"ok": true, "store_id": STORE, "revision": 0, "items": [item], "next_after_id": null}),
+        ),
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 0}),
+        ),
+        (
+            "cancel",
+            json!({"ok": true, "store_id": STORE, "revision": 1, "id": 1, "delivery": 1, "cancelled": true}),
+        ),
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 1}),
+        ),
+        (
+            "cancel",
+            json!({"ok": false, "error": "not_found", "message": "no such item"}),
+        ),
+    ]);
     let mut real = Real {
         places,
         bus: None,
@@ -494,7 +498,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         changes: None,
         photos: None,
         faces: None,
-        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(door),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -547,6 +551,9 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         );
     }
     assert_eq!(page["items"][0]["text"], "stretch");
+    // The app's own fields, no more.
+    let fields: Vec<_> = first.as_object().unwrap().keys().collect();
+    assert_eq!(fields.len(), 10, "{fields:?}");
     assert!(page["next_after_id"].is_null(), "{page}");
     let cancelled = replied(&mut real, "schedule.cancel", json!({"id": 1}));
     assert_eq!(cancelled["status"], "success", "{cancelled}");
@@ -559,7 +566,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
             .contains("That reminder or timer is no longer active."),
         "{refused}"
     );
-    serving.join().unwrap();
+    assert!(left.lock().unwrap().is_empty());
     // A bad id is refused before pai-schedule is asked.
     assert!(answer(&mut real, "schedule.cancel", &json!({"id": 0})).is_err());
     assert!(answer(&mut real, "schedule.list", &json!({"after_id": "x"})).is_err());
@@ -587,20 +594,16 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
     let who = pai_ipc::eyes_who::test_root();
     let eyes =
         pai_ipc::eyes_who::fake_eyes(&who, "pai-cloud.service", vec![json!({"forgot": true}); 3]);
-    let socket = root.join("schedule.sock");
-    let serving = schedule(
-        &socket,
-        vec![
-            (
-                "status",
-                json!({"ok": true, "store_id": STORE, "revision": 4}),
-            ),
-            (
-                "forget",
-                json!({"ok": true, "store_id": STORE, "revision": 5, "forgotten": 2}),
-            ),
-        ],
-    );
+    let (door, left) = schedule(vec![
+        (
+            "status",
+            json!({"ok": true, "store_id": STORE, "revision": 4}),
+        ),
+        (
+            "forget",
+            json!({"ok": true, "store_id": STORE, "revision": 5, "forgotten": 2}),
+        ),
+    ]);
     let mut real = Real {
         places,
         bus: None,
@@ -618,7 +621,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
             memory: None,
             memory_on_bus: false,
         }),
-        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(door),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -641,7 +644,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         .unwrap()
         .unwrap();
     assert_eq!(removed["reminders"], json!({"cancelled": 2}), "{removed}");
-    serving.join().unwrap();
+    assert!(left.lock().unwrap().is_empty());
     let face_only = answer(
         &mut real,
         "face.remove",

@@ -41,7 +41,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(request).unwrap();
         let mut executive = Executive { light: Some(Lit::new()) };
-        answer(Incoming::Socket(server), &mut executive, None, &reports);
+        answer(Incoming::Socket(server), &mut executive, &reports);
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["ok"], state == ActionOutcome::Done);
@@ -63,7 +63,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     let mut executive = Executive {
         light: Some(Lit(Lit::new().0, Some(client))),
     };
-    answer(Incoming::Socket(server), &mut executive, None, &reports);
+    answer(Incoming::Socket(server), &mut executive, &reports);
     let wire = input.recv(Duration::from_secs(2)).unwrap().unwrap();
     let event = ActionDone::from_message(&wire).unwrap();
     assert_eq!(executive.light.as_ref().unwrap().0.level, 4);
@@ -98,7 +98,7 @@ fn private_calls_and_socket_share_one_light_and_the_same_refusals() {
         let mut executive = Executive {
             light: Some(Lit::new()),
         };
-        serve_with_calls(&home, &mut executive, &stopped, None, None, Some(server))
+        serve_with_calls(&home, &mut executive, &stopped, None, Some(server))
     });
     let mut client = Client::new_private(&bus, SERVICE, TYPE, "voice").unwrap();
     let wait = Duration::from_secs(3);
@@ -118,7 +118,6 @@ fn private_calls_and_socket_share_one_light_and_the_same_refusals() {
     );
     for (id, body) in [
         ("bad", json!({"op":"invalid"})),
-        ("forget", json!({"op":"schedule_forget","person":"test"})),
         (
             "args",
             json!({"op":"call","name":"light_brighter","args":{"by":50}}),

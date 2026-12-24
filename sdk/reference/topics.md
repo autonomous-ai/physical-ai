@@ -5966,7 +5966,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 |---|---|---|---|
 | `ask` | string | — | The ask's id. |
 | `cause` | string (may be absent) | — | The ask's cause, as the ask carried it. |
-| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks` | — | — |
+| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
 | `what` | string | — | The act, by name (`is_act_name`, contract 0.10): the verb, then after a dot what it acted on where it names one (`say`, `say.<skill>`, `move.nod`, `set_reminder`). |
 | `outcome` | one of `did`, `dropped`, `failed`, `cut` | — | — |
 | `why` | string (may be absent) | — | Why, as a short code. |
@@ -6302,7 +6302,7 @@ Fields of `ActAskReply` (`crates/msgs/src/brain_act.rs`):
 | `turn` | string | — | One of `ActAskReply::TURNS`: `given` (its part took it), `waits` (for its device, behind `behind`), or `refused` (`why` says why). |
 | `behind` | string (may be absent) | — | — |
 | `why` | string (may be absent) | — | — |
-| `next` | string (may be absent) | — | The part's own note to the asker and its result (`skills/run`, `actions/call`), as they came: never kept, never journaled. |
+| `next` | string (may be absent) | — | The part's own note to the asker and its result (`skills/run`, `actions/call`, `schedule/call`), as they came: never kept, never journaled. |
 | `result` | any JSON (may be absent) | — | — |
 
 Example values (made up from the type, not from a lamp):
@@ -6440,6 +6440,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `work` | string (may be absent) | — | The work for the agent, whole and in the person's words, for a task longer than `what` holds: `what` then only names it. |
 | `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
 | `said_us` | integer (may be absent) | µs | With a stop: when the person asked it (`crate::GateStop::said_us`). |
+| `caller` | object, see [`ScheduleCaller`](#type-schedulecaller) (may be absent) | — | Whose timers and reminders a change of one is for. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6490,7 +6491,15 @@ Example values (made up from the type, not from a lamp):
     "why": "example",
     "back_at": 1
   },
-  "said_us": 1
+  "said_us": 1,
+  "caller": {
+    "asker": {
+      "person": "example",
+      "owner": true
+    },
+    "setter": "example",
+    "everyone": true
+  }
 }
 ```
 
@@ -7760,7 +7769,7 @@ What kind of act an action is, and so which actor `pai-choice` asks.
 | `note` | A note to keep: `pai-memory`. |
 | `intention` | Something it means to do later: back to the stream, no actor. |
 | `timer` | A timer (0.51): `what` is its short label ("tea"), at most `ThoughtStep::TIMER_LABEL_MOST` bytes, and `args.seconds` whole seconds from now, 1 to `ThoughtStep::TIMER_SECONDS_MOST`. |
-| `call` | A setting, or another act of `pai-actions`' own (stage 1, seam 1): `actions/call`. |
+| `call` | A setting (stage 1, seam 1): `actions/call`; or a change of a timer or reminder: `schedule/call` (`crate::Actor::of_call`). |
 | `withdraw` | Its asker no longer wants an act it asked (stage 1, seam 1): `what` is that act's own id. |
 | `stop` | A person's stop (contract 0.151): `what` is how it was asked, `said` or `touch`, and `ActRequest::said_us` when. |
 
@@ -8471,7 +8480,7 @@ One act the mind asked for: the actor, the verb, and a closed setting: one short
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks` | — | — |
+| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
 | `verb` | string | — | — |
 | `setting` | string (may be absent) | — | — |
 
@@ -8701,6 +8710,18 @@ What the voice tells the ring of a turn, on `voice/progress` beside its timing (
 | `hidden` | boolean (may be absent) | — | A line is in hand that no one called the lamp for (#8875): no face shows for it until a call. |
 | `tapped` | boolean (may be absent) | — | The turn is the lamp's "hm?" to a tap on its head (#711), or a sound shown the same way: a listening face, which the ring keeps after it for the tap's window. |
 | `accent` | object, see [`RingAccent`](#type-ringaccent) (may be absent) | — | — |
+
+<a id="type-schedulecaller"></a>
+
+### `ScheduleCaller`
+
+Whose timers and reminders an ask hears and changes, and who one it sets is kept as: beside a call on `schedule/call`, and beside an ask of `act/ask` (`crate::ActRequest::caller`).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `asker` | object, see [`ScheduleAsker`](#type-scheduleasker) (may be absent) | — | — |
+| `setter` | string (may be absent) | — | The memory person id a keep in this line would be written for; none when nobody is sure. |
+| `everyone` | boolean (may be absent) | — | It sees and changes every item, and what it sets is everyone's: the owner's app, and the voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov). |
 
 <a id="type-schedulenotice"></a>
 
@@ -9281,6 +9302,17 @@ A run of like slots in the ring: the first at byte `at`, each `stride` bytes aft
 | `at` | integer | — | — |
 | `count` | integer | — | — |
 | `stride` | integer | — | — |
+
+<a id="type-scheduleasker"></a>
+
+### `ScheduleAsker`
+
+Who a voice line is, for whose reminders it hears and may change (Reviewer-three's after-merge P2 on #4527, the first builder's (a)): a reminder set by a person is theirs alone; one set with nobody…
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `person` | string (may be absent) | — | The line's memory person id (`p-` and 16 hex digits), when its reads are a person's: `None` is the room's. |
+| `owner` | boolean (may be absent) | — | The line is the owner's own. |
 
 <a id="type-skilltakes"></a>
 

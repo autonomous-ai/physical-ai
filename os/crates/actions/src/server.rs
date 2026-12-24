@@ -63,28 +63,15 @@ fn listen(directory: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-/// The voice's ask to cancel every reminder a person set:
-/// `{"op":"schedule_forget","person":"p-…"}`, exactly.
-pub const FORGET_OP: &str = "schedule_forget";
-
-/// The person a [`FORGET_OP`] line names, when it is exactly one.
-fn forget_asked(request: &Value) -> Option<&str> {
-    let fields = request.as_object()?;
-    (fields.len() == 2 && fields.get("op")?.as_str()? == FORGET_OP)
-        .then(|| fields.get("person")?.as_str())
-        .flatten()
-}
-
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
-    // The shared action layer (`pai-act`): the stream's timers (`set_timer`), and every setting a
-    // person asks the talker for.
+    // The shared action layer (`pai-act`): every setting a person asks the talker for.
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
 ];
 
-/// Calls can include a person's name and reminder text.
+/// Calls can include a person's name.
 pub fn bind_calls(bus: &pai_bus::Bus) -> io::Result<Server> {
     Server::bind_private(bus, SERVICE, TYPE, "actions", CALLERS)
 }
@@ -141,7 +128,6 @@ fn wait(listener: &UnixListener, service: Option<&Server>) -> io::Result<()> {
 fn answer<L: Light>(
     mut incoming: Incoming<'_>,
     executive: &mut Executive<L>,
-    schedule: Option<&crate::schedule::Adapter>,
     reports: &pai_ipc::actions_done::Reporter,
 ) {
     let mut receipt = match &incoming {
@@ -197,65 +183,24 @@ fn answer<L: Light>(
         });
         // Brain v3: an act the gate holds is not started (`gate::holds`). The
         // caller's unit is looked up only while something is held.
-        let held = call
-            .filter(|(name, _)| !OUTCOME_READS.contains(&operation_code(name)))
-            .and_then(|(name, _)| {
-                let hold = crate::gate::held()?;
-                let priority = request.as_ref().and_then(crate::gate::priority);
-                let (unit, root) = caller_unit(&incoming);
-                crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
-                    .then(|| name.to_owned())
-            });
+        let held = call.and_then(|(name, _)| {
+            let hold = crate::gate::held()?;
+            let priority = request.as_ref().and_then(crate::gate::priority);
+            let (unit, root) = caller_unit(&incoming);
+            crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
+                .then(|| name.to_owned())
+        });
         let (name, response, outcome) = if let Some(name) = held {
             held_by_gate = true;
             (name, crate::gate::held_answer(), None)
-        } else if let Some(person) = request.as_ref().and_then(forget_asked) {
-            // A person's "forget everything about me": the reminders they
-            // set go too (#4527's P2). Only the voice sends it, never a
-            // model's call: it is an op of its own, not a tool name.
-            let response = match schedule {
-                Some(adapter) => adapter.forget_person(person),
-                None => {
-                    serde_json::json!({"ok":false,"code":"unavailable","error":"I cannot use my reminder store just now."})
-                }
-            };
-            (FORGET_OP.to_owned(), response, None)
         } else {
-            match (call, schedule) {
-                (Some((name, args)), Some(adapter)) if crate::schedule::is_tool(name) => {
-                    // The voice names its line's caller beside the call
-                    // (#4527's P2); a call without one is nobody's.
-                    let fields = request.as_ref().and_then(Value::as_object);
-                    // Any ask may say its id, its cause and its claim (Brain
-                    // v3's contract), as the light's do.
-                    let exact = fields.is_some_and(|r| {
-                        r.contains_key("args")
-                            && r.keys().all(|k| {
-                                matches!(
-                                    k.as_str(),
-                                    "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
-                                )
-                            })
-                    });
-                    let caller = fields
-                        .and_then(|r| r.get("caller"))
-                        .map(|caller| {
-                            serde_json::from_value::<crate::schedule::Caller>(caller.clone())
-                        })
-                        .unwrap_or_else(|| Ok(crate::schedule::Caller::default()));
-                    let response = if let (true, Ok(caller)) = (exact, caller) {
-                        adapter.call_for(name, args, &caller)
-                    } else {
-                        serde_json::json!({"ok":false,"code":"bad_arguments","error":"I need the exact reminder arguments before I can do that."})
-                    };
-                    (name.to_owned(), response, None)
-                }
-                (Some((name, args)), _) => {
+            match call {
+                Some((name, args)) => {
                     let outcome = executive.call(name, args);
                     let line = outcome.line_for(name);
                     (name.to_owned(), line, Some(outcome))
                 }
-                (None, _) => {
+                None => {
                     let outcome = Outcome::Failed("I can't do that.".into());
                     ("(not a call)".to_owned(), outcome.line(), Some(outcome))
                 }
@@ -291,31 +236,29 @@ fn answer<L: Light>(
         Err(_) => (State::Failed, Some(Reason::Io)),
     };
     receipt.finish(state, reason);
-    // Brain v3: every act ends with one robot/outcome; a read is no act.
+    // Brain v3: every act ends with one robot/outcome.
     let act = match &served {
         Ok((name, ..)) => operation_code(name),
         Err(_) => "unknown",
     };
-    if !OUTCOME_READS.contains(&act) {
-        let went = match state {
-            State::Done => pai_msgs::Went::Did,
-            State::Refused => pai_msgs::Went::Dropped,
-            State::Failed => pai_msgs::Went::Failed,
-        };
-        let why = reason
-            .and_then(|reason| serde_json::to_value(reason).ok())
-            .and_then(|value| value.as_str().map(str::to_owned));
-        let ended =
-            pai_ipc::robot_outcome::begin_at(act, asked.0.as_deref(), asked.1.as_deref(), began_us);
-        if held_by_gate {
-            ended.end(
-                pai_msgs::Went::Dropped,
-                Some(crate::gate::HELD),
-                Some(crate::gate::BY),
-            );
-        } else {
-            ended.end(went, why.as_deref(), None);
-        }
+    let went = match state {
+        State::Done => pai_msgs::Went::Did,
+        State::Refused => pai_msgs::Went::Dropped,
+        State::Failed => pai_msgs::Went::Failed,
+    };
+    let why = reason
+        .and_then(|reason| serde_json::to_value(reason).ok())
+        .and_then(|value| value.as_str().map(str::to_owned));
+    let ended =
+        pai_ipc::robot_outcome::begin_at(act, asked.0.as_deref(), asked.1.as_deref(), began_us);
+    if held_by_gate {
+        ended.end(
+            pai_msgs::Went::Dropped,
+            Some(crate::gate::HELD),
+            Some(crate::gate::BY),
+        );
+    } else {
+        ended.end(went, why.as_deref(), None);
     }
     let took = started.elapsed().as_millis();
     match served {
@@ -363,17 +306,6 @@ fn caller_unit(incoming: &Incoming<'_>) -> (Option<String>, bool) {
 }
 
 /// Only names implemented here, never an arbitrary tool or caller's words.
-/// Operations that only read: no act, so no `robot/outcome` (as
-/// `pai-world`'s bridge had it).
-const OUTCOME_READS: [&str; 1] = ["list_reminders"];
-
-/// Whether the operation `name` ends with a `robot/outcome`: every one but
-/// [`OUTCOME_READS`]. `pai-mind` waits for an act's outcome only where one
-/// comes (hear-m2's HOLD on #12040).
-pub fn has_outcome(name: &str) -> bool {
-    !OUTCOME_READS.contains(&operation_code(name))
-}
-
 fn operation_code(name: &str) -> &'static str {
     pai_msgs::ActionServer::Actions
         .operation(name)
@@ -418,20 +350,7 @@ pub fn serve_reporting<L: Light>(
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
 ) -> io::Result<()> {
-    serve_reporting_with_schedule(directory, executive, stop, health, None)
-}
-
-/// Opt-in Schedule entry point. Existing wrappers pass no adapter and keep
-/// their original catalog and dispatch. Schedule owns persistence; this server
-/// never acknowledges reminders, opens an output device or retries a mutation.
-pub fn serve_reporting_with_schedule<L: Light>(
-    directory: &Path,
-    executive: &mut Executive<L>,
-    stop: &AtomicBool,
-    health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
-) -> io::Result<()> {
-    serve_with_clock(directory, executive, stop, health, schedule, &Instant::now)
+    serve_with_clock(directory, executive, stop, health, &Instant::now)
 }
 
 /// Serve the same executive on its socket and an optional private service.
@@ -440,21 +359,12 @@ pub fn serve_with_calls<L: Light>(
     executive: &mut Executive<L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     calls: Option<Server>,
 ) -> io::Result<()> {
-    serve_configured(
-        directory,
-        executive,
-        stop,
-        health,
-        schedule,
-        &Instant::now,
-        calls,
-    )
+    serve_configured(directory, executive, stop, health, &Instant::now, calls)
 }
 
-/// [`serve_reporting_with_schedule`] with the clock its two periods are
+/// [`serve_reporting`] with the clock its two periods are
 /// read on ([`LOOK_AGAIN`] and [`REPORT_EVERY`]): for a test that moves
 /// that clock on instead of waiting out the lamp's seconds. A caller's
 /// waits, the idle pause and the light's freshness stay on the host's.
@@ -463,10 +373,9 @@ pub fn serve_with_clock<L: Light>(
     executive: &mut Executive<L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
 ) -> io::Result<()> {
-    serve_configured(directory, executive, stop, health, schedule, now, None)
+    serve_configured(directory, executive, stop, health, now, None)
 }
 
 struct ServingFiles<'a>(&'a Path);
@@ -483,7 +392,6 @@ fn serve_configured<L: Light>(
     executive: &mut Executive<L>,
     stop: &AtomicBool,
     mut health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     mut calls: Option<Server>,
 ) -> io::Result<()> {
@@ -492,14 +400,7 @@ fn serve_configured<L: Light>(
     std::fs::create_dir_all(directory)?;
     let listener = listen(directory)?;
     let _files = ServingFiles(directory);
-    let offered_now = |executive: &mut Executive<L>| {
-        let mut offered = executive.offered();
-        if schedule.is_some() {
-            offered.extend(crate::schedule::catalog());
-        }
-        offered
-    };
-    let mut offered: Vec<Function> = offered_now(executive);
+    let mut offered: Vec<Function> = executive.offered();
     put(directory, CATALOG_FILE, &catalog_file(&offered))?;
     put(directory, READY_FILE, "ready\n")?;
     let names = |offered: &[Function]| -> String {
@@ -523,7 +424,7 @@ fn serve_configured<L: Light>(
         match incoming {
             Ok(incoming) => {
                 answered += 1;
-                answer(incoming, executive, schedule, &reports);
+                answer(incoming, executive, &reports);
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 // Nobody yet: wait for a caller, at most IDLE. A sleep here
@@ -539,7 +440,7 @@ fn serve_configured<L: Light>(
         }
         if now().saturating_duration_since(looked) >= LOOK_AGAIN {
             looked = now();
-            let current = offered_now(executive);
+            let current = executive.offered();
             if current != offered {
                 put(directory, CATALOG_FILE, &catalog_file(&current))?;
                 eprintln!("pai-actions: can do now: {}", names(&current));
@@ -558,10 +459,9 @@ mod action_report_tests;
 mod callers {
     use super::*;
 
-    /// The stream's timers go through `actions/call` (the Dec 22 build, piece I): a step's `timer`
-    /// is `set_timer` from the shared action layer, `pai-act`, as the talker's is.
+    /// What the lamp's minds ask comes from the shared action layer, `pai-act`, never from a mind.
     #[test]
-    fn the_stream_may_set_a_timer() {
+    fn the_minds_ask_through_the_action_layer() {
         assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
         assert!(!CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
     }

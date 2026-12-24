@@ -1,8 +1,8 @@
-# `pai-actions`: settings: light, timers
+# `pai-actions`: settings: light
 
 ## What it owns
 
-It changes the lamp's settings when asked: light and timers. It takes one named call with its arguments, does it once, reads the result back, and answers with what really happened. It never tries again by itself.
+It changes the lamp's settings when asked: its light. It takes one named call with its arguments, does it once, reads the result back, and answers with what really happened. It never tries again by itself.
 
 - **The person's own light:** it asks for it on `light/command`.
 - **The list of what can be done now:** a light function is offered only while the ring answers.
@@ -11,7 +11,7 @@ It changes the lamp's settings when asked: light and timers. It takes one named 
 
 - It doesn't set the speaker's volume or keep the night's limits: `pai-voice` does.
 - It doesn't draw the ring: `pai-light` does.
-- It doesn't keep a timer or say when it is due: `pai-schedule` does. This program checks the ask and passes it on.
+- It does nothing with timers and reminders: `pai-schedule` does.
 - It doesn't understand speech or choose the words: `pai-mind` picks the call, and `pai-voice` says the answer.
 - It doesn't move the body: `pai-body` does.
 
@@ -39,15 +39,11 @@ It changes the lamp's settings when asked: light and timers. It takes one named 
 |---|---|
 | `actions/call` | `pai-act`, `pai-mind` |
 
-| It asks | Answered by |
-|---|---|
-| `schedule/call` | `pai-schedule` |
-
 ## Its code and tests
 
 - **Code:** `os/crates/actions`
 - **On a lamp:** `os/deploy/product/pai-actions.service`
-- **Tests:** beside the code and in `os/crates/actions/tests`
+- **Tests:** beside the code and in `os/crates/actions/tests/it/gate.rs`, `os/crates/actions/tests/it/outcome.rs`, `os/crates/actions/tests/it/server.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-actions`
 - **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
@@ -61,8 +57,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 - `STEP`, 20 points: how much "louder" or "quieter" is. The model can't ask for a little or a lot.
 - `FLOOR`, 10 points: where "quieter" stops.
-- `SNOOZE_DEFAULT_SECONDS`, 300: how long a snooze is when the person gives no time.
-- `SAME_SET_WITHIN_MS`, 2 min: the same timer asked for again this soon is taken as one timer, not two.
 
 ## Run it alone
 
@@ -89,5 +83,4 @@ Until there is one, its own tests are the real check.
 - `os/crates/actions/src/lib.rs`: the list of functions, with the words the model reads, and the `Executive` that does one.
 - `os/crates/actions/src/server.rs`: one call from start to end (`answer`), and who may ask (`CALLERS`).
 - `os/crates/actions/src/light.rs`: the light's rules.
-- `os/crates/actions/src/schedule.rs`: the timer and reminder tools, and what the model is told after each.
 - The long pages: [actions.md](../actions.md) and [tools.md](../tools.md).

@@ -1,25 +1,18 @@
-//! Real Actions dispatch with scripted sockets and an isolated Schedule service.
-//! Time, storage and endpoint fixtures belong to this host test, never a lamp.
-use pai_actions::{
-    Executive,
-    light::Light,
-    schedule::{Adapter, DEADLINE, HIDDEN, MAX_RESULT_BYTES, NAMES, catalog},
-    server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
-};
+//! What a person asks of their timers and reminders, on a real Schedule service with a private
+//! store and an injected clock, and on a scripted store.
 use pai_schedule::{
     client,
+    protocol::Request,
     runtime::{Clock, Config},
     time::ClockSample,
+    tools::{self, Ask, HIDDEN, MAX_RESULT_BYTES, NAMES, catalog},
 };
 use serde_json::{Value, json};
 use std::{
-    ffi::OsStr,
+    cell::RefCell,
     fs,
-    io::{self, BufRead, BufReader, Write},
-    os::unix::{
-        fs::PermissionsExt,
-        net::{UnixListener, UnixStream},
-    },
+    io::{self, Write},
+    os::unix::{fs::PermissionsExt, net::UnixStream},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -33,18 +26,6 @@ use std::{
 const REAL_WAIT: Duration = Duration::from_secs(10);
 const STORE: &str = "0123456789abcdef0123456789abcdef";
 const WALL: i64 = 1_791_964_800_000;
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        panic!("no ring is configured")
-    }
-}
 fn root() -> tempfile::TempDir {
     let root = tempfile::Builder::new()
         .prefix("as-")
@@ -61,121 +42,69 @@ fn wait(mut predicate: impl FnMut() -> bool) {
         thread::sleep(Duration::from_millis(5));
     }
 }
-fn read(stream: &mut UnixStream) -> Value {
-    stream.set_nonblocking(false).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).unwrap();
-    serde_json::from_str(&line).unwrap()
-}
 fn ask(path: &Path, value: Value) -> Value {
     client::exchange(path, &value, Instant::now() + Duration::from_secs(5)).unwrap()
 }
-struct Actions {
-    root: tempfile::TempDir,
-    stop: Arc<AtomicBool>,
-    worker: Option<JoinHandle<io::Result<()>>>,
+/// Where a person's asks go: a real service, or a script in the store's place.
+enum Actions<'a> {
+    Service(PathBuf),
+    Script(&'a Script),
 }
-impl Actions {
-    fn new(adapter: Option<Adapter>) -> Self {
-        let root = root();
-        let path = root.path().to_owned();
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = stop.clone();
-        let worker = thread::spawn(move || {
-            let mut executive = Executive {
-                light: None::<NoLight>,
-            };
-            server::serve_reporting_with_schedule(
-                &path,
-                &mut executive,
-                &flag,
-                None,
-                adapter.as_ref(),
-            )
-        });
-        wait(|| root.path().join(READY_FILE).exists());
-        Self {
-            root,
-            stop,
-            worker: Some(worker),
-        }
-    }
+impl Actions<'_> {
     /// A call from the owner's own line, nobody sure who set it: it hears
     /// and changes the reminders set with no person (#4527's P2).
     fn call(&self, name: &str, args: Value) -> Value {
         self.call_as(name, args, json!({"asker":{"owner":true}}))
     }
+    /// The app's call: every item, whoever set it.
+    fn app(&self, name: &str, args: Value) -> Value {
+        self.call_as(name, args, json!({"everyone":true}))
+    }
     fn call_as(&self, name: &str, args: Value, caller: Value) -> Value {
         self.raw(json!({"op":"call","name":name,"args":args,"caller":caller}))
     }
     fn raw(&self, value: Value) -> Value {
-        ask(&self.root.path().join(CALL_SOCKET), value)
+        match self {
+            Self::Service(socket) => ask(socket, value),
+            Self::Script(script) => Ask::of(&value)
+                .expect("a tool's line")
+                .answer(&|request| script.reply(request)),
+        }
     }
 }
-impl Drop for Actions {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        self.worker.take().unwrap().join().unwrap().unwrap();
-    }
-}
+type Answer = Box<dyn FnMut(&Value, usize) -> Value>;
+/// A store that answers each request as it is told, and keeps what it was asked.
 struct Script {
-    root: tempfile::TempDir,
-    requests: Arc<Mutex<Vec<Value>>>,
-    worker: Option<JoinHandle<()>>,
+    count: usize,
+    answer: RefCell<Answer>,
+    requests: RefCell<Vec<Value>>,
 }
 impl Script {
     fn new(replies: Vec<Value>) -> Self {
         Self::with(replies.len(), move |_, index| replies[index].clone())
     }
-    fn with(count: usize, mut answer: impl FnMut(&Value, usize) -> Value + Send + 'static) -> Self {
-        let root = root();
-        let listener = UnixListener::bind(root.path().join("s")).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let captured = requests.clone();
-        let worker = thread::spawn(move || {
-            for index in 0..count {
-                let until = Instant::now() + Duration::from_secs(10);
-                let mut stream = loop {
-                    match listener.accept() {
-                        Ok((s, _)) => break s,
-                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                            assert!(Instant::now() < until, "missing scripted request {index}");
-                            thread::sleep(Duration::from_millis(2));
-                        }
-                        Err(e) => panic!("fixture accept: {e}"),
-                    }
-                };
-                let request = read(&mut stream);
-                captured.lock().unwrap().push(request.clone());
-                let reply = answer(&request, index);
-                if !reply.is_null() {
-                    let _ = writeln!(stream, "{reply}");
-                }
-            }
-        });
+    fn with(count: usize, answer: impl FnMut(&Value, usize) -> Value + 'static) -> Self {
         Self {
-            root,
-            requests,
-            worker: Some(worker),
+            count,
+            answer: RefCell::new(Box::new(answer)),
+            requests: RefCell::default(),
         }
     }
-    fn adapter(&self) -> Adapter {
-        Adapter::new(self.root.path().join("s")).unwrap()
+    fn reply(&self, request: &Request) -> Value {
+        let request = serde_json::to_value(request).unwrap();
+        let index = self.requests.borrow().len();
+        assert!(index < self.count, "asked once too often: {request}");
+        self.requests.borrow_mut().push(request.clone());
+        (self.answer.borrow_mut())(&request, index)
     }
-    fn finish(&mut self) -> Vec<Value> {
-        self.worker.take().unwrap().join().unwrap();
-        self.requests.lock().unwrap().clone()
+    fn actions(&self) -> Actions<'_> {
+        Actions::Script(self)
     }
-}
-impl Drop for Script {
-    fn drop(&mut self) {
-        if let Some(worker) = self.worker.take() {
-            worker.join().unwrap();
-        }
+    /// Every request, in order: as many as the script has answers.
+    fn finish(&self) -> Vec<Value> {
+        let requests = self.requests.borrow().clone();
+        assert_eq!(requests.len(), self.count, "{requests:?}");
+        requests
     }
 }
 fn status() -> Value {
@@ -230,7 +159,7 @@ impl Schedule {
             let (clock, stop) = (clock.clone(), stop.clone());
             thread::spawn(move || pai_schedule::runtime::serve(config, clock, stop))
         };
-        wait(|| socket.exists());
+        wait(|| UnixStream::connect(&socket).is_ok());
         Self {
             root,
             socket,
@@ -241,16 +170,8 @@ impl Schedule {
     }
 }
 impl Schedule {
-    /// An adapter to this real service that waits up to [`REAL_WAIT`] for a
-    /// reply instead of [`DEADLINE`]. These tests check what a call does, and
-    /// a loaded host can hold one durable commit past 1250 ms (pai-voice's
-    /// push runs on the Studio, 29 Oct). The deadline itself is pinned
-    /// against a scripted socket, in
-    /// `all_adapter_hops_share_one_deadline_and_uncertain_call_is_not_reissued`.
-    fn adapter(&self) -> Adapter {
-        Adapter::new(self.socket.clone())
-            .unwrap()
-            .with_deadline(REAL_WAIT)
+    fn actions(&self) -> Actions<'static> {
+        Actions::Service(self.socket.clone())
     }
 }
 impl Drop for Schedule {
@@ -262,17 +183,10 @@ impl Drop for Schedule {
 }
 
 #[test]
-fn all_six_tools_reach_real_schedule_through_the_real_actions_server() {
+fn every_tool_changes_or_reads_the_real_store() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
-    let offered: Value =
-        serde_json::from_slice(&fs::read(actions.root.path().join(CATALOG_FILE)).unwrap()).unwrap();
-    let names: Vec<_> = offered["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["name"].as_str().unwrap())
-        .collect();
+    let actions = schedule.actions();
+    let names: Vec<_> = catalog().iter().map(|tool| tool.name).collect();
     let mut offered = NAMES.to_vec();
     offered.push("move_reminder");
     assert_eq!(names, offered);
@@ -285,7 +199,7 @@ fn all_six_tools_reach_real_schedule_through_the_real_actions_server() {
     let local = timer["result"]["local"].as_str().unwrap();
     assert_eq!(
         timer["result"]["clock"].as_str(),
-        pai_actions::schedule::clock_of(local).as_deref()
+        tools::clock_of(local).as_deref()
     );
     let once = actions.call("set_reminder", json!({"text":"Call Ana","time":"09:00","day":"tomorrow","zone":"Asia/Ho_Chi_Minh","fold":"reject"}));
     assert_eq!(once["result"]["id"], 2);
@@ -323,50 +237,8 @@ fn all_six_tools_reach_real_schedule_through_the_real_actions_server() {
 }
 
 #[test]
-fn disabled_switch_preserves_the_old_catalog_and_refuses_all_six_names() {
-    for switch in [
-        None,
-        Some(""),
-        Some("off"),
-        Some("ON"),
-        Some("true"),
-        Some("on "),
-    ] {
-        assert!(
-            Adapter::configured(switch.map(OsStr::new), Some(Path::new("not absolute")))
-                .unwrap()
-                .is_none()
-        );
-    }
-    assert_eq!(
-        Adapter::configured(Some(OsStr::new("on")), None)
-            .unwrap()
-            .unwrap()
-            .socket(),
-        Path::new(pai_actions::schedule::DEFAULT_SOCKET)
-    );
-    assert!(Adapter::configured(Some(OsStr::new("on")), Some(Path::new("relative"))).is_err());
-    let actions = Actions::new(None);
-    assert_eq!(
-        fs::read_to_string(actions.root.path().join(CATALOG_FILE)).unwrap(),
-        pai_actions::catalog_file(&pai_actions::catalog(false))
-    );
-    for name in NAMES {
-        assert_eq!(
-            actions.call(name, json!({})),
-            json!({"ok":false,"error":"I can't do that."})
-        );
-    }
-}
-
-#[test]
 fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
-    let schedule = root();
-    let actions = Actions::new(Some(
-        Adapter::new(schedule.path().join("not-running.sock")).unwrap(),
-    ));
-    let offered: Value =
-        serde_json::from_slice(&fs::read(actions.root.path().join(CATALOG_FILE)).unwrap()).unwrap();
+    let offered = json!({"tools": catalog()});
     let description = |name| {
         offered["tools"]
             .as_array()
@@ -452,7 +324,7 @@ fn cancel_reminder_names_stop_reminding_me_and_is_never_the_nudges() {
 #[test]
 fn cancel_by_text_cancels_the_one_match_and_names_several() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     for args in [
         json!({"text":"Drink water","time":"09:00","every":"daily"}),
         json!({"text":"Water plants","time":"10:00","every":"daily"}),
@@ -490,7 +362,7 @@ fn cancel_by_text_cancels_the_one_match_and_names_several() {
 #[test]
 fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     for (name, args) in [
         (
             "repeat_reminder",
@@ -578,7 +450,7 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
 #[test]
 fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let set = actions.call(
         "set_reminder",
         json!({"text":"Call Mom","time":"09:00","day":"tomorrow","zone":"Asia/Ho_Chi_Minh"}),
@@ -603,7 +475,7 @@ fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
 #[test]
 fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let set = actions.call(
         "repeat_reminder",
         json!({"text":"Bins out","time":"19:00","every":"weekly","weekday":"thursday","zone":"Asia/Ho_Chi_Minh"}),
@@ -639,7 +511,7 @@ fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
 #[test]
 fn a_room_reminder_moved_by_a_person_stays_the_rooms() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let room = json!({"asker":{"person":null,"owner":false},"setter":null});
     for (text, who) in [
         ("Water plants", &room),
@@ -675,7 +547,7 @@ fn a_room_reminder_moved_by_a_person_stays_the_rooms() {
 fn a_move_whose_cancel_fails_says_both_are_set() {
     let schedule = Schedule::new();
     let real = schedule.socket.clone();
-    let setup = Actions::new(Some(schedule.adapter()));
+    let setup = schedule.actions();
     let set = setup.call(
         "repeat_reminder",
         json!({"text":"Go home","time":"16:00","every":"daily"}),
@@ -683,7 +555,7 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     let old = set["result"]["id"].as_u64().unwrap();
     // Every request reaches the real Schedule but the cancel, refused as
     // busy: list_set, status and set, then status and the cancel.
-    let mut script = Script::with(5, move |request, _| {
+    let script = Script::with(5, move |request, _| {
         if request["op"] == "cancel" {
             json!({"ok":false,"error":"busy"})
         } else {
@@ -691,9 +563,8 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
         }
     });
     let moved = script
-        .adapter()
-        .with_deadline(REAL_WAIT)
-        .call("move_reminder", &json!({"text":"go home","time":"16:30"}));
+        .actions()
+        .app("move_reminder", json!({"text":"go home","time":"16:30"}));
     let ops: Vec<Value> = script.finish().iter().map(|r| r["op"].clone()).collect();
     assert_eq!(
         ops,
@@ -718,12 +589,9 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
 }
 
 #[test]
-fn malformed_arguments_and_unknown_fields_open_no_schedule_connection() {
-    let root = root();
-    let socket = root.path().join("s");
-    let listener = UnixListener::bind(&socket).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let adapter = Adapter::new(socket).unwrap();
+fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
     let cases = [
         ("set_timer", json!({"text":"x","seconds":0})),
         ("set_timer", json!({"text":"x","seconds":31_536_001})),
@@ -788,28 +656,24 @@ fn malformed_arguments_and_unknown_fields_open_no_schedule_connection() {
     ];
     for (name, args) in cases {
         assert_eq!(
-            adapter.call(name, &args)["code"],
+            actions.app(name, args.clone())["code"],
             "bad_arguments",
             "{name}: {args}"
         );
     }
-    let actions = Actions::new(Some(adapter));
     assert_eq!(
         actions.raw(
             json!({"op":"call","name":"set_timer","args":{"text":"x","seconds":1},"guard":{}})
         )["code"],
         "bad_arguments"
     );
-    assert_eq!(
-        listener.accept().unwrap_err().kind(),
-        io::ErrorKind::WouldBlock
-    );
+    script.finish();
 }
 
 #[test]
 fn lost_commit_reply_is_unknown_and_never_retried_with_another_guard() {
-    let mut script = Script::new(vec![status(), Value::Null]);
-    let actions = Actions::new(Some(script.adapter()));
+    let script = Script::new(vec![status(), Value::Null]);
+    let actions = script.actions();
     let reply = actions.call("set_timer", json!({"text":"private label","seconds":600}));
     assert_eq!(reply["code"], "uncertain");
     assert!(
@@ -844,13 +708,13 @@ fn definite_conflicts_are_not_retried_and_storage_failures_stay_uncertain() {
         ("not_found", "not_found"),
         ("busy", "unavailable"),
     ] {
-        let mut script = Script::new(vec![
+        let script = Script::new(vec![
             status(),
             json!({"ok":false,"error":code,"message":"arbitrary private service text"}),
         ]);
         let got = script
-            .adapter()
-            .call("set_timer", &json!({"text":"x","seconds":1}));
+            .actions()
+            .app("set_timer", json!({"text":"x","seconds":1}));
         assert_eq!(got["code"], expected, "{code}");
         assert!(!got.to_string().contains("arbitrary private"));
         assert_eq!(script.finish().len(), 2);
@@ -872,11 +736,11 @@ fn incorrect_success_identity_revision_or_deadline_never_becomes_confirmation() 
         malformed.push(reply);
     }
     for reply in malformed {
-        let mut script = Script::new(vec![status(), reply]);
+        let script = Script::new(vec![status(), reply]);
         assert_eq!(
             script
-                .adapter()
-                .call("set_timer", &json!({"text":"x","seconds":600}))["code"],
+                .actions()
+                .app("set_timer", json!({"text":"x","seconds":600}))["code"],
             "uncertain"
         );
         script.finish();
@@ -893,7 +757,7 @@ fn listing_keeps_complete_escaped_labels_and_returns_the_actual_remaining_cursor
     let text = "\\\"".repeat(150);
     assert_eq!(text.len(), 300);
     let items: Vec<_> = (1..=8).map(|id| listed(id, text.clone())).collect();
-    let mut script = Script::with(2, move |request, index| {
+    let script = Script::with(2, move |request, index| {
         assert_eq!(request["op"], "list_set");
         let after = request["after_id"].as_u64().unwrap();
         if index == 0 {
@@ -903,7 +767,7 @@ fn listing_keeps_complete_escaped_labels_and_returns_the_actual_remaining_cursor
         }
         json!({"ok":true,"store_id":STORE,"revision":8,"items":items.iter().filter(|v|v["id"].as_u64().unwrap()>after).cloned().collect::<Vec<_>>(),"next_after_id":null})
     });
-    let actions = Actions::new(Some(script.adapter()));
+    let actions = script.actions();
     let first = actions.call("list_reminders", json!({}));
     let result = &first["result"];
     assert!(result.to_string().len() <= MAX_RESULT_BYTES);
@@ -930,12 +794,12 @@ fn empty_filtered_list_and_service_pagination_remain_explicit() {
         (json!([]), Value::Null, true, true),
         (json!([listed(3, "x".into())]), json!(3), false, false),
     ] {
-        let mut script = Script::new(vec![
+        let script = Script::new(vec![
             json!({"ok":true,"store_id":STORE,"revision":1,"items":items,"next_after_id":next}),
         ]);
-        let got = script.adapter().call(
+        let got = script.actions().call(
             "list_reminders",
-            &json!({"pending_only":pending,"after_id":2}),
+            json!({"pending_only":pending,"after_id":2}),
         );
         assert_eq!(got["result"]["complete"], complete);
         assert_eq!(got["result"]["pending_only"], pending);
@@ -955,55 +819,23 @@ fn malformed_lists_and_snooze_nonpending_state_never_make_a_mutation() {
             .as_object_mut()
             .unwrap()
             .extend(response.as_object().unwrap().clone());
-        let mut script = Script::new(vec![reply]);
+        let script = Script::new(vec![reply]);
         assert_eq!(
-            script.adapter().call("list_reminders", &json!({}))["code"],
+            script.actions().app("list_reminders", json!({}))["code"],
             "unavailable"
         );
         script.finish();
     }
     let mut reply = status();
     reply["item"] = listed(1, "x".into());
-    let mut script = Script::new(vec![reply]);
+    let script = Script::new(vec![reply]);
     assert_eq!(
         script
-            .adapter()
-            .call("snooze_reminder", &json!({"id":1,"seconds":10}))["code"],
+            .actions()
+            .app("snooze_reminder", json!({"id":1,"seconds":10}))["code"],
         "not_pending"
     );
     assert_eq!(script.finish().len(), 1);
-}
-
-#[test]
-fn all_adapter_hops_share_one_deadline_and_uncertain_call_is_not_reissued() {
-    let mut script = Script::with(2, |_, index| {
-        if index == 0 {
-            thread::sleep(Duration::from_millis(150));
-            status()
-        } else {
-            thread::sleep(DEADLINE);
-            commit(1)
-        }
-    });
-    let got = script
-        .adapter()
-        .call("set_timer", &json!({"text":"x","seconds":600}));
-    assert_eq!(got["code"], "uncertain");
-    assert_eq!(script.finish().len(), 2);
-}
-
-#[test]
-fn missing_schedule_socket_is_truthful_and_mutation_free() {
-    let root = root();
-    let actions = Actions::new(Some(Adapter::new(root.path().join("missing")).unwrap()));
-    assert_eq!(
-        actions.call("set_timer", json!({"text":"x","seconds":1}))["code"],
-        "unavailable"
-    );
-    assert_eq!(
-        actions.call("list_reminders", json!({}))["code"],
-        "unavailable"
-    );
 }
 
 #[derive(Clone, Default)]
@@ -1042,14 +874,14 @@ fn real_engine_failure_before_or_after_snapshot_commit_is_never_confirmed() {
             state.fail = true;
             state.after_commit = after_commit;
         }
-        let mut script = Script::with(2, move |request, _| {
+        let script = Script::with(2, move |request, _| {
             let request = serde_json::from_value(request.clone()).unwrap();
             match engine.answer(request, &sample(0)) {
                 Ok(value) => value,
                 Err(error) => pai_schedule::protocol::refusal(error.code, error.message),
             }
         });
-        let actions = Actions::new(Some(script.adapter()));
+        let actions = script.actions();
         let reply = actions.call("set_timer", json!({"text":"commit fault","seconds":30}));
         assert_eq!(reply["code"], "uncertain");
         assert_eq!(script.finish().len(), 2);
@@ -1063,9 +895,9 @@ fn real_engine_failure_before_or_after_snapshot_commit_is_never_confirmed() {
 }
 
 #[test]
-fn host_first_and_repeated_actions_to_durable_schedule_receipts_are_measured() {
+fn first_and_repeated_asks_to_durable_receipts_are_measured() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let mut durations = Vec::new();
     let mut failures = 0;
     for index in 0..21 {
@@ -1095,11 +927,11 @@ fn host_first_and_repeated_actions_to_durable_schedule_receipts_are_measured() {
     durations.sort_unstable();
     let percentile = |p: usize| durations[(p * durations.len()).div_ceil(100) - 1];
     eprintln!(
-        "schedule_actions_timing {}",
+        "schedule_tools_timing {}",
         json!({
-            "boundary":"client entry before real Actions socket connect to parsed durable Schedule response through Actions",
+            "boundary":"client entry before the socket connect to the parsed durable reply",
             "machine_os":std::env::consts::OS,"machine_arch":std::env::consts::ARCH,
-            "fixture":"real Actions server and real Schedule service, private SQLite FULL store, injected Schedule clock; no provider or lamp",
+            "fixture":"real Schedule service, private SQLite FULL store, injected clock; no provider or lamp",
             "first_us":first,"repeated_count":durations.len(),"total_count":21,"failures":failures,
             "repeated_p50_us":percentile(50),"repeated_p95_us":percentile(95),"repeated_max_us":durations.last().unwrap(),
             "target_us":250_000,"target_is_not_a_functional_assertion":true,
@@ -1119,7 +951,7 @@ fn host_first_and_repeated_actions_to_durable_schedule_receipts_are_measured() {
 #[test]
 fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_good() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let timer = actions.call("set_timer", json!({"text":"Tea","seconds":120}));
     assert_eq!(timer["result"]["status"], "committed");
     let id = timer["result"]["id"].as_u64().unwrap();
@@ -1130,7 +962,7 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
     let due = actions.call("list_reminders", json!({"pending_only":true}));
     assert_eq!(due["result"]["items"], json!([]), "{due}");
     assert_eq!(due["result"]["not_yet_due"], 1, "{due}");
-    assert_eq!(due["result"]["next"], pai_actions::schedule::NOT_YET_DUE);
+    assert_eq!(due["result"]["next"], tools::NOT_YET_DUE);
     assert!(due["result"].to_string().len() <= MAX_RESULT_BYTES);
     assert_eq!(
         actions.call("cancel_reminder", json!({"id":id}))["result"]["cancelled"],
@@ -1162,7 +994,7 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
 #[test]
 fn cancel_my_timer_with_a_reminder_also_due_cancels_only_the_timer() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let timer = actions.call("set_timer", json!({"text":"Pasta","seconds":60}));
     let reminder = actions.call(
         "set_reminder",
@@ -1241,7 +1073,7 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
                 item
             })
             .collect();
-        let mut script = Script::with(2, move |request, index| match index {
+        let script = Script::with(2, move |request, index| match index {
             0 => {
                 assert_eq!(request["op"], "list_set");
                 assert_eq!(request["pending_only"], true);
@@ -1253,8 +1085,8 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
             }
         });
         let got = script
-            .adapter()
-            .call("list_reminders", &json!({"pending_only":true}));
+            .actions()
+            .app("list_reminders", json!({"pending_only":true}));
         let result = &got["result"];
         assert!(
             result.to_string().len() <= MAX_RESULT_BYTES,
@@ -1262,7 +1094,7 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
             result.to_string().len()
         );
         assert_eq!(result["not_yet_due"], 1, "{length}: {got}");
-        assert_eq!(result["next"], pai_actions::schedule::NOT_YET_DUE);
+        assert_eq!(result["next"], tools::NOT_YET_DUE);
         // What did not fit is said by the cursor, never dropped.
         let shown = result["items"].as_array().unwrap().len() as u64;
         assert!(shown >= 1);
@@ -1278,7 +1110,7 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
 /// hour and minute, never the minute and second (lamp-4ace, 25 Oct).
 #[test]
 fn the_clock_is_the_local_hour_and_minute() {
-    use pai_actions::schedule::clock_of;
+    use tools::clock_of;
     assert_eq!(
         clock_of("2026-10-25T21:07:34.939+07:00[Asia/Ho_Chi_Minh]").as_deref(),
         Some("21:07")
@@ -1297,7 +1129,7 @@ fn the_clock_is_the_local_hour_and_minute() {
 #[test]
 fn each_listed_item_says_when_it_was_set_and_a_day_on_it_is_yesterday() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     *schedule.clock.0.lock().unwrap() = sample(3_600_000);
     let set = actions.call(
         "set_reminder",
@@ -1332,9 +1164,9 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
     let mut good = listed(3, "Tea".into());
     good["set_local"] = json!("2026-10-13T21:05:00+07:00[Asia/Ho_Chi_Minh]");
     good["set_day"] = json!("2026-10-13");
-    let mut script = Script::new(vec![json!({"ok":true,"store_id":STORE,"revision":3,
+    let script = Script::new(vec![json!({"ok":true,"store_id":STORE,"revision":3,
         "items":[listed(1, "Call Ana".into()), odd, good],"next_after_id":null})]);
-    let got = script.adapter().call("list_reminders", &json!({}));
+    let got = script.actions().app("list_reminders", json!({}));
     let items = got["result"]["items"].as_array().unwrap();
     let said: Vec<_> = items
         .iter()
@@ -1358,38 +1190,6 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
     script.finish();
 }
 
-/// An older Schedule service refuses `list_set` as a bad request: the same
-/// list is asked once as `list`, its items told as set at an unknown time.
-/// Any other refusal is not asked again.
-#[test]
-fn an_older_schedule_is_listed_without_set_times() {
-    let mut script = Script::with(2, |request, index| match index {
-        0 => {
-            assert_eq!(request["op"], "list_set");
-            json!({"ok":false,"error":"bad_request","message":"x"})
-        }
-        _ => {
-            assert_eq!(request["op"], "list");
-            assert_eq!(request["after_id"], 0);
-            json!({"ok":true,"store_id":STORE,"revision":1,"items":[listed(1, "Call Ana".into())],"next_after_id":null})
-        }
-    });
-    let got = script.adapter().call("list_reminders", &json!({}));
-    let item = &got["result"]["items"][0];
-    assert_eq!(item["text"], "Call Ana", "{got}");
-    assert_eq!(
-        (&item["set_day"], &item["set_clock"]),
-        (&Value::Null, &Value::Null)
-    );
-    assert_eq!(script.finish().len(), 2);
-    let mut script = Script::new(vec![json!({"ok":false,"error":"busy","message":"x"})]);
-    assert_eq!(
-        script.adapter().call("list_reminders", &json!({}))["code"],
-        "unavailable"
-    );
-    assert_eq!(script.finish().len(), 1);
-}
-
 /// `list_reminders`' description names questions about reminders, in any
 /// wording or language and even heard a word short, as answered only after
 /// it, not recall (#7987), says how the set time reads, and never lists
@@ -1400,12 +1200,8 @@ fn list_reminders_is_described_for_questions_about_reminders() {
         .into_iter()
         .find(|f| f.name == "list_reminders")
         .unwrap();
-    assert_eq!(listing.description, pai_actions::schedule::LIST_DESCRIBED);
-    assert!(
-        listing
-            .description
-            .starts_with(pai_actions::schedule::LIST_BEFORE)
-    );
+    assert_eq!(listing.description, tools::LIST_DESCRIBED);
+    assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
         "not recall",
         "in any wording or language, even one that sounds a word short",
@@ -1444,7 +1240,7 @@ fn texts(list: &Value) -> Vec<String> {
 #[test]
 fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let everyone = json!({"everyone":true});
     let set = |text: &str, who: &Value| {
         let told = actions.call_as(
@@ -1483,7 +1279,7 @@ fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server(
 #[test]
 fn each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_the_real_server() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let owner = caller(Some(ANN), true);
     let bo = caller(Some(BO), false);
     let unknown = caller(None, false);
@@ -1524,9 +1320,7 @@ fn each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_
     assert_eq!(refused["code"], "not_found", "{refused}");
     // The app's view, the owner's, is every item.
     assert_eq!(
-        texts(
-            &json!({"result":schedule.adapter().call_plain("list_reminders", &json!({}))["result"]})
-        ),
+        texts(&json!({"result":actions.app("list_reminders", json!({}))["result"]})),
         ["Ann's pills", "Bo's call", "Water the plant"]
     );
     let snoozed = actions.call_as(
@@ -1565,7 +1359,7 @@ fn each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_
 #[test]
 fn a_timer_asked_with_its_id_cause_and_claim_is_set() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ask = json!({"op":"call","name":"set_timer","args":{"text":"Stretch","seconds":60},
         "id":"d-1-a1","cause":"l-70","claim":{"source":"pai-mind","priority":"person",
         "clock_id":"boot-1","until_us":11_000_000}});
@@ -1581,7 +1375,7 @@ fn a_timer_asked_with_its_id_cause_and_claim_is_set() {
 #[test]
 fn a_persons_forget_cancels_their_reminders_only_through_the_voices_own_op() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     for (text, who) in [("Ann's pills", ANN), ("Ann's call", ANN), ("Bo's call", BO)] {
         let told = actions.call_as(
             "set_timer",
@@ -1593,9 +1387,7 @@ fn a_persons_forget_cancels_their_reminders_only_through_the_voices_own_op() {
     let forgot = actions.raw(json!({"op":"schedule_forget","person":ANN}));
     assert_eq!(forgot["result"]["forgotten"], 2, "{forgot}");
     assert_eq!(
-        texts(
-            &json!({"result":schedule.adapter().call_plain("list_reminders", &json!({}))["result"]})
-        ),
+        texts(&json!({"result":actions.app("list_reminders", json!({}))["result"]})),
         ["Bo's call"]
     );
     let refused = actions.raw(json!({"op":"schedule_forget","person":"Ann"}));
@@ -1607,9 +1399,7 @@ fn a_persons_forget_cancels_their_reminders_only_through_the_voices_own_op() {
     );
     assert_ne!(model["ok"], true, "{model}");
     assert_eq!(
-        texts(
-            &json!({"result":schedule.adapter().call_plain("list_reminders", &json!({}))["result"]})
-        ),
+        texts(&json!({"result":actions.app("list_reminders", json!({}))["result"]})),
         ["Bo's call"]
     );
 }
@@ -1635,11 +1425,11 @@ fn ack_pending(schedule: &Schedule) {
 /// 29e7, 2 Nov: reminders said late were gone from the list, and "what
 /// reminders did I set earlier?" was answered "I don't see either still
 /// set". They are now listed as said, to their own line only, waiting for
-/// an answer until one comes; the app's list is as it was.
+/// an answer until one comes.
 #[test]
 fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let bo = caller(Some(BO), false);
     for text in ["Send the report", "Buy the gift"] {
@@ -1677,9 +1467,6 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
         list["result"]["said_recently"][0]["waiting_for_answer"],
         false
     );
-    // The app's list, `call_plain`, is as it was: no said record.
-    let app = schedule.adapter().call_plain("list_reminders", &json!({}));
-    assert!(app["result"].get("said_recently").is_none(), "{app}");
     // A forget takes Ann's said ones with her reminders.
     let forgot = actions.raw(json!({"op":"schedule_forget","person":ANN}));
     assert_eq!(forgot["ok"], true, "{forgot}");
@@ -1694,7 +1481,7 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
 #[test]
 fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let first = actions.call_as(
         "set_timer",
@@ -1733,7 +1520,7 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
         other["result"]["same_words_set"][0]["id"], first["result"]["id"],
         "{other}"
     );
-    assert_eq!(other["result"]["note"], pai_actions::schedule::SAME_WORDS);
+    assert_eq!(other["result"]["note"], tools::SAME_WORDS);
     // Past the window, the same again is a new one.
     *schedule.clock.0.lock().unwrap() = sample(3 * 60_000);
     let later = actions.call_as(
@@ -1750,10 +1537,9 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
 /// never their text, time or whose, the empty list too; a person's line
 /// is told none.
 #[test]
-fn the_rooms_list_tells_only_how_many_belong_to_someone_with_the_switch_on() {
+fn the_rooms_list_tells_only_how_many_belong_to_someone() {
     let schedule = Schedule::new();
-    let on = Actions::new(Some(schedule.adapter().with_hidden(true)));
-    let off = Actions::new(Some(schedule.adapter().with_hidden(false)));
+    let on = schedule.actions();
     let ann = caller(Some(ANN), false);
     let room = caller(None, false);
     let mom = on.call_as(
@@ -1786,20 +1572,6 @@ fn the_rooms_list_tells_only_how_many_belong_to_someone_with_the_switch_on() {
     assert_eq!(texts(&theirs), ["Call your mom", "Call your dad"]);
     assert!(theirs["result"].get("hidden").is_none(), "{theirs}");
     assert!(theirs["result"].get("hidden_note").is_none(), "{theirs}");
-    // Off: the room's list as it was, the switch's two fields and nothing
-    // else apart.
-    let plain = off.call_as("list_reminders", json!({}), room.clone());
-    let mut stripped = told.clone();
-    let result = stripped["result"].as_object_mut().unwrap();
-    result.remove("hidden");
-    result.remove("hidden_note");
-    assert_eq!(plain.to_string(), stripped.to_string());
-    assert!(plain["result"].get("hidden").is_none(), "{plain}");
-    assert_eq!(
-        off.call_as("list_reminders", json!({}), ann.clone())
-            .to_string(),
-        theirs.to_string()
-    );
 }
 
 // C68, lamp-06c1 on 11 Nov at 01:30 (stock 11450): "Call the plumber." was
@@ -1827,11 +1599,7 @@ fn said_plumber(schedule: &Schedule, actions: &Actions) -> u64 {
     assert!(texts(&list).is_empty(), "{list}");
     let said = &list["result"]["said_recently"][0];
     assert_eq!(said["text"], "Call the plumber", "{list}");
-    assert_eq!(
-        list["result"]["said_note"],
-        pai_actions::schedule::JUST_SAID,
-        "{list}"
-    );
+    assert_eq!(list["result"]["said_note"], tools::JUST_SAID, "{list}");
     said["id"]
         .as_u64()
         .unwrap_or_else(|| panic!("no id: {list}"))
@@ -1840,7 +1608,7 @@ fn said_plumber(schedule: &Schedule, actions: &Actions) -> u64 {
 #[test]
 fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let id = said_plumber(&schedule, &actions);
     let snoozed = actions.call_as(
@@ -1865,7 +1633,7 @@ fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
 #[test]
 fn a_reminder_just_said_is_cancelled_for_good_by_id_or_by_its_words() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let id = said_plumber(&schedule, &actions);
     let cancelled = actions.call_as("cancel_reminder", json!({"id":id}), ann.clone());
@@ -1883,7 +1651,7 @@ fn a_reminder_just_said_is_cancelled_for_good_by_id_or_by_its_words() {
     assert!(texts(&list).is_empty(), "{list}");
     // By its words, as "cancel the plumber one" is asked.
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     said_plumber(&schedule, &actions);
     let cancelled = actions.call_as("cancel_reminder", json!({"text":"plumber"}), ann);
     assert_eq!(cancelled["result"]["cancelled"], true, "{cancelled}");
@@ -1892,7 +1660,7 @@ fn a_reminder_just_said_is_cancelled_for_good_by_id_or_by_its_words() {
 #[test]
 fn a_snooze_after_the_window_does_nothing_and_says_so() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let id = said_plumber(&schedule, &actions);
     // Three minutes after it was said.
@@ -1925,7 +1693,7 @@ fn a_snooze_after_the_window_does_nothing_and_says_so() {
 #[test]
 fn another_persons_line_never_snoozes_or_cancels_a_reminder_just_said() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let id = said_plumber(&schedule, &actions);
     for other in [caller(Some(BO), false), caller(None, false)] {
         let list = actions.call_as("list_reminders", json!({}), other.clone());
@@ -1953,7 +1721,7 @@ fn another_persons_line_never_snoozes_or_cancels_a_reminder_just_said() {
 #[test]
 fn the_0130_plumber_sequence_snoozes_then_cancels() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     *schedule.clock.0.lock().unwrap() = sample(60_000);
     let set = actions.call_as(
@@ -1974,7 +1742,7 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
     let id = list["result"]["said_recently"][0]["id"].as_u64().unwrap();
     let snoozed = actions.call_as(
         "snooze_reminder",
-        json!({"id":id,"seconds":pai_actions::schedule::SNOOZE_DEFAULT_SECONDS}),
+        json!({"id":id,"seconds":tools::SNOOZE_DEFAULT_SECONDS}),
         ann.clone(),
     );
     assert_eq!(snoozed["result"]["status"], "committed", "{snoozed}");
@@ -1989,8 +1757,5 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
     assert!(texts(&list).is_empty(), "{list}");
 }
 
-#[path = "schedule_fixture.rs"]
-mod fixture;
-
-#[path = "schedule_bus.rs"]
-mod bus;
+#[path = "tools_fixture.rs"]
+mod tools_fixture;

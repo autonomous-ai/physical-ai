@@ -1,0 +1,1 @@
+schedule/door.rs WITHIN	plumbing	How long the app and a skill's step wait for the answer to an ask, past pai-schedule's own limit for giving one. It was 1.25 s and 2 s in two places.

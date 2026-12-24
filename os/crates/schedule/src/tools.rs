@@ -1,26 +1,33 @@
-//! Opt-in model tools for Schedule. One validated call gets one bounded attempt;
-//! a lost mutation reply is unknown, never grounds for a new-guard retry.
-use crate::Function;
-use pai_schedule::{
-    client,
+//! What a person asks of their timers and reminders: set, repeat, list, cancel, move, snooze.
+//! Each is one named call with its arguments ([`catalog`] has the words a model reads), checked
+//! here, done once on the store, read back, and answered with what was established. The store's
+//! own thread does a whole call at a time ([`crate::runtime`]), so nothing changes between its
+//! reads and its change. A change the store didn't confirm is unknown, and never asked again.
+use crate::{
     protocol::{Asker, Guard, Request},
     time::{
         Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, MIN_EVERY_MINUTES, Repeat, Weekday,
         When, validate_zone,
     },
 };
+pub use pai_msgs::ScheduleCaller as Caller;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{
-    ffi::OsStr,
-    io,
-    path::{Path, PathBuf},
-    time::{Duration, Instant},
-};
+use std::ffi::OsStr;
 
-pub const DEFAULT_SOCKET: &str = "/run/pai-schedule/call.sock";
+/// A function as a model is told of it (docs/tools.md).
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct Function {
+    pub name: &'static str,
+    pub description: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<Value>,
+}
+
 /// The tool [`with_move`] adds, after the six [`NAMES`].
 pub const MOVE: &str = "move_reminder";
+/// The one tool that only reads.
+pub const LIST: &str = "list_reminders";
 
 /// `catalog` with `move_reminder` after the six.
 pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
@@ -40,7 +47,6 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
 
 /// `move_reminder`'s description.
 const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with `clock` and how it repeats, only after moved is true.";
-pub const DEADLINE: Duration = Duration::from_millis(1250);
 /// Told beside a list that left out `hidden` reminders or timers as
 /// someone's own ([`HIDDEN`]): never told as the whole list, and
 /// nothing of them guessed.
@@ -104,7 +110,7 @@ pub const JUST_SAID: &str = "A said_recently item with an id was just said and c
 pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 
 /// Told when a snooze or cancel names a one-time reminder said longer ago
-/// than `pai_schedule::engine::SAID_SNOOZABLE_MS`, or already snoozed or
+/// than `crate::engine::SAID_SNOOZABLE_MS`, or already snoozed or
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
 
@@ -123,7 +129,7 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || name == MOVE
 }
 
-/// `on` only (#8182), read by pai-voice alone (pai-actions always asks): a
+/// `on` only (#8182), read by pai-voice alone (this catalog always asks): a
 /// timer or a reminder whose length or time the person's words did not give
 /// is never guessed. Off unless set.
 pub const ASKS_HOW_LONG_SWITCH: &str = "PAI_TIMER_ASKS_HOW_LONG";
@@ -228,154 +234,28 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     ]
 }
 
-/// Who a voice line's schedule call is for (Reviewer-three's after-merge P2
-/// on #4527, the first builder's (a)): whose reminders it hears, cancels and
-/// snoozes ([`Asker`]), and who a reminder it sets is kept as. Sent by the
-/// voice beside each call on the executive's socket; a call without one is
-/// nobody's: it hears and changes only the room's (set by no one, the first
-/// builder on #4710, 3 Nov 10:09), and what it sets is the room's. The app's
-/// own calls ([`Adapter::call`], [`Adapter::call_plain`]) take none and see
-/// every item, as the owner's.
-#[derive(Clone, Debug, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Caller {
-    #[serde(default)]
-    pub asker: Asker,
-    /// The memory person id a keep in this line would be written for; none
-    /// when nobody is sure.
-    #[serde(default)]
-    pub setter: Option<String>,
-    /// The line sees and changes every item, as the app's own calls do, and
-    /// what it sets is everyone's: the voice's private room
-    /// (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
-    #[serde(default)]
-    pub everyone: bool,
+/// The tools on one store: each of a call's reads and its change goes to `ask`, which gives the
+/// store's reply ([`crate::engine::Engine::answer`], a refusal as [`crate::protocol::refusal`]).
+pub struct Tools<'a> {
+    ask: &'a dyn Fn(&Request) -> Value,
 }
 
-/// Schedule on the bus, `schedule/call` (#10152): its calls from this
-/// process's threads, each on a caller of its own.
-#[derive(Clone)]
-struct OnBus(pai_bus::service::Calls);
-
-impl std::fmt::Debug for OnBus {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str(self.0.name())
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct Adapter {
-    socket: PathBuf,
-    /// With a bus, every call goes on Schedule's bus service and never to
-    /// [`Self::socket`] ([`Self::on_bus`], [`Self::on_bus_as`]); without
-    /// one, the socket.
-    bus: Option<OnBus>,
-    /// [`DEADLINE`] for every product path.
-    deadline: Duration,
-    /// `repeat_reminder` takes `interval` (a reminder every so often).
-    every: bool,
-    /// The room's list tells how many it left out as someone's own, a count
-    /// only, with [`HIDDEN`] (the memory owner's option 2, 4 Nov).
-    hidden: bool,
-}
-
-impl Adapter {
-    pub fn new(socket: PathBuf) -> io::Result<Self> {
-        client::validate_socket(&socket).map_err(io::Error::other)?;
-        Ok(Self {
-            socket,
-            bus: None,
-            deadline: DEADLINE,
-            every: true,
-            hidden: true,
-        })
+impl<'a> Tools<'a> {
+    pub fn new(ask: &'a dyn Fn(&Request) -> Value) -> Self {
+        Self { ask }
     }
 
-    /// The same adapter, every call on Schedule's bus service at `bus`
-    /// (`schedule/call`, as `actions`) instead of its socket: pai-actions'
-    /// own reminder tools (#10152). Answers are taken only from
-    /// pai-schedule's unit.
-    pub fn on_bus(self, bus: &pai_bus::Bus) -> Self {
-        self.on_bus_as(bus, "actions")
-    }
-
-    /// [`Self::on_bus`] as `source` (the calling part's publisher name):
-    /// pai-cloud's own calls as `cloud`.
-    pub fn on_bus_as(mut self, bus: &pai_bus::Bus, source: &str) -> Self {
-        self.bus = Some(OnBus(client::calls(bus, source)));
-        self
-    }
-
-    /// [`Self::on_bus`] with the calls given, for a test whose server is
-    /// named in the kernel's place.
-    pub fn on_bus_calls(mut self, calls: pai_bus::service::Calls) -> Self {
-        self.bus = Some(OnBus(calls));
-        self
-    }
-
-    /// Whether calls go on the bus ([`Self::on_bus`]).
-    pub fn is_on_bus(&self) -> bool {
-        self.bus.is_some()
-    }
-
-    /// The same adapter with reminders every so often taken as `every`, for a test.
-    pub fn with_every(mut self, every: bool) -> Self {
-        self.every = every;
-        self
-    }
-
-    /// The same adapter with the left-out count taken as `hidden`, for a test.
-    pub fn with_hidden(mut self, hidden: bool) -> Self {
-        self.hidden = hidden;
-        self
-    }
-
-    /// The same adapter, giving one call `deadline` instead of [`DEADLINE`]:
-    /// for a host test against a real Schedule service on a loaded machine,
-    /// where one durable commit can take past 1250 ms (pai-voice's push
-    /// runs on 29 Oct). Never used on a lamp.
-    pub fn with_deadline(mut self, deadline: Duration) -> Self {
-        self.deadline = deadline;
-        self
-    }
-
-    /// An absent or inexact switch does not even inspect the socket setting.
-    pub fn configured(switch: Option<&OsStr>, socket: Option<&Path>) -> io::Result<Option<Self>> {
-        if switch != Some(OsStr::new("on")) {
-            return Ok(None);
-        }
-        Self::new(
-            socket
-                .unwrap_or_else(|| Path::new(DEFAULT_SOCKET))
-                .to_owned(),
-        )
-        .map(Some)
-    }
-
-    pub fn from_environment() -> io::Result<Option<Self>> {
-        let switch = pai_env::var_os("PAI_SCHEDULE_TOOLS");
-        if switch.as_deref() != Some(OsStr::new("on")) {
-            return Ok(None);
-        }
-        let socket = pai_env::var_os("PAI_SCHEDULE_SOCKET");
-        Self::configured(switch.as_deref(), socket.as_deref().map(Path::new))
-    }
-
-    pub fn socket(&self) -> &Path {
-        &self.socket
-    }
-
-    /// Returns the ordinary Actions envelope. Successful result objects fit
+    /// `{"ok":true,"result":{…}}`, or `{"ok":false,"code","error"}`. Successful result objects fit
     /// Voice's separate model-result budget. Failure sentences are fixed and
     /// never contain the caller's reminder text or an owner's arbitrary error.
     pub fn call(&self, name: &str, args: &Value) -> Value {
-        self.call_with(name, args, true, None)
+        self.call_with(name, args, None)
     }
 
     /// [`Self::call`] for a voice line: only `caller`'s reminders are
     /// listed, cancelled or snoozed, and one it sets is kept as its setter's.
     pub fn call_for(&self, name: &str, args: &Value, caller: &Caller) -> Value {
-        self.call_with(name, args, true, (!caller.everyone).then_some(caller))
+        self.call_with(name, args, (!caller.everyone).then_some(caller))
     }
 
     /// Every reminder and timer `person` (a memory person id) set,
@@ -383,18 +263,17 @@ impl Adapter {
     /// them entirely. `{"ok":true,"result":{"forgotten":n}}`, or a fixed
     /// failure, as [`Self::call`] gives one.
     pub fn forget_person(&self, person: &str) -> Value {
-        let deadline = Instant::now() + self.deadline;
         let forgot = (|| {
             if !pai_msgs::known::is_person_id(person) {
                 return Err(Failure::BadArguments);
             }
-            let before = self.ask(&Request::Status {}, deadline)?;
+            let before = self.ask(&Request::Status {})?;
             let (store_id, revision) = identity(&before)?;
             let request = Request::Forget {
                 guard: guard(store_id, revision)?,
                 person: person.to_owned(),
             };
-            let reply = self.ask(&request, deadline)?;
+            let reply = self.ask(&request)?;
             let (store, after) = identity(&reply).map_err(|_| Failure::Uncertain)?;
             let forgotten = reply["forgotten"].as_u64();
             match (request.guard(), forgotten) {
@@ -412,24 +291,8 @@ impl Adapter {
         }
     }
 
-    /// [`Self::call`] with `list_reminders` asked as a plain `list`, its
-    /// items without when they were set: the app's `schedule.list`, whose
-    /// contract is unchanged. Only Voice's tool asks `list_set`.
-    pub fn call_plain(&self, name: &str, args: &Value) -> Value {
-        self.call_with(name, args, false, None)
-    }
-
-    fn call_with(
-        &self,
-        name: &str,
-        args: &Value,
-        set_times: bool,
-        caller: Option<&Caller>,
-    ) -> Value {
-        let deadline = Instant::now() + self.deadline;
-        match parse(name, args, self.every)
-            .and_then(|call| self.perform(call, set_times, caller, deadline))
-        {
+    fn call_with(&self, name: &str, args: &Value, caller: Option<&Caller>) -> Value {
+        match parse(name, args).and_then(|call| self.perform(call, caller)) {
             Ok(result) if result.to_string().len() <= MAX_RESULT_BYTES => {
                 json!({"ok":true,"result":result})
             }
@@ -438,31 +301,16 @@ impl Adapter {
         }
     }
 
-    fn ask(&self, request: &Request, deadline: Instant) -> Result<Value, Failure> {
+    fn ask(&self, request: &Request) -> Result<Value, Failure> {
         let mutation = request.guard().is_some();
-        self.ask_raw(request, deadline)?
+        self.ask_raw(request)?
             .map_err(|refusal| refused(&refusal, mutation))
     }
 
     /// [`Self::ask`] with a refusal given back as it came.
-    fn ask_raw(
-        &self,
-        request: &Request,
-        deadline: Instant,
-    ) -> Result<Result<Value, Value>, Failure> {
+    fn ask_raw(&self, request: &Request) -> Result<Result<Value, Value>, Failure> {
         let mutation = request.guard().is_some();
-        let value = serde_json::to_value(request).map_err(|_| Failure::Unavailable)?;
-        let reply = match &self.bus {
-            Some(OnBus(calls)) => client::call(calls, &value, deadline),
-            None => client::exchange(&self.socket, &value, deadline),
-        }
-        .map_err(|e| {
-            if mutation && e.may_have_sent {
-                Failure::Uncertain
-            } else {
-                Failure::Unavailable
-            }
-        })?;
+        let reply = (self.ask)(request);
         match reply["ok"].as_bool() {
             Some(true) => {
                 identity(&reply).map_err(|_| invalid_reply(mutation))?;
@@ -473,87 +321,42 @@ impl Adapter {
         }
     }
 
-    fn perform(
-        &self,
-        call: Call,
-        set_times: bool,
-        caller: Option<&Caller>,
-        deadline: Instant,
-    ) -> Result<Value, Failure> {
+    fn perform(&self, call: Call, caller: Option<&Caller>) -> Result<Value, Failure> {
         let asker = caller.map(|caller| caller.asker.clone());
         if let Call::List {
             after_id,
             pending_only,
         } = call
         {
-            // With each item's set time; an older Schedule refuses
-            // `list_set` as a bad request, and the same list without it is
-            // asked once (a read: nothing to repeat), told as set at an
-            // unknown time.
-            let plain = Request::List {
+            let reply = self.ask(&Request::ListSet {
                 after_id,
                 limit: 8,
                 pending_only,
-            };
-            let reply = if !set_times {
-                self.ask(&plain, deadline)?
-            } else {
-                match self.ask_raw(
-                    &Request::ListSet {
-                        after_id,
-                        limit: 8,
-                        pending_only,
-                        asker: asker.clone(),
-                    },
-                    deadline,
-                )? {
-                    Ok(reply) => reply,
-                    // An older Schedule keeps no setters and takes no
-                    // asker: only the owner's line lists its items, as
-                    // before (#4527's P2).
-                    Err(refusal)
-                        if refusal["error"] == "bad_request"
-                            && asker.as_ref().is_some_and(|asker| !asker.owner) =>
-                    {
-                        let mut none = self.ask(&Request::Status {}, deadline)?;
-                        none["items"] = json!([]);
-                        none["next_after_id"] = Value::Null;
-                        none
-                    }
-                    Err(refusal) if refusal["error"] == "bad_request" => {
-                        self.ask(&plain, deadline)?
-                    }
-                    Err(refusal) => return Err(refused(&refusal, false)),
-                }
-            };
-            // How many the room's line left out as someone's own, with
-            // the switch on: a Schedule without the count tells none.
-            let hidden = reply["hidden"]
-                .as_u64()
-                .filter(|_| self.hidden && asker.is_some());
-            let mut listed = page(&reply, after_id, pending_only, set_times, hidden.is_some())?;
+                asker: asker.clone(),
+            })?;
+            // How many the room's line left out as someone's own.
+            let hidden = reply["hidden"].as_u64().filter(|_| asker.is_some());
+            let mut listed = page(&reply, after_id, pending_only, hidden.is_some())?;
             if let Some(hidden) = hidden.filter(|hidden| *hidden > 0) {
                 listed["hidden"] = json!(hidden);
                 listed["hidden_note"] = json!(HIDDEN);
             }
             // A line's own count of what is set and not yet due, from the
             // same reply, never the whole store's (#4527's P2).
-            // An older Schedule's reply has none: the owner's line, the only
-            // one it lists for, is counted from `Status` as before.
+            // A list of everyone's has none: that one is counted from `Status`.
             let own_waiting = reply["not_yet_due"].as_u64().filter(|_| asker.is_some());
-            let counts_all = asker.as_ref().is_none_or(|asker| asker.owner);
             if let Some(waiting) = own_waiting {
                 if pending_only && waiting > 0 {
                     listed["not_yet_due"] = json!(waiting);
                     listed["next"] = json!(NOT_YET_DUE);
                 }
-            } else if pending_only && counts_all {
+            } else if pending_only && asker.is_none() {
                 // #1595: a list of what is due leaves out what is set and not
                 // yet due, and "nothing due" read as "nothing set" let a timer
                 // the person asked to cancel ring. Said as a count, best
                 // effort: the list itself stands if the count can't be read.
                 if let Some(waiting) = self
-                    .ask(&Request::Status {}, deadline)
+                    .ask(&Request::Status {})
                     .ok()
                     .and_then(|status| {
                         Some(
@@ -574,16 +377,10 @@ impl Adapter {
         // then the one match cancelled by id, as any cancel is.
         let call = match call {
             Call::Move { by, time, day } => {
-                return self.move_one(by, time, day, set_times, caller, deadline);
+                return self.move_one(by, time, day, caller);
             }
             Call::CancelText { text } => {
-                let matches = self.matching(
-                    |item| by_text(item, &text),
-                    true,
-                    set_times,
-                    caller,
-                    deadline,
-                )?;
+                let matches = self.matching(|item| by_text(item, &text), true, caller)?;
                 match matches.as_slice() {
                     [one] => Call::Cancel {
                         id: one["id"].as_u64().ok_or(Failure::Unavailable)?,
@@ -611,30 +408,26 @@ impl Adapter {
         // uncertain mutation is retried.
         let before = match (&call, &asker) {
             (Call::Snooze { id, .. }, _) => {
-                match self.ask_raw(&Request::Get { id: *id }, deadline)? {
+                match self.ask_raw(&Request::Get { id: *id })? {
                     Ok(reply) => reply,
                     // Gone from the set list: one just said, from the said
                     // record, may still be snoozed (C68).
                     Err(refusal) if refusal["error"] == "not_found" => {
-                        self.said_again(*id, asker.as_ref(), deadline)?
+                        self.said_again(*id, asker.as_ref())?
                     }
                     Err(refusal) => return Err(refused(&refusal, false)),
                 }
             }
-            (Call::Set { .. }, Some(asker)) => match self.ask_raw(
-                &Request::ListSet {
-                    after_id: 0,
-                    limit: 8,
-                    pending_only: false,
-                    asker: Some(asker.clone()),
-                },
-                deadline,
-            )? {
+            (Call::Set { .. }, Some(asker)) => match self.ask_raw(&Request::ListSet {
+                after_id: 0,
+                limit: 8,
+                pending_only: false,
+                asker: Some(asker.clone()),
+            })? {
                 Ok(reply) => reply,
-                // An older Schedule: as before.
-                Err(_) => self.ask(&Request::Status {}, deadline)?,
+                Err(_) => self.ask(&Request::Status {})?,
             },
-            _ => self.ask(&Request::Status {}, deadline)?,
+            _ => self.ask(&Request::Status {})?,
         };
         // The same timer asked for again in a moment (29e7's ids 8 and 9):
         // the one already set, and nothing new.
@@ -692,14 +485,14 @@ impl Adapter {
                 unreachable!("list, a cancel by text and a move resolved before mutation")
             }
         };
-        let response = match (self.ask(&request, deadline), &request) {
+        let response = match (self.ask(&request), &request) {
             // Said longer ago than its window: told so, never only "no
             // longer active" (C68).
             (
                 Err(Failure::NotFound),
                 Request::Cancel { id, asker, .. } | Request::Snooze { id, asker, .. },
             ) => {
-                return Err(match self.said_again(*id, asker.as_ref(), deadline) {
+                return Err(match self.said_again(*id, asker.as_ref()) {
                     Err(Failure::SaidTooLongAgo) => Failure::SaidTooLongAgo,
                     _ => Failure::NotFound,
                 });
@@ -720,7 +513,7 @@ impl Adapter {
     }
 }
 
-impl Adapter {
+impl Tools<'_> {
     /// The asker's own items, read as list_reminders reads them, that `wanted`
     /// takes; with `said`, a one just said too, which may still be cancelled
     /// (C68).
@@ -728,9 +521,7 @@ impl Adapter {
         &self,
         wanted: impl Fn(&Value) -> bool,
         said: bool,
-        set_times: bool,
         caller: Option<&Caller>,
-        deadline: Instant,
     ) -> Result<Vec<Value>, Failure> {
         let mut matches = Vec::new();
         let mut after_id = 0;
@@ -740,9 +531,7 @@ impl Adapter {
                     after_id,
                     pending_only: false,
                 },
-                set_times,
                 caller,
-                deadline,
             )?;
             let items = listed["items"].as_array().cloned().unwrap_or_default();
             matches.extend(items.iter().filter(|item| wanted(item)).cloned());
@@ -779,21 +568,11 @@ impl Adapter {
         by: By,
         time: String,
         day: Option<String>,
-        set_times: bool,
         caller: Option<&Caller>,
-        deadline: Instant,
     ) -> Result<Value, Failure> {
         let matches = match &by {
-            By::Id(id) => {
-                self.matching(|item| item["id"] == *id, false, set_times, caller, deadline)?
-            }
-            By::Text(text) => self.matching(
-                |item| by_text(item, text),
-                false,
-                set_times,
-                caller,
-                deadline,
-            )?,
+            By::Id(id) => self.matching(|item| item["id"] == *id, false, caller)?,
+            By::Text(text) => self.matching(|item| by_text(item, text), false, caller)?,
         };
         let one = match matches.as_slice() {
             [one] => one.clone(),
@@ -882,13 +661,11 @@ impl Adapter {
                 text: text.clone(),
                 when,
             },
-            set_times,
             room.as_ref().or(caller),
-            deadline,
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
         let mut moved = json!({"moved": true, "status": "committed", "id": new, "old_id": old, "text": text, "repeat": repeat, "weekday": one["repeat"]["weekday"], "local": set["local"], "clock": set["clock"], "message": "Moved. Say it once: its words, the new time as `clock`, and how it repeats."});
-        if let Err(why) = self.perform(Call::Cancel { id: old }, set_times, caller, deadline) {
+        if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
             // as moved.
             moved["moved"] = json!(false);
@@ -904,22 +681,16 @@ impl Adapter {
     /// The one-time item `id` just said, from the said record as `asker`'s
     /// line hears it, to snooze (C68): that page, its store and revision,
     /// with `said_delivery`, the delivery said. One said longer ago than
-    /// `pai_schedule::engine::SAID_SNOOZABLE_MS` is
-    /// [`Failure::SaidTooLongAgo`]; none of that id, or an older Schedule,
-    /// [`Failure::NotFound`].
-    fn said_again(
-        &self,
-        id: u64,
-        asker: Option<&Asker>,
-        deadline: Instant,
-    ) -> Result<Value, Failure> {
+    /// `crate::engine::SAID_SNOOZABLE_MS` is
+    /// [`Failure::SaidTooLongAgo`]; none of that id, [`Failure::NotFound`].
+    fn said_again(&self, id: u64, asker: Option<&Asker>) -> Result<Value, Failure> {
         let request = Request::ListSet {
             after_id: 0,
             limit: 8,
             pending_only: false,
             asker: asker.cloned(),
         };
-        let Ok(mut page) = self.ask_raw(&request, deadline)? else {
+        let Ok(mut page) = self.ask_raw(&request)? else {
             return Err(Failure::NotFound);
         };
         let said = page["said"].as_array().cloned().unwrap_or_default();
@@ -939,6 +710,124 @@ impl Adapter {
             Failure::NotFound
         })
     }
+}
+
+/// A person's whole "forget everything about me": `{"op":"schedule_forget","person":"p-…"}`,
+/// exactly. Every reminder they set goes. Never a model's call: an op of its own.
+pub const FORGET_OP: &str = "schedule_forget";
+
+/// One line of `schedule/call` asked in a person's terms: a tool by its name (`op` `call`), or
+/// [`FORGET_OP`]. Every other line is the store's own ([`Request`]).
+#[derive(Clone, Debug)]
+pub struct Ask {
+    what: What,
+    /// The act's id and its cause, as the contract has them: what its `robot/outcome` names.
+    pub id: Option<String>,
+    pub cause: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+enum What {
+    Tool {
+        name: &'static str,
+        args: Value,
+        caller: Caller,
+    },
+    Forget(String),
+    /// Not a tool's name, or fields no ask has: refused, and nothing is read or changed.
+    Malformed(&'static str),
+}
+
+impl Ask {
+    /// The ask in `line`, or none for the store's own request.
+    pub fn of(line: &Value) -> Option<Self> {
+        let op = line.get("op")?.as_str()?;
+        let fields = line.as_object()?;
+        let id = |key: &str| {
+            line.get(key)
+                .and_then(Value::as_str)
+                .filter(|id| pai_msgs::is_id(id))
+                .map(str::to_owned)
+        };
+        let what = match op {
+            FORGET_OP => match line["person"].as_str() {
+                Some(person) if fields.len() == 2 => What::Forget(person.to_owned()),
+                _ => What::Malformed(FORGET_OP),
+            },
+            "call" => {
+                let name = line["name"]
+                    .as_str()
+                    .and_then(|name| NAMES.into_iter().chain([MOVE]).find(|known| *known == name));
+                let exact = fields.keys().all(|key| {
+                    matches!(
+                        key.as_str(),
+                        "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
+                    )
+                });
+                let caller = line.get("caller").map_or_else(
+                    || Ok(Caller::default()),
+                    |caller| serde_json::from_value(caller.clone()),
+                );
+                match (name, line.get("args"), caller) {
+                    (Some(name), Some(args), Ok(caller)) if exact => What::Tool {
+                        name,
+                        args: args.clone(),
+                        caller,
+                    },
+                    (name, ..) => What::Malformed(name.unwrap_or("unknown")),
+                }
+            }
+            _ => return None,
+        };
+        Some(Self {
+            what,
+            id: id("id"),
+            cause: id("cause"),
+        })
+    }
+
+    /// The act's name for its `robot/outcome`; none for a read, which is no act.
+    pub fn act(&self) -> Option<&'static str> {
+        match &self.what {
+            What::Tool { name, .. } | What::Malformed(name) => changes(name).then_some(*name),
+            What::Forget(_) => Some(FORGET_OP),
+        }
+    }
+
+    /// Done on the store `ask` reaches.
+    pub fn answer(&self, ask: &dyn Fn(&Request) -> Value) -> Value {
+        let tools = Tools::new(ask);
+        match &self.what {
+            What::Tool { name, args, caller } => tools.call_for(name, args, caller),
+            What::Forget(person) => tools.forget_person(person),
+            What::Malformed(_) => failure(Failure::BadArguments),
+        }
+    }
+
+    /// The answer when none came from the store: `started`, it may have been done all the same.
+    pub fn unanswered(&self, started: bool) -> Value {
+        unanswered(started && self.act().is_some())
+    }
+}
+
+/// The answer when none came from the store: `may_have`, the change may have been made all the same.
+pub(crate) fn unanswered(may_have: bool) -> Value {
+    failure(if may_have {
+        Failure::Uncertain
+    } else {
+        Failure::Unavailable
+    })
+}
+
+/// The answer to arguments no tool takes.
+pub(crate) fn bad_arguments() -> Value {
+    failure(Failure::BadArguments)
+}
+
+/// Whether the tool `name` changes what is set, so that it ends with a `robot/outcome`: every one
+/// but the list.
+pub fn changes(name: &str) -> bool {
+    name != LIST
 }
 
 /// A line asking for the same timer again within this long of setting it,
@@ -1280,8 +1169,7 @@ fn calendar(time_of_day: &str, zone: Option<&str>) -> Result<(), Failure> {
     }
     Ok(())
 }
-/// `every`: `repeat_reminder` takes `interval`.
-fn parse(name: &str, value: &Value, every: bool) -> Result<Call, Failure> {
+fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {
             let a: Timer = decode(value)?;
@@ -1310,7 +1198,7 @@ fn parse(name: &str, value: &Value, every: bool) -> Result<Call, Failure> {
         "repeat_reminder" => {
             let a: Repeating = decode(value)?;
             let when = match (a.every, a.weekday) {
-                (Every::Interval, None) if every => {
+                (Every::Interval, None) => {
                     let window = match (a.from, a.to) {
                         (Some(from), Some(to)) if time(&from) && time(&to) => {
                             (Some(from), Some(to))
@@ -1589,13 +1477,7 @@ fn reserve(probe: &mut Value, pending_only: bool, hidden: bool) {
     }
 }
 
-fn page(
-    reply: &Value,
-    after_id: u64,
-    pending_only: bool,
-    set_times: bool,
-    hidden: bool,
-) -> Result<Value, Failure> {
+fn page(reply: &Value, after_id: u64, pending_only: bool, hidden: bool) -> Result<Value, Failure> {
     let values = reply["items"]
         .as_array()
         .filter(|v| v.len() <= 8)
@@ -1614,14 +1496,12 @@ fn page(
         }
         previous = i.id;
         let mut one = json!({"id":i.id,"kind":i.kind,"text":i.text,"state":i.state,"local":i.local,"clock":clock_of(&i.local),"due_unix_ms":i.due_unix_ms,"repeat":i.repeat,"snoozed":i.snoozed,"late":i.late});
-        if set_times {
-            let (set_day, set_clock) = set_at(&i);
-            one["set_day"] = json!(set_day);
-            one["set_clock"] = json!(set_clock);
-            // Set by no one: a move keeps it the room's (#8840).
-            if i.set_by_room == Some(true) {
-                one["set_by_room"] = json!(true);
-            }
+        let (set_day, set_clock) = set_at(&i);
+        one["set_day"] = json!(set_day);
+        one["set_clock"] = json!(set_clock);
+        // Set by no one: a move keeps it the room's (#8840).
+        if i.set_by_room == Some(true) {
+            one["set_by_room"] = json!(true);
         }
         checked.push(one);
     }
@@ -1647,7 +1527,7 @@ fn page(
         server_next
     };
     let mut listed = json!({"items":items,"next_after_id":next,"pending_only":pending_only,"complete":next.is_none()});
-    if set_times && let Some(said) = reply.get("said") {
+    if let Some(said) = reply.get("said") {
         said_recently(&mut listed, said, pending_only, hidden)?;
     }
     Ok(listed)
@@ -1665,7 +1545,7 @@ fn said_recently(
 ) -> Result<(), Failure> {
     let said = said
         .as_array()
-        .filter(|said| said.len() <= pai_schedule::engine::SAID_KEPT)
+        .filter(|said| said.len() <= crate::engine::SAID_KEPT)
         .ok_or(Failure::Unavailable)?;
     let day_of = |value: &Value| {
         value
@@ -1733,8 +1613,8 @@ fn said_recently(
 mod tests {
     use super::*;
 
-    fn repeat(args: Value, every: bool) -> Result<When, Failure> {
-        match parse("repeat_reminder", &args, every)? {
+    fn repeat(args: Value) -> Result<When, Failure> {
+        match parse("repeat_reminder", &args)? {
             Call::Set { when, .. } => Ok(when),
             _ => Err(Failure::BadArguments),
         }
@@ -1783,11 +1663,11 @@ mod tests {
         }
     }
 
-    /// Without `every`: `repeat_reminder` is the catalog it was and
-    /// refuses an interval; on, it takes minutes or hours, 15 minutes to 24
-    /// hours, never both, with an optional window of both ends.
+    /// Without `every` the catalog offers no interval; `repeat_reminder` takes
+    /// minutes or hours, 15 minutes to 24 hours, never both, with an optional
+    /// window of both ends.
     #[test]
-    fn interval_repeats_only_with_the_switch_and_within_its_bounds() {
+    fn an_interval_repeats_within_its_bounds() {
         let off = catalog_with(false);
         assert_eq!(
             off[2].parameters.as_ref().unwrap()["properties"]["every"]["enum"],
@@ -1800,9 +1680,8 @@ mod tests {
             json!(["daily", "weekly", "interval"])
         );
         let hourly = json!({"text":"Drink some water","every":"interval","hours":1});
-        assert!(repeat(hourly.clone(), false).is_err());
         assert_eq!(
-            repeat(hourly, true).unwrap(),
+            repeat(hourly).unwrap(),
             When::Every {
                 minutes: None,
                 hours: Some(1),
@@ -1814,7 +1693,7 @@ mod tests {
         let windowed =
             json!({"text":"Water","every":"interval","minutes":90,"from":"22:00","to":"02:00"});
         assert!(matches!(
-            repeat(windowed, true).unwrap(),
+            repeat(windowed).unwrap(),
             When::Every {
                 minutes: Some(90),
                 from: Some(_),
@@ -1831,12 +1710,9 @@ mod tests {
             json!({"text":"t","every":"interval","minutes":60,"time":"09:00"}),
             json!({"text":"t","every":"daily","time":"09:00","minutes":60}),
         ] {
-            assert!(repeat(wrong.clone(), true).is_err(), "{wrong}");
+            assert!(repeat(wrong.clone()).is_err(), "{wrong}");
         }
-        // Daily and weekly are as they were, either way.
-        for every in [false, true] {
-            assert!(repeat(json!({"text":"t","every":"daily","time":"09:00"}), every).is_ok());
-            assert!(repeat(json!({"text":"t","every":"daily"}), every).is_err());
-        }
+        assert!(repeat(json!({"text":"t","every":"daily","time":"09:00"})).is_ok());
+        assert!(repeat(json!({"text":"t","every":"daily"})).is_err());
     }
 }

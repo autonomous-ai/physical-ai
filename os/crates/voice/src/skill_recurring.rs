@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn the_executives_reminders_fit_once_told() {
         for every in [false, true] {
-            let mut tools: Vec<Tool> = pai_actions::schedule::catalog_with(every)
+            let mut tools: Vec<Tool> = pai_schedule::tools::catalog_with(every)
                 .into_iter()
                 .map(|function| tool(function.name, function.description))
                 .collect();

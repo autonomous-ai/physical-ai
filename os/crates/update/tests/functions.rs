@@ -275,9 +275,8 @@ struct Product {
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
     // The actions part's catalog with all it offers: sound and light, both
-    // there, and Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
-    let mut executive = pai_actions::catalog(true);
-    executive.extend(pai_actions::schedule::catalog());
+    // there. The voice adds its own volume's and Schedule's (PAI_SCHEDULE_TOOLS=on).
+    let executive = pai_actions::catalog(true);
     std::fs::write(
         folder.path().join(pai_voice::tools::CATALOG_FILE),
         pai_actions::catalog_file(&executive),

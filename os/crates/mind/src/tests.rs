@@ -4489,7 +4489,7 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
 #[tokio::test]
-async fn a_timer_goes_by_actions_call_never_as_a_skill() {
+async fn a_timer_is_the_schedules_act_never_a_skill() {
     let names: Vec<String> = rules::settings(&acts::settings())
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())
@@ -4537,7 +4537,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
             json!({"label": "stretch", "seconds": 60})
         )
     );
-    assert_eq!(decision.acts[0].actor, "actions");
+    assert_eq!(decision.acts[0].actor, "schedule");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
     let skill = acts::tools(&[], &[])
@@ -4781,7 +4781,7 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     );
 }
 
-/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`pai-actions`' `OUTCOME_READS`), so
+/// hear-m2's HOLD on #12040: a read has no `robot/outcome` (`has_outcome`), so
 /// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
 #[tokio::test]
 async fn a_read_is_told_at_once_with_no_state() {
@@ -4790,7 +4790,7 @@ async fn a_read_is_told_at_once_with_no_state() {
         ..Stage::default()
     }
     .answering(
-        ACTIONS_CALL,
+        acts::SCHEDULE_CALL,
         Ok(json!({"ok": true, "result": {"reminders": []}})),
     );
     let (mind, model, _, _) = acting(
@@ -4812,7 +4812,10 @@ async fn a_read_is_told_at_once_with_no_state() {
         "{took:?}: waited for an outcome a read never has"
     );
     // Still the act asked, as every setting is.
-    assert_eq!(decision.acts, [Act::new("actions", "list_reminders", None)]);
+    assert_eq!(
+        decision.acts,
+        [Act::new("schedule", "list_reminders", None)]
+    );
 }
 
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).

@@ -7,6 +7,7 @@ msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
+msgs/brain_v3.rs Actor::SCHEDULE_CALLS	plumbing	The names of pai-schedule's own changes, so that pai-act sends each to the program that does it. It decides nothing about what to do.
 msgs/brain_v3.rs Actor::VOLUME_CALLS	plumbing	the volume's changes by name, so that an ask goes to the program that does it
 msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone

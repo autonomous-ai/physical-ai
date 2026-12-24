@@ -1350,14 +1350,14 @@ sau:
 
    Bước `remind` (`pai-skills`, `remind`, #6066; bảng bước trong
    [skills.md](../skills.md), `do.remind`): `{ at = "HH:MM", words = "..." }`
-   đặt một lời nhắc qua `set_reminder` của phần actions (lần `HH:MM` địa
+   đặt một lời nhắc qua `set_reminder` của lịch (lần `HH:MM` địa
    phương kế tiếp), hoặc `{ in = D, words = "..." }` đặt một hẹn giờ qua
    `set_timer` (D tính từ lần chạy, từ `1m` đến `24h`), hoặc `{ every = D,
    words = "..." }` đặt một lời nhắc lặp qua `repeat_reminder` với
    `every = "interval"` (#7245: D là số phút tròn, từ `15m` đến `24h`, theo
    `MIN_EVERY_MINUTES` và `MAX_EVERY_MINUTES` của lịch; nói mỗi D cho đến khi
    huỷ bằng giọng nói), cùng lời gọi giọng nói
-   dùng khi có người hỏi, với `PAI_SCHEDULE_TOOLS=on` trong `pai-actions`.
+   dùng khi có người hỏi.
    Cần tên hàm đó trong `[permissions] actions`, kiểm tra lúc nạp và lại lúc
    gọi. `words` là chữ cố định của kỹ năng, không bao giờ do mô hình viết lúc
    chạy, cùng giới hạn của câu nói trong kỹ năng tự tạo như #6066 đặt: tối đa 120 ký tự (không tăng theo 300 của say ở #7245: lịch giữ chữ của lời nhắc trong tối đa 300 byte, `pai_schedule::engine::MAX_TEXT_BYTES`, cũng được kiểm tra ở đây, `remind::MOST_WORDS_BYTES`, nên chữ mà lịch sẽ từ chối thì kỹ năng bị từ chối ngay lúc nạp), một
@@ -1370,14 +1370,9 @@ sau:
    đã đặt mà chưa nói thì không đặt mới; danh sách không đọc trọn được thì không
    đặt gì. Đọc lại là của lịch: journal ghi `set, due HH:MM` chỉ khi câu trả
    lời là `committed`, không bao giờ ghi lời nhắc. Lời gọi không nêu người gọi,
-   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Việc đọc
-   danh sách và việc đặt đi trên dịch vụ riêng `actions/call` của bus khi
-   đèn chạy pai-skills như `pai-skills.service`, nếu không thì qua socket của
-   phần actions, như bước `light` (#10709). Trên bus, lời gọi lỗi được ghi
-   bằng lỗi của bus (`timed out`, `not allowed`, hoặc `not connected` khi không
-   có socket dịch vụ),
-   và câu trả lời có thể dài tới 60.000 byte của một tin nhắn bus
-   (`pai_bus::MOST_BYTES`), còn trên socket thì đọc tối đa 8.193 byte. Nó không
+   nên lời nhắc là của phòng: nói với ai đang ở bên đèn khi đến giờ. Danh sách
+   được hỏi trên `schedule/call`, còn việc đặt trên `act/ask`, `from: skill`
+   (`pai_schedule::door`; hợp đồng 0.173). Nó không
    đọc bộ nhớ và không ghi gì ngoài mục trong lịch. Agent tạo kỹ năng (#7245)
    chỉ được dạy `every` của bước này trong `guide.md`, `format.md` và ví dụ
    `water-breaks`; `in` hay `at` một lần vẫn là của Schedule, không bao giờ

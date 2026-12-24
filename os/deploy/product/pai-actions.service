@@ -19,12 +19,6 @@ RuntimeDirectoryMode=0755
 # Kept across a restart (a crash's, an update's): its catalog stays in place, so the voice sees
 # no functions gone and back, and renews no session for a restart (#1588, El's P3).
 RuntimeDirectoryPreserve=restart
-Environment=PAI_SCHEDULE_TOOLS=on
-Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
-# A reminder every so many minutes or hours, 15 minutes to 24 hours (repeat_reminder's interval, #4710 2 Nov):
-# on lamp-9adf on 3 Nov "remind me to drink water every fifteen minutes" was set and came due on time.
-# The room's reminder list says how many more belong to someone, a count only, never what or whose
-# (the memory owner's option 2, 4 Nov): never told as the whole list.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/actions/current/pai-actions --dir /run/pai-actions --bus-root /run/pai-bus

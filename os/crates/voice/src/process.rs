@@ -3001,7 +3001,7 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
-        pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
+        pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
         // A claimed action no call made is never said as it is (#5215).
         crate::action_claim::ENVIRONMENT,
         // And one worded its own way (#5215).
@@ -3377,7 +3377,7 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
-            pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
+            pai_schedule::tools::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
             crate::made_not_on::ENVIRONMENT,
@@ -4396,7 +4396,7 @@ mod tests {
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == pai_actions::schedule::ASKS_HOW_LONG_SWITCH
+                    || name == pai_schedule::tools::ASKS_HOW_LONG_SWITCH
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
                     || name == crate::made_not_on::ENVIRONMENT

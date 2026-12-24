@@ -404,7 +404,7 @@ export const topics = Object.freeze({
 });
 
 export const services = Object.freeze({
-  /** Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. */
+  /** Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. */
   actions_call: new Service("actions/call"),
   /** The executive's functions now, from its `tools.json`. */
   actions_tools: new Service("actions/tools"),

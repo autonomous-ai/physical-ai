@@ -672,11 +672,9 @@ answer refused.
 
 ## The lamp's timers and reminders (#2195, `schedule.list`, `schedule.cancel`)
 
-Always answered: on the bus's private `schedule/call` as `cloud` when pai-cloud has a bus (#10152), answers taken only from `pai-schedule.service`; else on pai-schedule's default socket unless `PAI_SCHEDULE_SOCKET` names another (#6851). pai-schedule keeps every timer and
-reminder (`/run/pai-schedule/call.sock`, 0600, the parts'
-own user, which pai-cloud runs as; `PAI_SCHEDULE_SOCKET` names another).
-pai-cloud asks it through `pai_actions::schedule::Adapter`, the client the
-voice's `list_reminders` and `cancel_reminder` go through: a cancel first
+Answered when pai-cloud has a bus. pai-schedule keeps every timer and reminder. pai-cloud asks
+through `pai_schedule::door`, as the voice does: the list of `schedule/call`, and a cancel of
+`act/ask`, as an act the app asked for ([schedule.md](schedule.md#who-asks-and-how)). A cancel first
 reads the store's identity and revision, and is sent with them as its
 compare-and-set guard; every page is checked; and its failures are fixed
 sentences that never carry a reminder's words (`crate::schedule`). By
@@ -896,7 +894,7 @@ the app's Update now takes a build that waits for a quiet moment at once.
   `"asked": "now"` for such a round, from when it is seen. A put-back is
   `update.ended`'s `rolled-back`, `build` the build it went back to.
 - **What survives.** Only the parts the build changes restart. Timers and
-  reminders are pai-actions' on disk: one due while the parts restart is
+  reminders are pai-schedule's on disk: one due while the parts restart is
   kept pending and said when the voice is back, marked late, never dropped
   (that is only 10 min past due, `TIMER_TOO_LATE_MS`; test
   `a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after`).

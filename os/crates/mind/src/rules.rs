@@ -41,7 +41,7 @@ pub mod why {
     pub const HELD: &str = "held";
 }
 
-/// The timer and reminder functions `pai-actions` offers (`actions/src/schedule.rs`, `NAMES`).
+/// The timer and reminder functions `pai-schedule` offers (`pai_schedule::tools::NAMES`).
 pub const SCHEDULE: [&str; 6] = [
     "set_timer",
     "set_reminder",
@@ -57,8 +57,8 @@ pub fn lamps_own(name: &str) -> bool {
     name.starts_with("volume_")
         || name.starts_with("light_")
         || SCHEDULE.contains(&name)
-        // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule
-        // function (`schedule::MOVE`), as Schedule keeps the night's limits for it too.
+        // Moving one of the lamp's own reminders to another time: pai-schedule's seventh
+        // function (`tools::MOVE`), as Schedule keeps the night's limits for it too.
         || name == "move_reminder"
 }
 

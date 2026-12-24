@@ -24,7 +24,7 @@ pub const SCHEDULE_HELD: [&str; 4] = [
     "set_timer",
     "set_reminder",
     "cancel_reminder",
-    pai_actions::schedule::MOVE,
+    pai_schedule::tools::MOVE,
 ];
 
 /// Of [`SCHEDULE_HELD`], the two that only set something to come.
@@ -32,7 +32,7 @@ pub const SETS_TO_COME: [&str; 2] = ["set_timer", "set_reminder"];
 
 /// Of [`SCHEDULE_HELD`], the two that take away what was set: a cancel, and
 /// a move, which takes the one moved from its old time (#8840).
-pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", pai_actions::schedule::MOVE];
+pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", pai_schedule::tools::MOVE];
 
 /// A request's change of the schedule, kept whole on the second route
 /// (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01). There the hearing
@@ -108,7 +108,7 @@ impl Change {
     pub fn ran(&mut self, name: &str, told: &Value) {
         let took_away = match name {
             "cancel_reminder" => told["cancelled"] == true,
-            pai_actions::schedule::MOVE => told["moved"] == true,
+            pai_schedule::tools::MOVE => told["moved"] == true,
             _ => false,
         };
         self.took_away |= took_away;
@@ -131,7 +131,7 @@ mod tests {
     /// or kept the old one; a cancel or a move after a held set is held.
     #[test]
     fn a_requests_change_of_the_schedule_runs_whole_or_not_at_all() {
-        use pai_actions::schedule::MOVE;
+        use pai_schedule::tools::MOVE;
         // The list, the cancel, then the set the rule holds: it runs.
         let mut change = Change::default();
         assert_eq!(

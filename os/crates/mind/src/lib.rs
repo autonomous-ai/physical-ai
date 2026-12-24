@@ -1893,10 +1893,7 @@ impl Mind {
                 Ok((act, result)) => {
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some()
-                        && result["ok"] == true
-                        && pai_actions::server::has_outcome(&calls[at].name)
-                    {
+                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
@@ -2479,6 +2476,11 @@ struct Round {
     /// Its end. Its acts are asked only now, so words said before them never make the model's
     /// time read as the acts'.
     done: Option<Duration>,
+}
+
+/// Whether a function's act ends with a `robot/outcome`: one that only reads has none.
+fn has_outcome(name: &str) -> bool {
+    !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.

@@ -953,6 +953,7 @@ impl Attention {
             work: None,
             piece: None,
             said_us: None,
+            caller: None,
         })
     }
 
