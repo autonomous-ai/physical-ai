@@ -426,11 +426,14 @@ def unended(asks):
 HAPPENED_WITHIN_US = 2_000_000
 
 
+WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; check-test.py reads it from the code)
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
     end is on it once, with the words it had, and an entry keeps its number and what it says."""
     lists = [(m, m.payload) for m in on(messages, "world/happened")]
-    views = [m for m in on(messages, "world/state") if m.source == "world"]
+    views = [m for m in on(messages, "world/state") if m.source == WORLD]
     lists += [(m, m.payload["happened"]) for m in views if m.payload.get("happened")]
     if not lists:
         if views:

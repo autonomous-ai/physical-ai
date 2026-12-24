@@ -1947,7 +1947,7 @@ def repeat_test():
             r.add(23.0 + k, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
         told = focus + focus[1:2] * twice
         for k in range(95):   # how a room sounds is no news to the stream
-            r.add(29.0 + k / 2, "world/events", {"kind": "room_quiet"}, source="world")
+            r.add(29.0 + k / 2, "world/events", {"kind": "room_quiet"}, source="lamp_world")
         r.files = {"thought.jsonl": stream_asked([sent(30.0 + k, told + ["nothing new"] * (1 + grow * k)) for k in range(50)])}
         return r.world(88.0).run("repeat-focus", "--thought-asked", "{dir}/thought.jsonl")
     expect("repeat-focus: an entry for each thing that happened, passes", run_focus(), 0, "PASS grows-by-events")
@@ -2042,8 +2042,8 @@ def signals_test():
                 continue
             held = {**payload, "line": "l9"} if change and name == "turn" else payload
             now = {**now, name: {**held, "at_us": 1} if name == "faces" else held}
-            r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="world")
-        r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="world")
+            r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step")   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
     expect("signals-as-said: each message of a sense is in the world, passes", run(), 0, "PASS signals-as-said: 4 message(s)")
@@ -2063,7 +2063,7 @@ def happened_test():
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
             now = json.loads(base64.b64decode(state["payload_b64"])) if in_state else {}
-            r.add(at, "world/state" if in_state else "world/happened", {**now, "happened": listed} if in_state else listed, source="world")
+            r.add(at, "world/state" if in_state else "world/happened", {**now, "happened": listed} if in_state else listed, source="lamp_world")
         tell(5.0, {"n": 10, "entries": []})
         r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
         r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply"}, source="voice")
@@ -2077,7 +2077,10 @@ def happened_test():
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
-    _, printed = Recording().add(5.0, "world/state", {"people": []}, source="world").run("thought-step")
+    code = open(os.path.join(HERE, "../../crates/msgs/src/world.rs")).read()
+    says = code.split("impl WorldState", 1)[1].split('SOURCE: &str = "', 1)[1].split('"', 1)[0]
+    expect("happened: looks at the program that says the world", (int(check.WORLD != says), says), 0, says)
+    _, printed = Recording().add(5.0, "world/state", {"people": []}, source="lamp_world").run("thought-step")
     expect("happened: a world that says no list fails", (int("FAIL happened-" in printed), printed), 1, "no list of what happened")
     expect("happened: a line told twice fails", run([line, said, nod], [line, said, nod, dict(line, n=14)]), 1, "FAIL happened-once: a line heard is there 2")
     expect("happened: a line never told fails", run([said, nod], [nod]), 1, "FAIL happened-once: a line heard is there 0")
