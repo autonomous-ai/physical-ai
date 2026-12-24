@@ -122,11 +122,28 @@ impl Replied {
         }
     }
 
-    fn refused(why: impl Into<String>) -> Self {
+    /// `why` is a code, as the contract has it: words in its place are told as `refused`.
+    fn refused(why: &str) -> Self {
+        let why = if pai_msgs::is_code(why) {
+            why
+        } else {
+            "refused"
+        };
         Self {
             why: why.into(),
             ..Self::default()
         }
+    }
+
+    /// The call itself failed: its code, as `pai-mind` names them for its model.
+    fn failed(error: &io::Error) -> Self {
+        Self::refused(match error.kind() {
+            io::ErrorKind::NotConnected => "not_there",
+            io::ErrorKind::TimedOut => "no_answer",
+            io::ErrorKind::PermissionDenied => "not_allowed",
+            io::ErrorKind::WouldBlock => "busy",
+            _ => return Self::refused(&error.to_string()),
+        })
     }
 }
 
@@ -216,6 +233,8 @@ pub struct Act {
     senses: Subscriber,
     hold: Subscriber,
     world: Subscriber,
+    posture: Subscriber,
+    presence: Subscriber,
     /// `light/state`: the person's own light, which `dim` and `lift` go from.
     own_light: Subscriber,
     verdicts: Subscriber,
@@ -246,6 +265,12 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// The newest `world/state`, for the fold of a lamp nobody can think for.
     world_seen: Option<Value>,
+    /// How the lamp stands, `body/posture`'s own word.
+    stands_at: Option<(u64, pai_msgs::Stand)>,
+    /// Whether someone is at the lamp by the eyes' own word (`room/presence`), a glance away held:
+    /// who is there while no fresh `world/state` says.
+    eyes_at: Option<(u64, bool)>,
+    eyes_held: pai_msgs::HeldPresence,
     folds: fold::Folds,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
@@ -333,6 +358,16 @@ impl Act {
             )?,
             hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
             world: bus.subscribe("world/state", BUS_NAME)?,
+            posture: bus.subscribe_typed(
+                pai_msgs::BodyPosture::TOPIC,
+                BUS_NAME,
+                pai_msgs::BodyPosture::TYPE,
+            )?,
+            presence: bus.subscribe_typed(
+                pai_msgs::RoomPresence::TOPIC,
+                BUS_NAME,
+                pai_msgs::RoomPresence::TYPE,
+            )?,
             own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -397,6 +432,9 @@ impl Act {
             hold_at: None,
             world_at: None,
             world_seen: None,
+            stands_at: None,
+            eyes_at: None,
+            eyes_held: pai_msgs::HeldPresence::default(),
             folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
@@ -557,11 +595,14 @@ impl Act {
 
     /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
     fn fold_alone(&mut self, gate: &turns::Gate, now_us: u64) {
-        let world = self
-            .world_at
-            .as_ref()
-            .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
-            .and(self.world_seen.as_ref());
+        let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
+        let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
+        let eyes = self.eyes_at.filter(|(at, _)| fresh(*at));
+        let nobody = match world.and(self.world_seen.as_ref()) {
+            Some(world) => Some(fold::nobody(world)),
+            None => eyes.map(|(_, someone)| !someone),
+        };
+        let stand = self.stands_at.filter(|(at, _)| fresh(*at));
         let act = self.turns.now();
         let Some(request) = self.folds.why(now_us).map(|why| fold::ask(why, now_us)) else {
             // It thinks again: the next time it can't is asked for anew.
@@ -579,7 +620,9 @@ impl Act {
         let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
         if others || held {
             self.folds.over();
-        } else if act.head.now.is_none() && self.folds.due(world, &act) {
+        } else if act.head.now.is_none()
+            && self.folds.due(stand.map(|(_, stand)| stand), nobody, &act)
+        {
             self.folds.went(&request.id);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
@@ -946,12 +989,16 @@ impl Act {
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
-            let posture = &world["self"]["posture"];
-            if let Some(stand) = posture["stand"].as_str() {
-                let since = posture["since_us"].as_u64().unwrap_or_default();
-                self.turns.stands(stand, since);
-            }
             self.world_seen = Some(world);
+        }
+        if let Some(said) = newest::<pai_msgs::BodyPosture>(&mut self.posture, &*self.note) {
+            self.turns.stands(said.stand, said.since_us);
+            self.stands_at = Some((now_us, said.stand));
+        }
+        if let Some(said) = newest::<pai_msgs::RoomPresence>(&mut self.presence, &*self.note)
+            && said.check().is_ok()
+        {
+            self.eyes_at = Some((now_us, self.eyes_held.read(said, now_us).someone));
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
@@ -1462,13 +1509,12 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
                 .iter()
                 .any(|yes| reply[*yes] == true);
             let why = reply["why"].as_str().or(reply["code"].as_str());
+            let said = if accepted {
+                Replied::taken()
+            } else {
+                Replied::refused(why.unwrap_or("refused"))
+            };
             Replied {
-                accepted,
-                why: if accepted {
-                    String::new()
-                } else {
-                    why.unwrap_or("refused").to_owned()
-                },
                 next: reply["next"].as_str().map(str::to_owned),
                 // `pai-actions` says why in words (`error`), which the asker
                 // words its answer from.
@@ -1478,12 +1524,12 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
                         .get("error")
                         .map(|error| json!({"error": error.clone()})),
                 },
-                worded: None,
+                ..said
             }
         }
         Err(error) => {
             *slot = None;
-            Replied::refused(error.to_string())
+            Replied::failed(&error)
         }
     }
 }
@@ -1573,7 +1619,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
                 Err(error) => {
                     *clients.mind = None;
-                    Replied::refused(error.to_string())
+                    Replied::failed(&error)
                 }
             }
         }
@@ -1829,11 +1875,30 @@ mod tests {
                 Some(json!({"error": "this lamp has no volume control"}))
             )
         );
-        let lost = answered(taken(
-            Err(io::Error::from(io::ErrorKind::TimedOut)),
-            &mut None,
-        ));
-        assert_eq!((lost.check(), lost.turn.as_str()), (Ok(()), "refused"));
+        // A part's words where its code belongs aren't handed on as one.
+        let words = answer(json!({"accepted": false, "why": "The arm is folded."}));
+        assert_eq!(words.check(), Ok(()));
+        assert_eq!(words.why.as_deref(), Some("refused"));
+        assert!(refused("The arm is folded.").check().is_err());
+        // A call that failed says how by a code too, never by the bus's own words.
+        let failed = |error: io::Error| answered(taken(Err(error), &mut None));
+        for (error, why) in [
+            (io::ErrorKind::TimedOut.into(), "no_answer"),
+            (io::ErrorKind::NotConnected.into(), "not_there"),
+            (
+                io::Error::new(io::ErrorKind::PermissionDenied, "not allowed"),
+                "not_allowed",
+            ),
+            (io::Error::other("bad_request"), "bad_request"),
+            (io::Error::other("the body said no"), "refused"),
+        ] {
+            let lost = failed(error);
+            assert_eq!(lost.check(), Ok(()));
+            assert_eq!(
+                (lost.turn.as_str(), lost.why.as_deref()),
+                ("refused", Some(why))
+            );
+        }
     }
 
     /// The talker asks on `act/ask` and is answered: here nothing says the gate is open, so the
@@ -2198,6 +2263,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `pai-world` is gone, so the stream can't think and no world says who is there: the eyes' own
+    /// word does, a glance away held, and the body's own says how it stands. With the eyes closed
+    /// too, nobody knows, and nothing is asked.
+    #[test]
+    fn with_no_world_the_eyes_and_the_body_say_whether_to_fold() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-ey-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut body = bus
+            .publisher_declared(
+                pai_msgs::BodyPosture::TOPIC,
+                &pai_msgs::BodyPosture::declaration(),
+                "posture",
+            )
+            .unwrap();
+        let mut eyes = bus
+            .publisher_declared(
+                pai_msgs::RoomPresence::TOPIC,
+                &pai_msgs::RoomPresence::declaration(),
+                "eyes",
+            )
+            .unwrap();
+        let mut at = |second: u64, seen: Option<(bool, u32)>| {
+            let now = second * 1_000_000;
+            body.publish_json(
+                now,
+                &json!({"stand": "standing", "share": 100, "moving": false,
+                    "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0}, "at_us": now, "since_us": 1}),
+            )
+            .unwrap();
+            if let Some((someone, nobody_s)) = seen {
+                eyes.publish_json(now, &json!({"someone": someone, "nobody_s": nobody_s}))
+                    .unwrap();
+            }
+            act.read(now);
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.fold_alone(&act.gate(now), now);
+            act.turns.now().head.now.is_some()
+        };
+        assert!(!at(1, None), "the eyes say nothing: nobody knows");
+        assert!(!at(2, Some((true, 0))), "someone is there");
+        assert!(!at(3, Some((false, 4))), "a glance away");
+        assert!(!at(8, None), "the eyes closed since");
+        assert!(at(9, Some((false, 21))), "nobody is there");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A lamp left standing with nobody there, and a stream that is gone: `fold` is asked, once.
     /// Done, it is how the lamp stands, and the lamp's own.
     #[test]
@@ -2207,10 +2322,8 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let world = |someone: bool| {
-            json!({"here": {"someone": someone}, "people_in_view": 0,
-                "self": {"posture": {"stand": "standing", "share": 100, "since_us": 3}}})
-        };
+        let world = |someone: bool| json!({"here": {"someone": someone}, "people_in_view": 0});
+        act.stands_at = Some((5, pai_msgs::Stand::Standing));
         let head = |act: &Act| act.turns.now().head.now;
         act.world_at = Some((5, Vec::new()));
         act.world_seen = Some(world(true));

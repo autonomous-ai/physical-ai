@@ -93,6 +93,8 @@ mod brain_v3;
 pub use brain_v3::*;
 mod brain_world;
 pub use brain_world::*;
+mod faced;
+pub use faced::*;
 mod brain_asks;
 pub use brain_asks::*;
 mod brain_vision;

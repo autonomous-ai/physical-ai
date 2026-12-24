@@ -5412,14 +5412,14 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
 
 /// Someone sits still, 137 counts round, from `there` on, and a look at them is
 /// asked at each time `asks` says. The eyes see as a camera in the head does,
-/// 180 ms late. How many looks played, how far round the base went, and the
-/// most it ever turned back.
+/// 180 ms late. How many looks played, how far round the base went, the most it
+/// ever turned back, and how long looks held the head.
 fn looked_at_a_person(
     mut lamp: Lamp,
     mut clock: Clock,
     there: Duration,
     mut asks: impl FnMut(Duration) -> bool,
-) -> (u32, i32, i32) {
+) -> (u32, i32, i32, Duration) {
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     let asked_at = clock.time.clone();
@@ -5429,6 +5429,8 @@ fn looked_at_a_person(
     let mut last = Duration::ZERO;
     let (mut looks, mut was_playing) = (0, false);
     let (mut farthest, mut back) = (0, 0);
+    let mut held = Duration::ZERO;
+    let mut before = Duration::ZERO;
     let report = run_alive(
         &mut lamp,
         &mut clock,
@@ -5479,12 +5481,16 @@ fn looked_at_a_person(
                 back = back.max(farthest - round);
             }
             let plays = glimpse.gesture == Some("look_at_face");
+            if plays && was_playing {
+                held += at.saturating_sub(before);
+            }
+            before = at;
             looks += u32::from(plays && !was_playing);
             was_playing = plays;
         },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    (looks, farthest, back)
+    (looks, farthest, back, held)
 }
 
 /// The swinging head (tests-9674 on #12831, 24 Dec: 882 looks in 28 minutes,
@@ -5504,7 +5510,7 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
         servo.goal = at;
     }
     let mut next = Duration::from_secs(15);
-    let (looks, farthest, back) =
+    let (looks, farthest, back, held) =
         looked_at_a_person(lamp, clock, Duration::from_secs(14), move |now| {
             let due = now >= next;
             if due {
@@ -5515,6 +5521,39 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     assert!(looks >= 3, "only {looks} looks played");
     assert!((125..=150).contains(&farthest), "went {farthest} of 137");
     assert!(back <= 12, "it swung back {back} of {farthest}");
+    // Only a look that turns the head holds it: those after find it there.
+    let most = Duration::from_secs(4);
+    assert!(held <= most, "{looks} looks held the head for {held:?}");
+}
+
+/// "I heard you" (0.142) asks for a look as each line begins, before anyone
+/// knows whether it has words, so a sound asks for one too (Reviewer 1 on
+/// #12879). Someone sits there quietly and the room makes a sound every 5 s,
+/// longer than the gaze waits to go home: the head is on them from the first,
+/// and doesn't go home and come again at each.
+#[test]
+fn sounds_with_no_words_do_not_send_the_head_to_someone_and_home_again() {
+    let (mut lamp, clock) = folded(Duration::from_secs(30));
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let mut next = Duration::from_secs(15);
+    let (looks, farthest, back, _) =
+        looked_at_a_person(lamp, clock, Duration::from_secs(14), move |now| {
+            let due = now >= next;
+            if due {
+                next = now + Duration::from_secs(5);
+            }
+            due
+        });
+    assert_eq!(looks, 3);
+    assert!((125..=150).contains(&farthest), "went {farthest} of 137");
+    assert!(back <= 12, "it went home {back} of {farthest}");
 }
 
 /// #12872, piece 4 (Reviewer 4's two): someone sits there while the stream
@@ -5618,7 +5657,7 @@ fn someone_let_go_of_still_keeps_the_lamp_up_and_is_turned_to_when_they_call() {
 fn a_look_asked_of_a_folded_lamp_turns_only_what_is_left_once_it_has_risen() {
     let (lamp, clock) = folded(Duration::from_secs(30));
     let mut asked = false;
-    let (looks, farthest, back) =
+    let (looks, farthest, back, _) =
         looked_at_a_person(lamp, clock, Duration::from_secs(2), move |now| {
             let due = !asked && now >= Duration::from_millis(2_600);
             asked |= due;

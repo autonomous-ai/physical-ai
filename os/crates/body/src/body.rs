@@ -11386,7 +11386,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // A look at the face begins: the turn is measured now and not
                 // as it was asked. The lamp may have risen in between, or the
                 // gate held it, and the gaze turned part of the way itself. A
-                // face the head is already on turns nothing.
+                // face the head is already on turns nothing, and that look is
+                // done as it begins: held for its whole length, each new id of
+                // one person's face kept every other move waiting (36 s of
+                // looks in 30 s, tests-9674 on #12831).
                 if face_look_waits
                     && playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK))
                 {
@@ -11398,6 +11401,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         })
                     {
                         gaze.look_to(turn);
+                    } else if let Some((clip, from)) = playing.as_mut() {
+                        *from = now.saturating_sub(Duration::from_micros(clip.duration_us()));
                     }
                 }
                 let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);

@@ -26,7 +26,7 @@
 
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
-    DrawnMove, GateHold, Output, Priority, RobotOutcome, Went, memory_note::Note, rank,
+    DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -888,11 +888,11 @@ impl Turns {
 
     /// The body's own word on how it stands, since when: once it is the other way, the last `stand`
     /// or `fold` is no longer why. An arm that only settles never gets there.
-    pub fn stands(&mut self, stand: &str, since_us: u64) {
+    pub fn stands(&mut self, stand: Stand, since_us: u64) {
         let other = match stand {
-            "standing" => BodyMoveRequest::FOLD,
-            "folded" => BodyMoveRequest::STAND,
-            _ => return,
+            Stand::Standing => BodyMoveRequest::FOLD,
+            Stand::Folded => BodyMoveRequest::STAND,
+            Stand::Rising | Stand::Folding => return,
         };
         self.posture = self
             .posture
@@ -2935,16 +2935,20 @@ mod tests {
         assert_eq!((last.from, last.since_us), (ActFrom::Talk, 10));
         assert_eq!(last.asked_by.as_deref(), Some("line-3"));
         // It settles, and a word from before the stand comes late.
-        for (stand, since) in [("folding", 12), ("standing", 13), ("folded", 5)] {
+        for (stand, since) in [
+            (Stand::Folding, 12),
+            (Stand::Standing, 13),
+            (Stand::Folded, 5),
+        ] {
             turns.stands(stand, since);
-            assert!(turns.now().posture.is_some(), "{stand}");
+            assert!(turns.now().posture.is_some(), "{stand:?}");
         }
-        turns.stands("folded", 20);
+        turns.stands(Stand::Folded, 20);
         assert_eq!(turns.now().posture, None);
         turns.stood(&end("d-2-a1", "move.fold", "did"), 30);
-        turns.stands("folded", 29);
+        turns.stands(Stand::Folded, 29);
         assert!(turns.now().posture.is_some());
-        turns.stands("standing", 40);
+        turns.stands(Stand::Standing, 40);
         assert_eq!(turns.now().posture, None);
     }
 }
