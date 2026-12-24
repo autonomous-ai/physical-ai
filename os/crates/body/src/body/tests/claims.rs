@@ -646,10 +646,6 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
     target.observe(now, seen, Some(lens), [20., 0.]);
     let turn = target.turn(now, lens, [0., 0.]).unwrap();
     assert_eq!(turn, [-151., 100.]);
-    let clip = clips::face_look(turn);
-    assert_eq!(clip.frames[8], [100, 0, -160, 0, 0]);
-    assert_eq!(clip.frames[0], [0; 5]);
-    assert_eq!(clip.frames.last(), Some(&[0; 5]));
     assert!(
         target
             .turn(

@@ -227,6 +227,9 @@ pub struct Gaze {
     /// sight, as attention says after any look that missed, is not gone) or
     /// a look is asked elsewhere ([`Gaze::look_asked`], [`Gaze::look_away`]).
     asked: bool,
+    /// The face is there, but isn't to be followed for that look now: the
+    /// stream attends to something else ([`Gaze::let_go`]).
+    let_go: bool,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
@@ -272,6 +275,7 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             asked: false,
+            let_go: false,
             arrived_at: None,
             owed: None,
             judged: None,
@@ -440,7 +444,7 @@ impl Gaze {
         let attending = matches!(mood, Mood::Listening | Mood::Speaking)
             || (mood == Mood::Resting && self.arriving(now_us))
             || holding_rise_turn
-            || self.asked;
+            || (self.asked && !self.let_go);
         if attending || mood == Mood::Thinking {
             self.attended_at = Some(now_us);
         }
@@ -492,6 +496,28 @@ impl Gaze {
     /// whatever the mood, until it is gone or a look goes elsewhere.
     pub fn look_asked(&mut self) {
         self.asked = true;
+    }
+
+    /// The look asked for begins: the head goes to the face at once, `turn`
+    /// (yaw and pitch, counts) from where the gaze has it, and stays. The
+    /// sights taken before are of the old aim, and count no more.
+    pub fn look_to(&mut self, turn: [f32; 2]) {
+        for (axis, offset) in self.offset.iter_mut().enumerate() {
+            let reach = self.looking.reach[axis];
+            *offset = (*offset + turn[axis]).clamp(-reach, reach);
+        }
+        self.forget();
+        // With the face let go of, this is a glance at them, and goes back as
+        // after talk.
+        self.attended_at = self.last_us;
+    }
+
+    /// The newest look said whether the head is to let go of the face in it
+    /// (`body/gaze_command`'s `let_go`): the stream's look is then not followed,
+    /// and the head goes back as after talk. Followed again once it isn't, with
+    /// no new look asked, while the face is still in view.
+    pub fn let_go(&mut self, let_go: bool) {
+        self.let_go = let_go;
     }
 
     /// A look was asked elsewhere (a direction, a peek): the face is no
@@ -750,6 +776,29 @@ mod tests {
         gaze.look_asked();
         gaze.look_away();
         assert!(!gaze.following_asked());
+    }
+
+    /// #12872, piece 4: the person stays in view while the stream looks at the
+    /// mug. The head lets go of them, and takes them up again with no new look.
+    #[test]
+    fn a_face_let_go_of_is_not_followed_until_it_is_taken_up_again() {
+        let mut gaze = Gaze::new(LOOKING);
+        let there = |_| Some([200.0, -80.0]);
+        gaze.look_asked();
+        let (_, offset, _) = at_rest(&mut gaze, there, None, 0.0, 4.0);
+        assert!(offset[0] > 100.0, "{offset:?}");
+        gaze.let_go(true);
+        let (_, offset, _) = at_rest(&mut gaze, there, None, 4.0, 10.0);
+        assert_eq!(offset, [0.0; 2], "still on them");
+        // A look asked meanwhile is a glance: there, a moment, and back.
+        gaze.look_to([200.0, 0.0]);
+        let (_, offset, _) = at_rest(&mut gaze, there, None, 14.0, 1.0);
+        assert_eq!(offset[0], 200.0, "it left at once");
+        let (_, offset, _) = at_rest(&mut gaze, there, None, 15.0, 10.0);
+        assert_eq!(offset, [0.0; 2], "it stayed");
+        gaze.let_go(false);
+        let (_, offset, _) = at_rest(&mut gaze, there, None, 25.0, 4.0);
+        assert!(offset[0] > 100.0, "{offset:?}");
     }
 
     #[test]

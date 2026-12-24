@@ -2,11 +2,11 @@
 
 ## What it owns
 
-One focus: which face the lamp attends to, and why (`called`, `speaking`, `facing` or `arrived`, in that order).
+One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking`, `facing` or `arrived`, in that order).
 
 - **When the focus moves.** It stays on a face until another has a better reason, or until the face has been out of view for 1 s. While the lamp speaks, only a call by name moves it off a face still in view.
-- **Where the head should aim:** `body/gaze_command` after each look of the eyes. With no face in the picture, it works out where the head of a person near must be from their body. While the stream attends to a thing or to nothing (`thought/attends`), it aims at nobody, unless they call, speak or are in a talk.
-- **When to ask for a turn to someone:** one `look` on `act/request` when the focus moves to a person who called, came or speaks.
+- **Where the head should aim:** `body/gaze_command` after each look of the eyes. With no face in the picture, it works out where the head of a person near must be from their body. While the stream attends to a thing or to nothing (`thought/attends`), it says too that the head isn't to follow them, unless they call, speak or are in a talk.
+- **When to ask for a turn to someone:** one `look` on `act/request` when the focus moves to a person who called, came or speaks, and one as each line the lamp hears begins, so they see it heard them.
 
 ## What it never does
 
@@ -22,6 +22,7 @@ One focus: which face the lamp attends to, and why (`called`, `speaking`, `facin
 | Topic | Kind | Written by |
 |---|---|---|
 | `call/verdict` | kept | `pai-call` |
+| `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `name/heard` (not yet) | – | `pai-name` |
