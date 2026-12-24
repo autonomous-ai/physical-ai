@@ -695,10 +695,11 @@ stop model; the offline replay example below still does.
   | Words under a voice 10 dB quieter, of 263 | 101 | 118 | 137 |
   | Words over a quiet office, of 263 | 217 | 229 | 240 |
   | False in the office hour the rule was picked on | 3 | 6 | 10 |
-  | False an hour in two other office hours | 0 | 1.5 | 5 |
   | False an hour of read English | 6 | 10 | 18 |
   | False an hour of read Vietnamese | 8 | 16 | 26 |
 
+  One office hour is all there is to go by: the two others kept are the ones
+  this model was trained on, so what it does there (0, 1.5 and 5) shows nothing.
   The false ones are for an hour with the lamp speaking all of it: a lamp that
   speaks 6 minutes in the hour would hear a tenth of them more. A false one
   holds its voice until the person's words lift it. No canceller was in these,
@@ -713,7 +714,8 @@ stop model; the offline replay example below still does.
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
-  best of each run from 0.5 that never reached the bar, never a word of what was
+  best of each run from 0.5 (0.3 while the lamp speaks) that never reached the
+  bar with what the lamp was doing, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
