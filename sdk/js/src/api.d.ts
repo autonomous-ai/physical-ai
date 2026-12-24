@@ -1392,7 +1392,7 @@ export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 export type UpdateRefused = { sequence: number; reason: string; at_unix_ms: number };
 
 /** One round's end. */
-export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; detail?: string | null; started_at_unix_ms?: number | null };
 
 /** Installation attempts for a target put back after a failed start. */
 export type UpdateRetry = { sequence: number; cause: string; attempts: number };
