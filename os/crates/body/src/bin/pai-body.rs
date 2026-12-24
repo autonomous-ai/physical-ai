@@ -2028,7 +2028,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
-    // Whether `pai-act` is there to choose how the lamp stands (`act/now`, contract 0.119).
+    // Whether `pai-act` is there to choose what the lamp does (`act/now`, contract 0.119).
     let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
         let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
         pai_body::act_in::ActIn::on(bus, on_scene)
@@ -2914,6 +2914,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if stopped.is_some() {
                 eprintln!("pai-body: a person's stop: what plays ends now");
             }
+            // `pai-act` is gone, and nobody else can end what it began.
+            let act_left = act_in.as_mut().is_some_and(|act| act.left());
+            if act_left {
+                eprintln!("pai-body: pai-act is gone: what plays ends now");
+            }
             // Admit at most one service ask per step. A busy socket must
             // neither starve the service nor lend its flags to a new ask.
             let claimed = move_door
@@ -3025,6 +3030,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 pose: None,
                 limp: false,
                 unseat: false,
+                act_left,
                 act_gone: act_in.as_mut().is_none_or(|act| act.gone()),
                 aim_from_home: false,
                 replace,

@@ -219,6 +219,8 @@ light and a paired computer's moves go as before.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
+- **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
+  the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
 - **A person's stop** (on `act/request` since contract 0.151, from `pai-gate.service` alone, each `id`
   once, read before any other request): every turn ends, as every part
   ends what it has under way. A step's later moves, the talks still waiting

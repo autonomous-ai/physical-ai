@@ -1909,6 +1909,13 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
 lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
 
+### `pai-act` gone (contract 0.151)
+
+What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
+`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `robot/outcome` `cut` or
+`dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
+`pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
+
 ### Its moves held (`gate/hold`)
 
 The lamp may hear what sounds like a stop before it knows the word. Until the words say, `pai-gate`

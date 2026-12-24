@@ -4857,6 +4857,7 @@ fn gesture_run_full(
                 (Priority::Conversation, None)
             };
             let asked = Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -5029,6 +5030,7 @@ fn expression_stream(
         None,
         move || Some((mood, 60)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -6152,6 +6154,7 @@ fn speaking_run_with(
             })
         },
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -6999,6 +7002,7 @@ fn rest_glances_watched(
         None,
         || Some((Mood::Resting, 0)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -7205,6 +7209,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
             let looking = now >= Duration::from_secs(12);
             let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -8862,6 +8867,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
         None,
         || Some((Mood::Speaking, 60)),
         || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -8949,6 +8955,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
         None,
         || Some((Mood::Speaking, 60)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -9054,6 +9061,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
             let due = !asked_once && time.get() >= Duration::from_secs(8);
             asked_once |= due;
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -9828,6 +9836,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                 last = now;
                 let there = (from..until).contains(&now.as_secs());
                 Asked {
+                    act_left: false,
                     act_gone: false,
                     deadlines: Default::default(),
                     toward: None,
@@ -9928,6 +9937,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 return Asked::PAUSED;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -10033,6 +10043,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 return Asked::ASLEEP;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -12703,6 +12714,7 @@ fn called_run_by(
                 last = now;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -12819,6 +12831,7 @@ fn called_standing_run(
                 last = now;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -30721,6 +30734,77 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
             );
             assert!(
                 fates.contains(&("nod", crate::body::STOP_DROPPED)),
+                "{by:?} {fates:?}"
+            );
+        }
+    }
+}
+
+/// `pai-act` gone, nobody is left to end what it began (the PM's 21:02 on 24 December, #12831): it
+/// ends as on a stop, and is not said to be a person's.
+#[test]
+fn a_lost_pai_act_ends_what_plays_as_a_stop_does_and_says_so() {
+    let secs = Duration::from_secs;
+    for by in PRIORITIES {
+        let (mut lamp, mut clock) = folded(secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let (mut stretched, mut stopped, mut nodded) = (false, false, false);
+        let mut fates = Vec::new();
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let stretch = !stretched && now >= secs(8);
+                stretched |= stretch;
+                let stop = !stopped && now >= secs(9);
+                stopped |= stop;
+                // It goes a second time, a nod asked in that very step.
+                let nod = !nodded && now >= secs(12);
+                nodded |= nod;
+                let asked = Asked {
+                    gesture: if stretch {
+                        Some(&crate::clips::STRETCHING)
+                    } else if nod {
+                        Some(&crate::clips::NOD)
+                    } else {
+                        None
+                    },
+                    act_left: stop || nod,
+                    ..Asked::default()
+                };
+                (asked, by)
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{by:?}");
+        assert!(
+            fates.contains(&("stretching", "taken: it plays")),
+            "{by:?} {fates:?}"
+        );
+        if by == Priority::Safety {
+            assert!(
+                !fates.iter().any(|(_, why)| why.contains("pai-act is gone")),
+                "{by:?} {fates:?}"
+            );
+        } else {
+            assert!(
+                fates.contains(&("stretching", crate::body::ACT_GONE)),
+                "{by:?} {fates:?}"
+            );
+            assert!(
+                fates.contains(&("nod", crate::body::ACT_GONE_DROPPED)),
                 "{by:?} {fates:?}"
             );
         }

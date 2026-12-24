@@ -60,6 +60,8 @@ pub fn just_judged(now_us: u64) -> bool {
 pub struct Asked {
     pub pause: bool,
     pub stop: Option<GateStop>,
+    /// `pai-act` is gone, and nobody else can end what the lamp is saying.
+    pub act_left: bool,
 }
 
 /// Whether `stop` ends the answer to `line`, begun at `began_us` when that is
@@ -69,8 +71,10 @@ pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -
     line != Some(stop.id.as_str()) && began_us.is_none_or(|began| began < stop.said())
 }
 
-/// `call/verdict`, read for a pause, and a person's stop on `act/request`.
+/// `call/verdict`, read for a pause, a person's stop on `act/request`, and
+/// whether `pai-act` is there.
 pub struct PauseIn {
+    act: pai_body::act_in::ActIn,
     verdicts: pai_bus::Subscriber,
     stops: pai_bus::Subscriber,
     /// The stop last taken: each is acted on once.
@@ -104,6 +108,7 @@ impl PauseIn {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let stops = bus.subscribe_typed(ActRequest::TOPIC, SUBSCRIBER, ActRequest::TYPE)?;
         Ok(Self {
+            act: pai_body::act_in::ActIn::on(bus, None),
             verdicts,
             stops,
             stopped: String::new(),
@@ -131,8 +136,8 @@ impl PauseIn {
     }
 
     /// Whether a new pause came, said within [`FRESH_US`] of `now_us`, and
-    /// whether a new stop did. Never waits, and looks at the bus at most
-    /// every 20 ms.
+    /// whether a new stop did, and whether `pai-act` went. Never waits, and
+    /// looks at the bus at most every 20 ms.
     pub fn asked(&mut self, now_us: u64) -> Asked {
         if self
             .looked_at_us
@@ -141,7 +146,10 @@ impl PauseIn {
             return Asked::default();
         }
         self.looked_at_us = Some(now_us);
-        let mut asked = Asked::default();
+        let mut asked = Asked {
+            act_left: self.act.left(),
+            ..Asked::default()
+        };
         for _ in 0..8 {
             let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) else {
                 break;

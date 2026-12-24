@@ -7442,6 +7442,10 @@ fn conversation_with_gate_inner(
         });
         let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
+        let act_gone = asked.act_left && speaking;
+        if act_gone {
+            eprintln!("pai-voice: pai-act is gone: what the lamp is saying ends now");
+        }
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7551,6 +7555,7 @@ fn conversation_with_gate_inner(
                 || head_stop
                 || spoken_stop
                 || spoken_pause
+                || act_gone
                 || body_pushed
                 || control_ended
             {
@@ -7562,6 +7567,7 @@ fn conversation_with_gate_inner(
                         || head_stop
                         || spoken_stop
                         || spoken_pause
+                        || act_gone
                         || body_pushed
                         || control_ended),
                 ) {
@@ -7644,6 +7650,7 @@ fn conversation_with_gate_inner(
                     && !head_stop
                     && !spoken_stop
                     && !spoken_pause
+                    && !act_gone
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7694,8 +7701,8 @@ fn conversation_with_gate_inner(
                 asked_in_busy_room = None;
                 busy_answer_since = None;
                 use crate::receipt_history::{
-                    BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
+                    ACT_GONE, BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP,
+                    HEAD_STOP, SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7727,6 +7734,8 @@ fn conversation_with_gate_inner(
                     SPOKEN_STOP
                 } else if spoken_pause {
                     SPOKEN_PAUSE
+                } else if act_gone {
+                    ACT_GONE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {

@@ -307,6 +307,14 @@ Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không 
 chạy như trước. Trong một cảnh của đèn ảo, `pai-gate` chạy theo đồng hồ của cảnh, nên body đọc lệnh dừng
 và lệnh giữ của nó theo đồng hồ ấy.
 
+## Khi `pai-act` không còn (hợp đồng 0.151)
+
+Khi `pai-act` đã tắt hoặc bị treo, không ai khác kết thúc được việc nó đã bắt đầu. Vì vậy khi `act/now`
+quá 3 s (`act_in.rs`, `ActIn::left`), cái đang chạy dừng như khi có lệnh dừng, và cái đang chờ bị bỏ:
+`robot/outcome` là `cut` hoặc `dropped`, lý do `act_gone`, không do ai (`body::ACT_GONE`). Động tác an
+toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lần, và không xảy ra khi nó chưa từng có mặt.
+Đèn vẫn sống, đứng lên hay gập xuống theo đồng hồ của chính nó.
+
 ## Khi `pai-act` chia lượt (`body/move`, `body/now`)
 
 `pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
