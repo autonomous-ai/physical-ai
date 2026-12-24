@@ -2473,6 +2473,7 @@ mod tests {
             why: by.map(|_| "stop".to_owned()),
             by: by.map(str::to_owned),
             by_ask: None,
+            from: None,
             at_us: 5,
             took_ms: 2_400,
         };
