@@ -57,6 +57,10 @@ class Verdicts(unittest.TestCase):
         self.assertEqual((out["verdict"], out["owner"]), ("FAIL", DOC["owners"]["talker"]))
         self.assertEqual(self.v("fact", line(said_ok=False))["why"], "the answer misses what was asked")
 
+    def test_an_answer_under_another_request_says_so(self):
+        out = self.v("time", line(outcome="played", said_n=0, said_ok=None, said_pieces_n=1, said_other_request_n=1))
+        self.assertEqual((out["verdict"], out["why"], out["said_other_request_n"]), ("FAIL", "heard, its answer said under another request id", 1))
+
     def test_a_line_with_no_name_heard_and_left_passes(self):
         self.assertEqual(self.v("unnamed", line(outcome="not taken", said_n=0, said_ok=None))["verdict"], "PASS")
 
