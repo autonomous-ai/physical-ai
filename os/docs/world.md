@@ -66,7 +66,7 @@ Each state is only as good as its topic says it is (#9161):
 
 ## What it never says
 
-Counts and states only. A heard or said line's words are read for their
+`world/state` is counts and states only; what was said is on `world/happened` alone (Brain v3, below). A heard or said line's words are read for their
 time and their request number and dropped; no field of `WorldState` is text,
 so no words, names, face ids or pictures can be in it. A test feeds canary
 words through every input and checks none reaches the snapshot
@@ -104,6 +104,15 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 **What a person is doing** (contract 0.5, the vision owner's rule on #10529). pai-world is the one new reader of `humans/doing_now`, named with its reason in the guard `crates/msgs/tests/doing_now_stays_home.rs`. It reads `consent/state` too, taken from the voice alone (`ConsentState::WRITERS`).
 - **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
+
+**What happened, with the words: `world/happened`** (`pai_msgs::WorldHappened`, contract 0.145; `happened.rs`). One kept list for the lamp's two minds, so that neither has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-call`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it.
+
+- **Each once, in order, numbered.** `n` only grows, also across a restart, so a reader keeps the last one it took. What one look read is put in the order of its times. A line said again is told once, and a say that was done is told by its words alone.
+- **A line never waits for its judgment,** since `pai-call` may be waiting for the stream to read that line.
+- **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
+- **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
+- **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
+- **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.
 
 **What changed: `world/events`.** An event topic, `{kind, at_us, ref, since_us}`: one event each time something in the picture changes. `at_us` is when it is told, and `since_us` when it began to be so (contract 0.115): `left` is told about 80 s after the last sign of anyone (a face, a voice, a touch, its name), and `since_us` is that sign; a face's change has held a while before it is told, and `since_us` is when it was first read. Ten of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` and `sudden_sound` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
 
@@ -145,7 +154,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - This program never reads the words. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
 - The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
 
-pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over and when it began, for `faced_line`: never what was said.
+pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over and when it began, for `faced_line`. What was said goes to `world/happened` alone.
 
 ## Running it
 

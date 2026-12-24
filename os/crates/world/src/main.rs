@@ -4,10 +4,12 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldHappened, WorldState};
 use pai_world::contract::{RobotOutcome, WorldEvent};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
+use pai_world::{
+    DoingCadence, HappenedCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,6 +129,14 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut doing_out =
         bus.publisher_declared(WorldDoing::TOPIC, &WorldDoing::declaration(), PUBLISHER)?;
     let mut doing_cadence = DoingCadence::default();
+    // What happened, with the words, for the lamp's two minds alone (contract 0.145). An
+    // earlier start's entries are not taken over, since a forget may have come between.
+    let mut happened_out = bus.publisher_declared(
+        WorldHappened::TOPIC,
+        &WorldHappened::declaration(),
+        PUBLISHER,
+    )?;
+    let mut happened_cadence = HappenedCadence::default();
     let mut events =
         bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -140,6 +150,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             &mut out,
             &mut outcomes,
             &mut doing_out,
+            &mut happened_out,
             &mut events,
             &mut diagnostics,
         ] {
@@ -147,6 +158,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         }
     }
     let mut world = World::new();
+    // The numbers go on from the clock: past any an earlier start gave, since entries come slower
+    // than microseconds. The kept list can't say it: the bus sends a list before it keeps it.
+    world.happened_after(pai_bus::monotonic_us());
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -184,6 +198,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             && view.check().is_ok()
         {
             let _ = out.publish_json(now, &view);
+        }
+        if let Some(happened) = happened_cadence.take(world.happened(), now)
+            && happened.check().is_ok()
+        {
+            let _ = happened_out.publish_json(now, &happened);
         }
         for event in news {
             let _ = events.publish_json(now, &event);
