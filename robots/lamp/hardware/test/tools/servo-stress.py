@@ -112,6 +112,8 @@ FAST = ALL and ALL_SPEED > SPEED; STUCK_SECS, RAMP_SECS, RAMP_VOLT = 0.5, 20.0, 
 # the lamp stood there by itself; 40 counts short of it, so nothing presses on a stop), and back
 ALL_ARM = ((150, 150) if FAST else (60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
 ALL_TOP = 3
+if os.environ.get("SERVO_STRESS_TALL", "1") == "0":   # the arm no higher than the high stand: the elbow opens 30 degrees at most
+    ALL_ARM, ALL_TOP = ALL_ARM[:2], 1
 if ALL and not (set(FULL) == {1, 4, 5} and os.environ.get("BODY_V2", "no") == "yes" and 100 <= ALL_SPEED <= 3400 and 1 <= ALL_ACCEL <= 254):
     sys.exit("servo-stress: SERVO_STRESS_ALL needs SERVO_STRESS_FULL=1,4,5, BODY_V2=yes, a speed of 100-3400 and an acceleration of 1-254")
 if any(sid not in (1, 4, 5) for sid in FULL):
@@ -787,7 +789,7 @@ if folded:
 MOVE_MIN = min(MINUTES, V2_MOVE_MIN) if BODY_V2 and not ALL else MINUTES
 if ALL:
     say(f"all five at once: speed {ALL_SPEED} counts a second, acceleration {ALL_ACCEL}")
-    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}")
+    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + ("" if len(ALL_ARM) > 2 else ", no higher than the high stand"))
 while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     if ALL:
         low = V2_STANDS[0]
