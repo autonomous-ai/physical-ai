@@ -7608,11 +7608,10 @@ fn said_ago(id: &str, words: &str, ago_s: u64) -> Line {
     }
 }
 
-fn in_a_room(
-    room: Room,
-    says_end: Option<Went>,
-    turns: Vec<Turn>,
-) -> (Arc<Mind>, Arc<Scripted>, Arc<Room>, Arc<Stage>, Arc<Kept>) {
+/// A mind with the model, the room, the actors and the memory it was given.
+type InARoom = (Arc<Mind>, Arc<Scripted>, Arc<Room>, Arc<Stage>, Arc<Kept>);
+
+fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     let (room, kept) = (Arc::new(room), Arc::new(Kept::default()));
     let stage = Arc::new(Stage {
         says_end,
