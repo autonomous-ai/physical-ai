@@ -244,6 +244,7 @@ mod tests {
             outcome: went,
             why: why.map(Into::into),
             by: None,
+            by_ask: None,
             at_us: 1,
             took_ms: 900,
         }
