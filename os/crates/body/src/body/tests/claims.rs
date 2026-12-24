@@ -2375,6 +2375,27 @@ fn a_lamp_nobody_can_ask_folds_by_its_own_clocks() {
     assert_eq!((was.when(24), was.when(49)), (1.0, 0.0));
 }
 
+/// With `pai-act` there to be asked, no time folds a lamp that is up, whatever stood it: here a line,
+/// with nobody seen since.
+#[test]
+fn no_time_folds_a_lamp_that_can_be_asked_down() {
+    let line = |now: u64| match now {
+        5..7 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let was = stood(120, &[(60, "fold", None)], line, |_, asked| asked);
+    assert_eq!((was.when(20), was.when(59)), (1.0, 1.0), "past its 10 s");
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert_eq!(was.when(119), 0.0);
+    // `pai-act` gone from 30 s on: down by its own clock.
+    let gone = |now: u64, asked| Asked {
+        act_gone: now >= 30,
+        ..asked
+    };
+    let was = stood(60, &[], line, gone);
+    assert_eq!((was.when(29), was.when(59)), (1.0, 0.0));
+}
+
 /// Each takes the head's turn as a move does: a `fold` ends what plays, a move ends a `stand` on its
 /// way and stands the lamp itself, and then it stays up; an ask that names neither changes nothing.
 #[test]
@@ -2433,5 +2454,6 @@ fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
     };
     let was = stood(40, &[(5, "stand", None)], resting, stop);
     assert_eq!(was.end("stand"), (Went::Cut, Some("stop"), None));
-    assert_eq!(was.when(39), 0.0);
+    // The turn is over; the arm, already on its way, is up by nobody's choice until it is asked down.
+    assert_eq!(was.when(39), 1.0);
 }

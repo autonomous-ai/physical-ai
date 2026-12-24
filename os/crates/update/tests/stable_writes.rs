@@ -813,7 +813,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     // this ships in the same round.
     // #12872, the living lamp: nothing moves a lamp at rest by a clock. The
     // body's shifts at rest go off, the looped sway among them; the breath,
-    // the looks and every move asked stay.
+    // the looks and every move asked stay. Nor does a clock of the body's fold
+    // a lamp that `pai-act` can ask down: the unit's words alone, the same flags.
     (
         "product/pai-body.service",
         " --awake-seconds 90 --idle on ",
@@ -821,10 +822,10 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-body.service",
-        "at most 15 quiet minutes and never with a warm arm; its\n\
+        "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
-        "at most 15 quiet minutes and never with a warm arm\n\
-         # (#7301, body.md).\n\
+        "# While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp\n\
+         # (room/presence) keeps it up, never with a warm arm (#7301, body.md).\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",
     ),
