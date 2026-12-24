@@ -194,6 +194,7 @@ impl Ended {
             why: Some(why.to_owned()),
             by: None,
             by_ask: None,
+            from: None,
             at_us: now_us,
             took_ms: 0,
         }

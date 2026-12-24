@@ -188,6 +188,7 @@ impl acts::Actors for Stage {
                     why: why.map(Into::into),
                     by: None,
                     by_ask: None,
+                    from: None,
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
                 });
@@ -5779,6 +5780,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         why: None,
         by: by.map(Into::into),
         by_ask: None,
+        from: None,
         at_us: 1,
         took_ms: 800,
     }
