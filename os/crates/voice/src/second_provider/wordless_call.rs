@@ -178,7 +178,7 @@ mod tests {
 
     fn bus_root(name: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
-            "wordless-call-{name}-{}-{}",
+            "wc-{name}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
