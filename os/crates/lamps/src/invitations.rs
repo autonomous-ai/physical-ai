@@ -11,7 +11,10 @@
 
 use std::collections::BTreeMap;
 
-use pai_msgs::BodyMoveRequest;
+use pai_msgs::{
+    BodyMoveRequest, LampsAct, LampsActKind, LampsInvited, LampsNo, LampsPlan, LampsPlanState,
+    is_lamp_name,
+};
 use serde_json::{Value, json};
 
 use crate::link::same_lamp;
@@ -30,20 +33,6 @@ const FORGET_US: u64 = 600_000_000;
 const MOST_LAMPS: usize = 8;
 const MOST_OPEN: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Body,
-    Light,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Action {
-    pub kind: Kind,
-    /// A move or dance clip's name, or what the light shows.
-    pub what: String,
-    pub args: Value,
-}
-
 /// The time now, on both clocks.
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -55,7 +44,7 @@ pub struct Now {
 
 /// What this lamp has: an action's version, or `None` when it lacks it.
 pub trait Catalog {
-    fn version(&self, action: &Action) -> Option<String>;
+    fn version(&self, action: &LampsAct) -> Option<String>;
 }
 
 /// The moves every body plays by name, and any light. A move's clip isn't
@@ -63,35 +52,13 @@ pub trait Catalog {
 pub struct Named;
 
 impl Catalog for Named {
-    fn version(&self, action: &Action) -> Option<String> {
+    fn version(&self, action: &LampsAct) -> Option<String> {
         let has = match action.kind {
-            Kind::Body => BodyMoveRequest::NAMED.contains(&action.what.as_str()),
-            Kind::Light => true,
+            LampsActKind::Body => BodyMoveRequest::NAMED.contains(&action.what.as_str()),
+            LampsActKind::Light => true,
         };
         has.then(|| "1".into())
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
-    Agreed,
-    Off,
-    Over,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Plan {
-    pub code: String,
-    /// This lamp's invite or join ask, under which its acts start.
-    pub ask: Option<String>,
-    pub by: String,
-    pub with: Vec<String>,
-    pub index: usize,
-    pub of: usize,
-    pub actions: Vec<Action>,
-    pub start_us: u64,
-    pub state: State,
-    pub why: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,17 +70,9 @@ pub enum Out {
         data: Value,
     },
     /// `lamps/invited`.
-    Invited {
-        code: String,
-        from: String,
-        mine: bool,
-        actions: Vec<Action>,
-        start_us: u64,
-        can: bool,
-        why_not: Option<&'static str>,
-    },
+    Invited(LampsInvited),
     /// `lamps/plan`, kept.
-    Plan(Plan),
+    Plan(LampsPlan),
     /// A yes to an invitation of this lamp's that takes no more, for the
     /// journal only (no bus topic). The other lamp is told at once, so its
     /// join ends "closed".
@@ -126,13 +85,16 @@ pub enum Out {
         did: bool,
         why: Option<String>,
         by: Option<String>,
+        /// Of an invitation, for `lamps/sent`: who is in, and who said no.
+        joined: Vec<String>,
+        declined: Vec<LampsNo>,
     },
 }
 
 /// An invitation heard, not yet answered with a yes or no.
 struct Heard {
     from: String,
-    actions: Vec<Action>,
+    actions: Vec<LampsAct>,
     start_us: u64,
     late: Option<f64>,
     why_not: Option<&'static str>,
@@ -150,7 +112,7 @@ struct Mine {
     /// Why lamps said no.
     no: Vec<(String, String)>,
     to: String,
-    actions: Vec<Action>,
+    actions: Vec<LampsAct>,
     start_us: u64,
     /// The inviter takes no more yeses; the joiner has its index.
     settled: bool,
@@ -170,6 +132,8 @@ pub struct Invitations {
     mine: Option<Mine>,
     /// This lamp's own codes and until when a yes to one is still answered.
     invited: Vec<(String, u64)>,
+    /// The latest time passed in, for what is said on the bus.
+    at_us: u64,
 }
 
 impl Invitations {
@@ -179,6 +143,7 @@ impl Invitations {
             heard: BTreeMap::new(),
             mine: None,
             invited: Vec::new(),
+            at_us: 1,
         }
     }
 
@@ -189,16 +154,17 @@ impl Invitations {
         &mut self,
         ask: &str,
         code: &str,
-        actions: Vec<Action>,
+        actions: Vec<LampsAct>,
         to: &str,
         in_ms: Option<u64>,
         now: Now,
         have: &dyn Catalog,
     ) -> Result<Vec<Out>, &'static str> {
+        self.at_us = now.mono_us.max(1);
         if self.mine.is_some() {
             return Err("already_planned");
         }
-        if actions.is_empty() || !one_of_each(&actions) {
+        if LampsAct::check_all(&actions).is_err() {
             return Err("bad_actions");
         }
         let Some(version) = version(&actions, have) else {
@@ -218,7 +184,7 @@ impl Invitations {
         }
         self.invited
             .push((code.into(), now.mono_us + in_us + FORGET_US));
-        let data = json!({"act": "invite", "code": code, "actions": to_wire(&actions),
+        let data = json!({"act": "invite", "code": code, "actions": actions,
             "version": version, "start": start_s});
         self.mine = Some(Mine {
             code: code.into(),
@@ -237,6 +203,7 @@ impl Invitations {
 
     /// `op: join`.
     pub fn join(&mut self, ask: &str, code: &str, now: Now) -> Result<Vec<Out>, &'static str> {
+        self.at_us = now.mono_us.max(1);
         if self.mine.is_some() {
             return Err("already_planned");
         }
@@ -311,7 +278,7 @@ impl Invitations {
         if m.row.len() < 2 || !m.row.contains_key(&self.me) {
             return Vec::new();
         }
-        vec![Out::Plan(self.plan(&m, State::Over, None))]
+        vec![Out::Plan(self.plan(&m, LampsPlanState::Over, None))]
     }
 
     /// A message's `data` from another lamp. `late` is the seconds it was
@@ -328,7 +295,9 @@ impl Invitations {
         let (Some(act), Some(code)) = (data["act"].as_str(), data["code"].as_str()) else {
             return Vec::new();
         };
-        if from == self.me || !is_code(code) {
+        self.at_us = now.mono_us.max(1);
+        // A name the bus can't carry is no lamp's.
+        if from == self.me || !is_lamp_name(from) || !is_code(code) {
             return Vec::new();
         }
         match act {
@@ -343,6 +312,7 @@ impl Invitations {
 
     /// Call often: closes what has run out of time.
     pub fn tick(&mut self, now: Now) -> Vec<Out> {
+        self.at_us = now.mono_us.max(1);
         self.heard.retain(|_, h| h.start_us > now.mono_us);
         let Some(m) = self.mine.as_ref() else {
             return Vec::new();
@@ -419,16 +389,17 @@ impl Invitations {
             }
         };
         let actions = actions.unwrap_or_default();
-        out.push(Out::Invited {
+        out.push(Out::Invited(LampsInvited {
             code: code.into(),
             from: from.into(),
             // Only one meant for this lamp gets here.
             mine: true,
             actions: actions.clone(),
-            start_us,
+            start_us: start_us.max(1),
             can: why_not.is_none(),
-            why_not,
-        });
+            why_not: why_not.map(String::from),
+            at_us: self.at_us,
+        }));
         self.heard.insert(
             code.into(),
             Heard {
@@ -475,7 +446,7 @@ impl Invitations {
         let mut out = vec![send("", &format!("{from}, you are number {index}."), data)];
         let only = same_lamp(&m.to, from);
         if let Some(m) = self.mine.as_ref() {
-            out.push(Out::Plan(self.plan(m, State::Agreed, None)));
+            out.push(Out::Plan(self.plan(m, LampsPlanState::Agreed, None)));
         }
         if only {
             out.extend(self.close());
@@ -509,7 +480,9 @@ impl Invitations {
         if m.code != code || m.by != me || m.settled || m.no.len() >= MOST_LAMPS {
             return Vec::new();
         }
-        m.no.push((from.into(), clean(data["why"].as_str().unwrap_or(""), 100)));
+        let why = clean(data["why"].as_str().unwrap_or(""), 100);
+        let why = if why.is_empty() { "no".into() } else { why };
+        m.no.push((from.into(), why));
         if same_lamp(&m.to, from) {
             self.close()
         } else {
@@ -526,15 +499,19 @@ impl Invitations {
         m.open = false;
         let (ask, what) = (m.ask.clone(), m.what(&self.me));
         if m.row.len() > 1 {
-            return vec![ended(&ask, what, true, None, None)];
+            let mut end = ended(&ask, what, true, None, None);
+            tally(&mut end, m, &self.me);
+            return vec![end];
         }
         let by = m.no.first().map(|(name, _)| name.clone());
         let why = match by {
             Some(_) => "said_no",
             None => "nobody_answered",
         };
+        let mut end = ended(&ask, what, false, Some(why), by.as_deref());
+        tally(&mut end, m, &self.me);
         self.mine = None;
-        vec![ended(&ask, what, false, Some(why), by.as_deref())]
+        vec![end]
     }
 
     fn index(&mut self, from: &str, code: &str, data: &Value) -> Vec<Out> {
@@ -546,7 +523,13 @@ impl Invitations {
         let Some(m) = self.mine.as_mut() else {
             return Vec::new();
         };
-        if m.code != code || m.by != from || from == me || index == 0 || index >= MOST_LAMPS {
+        if !is_lamp_name(who)
+            || m.code != code
+            || m.by != from
+            || from == me
+            || index == 0
+            || index >= MOST_LAMPS
+        {
             return Vec::new();
         }
         if !m.row.contains_key(who) && m.row.len() >= MOST_LAMPS {
@@ -554,7 +537,7 @@ impl Invitations {
         }
         let before = m.row.clone();
         for (name, i) in data["row"].as_object().into_iter().flatten() {
-            let fits = m.row.contains_key(name) || m.row.len() < MOST_LAMPS;
+            let fits = is_lamp_name(name) && m.row.contains_key(name) || m.row.len() < MOST_LAMPS;
             if let Some(i) = i.as_u64().filter(|i| fits && *i < MOST_LAMPS as u64) {
                 m.row.insert(name.clone(), i as usize);
             }
@@ -570,7 +553,7 @@ impl Invitations {
         }
         let mut out = Vec::new();
         if let Some(m) = self.mine.as_ref() {
-            out.push(Out::Plan(self.plan(m, State::Agreed, None)));
+            out.push(Out::Plan(self.plan(m, LampsPlanState::Agreed, None)));
         }
         out.extend(ask.map(|(a, what)| ended(&a, what, true, None, None)));
         out
@@ -596,7 +579,7 @@ impl Invitations {
             if !m.row.contains_key(&self.me) {
                 return Vec::new();
             }
-            return vec![Out::Plan(self.plan(m, State::Agreed, None))];
+            return vec![Out::Plan(self.plan(m, LampsPlanState::Agreed, None))];
         }
         // A yes that came too late ends as "closed", which the brain can say.
         if closed && from == m.by {
@@ -612,7 +595,11 @@ impl Invitations {
         };
         let mut out = Vec::new();
         if m.row.len() > 1 && m.row.contains_key(&self.me) {
-            out.push(Out::Plan(self.plan(&m, State::Off, Some(into_code(why)))));
+            out.push(Out::Plan(self.plan(
+                &m,
+                LampsPlanState::Off,
+                Some(into_code(why)),
+            )));
         }
         if m.open {
             let what = m.what(&self.me);
@@ -623,21 +610,40 @@ impl Invitations {
 
     /// `index` and `of` are places among those in now, so one who left
     /// leaves no gap.
-    fn plan(&self, m: &Mine, state: State, why: Option<String>) -> Plan {
+    fn plan(&self, m: &Mine, state: LampsPlanState, why: Option<String>) -> LampsPlan {
         let mine = m.row.get(&self.me).copied().unwrap_or(0);
-        Plan {
+        LampsPlan {
             code: m.code.clone(),
-            ask: Some(m.ask.clone()),
+            ask: m.ask.clone(),
             by: m.by.clone(),
             with: m.row.keys().filter(|n| **n != self.me).cloned().collect(),
-            index: m.row.values().filter(|i| **i < mine).count(),
-            of: m.row.len(),
+            index: m.row.values().filter(|i| **i < mine).count() as u32,
+            of: m.row.len() as u32,
             actions: m.actions.clone(),
-            start_us: m.start_us,
+            start_us: m.start_us.max(1),
             state,
             why,
+            at_us: self.at_us,
         }
     }
+}
+
+/// Who is in and who said no, on the end of an invitation.
+fn tally(end: &mut Out, m: &Mine, me: &str) {
+    let Out::Ended {
+        joined, declined, ..
+    } = end
+    else {
+        return;
+    };
+    *joined = m.row.keys().filter(|n| *n != me).cloned().collect();
+    *declined =
+        m.no.iter()
+            .map(|(name, why)| LampsNo {
+                name: name.clone(),
+                why: why.clone(),
+            })
+            .collect();
 }
 
 fn send(to: &str, text: &str, data: Value) -> Out {
@@ -655,6 +661,8 @@ fn ended(ask: &str, what: String, did: bool, why: Option<&str>, by: Option<&str>
         did,
         why: why.map(into_code),
         by: by.map(into_code),
+        joined: Vec::new(),
+        declined: Vec::new(),
     }
 }
 
@@ -676,7 +684,7 @@ fn into_code(text: &str) -> String {
     }
 }
 
-fn version(actions: &[Action], have: &dyn Catalog) -> Option<String> {
+fn version(actions: &[LampsAct], have: &dyn Catalog) -> Option<String> {
     let each: Option<Vec<String>> = actions.iter().map(|a| have.version(a)).collect();
     each.map(|v| v.join(","))
 }
@@ -700,52 +708,10 @@ fn is_code(code: &str) -> bool {
     !code.is_empty() && code.len() <= 40 && code.bytes().all(fits)
 }
 
-fn to_wire(actions: &[Action]) -> Value {
-    actions
-        .iter()
-        .map(|a| {
-            let kind = match a.kind {
-                Kind::Body => "body",
-                Kind::Light => "light",
-            };
-            json!({"kind": kind, "what": a.what, "args": a.args})
-        })
-        .collect()
-}
-
-/// Body and light only, whatever another lamp sends.
-fn from_wire(value: &Value) -> Option<Vec<Action>> {
-    let list = value.as_array()?;
-    if list.is_empty() || list.len() > 2 {
-        return None;
-    }
-    let actions: Option<Vec<Action>> = list
-        .iter()
-        .map(|a| {
-            let kind = match a["kind"].as_str()? {
-                "body" => Kind::Body,
-                "light" => Kind::Light,
-                _ => return None,
-            };
-            let what = a["what"].as_str()?;
-            let fits = !what.is_empty() && clean(what, 100) == what;
-            fits.then(|| Action {
-                kind,
-                what: what.into(),
-                args: a["args"].clone(),
-            })
-        })
-        .collect();
-    actions.filter(|a| one_of_each(a))
-}
-
-/// At most one move and one light: each is told of by its own name.
-fn one_of_each(actions: &[Action]) -> bool {
-    match actions {
-        [_] => true,
-        [a, b] => a.kind != b.kind,
-        _ => false,
-    }
+/// A move and a light at most, whatever another lamp sends.
+fn from_wire(value: &Value) -> Option<Vec<LampsAct>> {
+    let actions: Vec<LampsAct> = serde_json::from_value(value.clone()).ok()?;
+    LampsAct::check_all(&actions).ok().map(|()| actions)
 }
 
 #[cfg(test)]
