@@ -69,7 +69,7 @@ def script(path, text):
 class Bench(unittest.TestCase):
     def setUp(self):
         # dir="/tmp": tempfile's own default root is long on a Mac (/var/folders/.../T/), long enough on
-        # its own to make the 44-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
+        # its own to make the 41-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
         # socket's.
         self.temp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(self.temp.cleanup)
