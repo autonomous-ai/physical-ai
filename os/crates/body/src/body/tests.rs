@@ -5356,6 +5356,66 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!(!still, "the breath stopped for the arrival");
 }
 
+/// The body says it stands up or folds only while it does (`Glimpse::stands`, for `body/now`): its
+/// breath and a change of feeling move the same arm and aren't told so, or a "stop" said to someone
+/// else would be the lamp's (first-hey on #12831, c8025785580).
+#[test]
+fn a_change_of_feeling_is_no_stand() {
+    use pai_msgs::FeltKind;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(48));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || {
+            let called = (3..12).contains(&mood_at.get().as_secs());
+            let mood = if called {
+                Mood::Listening
+            } else {
+                Mood::Resting
+            };
+            Some((mood, 60))
+        },
+        move || {
+            let at = asked_at.get().as_secs();
+            let felt = match at {
+                16..22 => Some(FeltKind::Happy),
+                22..28 => Some(FeltKind::Sad),
+                _ => None,
+            };
+            Asked {
+                breath: breathes(felt),
+                stand_share: (at >= 34).then_some(0.4),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0], glimpse.stands)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let within = |from: u64, until: u64| {
+        seen.iter()
+            .filter(move |step| (from..until).contains(&step.0.as_secs()))
+    };
+    assert!(within(4, 6).all(|step| step.2), "it stands up");
+    assert!(!within(14, 34).any(|step| step.2), "it only breathes");
+    let goals: Vec<u16> = within(14, 34).map(|step| step.1).collect();
+    let (low, high) = (goals.iter().min().unwrap(), goals.iter().max().unwrap());
+    assert!(high - low >= 55, "the arm moved, {low} to {high}");
+    assert!(within(35, 36).all(|step| step.2), "it goes down");
+    assert!(!within(45, 47).any(|step| step.2), "and is there");
+}
+
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
 /// (the SDK's c8000135267 on #12464).

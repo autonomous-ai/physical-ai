@@ -229,7 +229,11 @@ pub struct BodyNow {
     /// isn't free until it ends.
     #[serde(default)]
     pub other: bool,
-    /// Since when, on the lamp's one clock.
+    /// It stands up or folds now, whatever plays or doesn't (contract 0.129). Its breath and a change
+    /// of feeling move the same joints and aren't this. False from a writer before 0.129.
+    #[serde(default)]
+    pub stands: bool,
+    /// Since when `ask`, `reflex` and `other` are as they are, on the lamp's one clock.
     pub since_us: u64,
 }
 

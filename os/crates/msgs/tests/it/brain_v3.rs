@@ -101,25 +101,34 @@ fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
 fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     let fields = &["since_us"];
     let ask: BodyNow = contract(
-        json!({"ask": "step-7-1", "reflex": null, "other": false, "since_us": 9}),
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "stands": false, "since_us": 9}),
         fields,
     );
     assert_eq!(ask.check(), Ok(()));
     let called: BodyNow = contract(
-        json!({"ask": null, "reflex": BodyNow::CALLED, "other": false, "since_us": 9}),
+        json!({"ask": null, "reflex": BodyNow::CALLED, "other": false, "stands": false, "since_us": 9}),
         fields,
     );
     assert_eq!(called.check(), Ok(()));
     let nothing: BodyNow = contract(
-        json!({"ask": null, "reflex": null, "other": false, "since_us": 9}),
+        json!({"ask": null, "reflex": null, "other": false, "stands": false, "since_us": 9}),
         fields,
     );
     assert_eq!(nothing.check(), Ok(()));
     let other: BodyNow = contract(
-        json!({"ask": null, "reflex": null, "other": true, "since_us": 9}),
+        json!({"ask": null, "reflex": null, "other": true, "stands": false, "since_us": 9}),
         fields,
     );
     assert_eq!(other.check(), Ok(()));
+    // It may stand up or fold whatever plays; a writer before 0.129 never says it.
+    let stands: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "stands": true, "since_us": 9}),
+        fields,
+    );
+    assert!(stands.stands);
+    assert_eq!(stands.check(), Ok(()));
+    let older = json!({"ask": null, "reflex": null, "other": false, "since_us": 9});
+    assert!(!serde_json::from_value::<BodyNow>(older).unwrap().stands);
     for bad in [
         BodyNow {
             other: true,

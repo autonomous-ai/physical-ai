@@ -17,7 +17,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -74,6 +74,8 @@ impl Slot {
 struct Playing {
     key: AtomicU64,
     since: AtomicU64,
+    /// It stands up or folds.
+    stands: AtomicBool,
 }
 impl Playing {
     /// No ticket: one is a small count.
@@ -85,11 +87,13 @@ impl Playing {
         Self {
             key: AtomicU64::new(0),
             since: AtomicU64::new(monotonic_us()),
+            stands: AtomicBool::new(false),
         }
     }
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
+        self.stands.store(glimpse.stands, Ordering::Release);
         let key = if glimpse.gesture == Some(clips::CALLED.name) {
             Self::CALLED
         } else {
@@ -779,7 +783,8 @@ impl Outcomes {
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at; on a scene, that's the scene's now.
-    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, now: u64) {
+    /// `stands` changes no `since_us`, which is the move's.
+    fn say_now(&mut self, ask: Option<&str>, key: u64, stands: bool, since: u64, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
@@ -789,15 +794,21 @@ impl Outcomes {
                     && said.reflex.as_deref() == reflex
                     && said.other == other =>
             {
-                if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
+                if said.stands == stands
+                    && now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
+                {
                     return;
                 }
-                said.clone()
+                BodyNow {
+                    stands,
+                    ..said.clone()
+                }
             }
             _ => BodyNow {
                 ask: ask.map(str::to_owned),
                 reflex: reflex.map(str::to_owned),
                 other,
+                stands,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
             },
         };
@@ -1001,7 +1012,8 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes.borrow_mut().say_now(ask, key, since, now);
+                    let stands = plays.stands.load(Ordering::Acquire);
+                    outcomes.borrow_mut().say_now(ask, key, stands, since, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,

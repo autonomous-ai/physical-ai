@@ -5257,7 +5257,9 @@ refused `over`.
 someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
 id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
 came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
-says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
+says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them. `stands` is true
+while the body stands up or folds, by the stand itself (`stand_velocity`), so neither its breath nor a change of
+feeling, which move the same two joints, says so: a "stop" takes a stand and never a breath (`pai-call`).
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
