@@ -370,7 +370,7 @@ it doesn't ask again blindly. It starts no step. How often it asks is the model'
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
 journal says that it looked and how many things came, never the words. A forget and a wake let go of every
-answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
+search still waiting, which is never asked, and of every answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,

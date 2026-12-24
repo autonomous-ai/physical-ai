@@ -4242,6 +4242,13 @@ adds the key itself (`pai_cloud::hermes_llm`).
     1 s; past that the engine is passed over) and 30 a minute, a budget of
     its own beside the chat's 60, which the search never uses; at most 2
     searches at once (429 past that), not among the chat's 4.
+  - **The thinking's own searches** (contract 0.180) come from `pai-search`
+    with the header `X-Lamp-Own: 1`: nobody waits for them, so nobody's
+    search waits behind one. They have one place of their own, and their
+    starts count for them alone: they keep to a second after every other
+    start and to what is left of the minute's 30, and an asked search looks
+    only at the asked ones. One whose asker has closed the connection ends
+    at once.
   - **Logs:** one line a search, of the engine, the count and why an
     engine failed; never the query, the token or the key.
 

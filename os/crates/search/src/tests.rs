@@ -58,11 +58,11 @@ async fn blank_or_expired_questions_never_reach_cloud() {
     let (proxy, listener) = fake();
     let expired = Instant::now();
     assert_eq!(
-        answer(&proxy, &json!({"query":"   "}), expired).await["why"],
+        answer(&proxy, &json!({"query":"   "}), false, expired).await["why"],
         "no_query"
     );
     assert_eq!(
-        answer(&proxy, &json!({"query":"x"}), expired).await["why"],
+        answer(&proxy, &json!({"query":"x"}), false, expired).await["why"],
         "late"
     );
     listener.set_nonblocking(true).unwrap();
@@ -85,7 +85,7 @@ async fn a_slow_body_is_cut_off_inside_the_service_budget() {
     });
     let start = Instant::now();
     assert_eq!(
-        answer(&proxy, &json!({"query":"test"}), start + BUDGET).await["why"],
+        answer(&proxy, &json!({"query":"test"}), false, start + BUDGET).await["why"],
         "late"
     );
     let elapsed = start.elapsed();
@@ -121,6 +121,11 @@ async fn private_lookup(unit: &str, source: &'static str) {
                 headers
                     .to_lowercase()
                     .contains("authorization: bearer local-test-only\r\n")
+            );
+            // Only the thinking's own says so to pai-cloud.
+            assert_eq!(
+                headers.to_lowercase().contains("x-lamp-own: 1\r\n"),
+                source == "thought"
             );
             let text =
                 r#"{"results":[{"title":"Today","url":"https://example.org","content":"Clear"}]}"#;
@@ -267,6 +272,7 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
         let value = answer(
             &proxy,
             &json!({"query":"ế".repeat(300)}),
+            false,
             Instant::now() + BUDGET,
         )
         .await;
@@ -279,7 +285,7 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
 async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     struct Alternate;
     impl Provider for Alternate {
-        async fn search(&self, query: &str) -> Option<Value> {
+        async fn search(&self, query: &str, _: bool) -> Option<Value> {
             if query == "stall" {
                 return std::future::pending().await;
             }
@@ -293,6 +299,7 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     let reply = answer(
         &Alternate,
         &json!({"query":"ế".repeat(300)}),
+        false,
         Instant::now() + BUDGET,
     )
     .await;
@@ -303,6 +310,7 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
         answer(
             &Alternate,
             &json!({"query":"stall"}),
+            false,
             Instant::now() + Duration::from_millis(20)
         )
         .await,
@@ -316,7 +324,7 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
 async fn the_talks_question_comes_before_the_thinkings_own() {
     struct Slow;
     impl Provider for Slow {
-        async fn search(&self, query: &str) -> Option<Value> {
+        async fn search(&self, query: &str, _: bool) -> Option<Value> {
             if query == "own" {
                 return std::future::pending().await;
             }

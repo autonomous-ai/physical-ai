@@ -13,6 +13,8 @@ use pai_mind::search;
 use pai_msgs::{ActionKind, ThoughtStep};
 use serde_json::{Value, json};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 
 /// One thing a step asks to know.
@@ -163,8 +165,9 @@ pub struct Lookups {
     came: Receiver<(u64, Ask, Came)>,
     /// Those never asked, and why: told as the others are.
     unasked: Vec<(Ask, &'static str)>,
-    /// How often something was forgotten: an answer to what was asked before is let go.
-    since: u64,
+    /// How often something was forgotten: what was asked before is asked no more, and its answer is
+    /// let go.
+    since: Arc<AtomicU64>,
 }
 
 impl Lookups {
@@ -184,11 +187,17 @@ impl Lookups {
         // One step's worth waits at most; past it the stream is told so.
         let (want, wanted) = mpsc::sync_channel::<(u64, Ask)>(ThoughtStep::ACTIONS_MOST);
         let (give, came) = mpsc::channel();
+        let since = Arc::new(AtomicU64::new(0));
+        let now = Arc::clone(&since);
         // A thread that never started takes nothing: each ask is told as not asked.
         let _ = std::thread::Builder::new()
             .name("lookup".into())
             .spawn(move || {
                 while let Ok((since, ask)) = wanted.recv() {
+                    // Forgotten while it waited: its words stay here.
+                    if since != now.load(Ordering::Acquire) {
+                        continue;
+                    }
                     let answer = one(&ask);
                     if give.send((since, ask, answer)).is_err() {
                         return;
@@ -199,7 +208,7 @@ impl Lookups {
             want,
             came,
             unasked: Vec::new(),
-            since: 0,
+            since,
         }
     }
 
@@ -209,17 +218,20 @@ impl Lookups {
             self.unasked.push((ask, why::STAYS));
             return;
         }
-        match self.want.try_send((self.since, ask)) {
+        match self
+            .want
+            .try_send((self.since.load(Ordering::Acquire), ask))
+        {
             Ok(()) => {}
             Err(TrySendError::Full((_, ask))) => self.unasked.push((ask, why::MANY)),
             Err(TrySendError::Disconnected((_, ask))) => self.unasked.push((ask, why::AWAY)),
         }
     }
 
-    /// Something was forgotten, or the conversation that asked is gone: no answer to what was asked
-    /// before is told.
+    /// Something was forgotten, or the conversation that asked is gone: what still waits is never
+    /// asked, and no answer to what was asked before is told.
     pub fn forget(&mut self) {
-        self.since += 1;
+        self.since.fetch_add(1, Ordering::AcqRel);
         self.unasked.clear();
     }
 
@@ -230,12 +242,13 @@ impl Lookups {
             ask,
             came,
         };
+        let now = self.since.load(Ordering::Acquire);
         let mut all: Vec<Found> = (self.unasked.drain(..))
             .map(|(ask, why)| found(ask, Err(why)))
             .collect();
         loop {
             match self.came.try_recv() {
-                Ok((since, ask, came)) if since == self.since => all.push(found(ask, came)),
+                Ok((since, ask, came)) if since == now => all.push(found(ask, came)),
                 Ok(_) => {}
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return all,
             }
@@ -366,5 +379,27 @@ mod tests {
             assert!(Instant::now() < until);
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    /// Reviewer 1's: what waits at a forget never leaves the house.
+    #[test]
+    fn what_waits_at_a_forget_is_never_asked() {
+        let (go, gate) = mpsc::channel::<()>();
+        let (began, first) = mpsc::channel::<String>();
+        let mut lookups = Lookups::start_with(move |ask| {
+            began.send(ask.words.clone()).unwrap();
+            let _ = gate.recv();
+            Err(why::NOTHING)
+        });
+        for words in ["one", "two", "three"] {
+            lookups.ask(ask(words));
+        }
+        let within = Duration::from_secs(10);
+        assert_eq!(first.recv_timeout(within).unwrap(), "one");
+        lookups.forget();
+        lookups.ask(ask("after"));
+        drop(go);
+        assert_eq!(first.recv_timeout(within).unwrap(), "after");
+        assert_eq!(next(&mut lookups)[0].ask.words, "after");
     }
 }

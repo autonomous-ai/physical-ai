@@ -352,7 +352,7 @@ For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root) and
 request, rate limits and fallback. The service logs neither questions nor results.
 
 One lookup runs at a time. A second gets `busy`. The talk's come first: one that comes while the thinking's
-own is looked up takes its place, and the thinking is told `busy` (0.180). The lookup has 1.4 s inside the 1.5 s reply
+own is looked up takes its place, and the thinking is told `busy` (0.180). `pai-cloud` keeps the thinking's searches out of a person's way too (`X-Lamp-Own`, [cloud.md](cloud.md)). The lookup has 1.4 s inside the 1.5 s reply
 budget, shortened by the caller's deadline. The answer contains at most three short results
 or a reason. See the [service contract](brain-v3-contract.md).
 

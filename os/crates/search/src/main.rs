@@ -36,22 +36,26 @@ struct Proxy {
 /// Providers return SearXNG-shaped data. Only the service constructs bus replies.
 /// Dropping the future must cancel the lookup, including any pending socket reads.
 trait Provider {
-    async fn search(&self, query: &str) -> Option<Value>;
+    /// `own`: the thinking's, which nobody waits for.
+    async fn search(&self, query: &str, own: bool) -> Option<Value>;
 }
 
 impl Provider for Proxy {
-    async fn search(&self, query: &str) -> Option<Value> {
+    async fn search(&self, query: &str, own: bool) -> Option<Value> {
         let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.port);
         let params = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("q", query)
             .append_pair("format", "json")
             .finish();
-        let request = hyper::Request::get(format!("/v1/search/search?{params}"))
+        let mut request = hyper::Request::get(format!("/v1/search/search?{params}"))
             .header("Host", address.to_string())
             .header("Authorization", format!("Bearer {}", self.token))
-            .header("Connection", "close")
-            .body(Empty::<Bytes>::new())
-            .ok()?;
+            .header("Connection", "close");
+        if own {
+            // pai-cloud keeps it out of an asked search's way too.
+            request = request.header("X-Lamp-Own", "1");
+        }
+        let request = request.body(Empty::<Bytes>::new()).ok()?;
         let stream = TcpStream::connect(address).await.ok()?;
         let (mut sender, connection) = http1::handshake(TokioIo::new(stream)).await.ok()?;
         // Drive both futures here. Dropping the lookup also drops the socket, even mid-body.
@@ -94,7 +98,7 @@ fn results(body: &Value) -> Option<Value> {
     Some(json!({"results": items}))
 }
 
-async fn answer(provider: &impl Provider, body: &Value, deadline: Instant) -> Value {
+async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Instant) -> Value {
     let Some(query) = body["query"]
         .as_str()
         .map(str::trim)
@@ -106,7 +110,7 @@ async fn answer(provider: &impl Provider, body: &Value, deadline: Instant) -> Va
         return json!({"why":"late"});
     }
     let query: String = query.chars().take(256).collect();
-    match tokio::time::timeout_at(deadline.into(), provider.search(&query)).await {
+    match tokio::time::timeout_at(deadline.into(), provider.search(&query, own)).await {
         Ok(Some(body)) => results(&body).unwrap_or_else(|| json!({"why":"failed"})),
         Ok(None) => json!({"why":"failed"}),
         Err(_) => json!({"why":"late"}),
@@ -127,7 +131,7 @@ async fn serve_one(
         let deadline = request.deadline.min(Instant::now() + BUDGET);
         let own = thinking(&request);
         let looked = {
-            let lookup = answer(provider, &request.body, deadline);
+            let lookup = answer(provider, &request.body, own, deadline);
             tokio::pin!(lookup);
             // Never queue a second query behind a slow relay. The bus reader is synchronous.
             let mut poll = tokio::time::interval(Duration::from_millis(10));

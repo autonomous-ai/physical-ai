@@ -290,7 +290,7 @@ relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự 
 câu hỏi hay kết quả vào nhật ký.
 
 Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Câu hỏi của
-phần trò chuyện được ưu tiên: nếu nó đến khi phần suy nghĩ đang tra cứu, nó thay chỗ, và phần suy nghĩ nhận `busy` (0.180). Tra cứu có tối đa 1,4 giây
+phần trò chuyện được ưu tiên: nếu nó đến khi phần suy nghĩ đang tra cứu, nó thay chỗ, và phần suy nghĩ nhận `busy` (0.180). `pai-cloud` cũng không để tìm kiếm của phần suy nghĩ làm chậm tìm kiếm của người dùng (`X-Lamp-Own`, [cloud.md](../cloud.md)). Tra cứu có tối đa 1,4 giây
 trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
 gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
 
