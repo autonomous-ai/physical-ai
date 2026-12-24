@@ -81,7 +81,7 @@ impl Row {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
         };
-        if !plain(&self.id, 96) || !plain(&self.what, 32) {
+        if !crate::is_id(&self.id) || !plain(&self.what, 32) {
             return crate::invalid("id and what: short plain characters".into());
         }
         if !self.parts.iter().all(|part| plain(&part.is, 64)) {

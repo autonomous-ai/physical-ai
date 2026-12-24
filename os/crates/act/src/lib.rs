@@ -24,6 +24,7 @@
 
 pub mod opening;
 pub mod phrases;
+mod record;
 pub mod turns;
 
 use pai_bus::{
@@ -79,6 +80,8 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
+/// What the ring shows, as `pai-light` alone says it.
+const LIGHT_SHOW_WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
 /// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
 /// to sound, and each speech as it ends.
 pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
@@ -259,6 +262,10 @@ pub struct Act {
     /// The newest line called for the lamp: why, and when.
     called: Option<(pai_msgs::CalledWhy, u64)>,
     timers: Timers,
+    /// The day's record, and the two topics read for it alone.
+    record: record::Record,
+    lines_said: Subscriber,
+    light_shown: Subscriber,
 }
 
 impl Act {
@@ -378,7 +385,25 @@ impl Act {
             lines: VecDeque::new(),
             called: None,
             timers: Timers::default(),
+            record: record::Record::default(),
+            lines_said: one_writer(
+                bus,
+                pai_msgs::SaidLine::TOPIC,
+                pai_msgs::SaidLine::TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
+            light_shown: one_writer(
+                bus,
+                pai_msgs::LightShow::TOPIC,
+                pai_msgs::LightShow::TYPE,
+                LIGHT_SHOW_WRITERS,
+            )?,
         })
+    }
+
+    /// Hands what becomes of each act to the day's record from now on (contract 0.124).
+    pub fn recording(&mut self, hand: pai_ipc::day_record::DayRecord) {
+        self.record.keep(hand);
     }
 
     /// On a scene's clock: what it says of its own (`act/turns`,
@@ -785,6 +810,7 @@ impl Act {
         {
             self.end(ended, Went::Dropped, why, now_us);
         }
+        self.record.turn(request, turn, why, now_us);
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
@@ -945,7 +971,18 @@ impl Act {
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
+                self.record.did(&outcome, now_us);
                 self.voice_ended(outcome, now_us);
+            }
+        }
+        while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
+            if let Ok(line) = message.parse::<Value>() {
+                self.record.said(&line, now_us);
+            }
+        }
+        while let Ok(Some(message)) = self.light_shown.recv(Duration::ZERO) {
+            if let Ok(show) = message.parse::<Value>() {
+                self.record.light(&show, now_us);
             }
         }
         while let Ok(Answer { id, replied, talk }) = self.answers.try_recv() {
