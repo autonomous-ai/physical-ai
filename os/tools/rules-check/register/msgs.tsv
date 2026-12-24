@@ -6,5 +6,6 @@ msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone play
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/memory_record.rs LOOSE	plumbing	the ids the lamp gives rows that are of no one thing; no text is compared with them
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said

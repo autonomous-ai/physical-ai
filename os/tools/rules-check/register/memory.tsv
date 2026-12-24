@@ -1,3 +1,7 @@
+memory/day_read.rs AROUND	plumbing	room left in an answer for what is around its rows
+memory/day_read.rs GIVEN	plumbing	the record's own fields that a page of many things leaves out
+memory/day_read.rs LOOKS	plumbing	how often the reading thread sees whether the record is still kept
+memory/day_read.rs THINGS	plumbing	how many things one page shows; the rest are on the next
 memory/day_record.rs HOURS	plumbing	the day's record is kept a day at most, as #12841 asks
 memory/day_record.rs HOUR_MS	plumbing	an hour in milliseconds; not a limit
 memory/day_record.rs LOOKS	plumbing	how often old files are looked for while no row comes
