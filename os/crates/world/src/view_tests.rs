@@ -3138,3 +3138,50 @@ fn a_line_is_told_with_the_face_that_said_it() {
     assert_eq!(heard.face.as_deref(), Some("f7"));
     assert!(heard.faced && heard.who == Some(1));
 }
+
+/// The voice's own words as it says them, a reply by its request and a fixed line with neither
+/// request nor ask, are one entry each, whole or cut. A reply that failed told no words: its
+/// outcome is told.
+#[test]
+fn a_reply_and_a_fixed_line_are_told_once() {
+    use WorldEventKind::{Outcome, Said};
+    let mut run = Replay::new();
+    let reply = |request: u64, cut: bool| {
+        json!({"text": "Okay.", "by": "lamp", "source": "reply", "request": request,
+            "answers": "l-1", "cut": cut})
+    };
+    let kinds = |run: &mut Replay, at: u64| {
+        run.world.view(at, false);
+        let list = run.world.happened();
+        list.check().unwrap();
+        let all = list.entries.iter().map(|told| told.kind);
+        all.collect::<Vec<_>>()
+    };
+    run.voice(T0, "speaking");
+    run.feed(Input::Line, "voice", T0 + S, reply(1, false));
+    assert_eq!(kinds(&mut run, T0 + S), [Said]);
+    run.feed(Input::Line, "voice", T0 + 2 * S, reply(2, true));
+    assert_eq!(kinds(&mut run, T0 + 2 * S), [Said, Said]);
+    for (at, source) in [(3, "cached"), (5, "recording"), (7, "exact")] {
+        run.voice(T0 + at * S, "speaking").feed(
+            Input::Line,
+            "voice",
+            T0 + at * S,
+            json!({"text": "Good morning.", "by": "lamp", "source": source}),
+        );
+        run.voice(T0 + (at + 1) * S, "listening");
+    }
+    assert_eq!(kinds(&mut run, T0 + 9 * S), [Said; 5]);
+    // Each still has its outcome for the others.
+    let ends = run.world.take_outcomes();
+    assert_eq!(ends.len(), 5, "{ends:?}");
+    run.feed(
+        Input::Said,
+        "voice",
+        T0 + 10 * S,
+        json!({"request": 3, "text": "Well", "finished": false}),
+    );
+    run.world.voice_gone(T0 + 11 * S);
+    let after = kinds(&mut run, T0 + 11 * S);
+    assert_eq!(after[5..], [Outcome]);
+}
