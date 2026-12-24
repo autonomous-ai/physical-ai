@@ -2643,6 +2643,35 @@ mod tests {
         assert_eq!(turns.ahead_of(&volume), None);
     }
 
+    /// A reminder that is due is the talker's own ask, and a person asked for it: held with none of
+    /// the lamp's own acts, waiting for no verdict, and asked again under its id it is one turn.
+    #[test]
+    fn a_reminder_that_is_due_is_a_persons_and_one_turn() {
+        let mut turns = Turns::new();
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        let mut due = req(
+            "due-0a1b2c3d-4-1-9",
+            "due-0a1b2c3d-4-1-9",
+            "talk",
+            "talk",
+            "say it",
+        );
+        let own = turns.request(&due, &quiet, &unjudged, 1);
+        assert_eq!(own, Taken::Passed("held"), "the lamp's own remark");
+        due.id = "due-0a1b2c3d-4-1-10".into();
+        due.asked_by = Some(due.id.clone());
+        let taken = turns.request(&due, &quiet, &unjudged, 2);
+        assert!(matches!(given(&taken), Ask::Talk { .. }), "{taken:?}");
+        let again = turns.request(&due, &quiet, &unjudged, 3);
+        assert!(!matches!(again, Taken::Given(_)), "{again:?}");
+    }
+
     /// A skill a person asked for in `line`.
     fn wiggles(id: &str, line: &str) -> ActRequest {
         let mut run = req(id, line, "talk", "skill", "wiggles");

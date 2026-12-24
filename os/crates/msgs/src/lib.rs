@@ -431,6 +431,13 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
+/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
+/// no model words it (contract 0.177). The voice says it in the owner's language
+/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+pub const RING_TIMER_DONE: &str = "Your timer is done.";
+/// [`RING_TIMER_DONE`] for a reminder.
+pub const RING_REMINDER_DUE: &str = "You have a reminder.";
+
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);

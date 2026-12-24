@@ -46,13 +46,6 @@ impl CloudAvailability {
             .map(|link| link.session)
     }
 
-    /// The last session the link had, ready or not: a ring played from its
-    /// clip with no link is proved under it (`PAI_OFFLINE_RINGS`, #8632).
-    /// None before any link was seen.
-    pub(super) fn last_session(&self) -> Option<u64> {
-        self.latest.map(|link| link.session)
-    }
-
     pub(super) fn available(&self) -> bool {
         self.ready_session().is_some()
     }
@@ -190,9 +183,7 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. }
-            | ProviderInput::Talk { session, .. }
-            | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. } | ProviderInput::Talk { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -226,9 +217,7 @@ impl CloudRequest {
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. }
-            | ProviderInput::Talk { .. }
-            | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }
@@ -576,7 +565,6 @@ mod tests {
             .plan_output(at, turn, OutputKind::Speech, None)
             .unwrap();
         let reply = super::super::Reply {
-            reminder: None,
             say: None,
             news: Vec::new(),
             news_not_heard: None,

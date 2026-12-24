@@ -1257,7 +1257,7 @@ observed on the lamp in this review.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | Voice, to discover due work before asking Schedule's private socket |
+| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The mind, to have a due one said ([0.177](contract/0.177.md)); the voice, to render its clip; the world view and the stream |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)
 carries a shared monotonic `ClockStamp`, persistent store identity and

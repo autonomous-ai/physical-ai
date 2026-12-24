@@ -51,7 +51,7 @@ class Recording:
                 host_ahead_s=0):
         """An act's end. A say's words begin at `words_s`, or as it was asked. `host_ahead_s`: stamped
         on the host's clock, that far ahead of the scene's."""
-        if outcome == "did" and what.split(".")[0] == "say":
+        if outcome == "did" and what.split(".")[0] in ("say", "talk"):
             began_s = at_s - took_ms / 1000 if words_s is None else words_s
             self.add(began_s, "voice/state", {"state": "speaking"}).add(at_s, "voice/state", {"state": "resting"})
         at_s += host_ahead_s
@@ -107,7 +107,7 @@ def reminder_scene(began=6.0, took_s=1.0, twice=False, talks=True, done=True, co
         if kind == "world":
             r.world(at_s)
         else:
-            r.outcome(at_s + took_s, ask, None, took_ms=0, who="skills", what="say.reminders", words_s=at_s)
+            r.outcome(at_s + took_s, "due-0a1b2c3d-4-1-" + ask, None, took_ms=0, who="voice", what="talk", words_s=at_s)
             if done:
                 due(at_s + took_s, 0)
     if comes_back:
@@ -2374,17 +2374,22 @@ def main():
            company_scene(opening="busy").run("company-unanswered"), 1, "FAIL lean-when-settled")
     expect("company-unanswered: the lean let through at paused fails",
            company_scene(lean_go_at="paused").run("company-unanswered"), 1, "FAIL go-fits-the-opening")
-    def act_go(turn):
+    def act_go(turn, again=False):
         r = company_scene()
         r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
                                    "action": {"kind": "talk", "what": "ask him"}})
         r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
                                  "why": None if turn == "given" else "busy", "at_us": int(5.1 * S)})
+        if again:
+            r.add(6.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": "passed",
+                                     "why": "seen", "at_us": int(6.1 * S)})
         r.add(5.2, "policy/decisions", {"impulse": "paisimsc-1-0", "verdict": "go", "why": "open", "to": "mind",
                                         "opening": "to_me", "at_us": int(5.2 * S)})
         return r.run("company-unanswered")
     expect("pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0, "PASS go-fits-the-opening")
     expect("pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
+    expect("a given turn asked for again after it stays given", act_go("given", again=True), 0, "PASS go-fits-the-opening")
+    expect("a passed turn asked for again stays passed", act_go("passed", again=True), 1, "FAIL go-fits-the-opening")
     expect("company-unanswered: the lean raised at paused, let through at settled, passes",
            company_scene(opening="paused", lean_go_at="settled").run("company-unanswered"), 0, "PASS lean-when-settled")
     answered = lambda **kw: company_scene(looked_back=True, line=True, answered=True, minutes_after=40, **kw)

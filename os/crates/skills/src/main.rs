@@ -2203,9 +2203,6 @@ struct ImpulseSide {
     /// ([`dispatch`]). `skills/run` runs the oldest whose step the ask names, or any, while
     /// its moment still holds, with the moment's details ([`Engine::still`]).
     offered: HashMap<String, VecDeque<Run>>,
-    /// The due reminders started, by Schedule's id and delivery
-    /// ([`pai_skills::impulses::said_again`]).
-    reminders_said: Vec<pai_skills::impulses::Due>,
 }
 
 impl ImpulseSide {
@@ -2287,7 +2284,6 @@ impl ImpulseSide {
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
             offered: HashMap::new(),
-            reminders_said: Vec::new(),
         })
     }
 
@@ -2480,13 +2476,11 @@ impl ImpulseSide {
             let Some(held) = raised.run.as_ref() else {
                 return refuse("no_run");
             };
-            // A reminder is owed for as long as Schedule offers it, its
-            // trigger or not. Any other owed run (an item's news) is made
+            // An owed run (an item's news) is made
             // only while its item still holds, as a queued item's was.
             let still = engine.still(held, clock::now_us());
             let calls = match still {
                 Some(calls) => calls,
-                None if raised.due.is_some() => held.calls.clone(),
                 None => {
                     let item = matches!(held.from, Some((_, Some(_))));
                     self.impulses.withdraw_id(id);
@@ -2569,10 +2563,6 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        // A reminder is said when Schedule says it's due, never on another part's word.
-        if skill == pai_skills::impulses::REMINDERS {
-            return refuse("gone");
-        }
         let now_us = clock::now_us();
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
@@ -3085,12 +3075,7 @@ impl SkillsTold {
 /// else it takes in `args` (contract 0.118).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
-    // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
-    for skill in engine
-        .skills()
-        .iter()
-        .filter(|skill| skill.enabled && skill.name != pai_skills::impulses::REMINDERS)
-    {
+    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
@@ -3260,7 +3245,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
         let now = clock::stamp_us();
-        let schedule = engine.newest("schedule/due").cloned();
         // A hello is for whom the memory knows at the lamp (a known face's
         // id, as the eyes last pushed it, never on a topic): once an hour to
         // each person.
@@ -3272,10 +3256,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             .person(KNOWN_FRESH, Instant::now());
         for run in std::mem::take(&mut side.pending) {
             let skill = run.skill.clone();
-            match side
-                .impulses
-                .raise_for(run, now, schedule.as_ref(), person.clone())
-            {
+            match side.impulses.raise_for(run, now, person.clone()) {
                 Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
                 None if skill == pai_skills::impulses::WELCOME_BACK => {
                     eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
@@ -3318,9 +3299,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 side.impulses.said(&impulse, now);
             }
         }
-        // A reminder Schedule no longer offers was said (the voice owns its
-        // delivery and tells Schedule), or cut by Schedule: let go.
-        side.impulses.expire(now, schedule.as_ref());
+        side.impulses.expire(now);
         // A hello whose trigger no longer holds (they left, or the room
         // talks) is let go.
         for (skill, id) in side.impulses.moments() {
@@ -3460,7 +3439,7 @@ fn observe(
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
     // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
     // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
-    // ([`pai_skills::impulses::keeps_own_clock`]: a warning, a reminder the person set) and the
+    // ([`pai_skills::impulses::keeps_own_clock`]: a warning) and the
     // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
     // program's side runs every skill as before.
     let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
@@ -3519,33 +3498,7 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
         // (pai-choice) lets it through at a good moment, or not.
         if run.ask.is_some() && run.from.is_some() {
             if stream_picks {
-                // A due reminder the person set: said in its own words when Schedule says it's
-                // due, as its plain way was, `gate/hold` weighing it at its start. Once for each
-                // delivery Schedule offers: its trigger firing again starts nothing.
-                let due = runner
-                    .bus
-                    .latest(pai_msgs::ScheduleDue::TOPIC)
-                    .ok()
-                    .flatten()
-                    .and_then(|message| {
-                        serde_json::from_slice::<serde_json::Value>(&message.payload).ok()
-                    })
-                    .as_ref()
-                    .and_then(pai_skills::impulses::Due::oldest);
-                let again = due.as_ref().is_some_and(|due| {
-                    IMPULSES.with(|slot| {
-                        slot.borrow_mut().as_mut().is_some_and(|side| {
-                            pai_skills::impulses::said_again(&mut side.reminders_said, due)
-                        })
-                    })
-                });
-                if again {
-                    eprintln!(
-                        "pai-skills: skill:{}: not said again: this delivery was already started",
-                        run.skill
-                    );
-                    continue;
-                }
+                // A warning ([`pai_skills::impulses::keeps_own_clock`]).
                 run.ask = None;
                 handle(run, runs, out, runner);
             } else {
@@ -13964,18 +13917,18 @@ mod tests {
             (said.skill.as_str(), said.stage, said.why.as_str()),
             ("water", SkillStage::Done, "not made: the gate holds it")
         );
-        // A reminder due is owed: it starts.
+        // The news of a person's work is owed: it starts.
         let mut busy = HashSet::new();
         let _ = start(
-            "reminders".into(),
-            vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
-            (Some("schedule/due".into()), false, false, (None, None)),
+            "task-news".into(),
+            vec![Call::SayFrom(pai_skills::Source::Tasks, None)],
+            (Some("tasks/status".into()), false, false, (None, None)),
             false,
             &mut busy,
             &mut out,
             &runner,
         );
-        assert!(busy.contains("reminders"));
+        assert!(busy.contains("task-news"));
         // The same nudge asked for by a person starts.
         let mut busy = HashSet::new();
         let _ = start(

@@ -5,3 +5,4 @@ mind/bus_door.rs READ_EVERY	plumbing	how often a thread that waits on a topic lo
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
+mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message

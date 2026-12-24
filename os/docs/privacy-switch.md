@@ -244,7 +244,7 @@ The muted wait (`service_privacy_controls`) sends the worker its first
 authority as soon as it has read the worker's Ready, with no rate holding it
 back, and then in each look (`Waiting::step`) before its gate and between the
 gate's checks (the reminders, the say socket's refusal, the light, the
-controls, the owed reminder and the health), at most every 50 ms, as well as
+controls and the health), at most every 50 ms, as well as
 after the gate as before (#4332). A refused renewal says which it was at the
 end of its line: `(renewal after Ready)`, `(renewal before the gate)`,
 `(renewal in the gate after <check>)` or `(renewal after the gate)`.

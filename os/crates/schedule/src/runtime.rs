@@ -508,12 +508,14 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-actions.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
 ];
 #[cfg(not(target_os = "linux"))]
 const CALLERS: &[Writer] = &[
     Writer::new("pai-actions.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::same_user(),
 ];
 

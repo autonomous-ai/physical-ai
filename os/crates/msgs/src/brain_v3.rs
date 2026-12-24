@@ -454,6 +454,24 @@ pub struct RobotOutcome {
     pub heard: Option<u32>,
 }
 
+impl RobotOutcome {
+    /// The voice's `why` of words cut by the button's stop.
+    pub const HAND_STOP: &str = "hand_stop";
+    /// By a touch on the head.
+    pub const HEAD_STOP: &str = "head_stop";
+    /// By "stop", said over them.
+    pub const SPOKEN_STOP: &str = "spoken_stop";
+
+    /// Whether a person stopped it, told so by the voice.
+    pub fn stopped_by_a_person(&self) -> bool {
+        let why = self.why.as_deref();
+        self.outcome == Went::Cut
+            && [Self::HAND_STOP, Self::HEAD_STOP, Self::SPOKEN_STOP]
+                .into_iter()
+                .any(|stop| why == Some(stop))
+    }
+}
+
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Undone {

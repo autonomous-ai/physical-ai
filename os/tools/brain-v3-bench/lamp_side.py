@@ -282,6 +282,11 @@ def says_posture(texts, stand):
 SAME_SAYING_MS = 2000
 
 
+def is_due_ask(outcome):
+    """Whether an outcome is of the mind's own ask to say a due reminder (docs/contract/0.177.md)."""
+    return str(outcome.get("ask")).startswith("due-")
+
+
 def reminder_says(messages, journal, start, end, words):
     """How often a reminder come due was said in [start, end], and by which route (the PM's 21:5x on #11876;
     Reviewer 4's HOLD on #11968).
@@ -289,7 +294,8 @@ def reminder_says(messages, journal, start, end, words):
     Every saying the lamp sounded is one event:
     - the voice's own fixed line: each "(local reminder)" audio line, and any "delivery N: said" beyond those;
     - words on voice/said holding the reminder's words, from any other request.
-    A `did` say on robot/outcome caused by a reminders impulse is the same saying as an event within its act's
+    A `did` say on robot/outcome caused by a reminders impulse, or a `did` of the mind's ask for a due one (its id
+    begins `due-`), is the same saying as an event within its act's
     time; one with no such event is a saying of its own. So a double say by two routes counts 2, with or
     without outcomes."""
     want = [w.lower() for w in words]
@@ -308,7 +314,8 @@ def reminder_says(messages, journal, start, end, words):
         if t == "skills/impulses" and start - 5000 <= ms <= end:
             impulses |= {i["id"] for i in pl.get("impulses") or [] if isinstance(i, dict) and i.get("skill") == "reminders" and i.get("id")}
     says = [(ms, pl.get("took_ms") or 0) for ms, t, pl in messages if t == "robot/outcome" and start <= ms <= end
-            and pl.get("cause") in impulses and is_say(pl.get("what")) and pl.get("outcome") == "did"]
+            and pl.get("outcome") == "did"
+            and (is_due_ask(pl) or pl.get("cause") in impulses and is_say(pl.get("what")))]
     used, alone = set(), 0
     for ms, took in says:
         match = next((i for i, ev in enumerate(events) if i not in used
@@ -329,7 +336,7 @@ def carried_due(messages, journal, p):
     says, by, impulses = reminder_says(messages, journal, dues[0] if dues else start, end, p.get("words", []))
     outcomes = {}
     for ms, t, pl in messages:
-        if t == "robot/outcome" and start <= ms <= end and pl.get("cause") in impulses:
+        if t == "robot/outcome" and start <= ms <= end and (is_due_ask(pl) or pl.get("cause") in impulses):
             k = "%s.%s:%s" % (pl.get("who"), pl.get("what"), pl.get("outcome"))
             outcomes[k] = outcomes.get(k, 0) + 1
     r = {"id": p["id"], "kind": "due", "due_n": len(dues), "says": says, "said_by": by, "impulses": len(impulses),

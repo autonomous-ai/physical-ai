@@ -714,6 +714,13 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn open(&self) -> bool {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateSenses>().ok())
+            .is_some_and(|gate| gate.open)
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }

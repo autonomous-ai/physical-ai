@@ -240,8 +240,7 @@ no port too, which every channel's helper takes since stable 8250 (#4077).
 The install test holds both units to it.
 
 **Different: one lamp behind the other.** lamp-4ace has switches lamp-52e6
-lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`,
-`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`, `PAI_MEMORY_DAYS`,
+lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`, `PAI_MEMORY_DAYS`,
 `PAI_EYES_WHO_SOCKET`; the actions'
 `PAI_SCHEDULE_TOOLS`; health's `--expect policy`. By joining.md's rule
 ("The switch is for that first minute, not for life") a switch on for
@@ -293,9 +292,8 @@ Install and updates prune retired names from the core turn-on record
 under #2585. Each included
 folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
-(#2825), and `PAI_SCHEDULE_SPEAK=skill` and
-`PAI_TASK_NEWS=skill` make a due reminder and the news of a task wait up
-to 10 s for the skill's ask (`from = "schedule"`, `from = "tasks"`). The
+(#2825), and `PAI_TASK_NEWS=skill` makes the news of a task wait up
+to 10 s for the skill's ask (`from = "tasks"`). The
 voice says each once, with the skill's ticket when the skill asked, so the
 lamp looks up, sways or droops with them, or by itself when no ask came,
 in the skill's own words either way: it reads `[news.words]` and
@@ -356,8 +354,8 @@ dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what
 is past 32, so Desk tutor's two (installable) would push its marks'
 `show_verdict` out, never `dance`. lamp-4ace's
-own unit keeps `PAI_SCHEDULE_SPEAK=on` and the voice's own news until the
-skills have run there; the voice's own code for them is removed after.
+own unit keeps the voice's own news until the
+skill has run there; the voice's own code for it is removed after.
 
 Install only writes skills, never removes one: a skill later moved out of
 `PRODUCT_SKILLS`, or a file dropped from a skill's folder, stays on every
@@ -4306,8 +4304,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
 - `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
-  own removed, #2825), its reminders and task news waiting for their
-  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`); on Brain v3
+  own removed, #2825), its task news waiting for its
+  skill (`PAI_TASK_NEWS=skill`); on Brain v3
   it sets no ask switch, since every run a skill starts by itself is
   raised as an impulse for `pai-choice`. Only in tests: no
   lamp has run the product unit with them yet, and Reminders and Task news

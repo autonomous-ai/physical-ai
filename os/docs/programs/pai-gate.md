@@ -35,7 +35,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | Topic | Kind | Read by |
 |---|---|---|
 | `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-skills`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-light`, `pai-tasks` |
-| `gate/senses` | kept | `pai-act`, `pai-voice` |
+| `gate/senses` | kept | `pai-act`, `pai-mind`, `pai-voice` |
 | `gate/stop` | kept | `pai-act`, `pai-body`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-mind`, `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-skills`, `pai-world` |
 

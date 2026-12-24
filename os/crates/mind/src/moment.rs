@@ -22,6 +22,7 @@
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Piece};
+use crate::owed::Wording as Owed;
 use crate::{Decision, Mind, new_id, prompt};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
@@ -287,6 +288,15 @@ pub(crate) enum LineEnd {
     Silent,
 }
 
+/// Words that need no model, as one would write them.
+fn written_already(words: String) -> mpsc::Receiver<Piece> {
+    let (out, pieces) = mpsc::channel(2);
+    for piece in [Piece::Text(words), Piece::Done] {
+        let _ = out.try_send(piece);
+    }
+    pieces
+}
+
 /// The rest of what the model writes, clause by clause into `rest`, until it ends. Given up on
 /// part way, what it had written stays in `rest` and in `clauses`, for the next call to go on from.
 /// Whether it finished: a model that failed ends too.
@@ -377,6 +387,8 @@ struct Wording<'a> {
     id: &'a str,
     system: String,
     ask: String,
+    /// The words themselves, when no model is to be asked for them.
+    plain: Option<String>,
     /// What it takes when said: the impulses, or the talk's id.
     ids: Vec<String>,
     /// Impulses said before, answered taken with them.
@@ -522,6 +534,7 @@ impl Mind {
             id: &id,
             system,
             ask: ask_of(&briefed),
+            plain: None,
             ids,
             before,
             by,
@@ -601,7 +614,10 @@ impl Mind {
                 .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
-        if let Some(why) = self.busy().await {
+        let owed = self.owed_wording(&talk.id);
+        // What a person asked to be told doesn't wait for the end of their call.
+        let busy = self.busy().await;
+        if let Some(why) = busy.filter(|why| owed.is_none() || *why != quiet::ON_A_CALL) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
@@ -651,7 +667,14 @@ impl Mind {
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(&talk, offer.is_some(), !saying.is_empty()),
+            ask: match &owed {
+                Some(Owed::Ask(ask)) => ask.clone(),
+                _ => talk_ask(&talk, offer.is_some(), !saying.is_empty()),
+            },
+            plain: match owed {
+                Some(Owed::Plain(words)) => Some(words),
+                _ => None,
+            },
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
@@ -696,6 +719,7 @@ impl Mind {
             id,
             system,
             ask,
+            plain,
             ids,
             before,
             by,
@@ -708,7 +732,10 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
-        let mut pieces = telling.ask(self.model.as_ref(), Ask::line(&system, &ask, Vec::new()));
+        let mut pieces = match plain {
+            Some(words) => written_already(words),
+            None => telling.ask(self.model.as_ref(), Ask::line(&system, &ask, Vec::new())),
+        };
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.

@@ -329,54 +329,23 @@ a switch: the voice always does this.
   outage in which the line was said, when the lamp is free and the room
   quiet, within a minute or not at all.
 
-## Timers and reminders with no link (`PAI_OFFLINE_RINGS`, #8632)
+## Timers and reminders with no link
 
-Off unless exactly `on`; on in the product's pai-voice since #8708's
-switch-on, read by the voice and by its Schedule consumer, a child with the
-unit's environment. Found on lamp-06c1 on 25 Nov (#8632's row): a
-timer set before a 10-minute cut came due with the link down and was silent
-for 409 s, then rang 5 s after the link came back. A ring is a model turn,
-and its gate needs a ready session.
-
-- **A due timer or reminder rings on time:** with the link down past its
-  5 s grace. A timer rings "Your timer is done." from the speech cache, in
-  the owner's language, warmed at start while the internet answers
-  ([schedule.md](schedule.md), "With no link"); played whole, it is
-  completed as said.
-- **A reminder rings in its own words (#8708):** while the link is up, the
-  Schedule consumer renders each reminder (never a timer) into a clip of its
-  own, "You have a reminder." and its text, through the second route's
-  speech service, on a thread of its own. It is kept at
-  `/var/lib/pai/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
-  (0700, inside the consumer's delivery folder) with a
-  sidecar of its words' hash and `voice|model|language`, and rendered again
-  when either changes. Offline, that clip plays; late ones joined into one
-  ring play each clip in turn. Played whole, the reminder is completed as
-  said. A clip goes at the next walk's end (about a second) once its id
-  leaves Schedule (said, cancelled, an edit's old id, its person forgotten),
-  and all of them for a new store. Off, every clip goes when the voice or
-  its Schedule consumer starts (#8894). A failed render (the link down) is
-  tried again after 60 s, then twice as long each time, at most hourly.
-- **No clip of its own** (set offline, or its render failed): the generic
-  "You have a reminder." plays, and the item is marked "rung, not told" in
-  the consumer's ledger (`delivery::SCHEMA` 3, kept across a restart). It
-  is not rung offline again, and once the link is back it is said in its
-  own words, once, as a model ring; then the mark goes. While it waits it
-  holds up nothing: the consumer passes it over, so a timer or reminder due
-  later in the same outage still rings on time, and nothing is joined into
-  it; the voice tells the consumer when the link is back (`LinkBack`, the
-  Reviewer-lead's P2 on #8800). With no clip kept at all, it waits for the
-  link as before.
-- **A bound on the clips (the first builder's add 2):** the folder holds at
-  most 122,918,400 bytes (`ring_clips::MOST_BYTES`, about 123 MB): a clip and
-  its sidecar for each of Schedule's 128 items at most, each clip at its
-  20 s cap at the speech service's 24 kHz, 16-bit (960,044 bytes). 300 bytes
-  of text and the prefix reach that cap at the speech's pace (about 15
-  characters a second), so it is the real worst case (at 16 kHz it would be
-  about 82 MB, not the 20 MB first estimated). Past it nothing more is
-  rendered, and the journal says so once.
+- **A due one is said on time.** The mind's model has no words for it with
+  the link down, so it is said in plain ones, "Your timer is done." or "You
+  have a reminder." (in the owner's language) and the person's own text
+  ([schedule.md](schedule.md#how-a-due-one-is-said)).
+- **From a clip of those words (#8708).** While the speech service answers,
+  the voice renders one for each item Schedule holds (`ring_clips.rs`), kept
+  in `/var/lib/pai/voice/schedule-delivery/ring-clips` (0700), named by its
+  words and the voice it is in. An exact line whose clip is there is played
+  from it, so nothing asks whether there is a link. A clip goes once its item
+  leaves Schedule (said, cancelled, its person forgotten), or the voice
+  changes. A failed render is tried again as the speech cache's own lines are.
+- **No clip** (set with the link down, or never rendered): it can't be said
+  until the speech service answers, and stays due till then.
 - **A factory reset takes them** (the first builder's add 1): the clips are
-  the person's reminders as sound, kept inside
+  the person's reminders as sound, inside
   `/var/lib/pai/voice/schedule-delivery`, which the product reset plan
   wipes; they take no plan path of their own (#7771,
   [setup.md](setup.md)).
@@ -398,33 +367,6 @@ and its gate needs a ready session.
   run before the new voice's first start leaves the old folder; the next
   voice start removes it. The code is PARKED (#8906, #8671): dropped once no lamp
   can be on a build between them.
-- **Turned off again, every clip goes (#8894, the Reviewer-lead's P3 2 on
-  #8800):** off, every clip goes when the voice or its Schedule consumer
-  starts. The consumer's start removes every file in the folder; with
-  Schedule speech off the consumer never starts, so the voice's own start
-  does it. Turning the switch off takes a restart, so a deleted reminder's
-  clip (said, cancelled, edited, or its person forgotten) never stays. One
-  folder read at each start, one journal line if any went, nothing rendered
-  and no network. A factory reset still removes them all.
-- **Short retries** get the same outage notice as other admitted speech.
-  The reminder switch does not filter speech ([failure notices](failure-notices.md)).
-- **Each pass reads nothing it needn't (Twelve's P3 1 on #8687):** with no
-  session seen yet, no clip is read; an item found waiting is not read again
-  on later passes, and its wait is said once.
-- **The link checked once before a ring:** the second route's link reads
-  down only once a turn fails on the network, so a ring due in an outage
-  nobody had spoken in was first tried as a model turn and rang late. Now,
-  10 s before the soonest ring is due (`offline_rings::PROBE_BEFORE_DUE_US`),
-  the existing "no service host answers" check runs once, skipped within
-  60 s (`LINK_CONFIRMED_WITHIN_US`) of a completed turn or a check that
-  found a host. Read down, the ring plays from its clip at the due time
-  ([schedule.md](schedule.md), "With no link"). Nothing is checked with no
-  ring due, and nothing while the worker's renewals are being skipped (a
-  stall, #8204): it is asked once a renewal is taken again (Twelve's P3 2
-  on #8687).
-- **Limit:** a turn completed less than a minute before the due time skips
-  the check. If the link went down after that turn, the ring is first tried
-  as a model turn, as before, and may ring a few seconds past due.
 
 ## Smaller mends
 

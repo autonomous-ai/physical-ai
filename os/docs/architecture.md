@@ -278,7 +278,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| pai-voice | the conversation: whose turn it is and whom to answer (the call rules), speech-to-text, chat, speech, the say service (its socket and the `voice/say` action on the bus), and due reminders | [second-voice.md](second-voice.md), [switches.md](switches.md) |
+| pai-voice | the conversation: whose turn it is and whom to answer (the call rules), speech-to-text, chat, speech, and the say service (its socket and the `voice/say` action on the bus) | [second-voice.md](second-voice.md), [switches.md](switches.md) |
 | pai-phonon | the voice that runs on the lamp, for a person who chose it in the app: Phonon 31m on the CPU, one sentence at a time for pai-voice, with no key and no cloud. Started only once it is chosen | [phonon.md](phonon.md) |
 | pai-actions | the executive: carries out what the lamp is asked to do to itself (volume, light, timers, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
 | pai-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
@@ -442,7 +442,7 @@ sequenceDiagram
   - the voice's own call rules decide whether to answer. The comparison trial (#9146) ended without handing that choice to the Policy, and it was removed on 13 Dec;
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), and it's asked only in shadow;
   - the world's picture, published once a second, is read as each turn's message is made and never waited on.
-- **The say service:** other parts ask the voice to say something, on its bus action `voice/say` or, until each caller moves, its socket `say.sock`. The SDK bridge asks on the bus; pai-skills, pai-seen, pai-body's seat line, pai-cloud's onboarding page, pai-setup and pai-control still use the socket, and the moves of seen, body and cloud are in review (#11752, #11755, #11757). A due reminder is said by the Reminders skill (`PAI_SCHEDULE_SPEAK=skill`), and the voice says it itself if no skill asks within 10 s. The wait for the Policy's say at a pause (#9186) was retired on 14 Dec: its code is never on.
+- **The say service:** other parts ask the voice to say something, on its bus action `voice/say` or, until each caller moves, its socket `say.sock`. The SDK bridge asks on the bus; pai-skills, pai-seen, pai-body's seat line, pai-cloud's onboarding page, pai-setup and pai-control still use the socket, and the moves of seen, body and cloud are in review (#11752, #11755, #11757). A due reminder is said by the mind, through `pai-act`, as any talk ([schedule.md](schedule.md#how-a-due-one-is-said)).
 - **The first route** (Gemini Live) was removed from `pai-voice` on 23 Dec: the second route is its only one, and the voice does not start without it. The client in `crates/gemini` followed on 24 Dec; the crate stays for the shape of a function, the bounds on notes and pictures, and the checks on the provider file.
 
 ## Privacy and data
@@ -540,7 +540,7 @@ flowchart LR
 |---|---|---|
 | 1. Actions visible | `actions/done` (#9145) | merged 2 Dec, off: every server starts its reporter without a queue, so no part publishes it ([actions-done.md](actions-done.md)) |
 | 2. World state | pai-world (#9154, #9161); the voice told the room (#9164) | on in the product after setup; pai-voice reads `world/state` as each turn is made ("what I know now"); the Policy doesn't read it |
-| 3. Propose and grant | skills ask the Policy by rule; a reminder waits for the Policy at a pause (#9186) | merged 2 Dec, off: the product passes `--gate`, not `--gate-by-rule`, and doesn't set `PAI_REMINDER_WAITS_FOR_POLICY`; only the Welcome back hello asks |
+| 3. Propose and grant | skills ask the Policy by rule | merged 2 Dec, off: the product passes `--gate`, not `--gate-by-rule`; only the Welcome back hello asks |
 | 4. The voice proposes | Jev beside the voice's verdict, in shadow (#9146) | the comparison was removed on 13 Dec; the voice's simple-call rule decides |
 | 5. Feedback | the lamp's own score of each action from what happens next (#9147); implicit signals from the journals (#9158) | not built: #9147 and #9158 closed on 9 Dec, and no feedback topic is on `main` |
 | 6. Goals | `goals/set`, `goals/state` | merged 2 Dec, off: kept only with `--gate-by-rule`; the voice sets them only with `PAI_VOICE_GOALS`, which no unit sets |
@@ -623,7 +623,7 @@ sequenceDiagram
     Note over M: fetch it, check its SHA-256 and signature,<br/>put it in the skills folder
     Note over S: loads it, and subscribes to the topics its triggers name
     Note over S: a trigger fires, for example someone sits at the desk
-    opt a trigger starts the run (a due reminder and a warning run at once instead)
+    opt a trigger starts the run (a warning runs at once instead)
         Note over S: the run is offered and waits
         P->>S: skills/run: now, when the stream picks the moment
     end
@@ -944,7 +944,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
 | `room/stood_up` | — | control, lamp_seen, skills | events |
-| `schedule/due` | schedule | expression, mood, skills, world | kept value |
+| `schedule/due` | schedule | expression, mind, skills, thought, voice, world | kept value |
 | `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |
 | `selftest/speaker/request` | — | voice | — |

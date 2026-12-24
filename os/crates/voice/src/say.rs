@@ -39,12 +39,11 @@
 //!   asked the Policy's gate first (`docs/skills.md`).
 //! - **What the voice keeps** (#939, (c), the first builder's 12:32): in
 //!   place of `note` or `text`, `from` asks for words the voice keeps
-//!   itself, `schedule` (the reminder due) or `tasks` (the news of work
-//!   handed over). Such an ask is never taken as a say of its own
+//!   itself: `tasks` (the news of work handed over). Such an ask is never taken as a say of its own
 //!   ([`Says::take`] passes it by): it waits for its source's turn, which
 //!   takes it with [`Says::take_from`] and says it as it always did, with
 //!   the ask's ticket, so that the skill moves with the words and is told
-//!   `spoken` on the same proof. With `PAI_SCHEDULE_SPEAK=skill` or
+//!   `spoken` on the same proof. With
 //!   `PAI_TASK_NEWS=skill`, the source waits for such an ask, at most
 //!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
@@ -237,7 +236,7 @@ pub const LONGEST_EXPIRY_MS: u64 = 3_600_000;
 /// up. Authored, not measured.
 pub const SKILL_WAITS_US: u64 = 10_000_000;
 /// The longest a `from` ask waits, whatever its `expires_in_ms`: it is for
-/// the reminder or the news due as the skill asked, and the voice says that
+/// the news due as the skill asked, and the voice says that
 /// one itself after [`SKILL_WAITS_US`]. An ask still waiting later is
 /// `expired`, never taken for the next one due (Fourth on #1038). Twice the
 /// wait, for news, which the voice reads every 10 s.
@@ -420,25 +419,6 @@ pub fn moment_turn(note: &str) -> String {
          If it does, do what the note below asks. If it does not (people are talking to each \
          other, nobody is at the desk, or it would interrupt), call {STAY_QUIET} and say nothing \
          at all. A warning about the person's safety always fits.\n\n{note}"
-    )
-}
-
-/// The turn for a due reminder (#10683), as the second route frames it,
-/// where [`STAY_QUIET`] is offered: the model picks its moment from the
-/// conversation and what it knows of the room now (`world_told`'s line in
-/// the same request). Never a timer's: a timer is said when due. Left
-/// unsaid, the reminder is passed over and offered again once the talk
-/// pauses, someone comes or the person leaves, or at its last chance
-/// (`reminders::ChosenQuiet`); Schedule still drops one never said two
-/// hours past due or on a later day, and the turn says so.
-pub fn reminder_moment_turn(note: &str) -> String {
-    format!(
-        "A reminder the person asked for is due. Decide from the conversation and what you know \
-         of the room now whether this is the moment to say it. If it is, say it as the note below \
-         asks. If it is not (people are talking to each other, or nobody is here to hear it), \
-         call {STAY_QUIET} and say nothing at all: you are asked again once the talk pauses or \
-         someone comes or goes. A reminder still unsaid two hours after its time, or once its \
-         day is over, is dropped and never said.\n\n{note}"
     )
 }
 
@@ -776,8 +756,6 @@ pub(crate) fn quoted_words(turn: &str) -> Option<&str> {
 /// Where the words of a `from` ask are kept, in the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The reminder Schedule has due ([`crate::reminders`]).
-    Schedule,
     /// The news of work handed over ([`crate::task_news`]).
     Tasks,
     /// A single privacy invitation owned by the voice onboarding state machine.
@@ -787,7 +765,6 @@ pub enum Source {
 impl Source {
     fn named(name: &str) -> Option<Self> {
         match name {
-            "schedule" => Some(Self::Schedule),
             "tasks" => Some(Self::Tasks),
             "onboarding" => Some(Self::Onboarding),
             _ => None,
@@ -867,6 +844,9 @@ pub struct LineMeta {
     /// The heard line it answers (`voice/say`'s `answers_line`, contract
     /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
     pub answers: Option<Box<str>>,
+    /// Asked at a person's rank (its claim's, contract 0.177): it is what a
+    /// person asked for, so a computer's stream that plays ends for it.
+    pub for_person: bool,
 }
 
 impl Request {
@@ -1240,8 +1220,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             (Some(note), None, None, None, None, None) => Words::Note(note),
             (None, Some(text), None, None, None, None) => Words::Text(text),
             (None, None, Some(from), None, None, None) => Words::From(
-                Source::named(&from)
-                    .ok_or_else(|| "from is schedule, tasks or onboarding".to_owned())?,
+                Source::named(&from).ok_or_else(|| "from is tasks or onboarding".to_owned())?,
             ),
             (None, None, None, None, Some(name), None) => {
                 if !RECORDINGS.contains(&name.as_str()) {
@@ -1408,6 +1387,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             ask: None,
             marks: None,
             answers: None,
+            for_person: false,
         },
         quiet: wire.quiet,
         answers,
@@ -2739,6 +2719,7 @@ impl Says {
             ask: None,
             marks: None,
             answers: None,
+            for_person: false,
         };
         (says, answered)
     }
@@ -2978,6 +2959,12 @@ impl Says {
                 moment: false,
             },
         ))
+    }
+
+    /// Whether the next exact line or talk is what a person asked for.
+    pub fn for_person_next(&self) -> bool {
+        self.next_exact()
+            .is_some_and(|index| self.waiting[index].request.line.for_person)
     }
 
     /// Whether what [`Self::take_talk`] takes is next.
@@ -3559,27 +3546,12 @@ impl Says {
     /// whose time ran out are answered `expired` first. Onboarding must use
     /// [`Self::take_onboarding`] so it cannot bypass invitation matching.
     pub fn take_from(&mut self, source: Source, task: Option<u64>, now_us: u64) -> Option<Ticket> {
-        self.take_from_since(source, task, 0, now_us)
-    }
-
-    /// [`Self::take_from`], only an ask read at `since_us` or later: with
-    /// `PAI_REMINDER_WAITS_FOR_POLICY`, a reminder the Policy held takes its
-    /// own skill's ask, sent once the Policy let it go, never an older one
-    /// left from another reminder (Seventh on #9186).
-    pub fn take_from_since(
-        &mut self,
-        source: Source,
-        task: Option<u64>,
-        since_us: u64,
-        now_us: u64,
-    ) -> Option<Ticket> {
         self.expire(now_us);
         if source == Source::Onboarding {
             return None;
         }
         let waiting = self.waiting.remove(self.next_of_waiting(|waiting| {
-            waiting.asked_at_us >= since_us
-                && waiting.request.words == Words::From(source)
+            waiting.request.words == Words::From(source)
                 && waiting.request.task.is_none_or(|asked| Some(asked) == task)
         })?);
         Some(Ticket {
@@ -3845,6 +3817,7 @@ fn prepare(
             request.words = Words::Sound(recordings.cached(text)?);
         }
         Words::Exact(text) => {
+            let text = &*crate::language::ring_said(crate::language::at_start(), text);
             let (played, said) = recordings.played(text, request.line.voice.as_deref())?;
             let (samples, pieces) = match played {
                 tts_cache::Played::Whole(samples) => (samples, None),
@@ -4370,6 +4343,11 @@ impl Recordings {
             .as_ref()
             .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
         if voice.is_none()
+            && let Some(samples) = crate::ring_clips::Clips::at_dir().kept(cache, text)
+        {
+            return Ok((tts_cache::Played::Whole(samples), text));
+        }
+        if voice.is_none()
             && (cache.owners_words(text).is_some() || crate::language::is_fixed(text))
         {
             return self
@@ -4619,8 +4597,6 @@ pub struct SoundNow {
     pub talked_over: bool,
     /// The lamp said it would look, and its answer is owed.
     pub reply_owed: bool,
-    /// A reminder held for its skill is said first.
-    pub reminder_waiting: bool,
     /// Since the last turn.
     pub since_turn_us: u64,
     /// Since the last skill's sound was played, if one was.
@@ -4654,8 +4630,6 @@ pub fn may_play_sound(now: &SoundNow) -> Result<(), &'static str> {
         Err("the lamp is listening")
     } else if now.reply_owed {
         Err("the lamp owes an answer")
-    } else if now.reminder_waiting {
-        Err("a reminder is said first")
     } else if now.since_turn_us < QUIET_US {
         Err("the lamp spoke a moment ago")
     } else if now
@@ -4683,6 +4657,8 @@ pub enum Admitted {
 
 /// Why a stream the voice plays ends when a later one is admitted.
 pub const STREAM_REPLACED: &str = "replaced by a later stream";
+/// Why one ends for what a person asked the lamp to tell them.
+pub const FOR_PERSON: &str = "what a person asked for is due";
 
 /// What becomes of a paired computer's exact line now ([`may_play_exact`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4718,9 +4694,6 @@ pub fn may_play_exact(now: &SoundNow) -> ExactNow {
     }
     if now.reply_owed {
         return ExactNow::Wait("the lamp owes an answer");
-    }
-    if now.reminder_waiting {
-        return ExactNow::Wait("a reminder is said first");
     }
     ExactNow::Play
 }
@@ -4908,7 +4881,6 @@ mod tests {
         listening: false,
         talked_over: false,
         reply_owed: false,
-        reminder_waiting: false,
         since_turn_us: QUIET_US,
         since_sound_us: Some(SOUND_EVERY_US),
         playing: false,
@@ -4961,13 +4933,6 @@ mod tests {
                     ..REST
                 },
                 "the lamp owes an answer",
-            ),
-            (
-                SoundNow {
-                    reminder_waiting: true,
-                    ..REST
-                },
-                "a reminder is said first",
             ),
             (
                 SoundNow {
@@ -7288,7 +7253,6 @@ mod tests {
             },
             SoundNow {
                 reply_owed: true,
-                reminder_waiting: true,
                 ..REST
             },
         ] {
@@ -7337,16 +7301,14 @@ mod tests {
                 answers: false,
             }
         );
-        assert_eq!(
-            parse(r#"{"skill":"reminders","from":"schedule","priority":8,"expires_in_ms":30000}"#)
-                .unwrap()
-                .words,
-            Words::From(Source::Schedule)
-        );
         for (line, why) in [
             (
                 r#"{"skill":"x","from":"calendar","expires_in_ms":5}"#,
-                "from is schedule, tasks or onboarding",
+                "from is tasks or onboarding",
+            ),
+            (
+                r#"{"skill":"x","from":"schedule","expires_in_ms":5}"#,
+                "from is tasks or onboarding",
             ),
             (
                 r#"{"skill":"x","from":"tasks","note":"n","expires_in_ms":5}"#,
@@ -7362,11 +7324,11 @@ mod tests {
             one.request.words = Words::From(source);
             (one, answered)
         };
-        let (reminder, reminder_answer) = from("reminders", Source::Schedule, 8, 61_000_000);
+        let (invited, invited_answer) = from("first-news", Source::Tasks, 8, 61_000_000);
         let (news, _) = from("task-news", Source::Tasks, 5, 61_000_000);
-        let (soon, soon_answer) = from("reminders", Source::Schedule, 8, 1_500_000);
+        let (soon, soon_answer) = from("late-news", Source::Tasks, 8, 1_500_000);
         let (note, _) = asked("stretch", 3, 61_000_000);
-        for one in [reminder, news, soon, note] {
+        for one in [invited, news, soon, note] {
             ask.send(one).unwrap();
         }
         says.poll(1_000_000);
@@ -7375,43 +7337,36 @@ mod tests {
         assert_eq!(says.quiet_needed_us(), Some(QUIET_US));
         assert_eq!(says.take(1_000_000).unwrap().2.skill(), "stretch");
         assert!(says.take(1_000_000).is_none());
-        assert!(says.asks_for(Source::Schedule, 1_000_000));
         assert!(says.asks_for(Source::Tasks, 1_000_000));
+        assert!(!says.asks_for(Source::Onboarding, 1_000_000));
         // Taken by its source, the older of two at 8 first, and answered.
-        let ticket = says.take_from(Source::Schedule, None, 1_000_000).unwrap();
+        let ticket = says.take_from(Source::Tasks, None, 1_000_000).unwrap();
+        assert_eq!(ticket.skill(), "first-news");
         ticket.answer(Outcome::Spoken);
-        assert_eq!(
-            reminder_answer.try_recv(),
-            Ok(Answer::Done(Outcome::Spoken))
-        );
+        assert_eq!(invited_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
         // One whose time ran out is expired, not taken.
-        assert!(says.take_from(Source::Schedule, None, 2_000_000).is_none());
-        assert_eq!(soon_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
-        assert!(!says.asks_for(Source::Schedule, 2_000_000));
         assert_eq!(
             says.take_from(Source::Tasks, None, 2_000_000)
                 .unwrap()
                 .skill(),
             "task-news"
         );
+        assert_eq!(soon_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
         assert_eq!(says.waiting(), 0);
         // A `from` ask lives at most `FROM_LIVES_US` from when it was read,
-        // whatever it asked for, so it is never taken for a later reminder
+        // whatever it asked for, so it is never taken for a later one
         // (Fourth on #1038); a note keeps its own time.
         let (mut says, ask) = Says::by_hand();
-        let (mut late, late_answer) = asked("reminders", 8, 3_600_000_000);
-        late.request.words = Words::From(Source::Schedule);
+        let (mut late, late_answer) = asked("task-news", 8, 3_600_000_000);
+        late.request.words = Words::From(Source::Tasks);
         late.request.expires_in_ms = 3_600_000;
         late.read_at_us = 0;
         let (note, _) = asked("stretch", 3, 3_600_000_000);
         ask.send(late).unwrap();
         ask.send(note).unwrap();
         says.poll(0);
-        assert!(says.asks_for(Source::Schedule, FROM_LIVES_US - 1));
-        assert!(
-            says.take_from(Source::Schedule, None, FROM_LIVES_US)
-                .is_none()
-        );
+        assert!(says.asks_for(Source::Tasks, FROM_LIVES_US - 1));
+        assert!(says.take_from(Source::Tasks, None, FROM_LIVES_US).is_none());
         assert_eq!(late_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
         assert_eq!(says.waiting(), 1, "the note waits on");
     }
@@ -7430,7 +7385,7 @@ mod tests {
             Some(10)
         );
         for line in [
-            r#"{"skill":"x","from":"schedule","task":10,"expires_in_ms":5}"#,
+            r#"{"skill":"x","from":"onboarding","task":10,"expires_in_ms":5}"#,
             r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#,
         ] {
             assert_eq!(
@@ -8787,13 +8742,6 @@ mod tests {
                 },
                 "the lamp owes an answer",
             ),
-            (
-                SoundNow {
-                    reminder_waiting: true,
-                    ..REST
-                },
-                "a reminder is said first",
-            ),
         ] {
             assert_eq!(may_play_exact(&now), ExactNow::Wait(why));
         }
@@ -9226,7 +9174,6 @@ mod tests {
             listening: false,
             talked_over: false,
             reply_owed: false,
-            reminder_waiting: false,
             since_turn_us: u64::MAX,
             since_sound_us: None,
             playing: false,

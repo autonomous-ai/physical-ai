@@ -4949,7 +4949,7 @@ Example values (made up from the type, not from a lamp):
 Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text
 
 - **Published by:** `pai-schedule`
-- **Listened to by:** Voice, to discover due work before asking Schedule's private socket
+- **Listened to by:** The mind, to have a due one said (0.177); the voice, to render its clip; the world view and the stream
 
 Fields of `ScheduleDue` (`crates/msgs/src/schedule.rs`):
 

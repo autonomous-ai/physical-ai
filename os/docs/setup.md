@@ -135,10 +135,10 @@ it; `tools/vision-session.sh`, #9325), tasks
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, reminder delivery
-`/var/lib/pai/voice/schedule-delivery`, with each reminder's offline clip,
-its words as sound, inside it at `schedule-delivery/ring-clips`
-(`PAI_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+`/var/lib/pai/voice/sessions`, each reminder's clip,
+its words as sound, in
+`/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
+`schedule-delivery`, #7771), the
 conversation thread
 `/run/pai-voice/thread.json`, the voice's first-output log
 `/var/lib/pai/voice/first-output`, what the voice has told of tasks

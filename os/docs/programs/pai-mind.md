@@ -26,6 +26,7 @@ The lamp's words, and what it does because a person asked.
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |
+| `gate/senses` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -34,6 +35,7 @@ The lamp's words, and what it does because a person asked.
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
 | `thought/step` | event | `pai-thought` |
@@ -70,6 +72,7 @@ The lamp's words, and what it does because a person asked.
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |

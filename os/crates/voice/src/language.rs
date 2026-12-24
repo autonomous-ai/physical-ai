@@ -41,6 +41,7 @@ const FILE_MOST: u64 = 64;
 /// The character's own rule this replaces, in both built-in characters and
 /// `deploy/character/lamp.txt`.
 use pai_msgs::persona::ENGLISH_RULE;
+pub use pai_msgs::{RING_REMINDER_DUE, RING_TIMER_DONE};
 
 /// The words said when the lamp goes back to English.
 pub const ENGLISH_CHANGED: &str = "Okay, I'll speak English from now on.";
@@ -230,15 +231,9 @@ pub fn update_done(language: Option<Language>) -> &'static str {
     language.map_or(UPDATE_DONE, |language| UPDATE_DONE_WORDS[language.column()])
 }
 
-/// A due timer's line when it rings with no link (`PAI_OFFLINE_RINGS`,
-/// #8632): the usage limit's words (`second_provider::LIMIT_TIMER_DONE`).
-pub const RING_TIMER_DONE: &str = "Your timer is done.";
-/// [`RING_TIMER_DONE`] for a reminder (`second_provider::LIMIT_REMINDER_DUE`).
-pub const RING_REMINDER_DUE: &str = "You have a reminder.";
-
 /// [`RING_TIMER_DONE`] and [`RING_REMINDER_DUE`] in Vietnamese, Japanese,
-/// Chinese, Korean, French, Danish and Spanish. Kept out of [`FIXED_LINES`], so a lamp with
-/// the switch off warms and says exactly what it did.
+/// Chinese, Korean, French, Danish and Spanish. Kept out of [`FIXED_LINES`]: the person's own words
+/// follow them.
 const RING_WORDS: [[&str; 7]; 2] = [
     [
         "Hẹn giờ của bạn đã xong rồi.",
@@ -260,7 +255,7 @@ const RING_WORDS: [[&str; 7]; 2] = [
     ],
 ];
 
-/// The line a timer (`timer`) or a reminder rings with offline, in
+/// What a timer (`timer`) or a reminder says before its own text, when no model words it, in
 /// `language`; English for none.
 pub fn ring_words(language: Option<Language>, timer: bool) -> &'static str {
     let row = usize::from(!timer);
@@ -271,36 +266,16 @@ pub fn ring_words(language: Option<Language>, timer: bool) -> &'static str {
     }
 }
 
-/// Short cues for a validated due item when no chat model phrases it.
-pub(crate) fn reminder_cue(language: Option<Language>, again: bool) -> &'static str {
-    let (english, localized) = if again {
-        (
-            "Again.",
-            [
-                "Mình nhắc lại nhé.",
-                "もう一度。",
-                "再提醒一次。",
-                "다시 알려드릴게요.",
-                "Je répète.",
-                "Jeg gentager.",
-                "Repito.",
-            ],
-        )
-    } else {
-        (
-            "From earlier.",
-            [
-                "Lời nhắc từ trước.",
-                "先ほどのリマインダーです。",
-                "这是之前的提醒。",
-                "이전 알림이에요.",
-                "Un rappel de tout à l’heure.",
-                "En påmindelse fra tidligere.",
-                "Un recordatorio de antes.",
-            ],
-        )
-    };
-    language.map_or(english, |l| localized[l.column()])
+/// `line` with [`RING_TIMER_DONE`] or [`RING_REMINDER_DUE`] at its start as `language` says it, and
+/// the person's own words after it as they are; any other line as it is.
+pub fn ring_said(language: Option<Language>, line: &str) -> std::borrow::Cow<'_, str> {
+    [(RING_TIMER_DONE, true), (RING_REMINDER_DUE, false)]
+        .into_iter()
+        .find_map(|(english, timer)| {
+            let text = line.strip_prefix(english)?;
+            Some(format!("{}{text}", ring_words(language, timer)).into())
+        })
+        .unwrap_or(line.into())
 }
 
 /// The lamp's fixed lines (#4473 (c)), by their English words, in
@@ -1522,17 +1497,12 @@ mod tests {
 
     /// #4473 (c): every fixed line has its own words in each language, none
     /// left English; English keeps the English, byte for byte.
-    /// #8632: the offline ring's two lines, English as the usage limit's,
+    /// #8632: a due timer's and reminder's two lines, English
     /// and each language's own words, none left English.
     #[test]
     fn the_offline_rings_lines_have_their_words_in_each_language() {
         assert_eq!(ring_words(None, true), RING_TIMER_DONE);
         assert_eq!(ring_words(None, false), RING_REMINDER_DUE);
-        assert_eq!(RING_TIMER_DONE, crate::second_provider::LIMIT_TIMER_DONE);
-        assert_eq!(
-            RING_REMINDER_DUE,
-            crate::second_provider::LIMIT_REMINDER_DUE
-        );
         for language in [
             Language::Vietnamese,
             Language::Japanese,
