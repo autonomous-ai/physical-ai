@@ -3811,6 +3811,8 @@ dependencies = [
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
  "pai-tasks",
  "pai-voice",
  "rustix",

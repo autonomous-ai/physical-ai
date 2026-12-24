@@ -1375,11 +1375,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             .then(pai_sim::kit_stand_ins::test_card)
             .transpose()?,
     )?);
+    let mut ring_film = args
+        .iter()
+        .any(|a| a == "--ring-film")
+        .then(|| pai_sim::ring_film::RingFilm::on(&bus, &bus_root, dir))
+        .transpose()?;
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
             if ring.step(&clock_id).is_err() {
                 thread::sleep(Duration::from_millis(100));
+            }
+            if let Some(film) = ring_film.as_mut()
+                && let Err(error) = film.look(&ring.given, pai_ipc::monotonic_us())
+            {
+                eprintln!("pai-sim: the ring's film stops: {error}");
+                ring_film = None;
             }
             // A kit program that looks, or the real eyes on an open page.
             let kit_looking =

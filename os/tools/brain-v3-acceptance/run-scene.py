@@ -453,7 +453,8 @@ def run(arguments):
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port), "sim.log",
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port)
+                     + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
         recorder = start(pids, "recorder", [
@@ -551,6 +552,8 @@ def main(argv):
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
+    parser.add_argument("--film", action="store_true",
+                        help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")
     # Timings, for the tests' fast stand-ins and a slow machine.
     parser.add_argument("--settle", type=float, default=20.0, help=argparse.SUPPRESS)
