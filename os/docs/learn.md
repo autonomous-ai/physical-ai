@@ -7,7 +7,8 @@ the person does in the ten seconds after it, and says one note for the act on
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
-It reads `robot/outcome`, `hearing/line` and `world/events`. For the notes,
+It reads `robot/outcome`, `hearing/line`, `call/verdict` (which lines were
+said to the lamp) and `world/events`. For the notes,
 `pai-learn` reads only the lines said to the lamp, and never the words
 `hearing/line` carries. Its second job, the list of what it has learned about
 the people (below, "The list"), reads the talk from `pai-memory`.

@@ -7,7 +7,7 @@
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    ActRequest, Actor, Bodies, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard,
+    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, Level, NameHeard,
     WorldState, WorldView,
 };
 use std::path::PathBuf;
@@ -145,10 +145,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // A person's body points (`humans/bodies/tracked`): where the head of
     // someone whose face is out of the picture must be, to look up at.
     let mut bodies = bus.subscribe_typed(Bodies::TOPIC, SUBSCRIBER, Bodies::TYPE)?;
-    // Who called, by the contract's name (`hearing/line`, Brain v3): pai-world
-    // says it from today's voice topics until the voice says it itself, at
-    // once when the name is heard in an open line.
-    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
+    // A line called by the lamp's name, as `pai-call` judged it, at once when
+    // the name is heard in an open line (contract 0.114).
+    let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
     // The lamp's name rising (`name/rising`, pai-name's first sign while the
     // name is still being said): the caller is glanced at before the line is.
     let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
@@ -205,14 +204,14 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 _ => false,
             }
         });
-        any |= take(&mut lines, &mut counts, |message| {
-            match message.parse::<HearingLine>() {
-                Ok(line) if line.check().is_ok() => {
+        any |= take(&mut verdicts, &mut counts, |message| {
+            match message.parse::<CallVerdict>() {
+                Ok(verdict) if verdict.check().is_ok() => {
                     // A line called by the lamp's name: who called is the
                     // face seen as the call is read (this part's own clock),
                     // once per line.
-                    if line.called.why == Some(CalledWhy::Name) {
-                        attention.line_called(&line.line, now());
+                    if verdict.kind == Some(CallKind::Start) {
+                        attention.line_called(&verdict.line, now());
                     }
                     true
                 }
