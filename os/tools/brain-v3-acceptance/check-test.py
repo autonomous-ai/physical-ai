@@ -1670,6 +1670,30 @@ def age_test():
     expect("seam-sight-age: no picture is no case", run(age_scene(picture=False)), 1, "FAIL case-seen")
 
 
+def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True, left=True):
+    r = Recording().world(4.0)
+    if left:
+        r.add(94.0, "world/events", {"kind": "left", "at_us": 94 * S})
+    if back:
+        r.add(120.0, "world/events", {"kind": "arrived", "at_us": 120 * S})
+    r.add(150.0, "voice/heard", {"text": "Hey Lamp, who is at the desk?"})
+    r.files = {"asked.jsonl": stream_asked([{"scene_us": 151 * S, "body": {"messages": [
+                   {"role": "system", "content": "You are the lamp.\n" + told}, {"role": "user", "content": "Hey Lamp, who is at the desk?"}]}}] if asked else [])}
+    return r
+
+
+def nobody_test():
+    run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
+    expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: seen, in other words, passes", run(nobody_scene(told="Nobody has been seen here for 136 s.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: never told fails", run(nobody_scene(told='{"here":{"someone":false}}')), 1, "never told in words")
+    expect("seam-nobody-told: told with no age fails", run(nobody_scene(told="Nobody is here.")), 1, "FAIL told-nobody-since")
+    expect("seam-nobody-told: a wrong age fails", run(nobody_scene(told="Nobody has been here for 40 min.")), 1, "FAIL told-nobody-since")
+    expect("seam-nobody-told: told that someone is there fails", run(nobody_scene(told="Someone has been here with you for 2 min.")), 1, "FAIL not-told-someone")
+    expect("seam-nobody-told: someone back is no case", run(nobody_scene(back=True)), 1, "FAIL case-alone")
+    expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1730,6 +1754,7 @@ def main():
     judge_test()
     waits_test()
     age_test()
+    nobody_test()
     learned_test()
     note_test()
     first_minute_test()

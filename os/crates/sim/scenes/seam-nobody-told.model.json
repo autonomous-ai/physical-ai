@@ -1,0 +1,6 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"again": true, "first_ms": 300, "every_ms": 10, "say": "Nobody, just me."}
+  ]
+}

@@ -39,7 +39,8 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-one-judge",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told",
+           "seam-one-judge",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2853,6 +2854,35 @@ def scene_seam_sight_age(messages, report, args, requests):
         report.check(bool(heard) and any(abs(a - ago_s) <= AGE_OFF_S for a in heard), "line-with-its-age",
                      f"{ago_s:.0f} s later the stream's newest moment " + ("doesn't hold his line" if heard is None else
                      "holds his line with no age" if not heard else f"tells his line as {heard} s ago"))
+
+
+NOBODY = re.compile(r"\b(nobody|no one|no-one)\b[^.\n]*?\b(?:for|since)?\s*(\d+|less than a)\s*(s|sec|seconds?|min|minutes?|h|hours?)\b")
+
+
+def scene_seam_nobody_told(messages, report, args, requests):
+    """Seam 4: asked with nobody there, the talker is told so in words, with since when, and never that someone is there."""
+    went = events(messages, "left")
+    lines = [m for m in heard_lines(messages) if "at the desk" in m.payload["text"].lower()]
+    if not (need(report, went, "case-left", "`world/events` left") and need(report, lines, "the-line", "the question")):
+        return
+    line = lines[0]
+    came = [m for m in events(messages, "arrived") if went[-1].at_us < m.at_us <= line.at_us]
+    if not report.check(went[-1].at_us < line.at_us and not came, "case-alone", "nobody was there when it was asked"):
+        return
+    sent = [r for r in requests or [] if any("who is at the desk" in t for t in texts(r))]
+    if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on the line {len(sent)} time(s)"):
+        return
+    told = [t for t in texts(sent[0])]
+    report.check(not any("someone has been here with you" in t for t in told), "not-told-someone", "it isn't told that someone is there")
+    ages = [(60 if unit[0] == "m" else 3600 if unit[0] == "h" else 1) * (1 if n.startswith("less") else int(n))
+            for t in told for _, n, unit in NOBODY.findall(t)]
+    # Since he was last seen, or since the world gave him up; a minute told in words is rounded down.
+    faces = [m.at_us for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks")) and m.at_us < line.at_us]
+    longest = (line.at_us - max(faces, default=went[-1].at_us - 90_000_000)) / 1e6
+    least = (line.at_us - went[-1].at_us) / 1e6
+    report.check(any(least - 60 <= a <= longest + AGE_OFF_S for a in ages), "told-nobody-since",
+                 f"the talker is told nobody has been there for {ages} s; it was {least:.0f} to {longest:.0f} s" if ages
+                 else "the talker is never told in words that nobody is there, or since when")
 
 
 JOKE_WORDS = "trust atoms"
