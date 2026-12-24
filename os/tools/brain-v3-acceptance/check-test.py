@@ -1499,11 +1499,17 @@ def look_stays_test():
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
 
+def attends_to_a_thing(r, t, **at):
+    """`mind/state` at `t` s: the mind has attended to a thing since 20 s."""
+    r.add(t, "mind/state", {"at_us": int(t * S), "thinking": True, "since_us": S,
+                            "attends": {"step": "s5", "to": "thing", "since_us": 20 * S, **at}}, source="thought")
+
+
 def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
     """He is followed from 10 s, the stream takes to the mug at 20 s and he calls at 50 s. `let_go` and `back`: the head's
     counts round while it attends to the mug, and after his call."""
     r = Recording().world(5.0)
-    r.add(20.0, "thought/attends", {"step": "s5", "to": "thing", "since_us": 20 * S}, source="thought")
+    attends_to_a_thing(r, 20.0)
     r.add(49.0, "hearing/turn", {"line": "l1", "state": "speaking"})
     r.add(50.0, "call/verdict", {"line": "l1", "kind": "start"})
     for tick in range(20, 580):
@@ -1524,7 +1530,7 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True):
     r = Recording().world(5.0)
     for t in range(20, 45):
         at = {"at": {"x": 0.25, "y": 0.5}, "seen_at_us": 19 * S} if place and t > 20 else {}
-        r.add(float(t), "thought/attends", {"step": "s5", "to": "thing", "since_us": 20 * S, **at}, source="thought")
+        attends_to_a_thing(r, float(t), **at)
         thing = {"thing": {"x": -0.5, "y": 0.0, "age_ms": 1000, "look": min(looks, 1 + (t > 28))}} if at else {}
         r.add(t + 0.1, "body/gaze_command", {"face": None, **thing}, source="attention")
     for tick in range(20, 450):
@@ -1559,7 +1565,7 @@ def lets_go_test():
     expect("thought-lets-go: aims that go on having it follow fail", run(lets_go_scene(says=False)), 1, "FAIL aims-let-go")
     expect("thought-lets-go: aims that say nobody is there fail", run(lets_go_scene(there=False)), 1, "FAIL aims-let-go")
     expect("thought-lets-go: aims that let go of him after his call fail", run(lets_go_scene(again=False)), 1, "FAIL aims-back")
-    expect("thought-lets-go: a stream that attends to no thing fails", run(lets_go_scene().without("thought/attends")), 1,
+    expect("thought-lets-go: a stream that attends to no thing fails", run(lets_go_scene().without("mind/state")), 1,
            "FAIL attends")
 
 
@@ -2183,6 +2189,11 @@ def main():
     r = line_scene()
     r.add(1.1, "hearing/line", {**said, "final": True, "words": "Hey Lamp, what time is it?"})
     expect("line: a final hearing/line carries its words", r.run("line"), 0, "PASS no-words")
+    for field, passes in (("happened", True), ("news", False)):
+        r = line_scene()
+        r.add(1.1, "world/state", {field: {"words": "Hey Lamp, what time is it?"}})
+        expect(f"line: words in world/state's {field}", r.run("line"), 0 if passes else 1,
+               "PASS no-words" if passes else "FAIL no-words")
     r = line_scene()
     r.add(1.1, "hearing/line", {**said, "final": False, "words": "Hey Lamp, what time is it?"})
     expect("line: words on a line not final fail", r.run("line"), 1, "FAIL no-words")

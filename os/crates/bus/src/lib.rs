@@ -92,6 +92,7 @@ mod room;
 pub mod service;
 pub mod sim_units;
 mod subscribe;
+mod wait;
 mod wire;
 mod writers;
 #[cfg(test)]
@@ -103,6 +104,7 @@ pub use live::{Drops, Source};
 pub use name::MOST_TOPIC_BYTES;
 pub use publish::{MOST_SUBSCRIBERS, Published, Publisher, SubscriberTotals, Totals};
 pub use subscribe::{Notice, Statistics, Subscriber};
+pub use wait::wait;
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
 pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
@@ -209,6 +211,11 @@ impl Bus {
     pub fn rescan_every(mut self, every: Duration) -> Self {
         self.rescan_every = every;
         self
+    }
+
+    /// [`Self::rescan_every`] as it is: how long a reader may wait on its sockets alone.
+    pub fn looks_every(&self) -> Duration {
+        self.rescan_every
     }
 
     /// How long a publisher may go without showing itself alive before it

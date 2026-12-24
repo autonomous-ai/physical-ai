@@ -715,6 +715,30 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
 const FULL_SHARE: u64 = 95;
 
+/// What `world/state` carries for other programs, and the talker is not told: the signals of the
+/// senses and the mind, the words and the memory it has in the talk itself (0.149), and how warm each motor is, which waits for a count
+/// on the real model (0.144). Taken out before the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
+
+/// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
+/// face has had (0.139), which is for the programs that match a line to its person.
+fn told_world(world: &Value) -> Value {
+    let mut told = world.clone();
+    for path in NOT_TOLD {
+        if let Some((parent, name)) = path.rsplit_once('/')
+            && let Some(Value::Object(fields)) = told.pointer_mut(parent)
+        {
+            fields.remove(name);
+        }
+    }
+    if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
+        for person in people.iter_mut().filter_map(Value::as_object_mut) {
+            person.remove("ids");
+        }
+    }
+    told
+}
+
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
 pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
@@ -722,14 +746,7 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text.push_str(&marks::note());
     match world {
         Some(world) => {
-            let mut told = world.clone();
-            // Which passing ids a face has had is for the programs that match a line to its person.
-            if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
-                for person in people.iter_mut().filter_map(Value::as_object_mut) {
-                    person.remove("ids");
-                }
-            }
-            let mut json = told.to_string();
+            let mut json = told_world(world).to_string();
             if json.len() > MOST_WORLD_BYTES {
                 let mut end = MOST_WORLD_BYTES;
                 while !json.is_char_boundary(end) {

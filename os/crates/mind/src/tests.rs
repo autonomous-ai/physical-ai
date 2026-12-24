@@ -1012,6 +1012,25 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
 }
 
+/// What `world/state` carries for other programs changes nothing in what the talker is told, and
+/// takes no room from the rest at the cut (contracts 0.144, 0.149 and 0.152).
+#[test]
+fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
+    for big in [0, MOST_WORLD_BYTES] {
+        let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "turn": "none"});
+        let mut with = without.clone();
+        with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
+        with["happened"] = json!({"n": 1, "entries": []});
+        with["memory"] = json!({});
+        with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
+        let told = |world: &Value| prompt(Some(world), None, &[]);
+        assert_eq!(told(&with), told(&without));
+    }
+    // A view with no body in it has nothing to take out.
+    let bare = json!({"turn": "none", "self": null});
+    assert!(prompt(Some(&bare), None, &[]).contains(&bare.to_string()));
+}
+
 #[test]
 fn recalled_entries_become_lines_for_the_model() {
     let reply = json!({"entries": [

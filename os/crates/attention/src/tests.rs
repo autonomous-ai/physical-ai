@@ -1,6 +1,7 @@
 //! The focus, worked out from the eyes' looks and the name heard, as the
 //! lamp would see them.
 use super::*;
+use pai_msgs::Bodies;
 use serde_json::{Value, json};
 
 const S: u64 = 1_000_000;
@@ -761,6 +762,12 @@ fn a_glance_over_while_the_lamp_speaks_gives_the_focus_back() {
     assert_eq!(focus(&mut attention, T0 + 3 * S), on("a", Why::Facing));
 }
 
+/// The surest of `seen`, as the lamp's one picture has it.
+fn bodies(attention: &mut Attention, seen: &Bodies, at: u64) {
+    let surest = (seen.bodies.iter()).max_by(|a, b| a.score.total_cmp(&b.score));
+    attention.body(surest.map(|body| (body, at)));
+}
+
 /// One person's points as the eyes' body model says them: each named point
 /// at its place, sure, and every other point unsure.
 fn body(points: &[(usize, f32, f32)]) -> Bodies {
@@ -788,7 +795,8 @@ const NOSE: usize = 0;
 #[test]
 fn a_person_whose_face_is_above_the_picture_is_looked_up_at_until_the_face_is_in_it() {
     let mut attention = Attention::new();
-    attention.bodies(
+    bodies(
+        &mut attention,
         &body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.3, 0.15)]),
         T0,
     );
@@ -801,7 +809,7 @@ fn a_person_whose_face_is_above_the_picture_is_looked_up_at_until_the_face_is_in
     assert!((sight.size - 0.3).abs() < 1e-5, "{sight:?}");
     assert_eq!(focus(&mut attention, T0 + 20 * MS), (None, None));
     // The head has tilted up: the face is in the look, and it takes over.
-    attention.bodies(&body(&[(NOSE, 0.5, 0.35)]), T0 + 250 * MS);
+    bodies(&mut attention, &body(&[(NOSE, 0.5, 0.35)]), T0 + 250 * MS);
     look(&mut attention, T0 + 270 * MS, vec![face("f1", 0.5, 0.2)]);
     let sight = aimed(&mut attention, T0 + 270 * MS).unwrap();
     assert!(
@@ -815,7 +823,8 @@ fn a_person_whose_face_is_above_the_picture_is_looked_up_at_until_the_face_is_in
 #[test]
 fn a_person_whose_head_the_body_model_sees_is_aimed_at_their_head() {
     let mut attention = Attention::new();
-    attention.bodies(
+    bodies(
+        &mut attention,
         &body(&[
             (NOSE, 0.4, 0.1),
             (LEFT_SHOULDER, 0.6, 0.4),
@@ -838,7 +847,8 @@ fn a_person_whose_head_the_body_model_sees_is_aimed_at_their_head() {
 fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
     let mut attention = Attention::new();
     // Shoulders 0.1 of the width apart: someone across the office.
-    attention.bodies(
+    bodies(
+        &mut attention,
         &body(&[(LEFT_SHOULDER, 0.55, 0.5), (RIGHT_SHOULDER, 0.45, 0.5)]),
         T0,
     );
@@ -846,11 +856,11 @@ fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
     assert_eq!(aimed(&mut attention, T0 + 20 * MS), None);
     // Near, but read 600 ms before the look.
     let near = body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.25, 0.15)]);
-    attention.bodies(&near, T0 + S);
+    bodies(&mut attention, &near, T0 + S);
     look(&mut attention, T0 + S + 600 * MS, vec![]);
     assert_eq!(aimed(&mut attention, T0 + S + 600 * MS), None);
     // Near and fresh, but a face across the room is in the look.
-    attention.bodies(&near, T0 + 2 * S);
+    bodies(&mut attention, &near, T0 + 2 * S);
     look(
         &mut attention,
         T0 + 2 * S + 20 * MS,
@@ -858,7 +868,7 @@ fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
     );
     assert_eq!(aimed(&mut attention, T0 + 2 * S + 20 * MS), None);
     // Only a hand: nothing says where the head is.
-    attention.bodies(&body(&[(9, 0.5, 0.5)]), T0 + 3 * S);
+    bodies(&mut attention, &body(&[(9, 0.5, 0.5)]), T0 + 3 * S);
     look(&mut attention, T0 + 3 * S + 20 * MS, vec![]);
     assert_eq!(aimed(&mut attention, T0 + 3 * S + 20 * MS), None);
     // Nobody in the run: none.
@@ -866,7 +876,7 @@ fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
         json!({ "stamp": 1_766_000_000.0, "bodies": [], "model": "movenet-lightning-i16-1" }),
     )
     .unwrap();
-    attention.bodies(&nobody, T0 + 4 * S);
+    bodies(&mut attention, &nobody, T0 + 4 * S);
     look(&mut attention, T0 + 4 * S + 20 * MS, vec![]);
     assert_eq!(aimed(&mut attention, T0 + 4 * S + 20 * MS), None);
 }
