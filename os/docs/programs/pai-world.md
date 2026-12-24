@@ -7,9 +7,10 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 - **What is so now:** who is in view, whether someone is here and since when, talk, the room, the air, touch, and the lamp itself.
 - **What changed:** one `world/events` message for each change, once the change has held long enough not to be a flicker.
 - **What the person is doing,** on `world/doing`, for `pai-mind` alone.
+- **What happened,** on `world/happened`: one kept, numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, for the lamp's two minds alone.
 - **A bridge, for now:** it writes `robot/outcome` for the voice's lines and some command receipts, until each actor writes its own.
 
-It keeps times, counts and states only: never a word someone said, a name or a picture. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
+Everywhere but on `world/happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 
 ## What it never does
 
@@ -30,6 +31,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
+| `call/verdict` | kept | `pai-call` |
 | `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
@@ -41,12 +43,17 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `light/drawn` | – | – |
+| `light/show` | kept | `pai-light` |
+| `light/state` | – | – |
+| `memory/forgot` | – | `pai-memory` |
+| `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
 | `schedule/due` | – | `pai-schedule` |
@@ -69,6 +76,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-learn`, `pai-thought`; not yet: `pai-skills` |
+| `world/happened` | kept | by the design, not seen in the code: `pai-mind`, `pai-thought` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests
@@ -77,7 +85,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

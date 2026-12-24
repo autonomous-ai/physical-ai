@@ -921,6 +921,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/turn_time",
     "world/doing",
     "world/events",
+    "world/happened",
     "world/state",
 ];
 

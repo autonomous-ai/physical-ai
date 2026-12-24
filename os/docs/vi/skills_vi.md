@@ -8510,7 +8510,8 @@ các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approv
 `brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
 cho Mood, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
-của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang
+của Brain v3 chuyển riêng cho mind, contract 0.5), `world/happened` (những gì
+được nói trong phòng và do đèn nói, chỉ dành cho hai bộ não của đèn, contract 0.145), `voice/level` (người đang
 nói to đến đâu, lấy từ micro của họ, chỉ dành cho vòng đèn, contract 0.23) và
 `robot/outcome` (mỗi việc
 diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nên kỹ năng bị nó kích

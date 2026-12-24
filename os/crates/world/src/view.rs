@@ -142,6 +142,7 @@ pub(crate) struct Grown {
     lone: Option<(String, u64, u64)>,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
+    pub(crate) happened: crate::happened::List,
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
@@ -237,6 +238,9 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::FacedLine
+        | Kind::Heard
+        | Kind::Judged
+        | Kind::Said
         | Kind::Health => return None,
     })
 }
@@ -282,6 +286,11 @@ impl Grown {
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
+        }
+        // An outcome is told there with what it came to ([`Self::outcome`]).
+        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+            self.happened
+                .room(kind, at_us, reference.clone(), since_us.min(at_us));
         }
         self.events.push(WorldEvent {
             kind,
@@ -352,6 +361,7 @@ impl Grown {
         while acts.len() > WorldSelf::LAST_MOST {
             acts.pop_front();
         }
+        self.happened.outcome(outcome);
         self.event(
             WorldEventKind::Outcome,
             outcome.at_us,
@@ -879,15 +889,52 @@ impl World {
         if line.worded {
             self.grown.spoke(at_us);
         }
-        let from = line.start_us.saturating_sub(FACED_BEFORE_US);
-        let looks = &self.grown.faced;
-        if line.r#final
-            && pai_msgs::is_id(&line.line)
-            && looks.iter().any(|look| (from..=at_us).contains(look))
-        {
+        if line.r#final && pai_msgs::is_id(&line.line) && self.faced_since(line.start_us, at_us) {
             self.grown
                 .event(WorldEventKind::FacedLine, at_us, Some(line.line.clone()));
         }
+    }
+
+    /// Whether someone was turned to the lamp while a line begun at `start_us` was said.
+    fn faced_since(&self, start_us: u64, at_us: u64) -> bool {
+        let from = start_us.saturating_sub(FACED_BEFORE_US);
+        let looks = &self.grown.faced;
+        looks.iter().any(|look| (from..=at_us).contains(look))
+    }
+
+    /// The same line for `world/happened`, with its words, once it is over. `face` is whose it was
+    /// by the eyes' own id, when the voice says it (contract 0.137).
+    pub fn line_over(&mut self, line: &pai_msgs::HearingLine, face: Option<String>, at_us: u64) {
+        if line.r#final {
+            let faced = self.faced_since(line.start_us, at_us);
+            self.grown.happened.heard(line, face, faced, at_us);
+        }
+    }
+
+    /// `call/verdict`: whether a line was for the lamp, once it is settled.
+    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
+        self.grown.happened.judged(verdict);
+    }
+
+    /// Memory forgot at `at_us`: what was said before it goes.
+    pub fn forget(&mut self, at_us: u64) {
+        self.grown.happened.forget(at_us);
+    }
+
+    /// The eyes looked at a picture taken at `at_us`.
+    pub fn picture(&mut self, at_us: u64) {
+        self.grown.happened.picture(at_us);
+    }
+
+    /// The numbers of `world/happened` go on from `n`.
+    pub fn happened_after(&mut self, n: u64) {
+        self.grown.happened.after(n);
+    }
+
+    /// `world/happened` now, all that was read since the last call told in order of its time.
+    pub fn happened(&mut self) -> pai_msgs::WorldHappened {
+        self.grown.settle();
+        self.grown.happened.told()
     }
 
     /// `body/gesture`, through the bridge.
@@ -1147,6 +1194,13 @@ impl World {
                     .map_or(now_us, |(_, _, since)| *since);
                 WorldPerson {
                     track: face.track.clone(),
+                    ids: self
+                        .grown
+                        .tracks
+                        .iter()
+                        .filter(|(_, track, _)| *track == face.track)
+                        .map(|(id, ..)| id.clone())
+                        .collect(),
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,

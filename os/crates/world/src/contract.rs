@@ -2,7 +2,8 @@
 //! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
 //! things pai-world adds: how it makes a short code, and what it reads of
 //! `mood/state`. Counts, states and closed
-//! names only: no word a person said, and no name.
+//! names only: no word a person said, and no name. `world/happened` alone has the words
+//! (`happened.rs`).
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
     RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir,
@@ -77,6 +78,13 @@ pub struct LineSeen {
         skip_serializing
     )]
     pub worded: bool,
+}
+
+/// Whose face said a line, by the eyes' own id: `hearing/line`'s `face` (contract 0.137).
+#[derive(Clone, Debug, Deserialize)]
+pub struct FaceOfLine {
+    #[serde(default)]
+    pub face: Option<String>,
 }
 
 /// Whether a field says anything: what it says is let go here.

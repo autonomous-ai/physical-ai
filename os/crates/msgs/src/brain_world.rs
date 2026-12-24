@@ -27,6 +27,12 @@ pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
     /// seen.
     pub track: String,
+    /// The passing ids their face has had, newest last (contract 0.139): a
+    /// face the eyes lost and found again has another. So a reader that has
+    /// an id, as `hearing/line`'s `face`, finds whose it was, wherever they
+    /// stand by then. An id in no list is a face no longer held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -517,6 +523,12 @@ impl WorldView {
             {
                 return invalid(format!("track {} twice", person.track));
             }
+            for id in &person.ids {
+                check_id("people.ids", id)?;
+                if self.people[..at].iter().any(|p| p.ids.contains(id)) {
+                    return invalid(format!("face {id} is two people's"));
+                }
+            }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
             }
@@ -605,6 +617,13 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// A line is over, with its words: on `world/happened` alone, as the two
+    /// after it (contract 0.145).
+    Heard,
+    /// Whether a line told before was for the lamp.
+    Judged,
+    /// The lamp said something.
+    Said,
 }
 
 impl WorldEventKind {
@@ -614,6 +633,20 @@ impl WorldEventKind {
     /// news: its result came.
     pub fn is_the_lamps_own(self) -> bool {
         matches!(self, Self::Outcome | Self::TaskBegan)
+    }
+
+    /// Told on `world/happened` alone, with its words or its judgment.
+    pub fn is_of_the_list_alone(self) -> bool {
+        matches!(self, Self::Heard | Self::Judged | Self::Said)
+    }
+
+    /// How a line was spoken, which `world/happened` leaves out: its `heard`
+    /// tells the line.
+    pub fn is_speech_edge(self) -> bool {
+        matches!(
+            self,
+            Self::Talking | Self::TalkingOver | Self::Paused | Self::FacedLine
+        )
     }
 
     /// Whether the stream starts a step at once on it (the PM's list,
@@ -680,6 +713,9 @@ impl WorldEvent {
         }
         if self.since_us.is_some_and(|since| since > self.at_us) {
             return invalid("since_us is after at_us".into());
+        }
+        if self.kind.is_of_the_list_alone() {
+            return invalid(format!("{:?} is told on world/happened alone", self.kind));
         }
         Ok(())
     }
@@ -1038,6 +1074,10 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
+        (
+            crate::WorldHappened::TOPIC,
+            crate::WorldHappened::declaration(),
+        ),
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),

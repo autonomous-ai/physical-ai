@@ -91,7 +91,9 @@ pub use acting::Acting;
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
 pub use brain_v3::*;
+mod brain_happened;
 mod brain_world;
+pub use brain_happened::*;
 pub use brain_world::*;
 mod brain_asks;
 pub use brain_asks::*;
@@ -126,6 +128,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
+    WorldHappened::TOPIC,
     FacesMarks::TOPIC,
     FacesSpeaking::TOPIC,
     FacesGaze::TOPIC,
@@ -3441,6 +3444,7 @@ mod tests {
                 super::HumanSeems::TOPIC,
                 super::HumanDoingNow::TOPIC,
                 super::WorldDoing::TOPIC,
+                super::WorldHappened::TOPIC,
                 super::FacesMarks::TOPIC,
                 super::FacesSpeaking::TOPIC,
                 super::FacesGaze::TOPIC,
