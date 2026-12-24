@@ -308,7 +308,7 @@ def stop_ask(a, b, report):
     body = json.dumps({"line": f"stop-{now_us()}", "said_us": now_us()})
     done = b.call_as_mind("gate/ask_stop", "pai_msgs/GateAskStop", body)
     report.check('"said":true' in done.stdout, "pai-gate says the stop", (done.stdout or done.stderr).strip()[:200])
-    report.check(b.wait("gate/stop", lambda p: True, since, 3), "gate/stop says it")
+    report.check(b.wait("act/request: stop", lambda p: p.get("by") == "said", since, 3), "the gate says it on act/request: stop")
     for lamp in (a, b):
         report.check(plan(lamp, code, "off", since), f"{lamp.name}'s plan is off")
     time.sleep(IN_MS / 1000 + 2)
