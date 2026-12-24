@@ -583,7 +583,7 @@ pub const NOTES_MOST: usize = 12;
 /// owner at the desk, the PM's 12:25 on #12464, c7980705740).
 pub const DID_KEEPS: Duration = Duration::from_secs(60);
 
-/// The most of them told in one moment: the newest.
+/// The most of them told in one moment, and of what its eyes were on before: the newest.
 pub const DID_MOST: usize = 12;
 
 /// The room, in characters, for what was said, both sides, in one moment: past it the oldest
@@ -592,6 +592,15 @@ pub const DID_MOST: usize = 12;
 pub const SAID_ROOM: usize = LONG_CHARS / 4;
 /// The most characters of one of them told.
 pub const SAID_CHARS: usize = 300;
+
+/// What it attends to, in its own words where it gave any.
+fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
+    match (to, which) {
+        (pai_msgs::AttendsTo::Nothing, _) => "nothing".to_owned(),
+        (_, Some(which)) => which.replace('"', "'"),
+        (_, None) => "someone".to_owned(),
+    }
+}
 
 /// How long ago, said simply.
 pub(crate) fn ago(us: u64) -> String {
@@ -605,12 +614,21 @@ pub struct Frame {
     pub jpeg: Vec<u8>,
     /// How much of it changed since the one before, in percent (`Glimpse::changed_pct`).
     pub changed_pct: Option<u8>,
+    /// The same view larger ([`crate::glimpse::NEWEST`]), for the newest of a moment: the model
+    /// says where a thing is in it. None when the eyes gave none.
+    pub large: Option<Vec<u8>>,
 }
 
 impl Frame {
     /// The picture as a `data:` URL, for an `image_url` part.
     pub fn data_url(&self) -> String {
         format!("data:image/jpeg;base64,{}", base64(&self.jpeg))
+    }
+
+    /// The same for the newest of a moment: the larger one, when there is one.
+    fn newest_url(&self) -> String {
+        let jpeg = self.large.as_ref().unwrap_or(&self.jpeg);
+        format!("data:image/jpeg;base64,{}", base64(jpeg))
     }
 }
 
@@ -1004,6 +1022,9 @@ pub struct Stream {
     /// What its steps attend to, from the step that named it, and which one in its own words
     /// (contract 0.143). None until a step names one.
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
+    /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
+    /// so it knows how its attention went and how long it has stayed.
+    attended: std::collections::VecDeque<(String, u64)>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
     /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
     /// when that step began.
@@ -1133,6 +1154,7 @@ impl Stream {
             running_notes: None,
             felt: None,
             attends: None,
+            attended: std::collections::VecDeque::new(),
             recent: std::collections::VecDeque::new(),
             words_us: None,
             heard_us: None,
@@ -1278,6 +1300,7 @@ impl Stream {
         self.felt = None;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
+        self.attended.clear();
         self.conversation = Conversation::new(opening);
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
         self.carried_us = Some(self.polled_us);
@@ -1287,6 +1310,25 @@ impl Stream {
     /// What it attends to (`thought/attends`): the last one a step named.
     pub fn attends(&self) -> Option<&pai_msgs::ThoughtAttends> {
         self.attends.as_ref().map(|(attends, _)| attends)
+    }
+
+    /// Where its eyes have been, by what its own steps named: `Your eyes: on him for 4 min now.
+    /// Before that: the mug, 20 s; nothing, 1 min.`, the newest first. Told it, the stream stayed
+    /// with someone who had just spoken in 3 plays of 3, not 1 (Builder 4's count on #12872).
+    pub(crate) fn eyes(&self, now_us: u64) -> Option<String> {
+        let (held, which) = self.attends.as_ref()?;
+        let mut text = format!(
+            "Your eyes: on {} for {} now.",
+            attended(held.to, which.as_deref()),
+            for_how_long(now_us.saturating_sub(held.since_us))
+        );
+        let before: Vec<String> = (self.attended.iter().rev())
+            .map(|(what, us)| format!("{what}, {}", for_how_long(*us)))
+            .collect();
+        if !before.is_empty() {
+            text.push_str(&format!(" Before that: {}.", before.join("; ")));
+        }
+        Some(text)
     }
 
     /// Lets go of what the lamp said, after a forget: a reply may hold what was forgotten. A wake
@@ -1446,6 +1488,10 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        if let Some(eyes) = self.eyes(now_us) {
+            text.push_str(&eyes);
+            text.push('\n');
+        }
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events, now_us));
@@ -1637,8 +1683,12 @@ impl Stream {
         let urls: Vec<String> = self
             .recent
             .iter()
+            .enumerate()
             .skip(self.recent.len() - shown)
-            .map(Frame::data_url)
+            .map(|(n, frame)| match n + 1 == self.recent.len() {
+                true => frame.newest_url(),
+                false => frame.data_url(),
+            })
             .collect();
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let ask = self
@@ -1836,6 +1886,11 @@ impl Stream {
         while self.recent.len() > self.pictures {
             self.recent.pop_front();
         }
+        // Only the newest is ever shown large.
+        let older = self.recent.len().saturating_sub(1);
+        for frame in self.recent.iter_mut().take(older) {
+            frame.large = None;
+        }
         let let_go = (
             keep_newest(&mut self.events, MOST_KEPT),
             keep_newest(&mut self.lines, MOST_KEPT),
@@ -1967,7 +2022,15 @@ impl Stream {
                                     // A place is one in the newest picture it was shown.
                                     at: at.filter(|_| running.seen_at_us.is_some()),
                                 };
-                                self.attends = Some((named, which));
+                                if let Some((was, what)) = self.attends.replace((named, which)) {
+                                    self.attended.push_back((
+                                        attended(was.to, what.as_deref()),
+                                        running.at_us.saturating_sub(was.since_us),
+                                    ));
+                                    if self.attended.len() > DID_MOST {
+                                        self.attended.pop_front();
+                                    }
+                                }
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.

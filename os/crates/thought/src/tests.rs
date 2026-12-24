@@ -124,6 +124,17 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         example.answers.notes,
         "(what is new here, what you still want to know, how he seems)"
     );
+    // What its eyes go to: a thing with its place, a person, and a hint that is no answer.
+    let attending = |n: usize| record::parse(examples[n]).unwrap().attending;
+    assert!(matches!(
+        attending(0),
+        Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what), Some(_))) if what == "the photo"
+    ));
+    assert!(matches!(
+        attending(1),
+        Some(record::Attending::On(pai_msgs::AttendsTo::Person, ..))
+    ));
+    assert_eq!(attending(2), None);
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
@@ -1905,10 +1916,31 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
     assert_eq!(again, [None, None, s(3), s(4), s(4), None, None]);
     stream.afresh("opening".into());
     assert_eq!(stream.attends(), None);
-    // The model isn't told of it yet.
-    for asked in model.asked() {
-        assert!(!asked.words.contains("ttending"), "{}", asked.words);
-    }
+    // Each moment tells where its eyes have been, the newest first, once it has named something.
+    let told: Vec<Option<String>> = (model.asked().iter())
+        .map(|asked| {
+            let line = asked
+                .words
+                .lines()
+                .find(|line| line.starts_with("Your eyes: "));
+            line.map(str::to_owned)
+        })
+        .collect();
+    let told: Vec<Option<&str>> = told.iter().map(Option::as_deref).collect();
+    assert_eq!(
+        told[..3],
+        [None, None, Some("Your eyes: on the mug for 1 s now.")]
+    );
+    assert_eq!(
+        told[6],
+        Some("Your eyes: on the window for 1 s now. Before that: the mug, 4 s.")
+    );
+    assert_eq!(
+        told[7],
+        Some("Your eyes: on nothing for 1 s now. Before that: the window, 1 s; the mug, 4 s.")
+    );
+    // A forget lets go of all of it.
+    assert_eq!(stream.eyes(9_000_000), None);
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
@@ -2299,6 +2331,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
                 at_us: to_us - (10 - n) * 333_000,
                 jpeg: format!("{to_us}-{n}").into_bytes(),
                 changed_pct: Some(pct),
+                large: None,
             })
             .collect()
     };
@@ -2315,6 +2348,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
             at_us: 4_000_000,
             jpeg,
             changed_pct: Some(100),
+            large: None,
         });
     }
     stream.poll(4_000_000, &awake(), pictures(first));
@@ -2398,6 +2432,7 @@ async fn how_many_pictures_a_moment_shows_is_a_setting() {
                 at_us: 4_000_000 + n,
                 jpeg: vec![n as u8],
                 changed_pct: Some(50),
+                large: None,
             })
             .collect();
         stream.poll(
@@ -2461,6 +2496,7 @@ async fn a_refused_picture_steps_on_without_it() {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..called("look at this")
     };
@@ -2498,6 +2534,7 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..Fresh::default()
     };
@@ -2524,6 +2561,7 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..Fresh::default()
     };
@@ -2543,6 +2581,40 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
     assert!(!next.contains("image_url"), "{next}");
 }
 
+/// Only the newest picture goes large, where the eyes gave it so: the model points in that one. The
+/// older ones, and a newest one with no larger, go small.
+#[tokio::test]
+async fn the_newest_picture_alone_goes_large() {
+    let model = Scripted::new((0..2).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let frame = |at_us: u64, large: Option<&[u8]>| Frame {
+        at_us,
+        jpeg: format!("small-{at_us}").into_bytes(),
+        changed_pct: Some(100),
+        large: large.map(<[u8]>::to_vec),
+    };
+    let has = |words: &str, jpeg: &[u8]| words.contains(&crate::stream::base64(jpeg));
+    let mut told = async |now_us: u64, frames: Vec<Frame>| {
+        let fresh = Fresh {
+            frames,
+            ..Fresh::default()
+        };
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        serde_json::to_string(&model.asked().last().unwrap().messages).unwrap()
+    };
+    let two = vec![
+        frame(1_000_000, Some(b"the first, large")),
+        frame(1_300_000, Some(b"the second, large")),
+    ];
+    let words = told(1_400_000, two).await;
+    assert!(has(&words, b"small-1000000") && has(&words, b"the second, large"));
+    assert!(!has(&words, b"the first, large") && !has(&words, b"small-1300000"));
+    let words = told(2_000_000, vec![frame(1_900_000, None)]).await;
+    assert!(has(&words, b"small-1900000") && has(&words, b"small-1300000"));
+    assert!(!has(&words, b"the second, large"));
+}
+
 /// The size asked is one `camera/glimpse` takes: within its bounds, below its default.
 #[test]
 fn the_picture_is_asked_small() {
@@ -2550,6 +2622,8 @@ fn the_picture_is_asked_small() {
     use pai_msgs::camera_glimpse::{self, LEAST_SIDE, longest_asked};
     assert_eq!(longest_asked(&json!({ "longest": LONGEST })), Some(LONGEST));
     assert!((LEAST_SIDE..camera_glimpse::LONGEST).contains(&LONGEST));
+    let newest = crate::glimpse::NEWEST;
+    assert_eq!(longest_asked(&json!({ "longest": newest })), Some(newest));
 }
 
 /// The camera's answers as the stream takes them: a picture only with a good `Glimpse` and a
@@ -2561,7 +2635,7 @@ fn a_glimpse_is_taken_only_whole_and_small() {
     let good = json!({"width": 640, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(
         given_of(&good, Some(b"jpeg".to_vec())),
-        Given::Picture(b"jpeg".to_vec(), None)
+        Given::Picture(b"jpeg".to_vec(), None, None)
     );
     assert_eq!(given_of(&good, None), Given::Failed);
     assert_eq!(given_of(&good, Some(Vec::new())), Given::Failed);
@@ -2572,7 +2646,7 @@ fn a_glimpse_is_taken_only_whole_and_small() {
     let moved = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "changed_pct": 7});
     assert_eq!(
         given_of(&moved, Some(b"jpeg".to_vec())),
-        Given::Picture(b"jpeg".to_vec(), Some(7))
+        Given::Picture(b"jpeg".to_vec(), Some(7), None)
     );
     let wide = json!({"width": 5000, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(given_of(&wide, Some(b"jpeg".to_vec())), Given::Failed);
@@ -2589,7 +2663,7 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
         Given::NoPicture,
-        Given::Picture(b"jpeg".to_vec(), None),
+        Given::Picture(b"jpeg".to_vec(), None, None),
     ]));
     let served = std::sync::Arc::clone(&answers);
     let mut glimpses = Glimpses::start_with(move |calls| {
@@ -2608,7 +2682,10 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     glimpses.ask();
     // A second ask while the first is out, or within the third of a second, asks nothing more.
     glimpses.ask();
-    assert_eq!(take(&mut glimpses), Given::Picture(b"jpeg".to_vec(), None));
+    assert_eq!(
+        take(&mut glimpses),
+        Given::Picture(b"jpeg".to_vec(), None, None)
+    );
     glimpses.ask();
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(
@@ -2629,7 +2706,7 @@ fn a_picture_on_its_way_at_a_forget_is_let_go() {
     let mut glimpses = Glimpses::start_with(move |calls| {
         calls.serve(|| given.recv().unwrap_or(Given::Failed));
     });
-    let picture = |mark: u8| Given::Picture(vec![mark], None);
+    let picture = |mark: u8| Given::Picture(vec![mark], None, None);
     let within = |glimpses: &mut Glimpses| {
         let began = Instant::now();
         while began.elapsed() < Duration::from_millis(300) {
@@ -2671,6 +2748,7 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
             at_us,
             jpeg: jpeg.to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..Fresh::default()
     };
@@ -2717,6 +2795,7 @@ async fn a_failed_step_retried_after_no_picture_holds_none() {
             at_us: 1_000_000,
             jpeg: b"foo".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..called("look")
     };
@@ -2781,6 +2860,7 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..Fresh::default()
     };
@@ -2933,6 +3013,7 @@ async fn a_forget_drops_what_it_saw_before() {
             at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
+            large: None,
         }],
         ..Fresh::default()
     };
