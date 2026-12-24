@@ -43,11 +43,13 @@
 # The main board is HAT v1 or HAT v2, read at the start (input-check.py
 # --detect, recorded as HAT=); on v2 the prompts play on its speaker (the
 # ReSpeaker Lite, or the basic variant's USB DAC)
-# for this run only, the inputs are v2's lines, and the pins file is left as
-# it is (lampOS reads v1's), but for its privacy section: v2's is recorded
-# (PRIVACY_MAP) and written from V2_PRIVACY_FROM_BUILD on (PRIVACY_PINS).
-# A passed v2 unset run ends with hatv2/hatv2-setup.sh (HATV2_*): what the
-# lamp needs to run lampOS until lampOS has v2 support (#9865).
+# for this run only, the inputs are v2's lines, and lampOS's Controls gets
+# v2's wiring as soon as the board is read (hatv2/hatv2-controls.sh,
+# PRIVACY_PINS), so that a run that stops half way leaves the lamp with its
+# privacy slide the right way round, and marked for lampOS's updater as a
+# HAT v2 lamp. A passed v2 unset run ends with hatv2/hatv2-setup.sh
+# (HATV2_*): what else the lamp needs to run lampOS until lampOS has v2
+# support (#9865).
 #
 # lampOS's own updates are held from the run's first step on, and stay held
 # when it ends (lamp-updates.sh). The bench script that starts the run sends
@@ -69,9 +71,9 @@ REC=$DIR/factory.env; LOG=$DIR/factory-run.log; STATUS=$DIR/factory-run.status
 GAZE=${GAZE:-755,555}; NUDGE_TARGET=${NUDGE_TARGET:-2010}
 PINS=/etc/lampOS/controls/controls-pins.json; ENV_FILE=/etc/lampOS/body/lamp.env
 # The first lampOS build whose lamp-controls takes HAT v2's privacy section
-# (PL9 HIGH muted, below): 19998 (#9964). Empty: recorded, never written.
+# (PL9 HIGH muted): 19998 (#9964). Empty: the early way on every build.
 V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
-export V2_PRIVACY_FROM_BUILD   # hatv2-setup.sh reads it too
+export V2_PRIVACY_FROM_BUILD   # hatv2-controls.sh's
 [[ $MODE == unset || $MODE == selftest || $MODE == note ]] && [[ $ID =~ ^[0-9a-f]{4}$ ]] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 mkdir -p "$DIR"
 exec >>"$LOG" 2>&1
@@ -215,7 +217,7 @@ trap report EXIT
 
 # --- what an unset run holds, and lets go when it ends (cleanup, armed before anything is held) ---
 stage=waiting                               # run: the updates are held, and parts of the lamp may be stopped
-voice_on=no; input_pid=""
+voice_on=no; input_pid=""; board_read=no
 amp_pid=""                                  # HAT v2: the amp's holder
 V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
 # The voice holds the C-Media speaker (device_speaker), so every prompt failed
@@ -240,24 +242,70 @@ release_servos() {
   out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
   say "$out"
 }
+# HAT v2: a holder of v2's lines that the lamp has from an earlier run, held off for this one; it is stopped by the caller.
+own_off() {
+  local hold=/run/systemd/system/$1.service.d/zz-factory-hat-v2.conf
+  mkdir -p "${hold%/*}"
+  printf '%s\n' "# factory-run.sh (HAT v2): held off for the run" "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$hold"
+  V2_OWN+=("$1")
+}
+# HAT v2: lamp-controls held off, then v2's wiring put in its files (hatv2/hatv2-controls.sh), as soon as the board is read.
+# A lamp set up from the app has v1's, which reads this board's privacy slide backwards; a run that stopped before its end
+# left it so from the next power-on, and free to rename itself (24 Dec). Held off until the next boot, not only stopped:
+# lamp-voice Wants it, and input-check.py and servo-calibrate.py start again what they stopped. A runtime drop-in whose
+# condition never holds makes every start a no-op; /run is emptied at boot. Returns 1, with the reason in V2_WHY.
+CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf
+V2_MARK=/etc/lampOS/controls/controls-pins.before-hatv2-dev.json
+v2_wiring() {
+  local out rc vr
+  V2_WHY=""
+  mkdir -p "${CTL_HOLD%/*}"
+  printf '%s\n' "# factory-run.sh (HAT v2): this run reads v2's lines and holds line 37 itself; held off until the next boot" \
+    "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$CTL_HOLD"
+  systemctl daemon-reload
+  # The voice first, which the reload may just be starting again: one that listens on without lamp-controls keeps its
+  # microphones closed, also after a restart (#2818).
+  quiet_voice; systemctl stop lamp-voice
+  if systemctl is-active -q lamp-controls; then
+    systemctl stop lamp-controls || { V2_WHY="lamp-controls did not stop: it holds line 37 (the amp's mute)"; return 1; }
+  fi
+  systemctl start lamp-controls 2>/dev/null
+  systemctl is-active -q lamp-controls && { V2_WHY="lamp-controls could not be held off ($CTL_HOLD)"; return 1; }
+  rec "CONTROLS=held off until the next boot (HAT v2: this run reads the lines itself)"
+  [[ -f $HOME_DIR/hatv2/hatv2-controls.sh ]] || { V2_WHY="no $HOME_DIR/hatv2/hatv2-controls.sh: copy the kit again"; return 1; }
+  out=$(bash "$HOME_DIR/hatv2/hatv2-controls.sh" 2>&1); rc=$?; echo "$out"
+  mapfile -t vr < <(sed -n 's/^RECORD //p' <<<"$out"); rec ${vr[@]+"${vr[@]}"}
+  [[ $rc == 0 ]] || { V2_WHY=$(sed -n 's/^RECORD PRIVACY_PINS=FAIL: //p' <<<"$out"); V2_WHY=${V2_WHY:-$(tail -1 <<<"$out")}; return 1; }
+  # The early way's reader, new on this lamp, would take the slide's two lines, which this run reads itself.
+  if systemctl cat lamp-dev-privacy.service >/dev/null 2>&1 && [[ " ${V2_OWN[*]-} " != *" lamp-dev-privacy "* ]]; then
+    own_off lamp-dev-privacy; systemctl daemon-reload; systemctl stop lamp-dev-privacy
+  fi
+}
 cleanup() {
-  local u
+  local u own=() out
   # Stopped while it waited for an update of the lamp's own: that must not lose a part now (21233 refused for good, 24 Dec).
   [[ $stage == run ]] || { report; return; }
   body_off                                   # against the reloads below; stopped and let go at the end, as ever
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
+  # A run that failed in its first checks (no camera, the feed) has not read the board: a HAT v2 lamp gets its wiring now.
+  if [[ $board_read == no && ! -e $V2_MARK ]]; then
+    out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); echo "$out"
+    out=$(grep -m1 '^HAT=v[12] ' <<<"$out") && rec "$out"
+    if [[ $out == "HAT=v2 "* ]]; then v2_wiring || say "WARN HAT v2: $V2_WHY"; fi
+  fi
   # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
   # holders of v2's lines back, the amp's after the run's holder let line 37 go.
   if [[ ${#V2_OWN[@]} -gt 0 && $v2_setup_done != yes ]]; then
-    for u in "${V2_OWN[@]}"; do rm -f "/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf"; done
-    systemctl daemon-reload; systemctl start "${V2_OWN[@]}" 2>/dev/null
+    for u in "${V2_OWN[@]}"; do
+      rm -f "/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf"
+      [[ -e /etc/systemd/system/$u.service ]] && own+=("$u")   # hatv2-controls.sh deletes the early way's reader
+    done
+    systemctl daemon-reload; (( ${#own[@]} )) && systemctl start "${own[@]}" 2>/dev/null
   fi
-  # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
-  # again. It reads v2's floating line 100 as v1's reset button (phantom reset
-  # presses: a wipe once setup is done, #9865); it comes back with a reboot,
-  # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
+  # HAT v2: lamp-controls stays held off (CTL_HOLD) and is NOT started again: it comes back with a boot, on v2's lines,
+  # or when a passed run ends with hatv2-setup.sh (below).
   [[ $voice_on == yes ]] && systemctl start lamp-voice
   # Every unset run ends with torque off on all five, a passed one too (the
   # hardware lead, 23 Dec): lamp-body, started above to check it runs on the
@@ -422,11 +470,7 @@ card_start
 # PL5), as lamp-controls is below; hatv2-setup.sh lets them go on a pass,
 # cleanup on a fail. Only such a lamp has these units.
 for u in lamp-amp-auto lamp-dev-privacy lamp-hatv2-reset; do
-  systemctl cat "$u.service" >/dev/null 2>&1 || continue
-  hold=/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf
-  mkdir -p "${hold%/*}"
-  printf '%s\n' "# factory-run.sh (HAT v2): held off for the run" "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$hold"
-  V2_OWN+=("$u")
+  systemctl cat "$u.service" >/dev/null 2>&1 && own_off "$u"
 done
 if (( ${#V2_OWN[@]} )); then
   systemctl daemon-reload
@@ -436,8 +480,11 @@ fi
 out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); rc=$?; echo "$out"
 HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 [[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
-export HAT
+export HAT; board_read=yes
 rec "$(grep -m1 '^HAT=' <<<"$out")"
+# HAT v2's wiring at once, before anything can fail or reboot the lamp: from here on its privacy slide is read the right way
+# round at every power-on, and lampOS's updater knows it for a HAT v2 lamp.
+if [[ $HAT == v2 ]]; then v2_wiring || fail "HAT v2: $V2_WHY"; fi
 
 # HAT v2: the fan test and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
 # read only at boot (kyle-aus, 23 Dec: "need test fan, fan speed, cpu stress test, pass, before
@@ -514,8 +561,8 @@ else
   # prompt plays (MUTE_AMP, gpiochip0 line 37, low; high again after 2 s of
   # quiet). Only this run's aplay sees it: an aplay first on PATH gives it a
   # HOME whose .asoundrc replaces device_speaker; lampOS's /etc/asound.conf is
-  # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it is
-  # held off for the rest of this boot (cleanup above).
+  # not touched. lamp-controls is held off for the rest of this boot
+  # (v2_wiring): before that it holds line 37 as a v1 pad.
   # The basic variant (the handoff's asound.conf.basic) has a USB DAC in the
   # ReSpeaker's place, driving the same amp. hatv2/dac.sh finds it on every run,
   # whatever its make (the one USB card that plays and is not the camera or the
@@ -562,21 +609,6 @@ EOF
   printf '#!/bin/sh\nHOME=%s exec /usr/bin/aplay "$@"\n' "$V2_AUDIO" >"$V2_AUDIO/bin/aplay"
   chmod 0755 "$V2_AUDIO/bin/aplay"
   export PATH=$V2_AUDIO/bin:$PATH
-  # Held off until the next boot, not only stopped: lamp-voice Wants it, and
-  # input-check.py and servo-calibrate.py start again what they stopped. A
-  # runtime drop-in whose condition never holds makes every start a no-op;
-  # /run is emptied at boot.
-  CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf
-  mkdir -p "${CTL_HOLD%/*}"
-  printf '%s\n' "# factory-run.sh (HAT v2): lamp-controls reads v1's lines, v2's floating line 100 as reset (#9865)" \
-    "# held off until the next boot" "[Unit]" "ConditionPathExists=/run/lamp-test/hat-v2-controls-never" >"$CTL_HOLD"
-  systemctl daemon-reload
-  if systemctl is-active -q lamp-controls; then
-    systemctl stop lamp-controls || fail "HAT v2: lamp-controls did not stop: it holds line 37 (the amp's mute)"
-  fi
-  systemctl start lamp-controls 2>/dev/null
-  systemctl is-active -q lamp-controls && fail "HAT v2: lamp-controls could not be held off ($CTL_HOLD)"
-  rec "CONTROLS=held off until the next boot (HAT v2: lampOS reads v1's lines, line 100 as reset; #9865)"
   # The holder says READY once line 37 is its own (muted); its error, if any, goes to amp.err.
   rm -f "$V2_AUDIO/amp.ready" "$V2_AUDIO/amp.err"
   AMP_CARD=$AMP_CARD READY=$V2_AUDIO/amp.ready python3 - 2>"$V2_AUDIO/amp.err" <<'EOF' &
@@ -643,6 +675,7 @@ EOF
     why=$(tail -1 "$V2_AUDIO/amp.err" 2>/dev/null)
     fail "HAT v2: the amp's mute (line 37) could not be held, the prompts would be silent: ${why:-the holder was not ready in 8 s}"
   fi
+  quiet_voice                                # a reload above may have brought it back, and on a rerun it plays on this card
   # The softvol control comes with the first open: a second of silence, then the level.
   # A card just renamed by udev (basic: lamp_dac) can refuse its first open
   # for a moment (lamp-1baa, 10 Dec; the same open worked by hand after): 5 tries.
@@ -795,34 +828,6 @@ rec "${inputs[@]}"
 # and its old ones' failed touches would have failed it again.
 [[ $rc == 0 ]] || { rm -f "$DIR/cal-touch.json"; fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"; }
 rec "FACTORY_4C2=PASS"
-
-# HAT v2's privacy slide (the hardware lead 9 Dec, read on lamp-9e5f): privacy
-# ON is the slide's position 2, PL9 high and PL4 low (hat-v2/pinmap.md). lampOS
-# reads the slide from the pins file's privacy section. Before 19998 it takes
-# only v1's, chip 1 line 9 LOW muted (any other section fails the whole pins
-# file), so it reads the v2 slide backwards; from 19998 (#9964) it takes the
-# section as written. v2's section, PL9 HIGH muted (a lost contact or a slide
-# between positions reads muted too), is recorded on every v2 lamp, and
-# written into the lamp's own pins file, which updates and the reset keep,
-# from V2_PRIVACY_FROM_BUILD on. lamp-controls is held off for this boot on
-# v2 (above) and reads it at the next one.
-if [[ $HAT == v2 ]]; then
-  V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
-  rec "PRIVACY_MAP=v2: privacy ON = slide position 2 (PL9 high, PL4 low): $V2_PRIVACY"
-  build=$(sed -n 's/^BUILD=//p' "$REC")
-  if [[ $V2_PRIVACY_FROM_BUILD =~ ^[0-9]+$ && $build =~ ^[0-9]+$ ]] && (( build >= V2_PRIVACY_FROM_BUILD )); then
-    keep=$PINS.before-v2-privacy-$(date +%Y%m%d-%H%M%S)
-    cp -p "$PINS" "$keep" || fail "the pins file could not be kept before the v2 privacy section"
-    { jq --argjson p "$V2_PRIVACY" '.privacy = $p' "$PINS" >"$PINS.new" &&
-      chmod "$(stat -c %a "$PINS")" "$PINS.new" && mv "$PINS.new" "$PINS"; } ||
-      fail "the v2 privacy section could not be written into $PINS"
-    jq -e --argjson p "$V2_PRIVACY" '.privacy == $p' "$PINS" >/dev/null ||
-      fail "$PINS does not hold the v2 privacy section after writing it"
-    rec "PRIVACY_PINS=written (lampOS $build, V2_PRIVACY_FROM_BUILD=$V2_PRIVACY_FROM_BUILD; the old file kept as $keep)"
-  else
-    rec "PRIVACY_PINS=not written: lampOS $build takes v1's section only, and reads this slide backwards (V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD:-unset})"
-  fi
-fi
 
 status "RUNNING 4c3 update key"
 speak factory_key_next
