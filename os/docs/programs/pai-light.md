@@ -26,7 +26,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
 | `light/reached` | – | `pai-voice` |
-| `light/request` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-skills` |
+| `light/request` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills` |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 

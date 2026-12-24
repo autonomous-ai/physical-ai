@@ -158,9 +158,13 @@ struct Ended {
 
 impl Ended {
     /// The end of a request passed over. None for a note, which no actor plays (it is passed over
-    /// only when it has no words), and for an intention, which is asked of nobody.
+    /// only when it has no words), for an intention, which is asked of nobody, and for the light of
+    /// a feeling, which is no act of its own.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
+        if request.cause.as_deref() == Some(ActRequest::FEELING) {
+            return None;
+        }
         let named = |verb: &str, on: Option<&str>| {
             RobotOutcome::act(verb, on).unwrap_or_else(|| verb.to_owned())
         };
@@ -806,6 +810,7 @@ impl Act {
         match ask {
             turns::Ask::Light {
                 id,
+                from,
                 cause,
                 light,
                 pattern,
@@ -814,13 +819,17 @@ impl Act {
                 back,
                 priority,
             } => {
-                lit(
-                    &mut self.lit,
-                    priority,
-                    &light,
-                    back,
-                    pai_ipc::monotonic_us().saturating_add(lasts_us),
-                );
+                let mood = from == pai_msgs::ActFrom::Expression;
+                // What a stop gives back: the mood's own light it leaves.
+                if !mood {
+                    lit(
+                        &mut self.lit,
+                        priority,
+                        &light,
+                        back,
+                        pai_ipc::monotonic_us().saturating_add(lasts_us),
+                    );
+                }
                 let shown = Shown {
                     light,
                     pattern,
@@ -828,9 +837,12 @@ impl Act {
                     lasts_us,
                     back,
                 };
-                if let Err(error) = light_request(&id, cause.as_deref(), shown, priority)
-                    .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
-                {
+                let sent = light_request(&id, cause.as_deref(), shown, priority)
+                    .map(|request| if mood { of_the_mood(request) } else { request })
+                    .and_then(|request| {
+                        self.lights.publish_json(pai_ipc::monotonic_us(), &request)
+                    });
+                if let Err(error) = sent {
                     (self.note)(format!("act/request {id}: light not sent: {error}"));
                     let ended = Ended {
                         ask: id,
@@ -1365,6 +1377,22 @@ fn light_request(
         serde_json::from_value(asked).map_err(|error| bad(error.to_string()))?;
     request.check().map_err(|error| bad(error.0))?;
     Ok(request)
+}
+
+/// The mood's light (`from: expression`), under a name of its own for each
+/// cause: the ring keeps one light for each asker, the newest, so a feeling
+/// renewed under [`SOURCE`] would end what the mind asked. A feeling's carries
+/// no id, so the ring tells no end of it ([`ActRequest::FEELING`]).
+fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
+    request.claim.source = match &request.cause {
+        Some(cause) => format!("expression-{cause}"),
+        None => "expression".to_owned(),
+    };
+    if request.cause.as_deref() == Some(ActRequest::FEELING) {
+        request.id = None;
+        request.cause = None;
+    }
+    request
 }
 
 /// `act/ask`'s refusal, with its short code.
@@ -2730,6 +2758,34 @@ mod tests {
     /// A light is an ask of its own, with its id and cause, so the ring
     /// tells how it went; a `settle` gives the light back with no id and its
     /// claim already lapsed, and is never told itself as dropped.
+    /// Each cause of the mood's has a name of its own at the ring, never the
+    /// mind's, so a feeling renewed twice a second ends no light the mind asked.
+    #[test]
+    fn the_moods_light_goes_under_its_own_name() {
+        let sent = |id: &str, cause: &str| {
+            let shown = Shown {
+                light: warm(),
+                pattern: None,
+                fade_ms: None,
+                lasts_us: 1_000_000,
+                back: false,
+            };
+            of_the_mood(light_request(id, Some(cause), shown, Priority::Idle).unwrap())
+        };
+        let glow = sent("feeling-1", ActRequest::FEELING);
+        glow.check().unwrap();
+        assert_eq!(glow.claim.source, "expression-feeling");
+        assert_eq!(
+            (glow.id, glow.cause),
+            (None, None),
+            "its end is told to nobody"
+        );
+        let lift = sent("notice-1", "notice");
+        lift.check().unwrap();
+        assert_eq!(lift.claim.source, "expression-notice");
+        assert_eq!(lift.id.as_deref(), Some("notice-1"));
+    }
+
     #[test]
     fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
         let shown = |back: bool, lasts_us: u64| Shown {
