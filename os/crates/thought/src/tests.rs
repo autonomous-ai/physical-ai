@@ -1157,6 +1157,56 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
     }
 }
 
+/// The stream's history shows none of what was left to the talker: the model writes again what it
+/// sees it wrote (core-loop-m2's count on #12831, 24 Dec).
+#[tokio::test]
+async fn what_was_left_to_the_talker_is_not_in_the_streams_history() {
+    let model = Scripted::new(vec![
+        Turn::says(&[
+            "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
+        ]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), heard("what time is it?"));
+    until_said(&mut stream, 2, &awake()).await;
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    // All but the opening, whose examples have a talk.
+    let told = json!(model.asked()[1].messages[1..]).to_string();
+    assert!(told.contains("- body: nod"), "{told}");
+    assert!(!told.contains("tell him the time"), "{told}");
+}
+
+#[test]
+fn a_record_without_an_action_is_a_record_still() {
+    for (text, left) in [
+        (
+            "thought: x\nactions:\n- body: nod\n- talk: hi",
+            "thought: x\nactions:\n- body: nod",
+        ),
+        (
+            "thought: x\nactions:\n- talk: hi\n",
+            "thought: x\nactions: none",
+        ),
+        ("thought: x\nactions: talk: hi", "thought: x\nactions: none"),
+    ] {
+        let record = record::parse(text).unwrap();
+        let talks: Vec<usize> = (record.actions.iter().zip(&record.lines))
+            .filter(|(act, _)| act.kind == Kind::Talk)
+            .map(|(_, line)| *line)
+            .collect();
+        let without = record::without(text, &talks);
+        assert_eq!(without, left);
+        assert!(record::parse(&without).is_ok());
+    }
+    // Nothing left out: the model's own words, byte for byte.
+    assert_eq!(
+        record::without("actions:\n- body: nod\n", &[]),
+        "actions:\n- body: nod\n"
+    );
+}
+
 /// Work a person asked for is the talker's to start. Work of its own idea is offered by a talk.
 #[tokio::test]
 async fn work_a_person_asked_for_is_left_to_the_talker() {

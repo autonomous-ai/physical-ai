@@ -340,7 +340,10 @@ for (`record::ASKED`). **What a person says to the lamp is the talker's alone** 
 none of it. A `talk`, a `task` and an act marked `(asked)` belong to the line the step is about. When
 the step says that line was for the lamp, or `pai-call` called it, they are left out of the step
 (`stream::its_own`) before the rest is packaged, and the journal counts them (`N action(s) left to the
-talker`). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
+talker`). The stream's history keeps
+the step without them (`record::without`), as the model writes again what it sees it wrote: with the
+old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
+(core-loop-m2, 24 Dec). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:

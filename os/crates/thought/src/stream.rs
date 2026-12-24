@@ -1889,18 +1889,22 @@ impl Stream {
                     }
                     // The lines judged, what answers them is left out before the rest is packaged:
                     // the step's move and light would go with its talk.
+                    let mut theirs = Vec::new();
                     let record = record.map(|record| {
                         let called = |line: &str| {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (record, theirs) = its_own(record, said.as_ref(), called);
-                        if theirs > 0 {
-                            out.push(Out::TheTalkers(running.id, theirs));
+                        let (record, left_out) = its_own(record, said.as_ref(), called);
+                        if !left_out.is_empty() {
+                            out.push(Out::TheTalkers(running.id, left_out.len()));
                         }
+                        theirs = left_out;
                         // A glance goes left, then right, as a person's would.
                         record::packaged(record, running.id % 2 == 1)
                     });
+                    // Its history shows none of them either, or it writes them again.
+                    let text = record::without(&text, &theirs);
                     match record {
                         Ok(record) => {
                             if !record.dropped.is_empty() {
@@ -2210,26 +2214,31 @@ fn about(
     })
 }
 
-/// The step's own actions, and how many were left out as the talker's: words said to the lamp are
-/// the talker's alone (the product owner, 24 Dec, #12831 c8029674363), which hears the same line,
-/// answers it and does what they asked. Asked here too, a person had two answers, and the stream
-/// asked its own again at each new line. A line is said to the lamp when the step says so
-/// (`for me`), or `pai-call` does (`called`). Whatever a step does beside any other line is its own
-/// idea, and answers nobody.
+/// The step's own actions, and the lines of the model's text that asked the ones left out as the
+/// talker's ([`record::Record::lines`]): words said to the lamp are the talker's alone (the product
+/// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
+/// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
+/// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
 fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
-) -> (record::Record, usize) {
+) -> (record::Record, Vec<usize>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
-    let before = record.actions.len();
+    let mut theirs = Vec::new();
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
+        let written = lines.next();
         let line = action.answers.take();
-        line.is_none_or(|line| !for_me && !called(&line))
+        let own = line.is_none_or(|line| !for_me && !called(&line));
+        if !own {
+            theirs.extend(written);
+        }
+        own
     });
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
-    let theirs = before - record.actions.len();
     (record, theirs)
 }
 
