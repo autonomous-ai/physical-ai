@@ -1607,7 +1607,6 @@ struct Shared {
     scoped_tools: Option<ScopedToolRunner>,
     requested_audio: Option<(String, RequestedAudioRunner)>,
     system: System,
-    after_forget_instruction: String,
     scoped_system: Option<ScopedSystem>,
     /// Without scoped context, the turn's `system` given its line's lease,
     /// read only for the typed name (#2602, [`Engine::reading_the_lease_for_the_name`]).
@@ -1662,81 +1661,22 @@ struct Shared {
     /// [`Engine::holding_answers`]: a spoken turn answered only with a
     /// holding phrase sends `HoldingAnswer`.
     holding_answer: bool,
-    /// [`Engine::saying_once`]: a round that said words before its calls
-    /// tells the next one so ([`said_once_note`]).
-    said_once: bool,
-    /// [`Engine::declining_in_words`]: a reply to a line told
-    /// `worker::CONVERSATION_ALONE` that opens with "not for me" is
-    /// `not_for_me`.
-    declines_in_words: bool,
     /// [`Engine::declining_silently`]: on a spoken line that may not be for
     /// the lamp, round 1's words wait for its end, and a decline says
     /// nothing (#3945).
     declines_silent: bool,
-    /// [`Engine::holding_round_one_when`]: with `declines_silent`, whether a
-    /// request's round 1 words wait; none, every such line's do.
-    round_one_held: Option<Busy>,
-    /// [`Engine::speaking_tags`]: each piece of a reply is cut into what
-    /// the voice is given and the lamp's words; `Some(true)` when the voice
-    /// reads tags.
-    speech_tags: Option<bool>,
-    /// [`Engine::saying_checking`] (#4684).
-    checking_line: bool,
-    /// [`Engine::saying_while_recalling`] (#9784).
-    recall_line: bool,
-    /// [`Engine::saying_at_once`] (#2135).
-    say_at_once: bool,
     /// [`Engine::rendering_make_opening`] (#7554).
     make_opening_ahead: bool,
-    /// [`Engine::checking_action_claims`] (#5215).
-    action_claims: bool,
-    /// [`Engine::checking_worded_claims`] (#5215).
-    worded_claims: bool,
     /// [`Engine::telling_made_not_on`] (#7270).
     made_not_on: bool,
     /// [`Engine::telling_desk_noticing`] (#7767): seen activity's file.
     desk_noticing: Option<std::path::PathBuf>,
-    /// [`Engine::checking_doing_claims`] (#7285).
-    doing_claims: bool,
-    /// [`Engine::checking_keep_claims_whole`] (#7878).
-    keep_whole: bool,
-    /// [`Engine::checking_nudge_claims`] (#7878).
-    nudge_claims: bool,
-    /// [`Engine::reading_made_names`] (#7683).
-    made_names: Option<MadeNames>,
-    /// [`Engine::checking_live_facts`] (#7605).
-    live_facts: bool,
-    /// `PAI_LOOK_FIGURES_SEEN=on`
-    /// ([`Engine::asking_figures_off_the_picture`]).
-    look_figures_seen: bool,
-    /// With the make's one run path ([`Engine::waiting_on_one_path`],
-    /// #7371): how long after its waiting line a make with no answer yet
-    /// says [`crate::make_skill_agent::LONG_WAIT_LINE`], once; none is
-    /// off, today's line and no second.
-    one_path_wait: Option<Duration>,
-    /// [`Engine::running_on_after`] (#6811): how long after its waiting
-    /// line a make with no answer yet is let run on, the turn ending after
-    /// [`crate::long_make::RUN_ON_LINE`]; none is off, as before.
-    run_on_after: Option<Duration>,
-    /// [`Engine::asking_again_for_no_words`] (#3704).
-    no_words_again: bool,
-    /// [`Engine::answering_cut_words_a_decline_leaves`] (#5961).
-    cut_ask_answered: bool,
-    /// The line let out whose cut words wait on its answer
-    /// (`PAI_CUT_ASK_ANSWERED`): still set when [`answer`] returns, its
-    /// answer only declined, and they are answered in its place.
-    declined_in_place: Mutex<Option<u64>>,
     /// The words cut short just before the last spoken line, none of their
     /// answer heard and not joined to it, the line begun within
     /// [`JOIN_WITHIN`] of their end (#7976, with `PAI_MAKE_NO_ASKS`): told
     /// beside its words in its first chat round, and kept so a line that
     /// cuts it short in turn is told them too ([`keep_split_before`]).
     split_before: Mutex<Option<SplitBefore>>,
-    /// The words cut short and the line that cut them, by request, when
-    /// the join's verdict told the two apart: two faces seen speaking them,
-    /// or two voices by their prints ([`Joined::told_apart`]). Such a line
-    /// is never held as a split one (#7976).
-    cut_told_apart: Mutex<Option<(u64, u64)>>,
     /// A first round that carries a picture waits up to
     /// [`LOOK_WAITS_WITHIN`] ([`Engine::waiting_longer_for_looks`]).
     look_waits_longer: bool,
@@ -1771,8 +1711,6 @@ struct Shared {
     simple_call: bool,
     /// The sounds made while a first round is awaited, when switched on.
     cues: Option<Arc<Cues>>,
-    /// `PAI_BUSY_FOLLOW_UP_RENEWS=on` ([`Engine::cueing_every_tool`]).
-    every_tool_cued: bool,
     /// With it, the request whose tool calls made their round's sound.
     tool_cued: Mutex<Option<u64>>,
     /// [`DOWN_LINE`], when switched on.
@@ -1796,13 +1734,6 @@ struct Shared {
     /// A cut-in that ended the lamp's answer with no words is answered
     /// [`crate::cut_in_wordless::LINE`] (`PAI_CUT_IN_WORDLESS_ASKS`).
     wordless_asks: bool,
-    /// The eyes' looks a wordless cut-in is read against: with no face seen
-    /// speaking it, it is not asked [`crate::cut_in_wordless::LINE`]
-    /// (`PAI_SAID_TO_ME`, [`Engine::asking_wordless_only_seen_speaking`]).
-    wordless_eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    /// When [`crate::cut_in_wordless::LINE`] was said last, by the engine's
-    /// clock: not again within [`crate::cut_in_wordless::AGAIN_AFTER`].
-    wordless_asked_at: Mutex<Option<Instant>>,
     /// Each chat request of a cut-in's turn writes its prompt's journal
     /// block ([`crate::cut_in_prompt_log`], `PAI_CUT_IN_PROMPT_LOG`).
     prompt_log: bool,
@@ -1814,20 +1745,10 @@ struct Shared {
     /// prompt's words are journaled ([`Self::prompt_log`]).
     private_now: AtomicBool,
     setup_authority: Mutex<Option<(u64, u64)>>,
-    /// The newest request whose turn called [`crate::made_skill::MAKE`],
-    /// and when, by the engine's clock: while that make is under way, or its
-    /// line is still to be said ([`crate::make_skill_local::pending`]), and
-    /// at most [`crate::make_skill_local::MAKE_WITHIN`] after the call, a
-    /// wordless cut of a later line is never asked
-    /// [`crate::cut_in_wordless::LINE`] ([`Shared::quiet_for_a_make`]).
-    made_by: Mutex<Option<(u64, Instant)>>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
     /// The wait before the care line's next render ahead.
     care_pause: Arc<ahead::Pause>,
-    /// A turn after a quiet spell opens with [`ANNOUNCEMENT`]: not when
-    /// this route is the lamp's only voice (`PAI_VOICE_ROUTE=second`).
-    announce: bool,
     /// The words last heard, with their request: a request that goes on
     /// from one given up after an early end begins with them.
     heard_last: Mutex<Option<(u64, String)>>,
@@ -1837,34 +1758,15 @@ struct Shared {
     lamp_said: Mutex<(u64, String)>,
     /// The stop to be told (`after_stop`), with the request it is for.
     stop_untold: Mutex<Option<StopToTell>>,
-    /// A held line is asked for the calls done though it is held
-    /// ([`Engine::doing_though_held`]).
-    though_held: bool,
     /// Words cut short are not answered in a held line's place when either
     /// opens with a word said to a person ([`Engine::letting_go_cut_words_said_to_a_person`]).
     cut_to_a_person: bool,
-    /// With `PAI_STAFF_NOTE=on`: the note for words that name the staff.
-    staff: Option<StaffNote>,
     /// With `PAI_OWNER_PLACE=on`: the note for words that need a place
     /// ([`Engine::noting_the_place`]).
     place: Option<StaffNote>,
-    /// With `PAI_SERVICES_TOLD=on`: the note for the owner's line naming
-    /// what is linked in the app's Connectors ([`Engine::telling_what_is_linked`]).
-    linked: Option<Remembered>,
-    /// With `PAI_SERVICE_RECORDS_TOLD=on`: the note for the owner's line
-    /// with their recent service records ([`Engine::telling_service_records`]).
-    records: Option<Remembered>,
     /// What memory holds that may fit a spoken request's words
     /// ([`Engine::remembering`]).
     remembered: Option<Remembered>,
-    /// With `PAI_MEMORY_DONT_KNOW_RECALLS=on`: the person's own kept
-    /// things that fit a spoken request's words, searched when its reply
-    /// opens with a don't-know ([`Engine::recalling_before_a_dont_know`]).
-    dont_know: Option<Remembered>,
-    /// With `PAI_MEMORY_EVENTS`: the line a session's first turn, a
-    /// greeting alone, is given for a dated follow-up
-    /// ([`Engine::asking_after_events`], #2805, #2602 22 Oct 22:17).
-    event_turn: Option<Remembered>,
     /// The note's section to cut for a withheld dated follow-up
     /// ([`Engine::asking_after_events`]).
     event_withheld: Option<EventWithheld>,
@@ -1878,71 +1780,17 @@ struct Shared {
     /// The note for the first line said after the lamp's own news
     /// ([`Engine::noting_after_news`], #8701).
     after_news: Option<NameNote>,
-    /// Whether a line is an unnamed follow-up to words that asked nothing
-    /// ([`Engine::telling_unasked_follow_ups`]).
-    unasked_follow_up: Option<Busy>,
-    /// Which skill a heard line asks what it uses: read back in code
-    /// before round 1 ([`Engine::reading_back_by_words`]).
-    read_back_asked: Option<ReadBackAsked>,
-    /// The skill a heard line plainly asks for by its name: called in code
-    /// as round 1 ([`Engine::calling_skills_named`]).
-    skill_named: Option<SkillNamed>,
     /// The running apps, for a spoken line that says one's trigger: started
     /// in code, before any model ([`Engine::starting_apps_by_words`]).
     apps_by_words: Option<crate::app_triggers::AppStart>,
-    /// Whether words name one of the skills made on the lamp, by its name
-    /// ([`Engine::knowing_made_names`]).
-    made_named: Option<MadeNamed>,
-    /// Whether a made skill, by its name, is among those the matcher reads
-    /// ([`Engine::knowing_made_read`]), for the made-skill miss line.
-    made_read: Option<MadeNamed>,
-    /// A called skill's own ask phrases: a line that holds one that asks to
-    /// play is an ask for its recording ([`Engine::playing_for_skill_asks`]).
-    skill_asks: Option<SkillAsks>,
-    /// With the tasks part: the agent a spoken line's words name for the
-    /// work, whose round 1 answered in words alone is asked again once
-    /// ([`Engine::catching_named_agents`], #6547 (1b)).
-    named_agent: Option<NamedAgent>,
-    /// Whether such a line is handed to that agent in code as round 1
-    /// ([`Engine::handing_named_agents_the_line`], #7269).
-    named_agent_takes_line: bool,
-    /// The requests so asked again: once each, never a loop.
-    named_asked_again: crate::agent_tasks::AskedAgain,
-    /// A test's copy of each named-ask journal line ([`Shared::named_ask_said`]).
-    #[cfg(test)]
-    named_ask_journal: Option<Arc<Mutex<Vec<String>>>>,
-    /// A test's copy of each end-of-request line for a make refused for
-    /// the person's own words ([`Shared::their_ask_after_said`], #8451).
-    #[cfg(test)]
-    their_ask_journal: Option<Arc<Mutex<Vec<String>>>>,
     /// Whether a request was judged in a busy room ([`Engine::judging_busy`]):
     /// a line that may follow on from the lamp is not told so there.
     busy: Option<Busy>,
-    /// Whether a request began with the lamp's name said to a face turned
-    /// to the lamp ([`Engine::answering_named_to_a_face`]).
-    named_to_a_face: Option<Busy>,
-    /// The note on whether a line called the lamp by name.
-    call_note: Option<CallNote>,
     /// Whether the lamp's name was heard since a time.
     name_sounded: Option<NameSounded>,
-    /// Whether pai-name heard the name in a request's line (#3504 N4).
-    name_fired: Option<NameFired>,
     /// Whether pai-name heard the name as a request's line began
     /// ([`Engine::knowing_the_name_led`]).
     name_led: Option<NameFired>,
-    /// With the tasks part: the note that a prepared task waits for a yes.
-    task_waiting: Option<WaitingNote>,
-    /// With the tasks part: a heard plain no drops the task waiting (#6582).
-    task_declined: Option<TaskDeclined>,
-    /// With the tasks part: a heard whole plain yes starts the task waiting
-    /// in code, before the chat round (#7027).
-    task_yes: Option<TaskYes>,
-    /// With the tasks part: the note that work handed over is still open
-    /// (#7930).
-    open_work: Option<OpenWorkNote>,
-    /// With the setup walk: a line that spells the person's name, told how
-    /// to say it back ([`Engine::noting_a_spelled_name`]).
-    spelled_name: Option<WordsNote>,
     /// With `PAI_AIR_FACTS=on`: the air's note, when it is due, and what
     /// is told once that request's answer begins to be heard.
     air: Option<(TaskNote, AirHeard)>,
@@ -1951,17 +1799,8 @@ struct Shared {
     air_said: Option<Arc<dyn Fn(u64) + Send + Sync>>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
     did: Option<LampDid>,
-    /// Calls held as not said to the lamp ([`Engine::holding_calls`]).
-    hold: Option<CallHold>,
-    /// Said starts held as not said to the lamp
-    /// ([`Engine::holding_said_starts`]).
-    said_hold: Option<SaidHold>,
     /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
     words_heard: Option<WordsHeard>,
-    /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
-    look_by_call: bool,
-    /// [`Engine::looking_before_words`] (`PAI_LOOK_BEFORE_WORDS`).
-    look_before_words: bool,
     /// [`Engine::saying_looks_at_once`] (`PAI_LOOK_SAYS_AT_ONCE`).
     look_says_at_once: bool,
     /// The spoken line that said the look's phrase as its round was asked
@@ -1974,19 +1813,9 @@ struct Shared {
     /// by its answer ([`said_at_once_for`]): set as it is begun, before its
     /// task, so the answer never races the mark.
     look_turn_at_once: Mutex<Option<u64>>,
-    /// `PAI_LOOK_ASKED_FORCED=on` ([`Engine::telling_spoken_turns`]):
-    /// whether the request asked now is a person's spoken line, which alone
-    /// the look's force reads.
-    look_spoken: Option<Arc<AtomicBool>>,
-    /// A skill's answer with `"look": true` asks for the turn's look
-    /// ([`Engine::looking_for_skills`]): which calls go to the skills.
-    skill_look: Option<SkillCall>,
     /// A push on the body during a skill's search ends it for this route
     /// too ([`Engine::stopping_searches_by_hand`], #2904).
     search_pushed: Option<Arc<Mutex<crate::search_pushed::SearchPushed>>>,
-    /// A spoken turn's chat begins on the line's early words
-    /// ([`Engine::preparing`]).
-    prepare: bool,
     /// The coordinator is told whether a line's words so far end unfinished
     /// ([`Engine::telling_unfinished_words`]).
     unfinished_words: bool,
@@ -2061,12 +1890,6 @@ struct Shared {
     care: Option<Arc<crate::care_line::Care>>,
     spare: Mutex<Option<Kept>>,
     spares: AtomicU64,
-    /// The last send try's attempt id ([`send_attempt_in_context`], #5853).
-    send_attempts: AtomicU64,
-    /// The send tries [`sent_with_words`] put in carried rounds, by attempt
-    /// id, the newest [`crate::services::RECEIPTS_KEPT`]: a call id alone
-    /// may be a finished round's other call's (the P3 on #5863).
-    carried_attempts: Mutex<std::collections::VecDeque<u64>>,
     /// The write's send under way, or answered, for a turn a newer line may
     /// cut before its round is carried ([`SentWrite`], #5853).
     sent_write: Mutex<Vec<SentWrite>>,
@@ -2223,10 +2046,6 @@ struct Shared {
     /// The answer's first piece goes once this many words have come
     /// ([`Engine::cutting_first_words`]).
     first_words: Option<usize>,
-    /// The answer's first piece goes at its `!` or `?` without waiting for
-    /// the next piece (#9658, [`net::Sentences::at_mark`]); off only in tests
-    /// ([`Engine::cutting_first_at_mark`]).
-    first_at_mark: bool,
     /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`,
     /// [`crate::speaking_faces`]): the eyes' looks and their known answer.
     speaking: Option<(
@@ -2244,13 +2063,6 @@ struct Shared {
     /// (`photo_face_yes`, `photo_face_no`): a yes is held for it
     /// ([`a_yes_held`]) within [`crate::photo_faces::ANSWER_WITHIN`].
     photo_asked_at: Mutex<Option<Instant>>,
-    /// The save a held one ran: its request, name and answer, so a model
-    /// call after the yes never saves twice.
-    saved_by_hold: Mutex<Option<(u64, String, Value, Instant)>>,
-    /// When a face save last kept a face, the model's or a held one's, so
-    /// a yes to the read-back with no save called never saves twice
-    /// ([`yes_save`]).
-    face_kept_at: Mutex<Option<Instant>>,
     /// A face rename's yes judged by its guards and a rename held for it
     /// (`PAI_NAMES_RENAME_YES`, #5485, [`Engine::holding_renames_for_yes`]).
     rename_yes: bool,
@@ -2267,14 +2079,6 @@ struct Shared {
     /// Where a held save reads what was said; the thread's window when
     /// unset ([`said_window`]).
     said_window: Option<SaidWindow>,
-    /// Whether onboarding's "who you are" is open, for a yes to the
-    /// read-back with no save called ([`yes_save`]); the walk's file when
-    /// unset.
-    setup_open: Option<SetupOpen>,
-    /// A face kept with nothing asked (`PAI_FACE_NO_ASK`, names checked,
-    /// [`Engine::keeping_faces_unasked`]): a yes at setup runs no save and
-    /// asks no face question ([`yes_save`]).
-    face_no_ask: bool,
     /// Where the eyes read speaking (`PAI_EYES_SPEAKING=on`): the eyes'
     /// looks and their known answer, and a held keep's yes counts only from
     /// the held person's face seen saying it (#2377). A held forget's yes
@@ -2283,17 +2087,6 @@ struct Shared {
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
     )>,
-    /// A reply that says it saved their face with no `remember_my_face`
-    /// call is a keep claim with no keep (`PAI_MEMORY_KEEP_ASKED`, #5141
-    /// row 8, [`Engine::claiming_faces`]).
-    face_claims: bool,
-    /// A keep the round right after it doubts is taken back and held for
-    /// their yes (`PAI_MEMORY_DOUBT_UNDOES`, C37,
-    /// [`Engine::undoing_doubted_keeps`]).
-    doubt_undoes: bool,
-    /// An unsure line is simply not kept, and nothing is asked
-    /// (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739, [`Engine::not_keeping_unsure`]).
-    unsure_not_kept: bool,
     remember_speaker: bool,
     enrollment_sight: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
     /// A line is a known person's only when their own face was seen
@@ -2344,9 +2137,6 @@ struct Shared {
     /// speaking it, is told their name for its reply
     /// (`PAI_SECOND_NAME_ONE_FACE`, [`Engine::naming_by_one_face`]).
     name_one_face: bool,
-    /// Each function a turn ran and nothing refused, handed on by request
-    /// ([`Engine::keeping_calls`]); none, nothing kept (a test's engine).
-    keeps_calls: Option<CallsKept>,
 }
 
 /// [`Shared::past_silent`]: whether the conversation going on has shown
@@ -4769,10 +4559,6 @@ impl Engine {
                 scoped_tools: None,
                 requested_audio: None,
                 system,
-                after_forget_instruction: crate::language::instruction(
-                    crate::config::CHAT_INSTRUCTION.to_owned(),
-                    crate::language::at_start(),
-                ),
                 scoped_system: None,
                 lease_system: None,
                 clock,
@@ -4792,31 +4578,11 @@ impl Engine {
                 exchanges: None,
                 hosted: Mutex::new(None),
                 holding_answer: false,
-                said_once: false,
-                declines_in_words: false,
                 declines_silent: false,
-                speech_tags: None,
-                checking_line: false,
-                recall_line: false,
-                say_at_once: false,
                 make_opening_ahead: false,
-                action_claims: false,
-                worded_claims: false,
                 made_not_on: false,
                 desk_noticing: None,
-                doing_claims: false,
-                keep_whole: false,
-                nudge_claims: false,
-                made_names: None,
-                live_facts: false,
-                look_figures_seen: false,
-                one_path_wait: None,
-                run_on_after: None,
-                no_words_again: false,
-                cut_ask_answered: false,
-                declined_in_place: Mutex::new(None),
                 split_before: Mutex::new(None),
-                cut_told_apart: Mutex::new(None),
                 look_waits_longer: false,
                 begin: begin_limits(false),
                 measure_stages: false,
@@ -4833,7 +4599,6 @@ impl Engine {
                 sound_carries: None,
                 simple_call: false,
                 cues: None,
-                every_tool_cued: false,
                 tool_cued: Mutex::new(None),
                 down: None,
                 limit_local: false,
@@ -4841,74 +4606,35 @@ impl Engine {
                 spoken_stop_ends: false,
                 task_stops: false,
                 wordless_asks: false,
-                wordless_eyes: None,
-                wordless_asked_at: Mutex::new(None),
                 prompt_log: false,
                 begun_over: Mutex::default(),
                 private_now: AtomicBool::new(true),
                 setup_authority: Mutex::new(None),
-                made_by: Mutex::new(None),
                 fixed_clips: Arc::default(),
                 care_pause: Arc::default(),
-                announce: true,
                 heard_last: Mutex::new(None),
                 lamp_said: Mutex::new((0, String::new())),
                 stop_untold: Mutex::new(None),
-                though_held: false,
                 cut_to_a_person: false,
-                staff: None,
                 place: None,
-                linked: None,
-                records: None,
                 remembered: None,
-                dont_know: None,
-                event_turn: None,
                 event_withheld: None,
                 note_ahead: None,
                 name_note: None,
                 conversation_alone: None,
                 after_news: None,
-                unasked_follow_up: None,
-                read_back_asked: None,
-                skill_named: None,
                 apps_by_words: None,
-                made_named: None,
-                made_read: None,
-                skill_asks: None,
-                named_agent: None,
-                named_agent_takes_line: false,
-                named_asked_again: crate::agent_tasks::AskedAgain::default(),
-                #[cfg(test)]
-                named_ask_journal: None,
-                #[cfg(test)]
-                their_ask_journal: None,
                 busy: None,
-                round_one_held: None,
-                named_to_a_face: None,
-                call_note: None,
                 name_sounded: None,
-                name_fired: None,
                 name_led: None,
-                task_waiting: None,
-                task_declined: None,
-                task_yes: None,
-                open_work: None,
-                spelled_name: None,
                 air: None,
                 air_said: None,
                 did: None,
-                hold: None,
-                said_hold: None,
                 words_heard: None,
-                look_by_call: false,
-                look_before_words: false,
                 look_says_at_once: false,
                 look_said_at_once: Mutex::new(None),
                 look_turn_at_once: Mutex::new(None),
-                look_spoken: None,
-                skill_look: None,
                 search_pushed: None,
-                prepare: false,
                 unfinished_words: false,
                 note_tools: false,
                 #[cfg(test)]
@@ -4935,8 +4661,6 @@ impl Engine {
                 sent_write: Mutex::new(Vec::new()),
                 write_sent_in: Mutex::new(None),
                 spares: AtomicU64::new(0),
-                send_attempts: AtomicU64::new(0),
-                carried_attempts: Mutex::new(std::collections::VecDeque::new()),
                 warmed: Mutex::new(None),
                 begun: Mutex::new(None),
                 wait_sound_only: Mutex::new(None),
@@ -4974,24 +4698,16 @@ impl Engine {
                 same_speaker: None,
                 unsay_joined: None,
                 first_words: None,
-                first_at_mark: true,
                 speaking: None,
                 held_forget: Mutex::new(HeldForgets::default()),
                 held_save: Mutex::new(None),
                 photo_asked_at: Mutex::new(None),
-                saved_by_hold: Mutex::new(None),
-                face_kept_at: Mutex::new(None),
                 rename_yes: false,
                 held_rename: Mutex::new(held_rename::HeldRenames::default()),
                 name_learn_fix: false,
                 cut_window: None,
                 said_window: None,
-                setup_open: None,
-                face_no_ask: false,
                 forget_sight: None,
-                face_claims: false,
-                doubt_undoes: false,
-                unsure_not_kept: false,
                 remember_speaker: false,
                 enrollment_sight: None,
                 scope_seen: false,
@@ -5005,7 +4721,6 @@ impl Engine {
                 one_face: None,
                 one_face_reads: false,
                 name_one_face: false,
-                keeps_calls: None,
             }),
             output,
             urgent: VecDeque::new(),
@@ -5953,13 +5668,6 @@ impl Engine {
         }))
     }
 
-    /// [`Self::keeping_calls`] with `kept` given each call; none, off.
-    pub(crate) fn keeping_calls_by(mut self, kept: Option<CallsKept>) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.keeps_calls = kept;
-        self
-    }
-
     /// [`Self::carrying_conversations`] with `going_on` naming whose
     /// conversation is going on; none, off.
     pub(crate) fn carrying_conversations_by(mut self, going_on: Option<GoingOnWith>) -> Self {
@@ -5992,16 +5700,6 @@ impl Engine {
         self
     }
 
-    /// Where a yes to the read-back with no save called reads whether
-    /// onboarding's "who you are" is open ([`yes_save`]), in place of the
-    /// walk's file.
-    #[cfg(test)]
-    pub(crate) fn reading_setup_from(mut self, open: SetupOpen) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.setup_open = Some(open);
-        self
-    }
-
     /// A `remember_my_face` the lamp answered by asking whether to know the
     /// face by the new name instead is held for the asker's yes, which runs
     /// it with no model round, and while it has not run each turn of its
@@ -6010,16 +5708,6 @@ impl Engine {
     pub fn holding_renames_for_yes(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.rename_yes = on;
-        self
-    }
-
-    /// With `PAI_FACE_NO_ASK` and names checked, a yes at setup with no
-    /// save called runs none and asks no face question ([`yes_save`]): the
-    /// setup face is kept only on the speaker's own proof
-    /// (`known_faces::run_speaker`). Off, as before.
-    pub fn keeping_faces_unasked(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.face_no_ask = on;
         self
     }
 
@@ -6039,43 +5727,6 @@ impl Engine {
     pub(crate) fn reading_cut_from(mut self, window: CutWindow) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.cut_window = Some(window);
-        self
-    }
-
-    /// A `remember` that kept something new, then doubted in the round
-    /// right after it ("Was that 'rhinodulus' right?",
-    /// `remember::doubted::doubts_what_was_heard`), is forgotten by its id in
-    /// the same scope and held for the same person's yes, which keeps it
-    /// again (`PAI_MEMORY_DOUBT_UNDOES`, C37). Needs the held forget's
-    /// sight ([`Self::confirming_forgets_by_sight`]) and `forget` by id
-    /// (with the Days memory); without either nothing is taken back. Off,
-    /// as before: a doubt after the keep leaves it kept.
-    pub fn undoing_doubted_keeps(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.doubt_undoes = on;
-        self
-    }
-
-    /// An unsure line is simply not kept, and nothing is asked
-    /// (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739, the product owner's no-asks
-    /// rule of 18 Nov). A keep its own round doubts is told
-    /// `remember::doubted::NOT_KEPT_NO_ASK`; a keep the round right after
-    /// it doubts is taken back by its id and never held for a yes (with
-    /// [`Self::undoing_doubted_keeps`], which forgets by id, and without
-    /// the eyes, since no yes is waited for). A clear keep is kept as before.
-    pub fn not_keeping_unsure(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.unsure_not_kept = on;
-        self
-    }
-
-    /// A reply that says it saved their face ("Hold still while I take your
-    /// face in.") with no `remember_my_face` call is a keep claim with no
-    /// keep, judged as one (`PAI_MEMORY_KEEP_ASKED`, #5141 row 8). Off,
-    /// only the memory's keep claims are.
-    pub fn claiming_faces(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.face_claims = on;
         self
     }
 
@@ -6118,17 +5769,6 @@ impl Engine {
     pub fn judging_busy(mut self, busy: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.busy = Some(busy);
-        }
-        self
-    }
-
-    /// Whether a request began with the lamp's name said to a face turned
-    /// to the lamp (`PAI_NAMED_ALWAYS=on`, #2191): the model's `not_for_me`
-    /// on it is not taken, and it is asked once more, told it was called
-    /// ([`NAMED_TO_A_FACE_ANSWER`]). Before any turn only.
-    pub fn answering_named_to_a_face(mut self, named: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_to_a_face = Some(named);
         }
         self
     }
@@ -6448,16 +6088,6 @@ impl Engine {
         self
     }
 
-    /// A spoken turn's chat begins on the words its speech to text has
-    /// before they are final (`PAI_SECOND_PREPARED=on`, [`Prepared`]).
-    /// Before any turn only.
-    pub fn preparing(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.prepare = on;
-        }
-        self
-    }
-
     #[cfg(test)]
     pub(crate) fn measuring_provider_stages(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -6711,34 +6341,6 @@ impl Engine {
         self
     }
 
-    /// A round that
-    /// said words before its calls ("A minute, starting now." with
-    /// `set_timer`) tells the next round, after the calls' results, that the
-    /// person heard them ([`said_once_note`]), so it adds only what is new,
-    /// such as the time. Before any turn only.
-    pub fn saying_once(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.said_once = on;
-        }
-        self
-    }
-
-    /// `PAI_NOT_FOR_ME_WORDS=on` ([`NOT_FOR_ME_WORDS_ENVIRONMENT`]): on a
-    /// line told `worker::CONVERSATION_ALONE`, a reply that is "not for me",
-    /// whole or with the refusal's own clause after it
-    /// ([`crate::not_speech::opens_not_for_me`]), ends as the `not_for_me`
-    /// call does: nothing said, the line held back. Its first piece, and
-    /// the announcement, wait only until its opening is known. A
-    /// line with the name, a call, a turned face or an answer to the lamp's
-    /// own question is never told that note, and nothing of it waits.
-    /// Before any turn only.
-    pub fn declining_in_words(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.declines_in_words = on;
-        }
-        self
-    }
-
     /// `PAI_DECLINE_SILENT=on` ([`DECLINE_SILENT_ENVIRONMENT`], #3945): on a
     /// spoken line told it may not be for the lamp (`worker::DECLINE_NOTE`
     /// or `worker::CONVERSATION_ALONE`) and judged where talk not for the
@@ -6756,76 +6358,6 @@ impl Engine {
         self
     }
 
-    /// With [`Self::declining_silently`], whether a request's round 1 words
-    /// wait at all: only where talk not for the lamp may be, a busy room or
-    /// a second voice or face (`worker::Heeding::holds_round_one`; the first
-    /// builder's call on #3945: in a quiet room with one person every line
-    /// is for the lamp, and the wait was latency on ordinary talk). Without
-    /// it every line that may be declined waits, as before. Before any turn
-    /// only.
-    pub fn holding_round_one_when(mut self, held: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.round_one_held = Some(held);
-        }
-        self
-    }
-
-    /// Speech tags (#2901): `Some`, each
-    /// piece of a reply goes through [`speech_tags::Tags`]: the voice is given
-    /// one listed tag a reply at most, only when it reads them (`true`), and
-    /// the lamp's words none. `None`, pieces are as written. Before any
-    /// turn only.
-    pub fn speaking_tags(mut self, voiced: Option<bool>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.speech_tags = voiced;
-        }
-        self
-    }
-
-    /// `PAI_SECOND_CHECKING_LINE=on` ([`CHECKING_LINE_ENVIRONMENT`],
-    /// #4684): a round with no words of its own that calls `web_search` or
-    /// `fetch_page`, with nothing said yet in the turn, is begun with the
-    /// lamp's own [`CHECKING`], said as the search runs, and the next round
-    /// is told it was said ([`said_once_note`]). Before any turn only.
-    pub fn saying_checking(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.checking_line = on;
-        }
-        self
-    }
-
-    /// The recall-checking line (#9784):
-    /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
-    /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
-    /// and nothing said yet, says one of [`RECALL_LINES`] once if still
-    /// nothing is said [`APP_WAIT_LINE_AFTER`] after the line ended, while
-    /// the reads or the round after them run ([`said_while_recalls`]).
-    /// Before any turn only.
-    pub fn saying_while_recalling(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.recall_line = on;
-        }
-        self
-    }
-
-    /// Said with the call (#2135): a round with no words of its own whose calls all give a short
-    /// result for a light, the volume or one timer is answered at once by
-    /// the part that acted: the calls' own short line ([`short_done_line`],
-    /// pai-actions' `"say"`), or the timer's
-    /// [`timer_line`] from its own answer. A marked `already` result with
-    /// its own words is eligible too. A single ask ends there; for anything
-    /// else asked, the next round runs with [`said_at_once_note`], which
-    /// says the line was heard and gives [`SILENT_AFTER_MARKER`] for no
-    /// further answer. Never for a keep, a forget, a call that needs a yes,
-    /// or one refused, failed or held: those turns go on as without the
-    /// switch. Before any turn only.
-    pub fn saying_at_once(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.say_at_once = on;
-        }
-        self
-    }
-
     /// With a voice make offered (`PAI_MAKE_SKILL=on`): the make's opening
     /// ([`crate::make_skill_agent::MAKE_OPENING`], #7554) rendered ahead in
     /// the owner's language as the worker starts ([`FixedClips`]), so a
@@ -6834,38 +6366,6 @@ impl Engine {
     pub fn rendering_make_opening(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.make_opening_ahead = on;
-        }
-        self
-    }
-
-    /// `PAI_ACTION_CLAIM_CHECKED=on` ([`crate::action_claim`], #5215): a
-    /// reply that is or opens with the acting part's own line for a light,
-    /// volume or Schedule action ("Louder.", "Timer set. It rings at 9:39
-    /// am."), in a turn that made no call of that kind, is not said: the
-    /// model is asked once more ([`crate::action_claim::NOTE`]), and a
-    /// second such claim is said as [`crate::action_claim::NOT_DONE_LINE`].
-    /// A step word alone, held without the switch too, takes the same one
-    /// ask and then the line. Before any turn only.
-    pub fn checking_action_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.action_claims = on;
-        }
-        self
-    }
-
-    /// `PAI_ACTION_CLAIM_WORDED=on` ([`crate::action_claim::claim_as`],
-    /// #5215), beside [`Engine::checking_action_claims`]: a reply that
-    /// claims a timer, light or volume action in other words ("I've set a
-    /// timer for one minute.", "I've kept the light on until ten.", "Okay,
-    /// louder.") is held and judged as one in the acting part's own words,
-    /// in a turn with no call at all, or beside calls when it says a limit
-    /// ("until ten", "for one minute") none of its kind carried
-    /// ([`crate::action_claim::stands`]); never on a line the person asked
-    /// as a question ([`crate::action_claim::asked_as_a_question`]).
-    /// Nothing without the claim check. Before any turn only.
-    pub fn checking_worded_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.worded_claims = on;
         }
         self
     }
@@ -6893,153 +6393,6 @@ impl Engine {
     pub fn telling_desk_noticing(mut self, path: Option<std::path::PathBuf>) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.desk_noticing = path;
-        }
-        self
-    }
-
-    /// `PAI_ACTION_CLAIM_DOING=on` ([`crate::action_claim::doing_claim`],
-    /// #7285), beside [`Engine::checking_action_claims`]: a reply whose
-    /// first sentence tells one of the light's acts as under way ("Warming
-    /// that up.", "Switching to blue.") is held and judged as a light claim:
-    /// with no call in the turn, asked again once, then said not done.
-    /// Only the reply is read. Nothing without the claim check. Before any
-    /// turn only.
-    pub fn checking_doing_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.doing_claims = on;
-        }
-        self
-    }
-
-    /// `PAI_KEEP_CLAIM_WHOLE=on` ([`crate::remember::WHOLE_ENVIRONMENT`],
-    /// #7878): on a turn whose spoken line is a statement about the person
-    /// (`remember::about_someone`, never a question), while no `remember`
-    /// of the turn has run, a reply is held to its round's end and judged
-    /// whole for a keep, replace or update said done
-    /// (`remember::claims_a_change`), not only by its opening. With such a
-    /// claim and no `remember`, it is asked again once, then said not kept,
-    /// as an opening's claim is. Every other turn streams as before. Before
-    /// any turn only.
-    pub fn checking_keep_claims_whole(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.keep_whole = on;
-        }
-        self
-    }
-
-    /// `PAI_NUDGE_CLAIM_CHECKED=on` ([`crate::action_claim::nudge_claim`],
-    /// #7878), beside [`Engine::checking_action_claims`]: a reply that opens
-    /// by saying a wellbeing nudge was stopped, snoozed or turned off ("I've
-    /// turned off the water nudge for today.") is held and judged: it
-    /// stands only beside a `wellbeing_nudges` that ran in the turn; with no
-    /// call, asked again once, then said not done. Nothing without the claim
-    /// check. Before any turn only.
-    pub fn checking_nudge_claims(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.nudge_claims = on;
-        }
-        self
-    }
-
-    /// `PAI_SKILL_CLAIM_CHECKED=on` ([`crate::action_claim::SKILL_ENVIRONMENT`],
-    /// #7683), with [`Engine::checking_action_claims`] and a voice make
-    /// offered (`PAI_MAKE_SKILL=on`): the skills the person made, with
-    /// whether each is on, read once as each turn begins (`made`:
-    /// `made.json` and pai-skills' `off` file, two small local files, 0.2
-    /// to 0.4 ms together on a Mac, `crate::action_claim::made_skills`), so a
-    /// reply that says one removed, turned off or on in the lamp's own
-    /// result words ("Planet fact is removed.") that no `make_skill` of the
-    /// turn did, and that isn't its true state, is held and asked again
-    /// once, then said not done ([`crate::action_claim::skill_claim`],
-    /// [`crate::action_claim::skill_stands`]). A `make_skill` that removed,
-    /// asked a remove's question or turned one is kept for a later turn's
-    /// history then too ([`kept_made`]). None: no such claim is read, and
-    /// the history is as before. Before any turn only.
-    pub fn reading_made_names(mut self, made: Option<MadeNames>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_names = made;
-        }
-        self
-    }
-
-    /// `PAI_LIVE_FACT_CHECKED=on` ([`crate::live_fact`], #7605): a
-    /// sentence of a reply stating a live figure ("around $4,050 an
-    /// ounce") that no lookup in the turn found is not said, judged by the
-    /// reply's own words; the model is asked again once with the lookup
-    /// required, then the lamp says it couldn't look it up. Before any turn
-    /// only.
-    pub fn checking_live_facts(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.live_facts = on;
-        }
-        self
-    }
-
-    /// `PAI_LOOK_FIGURES_SEEN=on`
-    /// ([`crate::live_fact::SEEN_ENVIRONMENT`]), with
-    /// [`Self::checking_live_facts`]: in a look turn whose own still is in
-    /// the chat, a held figure that needs no lookup
-    /// ([`crate::live_fact::needs_lookup`]) is asked again once from the
-    /// picture alone ([`crate::live_fact::PICTURE_NOTE`]); nothing in a
-    /// reply's words backs it. Before any turn only.
-    pub fn asking_figures_off_the_picture(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_figures_seen = on;
-        }
-        self
-    }
-
-    /// `PAI_MAKE_AGENT_ONE_PATH=on` ([`crate::make_skill_agent::ONE_PATH_ENVIRONMENT`],
-    /// #7371), with `after` ([`crate::make_skill_agent::LONG_WAIT_AFTER`]):
-    /// a voice make's waiting line says how long
-    /// ([`crate::make_skill_agent::ONE_PATH_WAITING_LINE`]), and a make with
-    /// no answer `after` it says [`crate::make_skill_agent::LONG_WAIT_LINE`]
-    /// once. None: today's. Before any turn only.
-    pub fn waiting_on_one_path(mut self, after: Option<Duration>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.one_path_wait = after;
-        }
-        self
-    }
-
-    /// `PAI_MAKE_MAY_RUN_ON=on` ([`crate::long_make::ENVIRONMENT`], #6811),
-    /// with `after` ([`crate::long_make::RUN_ON_AFTER`]): a voice make with
-    /// no answer `after` its waiting line is let run on
-    /// ([`crate::long_make::let_go`]), [`crate::long_make::RUN_ON_LINE`]
-    /// said once in place of the long-wait line, and the turn ends, the
-    /// model told it was said. None: as before. Before any turn only.
-    pub fn running_on_after(mut self, after: Option<Duration>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.run_on_after = after;
-        }
-        self
-    }
-
-    /// `PAI_NO_WORDS_AGAIN=on` (retry after an empty reply, #3704): a
-    /// spoken line that begins with the lamp's name, whose round gives no
-    /// words and calls nothing, with nothing said or called earlier in the
-    /// turn, is asked once more ([`NO_WORDS_AGAIN_NOTE`]); a second answer
-    /// with no words either is answered [`NO_WORDS_LINE`]. A turn that
-    /// called anything ends as before: a call may be told to say nothing.
-    /// Before any turn only.
-    pub fn asking_again_for_no_words(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.no_words_again = on;
-        }
-        self
-    }
-
-    /// `PAI_CUT_ASK_ANSWERED=on` ([`CUT_ASK_ANSWERED_ENVIRONMENT`], #5961):
-    /// words cut short by a line let out, not joined to it nor told first
-    /// in its answer, are kept while it is answered. If its answer only
-    /// declines (`not_for_me`, nothing said, run or done), they are answered
-    /// in its place, as a held line's are; otherwise they are let go, as
-    /// before. Never the lamp's name it was not shown said by, words after
-    /// a stop, or words said to a person (`PAI_NAME_SAID_TO_A_PERSON`).
-    /// Before any turn only.
-    pub fn answering_cut_words_a_decline_leaves(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.cut_ask_answered = on;
         }
         self
     }
@@ -7176,21 +6529,6 @@ impl Engine {
         self
     }
 
-    /// With `eyes`, a wordless cut-in through which they saw no face
-    /// speaking is not answered [`crate::cut_in_wordless::LINE`]
-    /// and not counted against its once in
-    /// [`crate::cut_in_wordless::AGAIN_AFTER`]: the lamp stays quiet
-    /// (`PAI_SAID_TO_ME`, #7442). Before any turn only.
-    pub fn asking_wordless_only_seen_speaking(
-        mut self,
-        eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    ) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_eyes = eyes;
-        }
-        self
-    }
-
     /// Each spoken line's sound is heard by `hearing` too, as the Live
     /// worker gives it to the same-voice check. Before any turn only.
     pub fn hearing(mut self, hearing: Hearing) -> Self {
@@ -7264,16 +6602,6 @@ impl Engine {
         self
     }
 
-    /// A spoken request whose words name one of the staff is asked with the
-    /// Live route's note beside them (`PAI_STAFF_NOTE=on`,
-    /// `crate::staff_note`). Before any turn only.
-    pub fn noting_staff(mut self, staff: StaffNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.staff = Some(staff);
-        }
-        self
-    }
-
     /// A spoken request whose words need a place ("near me", the weather,
     /// opening hours) is asked with the owner's place beside them, when the
     /// app set one (`PAI_OWNER_PLACE=on`, `crate::owner_place`, #4333).
@@ -7286,28 +6614,6 @@ impl Engine {
         self
     }
 
-    /// A spoken request is asked with what the owner linked in the app's
-    /// Connectors beside it, when the line is the owner's and something is
-    /// linked (`PAI_SERVICES_TOLD=on`, `crate::services_told`, #5523).
-    /// Before any turn only.
-    pub fn telling_what_is_linked(mut self, linked: Remembered) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.linked = Some(linked);
-        }
-        self
-    }
-
-    /// A spoken request is asked with the owner's recent service records
-    /// beside it, when the line is the owner's (`PAI_SERVICE_RECORDS_TOLD=on`,
-    /// `crate::service_records::told`): read from what the voice holds, no
-    /// wait. Before any turn only.
-    pub fn telling_service_records(mut self, records: Remembered) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.records = Some(records);
-        }
-        self
-    }
-
     /// A spoken request is asked with what memory holds that may fit its
     /// words (`PAI_SECOND_MEMORY_HITS=on`, #2176 row 5c,
     /// `crate::remember::hits_note`), computed as its notes are, within a
@@ -7315,19 +6621,6 @@ impl Engine {
     pub fn remembering(mut self, note: Remembered) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.remembered = Some(note);
-        }
-        self
-    }
-
-    /// With `PAI_MEMORY_DONT_KNOW_RECALLS=on` (`crate::dont_know`, task
-    /// C57): a spoken request about the person whose reply opens with a
-    /// don't-know is searched with `found`, given the request's lease; with
-    /// kept things found, the don't-know is not said and the model is asked
-    /// once more with them. `found` gives only the request's own person's
-    /// kept things, never the room's or anyone else's. Before any turn only.
-    pub fn recalling_before_a_dont_know(mut self, found: Remembered) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.dont_know = Some(found);
         }
         self
     }
@@ -7400,21 +6693,6 @@ impl Engine {
         self
     }
 
-    /// `heard` says whether the lamp's name was heard since a time: a line
-    /// going on from a wordless piece whose name was heard takes that
-    /// piece's time, so the name counts for it, and not its sound, which
-    /// held the words back about 2 s (#1712, the first builder at 19:21).
-    /// Before any turn only.
-    /// `fired` says whether pai-name heard the name in a request's line:
-    /// the signal for [`wake_not_a_name`] (#3504 finding N4). Before any
-    /// turn only.
-    pub fn knowing_the_name_fired(mut self, fired: NameFired) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_fired = Some(fired);
-        }
-        self
-    }
-
     /// `PAI_LOOK_ASKED_FORCED`: `led` says whether pai-name heard the name
     /// as a request's line began. Told to the look's force alone
     /// ([`crate::look_asked::name_led`]), which then passes over a leading
@@ -7430,17 +6708,6 @@ impl Engine {
     pub fn knowing_the_name_heard(mut self, heard: NameSounded) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_sounded = Some(heard);
-        }
-        self
-    }
-
-    /// Each spoken line is asked with `note`'s words beside it: answer it,
-    /// when its words or the lamp's name called the lamp; otherwise, it may
-    /// not be for the lamp, and then it is left alone (`worker::call_note`,
-    /// #1712). Before any turn only.
-    pub fn noting_whether_called(mut self, note: CallNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.call_note = Some(note);
         }
         self
     }
@@ -7470,128 +6737,12 @@ impl Engine {
         self
     }
 
-    /// With `PAI_SIMPLE_CALL`: whether a line was let out only as begun
-    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
-    /// words asked nothing. Such a line is offered no app's tools, so a
-    /// stray "forty five minutes" changes no plan (the First builder on
-    /// #7570, 7 Dec). Before any turn only.
-    pub fn telling_unasked_follow_ups(mut self, unasked: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.unasked_follow_up = Some(unasked);
-        }
-        self
-    }
-
-    /// A heard line that asks what a skill on the lamp uses, needs, does or
-    /// reaches by its name (`asked`: "what does desk check use?") has that
-    /// skill read back in code before round 1, as a `make_skill` call with
-    /// `read_back` alone through the turn's own runner, and round 1 is told
-    /// its result to say; a `use_skill` or `make_skill` read-back of the same
-    /// skill the model calls after it is not run (V2 on #6413: on lamp-52e6
-    /// at 12337 the model ran the skill, or called nothing). Before any turn
-    /// only.
-    pub fn reading_back_by_words(mut self, asked: ReadBackAsked) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.read_back_asked = Some(asked);
-        }
-        self
-    }
-
-    /// A heard line that plainly asks for an installed skill by its name
-    /// (`named`: "photo booth", "run photo booth", `PAI_SKILL_NAMED`) has
-    /// that skill's function called in code as round 1, asked of no chat:
-    /// the call goes the way a model's round-1 call goes, the rule's hold
-    /// and the Policy's (a hold ends the turn, nothing run), the pause's
-    /// grace, the turn's runner, and what its answer asks for (a look, a
-    /// search walked on, a recording); round 2 words its answer, and the
-    /// model's own call of the same skill after it is not run twice (#6772:
-    /// on lamp-52e6 at 12587 the model answered "I don't have a camera"
-    /// over the pushed photo-booth skill, with no call). Before any turn
-    /// only.
-    pub fn calling_skills_named(mut self, named: SkillNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.skill_named = Some(named);
-        }
-        self
-    }
-
     /// A spoken line that is a running app's trigger, word for word, also
     /// after the lamp's name, is told to that app in code and asked of no
     /// model, on either route ([`app_took_the_line`]). Before any turn only.
     pub fn starting_apps_by_words(mut self, apps: crate::app_triggers::AppStart) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.apps_by_words = Some(apps);
-        }
-        self
-    }
-
-    /// With [`Self::calling_skills_named`]: whether the lamp's last words
-    /// name a skill made on the lamp (`named`), so the lamp was talking of
-    /// its made skills and a made skill's name said next answers it
-    /// ([`lamp_awaits_answer_for`]). Before any turn only.
-    pub fn knowing_made_names(mut self, named: MadeNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_named = Some(named);
-        }
-        self
-    }
-
-    /// With [`Self::calling_skills_named`]: whether a made skill (its name)
-    /// is among those the matcher reads (`read`,
-    /// `crate::skill_named::Heard::reads_made`), counted on a line that
-    /// named no skill while one was made in this conversation (#8022).
-    /// Before any turn only.
-    pub fn knowing_made_read(mut self, read: MadeNamed) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.made_read = Some(read);
-        }
-        self
-    }
-
-    /// With the skills' files: a called skill's recording also plays for a
-    /// line that holds one of that skill's own ask phrases that asks to
-    /// play (`crate::requested_audio::asks_to_play_or_skill_ask`, #5749).
-    /// Before any turn only.
-    pub fn playing_for_skill_asks(mut self, asks: SkillAsks) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.skill_asks = Some(asks);
-        }
-        self
-    }
-
-    /// With the tasks part (#6547 (1b)): a spoken line whose own words
-    /// name an agent to do the work (`named`, as
-    /// `crate::agent_tasks::named_for_work` reads them: the doer, never a
-    /// mention) has its round 1 words held to the round's end. Answered in
-    /// words alone, with no call, they are not said: the turn is asked
-    /// again once, told the person asked that agent and to call
-    /// `start_agent_task`, and the journal says so and what came of it. A
-    /// round 1 that calls only the lamp's own tools is asked again the same
-    /// way, none of them run (V2's P1 on 12587); one that calls an
-    /// agent-task tool (`crate::agent_tasks::is_task_tool`) or `not_for_me`,
-    /// and a second such answer in the same request, go on as before. Either
-    /// is asked again only once the join window has passed. Before any turn
-    /// only.
-    pub fn catching_named_agents(mut self, named: NamedAgent) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_agent = Some(named);
-        }
-        self
-    }
-
-    /// With [`Engine::catching_named_agents`] (`PAI_NAMED_AGENT_TAKES_LINE`,
-    /// #7269): a spoken line whose own words name an agent for the work has
-    /// round 1 called in code, asked of no chat: `start_agent_task` with the
-    /// heard words as the task and nothing else, as the code's hand-over
-    /// after an ask again makes it (#6547 cause 3). The model never gets a
-    /// round 1 to answer it with the voice's own tools ("Hey Lamp, OpenClaw,
-    /// look up the weather in Hanoi this weekend" answered by `weather` on
-    /// lamp-9b34); round 2 says the prepared task back for a yes. Never on a
-    /// line that named a skill, whose round 1 is that skill's call. Before
-    /// any turn only.
-    pub fn handing_named_agents_the_line(mut self) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_agent_takes_line = true;
         }
         self
     }
@@ -7617,25 +6768,6 @@ impl Engine {
         self
     }
 
-    /// A test's copy of each named-ask journal line, as it is said.
-    #[cfg(test)]
-    fn keeping_named_ask_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_ask_journal = Some(journal);
-        }
-        self
-    }
-
-    /// A test's copy of each end-of-request line for a make refused for
-    /// the person's own words for its start, as it is said (#8451).
-    #[cfg(test)]
-    fn keeping_their_ask_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.their_ask_journal = Some(journal);
-        }
-        self
-    }
-
     /// The answer's first piece is said once `words` words have come whole,
     /// if no sentence or clause ended sooner: for a voice asked one request
     /// a piece (`PAI_SECOND_SPEECH=gemini`), whose first sound otherwise
@@ -7645,44 +6777,6 @@ impl Engine {
     pub fn cutting_first_words(mut self, words: usize) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.first_words = Some(words);
-        }
-        self
-    }
-
-    /// Whether the answer's first piece goes as soon as the text so far ends
-    /// in `!` or `?` (#9658; on unless a test turns it off): "Hey!" goes to the
-    /// voice when it is written, not when the next piece's whitespace comes.
-    /// The same holds as for a clause apply. Before any turn only.
-    pub fn cutting_first_at_mark(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.first_at_mark = on;
-        }
-        self
-    }
-
-    /// The model looks by calling [`LOOK_CALL`], not only by its words: the
-    /// coordinator is asked for the turn's full look (`LookAsked`, as for a
-    /// skill's look step), the lamp says [`LOOKING`] if the model said
-    /// nothing, and the turn ends there; its picture comes in the look turn
-    /// after it (the first builder on #1712: a phrase rule is easy to trip).
-    /// Before any turn only.
-    pub fn looking_by_call(mut self) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_by_call = true;
-        }
-        self
-    }
-
-    /// `PAI_LOOK_BEFORE_WORDS=on` ([`crate::look_first::ENVIRONMENT`]): with
-    /// [`Self::looking_by_call`], once a spoken turn's answer opens with the
-    /// lamp's words for a look ("Let me look."), nothing more the model
-    /// writes in that round is said or kept; the round ends in the look, by
-    /// its call or, with none, asked as the call would ask it. A round that
-    /// calls other functions lets the hold go for the rounds after it
-    /// ([`crate::look_first`]). Before any turn only.
-    pub fn looking_before_words(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_before_words = on;
         }
         self
     }
@@ -7699,33 +6793,6 @@ impl Engine {
     pub fn saying_looks_at_once(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_says_at_once = on;
-        }
-        self
-    }
-
-    /// `PAI_LOOK_ASKED_FORCED=on`: `spoken` is set as each turn is
-    /// answered, true for a person's spoken line (and its round asked ahead,
-    /// [`Prepared`]) and false for a turn the lamp wrote, so the look's force
-    /// ([`crate::look_asked::force`]) reads only a person's line, never a
-    /// note (the review's P3 on #9903). Before any turn only.
-    pub fn telling_spoken_turns(mut self, spoken: Arc<AtomicBool>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.look_spoken = Some(spoken);
-        }
-        self
-    }
-
-    /// `PAI_SECOND_SKILL_LOOK=on` ([`SKILL_LOOK_ENVIRONMENT`]): a call that
-    /// `skill` says goes to the skills, answered with `"look": true` (a
-    /// skill's look step, #941), asks the coordinator for the turn's full
-    /// look as [`LOOK_CALL`] does: the round's other calls are answered,
-    /// the lamp says [`LOOKING`] if nothing of the answer was said, and the
-    /// turn ends there, with no round for the model to say it will look;
-    /// the picture comes in the look turn after it, as on the Live route.
-    /// Before any turn only.
-    pub fn looking_for_skills(mut self, skill: SkillCall) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.skill_look = Some(skill);
         }
         self
     }
@@ -7752,98 +6819,6 @@ impl Engine {
     pub fn hearing_words(mut self, heard: WordsHeard) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.words_heard = Some(heard);
-        }
-        self
-    }
-
-    /// A call `hold` says is not the lamp's is not run: the model is told
-    /// it was not done ([`crate::schedule_holds::HELD`]), as the Live route
-    /// tells it of a call the Policy holds (#1712: on lamp-4ace on 19 Oct
-    /// "Yes, give me five minutes", said to someone else, set a timer).
-    /// A request's change of the schedule is kept whole across its rounds
-    /// ([`crate::schedule_holds::Change`]): a set `hold` holds runs once a
-    /// cancel or a move of the same request took its one away, still put to
-    /// the Policy's gate, and a cancel or a move it lets run is held once a
-    /// set of the request was held. A schedule call held so ends the request
-    /// once its round's calls are answered: the model is asked nothing more,
-    /// and the lamp says nothing (#9003).
-    /// Before any turn only.
-    pub fn holding_calls(mut self, hold: CallHold) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.hold = Some(hold);
-        }
-        self
-    }
-
-    /// A call of a heard line that `hold` says starts a made skill's said
-    /// start where nothing shows the line was said to the lamp is held as
-    /// [`Self::holding_calls`] holds one: not run, and the model is told it
-    /// was not done (#7448, with `PAI_MADE_SKILL_SAID` on; the first
-    /// builder at 20:55 on 17 Nov). Before any turn only.
-    pub fn holding_said_starts(mut self, hold: SaidHold) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.said_hold = Some(hold);
-        }
-        self
-    }
-
-    /// While a task this voice prepared waits for the person's yes, a spoken
-    /// request is told so beside its words (`note`, with the tasks part):
-    /// this route's history keeps the words of its last exchanges, not its
-    /// calls, so without it a yes was taken as a new hand-over (#1712).
-    /// Before any turn only.
-    pub fn noting_a_task_waiting(mut self, note: WaitingNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.task_waiting = Some(note);
-        }
-        self
-    }
-
-    /// A heard line that says a plain no to a task this voice prepared and
-    /// read back drops it at once (`declined`, with the tasks part, #6582):
-    /// no later yes starts it, and the line is told so in place of
-    /// [`Engine::noting_a_task_waiting`]'s note. Before any turn only.
-    pub fn declining_a_task_waiting(mut self, declined: TaskDeclined) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.task_declined = Some(declined);
-        }
-        self
-    }
-
-    /// A heard line that is a whole plain yes to a task this voice prepared
-    /// and read back starts it in code (`yes`, with the tasks part, #7027),
-    /// before the chat round begins: on lamp-9adf 2 of 5 such yeses were
-    /// lost, one to a chat round that never began, one to a model that
-    /// answered in words and called nothing. The line is told so in place
-    /// of [`Engine::noting_a_task_waiting`]'s note. Before any turn only.
-    pub fn taking_a_task_yes(mut self, yes: TaskYes) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.task_yes = Some(yes);
-        }
-        self
-    }
-
-    /// While the work this voice handed over last is still open, a spoken
-    /// request is told so in one line (`note`, with the tasks part, #7930):
-    /// on c0a4 (ROW c0a4-6) "Hey Lamp, how far is it?" right after a
-    /// hand-over got "How far is what?" and no call. Asked off the
-    /// runtime's thread only while work was handed over. Before any turn
-    /// only.
-    pub fn noting_open_work(mut self, note: OpenWorkNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.open_work = Some(note);
-        }
-        self
-    }
-
-    /// A spoken line whose own words spell the person's name at setup is
-    /// told `note`'s words beside them, the read-back to say with the name
-    /// as a word (#5580 row 2: with the nudge off, the model read "W a l t e
-    /// r." back as "W-A-L-T-E-R"). Asked with the line's final words, for
-    /// that turn only. Before any turn only.
-    pub fn noting_a_spelled_name(mut self, note: WordsNote) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.spelled_name = Some(note);
         }
         self
     }
@@ -7925,32 +6900,6 @@ impl Engine {
         self
     }
 
-    /// `PAI_BUSY_FOLLOW_UP_RENEWS=on` (#7332): with the wait sound, any
-    /// tool a heard line calls makes it past [`CUE_AFTER`], and so
-    /// does the chat round after a call; one a round, never once a newer
-    /// line began. Before any turn only.
-    pub fn cueing_every_tool(mut self) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.every_tool_cued = true;
-        }
-        self
-    }
-
-    /// A line the rule holds, when its heard words name reports
-    /// ([`crate::attention::HELD_ASKED_WORDS`]), is still asked once, told
-    /// only the functions done though a line's answer is held, and those
-    /// calls are done; its answer stays held and nothing of it is said
-    /// (`PAI_REPORTS=on`, the first builder on #1722, 16:44). Any other
-    /// held line is sent nowhere (#1925). Before any turn only.
-    pub fn doing_though_held(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared);
-        debug_assert!(shared.is_some(), "set before any turn");
-        if let Some(shared) = shared {
-            shared.though_held = on;
-        }
-        self
-    }
-
     /// Words cut short by a held line are let go, not answered in its
     /// place, when they open with a word said to a person ("Ma'am, could
     /// …") or the held line does ("Sir, what time is this?"): talk between
@@ -8009,19 +6958,6 @@ impl Engine {
     #[cfg(test)]
     pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
         Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
-        self
-    }
-
-    /// Whether a turn after a quiet spell opens with [`ANNOUNCEMENT`], said
-    /// because this voice cannot be Gemini's: off when it is the lamp's only
-    /// voice (`PAI_VOICE_ROUTE=second`, `--only-voice`), with no other voice
-    /// to differ from. Before any turn only.
-    pub fn announcing(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared);
-        debug_assert!(shared.is_some(), "the announcement is set before any turn");
-        if let Some(shared) = shared {
-            shared.announce = on;
-        }
         self
     }
 

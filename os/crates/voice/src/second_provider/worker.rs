@@ -2975,40 +2975,6 @@ pub fn serve(
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).
     let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
-    let agent = route.chat == Some(ChatRoute::Agent);
-    // The memory's observation pass (#1693 (2)), with this route's model.
-    if !agent && crate::remember::observe_on() && tools.memory.is_some() {
-        match memory_observer(&config, credentials.as_deref()) {
-            Ok(observer) => {
-                crate::remember::observe_with(observer);
-                eprintln!(
-                    "pai-voice second: at each conversation's end the memory's observation pass asks {} {} (PAI_MEMORY_OBSERVE)",
-                    config.lamps_own().hosted.deepseek_model,
-                    deepseek_where(&config.lamps_own().hosted)
-                );
-            }
-            Err(error) => eprintln!(
-                "pai-voice second: no observation pass, the memory keeps only what it is asked to: {error}"
-            ),
-        }
-    }
-    // The conversation's running summary (#1693's long-conversation plan,
-    // step 3), with this route's model.
-    if !agent && crate::conversation_summary::on() {
-        match conversation_summarizer(&config, credentials.as_deref()) {
-            Ok(summarizer) => {
-                crate::conversation_summary::summarize_with(summarizer);
-                eprintln!(
-                    "pai-voice second: the exchanges leaving a conversation's view are summarised by {} {}, off the turn's path (PAI_CONVERSATION_SUMMARY)",
-                    config.lamps_own().hosted.deepseek_model,
-                    deepseek_where(&config.lamps_own().hosted)
-                );
-            }
-            Err(error) => eprintln!(
-                "pai-voice second: no conversation summary, a turn is told only the thread: {error}"
-            ),
-        }
-    }
     // A web search as functions of its own, with PAI_SECOND_SEARCH:
     // declared beside the lamp's tools and answered here.
     let search = search_for(&config, route, credentials.as_deref())?.map(Arc::new);
@@ -3292,16 +3258,6 @@ pub fn serve(
             );
             after_news_asks()
         });
-    let net = match first_force(
-        first_force(
-            task_yes,
-            first_force(rename, first_force(make, first_force(keep, set))),
-        ),
-        after_news,
-    ) {
-        Some(force) if !agent => net.forcing(force),
-        _ => net,
-    };
     let thread = files.thread;
     let file = thread.clone();
     // Each turn is one person's, as a Live session is (#764): whose it is,
@@ -3896,8 +3852,6 @@ pub fn serve(
     .holding_hand_on(files.said_as_heard)
     .waiting_with_a_sound(route.wait_cue)
     .saying_when_down(route.down_line)
-    .doing_though_held(though_held)
-    .announcing(!route.only_voice)
     .saying_reminders(reminders)
     // A plain due reminder said as the lamp's own line, with no chat asked
     // (`PAI_REMINDER_SAID_FIXED=on`, #9784).
@@ -3954,14 +3908,8 @@ pub fn serve(
     if let Some(runner) = audio_runner {
         engine = engine.requesting_audio(boots.own, runner);
     }
-    if let Some(staff) = staff {
-        engine = engine.noting_staff(staff);
-    }
     if let Some(place) = owner_place {
         engine = engine.noting_the_place(place);
-    }
-    if let Some(linked) = linked_told.clone() {
-        engine = engine.telling_what_is_linked(linked_noting(linked));
     }
     // The owner's recent service records, told beside the owner's own line
     // (`PAI_SERVICE_RECORDS_TOLD=on`, with `PAI_SERVICE_RECORDS=on`).
@@ -3969,7 +3917,6 @@ pub fn serve(
         eprintln!(
             "pai-voice second: the owner's spoken line is told their recent service records, the status only when someone else may be here; no other line is (PAI_SERVICE_RECORDS_TOLD)"
         );
-        engine = engine.telling_service_records(records_noting());
         // After a start the voice holds none: the owner's are asked of the
         // memory now, beside the turns, so the first turn is told them.
         for owner in crate::person::owner_ids() {
@@ -4095,36 +4042,6 @@ pub fn serve(
                 crate::dont_know::ENVIRONMENT
             );
             let who = dont_know_who;
-            engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
-                let started = Instant::now();
-                let person =
-                    dont_know_whose(request, lease, &dont_know_sessions, who.as_deref(), started)?;
-                let now_unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_millis() as u64);
-                // With `PAI_MEMORY_HITS_TOLD` (#9390), what they told
-                // too, their own scope only.
-                let (note, told) = crate::remember::dont_know_note(
-                    &socket,
-                    &person,
-                    heard,
-                    now_unix_ms,
-                    crate::local_time::system(),
-                    until(request, started),
-                );
-                // Counts only, never the words, and not added to the hits'
-                // per-path turn counts (#2510 take 1 c).
-                let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
-                eprintln!(
-                    "pai-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
-                    started.elapsed().as_millis(),
-                    count.told,
-                    count.bytes,
-                    crate::remember::hits_journal_counts(told),
-                    crate::dont_know::ENVIRONMENT
-                );
-                note.map(|(note, _)| note)
-            }));
         }
         (true, _) => eprintln!(
             "pai-voice second: a don't-know recalls nothing: {} needs the Days memory",
@@ -4295,7 +4212,6 @@ pub fn serve(
     } else {
         None
     };
-    engine = engine.asking_wordless_only_seen_speaking(wordless_eyes);
     engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     if let (Some(early), Some(search)) = (early, search) {
         engine = engine.hearing_words(Arc::new(move |request, heard| {
@@ -4327,84 +4243,6 @@ pub fn serve(
     engine = engine.cutting_first_words(crate::second_provider::first_words_for(
         route.gemini_speech(),
     ));
-    if !agent && look_by_call {
-        engine = engine.looking_by_call();
-        // The look's force reads only a person's spoken line
-        // (`PAI_LOOK_ASKED_FORCED`).
-        if crate::look_asked::on() {
-            engine = engine.telling_spoken_turns(look_spoken.clone());
-        }
-        // What the person asked and told it goes beside the look's picture
-        // (`PAI_LOOK_TOLD`), and the look is kept with its question in the
-        // asker's scope (`PAI_LOOK_KEPT_WITH_ASK`).
-        if crate::look_told::told_on() {
-            eprintln!(
-                "pai-voice second: a look is told beside its picture what they asked and told about it, with memory's hits for it (PAI_LOOK_TOLD)"
-            );
-            engine = engine.telling_looks_what_was_said(true);
-        }
-        if crate::look_told::kept_on() {
-            eprintln!(
-                "pai-voice second: a look goes on from the turn that asked it, kept with its question in the asker's scope (PAI_LOOK_KEPT_WITH_ASK)"
-            );
-            engine = engine.keeping_looks_with_their_ask(true);
-        }
-        // Nothing the model writes after its "Let me look." is said before
-        // the picture (`PAI_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
-        // 4 Dec: 12 of 76 described a picture not yet taken).
-        if crate::look_first::on(pai_env::var(crate::look_first::ENVIRONMENT).ok().as_deref()) {
-            eprintln!(
-                "pai-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (PAI_LOOK_BEFORE_WORDS)"
-            );
-            engine = engine.looking_before_words(true);
-        }
-        // The look's phrase said as the round the look's force makes call
-        // it is asked, not after the call (`PAI_LOOK_SAYS_AT_ONCE`,
-        // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
-        // question, the phrase waiting 1.6 s on the model's round).
-        let says_at_once = crate::look_at_once::on(
-            pai_env::var(crate::look_at_once::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        );
-        if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
-            eprintln!(
-                "pai-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
-                crate::second_provider::LOOK_CALL,
-                crate::second_provider::LOOKING,
-                crate::look_at_once::ENVIRONMENT
-            );
-            engine = engine.saying_looks_at_once(true);
-        } else if says_at_once {
-            eprintln!(
-                "pai-voice second: {} does nothing without {}",
-                crate::look_at_once::ENVIRONMENT,
-                crate::look_asked::ENVIRONMENT
-            );
-        }
-        if crate::sight::look_outlasts_wordless_on() {
-            eprintln!(
-                "pai-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (PAI_LOOK_OUTLASTS_WORDLESS)"
-            );
-            engine = engine.parking_looks_for_wordless_lines(true);
-            if crate::sight::look_answer_outlasts_on() {
-                eprintln!(
-                    "pai-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (PAI_LOOK_ANSWER_OUTLASTS)"
-                );
-                engine = engine.parking_cut_look_answers(true);
-            }
-        } else if crate::sight::look_answer_outlasts_on() {
-            eprintln!(
-                "pai-voice second: PAI_LOOK_ANSWER_OUTLASTS does nothing without PAI_LOOK_OUTLASTS_WORDLESS"
-            );
-        }
-        if crate::look_told::cant_tell_on() {
-            eprintln!(
-                "pai-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (PAI_LOOK_SAYS_CANT_TELL)"
-            );
-            engine = engine.saying_cant_tell_on_looks(true);
-        }
-    }
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`PAI_SECOND_SKILL_LOOK=on`, #941): only where the
     // model can look at all.
@@ -4420,15 +4258,7 @@ pub fn serve(
             let pushed = Arc::new(Mutex::new(crate::search_pushed::SearchPushed::default()));
             crate::search_pushed::read_from(pushed.clone(), root).map(|reader| (pushed, reader))
         });
-    if !agent && takes_skill_looks(skill_look, look_by_call) {
-        eprintln!(
-            "pai-voice second: a skill's answer that asks for a look takes the turn's full look (PAI_SECOND_SKILL_LOOK)"
-        );
-        engine = engine.looking_for_skills(skill_call(skill_settings));
-        if let Some((pushed, _)) = &hand_reader {
-            engine = engine.stopping_searches_by_hand(pushed.clone());
-        }
-    } else if skill_look == Some("on") {
+    if skill_look == Some("on") {
         eprintln!(
             "pai-voice second: PAI_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): a skill's look is not taken"
         );
@@ -4550,18 +4380,6 @@ pub fn serve(
             );
         }
     }
-    // With `PAI_FACE_NO_ASK` and names checked, a yes at setup runs no
-    // face save and asks no face question: the setup face is kept only on
-    // the speaker's own proof (the first builder's ruling on #7810).
-    if crate::known_faces::face_no_ask_on() && renames_checked {
-        engine = engine.keeping_faces_unasked(true);
-    }
-    // A reply that says it saved their face with no remember_my_face call
-    // is judged as a keep claim with no keep (`PAI_MEMORY_KEEP_ASKED`,
-    // #5141 row 8).
-    if crate::remember::asked::on() {
-        engine = engine.claiming_faces(true);
-    }
     // A keep the round right after it doubts is taken back and held for
     // their yes (`PAI_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
     // needs the Days memory.
@@ -4578,7 +4396,6 @@ pub fn serve(
                 crate::remember::doubted::UNDOES_ENVIRONMENT
             );
         }
-        engine = engine.undoing_doubted_keeps(by_id);
     }
     // An unsure line is simply not kept, and nothing is asked
     // (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739).
@@ -4587,19 +4404,6 @@ pub fn serve(
             "pai-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
             crate::remember::doubted::UNSURE_ENVIRONMENT
         );
-        engine = engine.not_keeping_unsure(true);
-    }
-    if reads_back_by_words {
-        engine = engine.reading_back_by_words(Arc::new(crate::make_skill_local::read_back_heard));
-    }
-    // A called skill's recording plays for a line holding its own ask to
-    // play (#5749), the skills' files read only for such a refusal.
-    if !crate::tools::every_skills_folder(&tools_for_asks).is_empty() {
-        engine = engine.playing_for_skill_asks(Arc::new(move |function: &str| {
-            crate::tools::skill_asks(&tools_for_asks)
-                .remove(function)
-                .unwrap_or_default()
-        }));
     }
     // A running app's trigger, said word for word, starts it in code.
     if let Some(start) = app_start {
@@ -4609,26 +4413,6 @@ pub fn serve(
         let named = Arc::new(crate::skill_named::Heard::new(settings));
         let made = named.clone();
         let read = named.clone();
-        engine = engine
-            .calling_skills_named(Arc::new(move |heard: &str| named.heard(heard)))
-            .knowing_made_names(Arc::new(move |said: &str| made.names_made(said)))
-            .knowing_made_read(Arc::new(move |made: &str| read.reads_made(made)));
-    }
-    // With the setup walk: a line that spells the person's name while "who
-    // you are" is open is told the read-back to say, the name as a word
-    // (#5580 row 2). The walk's file is read only for such a line.
-    if crate::onboarding::file_from_environment().is_some() {
-        engine = engine.noting_a_spelled_name(Arc::new(crate::onboarding::spelled_name_note_now));
-    }
-    // A hand-over waiting for its yes, with the tasks part (#1712). A made
-    // skill waits for nothing: it goes on as soon as it is kept (the owner,
-    // 10 Nov), so it is never noted.
-    if let Some(place) = waiting_place {
-        // A task whose yes window is over is let go there, and said once
-        // (#8462).
-        engine = engine.noting_a_task_waiting(Arc::new(move |request, words: &str| {
-            crate::agent_tasks::waiting_note(&place, request, words)
-        }));
     }
     // A heard plain no to a task read back drops it, in the tasks part too
     // (#6582).
@@ -4637,87 +4421,11 @@ pub fn serve(
         // chat round (#7027).
         let yes_place = place.clone();
         let work_place = place.clone();
-        engine = engine.declining_a_task_waiting(Arc::new(move |request, words: &str| {
-            crate::agent_tasks::declined(&place, request, words)
-        }));
-        engine = engine.taking_a_task_yes(Arc::new(
-            move |request, words: &str, person: Option<&str>| {
-                crate::agent_tasks::yes_taken(&yes_place, request, words, person)
-            },
-        ));
         // And while work it handed over is open, each turn is told so in
         // one line (#7930).
-        engine = engine.noting_open_work(Arc::new(move |request| {
-            crate::agent_tasks::open_work_note(
-                &work_place,
-                &crate::task_news::told_file(),
-                crate::agent_tasks::OPEN_WORK_DEADLINE,
-                request,
-            )
-        }));
     }
-    if let Some(place) = named_agent {
-        engine = engine.catching_named_agents(Arc::new(move |words: &str| {
-            crate::agent_tasks::named_for_work(&place, words)
-        }));
-    }
-    // A look reads the eyes' look file with the Live route's bounds: a full
-    // look's still may be older and larger (#836, #941).
-    if !agent && let Some(path) = files.look.clone() {
-        let (within, most) = if files.look_full {
-            (crate::sight::FULL_FRESH, pai_gemini::MAX_LOOK_IMAGE_BYTES)
-        } else {
-            (Duration::from_secs(1), pai_gemini::MAX_IMAGE_BYTES)
-        };
-        // A look parked by a spoken line with words goes with that line, its
-        // still read with the same bounds and its age, to tell it is the
-        // look's own (`PAI_LOOK_CARRIES_STILL`, only with
-        // `PAI_LOOK_OUTLASTS_WORDLESS`).
-        if crate::sight::look_carries_still_on() {
-            if !crate::sight::look_outlasts_wordless_on() {
-                eprintln!(
-                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but PAI_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
-                );
-            } else if !files.look_full {
-                // Without a full look there is no look's still: nothing is
-                // carried (the review's P3 on #9756).
-                eprintln!(
-                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): no still is carried"
-                );
-            } else {
-                eprintln!(
-                    "pai-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (PAI_LOOK_CARRIES_STILL)"
-                );
-                let path = path.clone();
-                engine = engine.carrying_parked_looks(Arc::new(move || {
-                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                        .map(|(jpeg, _)| jpeg)
-                }));
-            }
-        }
-        // A look's turn sent on for its cut answer takes the still that
-        // look took, older by as long as since its turn first read it
-        // (`PAI_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
-        if files.look_full
-            && crate::sight::look_outlasts_wordless_on()
-            && crate::sight::look_answer_outlasts_on()
-        {
-            let path = path.clone();
-            engine = engine.looking_again(Arc::new(move |within| {
-                crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                    .map(|(jpeg, _)| jpeg)
-            }));
-        }
-        engine = engine.looking(Arc::new(move || {
-            crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
-        }));
-    }
-    // A holding-only answer is asked to go on, as on Live
-    // (`PAI_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
-    engine = engine.holding_answers(!agent && files.holding_answer);
     // Words said before a call are not said again after it (the first
     // builder at 06:56 on #1722).
-    engine = engine.saying_once(true);
     // "Not for me" written as words on a line let out only as the
     // conversation going on is the decline itself
     // (`PAI_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
@@ -4731,7 +4439,6 @@ pub fn serve(
             "pai-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (PAI_NOT_FOR_ME_WORDS)"
         );
     }
-    engine = engine.declining_in_words(declines_in_words);
     eprintln!(
         "pai-voice second: the chat is told a few speech tags; the voice is given {}",
         if speech_tags {
@@ -4740,11 +4447,9 @@ pub fn serve(
             "none, it reads none"
         }
     );
-    engine = engine.speaking_tags(Some(speech_tags));
     // A spoken turn whose round 1 only recalls, reads the desk time or lists
     // reminders says a short line if nothing is said 1.5 s after the person's
     // words (#9784).
-    engine = engine.saying_while_recalling(true);
     // A light, volume or timer turn answered at once by the part that acted,
     // with the next round no longer waited for (#2135).
     let language = crate::language::at_start();
@@ -4758,7 +4463,6 @@ pub fn serve(
             "pai-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
         );
     }
-    engine = engine.saying_at_once(say_at_once);
     // Only English has a complete local vocabulary and rendered clips.
     engine = engine.for_limit_language(language);
     // A voice make offered: its opening for a bare make_skill call rendered
@@ -4775,7 +4479,6 @@ pub fn serve(
             "pai-voice second: a reply claiming a light, volume or timer action no call made is asked again once, then said not done (PAI_ACTION_CLAIM_CHECKED)"
         );
     }
-    engine = engine.checking_action_claims(action_claims);
     // The same for a claim in other words ("I've set a timer for one
     // minute.", "I've kept the light on until ten.";
     // `PAI_ACTION_CLAIM_WORDED=on`, #5215), only beside the check above.
@@ -4790,7 +4493,6 @@ pub fn serve(
             }
         );
     }
-    engine = engine.checking_worded_claims(action_claims && worded_claims);
     // A made skill with code not on after its say-back is never said to be
     // on (`PAI_MADE_NOT_ON_TOLD=on`, #7270).
     let made_not_on = crate::made_not_on::on();
@@ -4822,7 +4524,6 @@ pub fn serve(
             }
         );
     }
-    engine = engine.checking_doing_claims(action_claims && doing_claims);
     // A keep claimed anywhere in a reply to a line about the person, read
     // whole (`PAI_KEEP_CLAIM_WHOLE=on`, #7878).
     let keep_whole = crate::remember::whole_on();
@@ -4831,7 +4532,6 @@ pub fn serve(
             "pai-voice second: a reply to a line about the person is held whole until a remember runs, and a keep or replace said in any sentence with none is asked again, then said not kept (PAI_KEEP_CLAIM_WHOLE)"
         );
     }
-    engine = engine.checking_keep_claims_whole(keep_whole);
     // A wellbeing nudge said stopped, snoozed or turned off with no
     // `wellbeing_nudges` that ran (`PAI_NUDGE_CLAIM_CHECKED=on`, #7878),
     // only beside the check above.
@@ -4846,7 +4546,6 @@ pub fn serve(
             }
         );
     }
-    engine = engine.checking_nudge_claims(action_claims && nudge_claims);
     // A made skill said removed, turned off or on in the lamp's own result
     // words, untrue and with no `make_skill` that did it, is held the same
     // way (`PAI_SKILL_CLAIM_CHECKED=on`, #7683), with a voice make offered:
@@ -4864,15 +4563,6 @@ pub fn serve(
             "pai-voice second: PAI_SKILL_CLAIM_CHECKED does nothing without PAI_ACTION_CLAIM_CHECKED and PAI_MAKE_SKILL"
         );
     }
-    engine = engine.reading_made_names(skill_claims.then(|| {
-        let read: crate::second_provider::MadeNames = Arc::new(|| {
-            crate::action_claim::made_skills(
-                std::path::Path::new(crate::made_skill::DIRECTORY),
-                std::path::Path::new(crate::skill_about::STATE_DIR),
-            )
-        });
-        read
-    }));
     // A live figure said with no lookup behind it ("around $4,050 an
     // ounce" to "the gold price today?"; `PAI_LIVE_FACT_CHECKED=on`,
     // #7605): held, and asked again with the lookup required.
@@ -4882,7 +4572,6 @@ pub fn serve(
             "pai-voice second: a live figure (a price, rate, score or the weather) said with no lookup in its turn is not said; asked again with the lookup required (PAI_LIVE_FACT_CHECKED)"
         );
     }
-    engine = engine.checking_live_facts(live_facts);
     // A look's held figure that needs no lookup is asked again from the
     // picture alone (`PAI_LOOK_FIGURES_SEEN`): only where live figures are
     // checked.
@@ -4891,16 +4580,12 @@ pub fn serve(
             eprintln!(
                 "pai-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (PAI_LOOK_FIGURES_SEEN)"
             );
-            engine = engine.asking_figures_off_the_picture(true);
         } else {
             eprintln!(
                 "pai-voice second: PAI_LOOK_FIGURES_SEEN does nothing without PAI_LIVE_FACT_CHECKED"
             );
         }
     }
-    engine = engine.waiting_on_one_path(
-        crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
-    );
     // The makes under way told to the coordinator as they change, so a
     // make whose turn a stall cut keeps the lamp thinking (#7418).
     engine = engine.telling_makes_under_way(crate::make_skill_agent::one_path_on());
@@ -4912,7 +4597,6 @@ pub fn serve(
             "pai-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (PAI_MAKE_MAY_RUN_ON)"
         );
     }
-    engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
     // A cut-in that ended the lamp's answer with no words is asked "Did
     // someone say something?" (`PAI_CUT_IN_WORDLESS_ASKS=on`).
     let wordless_asks = crate::cut_in_wordless::on();
@@ -4945,7 +4629,6 @@ pub fn serve(
             "pai-voice second: words cut short by a line let out are answered in its place when its answer only declines (PAI_CUT_ASK_ANSWERED)"
         );
     }
-    engine = engine.answering_cut_words_a_decline_leaves(cut_ask_answered);
     // A first round that carries a picture says it is still looking at 5 s
     // and waits to 12 s before it says it could not look
     // (`PAI_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
@@ -5140,11 +4823,6 @@ pub fn serve(
                 engine = engine.settling(settled);
             }
             let unasked = heeding.clone();
-            engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
-                unasked
-                    .lock()
-                    .is_ok_and(|heeding| heeding.unasked_follow_up(request))
-            }));
         }
         // The words beside the hearing at a line's start, as counts
         // (`PAI_NAME_WORDS_SHADOW=on`, only with `PAI_SIMPLE_CALL`, #9697).
@@ -5209,11 +4887,6 @@ pub fn serve(
         // Whether pai-name heard the name in a line (#3504 finding N4).
         {
             let heeding = heeding.clone();
-            engine = engine.knowing_the_name_fired(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.name_fired_for(request))
-            }));
         }
         // And as it began, for the look's force alone
         // (`PAI_LOOK_ASKED_FORCED`).
@@ -5228,21 +4901,10 @@ pub fn serve(
         // Said by name, or perhaps not for the lamp: its note (#1712).
         {
             let heeding = heeding.clone();
-            engine = engine.noting_whether_called(Arc::new(move |request, _| {
-                heeding
-                    .lock()
-                    .ok()
-                    .map(|heeding| heeding.call_note_for(request))
-            }));
         }
         // In such a line, nothing set to come from people's talk (#1712).
         {
             let heeding = heeding.clone();
-            engine = engine.holding_calls(Arc::new(move |request, name| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.holds_call(request, name))
-            }));
         }
         // A made skill's said start, in a line let out only as the
         // conversation going on, needs a face seen speaking it or one in
@@ -5253,12 +4915,6 @@ pub fn serve(
                 "pai-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (PAI_MADE_SKILL_SAID, #7448)"
             );
             let heeding = heeding.clone();
-            engine = engine.holding_said_starts(Arc::new(move |request, name, args| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.holds_said_start(request))
-                    && crate::tools::starts_said(&said_settings, name, args)
-            }));
         }
         // A camera close or a mute: no face id outlives it.
         let forgets = heeding.clone();
@@ -5579,12 +5235,6 @@ pub fn serve(
     // judge, which knows none, so a write is refused for an unknown voice
     // and a read is brief (`crate::services::judging_voices`, set once).
     crate::services::judging_voices(Arc::new(|_| None));
-    // Without the rule, a line's own words say whether it called the lamp.
-    if !files.attention {
-        engine = engine.noting_whether_called(Arc::new(|_, words| {
-            Some(call_note(crate::attention::called_by_name_on(words, true)))
-        }));
-    }
     // Each judged turn's verdict on the bus, for the Policy's hello (#1155),
     // and a line held as a remark about the lamp for Expression's glance
     // (`voice/remarked`, #4175, with `PAI_REMARK_ABOUT_IT=on` only).
@@ -7649,11 +7299,6 @@ fn heeding_switches(mut engine: Engine, heeding: &Arc<Mutex<Heeding>>) -> Engine
     // lamp, is answered in a busy room (#2191).
     {
         let heeding = heeding.clone();
-        engine = engine.answering_named_to_a_face(Arc::new(move |request| {
-            heeding
-                .lock()
-                .is_ok_and(|heeding| heeding.named_to_a_face(request))
-        }));
     }
     engine
 }
@@ -18148,8 +17793,7 @@ mod tests {
                 runner(context, call, scope)
             }),
         )
-        .keeping_a_listener_ready(warm_stt)
-        .announcing(false);
+        .keeping_a_listener_ready(warm_stt);
         struct RestoreThread(Option<crate::thread::Thread>);
         impl Drop for RestoreThread {
             fn drop(&mut self) {
