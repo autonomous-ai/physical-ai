@@ -197,10 +197,12 @@ def tell(a, b, report):
 def agreed(a, b, report, move="nod"):
     """`a` invites, `b` joins: the code both plans say, or None."""
     since = now_us()
-    a.ask(move, do="invite", in_ms=IN_MS)
+    _, made = a.ask(move, do="invite", in_ms=IN_MS)
     invited = invitation(b, a, since)
     if not report.check(invited, "the other lamp is invited", f"{b.name} lamps/invited"):
         return None
+    took = (invited.recv_us - made) / 1000
+    report.check(took <= TOLD_MS, "told to heard: the invitation", f"{took:.0f} ms (at most {TOLD_MS})")
     report.check(invited.payload.get("can") is True, "it can do it", str(invited.payload.get("why_not")))
     code = invited.payload.get("code")
     b.ask(code, do="join")
@@ -219,7 +221,7 @@ def together(a, b, code, since, report, move="nod"):
         report.check(len(seen) == 1, f"{lamp.name} does it once", f"{len(seen)} times")
     if all(moves):
         apart = abs(moves[0][0].recv_us - moves[1][0].recv_us) / 1000
-        report.check(apart <= TOGETHER_MS, "they start together", f"{apart:.0f} ms apart (at most {TOGETHER_MS})")
+        report.check(apart <= TOGETHER_MS, "they start together: the gap between the two first movements", f"{apart:.0f} ms (at most {TOGETHER_MS})")
     for lamp in (a, b):
         report.check(plan(lamp, code, "over", since), f"{lamp.name}'s plan ends over")
 
