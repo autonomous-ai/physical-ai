@@ -753,10 +753,7 @@ fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     assert_eq!(first, [(String::new(), false, Some(CallKind::Stop))]);
     // The line it opened is not answered, and stops nothing again.
     begun(&mut call, "l-1", 99 * S + 700 * MS);
-    assert_eq!(
-        said(&mut call, 100 * S + 100 * MS),
-        [("l-1".into(), false, None)]
-    );
+    assert_eq!(said(&mut call, 100 * S + 100 * MS), []);
     words(&mut call, "l-1", "Stop.", 101 * S);
     assert_eq!(said(&mut call, 101 * S), []);
     // A line begun after it is its own.
@@ -854,7 +851,7 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
     };
     let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
     for (text, then) in [
-        ("Wait.", vec![(false, None, false)]),
+        ("Wait.", vec![]),
         ("Stop.", vec![(false, stop, false)]),
         ("Wait, what time is it?", vec![(true, None, false)]),
         // No words, or one written wrong: the pause stands.
@@ -878,7 +875,7 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
     begun(&mut call, "l-1", 99 * S + 700 * MS);
     assert_eq!(unsure(&mut call, 100 * S + 100 * MS), [(false, None, true)]);
     words(&mut call, "l-1", "Wait.", 101 * S);
-    assert_eq!(unsure(&mut call, 101 * S), [(false, None, false)]);
+    assert_eq!(unsure(&mut call, 101 * S), []);
 }
 
 /// The name alone set the stop model off, and `pai-name` missed it.
@@ -1188,5 +1185,45 @@ fn a_typed_line_is_called_at_once() {
         assert_eq!(why(&mut call, 100 * S), Some(CalledWhy::Typed), "{words}");
         begun(&mut call, "l-2", 101 * S);
         assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Window), "{words}");
+    }
+}
+
+/// The voice ends its turn on a "not called" with no kind, so none is said of
+/// a line that asked for a stop or a pause.
+#[test]
+fn no_early_no_is_said_of_a_stop_or_a_pause() {
+    let sure_no = |verdicts: &[CallVerdict]| {
+        verdicts.iter().any(|verdict| {
+            !verdict.settled && !verdict.unsure && !verdict.called.open && verdict.kind.is_none()
+        })
+    };
+    let stop = Some(CallKind::Stop);
+    for (word, text, called, kind) in [
+        (None, "Wait.", false, Some(CallKind::Pause)),
+        (None, "Stop.", false, stop),
+        (stop, "Stop.", false, stop),
+        (stop, "Stop, what time is it?", true, None),
+        (None, "Stop, what time is it?", true, None),
+    ] {
+        for before in [true, false] {
+            let mut call = Call::new();
+            call.voice(Voice::Speaking, 90 * S);
+            if before {
+                call.stop_heard(word, 100 * S - 100 * MS);
+            }
+            begun(&mut call, "l-1", 100 * S);
+            let mut all = call.take(100 * S);
+            if !before {
+                call.stop_heard(word, 100 * S + 300 * MS);
+            }
+            all.extend(call.take(100 * S + 300 * MS));
+            assert!(all.iter().all(|verdict| !verdict.settled), "{text}");
+            words(&mut call, "l-1", text, 102 * S);
+            all.extend(call.take(102 * S));
+            assert!(!sure_no(&all), "{text} {before}: {all:?}");
+            let last = all.last().unwrap();
+            assert!(last.settled, "{text}");
+            assert_eq!((last.called.open, last.kind), (called, kind), "{text}");
+        }
     }
 }

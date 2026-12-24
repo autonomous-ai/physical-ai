@@ -811,3 +811,40 @@ fn a_settled_verdict_is_no_second_stop() {
         (vec!["all".to_owned()], Some("stop".to_owned()))
     );
 }
+
+/// The words of a line called before the stop come after it: its settled
+/// verdict is no new word to the lamp. A computer's line has only that one.
+#[test]
+fn a_settled_call_from_before_a_stop_does_not_end_its_hold() {
+    let mut gate = read_unmuted();
+    let stop = judged("line-2", Some(CallKind::Stop), 10 * S);
+    assert!(gate.verdict(&stop, 10 * S).is_some());
+    let settled = |line: &str, why: CalledWhy, at_us: u64| CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(why),
+        },
+        settled: true,
+        ..judged(line, None, at_us)
+    };
+    gate.verdict(&settled("line-1", CalledWhy::Window, 11 * S), 11 * S);
+    assert_eq!(held(&gate, 60 * S).0, vec!["all".to_owned()]);
+    gate.verdict(&settled("line-3", CalledWhy::Computer, 61 * S), 61 * S);
+    assert!(held(&gate, 61 * S).0.is_empty());
+}
+
+/// "Wait", heard first as what may be a stop: its settled pause lets the body
+/// go again, and stops nothing.
+#[test]
+fn a_settled_pause_ends_the_hold_of_an_unsure_one() {
+    let mut gate = read_unmuted();
+    let pause = Some(CallKind::Pause);
+    let mut unsure = judged("line-1", pause, 10 * S);
+    unsure.unsure = true;
+    assert_eq!(gate.verdict(&unsure, 10 * S), None);
+    assert_eq!(held(&gate, 10 * S).0, vec!["move".to_owned()]);
+    let mut settled = judged("line-1", pause, 10 * S + 1_000);
+    settled.settled = true;
+    assert_eq!(gate.verdict(&settled, 10 * S + 1_000), None);
+    assert!(held(&gate, 10 * S + 1_000).0.is_empty());
+}

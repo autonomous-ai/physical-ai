@@ -53,7 +53,8 @@ stop or a pause always has a verdict of its own first, so who acts on one passes
 over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
 line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line only the
 stream can call gets an early verdict, not called and with no `kind`, once its
-words are read, so the voice doesn't hold its turn. It is settled by the
+words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
+pause gets none. It is settled by the
 stream, or 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
