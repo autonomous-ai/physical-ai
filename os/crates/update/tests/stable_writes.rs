@@ -238,7 +238,7 @@ for path in root.rglob('*.fixture'):
     if folder.startswith('skills-'):
         mapped = True
     elif folder:
-        mapped = folder in ('product', 'lamp-4ace', 'lamp-52e6') and not leaf.startswith('lamp-update')
+        mapped = folder == 'product' and not leaf.startswith('lamp-update')
     else:
         mapped = leaf in ('lampos.conf', 'exit-note.conf', 'sysstat.conf',
                           'lamp-skill-start-dir.service', 'codex', 'claude', 'hermes-run-env.sh')
@@ -375,15 +375,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
             "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
         )),
-        // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
-        // `eyes/who`, as the product's, with its comment: that lamp runs the
-        // product's units from the feed, so its own are the October
-        // prototype's record (the PM's #11258 c7879222928). The Gemini Live
-        // route's removal (23 Dec) drops the comments naming it, nothing else.
-        "lamp-4ace/pai-voice.service" => Some((
-            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "9a7f4d95175b67b35af16529fa8856cf1c3e1410f8c7d28096ff66f59c7eb16c",
-        )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
         // #11298 the when line of ten wellbeing skills (snooze vs off).
@@ -513,19 +504,6 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
-    // The Gemini Live route's removal (23 Dec): lamp-52e6's comments naming
-    // it, and no setting.
-    (
-        "lamp-52e6/pai-voice.service",
-        "relay; Gemini Live is not used. Live stays a per-lamp setting: a drop-in with\n\
-         # Environment=PAI_VOICE_ROUTE=gemini. It needs",
-        "relay. It needs",
-    ),
-    (
-        "lamp-52e6/pai-voice.service",
-        "does not start, and never falls back to Live: pai-selftest's",
-        "does not start: pai-selftest's",
-    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
@@ -576,11 +554,6 @@ const EDITED: &[(&str, &str, &str)] = &[
     // comments that named the known file say the eyes' answer.
     (
         "product/pai-eyes.service",
-        " --known-file /run/pai-eyes/known",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
         " --known-file /run/pai-eyes/known",
         "",
     ),
@@ -638,20 +611,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          # row 3);",
         "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
          # (`id`, #2176 row 3);",
-    ),
-    // lamp-4ace's pai-skills loses the known file's line and its comment, and,
-    // since the who socket went too, nothing in their place: pai-skills reads
-    // neither (the PM's #11258 c7879222928).
-    (
-        "lamp-4ace/pai-skills.service",
-        "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
-         # each), as the product unit; an older binary ignores it.\n",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
-        "",
     ),
     // #10152, the app's photo of a person comes to the eyes in parts on the bus's
     // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
@@ -753,23 +712,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-eyes.service",
         " --who-socket /run/pai-eyes/who.sock",
         "",
-    ),
-    // lamp-4ace's eyes drop --who-socket too, with a comment that its pinned
-    // eyes would not start so: that lamp runs the product's units from the
-    // feed, and this unit is the October prototype's record (the PM's #11258
-    // c7879222928).
-    (
-        "lamp-4ace/pai-eyes.service",
-        " --who-socket /run/pai-eyes/who.sock",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
-        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n",
-        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n\
-         # --who-socket is gone too (#10152): the eyes are asked on the bus's eyes/who and eyes/known. The pinned bee4cb54\n\
-         # eyes (19 Oct, before #11256) refuse to start with --recogniser and without it, but this lamp runs the product's\n\
-         # units from the feed (the PM's #11258 c7879222928): this file is the October prototype's record.\n",
     ),
     // The old decision model removed (the owner's split, 20 Dec 2026): health
     // no longer expects the `policy` part, which no build has now (Builder 4
@@ -1331,8 +1273,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "InaccessiblePaths=-/run/pai-eyes-image\n",
         ),
     ];
-    // The product's units only: a lamp's own folder (lamp-4ace, lamp-52e6)
-    // keeps its units as they were.
     if let Some((_, line)) = after
         .iter()
         .find(|(unit, _)| name.strip_prefix("product/") == Some(*unit))
@@ -1407,11 +1347,11 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     }
     // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
-    // the product's and lamp-4ace's record's; and the owner's language one-shot
+    // and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 89);
+    assert_eq!(build.units.len(), 62);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
