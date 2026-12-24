@@ -8759,3 +8759,77 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
         }
     }
 }
+
+/// Senses as at the desk in the evening, for the count's prompts.
+struct Evening(Value, Option<&'static str>);
+
+impl Senses for Evening {
+    fn world(&self) -> Option<Value> {
+        Some(self.0.clone())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn learned(&self) -> Vec<String> {
+        [
+            "The person is called Marit.",
+            "Marit works on a report that is due on Friday.",
+            "Marit has a sister called Ana.",
+            "Marit takes tea in the evening, never coffee.",
+            "Marit likes the light low after nine.",
+        ]
+        .map(str::to_owned)
+        .into()
+    }
+    fn aware(&self) -> Option<String> {
+        self.1.map(str::to_owned)
+    }
+}
+
+/// Writes the count's prompts, as the program makes them, to `WHO_PROMPTS`.
+#[tokio::test]
+#[ignore = "writes the prompts of tools/brain-counts/talk/who_test.py"]
+async fn the_prompts_of_the_count() {
+    let mut told = serde_json::Map::new();
+    let marit = json!([{"track": "f1", "ids": ["f1"], "person": "p-0123456789abcdef",
+        "known": true, "near": true, "facing": true, "speaking": false, "here_s": 900}]);
+    for (case, people, face) in [
+        ("unseen, nobody in view", json!([]), None),
+        ("unseen, the known one in view", marit.clone(), None),
+        ("the known one said it", marit, Some("f1")),
+    ] {
+        let seen = people.as_array().unwrap().len();
+        let mut world = standing();
+        world["at_ms"] = json!(5_000_000);
+        world["people_in_view"] = json!(seen);
+        world["known_in_view"] = json!(seen);
+        world["people"] = people;
+        world["here"] = json!({"someone": true, "since_us": 4_100_000_000_u64});
+        world["seen"] = json!({"face_ms_ago": if seen == 0 { 600_000 } else { 0 }});
+        world["heard"] = json!({"spoke_ms_ago": 1_000});
+        let aware = if seen == 0 {
+            "You feel calm.\n4 s ago: It is quiet and the chair is empty.\nWhat you saw 5 s ago, \
+             and all you saw (the rest you haven't seen yet): An empty desk with a mug on it."
+        } else {
+            "You feel calm.\n4 s ago: Somebody is at the desk, looking at me.\nWhat you saw 5 s \
+             ago, and all you saw (the rest you haven't seen yet): A person at a desk with a mug."
+        };
+        let model = Scripted::new(vec![Turn::says(&["Hm."])]);
+        let senses = Arc::new(Evening(world, Some(aware)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, Arc::new(Stage::default()));
+        let mut said = line("l-1", "hi");
+        (said.who, said.face) = (face.map(|_| 0), face.map(str::to_owned));
+        hear(&mind, said).await;
+        let asked = &model.asked()[0];
+        let mut tools = acts::tools(&[], &[]);
+        tools.push(search::tool());
+        let names: Vec<&str> = (tools.iter())
+            .filter_map(|tool| tool["function"]["name"].as_str())
+            .collect();
+        assert_eq!(names, asked.tools, "the functions the line was asked with");
+        told.insert(case.into(), json!({"system": asked.system, "tools": tools}));
+    }
+    let to = std::env::var("WHO_PROMPTS").unwrap();
+    std::fs::write(to, serde_json::to_string_pretty(&told).unwrap()).unwrap();
+}
