@@ -1545,21 +1545,22 @@ def giver_test():
 
 
 def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
-    """The stream's six asks, each with its turn and its own end but those in `leave`."""
+    """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
             (6.0, "s1-0", "body", "glance", "passed", "busy", "dropped"),
             (17.0, "s2-0", "talk", "say something funny back", "given", None, "dropped"),
             (17.0, "s2-1", "body", "somersault", "passed", "unknown_move", "dropped"),
             (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
-            (63.0, "s5-0", "body", "nod", "given", None, "did")):
+            (63.0, "s5-0", "body", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
+            (83.0, "s7-0", "timer", "tea", "passed", "running", "dropped")):
         r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
         r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
         if ident not in leave:
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
-    return r.add(76.0, "world/state", {"people": [], "self": {}})
+    return r.add(96.0, "world/state", {"people": [], "self": {}})
 
 
 def ends_test():
@@ -1571,10 +1572,11 @@ def ends_test():
     expect("seam-asks-end: a cut dance told as done fails", run(ends_scene(dance="did")), 1, "FAIL ends-cut")
     expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
     expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-passed")
+    expect("seam-asks-end: a timer asked again and never told fails", run(ends_scene(leave=("s7-0",))), 1, "FAIL ends-timers")
     twice = ends_scene()
     twice.outcome(40.0, "s5-0", "s5", who="body", what="move.nod", outcome="dropped")
     expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s5-0)")
-    late = ends_scene().add(74.0, "act/request", {"id": "s6-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
+    late = ends_scene().add(94.0, "act/request", {"id": "s8-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
     expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 

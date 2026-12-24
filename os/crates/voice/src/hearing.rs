@@ -655,9 +655,9 @@ pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<PersonSlot
 /// How many lines' placements [`placed`] keeps: more than wait for their words.
 const PLACED_MOST: usize = 16;
 
-/// The newest lines said and who each was placed on, for the voice's own
+/// The newest lines said, who each was placed on and when it began, for the voice's own
 /// ask of the mind ([`placed`]). Memory only, ids and slots.
-static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>)>> =
+static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>, u64)>> =
     std::sync::Mutex::new(VecDeque::new());
 
 /// Who `hearing/line` last placed the line `line` on: what the voice's ask
@@ -669,8 +669,19 @@ pub fn placed(line: &str) -> Option<PersonSlot> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.iter()
         .rev()
-        .find(|(said, _)| said == line)
-        .and_then(|(_, who)| *who)
+        .find(|(said, ..)| said == line)
+        .and_then(|(_, who, _)| *who)
+}
+
+/// When the line `line` began, as `hearing/line` last said it.
+pub fn began(line: &str) -> Option<u64> {
+    let kept = PLACED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.iter()
+        .rev()
+        .find(|(said, ..)| said == line)
+        .map(|(.., start_us)| *start_us)
 }
 
 /// Keeps `line`'s newest placement for [`placed`].
@@ -678,8 +689,8 @@ fn keep_placed(line: &HearingLine) {
     let mut kept = PLACED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.retain(|(said, _)| *said != line.line);
-    kept.push_back((line.line.clone(), line.who));
+    kept.retain(|(said, ..)| *said != line.line);
+    kept.push_back((line.line.clone(), line.who, line.start_us));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
@@ -974,6 +985,14 @@ pub(crate) fn line_is(request: u64, line: Option<&str>) {
     }
     drop(kept);
     FINALS_CAME.send_replace(());
+}
+
+/// `request`'s turn asks the line `of` was, in its place: the id the mind is
+/// handed, and what called it, are that line's.
+pub fn asked_for(request: u64, of: u64) {
+    if let Some(line) = line_of(of) {
+        line_is(request, Some(&line));
+    }
 }
 
 /// Woken as a request's final line is said, or is known to be none.
