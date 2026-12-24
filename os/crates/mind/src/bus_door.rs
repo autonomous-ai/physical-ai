@@ -362,8 +362,8 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 /// The newest of the stream's steps that said what it is aware of.
 type Aware = pai_msgs::ThoughtStep;
 
-/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
-/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
+/// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
 pub fn fresh(at_us: u64, now_us: u64) -> bool {
     u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
 }
@@ -743,8 +743,10 @@ impl Senses for BusSenses {
             }
         }
         // Aged by the step's own time, not by when it was read: steps are read only as a line is
-        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
-        let now = pai_bus::monotonic_us();
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365). On this
+        // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
+        // virtual lamp, where the host's told every step as 25 s old (24 Dec).
+        let now = crate::clock::now_us();
         newest
             .as_ref()
             .filter(|step| fresh(step.at_us, now))
