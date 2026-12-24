@@ -1218,6 +1218,9 @@ pub struct Asked {
     /// sent it: something somebody started, played whole. A move the lamp makes on its own, such
     /// as one marked in its words, doesn't end it (`claims::must_beat`).
     pub whole: bool,
+    /// The gesture asked is a skill's that was asked for, not started by its own trigger: it ends
+    /// such a move of the lamp's own still playing (`claims::asked_over`).
+    pub asked_for: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1293,6 +1296,7 @@ impl Asked {
         held_still: false,
         program: false,
         whole: false,
+        asked_for: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1334,6 +1338,7 @@ impl Asked {
         held_still: false,
         program: false,
         whole: false,
+        asked_for: false,
     };
 }
 
@@ -6186,6 +6191,7 @@ pub(crate) fn run_looking(
         held_still: false,
         program: false,
         whole: false,
+        asked_for: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -9788,7 +9794,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && asked_source
                         .zip(by.1)
                         .is_some_and(|(new, old)| new.as_str() == old.as_str());
-                if let Some(wins) = crate::claims::wins(
+                if crate::claims::asked_over(asked_now.asked_for, asked_source, by) {
+                    None
+                } else if let Some(wins) = crate::claims::wins(
                     (asked_by, asked_source),
                     by,
                     playing.is_some_and(|(old, _)| from_outside(old)),
@@ -9817,6 +9825,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 } else {
                     Some((crate::moves::busy(by.0), by.1))
                 }
+            } else if pending.is_some_and(|(old, _)| from_outside(old))
+                && crate::claims::asked_over(asked_now.asked_for, asked_source, pending_by)
+            {
+                None
             } else if let Some((old, _)) = pending
                 && from_outside(old)
                 && let Some(wins) =
