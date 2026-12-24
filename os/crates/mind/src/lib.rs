@@ -102,6 +102,9 @@ impl Line {
     }
 }
 
+/// What the model is told of a line that is a note ([`Line::is_note`]).
+pub const NOTE_LINE: &str = "(The message you answer now is a note from a program on this lamp, not something the person said. Do what the note asks: say it to the person in your own words, in the language you two are talking in.)";
+
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
 /// a repeated call id from what it kept, so an id made again after a restart would be answered
 /// with the old act's reply and never done. The wall clock's milliseconds and the pid, in hex.
@@ -717,7 +720,7 @@ impl Mind {
             }
         }
         self.line_is(&line.line, moment::LineEnd::Answering);
-        if repair::takes_back(&line.words) {
+        if !line.is_note() && repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
         let id = new_id("d");
@@ -742,6 +745,7 @@ impl Mind {
             stopped: None,
             over: line.cut.is_some(),
             before: None,
+            note: false,
             text: String::new(),
             back_at: None,
             marks: marks::Marks::default(),
@@ -850,8 +854,12 @@ impl Mind {
 
     /// Why `line` is answered with nothing, when it is itself the "wait" or the "stop" `pai-call`
     /// judged. A "wait" holds the last answer for the next line. The verdict that opens the line
-    /// again ("stop, what time is it?") may be a moment behind, and nobody hears this wait.
+    /// again ("stop, what time is it?") may be a moment behind, and nobody hears this wait. A
+    /// program's note is never it.
     async fn asks_for_quiet(&self, line: &Line) -> Option<&'static str> {
+        if line.is_note() {
+            return None;
+        }
         let judged = self.senses.judged();
         let kind = self.held.asks_for_quiet(&line.line, judged.as_ref())?;
         tokio::time::sleep(held::JUDGED_WITHIN).await;
@@ -901,10 +909,20 @@ impl Mind {
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
-        // a "wait", it is told what they heard and what they did not.
-        let cut = self.take_cut(line);
+        // a "wait", it is told what they heard and what they did not. A program's note leaves both
+        // for the person's next line.
+        let note = line.is_note();
+        if note {
+            system.push_str("\n\n");
+            system.push_str(NOTE_LINE);
+        }
+        let cut = !note && self.take_cut(line);
         answer.before = self.held.now();
-        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+        answer.note = note;
+        let held = (!note)
+            .then(|| self.held.for_the_next(self.senses.judged().as_ref()))
+            .flatten();
+        if let Some(held) = held {
             system.push_str("\n\n");
             system.push_str(&held);
         } else if cut {
@@ -913,7 +931,7 @@ impl Mind {
         }
         let mut tools = acts::tools(&settings, &skills);
         // A program's note is only worded: nobody asked for anything to be forgotten.
-        if line.is_note() {
+        if note {
             tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
@@ -931,7 +949,10 @@ impl Mind {
         };
         tools.extend(app_tools::functions(&apps));
         if let Some(tasks) = &self.tasks {
-            let waiting = if self.declined(line, answer) {
+            // Only a person's line says yes or no to the work waiting.
+            let waiting = if note {
+                false
+            } else if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false
@@ -1197,7 +1218,8 @@ impl Mind {
         answer.spaced = text.ends_with(char::is_whitespace);
         answer.sent_chars += u32::try_from(text.chars().count()).unwrap_or(0);
         // Kept before it goes, so a pause that comes as it is said finds it.
-        self.held.telling(&answer.cause_id, &answer.id, &text);
+        self.held
+            .telling(&answer.cause_id, &answer.id, &text, answer.note);
         let kept = text.clone();
         let sent = answer.out.send(text).await.is_ok();
         if sent {
@@ -1310,7 +1332,9 @@ impl Mind {
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
             let quiet = self.senses.judged();
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let not_asked = if line.is_note()
+                && matches!(call.name.as_str(), acts::FORGET | tasks::CONFIRM_TASK)
+            {
                 Some("not_asked")
             } else if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
                 || !promised && answer.out.is_closed()
@@ -1844,6 +1868,8 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// Whether it words a program's note ([`Line::is_note`]).
+    note: bool,
     /// [`Heard::back_at`].
     back_at: Option<i64>,
     /// The model's text, its marks taken out of it.
