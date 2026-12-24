@@ -756,8 +756,8 @@ impl SttUse {
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
-/// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-attention`,
-/// `pai-world`, `pai-learn` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
+/// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
+/// (for `world/state`'s `happened` alone), `pai-attention`, `pai-learn` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
 /// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

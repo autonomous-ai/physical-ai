@@ -1457,7 +1457,7 @@ export type Went = "did" | "dropped" | "failed" | "cut";
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

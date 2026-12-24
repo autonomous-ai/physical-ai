@@ -1013,13 +1013,15 @@ fn a_large_world_view_is_cut_to_its_bytes() {
 }
 
 /// What `world/state` carries for other programs changes nothing in what the talker is told, and
-/// takes no room from the rest at the cut (contracts 0.144 and 0.152).
+/// takes no room from the rest at the cut (contracts 0.144, 0.149 and 0.152).
 #[test]
-fn the_talker_is_not_told_the_minds_own_state_or_its_motors() {
+fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
     for big in [0, MOST_WORLD_BYTES] {
         let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "turn": "none"});
         let mut with = without.clone();
-        with["mind"] = json!({"at_us": 9, "thinking": true, "since_us": 3});
+        with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
+        with["happened"] = json!({"n": 1, "entries": []});
+        with["memory"] = json!({});
         with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
         let told = |world: &Value| prompt(Some(world), None, &[]);
         assert_eq!(told(&with), told(&without));

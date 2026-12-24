@@ -54,7 +54,7 @@ From the hardware: the camera.
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-attention` |
+| `humans/bodies/tracked` | – | `pai-attention`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
 | `humans/faces/tracked` | – | `pai-attention`, `pai-control`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |

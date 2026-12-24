@@ -7292,7 +7292,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends` as `thought/attends` has it, absent while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `mind`. No words
+What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends` as `thought/attends` has it, absent while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. No words
 
 Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -9049,6 +9049,9 @@ What happened or changed, as the world saw it.
 | `faced_line` | A line said by someone turned to the lamp is over (`hearing/line`, final), whoever it was for; `ref` is the line's id. |
 | `hand_raised` | Someone near raised a hand to the lamp (`humans/gestures`), after none for a few seconds. |
 | `sudden_sound` | A short sound rose suddenly out of the room's quiet (`ears/sudden`: a knock, a clap, something dropped), after none for a few seconds and not while a gesture of the lamp's own played. |
+| `heard` | A line is over, with its words: in `world/state`'s `happened` alone, as the two after it (contract 0.149). |
+| `judged` | Whether a line told before was for the lamp. |
+| `said` | The lamp said something. |
 
 <a id="type-brain_thought-place"></a>
 

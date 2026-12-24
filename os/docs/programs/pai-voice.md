@@ -112,7 +112,7 @@ From the hardware: microphone 2.
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-call`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-attention`, `pai-body`, `pai-call`, `pai-expression`, `pai-mind`, `pai-world` |
-| `light/command` | kept | `pai-expression`, `pai-light`, `pai-peek`, `pai-selftest` |
+| `light/command` | kept | `pai-expression`, `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/drawn` | – | `pai-actions`, `pai-control`, `pai-selftest`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `light/state` | – | `pai-act`, `pai-actions`, `pai-cloud`, `pai-control`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-world` |
@@ -127,7 +127,7 @@ From the hardware: microphone 2.
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
-| `voice/camera_permit` | – | `pai-eyes`, `pai-thought` |
+| `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |

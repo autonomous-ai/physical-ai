@@ -1,19 +1,22 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
 //! merged into one snapshot of the moment, `world/state`, and each change in
-//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
-//! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+//! it, `world/events`. It decides nothing and moves nothing. Neither has a name or a picture. What
+//! was said by a person or the lamp is in `world/state`'s `happened` alone ([`happened`], contract
+//! 0.149), which stays on the lamp: the newest entries, until a forget or newer ones take them out. No word reaches the journal, a
+//! diagnostic or a file kept.
 mod changes;
 pub mod contract;
+mod happened;
 pub mod outcome;
 pub mod read;
 pub mod replay;
+mod signals;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
-    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
-    ViewCadence, same_view,
+    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
+    same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -115,6 +118,7 @@ pub struct World {
     due_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
+    signals: signals::Signals,
 }
 
 impl World {
@@ -249,6 +253,7 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        self.grown.happened.said(line, at_us);
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {
             return;
