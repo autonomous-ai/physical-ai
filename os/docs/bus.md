@@ -651,7 +651,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `thought/attends` | latest | 1 s / 3 s | `pai-thought` alone (contract 0.143; checked by the kernel, `ThoughtAttends::WRITERS`) | pai-attention: the head no longer follows who is there while the stream attends to something else. No words |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
-| `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
+| `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-expression`, its `line` alone, for the light's "I heard you" ([alive.md](alive.md)); `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
@@ -829,6 +829,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `memory/person` | pai-memory, `pai-memory` | pai-skills as `pai` | pai-skills, the owner's name for a made skill's read (#10709's A42; `memory.md` "The owner's name") | none: pai-skills' own credential of the name file (`PAI_SKILLS_OWNER_FILE`) is gone, and memory holds it |
 | `memory/page` | pai-memory, `pai-memory` | pai-thought as root | pai-thought, the stream's opening: yesterday's page and the person's (the Dec 22 build's piece 13; `memory.md` "The pages") | none: the pages are new, plain files under memory's own directory (`Pages/`), and no other program reads them |
 | `camera/glimpse` | pai-eyes, `pai` | pai-thought as root | pai-thought, the camera's newest picture for the stream, a JPEG attached to the reply (`pai_msgs::camera_glimpse`; `eyes.md` "The stream's glimpse") | none: it is new, and the picture is never on a topic or a socket |
+| `mood/feel` | pai-thought, `root` | root by hand (`Writer::by_hand`, a person's tool); on the virtual lamp's builds the developer's own processes too | none: a test's ask, through `pai-bus call` ([mood.md](mood.md)) | none: it is new |
 | `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |

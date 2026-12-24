@@ -9,7 +9,7 @@
 //! they counted clockwise as a person facing the lamp sees them (pixels 8,
 //! 16 and 24 at three, six and nine o'clock), and every angle here is
 //! counted that way.
-use pai_msgs::{FeltKind, LightPattern, PatternKind};
+use pai_msgs::{Dials, LightPattern, PatternKind};
 use pai_ring::{PIXEL_COUNT, Rgb};
 use std::f32::consts::{PI, TAU};
 
@@ -358,7 +358,7 @@ pub struct Face {
     breath: Option<(f64, f32)>,
     /// What the lamp feels ([`Face::feels`]), and how deep the resting breath
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
-    felt: Option<FeltKind>,
+    felt: Option<Dials>,
     depth: f32,
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
@@ -472,7 +472,7 @@ impl Face {
     /// `None`: at rest the breath of the light goes deeper when lively and
     /// smaller when low, as the head's does (`pai_expression::feeling`).
     /// Never brighter than the light's own breath.
-    pub fn feels(&mut self, felt: Option<FeltKind>) {
+    pub fn feels(&mut self, felt: Option<Dials>) {
         self.felt = felt;
     }
 
@@ -777,18 +777,9 @@ impl Face {
         // The resting breath, from 0 to 1: the lamp's one breath where its
         // inner state keeps it, else the plain one on the boot clock.
         let breath = resting_breath(self.breath, now_us);
-        let deep = match self.felt {
-            Some(FeltKind::Excited | FeltKind::Playful) => BREATH_DEEP,
-            Some(
-                FeltKind::Sad
-                | FeltKind::Sleepy
-                | FeltKind::Scared
-                | FeltKind::Shy
-                | FeltKind::Surprised,
-            ) => BREATH_SMALL,
-            Some(FeltKind::Happy | FeltKind::Amused | FeltKind::Curious | FeltKind::Confused)
-            | None => 1.0,
-        };
+        let deep = self.felt.map_or(1.0, |felt| {
+            Dials::along(felt.energy, [BREATH_SMALL, 1.0, BREATH_DEEP])
+        });
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
         let (tint, least) = speaking(self.felt);
         let comes = follow(step_us, FEELS_EASE_US);
@@ -1035,26 +1026,37 @@ const SPEAKING_LEAST: f32 = 0.26;
 /// 24 Dec: it said so and the light stayed full).
 const SPEAKING_DIMMED: f32 = 0.4;
 
-/// The Speaking face with what the lamp feels: its colour and its least
-/// glow. Joy keeps more light between the words and sorrow less; the loudest
-/// word reaches the colour's full glow with any feeling. The colours are the feelings' own
-/// (`pai_expression::glow`), with happy's a gold, as the plain face is warm
-/// already, and curious a green, as the listening face is a pale cyan.
-fn speaking(felt: Option<FeltKind>) -> ([f32; 3], f32) {
-    match felt {
-        None => (SPEAKING_TINT, SPEAKING_LEAST),
-        Some(FeltKind::Happy) => ([1.0, 0.62, 0.02], 0.42),
-        Some(FeltKind::Excited) => ([1.0, 0.86, 0.0], 0.50),
-        Some(FeltKind::Amused) => ([1.0, 0.76, 0.0], 0.42),
-        Some(FeltKind::Playful) => ([1.0, 0.40, 0.0], 0.42),
-        Some(FeltKind::Curious) => ([0.10, 1.0, 0.55], 0.30),
-        Some(FeltKind::Surprised) => ([0.80, 0.80, 0.75], 0.42),
-        Some(FeltKind::Scared) => ([0.60, 0.70, 0.85], 0.14),
-        Some(FeltKind::Shy) => ([1.0, 0.35, 0.50], 0.16),
-        Some(FeltKind::Sad) => ([0.15, 0.35, 1.0], 0.14),
-        Some(FeltKind::Sleepy) => ([1.0, 0.34, 0.04], 0.12),
-        Some(FeltKind::Confused) => ([0.62, 0.25, 1.0], 0.24),
-    }
+/// Its colour with a feeling that is wholly cold: a cool white. Wholly warm: an amber.
+const SPEAKING_COOL: [f32; 3] = [0.58, 0.74, 1.0];
+const SPEAKING_WARM: [f32; 3] = [1.0, 0.55, 0.05];
+/// Its least glow with a feeling wholly sunk, and with one at its tallest.
+const SPEAKING_LEAST_LOW: f32 = 0.12;
+const SPEAKING_LEAST_HIGH: f32 = 0.50;
+
+/// The Speaking face with what the lamp feels: its colour goes with the
+/// feeling's warmth and its least glow with its height, as the light at rest
+/// does (`pai_expression::glow`). Joy keeps more light between the words and sorrow less; the
+/// loudest word reaches the colour's full glow with any feeling.
+fn speaking(felt: Option<Dials>) -> ([f32; 3], f32) {
+    let Some(felt) = felt else {
+        return (SPEAKING_TINT, SPEAKING_LEAST);
+    };
+    let warm = f32::midpoint(felt.warmth, 1.0);
+    let tint = std::array::from_fn(|channel| {
+        Dials::along(
+            warm,
+            [
+                SPEAKING_COOL[channel],
+                SPEAKING_TINT[channel],
+                SPEAKING_WARM[channel],
+            ],
+        )
+    });
+    let least = Dials::along(
+        felt.height(),
+        [SPEAKING_LEAST_LOW, SPEAKING_LEAST, SPEAKING_LEAST_HIGH],
+    );
+    (tint, least)
 }
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
 /// `look_to`: the eye's look, as the angle around the ring toward the
@@ -1143,6 +1145,7 @@ fn look(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::FeltKind;
 
     fn brightness(frame: &[Rgb; PIXEL_COUNT]) -> u32 {
         frame
@@ -2634,7 +2637,7 @@ mod tests {
     /// shows a pixel brighter than calm's brightest.
     #[test]
     fn a_feeling_changes_how_deep_the_resting_light_breathes_and_never_brightens_it() {
-        let swing = |level: u8, felt: Option<FeltKind>| {
+        let swing = |level: u8, felt: Option<Dials>| {
             let mut face = Face::new();
             face.light(Lit::of(true, "warm", level).unwrap());
             face.feels(felt);
@@ -2653,8 +2656,8 @@ mod tests {
         };
         for level in 1..=LEVELS {
             let calm = swing(level, None);
-            let lively = swing(level, Some(FeltKind::Excited));
-            let low = swing(level, Some(FeltKind::Sad));
+            let lively = swing(level, Some(FeltKind::Excited.dials()));
+            let low = swing(level, Some(FeltKind::Sad.dials()));
             println!("{level}: calm {calm:.1?} lively {lively:.1?} low {low:.1?}");
             let deep = |(low, high): (f32, f32)| high - low;
             assert!(lively.1 <= calm.1 + 0.5 && low.1 <= calm.1, "{level}");
@@ -2664,33 +2667,34 @@ mod tests {
             } else {
                 assert!((deep(lively) - deep(calm)).abs() < 1.0);
             }
-            assert_eq!(swing(level, Some(FeltKind::Happy)), calm, "{level}");
+            // One with the energy of rest breathes as calm does.
+            assert_eq!(
+                swing(level, Some(FeltKind::Curious.dials())),
+                calm,
+                "{level}"
+            );
         }
     }
 
     /// While the lamp speaks (the PM's 23:49 on #12464, 23 Dec: joy couldn't
-    /// be seen in its light): each feeling has a colour of its own beside the
-    /// plain warm, none asks for more light than the listening face's colour
+    /// be seen in its light): a warm feeling is warmer than the plain face and
+    /// a cold one cooler, none asks for more light than the listening face's colour
     /// does, it still follows the voice, and a feeling that comes in the
     /// middle of an answer eases in over it.
     #[test]
     fn the_speaking_light_takes_the_colour_of_what_the_lamp_feels() {
-        let kinds: Vec<Option<FeltKind>> = std::iter::once(None)
-            .chain(FeltKind::NAMED.map(|(kind, _)| Some(kind)))
+        let kinds: Vec<Option<Dials>> = std::iter::once(None)
+            .chain(FeltKind::NAMED.map(|(kind, _)| Some(kind.dials())))
             .collect();
         let sum = |tint: [f32; 3]| tint.iter().sum::<f32>();
-        for (index, one) in kinds.iter().enumerate() {
+        let blue_to_red = |felt: Option<Dials>| speaking(felt).0[2] / speaking(felt).0[0];
+        let plain = blue_to_red(None);
+        assert!(blue_to_red(Some(FeltKind::Happy.dials())) < plain / 2.0);
+        assert!(blue_to_red(Some(FeltKind::Sad.dials())) > plain * 2.0);
+        for one in &kinds {
             let (tint, least) = speaking(*one);
             assert!(sum(tint) <= 0.50 + 0.85 + 1.0 + 0.001, "{one:?}");
             assert!((0.1..=0.5).contains(&least), "{one:?}");
-            for other in &kinds[index + 1..] {
-                let apart = tint
-                    .iter()
-                    .zip(speaking(*other).0)
-                    .map(|(a, b)| (a - b).abs())
-                    .sum::<f32>();
-                assert!(apart > 0.09, "{one:?} speaks as {other:?}");
-            }
             let mut face = Face::new();
             face.feels(*one);
             play(&mut face, Mood::Speaking, 0, 1_000, 200);
@@ -2701,7 +2705,7 @@ mod tests {
         }
         let mut face = Face::new();
         play(&mut face, Mood::Speaking, 200, 1_000, 200);
-        face.feels(Some(FeltKind::Sad));
+        face.feels(Some(FeltKind::Sad.dials()));
         let blue = |face: &mut Face, at_us: u64| {
             let shown = face.render(Mood::Speaking, 200, at_us, 120);
             shown.iter().map(|pixel| u32::from(pixel.blue)).sum::<u32>()

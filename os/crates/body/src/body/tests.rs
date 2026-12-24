@@ -5141,7 +5141,7 @@ fn breathing_run(
 /// How the lamp breathes with `felt`, not kept still.
 fn breathes(felt: Option<pai_msgs::FeltKind>) -> Option<crate::breath::Asked> {
     Some(crate::breath::Asked {
-        look: crate::breath::look(felt),
+        look: crate::breath::look(felt.map(pai_msgs::FeltKind::dials)),
         still: false,
         rest: None,
     })

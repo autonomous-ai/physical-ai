@@ -1584,7 +1584,8 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow};
     use pai_msgs::{
-        Familiarity, Felt, FeltKind, GateHold, LightRequest, MoodState, PatternKind, Priority,
+        ActFrom, ActRequest, Familiarity, Felt, FeltKind, FeltStrength, GateHold, LightRequest,
+        MoodState, PatternKind, Priority,
     };
     use std::time::Duration;
 
@@ -1605,6 +1606,10 @@ mod feeling_light {
         now_us: u64,
         state: Voice,
         felt: Option<FeltKind>,
+        /// Since when it feels it big; none is a small feeling.
+        big_since: Option<u64>,
+        /// What `pai-act` would read.
+        acts: Subscriber,
         /// What `gate/hold` holds.
         holds: Vec<String>,
         /// Whether the voice still says where it is.
@@ -1622,6 +1627,11 @@ mod feeling_light {
 
     impl Lamp {
         fn new(minute: i32) -> Self {
+            Self::lit(minute, Some(glow::LOW))
+        }
+
+        /// With the person's light white at `level`; none, and nobody ever set one.
+        fn lit(minute: i32, level: Option<u8>) -> Self {
             let root = Root::new();
             let (bus, wall_ms) = bus_on_its_own_clocks(&root.0);
             let offset = minute - i32::from(runtime::minute_of_day(bus.now().unix_ms, 0));
@@ -1630,13 +1640,16 @@ mod feeling_light {
                 .with_local_time(offset)
                 .with_gate(&bus)
                 .with_mood_breath(&bus)
-                .with_feeling_light(&bus);
+                .with_feeling_light(&bus)
+                .with_big_gestures(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
-            publisher(Light::TOPICS[0], Light::declaration(), "actions")
-                .publish_json(1, &Light::new(true, "white", 3).unwrap())
-                .unwrap();
+            if let Some(level) = level {
+                publisher(Light::TOPICS[0], Light::declaration(), "actions")
+                    .publish_json(1, &Light::new(true, "white", level).unwrap())
+                    .unwrap();
+            }
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
@@ -1653,6 +1666,10 @@ mod feeling_light {
                 asks: bus
                     .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
                     .unwrap(),
+                acts: bus
+                    .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
+                    .unwrap(),
+                big_since: None,
                 now_us: bus.now().monotonic_us,
                 service,
                 bus,
@@ -1685,8 +1702,12 @@ mod feeling_light {
                 familiar: None,
                 breath: None,
                 felt: self.felt.map(|kind| Felt {
-                    kind,
-                    until_us: self.now_us + 60_000_000,
+                    strength: self
+                        .big_since
+                        .map_or(FeltStrength::Small, |_| FeltStrength::Big),
+                    since_us: self.big_since,
+                    step: self.big_since.map(|_| "t-1".to_owned()),
+                    ..Felt::named(kind, self.now_us + 60_000_000)
                 }),
             };
             self.mood.publish_json(self.now_us, &mood).unwrap();
@@ -1721,10 +1742,7 @@ mod feeling_light {
                 ask.check().unwrap();
                 asks.push(ask);
             }
-            let names = [
-                feeling::look(FeltKind::Happy).name,
-                feeling::look(FeltKind::Sad).name,
-            ];
+            let names = [feeling::name(FeltKind::Happy), feeling::name(FeltKind::Sad)];
             Step {
                 at_us: now,
                 asks,
@@ -1747,12 +1765,12 @@ mod feeling_light {
 
     /// Glad and low: the ring is first asked in the very step the head
     /// first shows it, at `idle`, with the feeling's own light, for as long
-    /// as the head shows it.
+    /// as the head shows it. At the least light a breath has no room.
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
-        for (kind, colour, level, (period_ms, low)) in [
-            (FeltKind::Happy, "warm", 4, (6_000, 3)),
-            (FeltKind::Sad, "blue", 2, (10_000, 1)),
+        for (kind, colour, level, breathes) in [
+            (FeltKind::Happy, "warm", glow::LOW + 2, true),
+            (FeltKind::Sad, "white", glow::LOW - 1, false),
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
@@ -1769,12 +1787,10 @@ mod feeling_light {
                 assert_eq!(ask.claim.source, glow::SOURCE);
                 assert_eq!(ask.claim.priority, Priority::Idle);
                 assert_eq!(ask.light, Light::new(true, colour, level).unwrap());
-                let pattern = ask
-                    .pattern
-                    .map(|made| (made.kind, made.period_ms, made.low));
+                let pattern = ask.pattern.map(|made| made.kind);
                 assert_eq!(
                     pattern,
-                    Some((PatternKind::Breathe, period_ms, low)),
+                    breathes.then_some(PatternKind::Breathe),
                     "{kind:?}"
                 );
             }
@@ -1783,6 +1799,58 @@ mod feeling_light {
                 "the head shows it still"
             );
         }
+    }
+
+    /// A new lamp, whose light nobody has set, glows as one at the light its ring rests in.
+    #[test]
+    fn a_lamp_nobody_has_set_a_light_on_glows_too() {
+        let glows = |level| {
+            let mut lamp = Lamp::lit(NOON, level);
+            lamp.felt = Some(FeltKind::Happy);
+            let steps = lamp.run(5);
+            asked(&steps).first().map(|ask| ask.light.level)
+        };
+        assert!(glows(None).is_some());
+        assert_eq!(glows(None), glows(Some(1)));
+    }
+
+    /// A big feeling asks `pai-act` for one gesture, for the step that named it, and a small one for
+    /// none. Begun under the gate's hold or the lamp's words, it comes once they are over.
+    #[test]
+    fn a_big_feeling_asks_for_one_gesture_when_the_head_may_show_it() {
+        let acts = |lamp: &mut Lamp| -> Vec<ActRequest> {
+            std::iter::from_fn(|| lamp.acts.recv(Duration::ZERO).unwrap())
+                .map(|message| {
+                    assert_eq!(message.header.source, glow::SOURCE);
+                    message.parse().unwrap()
+                })
+                .collect()
+        };
+        let mut lamp = Lamp::new(NOON);
+        lamp.felt = Some(FeltKind::Happy);
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "a small one");
+        lamp.big_since = Some(lamp.now_us);
+        lamp.state = Voice::Speaking;
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "under its own words");
+        lamp.state = Voice::Resting;
+        lamp.holds = vec!["move".into()];
+        lamp.run(5);
+        assert!(acts(&mut lamp).is_empty(), "held");
+        lamp.holds.clear();
+        lamp.run(20);
+        let asked = acts(&mut lamp);
+        let [ask] = &asked[..] else {
+            panic!("{asked:?}");
+        };
+        ask.check().unwrap();
+        assert_eq!(ask.from, ActFrom::Expression);
+        assert_eq!(ask.cause.as_deref(), Some("t-1"));
+        assert_eq!(
+            ask.action.what,
+            pai_expression::gesture::nearest(FeltKind::Happy.dials())[0]
+        );
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from
@@ -1833,10 +1901,10 @@ mod feeling_light {
         }
     }
 
-    /// Low felt while glad still shows: the head goes back first, and the
-    /// ring waits for the head to show low.
+    /// Low felt while glad still shows: the head turns to it at once, and the
+    /// ring in the same step.
     #[test]
-    fn the_next_feeling_waits_in_the_ring_as_in_the_head() {
+    fn the_next_feeling_takes_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
         lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
@@ -1845,9 +1913,9 @@ mod feeling_light {
         let ring = steps.iter().position(|step| !step.asks.is_empty());
         let head = steps
             .iter()
-            .position(|step| step.head == Some(feeling::look(FeltKind::Sad).name));
+            .position(|step| step.head == Some(feeling::name(FeltKind::Sad)));
         assert!(ring.is_some() && ring == head, "{ring:?} {head:?}");
-        assert!(steps[ring.unwrap()].at_us - steps[0].at_us > 1_000_000);
+        assert!(steps[ring.unwrap()].at_us - steps[0].at_us < 1_000_000);
     }
 
     /// With nothing fresh from the voice no head is planned, and no ring.

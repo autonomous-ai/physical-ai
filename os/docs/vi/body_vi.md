@@ -246,14 +246,20 @@ Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chú
 
 | Cảm xúc | Đỉnh hơi thở, phần đường gập | Một hơi thở |
 |---|---|---|
-| không có, curious, confused | 0,08 | 5,2 s |
-| excited | 0 | 3,4 s |
-| surprised | 0 | 3,8 s |
-| happy, amused, playful | 0 | 4,4 s |
-| scared | 0,16 | 3,8 s |
-| shy | 0,16 | 6,0 s |
-| sad | 0,18 | 7,5 s |
+| không có | 0,08 | 5,2 s |
+| curious | 0,08 | 5,2 s |
+| excited | 0,00 | 3,4 s |
+| happy | 0,02 | 3,8 s |
+| amused | 0,05 | 4,5 s |
+| playful | 0,05 | 4,5 s |
+| surprised | 0,20 | 3,8 s |
+| scared | 0,20 | 3,8 s |
+| shy | 0,20 | 7,9 s |
+| sad | 0,16 | 7,9 s |
 | sleepy | 0,20 | 9,0 s |
+| confused | 0,08 | 5,2 s |
+
+  Trong mã không có dòng riêng cho từng tên: chiều cao và tốc độ được đọc từ ba số `dials` của cảm xúc ([mood.md](../mood.md)), và bảng này là kết quả cho mười một tên.
 
 - **Khi đang nói chuyện, hoặc khi chỉ có đầu chuyển động (gật đầu), nó ngừng đung đưa ngay tại chỗ,** và chỉ chiều cao đi theo cảm xúc, trong khoảng 1,5 s: đèn đứng cao hơn khi có tin vui và thấp hơn khi có tin buồn. Không động cơ nào chạy chỉ vì có người nói. Cuộc nói chuyện bắt đầu khi chưa có hơi thở thì vẫn không có, cho đến khi đèn cảm thấy điều gì.
 - **Dừng dần trong 2 s** khi có động tác của cánh tay, lúc ngồi xuống, ứng dụng giữ thân, hoặc khi đầu đang cúi quá thấp. Khi ứng dụng giữ thân, cảm xúc đổi không làm đèn chuyển động. Sau đó hơi thở trở lại.

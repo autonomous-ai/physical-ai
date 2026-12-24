@@ -426,8 +426,8 @@ pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_ms
     let mood = pai_msgs::MoodState::fresh_in(message?, now_us)?;
     let felt = mood.felt.filter(|_| !mood.asleep)?;
     Some(pai_msgs::Felt {
-        kind: felt.kind,
         until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
+        ..felt
     })
 }
 
@@ -608,12 +608,17 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// A big feeling's gesture (`big.rs`).
+    big: Option<(Publisher, crate::big::Big)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
     /// `room/presence` for the notice's arrivals: the bus, when it was last
     /// read, and `someone` as then read (`None` not known).
     presence: Option<(Bus, Option<u64>, Option<bool>)>,
+    /// `attention/focus` for the line the lamp hears now, with when it was said
+    /// (`notice.rs`).
+    hears: Option<(Subscriber, Option<(u64, crate::notice::Hears)>)>,
     /// On a virtual lamp's scene, the host's monotonic clock: the service
     /// steps on the scene's time, but the light's claims stay on the host's
     /// clock and boot (the contract's "On a scene's clock"), so each ask's
@@ -697,8 +702,10 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            big: None,
             notice: crate::notice::Notice::default(),
             presence: None,
+            hears: None,
             light_on_host: None,
             body_on_host: None,
             minute: None,
@@ -767,8 +774,31 @@ impl Service {
             Ok(asks) => {
                 self.glow = Some((asks, crate::glow::Glow::default()));
                 self.presence = Some((bus.clone(), None, None));
+                let (topic, kind) = (crate::notice::Hears::TOPIC, crate::notice::Hears::TYPE);
+                match bus.subscribe_typed(topic, "expression", kind) {
+                    Ok(focus) => self.hears = Some((focus, None)),
+                    Err(error) => eprintln!("pai-expression: no light for a line heard: {error}"),
+                }
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
+    }
+
+    /// Play a big feeling's gesture (`big.rs`), asked of `pai-act` on the bus this service reads,
+    /// which on a scene is the scene's, as `pai-act` is on it.
+    pub fn with_big_gestures(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
+            pai_msgs::ActRequest::TOPIC,
+            &pai_msgs::ActRequest::declaration(),
+            crate::glow::SOURCE,
+        ) {
+            Ok(mut asks) => {
+                // On a scene its stamps are the scene clock's, and `pai-act` judges them by it.
+                asks.stamp_monotonic_clock();
+                self.big = Some((asks, crate::big::Big::default()));
+            }
+            Err(error) => eprintln!("pai-expression: no gesture for a big feeling: {error}"),
         }
         self
     }
@@ -902,7 +932,7 @@ impl Service {
             self.engine
                 .set_rule_asleep(asleep_in(state.as_ref(), began));
             felt = felt_in(state.as_ref(), began);
-            self.engine.set_felt(felt);
+            self.engine.set_felt(felt.clone());
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -1083,6 +1113,13 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
+        if let Some((asks, big)) = &mut self.big {
+            let may = output.body.is_some() && !paused && self.engine.may_glow().begin;
+            if let Some(ask) = big.step(at_us, felt.as_ref(), may) {
+                eprintln!("pai-expression: a big feeling asks for {}", ask.action.what);
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+        }
         if let Some((asks, glow)) = &mut self.glow {
             let may = if output.body.is_none() {
                 crate::glow::May::default()
@@ -1093,7 +1130,7 @@ impl Service {
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.kind),
+                felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
             ) {
@@ -1115,11 +1152,26 @@ impl Service {
                     .and_then(|message| crate::notice::someone_in(&message, at_us));
             }
             let someone = self.presence.as_ref().and_then(|(_, _, someone)| *someone);
+            // Each tick: the light answers before the head has moved.
+            if let Some((focus, said)) = self.hears.as_mut() {
+                while let Ok(Some(message)) = focus.recv(Duration::ZERO) {
+                    *said = message
+                        .parse()
+                        .ok()
+                        .map(|hears| (message.header.at_us, hears));
+                }
+            }
+            let line = self.hears.as_ref().and_then(|(_, said)| {
+                let (said_us, hears) = said.as_ref()?;
+                (at_us.saturating_sub(*said_us) <= crate::notice::Hears::LASTS_US)
+                    .then_some(hears.line.as_deref())?
+            });
             let may =
                 !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
+                line,
                 someone,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
@@ -1131,6 +1183,7 @@ impl Service {
                     match why {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
+                        crate::notice::Why::Heard => "a line heard",
                     },
                     ask.light.level
                 );
@@ -1606,10 +1659,7 @@ mod unplug_tests {
                     familiarity: Familiarity::Unknown,
                     familiar: None,
                     breath: None,
-                    felt: Some(Felt {
-                        kind: FeltKind::Happy,
-                        until_us: 60_000_000,
-                    }),
+                    felt: Some(Felt::named(FeltKind::Happy, 60_000_000)),
                 },
             )
             .unwrap();
