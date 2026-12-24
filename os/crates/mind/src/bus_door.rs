@@ -710,6 +710,14 @@ impl Senses for BusSenses {
         let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
         turn.check().is_ok().then_some((turn, message.expired))
     }
+    fn answering_now(&self) -> Option<String> {
+        use pai_msgs::VoiceNow;
+        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
+        let now = message.parse::<VoiceNow>().ok()?;
+        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
+        let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
+        now.answers.filter(|_| good)
+    }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }

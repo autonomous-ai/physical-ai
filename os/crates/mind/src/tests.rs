@@ -7467,6 +7467,8 @@ struct Room {
     /// The lamp's last line has just been said to its end.
     quiet_now: bool,
     world: Mutex<Option<Value>>,
+    /// The line the voice answers now.
+    answering: Mutex<Option<String>>,
 }
 
 impl Senses for Room {
@@ -7481,6 +7483,9 @@ impl Senses for Room {
     }
     fn stopped_us(&self) -> u64 {
         self.judged.stopped_us()
+    }
+    fn answering_now(&self) -> Option<String> {
+        self.answering.lock().unwrap().clone()
     }
     fn own_lines(&self) -> Vec<Own> {
         let said = Own {
@@ -7801,6 +7806,31 @@ async fn a_lost_outcome_does_not_end_a_long_answer() {
         .map(|(_, text)| text.clone())
         .collect();
     assert_eq!(said.join(" "), story);
+}
+
+/// An answer waits at the voice behind a long remark of the lamp's own, longer than its own words
+/// last: it is never taken back while the voice still says it answers that line. Once the voice
+/// answers nobody and its end was lost, the wait ends.
+#[tokio::test]
+async fn an_answer_that_waits_behind_a_long_remark_is_not_taken_back() {
+    let line = "h-1.2-3";
+    let (mind, _, room, stage, _) = in_a_room(
+        Room::default(),
+        None,
+        vec![Turn::says(&["Glad to hear it."])],
+    );
+    *room.answering.lock().unwrap() = Some(line.to_owned());
+    let past = Duration::from_micros(acts::ANSWER_START_WITHIN_US) + acts::ASK_LIMIT * 4;
+    let waiting = async {
+        tokio::time::sleep(past).await;
+        let early = stage.unsaid.lock().unwrap().clone();
+        *room.answering.lock().unwrap() = None;
+        early
+    };
+    let answered = mind.hear_aloud(said_ago(line, "Ha, I saw that too.", 1));
+    let (heard, early) = tokio::join!(answered, waiting);
+    assert!(early.is_empty(), "taken back while it waited: {early:?}");
+    assert!(heard.expect("answered").decision.said);
 }
 
 /// Words the voice took and never began are no answer: the decision says so, memory doesn't have

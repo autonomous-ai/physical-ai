@@ -528,6 +528,11 @@ pub trait Senses: Send + Sync + 'static {
     fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
         None
     }
+    /// The line the voice is answering now (`voice/now`): none by default, while it answers nobody,
+    /// or once the voice is gone.
+    fn answering_now(&self) -> Option<String> {
+        None
+    }
     /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
     fn judged(&self) -> Option<held::Judged> {
         None

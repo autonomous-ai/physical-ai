@@ -98,6 +98,9 @@ impl VoiceNow {
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
+    /// How long one is good for (contract 0.120): one older is of a voice that is gone.
+    pub const GOOD_FOR: std::time::Duration = std::time::Duration::from_secs(3);
+
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)

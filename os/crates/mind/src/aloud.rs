@@ -21,6 +21,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
+/// How long an answer has to begin, as its ask tells the voice: past it the voice says it never will.
+const ANSWER_BEGINS_WITHIN: Duration = Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
 /// How often a wait for a part's end looks whether a newer line came.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -228,8 +230,8 @@ impl Mind {
     pub async fn hear_aloud(&self, line: Line) -> Option<Heard> {
         if self.has_begun(&line.line) {
             eprintln!("pai-mind: line {}: answered already", line.line);
-            // The voice's turn for it still waits for an answer.
-            if line.why != Some(CalledWhy::ForMe) {
+            // The voice's turn for it still waits for an answer, unless that one is on its way.
+            if line.why != Some(CalledWhy::ForMe) && !self.waits(&line.line) {
                 self.nothing_to_say(&line.line).await;
             }
             return None;
@@ -459,7 +461,7 @@ impl Mind {
             // What is written meanwhile is read, or the model would wait for the voice.
             let lasts = Duration::from_secs(before.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
             let by = Mutex::new(Some(before.at + lasts));
-            let over = self.over(&before.ask, &by);
+            let over = self.over(&before.ask, None, &by);
             tokio::pin!(over);
             loop {
                 tokio::select! {
@@ -475,11 +477,12 @@ impl Mind {
         let first = crate::moment::say_id(talk.id, 1);
         let mut written = Some(written);
         let mut end = None;
-        // When its last words must be over, once they are written.
+        // Until when it may still begin, once its last words are written.
         let by = Mutex::new(None);
-        let over = self.over(&first, &by);
+        let over = self.over(&first, Some(talk.answers), &by);
         tokio::pin!(over);
         let (mut begun, mut n, mut chars) = (false, 0, 0);
+        let mut begins_by = Instant::now();
         let went = loop {
             while let Ok(more) = words.try_recv() {
                 text.push_str(&more);
@@ -527,6 +530,7 @@ impl Mind {
             match self.say_piece(talk, piece).await {
                 Ok(()) if n == 1 => {
                     begun = true;
+                    begins_by = Instant::now() + ANSWER_BEGINS_WITHIN;
                     *taken = self.answered(talk.lines);
                 }
                 Ok(()) => {}
@@ -534,15 +538,14 @@ impl Mind {
                 Err(_) if n == 1 => return Said::Unheard,
                 Err(_) => {
                     if let Ok(mut by) = by.lock() {
-                        *by = Some(Instant::now() + crate::acts::ASK_LIMIT);
+                        *by = Some(Instant::now());
                     }
                     break (&mut over).await;
                 }
             }
             if last {
-                let lasts = Duration::from_secs(chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
                 if let Ok(mut by) = by.lock() {
-                    *by = Some(Instant::now() + lasts);
+                    *by = Some(begins_by);
                 }
                 break tokio::select! {
                     went = &mut over => went,
@@ -616,16 +619,42 @@ impl Mind {
         let _ = tokio::task::spawn_blocking(move || actors.take_back(&first)).await;
     }
 
-    /// How the words asked as `ask` went, once it is told; none when it isn't by the time they must
-    /// be over, once `by` has it.
-    async fn over(&self, ask: &str, by: &Mutex<Option<Instant>>) -> Option<(Went, Option<u32>)> {
+    /// How the words asked as `ask` went, once it is told. None when that was lost: `by`, once it is
+    /// known, has passed, and the voice no longer answers `line` (`voice/now`). Words that wait
+    /// behind a long remark, or are said slowly, are never taken for over.
+    async fn over(
+        &self,
+        ask: &str,
+        line: Option<&str>,
+        by: &Mutex<Option<Instant>>,
+    ) -> Option<(Went, Option<u32>)> {
+        let mut since: Option<Instant> = None;
         loop {
             let went = self.how_it_went(ask, Instant::now() + LOOK_EVERY).await;
-            let past = by.lock().ok().and_then(|by| *by);
-            if went.is_some() || past.is_some_and(|by| Instant::now() >= by) {
+            if went.is_some() {
                 return went;
             }
+            let by = by.lock().ok().and_then(|by| *by);
+            if by.is_none_or(|by| Instant::now() < by) || self.answers_still(line).await {
+                since = None;
+                continue;
+            }
+            // Its end is told on another topic, so it may come a little after.
+            if since.get_or_insert_with(Instant::now).elapsed() >= crate::acts::ASK_LIMIT {
+                return None;
+            }
         }
+    }
+
+    /// Whether the voice says it is answering `line` now.
+    async fn answers_still(&self, line: Option<&str>) -> bool {
+        let Some(line) = line.map(str::to_owned) else {
+            return false;
+        };
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.answering_now() == Some(line))
+            .await
+            .unwrap_or(false)
     }
 
     /// Returns once `on` is over: at once for a newer line, at the next look for a stop.
