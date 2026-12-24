@@ -59,6 +59,11 @@ stream, or 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
+**If `pai-call` stops,** the voice asks for no answer until it is back; the button still
+stops the lamp. systemd starts it again 5 s after each failure and never gives up.
+Each start is a line in its journal ("pai-call: started"), beside systemd's own
+"restart counter is at N", so a health read can count them.
+
 ## The rules
 
 A line is called, in this order:
