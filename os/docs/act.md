@@ -97,8 +97,8 @@ light and a paired computer's moves go as before.
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
-- **An ask that answers a person comes by `act/ask`** (private; `pai-mind`
-  alone), with an `act/request` as its body, and is answered: `given` once its
+- **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
+  and `pai-skills` for a step of a run, such as a light the person keeps), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,

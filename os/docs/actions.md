@@ -51,8 +51,8 @@ The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
-calls use it, and so do `pai-skills`' light and level steps, reminders and
-output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+calls use it, and so do `pai-skills`' reminders and output caps (a light the person
+keeps is asked of `pai-act`) where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
 simulator, the virtual lamp or a Mac, it keeps the socket). The voice
 still uses the socket.
 
