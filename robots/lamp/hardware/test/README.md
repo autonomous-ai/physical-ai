@@ -278,7 +278,7 @@ sudo python3 input-check.py --dry-run  # the same reading, nothing written
 
 **The windows** (nobody races a clock):
 1. **Waiting.** The lamp says "Input test. Touch any head pad or press my button to begin." and waits up to 5 min (`--wait-seconds`).
-2. **30 s touch,** from that first touch, which counts: "Thirty seconds. Touch each head pad, press my button, press the reset button briefly, and slide the privacy switch to its other end and back. Any order, as many times as you like." (`frun.sh` makes the prompts again when they are from an older kit, which did not ask for the slide.)
+2. **30 s touch,** from that first touch, which counts: "Thirty seconds. Touch each head pad, press my button, press the reset button briefly, and slide the privacy switch to its other end and back. Any order, as many times as you like." (An older kit's prompts do not ask for the slide: `frun.sh` makes the ones that are missing, `MISSING=yes make-prompts.sh`.)
 3. **Hands off.** After "Now hands off me", touches finishing late still count as touches. The 30 s quiet window opens only once nothing has been touched for 3 s (`--settle-seconds`).
 
 **What it reads:**

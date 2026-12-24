@@ -7,8 +7,8 @@
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR"; H=orangepi@$2
-# Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: made again.
-[ -f $K/prompts/factory_inputs_touch_all.wav ] || bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
+# Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: the missing ones are made.
+[ -f $K/prompts/factory_inputs_touch_all.wav ] || MISSING=yes bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
 # the hostname first, before anything is written: a wrong IP must never reach another lamp
 G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
 KIT=$(bash $T/kit-id.sh); [ "$KIT" != unknown ] || { echo "this kit is a copy outside git: no reset would take a PASS of it, as nothing says which kit it is. Run it from the repository; nothing copied"; exit 1; }

@@ -10,24 +10,36 @@
 #   scp -r prompts orangepi@<lamp>:/tmp/ && ssh orangepi@<lamp> \
 #     'sudo mkdir -p /var/lib/lamp-test && sudo cp -r /tmp/prompts /var/lib/lamp-test/'
 #
+# MISSING=yes makes only the ones OUT_DIR does not have (bench/frun.sh, when a
+# newer kit says something new): the others stay as they are.
 # Needs macOS `say` and `afconvert`; with ffmpeg the level is normalised,
-# without it the phrases keep `say`'s own level and it says so.
+# without it each phrase is turned down to the same peak, and it says so.
 set -euo pipefail
 OUT="${1:-./prompts}"
 VOICE="${VOICE:-Samantha}"
 mkdir -p "$OUT"
 command -v say >/dev/null || { echo "make-prompts: needs macOS say" >&2; exit 2; }
 have_ffmpeg=0; command -v ffmpeg >/dev/null && have_ffmpeg=1
-[ "$have_ffmpeg" -eq 1 ] || echo "make-prompts: no ffmpeg, so the level is not normalised" >&2
+[ "$have_ffmpeg" -eq 1 ] || echo "make-prompts: no ffmpeg: turned down to a peak of -6 dBFS, not normalised" >&2
 
 while IFS='|' read -r key text; do
   [ -n "$key" ] || continue
+  if [ "${MISSING:-no}" = yes ] && [ -s "$OUT/$key.wav" ]; then continue; fi
   say -v "$VOICE" -r 175 -o "$OUT/$key.aiff" "$text"
   if [ "$have_ffmpeg" -eq 1 ]; then
     ffmpeg -hide_banner -loglevel error -y -i "$OUT/$key.aiff" \
       -af "loudnorm=I=-20:TP=-6:LRA=7" -ar 24000 -ac 1 -c:a pcm_s16le "$OUT/$key.wav"
   else
     afconvert -f WAVE -d LEI16@24000 -c 1 "$OUT/$key.aiff" "$OUT/$key.wav"
+    # `say` alone is 2 to 3 dB louder than the normalised ones: to their peak, -6 dBFS
+    python3 - "$OUT/$key.wav" <<'PY'
+import array, sys, wave
+with wave.open(sys.argv[1]) as w:
+    how, pcm = w.getparams(), array.array("h", w.readframes(w.getnframes()))
+k = min(1.0, 16422 / max(1, max(map(abs, pcm), default=1)))
+with wave.open(sys.argv[1], "wb") as w:
+    w.setparams(how); w.writeframes(array.array("h", (int(x * k) for x in pcm)).tobytes())
+PY
   fi
   rm -f "$OUT/$key.aiff"
   echo "  $key.wav  - $text"

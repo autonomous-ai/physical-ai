@@ -190,7 +190,7 @@ KIT=$(bash "$HERE/kit-id.sh")                 # which kit runs: in the lamp's re
 if [[ $MODE == start || $MODE == selftest ]]; then
   [[ $KIT != unknown ]] || die "this kit is a copy outside git: no reset would take a PASS of it, as nothing says which kit it is. Run it from the repository"
   # older prompts do not ask for the privacy slide, and the inputs fail when nobody moves it
-  [[ -f $PROMPTS/factory_inputs_touch_all.wav ]] || die "the prompts in $PROMPTS are an older kit's, or none: bash $HERE/make-prompts.sh $PROMPTS"
+  [[ -f $PROMPTS/factory_inputs_touch_all.wav ]] || die "the prompts in $PROMPTS are an older kit's, or none: MISSING=yes bash $HERE/make-prompts.sh $PROMPTS"
 fi
 case $MODE in
 jump-home)

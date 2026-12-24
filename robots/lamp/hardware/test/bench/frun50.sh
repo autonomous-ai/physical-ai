@@ -7,8 +7,8 @@ ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; S=$D
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$2
 # the hostname first, before anything is written: a wrong IP must never reach another lamp
 G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
-# Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: made again.
-[ -f $K/prompts/factory_inputs_touch_all.wav ] || bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
+# Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: the missing ones are made.
+[ -f $K/prompts/factory_inputs_touch_all.wav ] || MISSING=yes bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
 KIT=$(bash $T/kit-id.sh); [ "$KIT" != unknown ] || { echo "this kit is a copy outside git: no reset would take a PASS of it, as nothing says which kit it is. Run it from the repository; nothing copied"; exit 1; }   # and the board (END0), as frun.sh sends them
 e=$(cat $T/lamp-names.sh $D/remote/start.sh | sshpass -p orangepi ssh $O $H "bash -s -- $ID" 2>&1) || { echo "$e"; exit 1; }
 read -r names build <<<"$(sed -n 's/^lampos //p' <<<"$e")"; PRE=lamp; S50=$S/steps-acc50.sh
