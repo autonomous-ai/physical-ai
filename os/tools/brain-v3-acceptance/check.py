@@ -3020,7 +3020,8 @@ def scene_seam_stand_fold(messages, report, args, requests):
 
     def stays(name, stand, start, end):
         # An arm that settles from the top to its rest says `folding` for a moment, then `standing`: it is up all the while.
-        seen = [m for m in on(messages, "body/posture") if start.at_us < m.at_us < end.at_us]
+        # `body/posture` is said each second, so its word may be that much older than the move's end.
+        seen = [m for m in on(messages, "body/posture") if start.at_us + 1_000_000 < m.at_us < end.at_us]
         other = [m for m in seen if m.payload.get("stand") in (("folded",) if stand == "standing" else ("rising", "standing"))]
         report.check(bool(seen) and not other, name, f"{stand} for {(end.at_us - start.at_us) / 1e6:.0f} s" if seen and not other
                      else f"`{other[0].payload.get('stand')}` {(other[0].at_us - start.at_us) / 1e6:.1f} s after it" if other else "no `body/posture`")
