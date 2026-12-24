@@ -5617,6 +5617,28 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     }
 }
 
+/// "How long have I been sitting?" is answered from `signals.desk`, which the model isn't given as
+/// it is: in plain words, only while somebody sits.
+#[test]
+fn how_long_somebody_has_sat_at_the_desk_is_told_in_plain_words() {
+    let sat = |desk: Value| {
+        now_note(
+            &json!({"at_ms": 10_000_000, "here": {"someone": true, "since_us": 1_000_000_000},
+            "signals": {"desk": desk}}),
+        )
+    };
+    let here = "\nSomeone has been here with you for 2 h 30 min.";
+    let at = |since_us: u64| {
+        sat(json!({"state": "at_desk", "since_us": 1, "sitting_since_us": since_us}))
+    };
+    let told = |long: &str| format!("{here}\nSomeone has been sitting at the desk for {long}.");
+    assert_eq!(at(9_970_000_000), told("less than a minute"));
+    assert_eq!(at(7_000_000_000), told("50 min"));
+    assert_eq!(at(4_000_000_000), told("1 h 40 min"));
+    assert_eq!(sat(json!({"state": "away", "since_us": 1})), here);
+    assert_eq!(sat(Value::Null), here);
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").
