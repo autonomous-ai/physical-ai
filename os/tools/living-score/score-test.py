@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """score.py's tests: python3 -B os/tools/living-score/score-test.py"""
+import base64
 import importlib.util
 import json
 import pathlib
@@ -118,6 +119,45 @@ class Score(unittest.TestCase):
             score.film(self.dir, camera % 0, ask % 0, 0, 0, settle_with=ask % 1)
         score.film(self.dir, camera % 0, ask % 0, 0, 0, settle_with=ask % 0)
         self.assertEqual([p.name for p in (self.dir / "clips").iterdir()], ["c01"])
+
+    def test_a_clip_whose_feeling_was_replaced_is_thrown_out(self):
+        felt = lambda kind, step="s1": {"kind": kind, "step": step}
+        sad, own = felt("sad"), felt("happy", "s2")
+        for rows, feeling, why in (
+                ([(0, None), (2, sad), (9, sad), (99, None)], "sad", None),
+                ([(0, None), (2, sad), (5, None), (99, None)], "sad", "ended before"),
+                ([(0, own), (2, None), (4, sad), (99, None)], "sad", None),
+                ([(0, own), (2, own), (3, sad), (99, sad)], "sad", None),
+                ([(0, None), (2, sad), (5, own), (99, None)], "sad", "replaced"),
+                ([(0, None), (2, sad), (5, felt("sad", "s2")), (99, None)], "sad", "replaced"),
+                ([(0, None), (2, own), (5, sad), (99, None)], "sad", "came first"),
+                ([(0, None), (99, None)], "sad", "never"),
+                ([(0, None), (99, None)], score.NOTHING, None),
+                ([(0, own), (99, None)], score.NOTHING, "felt something"),
+                ([(0, None), (4, own), (99, None)], score.NOTHING, "felt something"),
+                ([(0, None), (2, sad)], "sad", "doesn't cover"),
+                ([(5, sad), (99, None)], "sad", "doesn't cover")):
+            said = score.spoiled(rows, feeling, 1, 10)
+            self.assertTrue(said is None if why is None else said and why in said, (rows, feeling, said))
+
+    def test_held_reads_a_recording_and_film_takes_the_clip_again(self):
+        score.write(self.dir, "key.json", [{"clip": "c01", "feeling": "sad", "strength": "big"},
+                                           {"clip": "c02", "feeling": "sad", "strength": "small"}])
+        camera = f"{sys.executable} -c \"import sys;open(sys.argv[1]+'/frame-000.jpg','w')\" {{out}}"
+        score.film(self.dir, camera, f"{sys.executable} -c pass", 0, 0)
+        times = score.read(self.dir, "times.json")
+        self.assertEqual(sorted(times), ["c01", "c02"])
+        (a, b), (c, d) = times["c01"], times["c02"]
+        lines = [json.dumps({"n": 1, "topic": "mood/state"})]  # the topic's own declaration carries no value
+        for at, kind in ((a - 5, None), (a + 1, "sad"), (b + 1, None), (c + 1, "happy"), (d + 9, None)):
+            told = {"felt": {"kind": kind, "step": f"s{at}"}} if kind else {}
+            lines.append(json.dumps({"header": {"topic": "mood/state", "at_unix_ms": at + 700},
+                                     "payload_b64": base64.b64encode(json.dumps(told).encode()).decode()}))
+        bus = self.dir / "bus.jsonl"
+        bus.write_text("\n".join(lines) + "\n")
+        self.assertEqual(score.held(self.dir, bus, 700), {"c02": "it never felt it"})
+        self.assertTrue((self.dir / "clips" / "c01").exists())
+        self.assertFalse((self.dir / "clips" / "c02").exists(), "so `film` takes it again")
 
     def test_a_folder_with_no_film_says_so(self):
         (self.dir / "clips" / "c01").mkdir(parents=True)
