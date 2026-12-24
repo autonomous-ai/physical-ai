@@ -125,6 +125,12 @@ for the skill, switches and the unperformed physical check.
 |---|---|---|
 | Louder by a tenth of the range, quieter by half | Rebuilt | One "a bit quieter" took three or more "louder" to undo. Here both are one step of 20 points (about 6 dB), and quieter stops at a floor of 10; silence is mute's. The step is reasoned, not yet heard by a person |
 
+The stop at `pai-act` costs well under a millisecond: from the ask to the
+answer, a change took 0.4 ms asked of the volume itself and 0.9 ms through
+`pai-act` (medians of 300 each; the worst 1.6 and 4.0 ms), in an unoptimised
+build on a busy Mac with a made-up mixer. The real mixer's own time, the same
+on both roads, and a lamp are not in it.
+
 On lamp-4ace the volume's functions have been called by the real
 conversation model ([tools.md](tools.md)). The step sizes as a person
 hears them, and what a volume change does to the voice's hearing of
