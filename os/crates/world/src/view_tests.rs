@@ -3196,6 +3196,12 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         )
         .feed(Input::Camera, "voice", T0, json!({"allowed": true}))
         .feed(
+            Input::BodyNow,
+            "body",
+            T0,
+            json!({"ask": null, "reflex": null, "other": false, "since_us": 3, "sits_since_us": 7}),
+        )
+        .feed(
             Input::OwnLight,
             "actions",
             T0,
@@ -3218,6 +3224,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert!(signals.verdict.is_some() && signals.stop_heard.is_some());
     assert!(signals.camera && signals.own_light.unwrap().on);
 
+    assert_eq!(signals.sits_since_us, Some(7));
+
     let given = |payload: &[u8]| serde_json::from_slice::<Value>(payload).unwrap();
     assert!(given(&wire).get("signals").is_some() && given(&wire).get("happened").is_some());
     for left in [
@@ -3232,6 +3240,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
     assert!(later.name.unwrap().sure);
     assert!(!later.camera, "a yes runs out");
+    assert_eq!(later.sits_since_us, None, "so does the body's word");
     assert!(later.body.is_none(), "so do a body's points");
 }
 

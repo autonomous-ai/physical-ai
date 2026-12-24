@@ -1,10 +1,10 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Bodies, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent, ControlsState,
-    FacesAged, HandHeld, HearingTurn, Light, MindState, MoodState, NameHeard, NameSaid, SaidAt,
-    ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState,
-    TurnState, VoiceMute, WorldSignals,
+    Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent,
+    ControlsState, FacesAged, HandHeld, HearingTurn, Light, MindState, MoodState, NameHeard,
+    NameSaid, SaidAt, ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound,
+    TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -17,6 +17,7 @@ pub struct Signals {
     mood_at: u64,
     camera_at: u64,
     mind_at: u64,
+    body_at: u64,
 }
 
 fn us(time: std::time::Duration) -> u64 {
@@ -174,6 +175,11 @@ impl Signals {
         self.now.own_light = Some(light.clone());
     }
 
+    pub fn body_now(&mut self, now: &BodyNow, at_us: u64) {
+        self.now.sits_since_us = now.sits_since_us;
+        self.body_at = at_us;
+    }
+
     pub fn mind(&mut self, said: MindState, at_us: u64) {
         // Gone is this program's own word for a mind that says nothing.
         if said.check().is_ok() && said.why.as_deref() != Some(MindState::GONE) {
@@ -200,6 +206,8 @@ impl Signals {
         now.asleep = now.asleep.filter(|_| mood);
         now.felt = now.felt.filter(|felt| mood && now_us < felt.until_us);
         now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
+        let body = holds(self.body_at, us(BodyNow::LASTS));
+        now.sits_since_us = now.sits_since_us.filter(|_| body);
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look.
         let gone_us = self.mind_at.saturating_add(us(MindState::LASTS));

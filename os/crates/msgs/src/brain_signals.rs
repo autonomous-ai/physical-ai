@@ -60,6 +60,9 @@ pub struct WorldSignals {
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,
+    /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
     /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
     /// `gone`. Absent until it has spoken since pai-world began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
