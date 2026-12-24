@@ -1494,6 +1494,32 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def cut_by_sound_test():
+    first, rest = "Once there was a small lamp. ", "It lived on the desk of an old clockmaker who mended every watch."
+    def run(heard=first + "It lived on the desk of", lasted="what sounded like speech in it lasted 0.8 s; somebody was turned to you as it came. ",
+            times=1, cut=True, cut_s=23.2, again=False):
+        r = Recording().world(4.0)
+        # At 70 ms a character after the first second: 52 characters by the cut.
+        r.add(18.6, "voice/said", {"text": first + rest, "finished": True}, source="voice")
+        r.add(23.8, "hearing/line", {"line": "l2", "final": True, "called": {"open": False}, "start_us": 23 * S}, source="voice")
+        r.add(cut_s, "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        if again:
+            r.add(26.0, "voice/said", {"text": rest, "finished": True}, source="voice")
+        told = (f'(Nobody\'s words: No words could be made out in it. Of that sound you know: {lasted}They heard: "{heard.strip()}" '
+                f'They did not yet hear: "{(first + rest)[len(heard):].strip()}" Choose as a person would.)')
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": 24 * S, "body": {"messages": [{"role": "user", "content": told}]}}] * times)}
+        return r.world(40.0).run("cut-by-sound", "--asked", "{dir}/asked.jsonl")
+    expect("cut-by-sound: told to the last word, and left there, passes", run(), 0, "PASS leaves-it")
+    expect("cut-by-sound: told as heard to the end of the sentence before fails", run(heard=first), 1, "FAIL to-the-last-word: told that 28")
+    expect("cut-by-sound: and is named as a sentence's end", run(heard=first), 1, "FAIL in-a-sentence")
+    expect("cut-by-sound: nothing told of the sound fails", run(lasted=""), 1, "FAIL told-how-long")
+    expect("cut-by-sound: asked twice fails", run(times=2), 1, "FAIL asked-once")
+    expect("cut-by-sound: never asked fails", run(times=0), 1, "FAIL asked-once")
+    expect("cut-by-sound: a voice that goes on for 3 s fails", run(cut_s=26.0), 1, "FAIL cut-within-1s")
+    expect("cut-by-sound: a story said whole is no case", run(cut=False), 1, "FAIL cut:")
+    expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
+
+
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
@@ -2507,6 +2533,7 @@ def main():
     idle_sitting_test()
     idle_feeling_test()
     living_heard_test()
+    cut_by_sound_test()
     learned_test()
     note_test()
     first_minute_test()

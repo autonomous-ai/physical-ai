@@ -44,6 +44,8 @@
 //! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
 //!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
+//! - `sound UNTIL`: a voice from now until then of which no word can be made out: a line that begins, as a `speak`'s does,
+//!   and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
 //!   room's sound scores laughter with each look, as the ears say it
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
@@ -312,6 +314,10 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// A voice until this scene time of which no word can be made out.
+    Sound(Duration),
+    /// That voice is over ([`spoken_out`]).
+    SoundOver,
     /// Laughing until this scene time.
     Laugh(Duration),
     /// A short sudden sound in the room.
@@ -342,7 +348,7 @@ pub struct Event {
     pub act: Act,
 }
 
-/// Each `speak`'s words, as the `say` they are at its end, put among the events there.
+/// Each `speak`'s words, as the `say` they are at its end, and each `sound`'s end, put among the events there.
 fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
     let spoken: Vec<Event> = events
         .iter()
@@ -351,13 +357,17 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
                 at: *until,
                 act: Act::Say(text.clone()),
             }),
+            Act::Sound(until) => Some(Event {
+                at: *until,
+                act: Act::SoundOver,
+            }),
             _ => None,
         })
         .collect();
     for words in spoken {
         let place = events.partition_point(|event| event.at <= words.at);
         if events[..place].iter().any(|event| event.act == Act::End) {
-            return Err("a speak ends after the scene does".to_owned());
+            return Err("a speak or a sound ends after the scene does".to_owned());
         }
         events.insert(place, words);
     }
@@ -409,6 +419,10 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("sound", until) => match time_of(until) {
+                Some(until) if until > at => Act::Sound(until),
+                _ => return Err(bad("sound takes the time the sound ends, after its own")),
+            },
             ("knock", "") => Act::Knock,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
@@ -443,7 +457,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -1101,7 +1115,12 @@ pub fn play_with(
                 Act::Another(here) => person.another = *here,
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
-                Act::Say(_) | Act::StopSound(_) | Act::Speak(..) if muted == Some(true) => {}
+                Act::Say(_)
+                | Act::StopSound(_)
+                | Act::Speak(..)
+                | Act::Sound(_)
+                | Act::SoundOver
+                    if muted == Some(true) => {}
                 // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
                 Act::Speak(until, _) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
@@ -1112,6 +1131,16 @@ pub fn play_with(
                         request: None,
                     };
                     out.heard.publish_json(now_us, &begun)?;
+                }
+                // Its beginning and its end, with no words at either.
+                Act::Sound(_) | Act::SoundOver => {
+                    let heard = Speech {
+                        text: String::new(),
+                        finished: event.act == Act::SoundOver,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &heard)?;
                 }
                 Act::StopSound(kind) => {
                     if let Some(stop) = &mut out.stop {
@@ -2025,6 +2054,16 @@ mod tests {
             }
         );
         assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        let events = parse("5 sound 5.8\n10 end\n").unwrap();
+        assert_eq!(events[0].act, Act::Sound(Duration::from_millis(5_800)));
+        assert_eq!(
+            events[1],
+            Event {
+                at: Duration::from_millis(5_800),
+                act: Act::SoundOver
+            }
+        );
+        assert!(parse("5 sound").is_err());
         assert!(parse("5 speak 8").is_err());
         assert!(parse("5 speak 12 cut off\n10 end").is_err());
     }
