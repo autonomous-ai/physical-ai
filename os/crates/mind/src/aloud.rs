@@ -41,10 +41,10 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         why: Some(CalledWhy::ForMe),
         who: heard.who,
         start_us: heard.start_us,
+        early: heard.sound.is_some_and(|sound| sound.early),
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
-        early: heard.sound.is_some_and(|sound| sound.early),
     })
 }
 
@@ -107,9 +107,35 @@ impl Drop for Counted<'_> {
 }
 
 /// A line of the stream's that nobody has answered yet, and when it came here.
+#[derive(Clone)]
 pub(crate) struct Waiting {
     line: Line,
     at_us: u64,
+    /// The line of the voice's it went along with, and whether that one has been answered: the next
+    /// line tells whether anybody heard the answer.
+    with: Option<(String, bool)>,
+}
+
+/// A line of the voice's being answered, with the lines that went along with it. However that ends,
+/// they are answered with it or wait by themselves again.
+pub(crate) struct Along<'a> {
+    mind: &'a Mind,
+    line: String,
+    pub(crate) answered: bool,
+}
+
+impl Drop for Along<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut waiting) = self.mind.waiting.lock() {
+            for one in waiting.iter_mut() {
+                one.with
+                    .take_if(|(line, _)| *line == self.line && !self.answered);
+                if let Some((line, over)) = &mut one.with {
+                    *over |= *line == self.line;
+                }
+            }
+        }
+    }
 }
 
 impl Mind {
@@ -130,7 +156,11 @@ impl Mind {
         }
         let (id, start_us) = (line.line.clone(), line.start_us);
         self.line_is(&id, LineEnd::Answering);
-        self.wait_for_an_answer([line]);
+        self.wait_for_an_answer([Waiting {
+            line,
+            at_us: clock::now_us(),
+            with: None,
+        }]);
         if start_us > self.newest_start_us() {
             self.newest.fetch_add(1, Ordering::SeqCst);
         }
@@ -140,14 +170,16 @@ impl Mind {
             if !self.waits(&id) {
                 return None;
             }
-            if start_us < self.newest_start_us() && self.still_answering().await {
+            // Gone along with a line of the voice's: that answer is to both, if it comes.
+            let along = !self.all_waiting().iter().any(|line| line.line == id);
+            if along || start_us < self.newest_start_us() && self.still_answering().await {
                 drop(turn);
                 tokio::time::sleep(LOOK_EVERY).await;
                 continue;
             }
             let (heard, newest) = self.answer_aloud(self.all_waiting()).await?;
-            // Ended by a newer line with none of it heard: still to be answered, after that one,
-            // unless that one has taken it along.
+            // Ended by a newer line with none of it heard: still to be answered, with that one if it
+            // took it along, or after it.
             if newest || !self.waits(&id) {
                 return Some(heard);
             }
@@ -155,52 +187,80 @@ impl Mind {
     }
 
     /// The lines of the stream's that no answer was heard to go beside `line`, a newer one, so they
-    /// are answered with it (contract 0.117's `earlier`).
-    pub(crate) fn take_along(&self, line: &mut Line) {
+    /// are answered with it (contract 0.117's `earlier`). They wait until that answer was heard: the
+    /// voice knows nothing of them, and tells of `line` alone when it was not.
+    pub(crate) fn take_along(&self, line: &mut Line) -> Along<'_> {
         self.let_go_of_the_waiting();
-        let Ok(mut waiting) = self.waiting.lock() else {
-            return;
+        let along = Along {
+            mind: self,
+            line: line.line.clone(),
+            answered: false,
         };
-        let older = waiting.extract_if(.., |one| one.line.start_us < line.start_us);
-        let mut lines: Vec<Line> = older.map(|one| one.line).collect();
+        let Ok(mut waiting) = self.waiting.lock() else {
+            return along;
+        };
+        let cut = line.cut.as_ref().filter(|cut| cut.unheard);
+        let unheard = |id: &String| {
+            line.earlier.iter().any(|one| one.line == *id) || cut.is_some_and(|cut| cut.line == *id)
+        };
+        // Answered with a line the voice says nothing more of: heard.
+        waiting.retain(|one| !matches!(&one.with, Some((with, true)) if !unheard(with)));
+        let mut lines = Vec::new();
+        for one in waiting.iter_mut() {
+            if one.line.start_us < line.start_us {
+                one.with = Some((line.line.clone(), false));
+                lines.push(one.line.clone());
+            }
+        }
         drop(waiting);
         lines.retain(|one| !line.earlier.iter().any(|earlier| earlier.line == one.line));
         line.care |= lines.iter().any(|one| one.care);
         line.earlier.extend(lines.iter().map(earlier));
         line.earlier.sort_by_key(|earlier| earlier.start_us);
+        along
     }
 
-    /// Every line that waits, the oldest first.
+    /// Every line that waits by itself, the oldest first.
     fn all_waiting(&self) -> Vec<Line> {
         let waiting = self.waiting.lock();
         let mut lines: Vec<Line> = waiting.map_or_else(
             |_| Vec::new(),
-            |waiting| waiting.iter().map(|one| one.line.clone()).collect(),
+            |waiting| {
+                let alone = waiting.iter().filter(|one| one.with.is_none());
+                alone.map(|one| one.line.clone()).collect()
+            },
         );
         lines.sort_by_key(|line| line.start_us);
         lines
     }
 
-    fn wait_for_an_answer(&self, lines: impl IntoIterator<Item = Line>) {
+    fn wait_for_an_answer(&self, lines: impl IntoIterator<Item = Waiting>) {
         if let Ok(mut waiting) = self.waiting.lock() {
             for line in lines {
-                if !waiting.iter().any(|one| one.line.line == line.line) {
-                    let at_us = clock::now_us();
-                    waiting.push(Waiting { line, at_us });
+                if !waiting.iter().any(|one| one.line.line == line.line.line) {
+                    waiting.push(line);
                 }
             }
         }
     }
 
+    /// Whether `line` still has no answer, waiting by itself or gone along with another.
     pub(crate) fn waits(&self, line: &str) -> bool {
+        let open = |one: &Waiting| one.line.line == line && !matches!(one.with, Some((_, true)));
         let waiting = self.waiting.lock();
-        waiting.is_ok_and(|waiting| waiting.iter().any(|one| one.line.line == line))
+        waiting.is_ok_and(|waiting| waiting.iter().any(open))
     }
 
-    fn answered(&self, lines: &[String]) {
-        if let Ok(mut waiting) = self.waiting.lock() {
-            waiting.retain(|one| !lines.contains(&one.line.line));
-        }
+    /// `lines` wait no more: those of them that did.
+    fn answered(&self, lines: &[String]) -> Vec<Waiting> {
+        let waiting = self.waiting.lock();
+        waiting.map_or_else(
+            |_| Vec::new(),
+            |mut waiting| {
+                let these = waiting.extract_if(.., |one| lines.contains(&one.line.line));
+                these.collect()
+            },
+        )
     }
 
     /// Lets go of what need not be answered any more: what was said before the person's own stop
@@ -216,13 +276,10 @@ impl Mind {
         }
     }
 
-    /// Whether the person said stop or "wait" (`call/verdict`) after `start_us`. It is never
-    /// handed over as a line, and the voice ends by it only what it is saying.
+    /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`gate/stop`), after
+    /// `start_us`. It is never handed over as a line, and the voice ends by it only what it is saying.
     fn stopped_since(&self, start_us: u64) -> bool {
-        self.senses.stopped().is_some_and(|at| {
-            let ago = u64::try_from(at.elapsed().as_micros()).unwrap_or(u64::MAX);
-            clock::now_us().saturating_sub(ago) > start_us
-        })
+        self.senses.stopped_us() > start_us
     }
 
     /// Whether a line is being answered, or its answer is still being said.
@@ -254,11 +311,12 @@ impl Mind {
             self.hear_as(turn, id.clone(), line, out, None, Some(heard)),
             async {
                 let on = || newest() && !self.stopped_since(begun_us);
-                let said = self.say_aloud(&id, &ids, on, words).await;
+                let mut taken = Vec::new();
+                let said = self.say_aloud(&id, &ids, on, words, &mut taken).await;
                 if said == Some(false) {
                     // The voice refused its words, or never began them: the lines still wait, and the
                     // next one is told so.
-                    self.wait_for_an_answer(lines);
+                    self.wait_for_an_answer(taken);
                 } else if newest() {
                     self.answered(&ids);
                 }
@@ -273,13 +331,14 @@ impl Mind {
     /// once the one before it is over, as the voice lets go of words that wait long to begin. A part
     /// refused, cut or never begun ends the answer, and so does the end of `on`, by a newer line or
     /// a stop: `words` closes, which stops the model. Whether any of it was said: none when the
-    /// voice was given nothing.
+    /// voice was given nothing. `taken`: the lines that wait no more, as the voice took its words.
     async fn say_aloud(
         &self,
         id: &str,
         lines: &[String],
         on: impl Fn() -> bool,
         mut words: mpsc::Receiver<String>,
+        taken: &mut Vec<Waiting>,
     ) -> Option<bool> {
         let mut clauses = Clauses::default();
         let mut ready = VecDeque::new();
@@ -331,7 +390,7 @@ impl Mind {
                 return said.or(Some(false));
             };
             if n == 1 {
-                self.answered(lines);
+                *taken = self.answered(lines);
             }
             let mut over = {
                 let over = self.said_out(&part, &on);

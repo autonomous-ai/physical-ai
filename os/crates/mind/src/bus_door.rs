@@ -184,31 +184,73 @@ fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
     mark
 }
 
+/// `gate/stop`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateStop;
+    bus.subscribe_from(GateStop::TOPIC, "mind", GateStop::TYPE, GateStop::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateStop;
+    bus.subscribe_typed(GateStop::TOPIC, "mind", GateStop::TYPE)
+}
+
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
-fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(verdicts, "mind-calls", calls, |calls, message| {
+        if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
+            && verdict.check().is_ok()
+        {
+            calls.keep(&verdict);
+        }
+    });
+}
+
+/// Reads `stops` into `calls`, as [`keep_calls`].
+fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(stops, "mind-stops", calls, |calls, message| {
+        if let Ok(stop) = message.parse::<pai_msgs::GateStop>()
+            && stop.check().is_ok()
+        {
+            calls.keep_press(&stop);
+        }
+    });
+}
+
+/// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
+/// holds `calls`.
+fn keep(
+    mut topic: pai_bus::Subscriber,
+    name: &str,
+    calls: Arc<crate::held::Calls>,
+    take: fn(&crate::held::Calls, &pai_bus::Message),
+) {
     const READ_EVERY: Duration = Duration::from_millis(500);
+    let calls = Arc::downgrade(&calls);
+    let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
-        .name("mind-calls".into())
+        .name(name.into())
         .spawn(move || {
-            while Arc::strong_count(&calls) > 1 {
-                match verdicts.recv(READ_EVERY) {
+            while calls.strong_count() > 0 {
+                match topic.recv(READ_EVERY) {
                     Ok(Some(message)) => {
-                        if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
-                            && verdict.check().is_ok()
-                        {
-                            calls.keep(&verdict);
+                        if let Some(calls) = calls.upgrade() {
+                            take(&calls, &message);
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-mind: call/verdict: {error}");
+                        eprintln!("pai-mind: {}: {error}", topic.topic());
                         std::thread::sleep(READ_EVERY);
                     }
                 }
             }
         });
     if let Err(error) = reading {
-        eprintln!("pai-mind: a pause is not heard: {error}");
+        eprintln!("pai-mind: {named} is not read: {error}");
     }
 }
 
@@ -461,6 +503,10 @@ impl BusSenses {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
         }
+        match subscribe_stops(&bus) {
+            Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
+        }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_said(&said);
         Self {
@@ -679,8 +725,8 @@ impl Senses for BusSenses {
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }
-    fn stopped(&self) -> Option<Instant> {
-        self.judged.stopped()
+    fn stopped_us(&self) -> u64 {
+        self.judged.stopped_us()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
