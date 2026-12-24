@@ -1055,8 +1055,10 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + marks::note().len() + MOST_WORLD_BYTES + 200);
-    // Which passing ids a face has had is for programs, not for the model (contract 0.139).
-    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"]}]});
+    // Which passing ids a face has had, and whose it is, are for programs, not for the model
+    // (contracts 0.139 and 0.159).
+    let world =
+        json!({"people": [{"track": "f1", "ids": ["f1", "f9"], "person": "p-0123456789abcdef"}]});
     let text = prompt(Some(&world), None, &[]);
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
 }

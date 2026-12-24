@@ -6,6 +6,7 @@ use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
 use pai_world::contract::{RobotOutcome, WorldEvent};
+use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
 use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
@@ -66,6 +67,7 @@ impl FileClock {
 }
 
 fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::Result<()> {
+    let asked = root.clone();
     let mut bus = Bus::new(root)?;
     // This process's clocks, `(monotonic_us, unix_ms)`: the host's, or the
     // file's, under its boot id (Brain v3's rig, "the loop on the scene
@@ -165,8 +167,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
         ears.len()
     );
+    // Whose a face is, by memory's id: asked of the eyes, never on a topic.
+    let mut eyes = Eyes::ask(asked, bus.looks_every())?;
     while !stop.load(Ordering::Relaxed) {
         let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
+        eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
         // How each act went, then the moment, then the news in it: a
@@ -221,7 +226,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         } else {
             bus.looks_every()
         };
-        if !any && pai_bus::wait(ears.iter().map(|(_, ear)| ear), most).is_err() {
+        if !any
+            && pai_bus::wait_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).is_err()
+        {
             thread::sleep(DESK_REST);
         }
     }

@@ -4189,12 +4189,14 @@ mod tests {
             parameters: None,
             silent: false,
         };
-        let link = || {
-            pai_gemini::SessionConfig::new(
-                pai_gemini::GOOGLE_ENDPOINT,
-                pai_gemini::Credential::api_key("test-only").unwrap(),
-            )
-            .unwrap()
+        // A list is taken whole: each function well formed, no name twice.
+        let taken = |tools: &[Tool]| {
+            tools.iter().enumerate().all(|(index, tool)| {
+                tool.validate().is_ok()
+                    && tools[..index]
+                        .iter()
+                        .all(|earlier| earlier.name != tool.name)
+            })
         };
         let all = vec![
             tool("not_for_me", 9),
@@ -4202,10 +4204,7 @@ mod tests {
             tool("confirm_agent_task", 1_024),
             tool("not_for_me", 9),
         ];
-        assert!(
-            link().tools(all.clone()).is_err(),
-            "the whole list is refused"
-        );
+        assert!(!taken(&all), "the whole list is refused");
         let (kept, left_out) = admitted(all);
         let names: Vec<&str> = kept.iter().map(|tool| tool.name.as_str()).collect();
         assert_eq!(names, ["not_for_me", "confirm_agent_task"]);
@@ -4216,7 +4215,7 @@ mod tests {
                 "not_for_me (a name given twice)"
             ]
         );
-        assert!(link().tools(kept).is_ok());
+        assert!(taken(&kept));
         let many: Vec<Tool> = (0..=pai_gemini::MAX_TOOLS)
             .map(|index| tool(&format!("f{index}"), 9))
             .collect();

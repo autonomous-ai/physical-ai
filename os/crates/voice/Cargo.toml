@@ -42,9 +42,12 @@ pai-local-time = { path = "../local-time" }
 pai-health = { path = "../health" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 # The second voice route's clients: the same pins and TLS setup (ring,
-# webpki roots) as `lamp-gemini` and `pai-surround`, so no new package.
+# webpki roots) as `pai-surround`, so no new package.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+# Tungstenite traces raw serialized authentication headers. Compile those
+# dependency debug/trace sites out even when the application enables logging.
+log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 flate2 = "=1.1.11"
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 # Only to read which local socket a response came on (`HttpInfo`), so the
@@ -58,7 +61,7 @@ tower-layer = "=0.3.3"
 tower-service = "=0.3.3"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
-# A look's picture in a chat request (`second_provider`), as `lamp-gemini` pins it.
+# A look's picture in a chat request (`second_provider`).
 base64 = "=0.22.1"
 # A look's frame from camera/image too large for a full look's bytes, shrunk
 # to fit (`look_topic::fit`, #10152): the pure Rust JPEG decoder
@@ -110,8 +113,6 @@ pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.
 pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }
-# The early-end fixture shares its acquisition clock with the scripted service.
-pai-gemini = { path = "../gemini", features = ["fixture-clock"] }
 # The mind a line is handed to on the bus (`second_provider::mind_ask`):
 # tested against, never linked.
 pai-mind = { path = "../mind" }
@@ -123,7 +124,7 @@ pai-tasks = { path = "../tasks" }
 # The real store the memory probe's tests run against (`remember::probe`,
 # #4748): tested against, never linked.
 pai-memory = { path = "../memory" }
-# Paused runtime clock, as `lamp-gemini`'s: speech to text's wait for its
+# Paused runtime clock: speech to text's wait for its
 # last words measured without the wait.
 tokio = { version = "=1.53.1", features = ["test-util"] }
 
