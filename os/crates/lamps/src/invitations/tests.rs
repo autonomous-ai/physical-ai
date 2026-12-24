@@ -293,7 +293,9 @@ fn a_join_nobody_counts_ends_at_the_start() {
     let mut l = pair();
     invite(&mut l, 0, "i", "c1", "");
     l[1].inv.join("j", "c1", at(2.0)).unwrap();
-    assert!(l[1].inv.tick(at(11.9)).is_empty());
+    // It says its yes again meanwhile, and ends nothing.
+    let again = l[1].inv.tick(at(11.9));
+    assert!(matches!(&again[..], [Out::Send { data, .. }] if data["act"] == "yes"));
     let out = l[1].inv.tick(at(12.0));
     assert_eq!(
         out,
@@ -369,13 +371,11 @@ fn a_late_yes_leaves_the_plan_of_those_in_time() {
         .inv
         .hear("c", true, Some(0.01), &late_yes("c1"), at(12.5), &V1);
     assert!(matches!(&out[..], [Out::Send { to, .. }, Out::Late { .. }] if to == "c"));
-    // Said again by one already counted, and to a code never made here.
-    for (who, code) in [("b", "c1"), ("c", "c9")] {
-        let out = l[0]
-            .inv
-            .hear(who, true, Some(0.01), &late_yes(code), at(12.5), &V1);
-        assert!(out.is_empty(), "{who} {code}");
-    }
+    // A code never made here.
+    let out = l[0]
+        .inv
+        .hear("c", true, Some(0.01), &late_yes("c9"), at(12.5), &V1);
+    assert!(out.is_empty());
     let over = l[0].inv.played("c1", true, "");
     assert!(matches!(&over[..], [Out::Plan(p)] if p.of == 2 && p.state == LampsPlanState::Over));
 }
@@ -402,4 +402,24 @@ fn the_other_lamps_name_is_told_as_a_code() {
     );
     assert_eq!(out, vec![want]);
     assert!(matches!(&out[0], Out::Ended { by: Some(by), .. } if by == "lamp-3c4d"));
+}
+
+#[test]
+fn a_lost_index_is_asked_for_again_and_told_again() {
+    let mut l = pair();
+    invite(&mut l, 0, "i", "c1", "b");
+    let yes = l[1].inv.join("j", "c1", at(2.0)).unwrap();
+    // The inviter counts it, and its index is lost on the way.
+    let Out::Send { data, .. } = &yes[0] else {
+        panic!("a yes")
+    };
+    let out = l[0].inv.hear("b", true, Some(0.01), data, at(2.0), &V1);
+    l[0].out.extend(out);
+    assert!(l[1].inv.tick(at(3.0)).is_empty());
+    let again = l[1].inv.tick(at(3.6));
+    deliver(&mut l, 1, again, at(3.6));
+    assert_eq!(l[1].ended("j"), Some((true, None, None)));
+    assert_eq!(l[0].plan().unwrap().of, 2);
+    assert_eq!(l[1].plan().unwrap().of, 2);
+    assert!(l[1].inv.tick(at(6.0)).is_empty());
 }
