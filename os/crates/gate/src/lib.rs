@@ -97,9 +97,10 @@ pub struct Gate {
     stop: Option<GateStop>,
     /// Someone has spoken to the lamp, or touched it, since that stop.
     called_since: bool,
-    /// The newest line said to the lamp that asked for no stop, and when: a
-    /// stop a model finds in an earlier line comes after it.
-    last_called: Option<(String, u64)>,
+    /// The two newest lines said to the lamp that asked for no stop, the newest
+    /// last, and when: a stop a model finds in an earlier line comes after
+    /// them. Two, as one of them may be the stop's own line, called again.
+    last_called: [Option<(String, u64)>; 2],
     /// When a hand last came to the lamp.
     last_touch: Option<u64>,
     /// The newest press the controls read as a stop, by its session and
@@ -199,7 +200,14 @@ impl Gate {
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
         {
-            self.last_called = Some((verdict.line.clone(), verdict.at_us));
+            let [older, newer] = std::mem::take(&mut self.last_called);
+            let same = |(line, _): &(String, u64)| *line == verdict.line;
+            let other = if newer.as_ref().is_some_and(same) {
+                older
+            } else {
+                newer
+            };
+            self.last_called = [other, Some((verdict.line.clone(), verdict.at_us))];
             self.called_since |= self
                 .stop
                 .as_ref()
@@ -256,14 +264,15 @@ impl Gate {
 
     /// The model that answered a line found it a stop (`gate/ask_stop`,
     /// contract 0.122), read at `now_us`: the stop to say on `gate/stop`, or
-    /// none when one asked no earlier has ended all this one would, so an ask
-    /// repeated stops nothing twice. Who was called, or touched the lamp,
+    /// none when one asked no earlier has ended all this one would, or this very
+    /// line was a stop already, so nothing is stopped twice. Who was called, or touched the lamp,
     /// since the line has ended the quiet after it already.
     pub fn ask_stop(&mut self, ask: &GateAskStopRequest, now_us: u64) -> Option<GateStop> {
         if self
             .stop
             .as_ref()
             .is_some_and(|stop| stop.said() >= ask.said_us)
+            || self.stopped_line.as_ref() == Some(&ask.line)
         {
             return None;
         }
@@ -275,8 +284,9 @@ impl Gate {
         };
         self.called_since = self
             .last_called
-            .as_ref()
-            .is_some_and(|(line, at_us)| *line != ask.line && *at_us > ask.said_us)
+            .iter()
+            .flatten()
+            .any(|(line, at_us)| *line != ask.line && *at_us > ask.said_us)
             || self.last_touch.is_some_and(|began| began > ask.said_us);
         self.stopped_line = Some(ask.line.clone());
         self.stop = Some(stop.clone());
