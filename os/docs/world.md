@@ -131,7 +131,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `pat` | `{contact_id, began_us, resting}`: a hand is patting the head now; absent once it is let go | `controls/pet` |
 | `mind` | `{at_us, thinking, why, since_us, attends}`: whether the mind can think and what it attends to, passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; also when it hasn't spoken since pai-world began. Absent only for the first 3 s of pai-world, until the mind has spoken: not known yet. No words: which thing it attends to is not told | `mind/state` |
 
-`signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals`. A message is never longer than the bus takes: the oldest entries of `happened` go first.
+`signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 
 **What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-call`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it.
 
