@@ -46,3 +46,14 @@ def test_outside_a_checkout_it_says_how_to_get_one(tmp_path, started, monkeypatc
     assert cli.main(["monitor", "lamp-1a2b"]) == cli.USAGE
     assert "git clone" in capsys.readouterr().err
     assert started == []
+
+
+def test_ctrl_c_ends_it_and_warns_of_nothing(checkout, monkeypatch, capsys):
+    monkeypatch.chdir(checkout)
+
+    def stopped(line):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(monitor.subprocess, "call", stopped)
+    assert cli.main(["monitor", "lamp-1a2b"]) == 0
+    assert capsys.readouterr().err == ""

@@ -183,7 +183,7 @@ def _streams(args: argparse.Namespace) -> bool:
     finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "echo":
         return not args.once and args.count is None
-    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("hz", "mcp", "monitor") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
 # A command someone guesses that pai has none of, and the line that does it.
