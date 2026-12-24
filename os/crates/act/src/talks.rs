@@ -84,7 +84,7 @@ impl Talks {
             .map(|say| self.ends.iter().find(|end| end.ask == *say))
             .collect::<Option<_>>()?;
         let undone = ends.iter().position(|end| end.outcome != Went::Did);
-        let mut end = open.talk.clone().as_said(match undone {
+        let mut end = open.talk.clone().told_by(match undone {
             Some(at) => ends[at],
             None => ends.last()?,
         });
