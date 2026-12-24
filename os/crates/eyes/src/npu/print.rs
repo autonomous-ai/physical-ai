@@ -377,11 +377,10 @@ impl Prints {
         }
     }
 
-    /// The NPU's print of `aligned` and no other, with the bar a likeness must
-    /// reach for it to say what the CPU's would: for a face that isn't worth
+    /// The NPU's print of `aligned` and no other: for a face that isn't worth
     /// the CPU's time (`crate::others`). `None` when the NPU doesn't decide, or
     /// fails.
-    pub fn print_npu_alone(&mut self, aligned: &[f32]) -> Option<(Vec<f32>, f32)> {
+    pub fn print_npu_alone(&mut self, aligned: &[f32]) -> Option<Vec<f32>> {
         if self.mode != Mode::On {
             return None;
         }
@@ -389,7 +388,7 @@ impl Prints {
             Ok(answer) => {
                 keep(&mut self.agreement.npu_times, answer.took);
                 self.agreement.npu_prints += 1;
-                Some((answer.print, crate::who::SAME_PERSON + PRINT_BORDER))
+                Some(answer.print)
             }
             Err(failure) => {
                 self.agreement.failed(&failure);
