@@ -406,6 +406,8 @@ impl Act {
         for (request, passed) in self.timers.due(self.called, now_us) {
             let taken = match passed {
                 Some(why) => turns::Taken::Passed(why),
+                // The one before it still waits for its line's verdict.
+                None if self.turns.timer_waits(&label_of(&request)) => turns::Taken::Passed("seen"),
                 None => self.weigh(&request, &gate, now_us),
             };
             if matches!(taken, turns::Taken::Given(_)) {

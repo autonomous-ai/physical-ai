@@ -642,6 +642,15 @@ impl Turns {
         dropped
     }
 
+    /// Whether a timer called `label` waits for its line's verdict: the same
+    /// one asked again meanwhile is that one.
+    pub fn timer_waits(&self, label: &str) -> bool {
+        self.waiting_verdict.iter().any(|(request, _)| {
+            request.action.kind == ActionKind::Timer
+                && request.action.what.trim().eq_ignore_ascii_case(label)
+        })
+    }
+
     /// The act `id` is no longer wanted by `from`, who asked it. Only its own
     /// asker takes an act back.
     pub fn withdraw(&mut self, id: &str, from: ActFrom) -> Withdrawn {
@@ -1275,6 +1284,23 @@ mod tests {
         assert_eq!(turns.request(&answer, &open(), &unjudged, 2), Taken::Waits);
         let taken = turns.withdraw("s1-0", ActFrom::Thought);
         assert!(matches!(taken, Withdrawn::Waited(_)), "{taken:?}");
+    }
+
+    /// A timer waiting for its line's verdict is known by its label till it is settled.
+    #[test]
+    fn a_timer_waiting_for_its_verdict_is_known_by_its_label() {
+        let mut turns = Turns::new();
+        let mut timer = req("s1-0", "s1", "thought", "timer", "Tea");
+        timer.action.args.insert("seconds".into(), json!(300));
+        timer.asked_by = Some("line-7".into());
+        assert_eq!(turns.request(&timer, &open(), &unjudged, 0), Taken::Waits);
+        assert!(turns.timer_waits("tea") && !turns.timer_waits("eggs"));
+        let done = turns.poll(&open(), &judged, 1);
+        assert!(
+            matches!(&done[..], [(Some(_), Taken::Given(Ask::Timer { .. }))]),
+            "{done:?}"
+        );
+        assert!(!turns.timer_waits("tea"));
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a
