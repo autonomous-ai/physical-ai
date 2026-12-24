@@ -2328,6 +2328,26 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
     assert_eq!(read.check(), Ok(()));
 }
 
+/// `act/now` holds ids and names, never words, and is `pai-act`'s alone.
+#[test]
+fn what_holds_the_lamp_now_is_ids_and_names() {
+    use pai_msgs::ActNow;
+    declared("act/now", ActNow::declaration());
+    assert_eq!(ActNow::WRITERS, ActTurn::WRITERS);
+    let now = |what: serde_json::Value| -> ActNow {
+        serde_json::from_value(json!({
+            "head": {"now": {"id": "s1-0", "from": "thought", "cause": "s1", "what": what,
+                "since_us": 9}, "waiting": []},
+            "voice": {"now": null, "waiting": []},
+            "skills": {"now": null, "waiting": []}
+        }))
+        .unwrap()
+    };
+    assert_eq!(now(json!("nod")).check(), Ok(()));
+    assert_eq!(now(json!(null)).check(), Ok(()));
+    assert!(now(json!("say good night")).check().is_err());
+}
+
 /// `pai-act`'s own: `act/turns` is its alone, and the rank is one fixed
 /// order, the reflexes before the talker, the talker before the stream, and
 /// breathing last.

@@ -707,6 +707,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 const BUS_TOPICS: &[&str] = &[
     "act/ask/reply",
     "act/ask/request",
+    "act/now",
     "act/request",
     "act/turns",
     "actions/coverage",

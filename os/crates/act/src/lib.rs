@@ -31,7 +31,8 @@ use pai_bus::{
     service::{Client, Request, Server},
 };
 use pai_msgs::{
-    ActAskReply, ActRequest, ActTurn, ActionKind, BodyLease, GateHold, LeaseState, Priority, Went,
+    ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, GateHold, LeaseState,
+    Priority, Went,
 };
 use serde_json::{Value, json};
 use std::{
@@ -195,6 +196,9 @@ pub struct Act {
     stops: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
+    /// `act/now`, and what it last said and when.
+    now: pai_bus::Publisher,
+    said: Option<(ActNow, u64)>,
     /// `robot/outcome`, for an act no part will tell the end of.
     ended: pai_bus::Publisher,
     /// `policy/decisions`, written until 10 January for the SDK's apps.
@@ -309,6 +313,8 @@ impl Act {
                 BUS_NAME,
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
+            now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
+            said: None,
             ended: bus.publisher_declared(
                 pai_msgs::RobotOutcome::TOPIC,
                 &pai_msgs::RobotOutcome::declaration(),
@@ -335,15 +341,16 @@ impl Act {
     }
 
     /// On a scene's clock: what it says of its own (`act/turns`,
-    /// `policy/decisions`) is stamped on that clock, so a reader on it judges
+    /// `act/now`, `policy/decisions`) is stamped on that clock, so a reader on it judges
     /// them by it, as every other part on the scene is. `light/request` keeps
     /// the host's, as every claim on a scene does. Returns whether the bus
     /// knows a boot to stamp with.
     pub fn stamp_on_scene_clock(&mut self) -> bool {
         let told = self.told.stamp_monotonic_clock();
+        let now = self.now.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
-        told && ended && decisions
+        told && now && ended && decisions
     }
 
     /// One turn of the loop at `now_us`, never blocking: reads what came,
@@ -441,6 +448,26 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
+        self.say_now(now_us);
+    }
+
+    /// `act/now` at `now_us`: said on a change, and again each
+    /// [`ActNow::EVERY`].
+    fn say_now(&mut self, now_us: u64) {
+        let value = self.turns.now();
+        if self.said.as_ref().is_some_and(|(said, at)| {
+            *said == value && now_us.saturating_sub(*at) < ActNow::EVERY.as_micros() as u64
+        }) {
+            return;
+        }
+        let said = match value.check() {
+            Ok(()) => self.now.publish_json(now_us, &value).map(|_| ()),
+            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error.0)),
+        };
+        if let Err(error) = said {
+            (self.note)(format!("act/now not said: {error}"));
+        }
+        self.said = Some((value, now_us));
     }
 
     /// A request's turn, a talk's by `pai-call`'s verdict on its line.
@@ -1761,6 +1788,47 @@ mod tests {
             waiting.poll(30),
             [phrases::Out::Passed(asked("a2", "m2"), "speech_over")]
         );
+    }
+
+    /// `act/now` is said at once on a change, again each second, and not in between.
+    #[test]
+    fn what_holds_the_lamp_is_said_on_a_change_and_each_second() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-nw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut now = bus
+            .subscribe_typed(ActNow::TOPIC, "test", ActNow::TYPE)
+            .unwrap();
+        let mut heard = |act: &mut Act, at: u64| -> Option<ActNow> {
+            act.say_now(at);
+            now.recv(Duration::ZERO)
+                .unwrap()
+                .map(|message| message.parse().unwrap())
+        };
+        let second = ActNow::EVERY.as_micros() as u64;
+        assert_eq!(heard(&mut act, 1), Some(ActNow::default()));
+        assert_eq!(heard(&mut act, second), None);
+        assert_eq!(heard(&mut act, second + 1), Some(ActNow::default()));
+        let open = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let nod: ActRequest = serde_json::from_value(
+            json!({"id": "9-0", "at_us": 5, "cause": "9", "from": "thought",
+            "action": {"kind": "body", "what": "nod"}}),
+        )
+        .unwrap();
+        let taken = act.weigh(&nod, &open, second + 2);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        let said = heard(&mut act, second + 2).expect("said on the change");
+        assert_eq!(said.head.now.map(|act| act.id).as_deref(), Some("9-0"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Seam 3 (contract 0.115): an ask passed over ends with one `robot/outcome` under its id, so

@@ -7,6 +7,7 @@ use crate::brain_v3::check_id;
 use crate::{ActFrom, ActionKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// The one fixed order of who goes first on a device: a lower number goes
 /// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety,
@@ -110,6 +111,87 @@ impl ActTurn {
     }
 }
 
+/// What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act`
+/// alone: on a change, and once a second. So the model that asks knows what is under way and what
+/// still waits, and nothing moves the lamp beside a turn it can't see. Ids and names only: a
+/// talk's words are never here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActNow {
+    pub head: ActQueue,
+    pub voice: ActQueue,
+    pub skills: ActQueue,
+}
+
+/// One device's turn, and those waiting behind it, the next first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActQueue {
+    pub now: Option<ActHeld>,
+    pub waiting: Vec<ActHeld>,
+}
+
+/// One act that holds a device, or waits for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActHeld {
+    /// The request's own id.
+    pub id: String,
+    pub from: ActFrom,
+    /// The line, touch or app's ask in which a person asked for it; none is the lamp's own idea.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// The move's or the skill's name. None for a talk, whose `what` is words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked.
+    pub since_us: u64,
+}
+
+impl ActNow {
+    pub const TYPE: &str = "pai_msgs/ActNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/now";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as `body/now`: a layer gone gives no turns.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = ActTurn::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        for queue in [&self.head, &self.voice, &self.skills] {
+            for act in queue.now.iter().chain(&queue.waiting) {
+                act.check()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ActHeld {
+    fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
+        if let Some(what) = &self.what
+            && crate::RobotOutcome::act("run", Some(what)).is_none()
+        {
+            return invalid("what is a move's or a skill's name".into());
+        }
+        Ok(())
+    }
+}
+
 /// What `act/ask` answers at once (stage 1, seam 1). The request is an
 /// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
 /// answers a person, whose asker words its next line from the answer. How the
@@ -178,6 +260,7 @@ impl ActAskReply {
 pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ActTurn::TOPIC, ActTurn::declaration()),
+        (ActNow::TOPIC, ActNow::declaration()),
         (
             ActAskReply::REQUEST_TOPIC,
             ActAskReply::request_declaration(),

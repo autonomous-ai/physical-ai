@@ -25,7 +25,8 @@
 //!   vocabulary, not the meaning of the rest.
 
 use pai_msgs::{
-    ActFor, ActFrom, ActRequest, ActionKind, DrawnMove, GateHold, Output, Priority, Went, rank,
+    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, DrawnMove, GateHold,
+    Output, Priority, Went, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -213,8 +214,8 @@ pub enum Taken {
 /// A turn holding a device.
 #[derive(Clone, Debug)]
 struct Turn {
-    id: String,
-    cause: Option<String>,
+    /// The act that holds it, as `act/now` says it.
+    act: ActHeld,
     rank: u8,
     /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
     /// the turn to their call ([`reflex`]).
@@ -385,7 +386,7 @@ impl Turns {
             let same_plan = action.kind == ActionKind::Body
                 && request.when.is_none()
                 && request.cause.is_some()
-                && request.cause == turn.cause
+                && request.cause == turn.act.cause
                 && rank(request.from) == turn.rank;
             if same_plan {
                 self.following.push_back(request.clone());
@@ -405,7 +406,7 @@ impl Turns {
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
-                let cut = turn.cause.clone();
+                let cut = turn.act.cause.clone();
                 self.pass_following("busy");
                 self.pass_asked(cut.as_deref(), "busy");
             }
@@ -416,8 +417,7 @@ impl Turns {
         self.held.insert(
             device,
             Turn {
-                id: request.id.clone(),
-                cause: request.cause.clone(),
+                act: act_of(request, now_us),
                 rank: rank(request.from),
                 asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(lasts_us(request)),
@@ -464,7 +464,7 @@ impl Turns {
     /// them. Each takes its own turn under its own holds: a muted lamp still
     /// nods, and one told to stop doesn't. None for a talk asked again.
     pub fn left_of(&self, talk: &ActRequest, why: &str) -> Vec<ActRequest> {
-        let given = self.held.values().any(|turn| turn.id == talk.id);
+        let given = self.held.values().any(|turn| turn.act.id == talk.id);
         if talk.action.kind != ActionKind::Talk || why == "seen" || given {
             return Vec::new();
         }
@@ -514,7 +514,7 @@ impl Turns {
         let turn = self
             .held
             .get_mut(&device)
-            .filter(|turn| turn.id == request.id && turn.until_us > now_us)?;
+            .filter(|turn| turn.act.id == request.id && turn.until_us > now_us)?;
         turn.until_us = until;
         Some(Taken::Renewed(None))
     }
@@ -528,14 +528,17 @@ impl Turns {
         let device = self
             .held
             .iter()
-            .find_map(|(device, turn)| (turn.id == id).then_some(*device))?;
+            .find_map(|(device, turn)| (turn.act.id == id).then_some(*device))?;
         let ended = self.held.remove(&device);
         if device != Device::Head {
             return None;
         }
         if !matches!(went, Went::Did) {
             self.pass_following("before_ended");
-            self.pass_asked(ended.and_then(|turn| turn.cause).as_deref(), "before_ended");
+            self.pass_asked(
+                ended.and_then(|turn| turn.act.cause).as_deref(),
+                "before_ended",
+            );
             return None;
         }
         self.next_move(gate, now_us)
@@ -645,7 +648,28 @@ impl Turns {
             .filter(|other| device_of(other.action.kind) == Some(device))
             .last()
             .map(|other| other.id.clone())
-            .or_else(|| self.held.get(&device).map(|turn| turn.id.clone()))
+            .or_else(|| self.held.get(&device).map(|turn| turn.act.id.clone()))
+    }
+
+    /// What holds each device now, and what waits for it, the next first
+    /// (`act/now`). A talk or an act still waiting for its line's verdict is
+    /// in no queue yet.
+    pub fn now(&self) -> ActNow {
+        let queue = |device: Device| {
+            let waits = self.following.iter().chain(&self.asked);
+            ActQueue {
+                now: self.held.get(&device).map(|turn| turn.act.clone()),
+                waiting: waits
+                    .filter(|request| device_of(request.action.kind) == Some(device))
+                    .map(|request| act_of(request, request.at_us))
+                    .collect(),
+            }
+        };
+        ActNow {
+            head: queue(Device::Head),
+            voice: queue(Device::Voice),
+            skills: queue(Device::Skills),
+        }
     }
 
     /// How many requests wait behind the head's turn.
@@ -672,8 +696,7 @@ impl Turns {
                 self.held.insert(
                     Device::Head,
                     Turn {
-                        id: request.id.clone(),
-                        cause: request.cause.clone(),
+                        act: act_of(&request, now_us),
                         rank: rank(request.from),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -894,6 +917,25 @@ fn claim_of(request: &ActRequest) -> Priority {
     }
 }
 
+/// An act as `act/now` says it: its ids, and its name when it is a move or a
+/// skill whose `what` is a name. A talk's is words.
+fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
+    let action = &request.action;
+    let what = match action.kind {
+        ActionKind::Body if request.drawn.is_none() => body_word(&action.what),
+        ActionKind::Body | ActionKind::Skill => Some(action.what.trim().to_owned()),
+        _ => None,
+    };
+    ActHeld {
+        id: request.id.clone(),
+        from: request.from,
+        asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
+        cause: request.cause.clone(),
+        what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
+        since_us,
+    }
+}
+
 /// Turning to someone who called the lamp by name: the one reflex that asks
 /// here.
 fn called(request: &ActRequest) -> bool {
@@ -1099,6 +1141,64 @@ mod tests {
         let nod = req("s2-0", "s2", "thought", "body", "nod");
         let taken = turns.request(&nod, &open(), &unjudged, 2);
         assert_eq!(taken, Taken::Passed("busy"));
+    }
+
+    /// `act/now`: the act that holds each device and those behind it, in the order they will go,
+    /// by id and name; a talk without its words; and nothing once each has ended.
+    #[test]
+    fn what_holds_each_device_and_what_waits_is_said_in_order() {
+        let mut turns = Turns::new();
+        let mut asked = |id: &str, kind: &str, what: &str, line: &str, now| {
+            let mut act = req(id, line, "talk", kind, what);
+            act.asked_by = Some(line.into());
+            act.at_us = now;
+            turns.request(&act, &open(), &judged, now)
+        };
+        assert!(matches!(
+            asked("a1", "body", "happy_wiggle", "line-1", 10),
+            Taken::Given(_)
+        ));
+        assert_eq!(asked("a2", "body", "nod", "line-2", 20), Taken::Waits);
+        assert_eq!(asked("a3", "body", "bob", "line-3", 30), Taken::Waits);
+        assert!(matches!(
+            asked("a4", "skill", "clock", "line-3", 40),
+            Taken::Given(_)
+        ));
+        let mut talk = req("a5", "s1", "thought", "talk", "say good night to Linh");
+        talk.action.answers = Some("line-7".into());
+        turns.request(&talk, &open(), &judged, 50);
+        let said = |act: &ActHeld| (act.id.clone(), act.what.clone(), act.since_us);
+        let now = turns.now();
+        assert_eq!(now.check(), Ok(()));
+        let name = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            now.head.now.as_ref().map(said),
+            Some(("a1".into(), name("happy_wiggle"), 10))
+        );
+        let waiting: Vec<_> = now.head.waiting.iter().map(said).collect();
+        assert_eq!(
+            waiting,
+            [
+                ("a2".to_owned(), name("nod"), 20),
+                ("a3".to_owned(), name("bob"), 30)
+            ]
+        );
+        assert_eq!(
+            now.skills.now.as_ref().map(said),
+            Some(("a4".into(), name("clock"), 40))
+        );
+        let voice = now.voice.now.expect("the talk holds the voice");
+        assert_eq!((voice.what, voice.asked_by), (None, name("line-7")));
+        for id in ["a1", "a4", "a5"] {
+            turns.outcome(id, &Went::Did, &open(), 60);
+        }
+        turns.poll(&open(), &judged, 60);
+        let now = turns.now();
+        assert_eq!(now.head.now.as_ref().map(said).unwrap().0, "a2");
+        assert_eq!((now.voice, now.skills), Default::default());
+        // A stop leaves nothing under way and nothing waiting.
+        turns.stop(70);
+        assert_eq!(turns.now(), ActNow::default());
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

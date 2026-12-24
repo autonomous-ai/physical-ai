@@ -36,6 +36,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk` and `skills/run`, plus `act/turns`, what became of each request,
+  `act/now`, what holds the head, the voice and the skills and what waits for
+  each (on a change and each second; ids and names, never a talk's words),
   `robot/outcome` for an act no part will tell the end of (below), and,
   until 10 January 2027, `policy/decisions` for the SDK's apps.
 
