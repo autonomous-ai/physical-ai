@@ -2950,8 +2950,9 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::offered())
     );
-    // A move the body mostly can't make isn't offered, in the function or for a mark.
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1);
+    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest.
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2);
+    assert!(!acts::offered().contains(&"shift"));
     assert!(!crate::marks::note().contains("perk_up"));
 }
 
