@@ -209,8 +209,9 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
 enum Learned {
     /// `{"op": "learned", "begin": true}`: the list's mark, before the talk is read.
     Begin,
-    /// `{"op": "learned", "from": MARK, "list": [text]}`: the list made since that mark.
-    List(u64, Vec<String>),
+    /// `{"op": "learned", "from": MARK, "list": [text]}`: the room's list made since that mark,
+    /// or, with `person`, that person's.
+    List(u64, Option<String>, Vec<String>),
 }
 
 /// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
@@ -223,7 +224,15 @@ fn learned_ask(body: &Value) -> Option<Learned> {
     if ask.len() == 2 && ask.get("begin") == Some(&Value::Bool(true)) {
         return Some(Learned::Begin);
     }
-    if ask.len() != 3 {
+    let person = match ask.get("person") {
+        None => None,
+        Some(id) => Some(
+            id.as_str()
+                .filter(|id| pai_msgs::memory_page::person_id(id))?
+                .to_owned(),
+        ),
+    };
+    if ask.len() != 3 + usize::from(person.is_some()) {
         return None;
     }
     let from = ask.get("from")?.as_u64()?;
@@ -235,7 +244,7 @@ fn learned_ask(body: &Value) -> Option<Learned> {
         .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
         .collect();
-    Some(Learned::List(from, list?))
+    Some(Learned::List(from, person, list?))
 }
 
 impl Server {
@@ -347,11 +356,11 @@ impl Server {
                     Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
                 }
                 // Something was forgotten since the talk was read.
-                (Some(Learned::List(from, _)), Some(pages)) if from != pages.list_mark() => {
+                (Some(Learned::List(from, ..)), Some(pages)) if from != pages.list_mark() => {
                     Err("forgotten".to_owned())
                 }
-                (Some(Learned::List(_, list)), Some(pages)) => pages
-                    .learned(&list)
+                (Some(Learned::List(_, person, list)), Some(pages)) => pages
+                    .learned(person.as_deref(), &list)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
                 (Some(_), None) => Err("none".to_owned()),
