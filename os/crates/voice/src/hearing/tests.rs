@@ -678,8 +678,38 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             for_ms: 3_000,
             over_room_db: Some(25),
             heard_by: None,
+            early: false,
         })
     );
+}
+
+/// A line whose words are those speech to text had on the way says so in
+/// `sound.early`, once, and the voice's ask of the mind can tell it by the
+/// line's id until it is read again, whole (contract 0.133).
+#[test]
+fn a_line_of_early_words_says_so() {
+    let mut hearing = Hearing::new("t-early");
+    begun(9_151);
+    early(9_151);
+    run(&mut hearing, S, 3 * S, |h, now| {
+        h.activity(&activity(9_151, now <= 2 * S, now), now);
+    });
+    hearing.words(9_151, "what time is", 3 * S);
+    run(&mut hearing, 4 * S, 6 * S, |h, now| {
+        h.activity(&activity(9_152, now <= 5 * S, now), now);
+    });
+    hearing.words(9_152, "what time is it?", 6 * S);
+    let (_, lines) = hearing.take();
+    let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
+    let early = |at: usize| finals[at].sound.is_some_and(|sound| sound.early);
+    assert!(early(0) && !early(1), "{finals:?}");
+    for line in &finals {
+        keep_placed(line);
+    }
+    assert!(is_early(&finals[0].line) && !is_early(&finals[1].line));
+    line_is(9_151, Some(&finals[0].line));
+    read_whole(9_151);
+    assert!(!is_early(&finals[0].line));
 }
 
 /// Under the speech split the voice says which model heard a line from its

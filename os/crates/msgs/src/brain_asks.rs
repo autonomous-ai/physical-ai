@@ -85,6 +85,10 @@ pub struct MindHearRequest {
     /// answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Its words are those speech to text had while the line was being said, as
+    /// `hearing/line`'s `sound.early` has it (contract 0.133).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).
@@ -96,6 +100,9 @@ pub struct EarlierLine {
     pub who: Option<PersonSlot>,
     pub called: Called,
     pub start_us: u64,
+    /// As [`MindHearRequest::early`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 impl EarlierLine {

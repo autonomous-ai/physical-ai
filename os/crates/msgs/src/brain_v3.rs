@@ -661,6 +661,11 @@ pub struct HeardSound {
     /// Nova, whole, before it is answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_by: Option<HeardBy>,
+    /// Its words are those speech to text had while the line was being said:
+    /// its reading of the whole line came back empty, so some may be wrong or
+    /// missing (contract 0.133).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
