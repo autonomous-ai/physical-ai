@@ -1159,8 +1159,8 @@ fn newest<T: serde::de::DeserializeOwned>(
 
 /// A topic read from its writers, as the kernel names them (Linux, every
 /// lamp). Off Linux no kernel names a sender, so the check can't be made:
-/// there it is read by its type alone.
-#[cfg(target_os = "linux")]
+/// there it is read by its type alone, as in the tests, which write as the other parts.
+#[cfg(all(target_os = "linux", not(test)))]
 fn one_writer(
     bus: &Bus,
     topic: &str,
@@ -1170,7 +1170,7 @@ fn one_writer(
     bus.subscribe_from(topic, BUS_NAME, type_name, writers)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn one_writer(
     bus: &Bus,
     topic: &str,
