@@ -8,7 +8,7 @@
 ID=$1; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/servo-bench}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}
 COOL_C=45
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
-mkdir -p "$R"; rm -f "$R/stop"
+mkdir -p "$R"; rm -f "$R/stop" "$R/next"
 st() { echo "$(date '+%F %T') $*" >> "$R/loop.log"; echo "$*" > "$R/loop-status"; }
 st "WAITING for the block that is on"
 while systemctl is-active -q servo-bench; do sleep "${BENCH_STEP:-5}"; done
@@ -29,7 +29,9 @@ while [ ! -e "$R/stop" ]; do
   fi
   chmod -R a+rX "$R"
   [ -e "$R/stop" ] && break
-  if [ -e "$R/next" ]; then rm -f "$R/next"; st "BLOCK $n cut short for a new mode"; continue; fi
+  if [ -e "$R/next" ]; then   # only a block that was told to stop: a fault is a fault, new mode or not
+    rm -f "$R/next"; case $why in *"stopped (SIGTERM)"*|PASS*) st "BLOCK $n cut short for a new mode"; continue ;; esac
+  fi
   case $why in
     PASS*) heat=0; st "BLOCK $n done: $why" ;;
     *" C at rest"*) heat=$((heat + 1)); st "COOLING after block $n: $why"

@@ -79,7 +79,7 @@
 # (position, speed, load, volt, temperature, current), for the servo life estimate.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
-import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
+import atexit, collections, glob, os, re, select, signal, subprocess, sys, termios, threading, time
 
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else 25
 CPU_ON = os.environ.get("SERVO_STRESS_CPU", "1") != "0"
@@ -103,9 +103,14 @@ FULL_INSET, LOW_NOD = 60, 216
 ALL = os.environ.get("SERVO_STRESS_ALL", "0") == "1"
 ALL_SPEED, ALL_ACCEL = int(os.environ.get("SERVO_STRESS_SPEED", "600")), int(os.environ.get("SERVO_STRESS_ACCEL", "40"))
 ALL_SECS, ALL_TALL_HOLD = 150.0, 2.0
+# FAST, over 600: "load" is how hard the servo is driven, near 100 % at full speed with nothing wrong. So a strain is a high
+# load on a servo that does not get on (40 counts in 0.3 s), the low step keeps 150 counts off the stops, the first
+# minute goes up in steps and stays under a step that pulls the supply below 9 V, and a servo that reads hot on the move
+# ends the swing early for a clean read.
+FAST = ALL and ALL_SPEED > SPEED; STUCK_SECS, RAMP_SECS, RAMP_VOLT = 0.5, 20.0, 9.0
 # shoulder, elbow over the fold: low, high stand, full height, the pose kyle-aus set by hand on 24 Dec (+1406/+1890,
 # the lamp stood there by itself; 40 counts short of it, so nothing presses on a stop), and back
-ALL_ARM = ((60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
+ALL_ARM = ((150, 150) if FAST else (60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
 ALL_TOP = 3
 if ALL and not (set(FULL) == {1, 4, 5} and os.environ.get("BODY_V2", "no") == "yes" and 100 <= ALL_SPEED <= 3400 and 1 <= ALL_ACCEL <= 254):
     sys.exit("servo-stress: SERVO_STRESS_ALL needs SERVO_STRESS_FULL=1,4,5, BODY_V2=yes, a speed of 100-3400 and an acceleration of 1-254")
@@ -425,7 +430,7 @@ def full_state(sid):
 
 
 def torque(sid, on):
-    write(sid, 40, [on]); row("q", sid, "", "", on, "", "", "")
+    torque_on[sid] = bool(on); write(sid, 40, [on]); row("q", sid, "", "", on, "", "", "")
 
 
 def goal(sid, pos, speed=SPEED, accel=ACCEL):
@@ -450,7 +455,8 @@ vmin = [99.0]; over = {i: 0.0 for i in range(1, 6)}; last_pos = {}; prev_pos = {
 # The supply's last read and its lowest since the last cycle line, for a
 # trace of it through the run (kyle-aus 7 Dec, the first HAT v2 lamp's report).
 vnow, vwin = [None], [99.0]
-events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0}
+CUT_VOLT, CUT_REST = 8.0, 11.0; supply, torque_on, cut_at = {}, {}, [0.0]
+events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0, "power cuts": 0}
 last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
 fatal = [None]; logged = [0]
 # systemctl stop, Ctrl-C or a dropped ssh: fold the arm and torque off on the
@@ -464,6 +470,20 @@ def note(text):
         say(text); logged[0] += 1
 
 
+def power_cut(sid, how):
+    """A servo without its 12 V while the others have it: its wire or plug, not the supply. It comes back limp, so the
+    arm can drop (lamp-a024, 24 Dec: 3 and 5 fell to 5 V together, three times, with the arm raised; 1, 2 and 4 kept
+    12.1 V). The benchmark stops there. A factory run counts it: its fail is the heat alone (kyle-aus, 3 Dec)."""
+    if time.time() - cut_at[0] > 2.0:
+        events["power cuts"] += 1; note(f"servo {sid}: power lost, {how}, at {last_pos}: its wire or plug")
+    cut_at[0] = time.time()
+    if (FULL or ALL) and not fatal[0]:
+        fatal[0] = f"servo {sid}: power lost, {how}: its wire or plug"
+
+
+mark, hot_run = {}, {}   # FAST: where a servo last got on, its last temperatures
+
+
 def sample(sid, dt):
     """One read of sid into the peaks and counts; its position, or None."""
     s = full_state(sid) if trace else state(sid); now = time.time()
@@ -472,17 +492,29 @@ def sample(sid, dt):
         if now - last_read[sid] >= READ_LOST and not fatal[0]:
             fatal[0] = f"servo {sid}: no read for {READ_LOST:g} s"
         return None
-    last_read[sid] = now; pos, load, volt, _ = s
+    gap = now - last_read[sid]; last_read[sid] = now; pos, load, volt, _ = s
     peak_load[sid] = max(peak_load[sid], load); vmin[0] = min(vmin[0], volt)
     vnow[0] = volt; vwin[0] = min(vwin[0], volt)
-    over[sid] = over[sid] + dt if load > LOAD_MAX else 0.0
-    if over[sid] >= LOAD_SECS:
+    supply[sid] = (volt, now)
+    if volt < CUT_VOLT and any(v > CUT_REST and now - at < 0.2 for v, at in supply.values()):
+        power_cut(sid, f"{volt} V while another has {max(v for v, _ in supply.values())} V")
+    elif gap > 0.15 and torque_on.get(sid):
+        q = read(sid, 40, 1)
+        if q is not None and q[0] == 0:
+            power_cut(sid, f"it came back limp after {gap:.1f} s")
+    if FAST:
+        if sid not in mark or abs(pos - mark[sid][0]) > 40:
+            mark[sid] = (pos, now)
+        hot_run.setdefault(sid, collections.deque(maxlen=201)).append(s[3])
+    stuck = not FAST or now - mark[sid][1] > 0.3
+    over[sid] = over[sid] + dt if load > LOAD_MAX and stuck else 0.0
+    if over[sid] >= (STUCK_SECS if FAST else LOAD_SECS):
         events["s over load"] += 1; over[sid] = 0.0
         note(f"servo {sid}: load {load} for {LOAD_SECS:g} s")
         if (sid in FULL or ALL) and not fatal[0]:   # a wide swing may meet a hand, a cable or the desk's things
             fatal[0] = f"servo {sid}: load {load} for {LOAD_SECS:g} s on a full-range swing at {pos}"
     p, pt = prev_pos.get(sid, (None, 0.0))
-    if p is not None and now - pt < 0.5 and abs(pos - p) > 400:
+    if p is not None and now - pt < 0.5 and abs(pos - p) > 400 + (ALL_SPEED * (now - pt) if FAST else 0):
         events["position jumps"] += 1
         note(f"servo {sid}: position jumped {p} to {pos} in {now - pt:.2f} s (load {load})")
     prev_pos[sid] = (pos, now); last_pos[sid] = pos
@@ -559,6 +591,10 @@ def rest_check():
 
 def fold_and_release(reason):
     say(f"STOP: {reason}; folding slowly")
+    if time.time() - cut_at[0] < 5.0:   # a servo back from a power cut was deaf for up to 1.1 s: a goal sent then is lost
+        time.sleep(1.5); end = time.time() + 3.0
+        while time.time() < end and any(read(sid, 56, 2) is None for sid in FOLD):
+            time.sleep(0.1)
     for sid in FOLD:
         goal(sid, FOLD[sid], 300)
     fatal[0], why = None, fatal[0]  # let watch run while the arm folds
@@ -682,27 +718,42 @@ def swing(at):
             to(5, p)
 
 
+ramp = [s for s in (600, 1200, 2000) if s < ALL_SPEED] + [ALL_SPEED] if FAST else [ALL_SPEED]
+ramp_was = [ramp[0]]
+
+
 def all_at_once(secs):
     """All five at the same time: yaw, roll and nod each turn round as they arrive; the shoulder and
     elbow go up and down together, one step of ALL_ARM when both are there."""
     span = {1: SPAN[1], 4: SPAN[4], 5: (SPAN[5][0], FOLD[5] - LOW_NOD)}
     to, since, was = {}, {}, {}
     step, there = [0], {}
+    stepped = time.time()
 
     def lift():
         step[0] = (step[0] + 1) % len(ALL_ARM); there.clear()
         for sid, up in zip((2, 3), ALL_ARM[step[0]]):
-            to[sid] = FOLD[sid] + up; goal(sid, to[sid], ALL_SPEED, ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+            to[sid] = FOLD[sid] + up; goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
 
     def turn(sid):
         lo, hi = span[sid]; to[sid] = lo if to.get(sid) == hi else hi
-        goal(sid, to[sid], ALL_SPEED, ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+        goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
     for sid in span:
         turn(sid)
     lift()
     end = time.time() + secs; last = time.time()
     while not fatal[0] and time.time() < end:
         now = time.time(); dt = now - last; last = now
+        if len(ramp) > 1 and now - stepped > RAMP_SECS:
+            stepped = now
+            if vwin[0] < RAMP_VOLT:
+                note(f"supply {vwin[0]} V at speed {ramp[0]}: it stays at {ramp_was[0]}"); ramp[:] = [ramp_was[0]]
+            else:
+                ramp_was[0] = ramp.pop(0); say(f"supply {vwin[0]} V at speed {ramp_was[0]}; now {ramp[0]}")
+            vwin[0] = 99.0
+        if any(len(q) > 100 and sorted(q)[len(q) // 2] >= TEMP_MAX for q in hot_run.values()):
+            say("hot on the move: " + ", ".join(f"servo {i} {sorted(q)[len(q) // 2]} C" for i, q in sorted(hot_run.items())) + "; folding for a clean read")
+            hot_run.clear(); return
         for sid in (*span, 2, 3):
             pos = sample(sid, dt)
             if pos is not None and (was[sid][0] is None or abs(pos - was[sid][0]) > 6):
