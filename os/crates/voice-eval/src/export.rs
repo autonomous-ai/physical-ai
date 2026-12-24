@@ -828,6 +828,7 @@ const BUS_TOPICS: &[&str] = &[
     "light/show",
     "light/state",
     "light/test",
+    "memory/pages",
     "memory/rules",
     "memory/forgot",
     "memory/forgot_one",
