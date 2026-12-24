@@ -372,8 +372,9 @@ pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
     Some(light)
 }
 
-/// What the light shows now, whose it is and since when, as both models are told it.
-pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
+/// What the light shows now, whose it is and since when, as both models are told it; `with` whom,
+/// when it is what this lamp does together with others ([`lamps::light_with`]).
+pub fn light_now(light: &pai_msgs::WorldLight, with: Option<&str>, now_us: u64) -> String {
     use pai_msgs::LightOwner;
     let mut shows = if light.light.on {
         format!("{} at level {}", light.light.colour, light.light.level)
@@ -386,6 +387,12 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
         shows.push_str(&format!(", {kind}"));
     }
     let whose = match (light.whose, &light.skill) {
+        (LightOwner::Lamp, _) if with.is_some() => {
+            format!(
+                "the light you do together with {}",
+                with.unwrap_or_default()
+            )
+        }
         (LightOwner::Person, _) => "the person's own light".to_owned(),
         (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
         (LightOwner::Mood, _) => "your mood's glow".to_owned(),
@@ -708,7 +715,12 @@ pub fn now_note(world: &Value) -> String {
         && let Some(light) = light_of(world)
     {
         text.push('\n');
-        text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
+        let with = lamps::light_with(world, &light);
+        text.push_str(&light_now(
+            &light,
+            with.as_deref(),
+            at_ms.saturating_mul(1_000),
+        ));
     }
     text
 }

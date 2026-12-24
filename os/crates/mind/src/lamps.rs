@@ -129,8 +129,37 @@ pub fn told(entry: &Happened) -> Option<String> {
     Some(match plan.state {
         LampsPlanState::Agreed => format!("agreed: {what} (code {})", plan.code),
         LampsPlanState::Off => format!("called off: {what}{why}"),
-        LampsPlanState::Over => format!("over: {what}{why}"),
+        // Each act of it was done here. A light's end reads as any light's, so it is told as meant.
+        LampsPlanState::Over => {
+            let lit = plan
+                .actions
+                .iter()
+                .any(|act| act.kind == LampsActKind::Light);
+            let light = if lit {
+                "; the light ended as it was meant to"
+            } else {
+                ""
+            };
+            format!("over, done as agreed: {what}{light}")
+        }
     })
+}
+
+/// Whether `ask` is one of the acts of the plan `code`, as `pai-act` names them.
+pub fn of_plan(ask: &str, code: &str) -> bool {
+    (ask.strip_prefix(code)).is_some_and(|rest| matches!(rest, "-move" | "-light"))
+}
+
+/// With whom this lamp does the light that shows, when it is a plan's.
+pub fn light_with(world: &Value, light: &pai_msgs::WorldLight) -> Option<String> {
+    let ask = light.ask.as_deref()?;
+    let list = happened(world)?;
+    let mut plans = list
+        .entries
+        .iter()
+        .rev()
+        .filter_map(|entry| entry.plan.as_ref());
+    plans.find(|plan| of_plan(ask, &plan.code)).map(with)
 }
 
 /// `happened` as `world/state` has it, if it does.
