@@ -111,15 +111,7 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 
 **2. `skills/changed`** (new; kept, on change; `pai-skills` alone writes; `pai-thought` and `pai-mind` read): `{run: id, n, at_us}`. `n` goes up when a skill is added, changed, removed, or turned on or off. A reader then asks `skills/brief` again. No skill is named here.
 
-**3. Every ask ends with exactly one `robot/outcome`, and the one who asked reads it.**
-
-- **The part that was asked tells it,** a refusal too, as `pai-skills` does today.
-- **`pai-act` tells it for an ask that no part answered for:** passed over, withdrawn, or asked of a part that isn't there. `outcome: "dropped"`, `who` the part it was for, `why` the code `act/turns` gives. It never tells a second one for an ask its part told.
-- **A talk ends too.** `mind/moment`'s answer gains `why: code | null` when `said` is false (the model left it unsaid, a newer line came, the voice refused it, it was late), and `say: ask id | null`, the `voice/say` ask that carries the words. `pai-act` tells the talk's outcome, `who: "voice"`, `what: "talk"`: at once when it wasn't said, else as the voice ends that say (`did`, or `cut` with `by`).
-- **A skill's run says how it went, from its steps' own results.** Each step's `robot/outcome` has the run's ask as its `cause`. The run is `did` when every step was done; else it ends as the first step that wasn't, with that step's `why` and `by`. No sentence is read for it. A say that was spoken still ends the owed impulse it was for, whatever its move did.
-- **`pai-thought` reads the outcome of every act it asked,** whichever part tells it, by the act's own id, with `why` and `by`. How the model is told, and with what age, is seam 4's.
-
-**What seam 1 gets from it:** `pai-act` can hold a turn until its ask has ended, since every ask ends. A part that stops is the one case left: it is seen by its unit going away, not by a time.
+**3. How each ask ends** is still being read (#12464), and comes with the commit that builds it.
 
 **What can then go, in code:** `REFRESH_EVERY` and both retries at the start (`RETRY_FIRST`, `RETRY_EVERY`) in `pai-thought`; `BRIEF_KEPT` in `pai-mind`; the filter on the body and the light in `pai-thought`; the word lists in `pai-skills`' `outcome_of_run`; with seam 1, the 10 s and 20 s a turn holds.
 
