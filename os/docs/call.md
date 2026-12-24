@@ -77,7 +77,11 @@ A line is called, in this order:
    window (the product owner, 27 Nov 2026: "any conversation has a 20s
    window"). Or it began within 15 s of the end of a line with its name
    in it, whatever called that line, or called by a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
-   "in Hanoi"). A stop ends that carry.
+   "in Hanoi"). A stop ends that carry. **Only something said goes on with a
+   talk.** The call is made as the sound begins, so the voice loses no time; if
+   the line is then over with no word in it, its settled verdict is "not
+   called". On 24 Dec at 16:55 at least 26 such sounds were settled as called in
+   8 minutes: each asked for an answer, and each answer opened the window again.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
@@ -100,7 +104,12 @@ A line is called, in this order:
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
 
-A line none of the first three calls waits for the stream's answer. With none,
+A line with no word in it that none of the first three calls is settled at once
+as not called: there is nothing to judge. Its name heard in it, or a tap, still
+calls it. A sound that cut the lamp's answer is asked about all the same
+(`mind/hear`'s `cut`), for that asks no call, only no stop.
+
+Any other line none of the first three calls waits for the stream's answer. With none,
 it is not called 14 s after its end: its words come up to 3 s after its end, and the
 step under way ends before the one that answers it begins, each up to 4.9 s on
 24 Dec. (It was 8 s: a yes after that came too late, and the lamp said nothing.) What the lamp says, and a tap, that come

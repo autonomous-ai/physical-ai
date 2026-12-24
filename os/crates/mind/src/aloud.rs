@@ -44,6 +44,7 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
+        early: heard.sound.is_some_and(|sound| sound.early),
     })
 }
 

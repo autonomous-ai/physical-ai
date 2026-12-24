@@ -636,7 +636,8 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
-| `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world`; `pai-stop`, which rests while the lamp is still ([stop-word.md](stop-word.md)); `pai-call`: a stop is for a lamp that stands up or folds too |
+| `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world`; `pai-stop`, which rests while the lamp is still ([stop-word.md](stop-word.md)); `pai-call`: a stop is for a lamp that stands up or folds too; `pai-act`: how the lamp stands, for a lamp nobody can think for ([act.md](act.md), 0.136) |
+| `body/motors` | latest | 1 s, each good for 3 s | `pai-body` (contract 0.144) | `pai-world`, as `self.motors` |
 | `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); `pai-act` for an act it passed over, a talk left unsaid and a light it couldn't send ([act.md](act.md)); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-act`, `pai-mind`, `pai-learn`; pai-thought, which tells the body's and the light's in each moment for a minute |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice` (merged on the branch) | `pai-thought` and `pai-call` (its words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-learn`, `pai-memory`. Every line heard while awake, its words and sound on the final one: it stays on the lamp, no skill reads it, and a mute or the slide stops it |
@@ -720,7 +721,7 @@ services and three topics together. It is not a third kind of traffic, and Brain
  │  Mirror        (browser)   │              │           └─▶ pai-body …  │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
-               └─────────────── pai deploy ─────────────────┘
+               └─────────────── pai program deploy ─────────────────┘
                      your program then runs on the robot, no laptop needed
 ```
 
@@ -1129,7 +1130,7 @@ that owns it:
 |---|---|---|
 | `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
 | `consent/state` | the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second ([onboarding.md](onboarding.md), "The yeses on the bus") | pai-eyes (the seems read and the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from the voice's service alone |
-| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`; as said: `pai-body`'s fold, peek (Messages, #1673, reads none) |
+| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`, `pai-act` while no fresh `world/state` is there (0.136); as said: `pai-body`'s fold, peek (Messages, #1673, reads none) |
 | `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds ([eyes.md](eyes.md), "The body in view") | the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause ([presence.md](presence.md)); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
 | `humans/gestures` | the eyes, from their hands on the NPU, while a near face is seen ([eyes.md](eyes.md), "Gestures") | `pai-world`, for `world/state`'s `seen` and the `hand_raised` event ([world.md](world.md)); a skill names it in `[permissions]` |
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md) |

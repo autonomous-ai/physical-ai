@@ -596,6 +596,7 @@ fn only_a_computers_line_is_a_note() {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            early: false,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -736,6 +737,7 @@ fn line(id: &str, words: &str) -> Line {
         cut: None,
         earlier: Vec::new(),
         care: false,
+        early: false,
     }
 }
 
@@ -8400,6 +8402,24 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
 }
 
+/// A line whose words are those had while it was being said is told as such (contract 0.133), and
+/// any other is not.
+#[tokio::test]
+async fn a_line_of_early_words_is_told_as_one() {
+    for early in [true, false] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Ten past four."])]);
+        let line = Line {
+            early,
+            ..said_by("l-1", "what time is", Some(0))
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        assert_eq!(asked[0].words, "what time is");
+        let told = asked[0].system.contains("some may be wrong or missing");
+        assert_eq!(told, early, "{}", asked[0].system);
+    }
+}
+
 /// A request the next line began over comes beside it: the model is told both, with who said the
 /// first and how long ago, it is asked once, and its decision names both.
 #[tokio::test]
@@ -8415,6 +8435,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
                 why: Some(pai_msgs::CalledWhy::Name),
             },
             start_us: clock::now_us(),
+            early: true,
         }],
         ..said_by("l-2", "when does Lan come?", Some(1))
     };
@@ -8422,8 +8443,10 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "another person: \"what's the weather?\"";
+    let told = "another person: \"what's the weather?\" (as first heard: some words may be wrong or \
+                missing)";
     assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));

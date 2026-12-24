@@ -47,6 +47,14 @@ pub fn kind(name: &str) -> Option<Kind> {
     serde_json::from_value(Value::String(name.to_owned())).ok()
 }
 
+/// A kind by the name the model writes.
+pub fn name(kind: Kind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
 fn cut(text: &str) -> String {
     let text = text.trim();

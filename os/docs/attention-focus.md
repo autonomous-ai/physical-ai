@@ -153,7 +153,9 @@ talker, the stream and the reflexes) with the action `{"kind": "body",
 always `attention`: to `pai-act` every turn to someone is then one plan, so a
 turn to a second person (B starts speaking while A's arrival holds the head)
 follows the first's, where a different cause at the same rank would be passed
-over as `busy` and B left with no claim against the stream's moves:
+over as `busy` and B left with no claim against the stream's moves. Only the
+newest waits: `pai-act` lets go an older turn to someone that has not begun
+(`withdrawn`), so they never line up:
 
 - **When:** once, each time the focus moves to another person who called,
   came or speaks, or the person it holds calls the lamp. A call is over 15 s
