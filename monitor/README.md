@@ -45,6 +45,10 @@ whose build is from before 0.124 has none, and the page says so.
 **To try a move,** type it as a line ("look left"). `pai-act` takes an ask from the brain's own programs only, so this
 page has no button that moves the robot by another way.
 
+**One mind.** On a robot whose `pai-mind` both talks and thinks (`mind/turn`, contract 0.155), a cell is one turn: a
+"thought" or an "answer". An answer shows the lines it answers, and is there from the moment the mind takes the line up.
+The topic carries no words, so what the mind was given and what it wrote are in the day's record, one press away.
+
 **What had happened** in an open moment is `pai-world`'s one list (`happened` in `world/state`), the same that `pai-thought` and
 `pai-talk` read: each thing once, in order. "By time" beside it means that this build doesn't say how far a step had
 read, so the page goes by when each thing came. The `signals` in `world/state` aren't shown there: each is a topic of

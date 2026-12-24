@@ -15,7 +15,7 @@ const ARROWS = {
     "name/heard", "stop/heard", "controls/touch", "controls/state", "air/state", "body/posture"]},
   world: {to: 2, label: "into one picture of now", topics: ["world/state", "world/events"]},
   think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
-    topics: ["thought/step", "mood/state", "gate/hold", "call/verdict"]},
+    topics: ["mind/turn", "thought/step", "mood/state", "gate/hold", "call/verdict"]},
   act: {to: 4, label: "every wish to act, to the shared action, and the head's aim", topics: ["act/request", "act/turns", "attention/focus", "body/gaze_command"]},
   back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
 };
@@ -192,12 +192,12 @@ $("sayform").addEventListener("submit", async e => {
 
 // -- every step in a table, cut ones too: click one to open it -----------------------------------------------------------
 function renderRest(t){
-  const all = (M.topics.get("thought/step") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
+  const all = M.thoughts().filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
   if (!all.length) return;
-  const ended = M.journal.filter(x => x[0] <= t && x[0] > t - WINDOW_MS).map(x => x[1]);
-  const took = median(ended.filter(e => e.k === "tstep" && e.ms != null).map(e => e.ms));
+  const ended = M.steps().filter(s => s.end <= t && s.end > t - WINDOW_MS);
+  const took = median(ended.filter(s => s.took != null && !s.ended).map(s => s.took));
   const how = {};
-  for (const e of ended) if (e.k === "tend") how[e.how] = (how[e.how] || 0) + 1;
+  for (const s of ended) if (s.ended) how[s.ended.how] = (how[s.ended.how] || 0) + 1;
   let rest = 0, alone = 0, aloneActs = {};
   for (const [at, b] of all){
     const acts = b.actions || [];
@@ -218,7 +218,7 @@ function renderRest(t){
 function renderSteps(t){
   const rows = M.steps().filter(s => s.at <= t).slice(-200).reverse();
   setHtml("steps", rows.length ? `<table><thead><tr><th>Step</th><th>When</th><th>Why it began</th><th>Took</th><th>How it ended</th><th>Feeling</th><th>What it did, and how that went</th></tr></thead><tbody>` + rows.map(s => {
-    const b = s.body, end = (M.ends.get(s.id) || {}).tend;
+    const b = s.body, end = s.ended || (M.ends.get(s.id) || {}).tend;
     return `<tr><td><button class="go" data-step="${esc(s.id)}" title="${esc(s.id)}">${esc(s.number)}</button></td><td class="mono">${esc(clock(s.at))}</td><td>${b ? esc(M.cause(b.cause, b.cause_id).text) : ""}</td>` +
       `<td class="mono">${s.took != null ? esc(span(s.took)) : ""}</td><td>${end ? `<span class="warn">${esc(plain(end.how))}${end.why ? ", " + esc(plain(end.why)) : ""}</span>` : "done"}</td><td>${b && b.felt ? esc(plain(b.felt.kind)) : ""}</td>` +
       `<td>${s.acts.map(a => { const o = a.outcome, turn = a.turns[a.turns.length - 1]; return `${esc(a.kind)}: ${esc(plain(a.what))} <span class="${o ? OUT[o.outcome] || "" : "q"}">${o ? esc(o.outcome) + (o.why ? ", " + esc(plain(o.why)) : "") : a.choice ? esc(plain(a.choice.how)) : turn ? esc(turn.turn) : "no word"}</span>`; }).join("<br>") || `<span class="q">nothing</span>`}</td></tr>`;
@@ -265,7 +265,7 @@ function renderBody(t){
   const n1 = moves.filter(x => x[0] > from1).length;
   // looks in a row: the stream's body actions, in order; the same move with the same settings again is a repeat
   const asks = [];
-  for (const [at, b] of (M.topics.get("thought/step") || [])){
+  for (const [at, b] of M.thoughts()){
     if (at > t || at <= from10) continue;
     for (const a of b.actions || []) if (a.kind === "body") asks.push(a.what + " " + JSON.stringify(a.args || {}));
   }
@@ -295,7 +295,7 @@ function renderBody(t){
   }
   // the lamp's own lines: the stream's talks that answer no one; the same words again are marked
   const own = [];
-  for (const [at, b] of (M.topics.get("thought/step") || [])){
+  for (const [at, b] of M.thoughts()){
     if (at > t || at <= from10) continue;
     for (const a of b.actions || []) if (a.kind === "talk" && !a.answers) own.push([at, a.what]);
   }
@@ -317,7 +317,7 @@ function renderBody(t){
 
 const ASKING = /\?|^(ask|find out|wonder)\b/i;
 function renderCurious(t){
-  const steps = (M.topics.get("thought/step") || []).filter(x => x[0] <= t);
+  const steps = M.thoughts().filter(x => x[0] <= t);
   const noticed = [], asked = [], learned = [];
   let lastSeeing = null;
   for (const [at, b] of steps){
@@ -389,17 +389,16 @@ function renderBar(t){
     ns ? `median ${median(stopMs) != null ? median(stopMs) + " ms" : "—"} to the gate's hold or a cut${unstopped ? ` · ${unstopped} with neither` : ""}` : "in the last 10 min",
     ns ? in1 === ns : null));
   // steps: rest share and cut share
-  const steps = (M.topics.get("thought/step") || []).filter(x => x[0] > from && x[0] <= t);
+  const steps = M.thoughts().filter(x => x[0] > from && x[0] <= t);
   const rest = steps.filter(([, b]) => !(b.actions || []).length).length;
   const restPct = steps.length ? Math.round(rest / steps.length * 100) : null;
   out.push(chk("Rest when nothing is new ≥ 90%", restPct == null ? "no step" : restPct + "%",
     `${rest} of ${steps.length} steps ended in rest`, restPct == null ? null : restPct >= 90));
-  const begun = M.journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tstep").length;
-  const cut = M.journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tend" && ev.how === "cut").length;
-  const ended = begun + cut;
+  const over = M.steps().filter(s => s.end > from && s.end <= t), ended = over.length;
+  const cut = over.filter(s => s.ended && s.ended.how === "cut").length;
   const cutPct = ended ? Math.round(cut / ended * 100) : null;
   out.push(chk("Steps cut < 10%", cutPct == null ? "no step" : cutPct + "%",
-    `${cut} cut of ${ended} (the journal's step ends)`, cutPct == null ? null : cutPct < 10));
+    `${cut} cut of ${ended}`, cutPct == null ? null : cutPct < 10));
   // asleep: as pai-thought says it
   const ms = M.latest("mood/state", t);
   if (ms){

@@ -184,6 +184,7 @@ function inColumn(m) {
   return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
     h("div", { class: "seen" }, picture(m), h("div", {},
       d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
+      m.made.turn && (m.made.turn.lines || []).length ? [h("h3", {}, "It answers"), d.heard.filter(x => m.made.turn.lines.some(l => l.line === x.id)).map(heardRow)] : "",
       d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
         d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
       h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
@@ -193,13 +194,16 @@ function inColumn(m) {
 function thoughtColumn(m) {
   const t = m.made, col = h("section", { class: "col" }, h("h3", {}, "Thought: what it made of it"));
   if (t.none) col.append(h("p", {}, "No model was asked: " + t.none.replace("no model: ", "a reflex of pai-") + "."));
-  if (t.ended && !t.answers.length) col.append(h("p", {}, `This step ended early: ${plain(t.ended.how)}${t.ended.why ? ", " + plain(t.ended.why) : ""}. It sent nothing.`));
+  if (t.ended && !t.answers.length) col.append(h("p", {}, `This ${t.turn ? "turn" : "step"} ended early: ${plain(t.ended.how)}${t.ended.why ? ", " + plain(t.ended.why) : ""}.${m.came.length ? "" : " It sent nothing."}`));
+  if (t.turn && !t.turn.end) col.append(h("p", { class: "q" }, "It is still at it."));
+  else if (t.turn && !m.came.length && !t.ended && t.turn.why) col.append(h("p", {}, "It did nothing: " + plain(t.turn.why) + "."));
   if (t.felt) col.append(h("div", { class: "answer" }, h("span", {}, "feeling" + (t.felt.since ? ", for " + span(Math.max(0, m.at - t.felt.since)) : "")), h("div", { class: t.felt.changed ? "new" : "dim" }, plain(t.felt.name))));
   for (const a of t.answers) col.append(h("div", { class: "answer" }, h("span", {}, plain(a.name)), h("div", { class: a.changed ? "new" : "dim" }, a.text)));
   if (t.lastSaw) col.append(h("div", { class: "answer" }, h("span", {}, "what it last saw" + (t.lastSaw.at ? ", " + span(Math.max(0, m.at - t.lastSaw.at)) + " before" : "")), h("div", { class: "dim" }, t.lastSaw.text)));
   if (t.withheld) col.append(h("p", { class: "warn" }, "Some of it was withheld: " + plain(t.withheld)));
   if (t.decision) col.append(h("div", { class: "answer" }, h("span", {}, "pai-mind's decision"), h("div", {}, (t.decision.acts || []).length ? t.decision.acts.map(a => [a.actor, plain(a.verb), a.setting && plain(a.setting)].filter(Boolean).join(" ")).join(", ") : t.decision.said ? "to answer in words" : "to stay quiet" + (t.decision.quiet ? ": " + plain(t.decision.quiet) : ""))));
-  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
+  if (t.turn) col.append(h("p", {}, h("button", { class: "go", onclick: () => { open(m.kind, m.id); $("d-record").open = true; $("d-record").scrollIntoView(); } }, "What it was given and what it wrote"), " is in the day's record."));
+  if (m.kind === "line" && !t.decision && !t.turn) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
   if (t.model) col.append(h("p", { class: "q" }, `First words after ${t.model.first_ms == null ? "none" : span(t.model.first_ms)}, done after ${span(t.model.end_ms)}; the model was asked ${t.model.rounds.length === 1 ? "once" : t.model.rounds.length + " times"}.`));
   if (t.raw) { const raw = h("details", { class: "raw" }, h("summary", {}, "The whole answer, as it was sent"), h("pre", {}, JSON.stringify(t.raw, null, 2))); raw.open = rawOpen; raw.ontoggle = () => { rawOpen = raw.open; }; col.append(raw); }
   return col;
