@@ -980,7 +980,7 @@ impl Mind {
     }
 
     /// Words the voice took too late: stopped.
-    async fn unsay(&self, id: &str, n: u32, goal: String) {
+    pub(crate) async fn unsay(&self, id: &str, n: u32, goal: String) {
         let actors = self.actors.clone();
         let call_id = say_id(id, n);
         let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;
