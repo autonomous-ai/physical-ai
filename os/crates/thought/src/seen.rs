@@ -188,12 +188,11 @@ impl SeenDay {
         Ok(())
     }
 
-    /// The descriptions of pictures from the last `within_ms`, oldest first.
+    /// The descriptions still so in the last `within_ms`, oldest first: a desk that has looked the
+    /// same for an hour is among them.
     pub fn recent(&self, now_ms: u64, within_ms: u64) -> impl Iterator<Item = &Seen> {
-        let from = self
-            .day
-            .partition_point(|seen| seen.at_ms < now_ms.saturating_sub(within_ms));
-        self.day.range(from..)
+        let from = now_ms.saturating_sub(within_ms);
+        self.day.iter().filter(move |seen| seen.until_ms >= from)
     }
 
     /// The descriptions that say most of `about`, at most `most`, the best first and of two as
@@ -453,6 +452,11 @@ mod tests {
         day.add(NOON + 8 * MINUTE, None, "he sits down").unwrap();
         let recent = day.recent(NOON + 10 * MINUTE, 5 * MINUTE);
         assert_eq!(texts(recent), ["he sits down", "he waves"]);
+        // A desk that has looked the same for an hour is as recent as its newest picture.
+        day.add(NOON + 20 * MINUTE, None, "the desk again").unwrap();
+        day.still(NOON + 80 * MINUTE).unwrap();
+        let recent = day.recent(NOON + 81 * MINUTE, 5 * MINUTE);
+        assert_eq!(texts(recent), ["the desk again"]);
     }
 
     /// "Where did I put my keys?": the ones that hold the rare word first, the newest of them
