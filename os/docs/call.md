@@ -55,7 +55,7 @@ line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line only the
 stream can call gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
 pause gets none. It is settled by the
-stream, or 14 s after its end. The journal
+stream's yes or no, or, with neither, 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
@@ -95,13 +95,13 @@ A line is called, in this order:
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
    `for_me`): a step's `listening` answer started with `for me:`, and its
-   `talk` answers this line. A no doesn't end the wait, as a later step may
-   still take the line as for the lamp. No rule of this program's
+   `talk` answers this line. The stream answers for each line once, so its no,
+   or its word that no step judged the line, ends the wait. No rule of this program's
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
 
-A line none of the first three calls waits for the stream, up to 14 s after
-its end, and is then not called: its words come up to 3 s after its end, and the
+A line none of the first three calls waits for the stream's answer. With none,
+it is not called 14 s after its end: its words come up to 3 s after its end, and the
 step under way ends before the one that answers it begins, each up to 4.9 s on
 24 Dec. (It was 8 s: a yes after that came too late, and the lamp said nothing.) What the lamp says, and a tap, that come
 while it waits are for the next line, never this one. `score` is the
@@ -225,7 +225,8 @@ From the line's start to its verdict:
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
-- **Not called**: 14 s after its end. Nothing waits on it but a step's talk
+- **Not called**: as soon as the stream's no is read, plus at most 10 ms; with no
+  answer of the stream's, 14 s after its end. Nothing waits on it but a step's talk
   that answers the line, which goes only on a yes. **If the voice is ever to
   hold a line until its verdict, it can wait only on the first three:** the
   brain needs the words.

@@ -289,6 +289,12 @@ A step is a **change** when one of ten `world/events` kinds came since the last
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
+A line is told with `called` only once `pai-call` has said something of it, or when the voice
+itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
+before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
+`said_turned_to_you: true` stands on a line said by someone turned to the lamp (`faced_line`);
+without it, nobody was seen turned to it.
+
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
 - the rule says asleep;

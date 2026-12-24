@@ -22,7 +22,8 @@
 //!
 //! A tap or the window decides at once, at the line's first sign. The name
 //! decides as soon as its hearing is read. A line with neither waits for the
-//! stream, and is not called [`STREAM_WITHIN_US`] after its end. Each line is
+//! stream's one answer, and is not called at its no, or with no answer
+//! [`STREAM_WITHIN_US`] after its end. Each line is
 //! judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
 //!
@@ -139,7 +140,7 @@ struct Line {
     /// When it ended, once said.
     ended_us: Option<u64>,
     /// The stream took it as said to the lamp.
-    for_the_lamp: bool,
+    for_the_lamp: Option<bool>,
     /// How its words open.
     opening: asked::Opening,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -244,7 +245,7 @@ impl Call {
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             a_call: false,
             ended_us: None,
-            for_the_lamp: false,
+            for_the_lamp: None,
             opening: asked::Opening::default(),
             opened: None,
             in_a_pause: self.paused_us.is_some(),
@@ -264,13 +265,12 @@ impl Call {
         self.take_back_pauses();
     }
 
-    /// What the stream took a line for (`thought/listening`). Only a yes
-    /// calls it: after a no, a later step may still take it as for the lamp.
+    /// What the stream took a line for (`thought/listening`): its one answer for
+    /// the line. A yes calls it; after a no, or no judgement of any step, nothing
+    /// can, and it isn't waited for.
     pub fn thought(&mut self, heard: &ThoughtListening) {
-        if heard.for_me
-            && let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line)
-        {
-            line.for_the_lamp = true;
+        if let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line) {
+            line.for_the_lamp.get_or_insert(heard.for_me);
         }
     }
 
@@ -768,8 +768,8 @@ impl Call {
             Some(CalledWhy::Window)
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
-        } else if line.for_the_lamp {
-            Some(CalledWhy::ForMe)
+        } else if let Some(for_me) = line.for_the_lamp {
+            for_me.then_some(CalledWhy::ForMe)
         } else {
             let until_us = line.ended_us.map_or_else(
                 || start_us.saturating_add(LINE_LONGEST_US),
