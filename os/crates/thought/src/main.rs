@@ -594,8 +594,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
-    // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
-    // which now finds none of what was forgotten, and the conversation starts afresh.
+    // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
+    // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
+    // the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
@@ -607,6 +608,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     let mut lines_known = std::collections::VecDeque::new();
+    // The lines heard before the last forget: a reply to one may name what was forgotten, so it goes
+    // with its line (contract 0.108).
+    let mut lines_forgotten = std::collections::VecDeque::<String>::new();
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
@@ -788,6 +792,7 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
+                    && !line.answers.is_some_and(|of| lines_forgotten.contains(&of))
                 {
                     fresh.said.push(stream::Said {
                         at_us: now,
@@ -796,12 +801,11 @@ fn run(args: Args) -> Result<(), String> {
                     });
                 }
             }
+            // One thing's forget is as everything's here: the conversation may hold it anywhere, so
+            // it all goes (the PM's yes, #12831, 24 Dec 14:47).
             let one_forgotten = !take(&mut forgets_one).is_empty();
             let all_forgotten = !take(&mut forgets).is_empty();
-            if one_forgotten {
-                stream.forgot_one();
-            }
-            if all_forgotten {
+            if one_forgotten || all_forgotten {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -809,7 +813,16 @@ fn run(args: Args) -> Result<(), String> {
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
                 fresh = Fresh::default();
                 while !take(&mut events).is_empty() {}
-                while !take(&mut lines).is_empty() {}
+                loop {
+                    let queued = take(&mut lines);
+                    if queued.is_empty() {
+                        break;
+                    }
+                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                        first_told(&mut lines_known, &line.id);
+                    }
+                }
+                lines_forgotten.clone_from(&lines_known);
                 while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 told_now = pai_thought::day::Told::new(&day);
@@ -829,9 +842,9 @@ fn run(args: Args) -> Result<(), String> {
             let heard = take(&mut pages_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
-            // can't tell which description or picture shows what was forgotten. The conversation
-            // goes on after one thing's. A forget this program was down for shows in memory's mark
-            // (`memory/pages`' `forgot`).
+            // can't tell which description or picture shows what was forgotten. A forget this program
+            // was down for shows in memory's mark (`memory/pages`' `forgot`); its conversation began
+            // after that one.
             let missed = heard
                 .as_ref()
                 .map(|pages| &pages.forgot)

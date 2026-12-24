@@ -994,9 +994,8 @@ pub struct Stream {
     answers: Vec<ThoughtListening>,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
-    /// The steps are told of a line of self-harm (contract 0.121), or of what was said before one
-    /// thing was forgotten, or may be: their rows have ids and times and no words, and each says so on
-    /// `thought/step` ([`Stream::free_words`]).
+    /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
+    /// times and no words, and each says so on `thought/step` ([`Stream::free_words`]).
     withheld: Option<Withheld>,
     /// The conversation is a fresh one since then: lines, notes and kept moments from before it are
     /// still told.
@@ -1245,17 +1244,6 @@ impl Stream {
         {
             self.withheld = None;
         }
-    }
-
-    /// Memory forgot one thing (`memory/forgot_one`): the conversation goes on, and may still hold it,
-    /// so the record has none of its words until a fresh one begins.
-    pub fn forgot_one(&mut self) {
-        self.withhold(Withheld::Forgot);
-    }
-
-    fn withhold(&mut self, why: Withheld) {
-        self.withheld = Some(why);
-        self.carried_us = None;
     }
 
     /// Keeps what each step is given and answers in the day's record (contract 0.124), with the
@@ -1664,7 +1652,8 @@ impl Stream {
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
         if fresh.care {
-            self.withhold(Withheld::Care);
+            self.withheld = Some(Withheld::Care);
+            self.carried_us = None;
         }
         self.keep_to_room();
         for (line, called) in std::mem::take(&mut fresh.called) {
