@@ -11,4 +11,7 @@ msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
+msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service can speak, from its own page
+msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the same
+msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound format asked of the service
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said

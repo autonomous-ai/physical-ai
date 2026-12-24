@@ -1,2 +1,16 @@
 voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
+voice/respeaker_stream.rs QUIET_BLOCKS	signal	ends a burst for the journal's level line, on a ReSpeaker Lite with the flag; nothing heard goes by it
+voice/respeaker_stream.rs SHORTEST_BLOCKS	signal	the shortest burst that writes a level line; the same
+voice/respeaker_stream.rs SPEECH	signal	the speech detector's score a level line counts a block from; the same
+voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	HeyGen's own limit of requests a minute
+voice/second_provider/net/pcm_tts.rs IN_FLIGHT	plumbing	the requests a small Gradium plan takes at once
+voice/second_provider/net/pcm_tts.rs LIMIT_RETRY	plumbing	the wait before a request the service's limit refused is sent again
+voice/second_provider/net/pcm_tts.rs LIMIT_WAIT	plumbing	how long a request waits on the service's limit before the lamp's own voice says the piece
+voice/second_provider/net/pcm_tts.rs MINUTE	plumbing	the minute HeyGen's limit counts over
+voice/second_provider/net/pcm_tts.rs PIECE_MOST_BYTES	plumbing	bounds the memory one piece of sound takes
+voice/second_provider/net/pcm_tts.rs WARM_BYTES	plumbing	bounds what is read of the answer that opens a connection
+voice/second_provider/net/tts.rs REFUSED_BY_GRADIUM	plumbing	a code for which service refused the person's key
+voice/second_provider/net/tts.rs REFUSED_BY_HEYGEN	plumbing	the same
+voice/second_provider/net/tts.rs REFUSED_BY_NONE	plumbing	the same
+voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	a request's timeout to its first sound, by HeyGen's measured time
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message
