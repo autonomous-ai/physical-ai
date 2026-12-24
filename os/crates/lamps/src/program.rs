@@ -386,6 +386,21 @@ impl Program {
         self.carry(out);
     }
 
+    /// One small message that says this lamp is here: whoever takes it answers with a receipt, so
+    /// each learns the other before anything is said. It is for the lamps' own code (`data`), so no
+    /// mind hears of it, and a lamp that doesn't know `here` does nothing more.
+    fn hello(&mut self) {
+        let message = Outgoing {
+            id: self.id("hi"),
+            to: String::new(),
+            text: "here".into(),
+            data: Some(serde_json::json!({ "act": "here" })),
+        };
+        if let Err(why) = self.link.send(message, Instant::now()) {
+            eprintln!("pai-lamps: not sent: {}", why.code());
+        }
+    }
+
     fn radio(&mut self, on_link: &OnLink) -> io::Result<()> {
         // A bounded number at a turn, so that a flood never keeps the bus waiting.
         for _ in 0..64 {
@@ -488,6 +503,8 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "pai-lamps: {name} on port {}, serving lamps/ask",
         program.socket.settings.port
     );
+    let mut told = program.socket.settings.targets(&on_link);
+    program.hello();
     let mut last_stop = None;
     let mut last_turn = None;
     loop {
@@ -516,9 +533,13 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         if read.elapsed() >= Duration::from_secs(2) {
             on_link = OnLink::read();
             read = Instant::now();
-            program
-                .link
-                .set_to(program.socket.settings.targets(&on_link));
+            let to = program.socket.settings.targets(&on_link);
+            program.link.set_to(to.clone());
+            // A network this lamp has just come onto hasn't heard of it.
+            if to != told {
+                told = to;
+                program.hello();
+            }
         }
         // A person speaking ends a run of messages between lamps.
         while let Some(turn) = next::<HearingTurn>(&mut turns)? {
