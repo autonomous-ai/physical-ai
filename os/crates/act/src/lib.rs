@@ -2877,7 +2877,15 @@ mod tests {
             "action": {"kind": "call", "what": "light_colour", "args": {"colour": "blue"}}
         }))
         .unwrap();
-        let gate = act.gate(7);
+        // An unheard gate holds everything, a person's too: here it is heard, and open.
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
         let taken = act.weigh(&request, &gate, 7);
         act.taken(&request, taken, 7);
         let call = light
