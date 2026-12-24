@@ -14,8 +14,8 @@
 # the USB mic the run fails, and says what the kernel saw on port 2.
 #
 # Each is heard for 2 s, only its level kept. A live mic's samples always move: one that gives no audio
-# or a flat line (peak to peak under 4 steps of 65536, twice) is dead. lamp-voice and lamp-ears hold the mics, so
-# they are stopped meanwhile and started again.
+# or a flat line (peak to peak under 4 steps of 65536, twice) is dead. lampOS's voice and ears hold the mics, so
+# they are stopped meanwhile and started again, by the names this lamp has (../lamp-names.sh).
 #
 # Prints, for eval: MIC1_CARD, MIC1 (what it is and its level), MIC2_CARD, MIC2.
 # Exit 1: a mic missing, more than one that could be mic 2, or a dead one; the reason on stderr.
@@ -116,8 +116,18 @@ def pick(found, hear=listen, why_none=no_usb_mic):
     return (one, heard("mic 1 (room)", one)), (two, said2)
 
 
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what ../lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
 def main():
-    held = [u for u in ("lamp-voice", "lamp-ears")
+    part = lamp_names()["PRE"]
+    held = [u for u in (f"{part}-voice", f"{part}-ears")
             if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in held:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)

@@ -8,8 +8,8 @@
 #
 #   servo-stress.py [MINUTES]    exit 0 pass, 1 fail, 2 could not start
 #
-# Poses come from /etc/lampOS/body/lamp.env (BODY_POSES --home, --folded-arm,
-# --stand). Servo IDs: 1 base yaw, 2 shoulder, 3 elbow, 4 wrist roll, 5 head
+# Poses come from the lamp's lamp.env (BODY_POSES --home, --folded-arm,
+# --stand; lamp-names.sh says where it is). Servo IDs: 1 base yaw, 2 shoulder, 3 elbow, 4 wrist roll, 5 head
 # pitch. Only servo heat fails it (kyle-aus, 3 Dec: "i only care servo heat"):
 # a servo at TEMP_MAX C at rest, confirmed by a median of four clean reads (one
 # read gave lamp-2871's elbow 61 C after 12 min flat at 52 C). It also stops
@@ -97,8 +97,16 @@ if 5 in FULL and os.environ.get("BODY_V2", "no") != "yes":
     sys.exit("servo-stress: the head's full nod was checked against the CAD for the v2 arm's stands only (BODY_V2=yes)")
 CSV = os.environ.get("SERVO_STRESS_CSV", "")
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
-ENV_FILE = "/etc/lampOS/body/lamp.env"
 LOG = "/var/lib/lamp-test/servo-stress.log"
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
 
 
 def record(**kv):
@@ -301,6 +309,7 @@ if len(sys.argv) > 2 and sys.argv[1] == "--cpu-only":
     sys.exit(3 if v.startswith("FAIL") else 0)
 
 
+ENV_FILE = os.environ.get("ENV_FILE") or lamp_names()["ENV_FILE"]
 env = open(ENV_FILE).read() if os.path.exists(ENV_FILE) else ""
 
 

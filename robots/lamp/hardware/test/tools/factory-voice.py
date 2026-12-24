@@ -234,22 +234,31 @@ def runs_step_4(command):
     return option("--from", 1) <= 4 <= option("--to", 4)
 
 
-def voice_active():
-    return subprocess.run([SYSTEMCTL, "is-active", "--quiet", "lamp-voice"]).returncode == 0
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
 
 
-def brief_step_4(args, voice):
+def voice_active(unit):
+    return subprocess.run([SYSTEMCTL, "is-active", "--quiet", unit]).returncode == 0
+
+
+def brief_step_4(args, voice, unit):
     """lamp-voice holds the speaker for the whole of step 4, so the self-test
     is told before it: lamp-voice stopped, the brief said, lamp-voice started
     again and settled, as routine-run.py does for its prompts."""
     key = "factory_selftest_brief_strip" if args.strip else "factory_selftest_brief"
     if args.dry_run:
-        voice.note(f"would stop lamp-voice, say {key}, start lamp-voice and wait {args.voice_settle:g} s")
+        voice.note(f"would stop {unit}, say {key}, start {unit} and wait {args.voice_settle:g} s")
         return
-    subprocess.run([SYSTEMCTL, "stop", "lamp-voice"], check=False)
+    subprocess.run([SYSTEMCTL, "stop", unit], check=False)
     voice.say(key)
     voice.drain(30)
-    subprocess.run([SYSTEMCTL, "start", "lamp-voice"], check=False)
+    subprocess.run([SYSTEMCTL, "start", unit], check=False)
     time.sleep(args.voice_settle * TIME_SCALE)
 
 
@@ -276,8 +285,10 @@ def main():
         ap.error("give the command after --, e.g. -- ./steps.sh --unit-id ID --write --to 3")
 
     voice = Voice(args)
-    if not args.no_voice and runs_step_4(command) and voice_active():
-        brief_step_4(args, voice)
+    if not args.no_voice and runs_step_4(command):
+        unit = lamp_names()["PRE"] + "-voice"
+        if voice_active(unit):
+            brief_step_4(args, voice, unit)
     pid, fd = pty.fork()
     if pid == 0:
         try:

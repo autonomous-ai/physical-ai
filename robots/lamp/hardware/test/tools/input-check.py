@@ -18,8 +18,7 @@
 #   and it ends a calibration. Never claimed on v2: line 37 (MUTE_AMP, an
 #   output), 96 (the fan's tacho), 97 (ENA_PWR, wired to 3V3: never driven),
 #   100 (unused) and PK24 (chip 0 line 344, 1.8 V). The pins file is left as
-#   it is: lamp-controls reads v1's lines and cannot read a button on
-#   gpiochip1, so a v2 lamp's pins wait for lampOS.
+#   it is: this board's wiring is fixed, and hatv2/hatv2-controls.sh writes it.
 #   Every v2 input is read through the hardware team's filter (handoff of
 #   8 Dec, code/drivers/hat_inputs.py and hat_test.py): a pad counts as
 #   touched after 80 ms LOW and as released after 100 ms high, and a new touch
@@ -66,7 +65,8 @@
 # lamp-controls is stopped while the lines are read (lamp-voice and lamp-ears
 # before it, as steps.sh does), so a reset held here resets nothing; all are
 # started again after, however this ends. The profile is kept as
-# PINS.before-input-check-STAMP and the new pins renamed over it.
+# PINS.before-input-check-STAMP and the new pins renamed over it. These parts
+# and the pins file go by the names lampOS has on this lamp (lamp-names.sh).
 #
 # Exit 0 pass (pins written, or left as they are on v2), 1 fail (nothing
 # written), 2 could not run.
@@ -91,6 +91,15 @@ V2_SWITCHES = [("BUTTON_PRIMARY", CHIP1, 12, "up", 1), ("BUTTON_BT3", CHIP1, 5, 
 END_PRESS = {"v1": "RESET_BUTTON", "v2": "BUTTON_BT3"}
 SYSTEMCTL = os.environ.get("SYSTEMCTL", "systemctl")
 APLAY = os.environ.get("APLAY", "aplay")
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
 
 
 def iowr(nr, size):
@@ -388,7 +397,7 @@ def first_touch(inputs, seconds, every=0.01):
 
 def main():
     ap = argparse.ArgumentParser(description="Every input in one window (see the header).")
-    ap.add_argument("--pins", default="/etc/lampOS/controls/controls-pins.json")
+    ap.add_argument("--pins", default="", help="the pins file (this lamp's own when not given: lamp-names.sh)")
     ap.add_argument("--wait-seconds", type=float, default=300.0,
                     help="how long the lamp waits for the first touch that opens the touch window")
     ap.add_argument("--touch-seconds", type=float, default=30.0)
@@ -414,6 +423,9 @@ def main():
         print(f"input-check: the main board is neither v1 nor v2 ({why}): HAT=v1|v2 sets it", file=sys.stderr)
         return 2
     print(f"board: HAT {hat} ({why})", flush=True)
+    names = lamp_names()
+    args.pins = args.pins or names["PINS"]
+    part = names["PRE"]
 
     try:
         profile = json.load(open(args.pins))
@@ -421,7 +433,7 @@ def main():
         print(f"input-check: cannot read {args.pins}: {e}", file=sys.stderr)
         return 2
 
-    stopped = [u for u in ("lamp-voice", "lamp-ears", "lamp-controls")
+    stopped = [u for u in (f"{part}-voice", f"{part}-ears", f"{part}-controls")
                if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in stopped:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
@@ -566,7 +578,8 @@ def main():
     record.append(f"HEAD_PAD_DROPOUT={','.join(dropouts) or 'none'}")
     record.append("BASE_STRIP=not read on this image (LAMP_CONTROLS_STRIP unset)")
     if hat == "v2":
-        record.append("PINS_FILE=not written (HAT v2: lamp-controls reads v1's lines)")
+        record.append("PINS_FILE=not written (HAT v2: " + ("lamp-controls reads v1's lines)" if part == "lamp" else
+                                                         "hatv2-controls.sh writes this board's wiring)"))
     record.append(f"INPUTS={'PASS' if not problems else 'FAIL: ' + '; '.join(problems)}")
     for r in record:
         print(f"RECORD {r}")
@@ -596,7 +609,7 @@ def main():
     keep = f"{args.pins}.before-input-check-{stamp}"
     subprocess.run(["cp", "-p", args.pins, keep], check=True)
     os.replace(tmp, args.pins)
-    subprocess.run([SYSTEMCTL, "restart", "lamp-controls"], check=False)
+    subprocess.run([SYSTEMCTL, "restart", f"{part}-controls"], check=False)
     print(f"head pads in {args.pins}; the profile's kept as {keep} (report: {path})")
     voice.say("factory_inputs_done", wait=True)
     return 0

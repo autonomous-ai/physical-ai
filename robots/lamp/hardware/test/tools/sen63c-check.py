@@ -4,8 +4,9 @@
 #
 #   sen63c-check.py [BUS]    exit 0 pass, 1 fail; prints RECORD SEN63C=...
 #
-# lampOS's lamp-air service owns the sensor while it runs: its air/state (every
-# 5 s on /run/lampos-bus) is read, never the I2C bus beside it (a second reader
+# lampOS's lamp-air service (pai-air on the renamed one: lamp-names.sh beside
+# this file) owns the sensor while it runs: its air/state (every
+# 5 s on lampOS's bus) is read, never the I2C bus beside it (a second reader
 # broke lamp-2871's readings for a minute). A reading counts when it is under
 # 15 s old with CO2 in it (CO2 comes 22-24 s after a measurement starts); 45 s
 # allowed. With lamp-air stopped the sensor is read on I2C bus BUS (default 0)
@@ -52,8 +53,12 @@ def judge(values, status, source, final=True):
 
 
 # lamp-air first: a running lamp-air owns the sensor
-LATEST = "/run/lampos-bus/air/state/latest"
-if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
+said = subprocess.run(["bash", str(Path(__file__).resolve().parent / "lamp-names.sh")], capture_output=True, text=True)
+if said.returncode:
+    done(False, f"lamp-names.sh beside sen63c-check.py does not say which lampOS this lamp has: {said.stderr.strip()[:160]}")
+names = dict(line.split("=", 1) for line in said.stdout.splitlines())
+AIR, LATEST = names["PRE"] + "-air", names["BUS"] + "/air/state/latest"
+if subprocess.run(["systemctl", "is-active", "-q", AIR]).returncode == 0:
     end = time.time() + 45; last = None
     while time.time() < end:
         try:
@@ -62,22 +67,22 @@ if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
             if age < 15 and last.get("co2_ppm") is not None:
                 # values only: a FAIL ends here, a pass goes on to the status bits below
                 judge({"pm2_5_ug_m3": last.get("pm2_5"), "temperature_c": last.get("temperature"),
-                       "humidity_pct": last.get("humidity"), "co2_ppm": last.get("co2_ppm")}, None, "lamp-air",
+                       "humidity_pct": last.get("humidity"), "co2_ppm": last.get("co2_ppm")}, None, AIR,
                       final=False)
                 break
         except (OSError, ValueError, KeyError):
             pass
         time.sleep(2)
     else:
-        why = subprocess.run(["journalctl", "-u", "lamp-air", "-n", "1", "-o", "cat", "--no-pager"],
+        why = subprocess.run(["journalctl", "-u", AIR, "-n", "1", "-o", "cat", "--no-pager"],
                              capture_output=True, text=True).stdout.strip()
-        done(False, f"lamp-air has no fresh reading with CO2 in 45 s (last {last}); lamp-air: {why[:160]}")
+        done(False, f"{AIR} has no fresh reading with CO2 in 45 s (last {last}); {AIR}: {why[:160]}")
     # The status bits are read on I2C, one reader at a time: lamp-air stopped
     # for it and started again however this ends.
-    subprocess.run(["systemctl", "stop", "lamp-air"], check=False)
-    atexit.register(subprocess.run, ["systemctl", "start", "lamp-air"], check=False)
-    if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
-        done(False, "device status not read: lamp-air could not be stopped for it (run as root)")
+    subprocess.run(["systemctl", "stop", AIR], check=False)
+    atexit.register(subprocess.run, ["systemctl", "start", AIR], check=False)
+    if subprocess.run(["systemctl", "is-active", "-q", AIR]).returncode == 0:
+        done(False, f"device status not read: {AIR} could not be stopped for it (run as root)")
 
 
 def crc8(data):

@@ -55,7 +55,9 @@
 #       3 = not_checked or interrupted (never a pass).
 #
 # Settings: LAMP_BUS_BIN (lamp-bus on PATH, else /usr/local/bin/lamp-bus);
-# --root or LAMP_BUS_ROOT for the bus root (/run/lampos-bus).
+# --root for the bus root (else lamp-bus's own, /run/lampos-bus).
+# On the renamed lampOS these are pai-bus, pai-controls and so on
+# (lamp-names.sh beside this file).
 # Python 3.11 standard library only.
 import argparse
 import datetime
@@ -91,6 +93,15 @@ def now_ms():
 
 def say(text):
     print(text, file=sys.stderr, flush=True)
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
 
 
 def parse_line(text):
@@ -288,7 +299,7 @@ def main():
                     help="seconds allowed for the parts to close and to come back (5)")
     ap.add_argument("--answer-timeout", type=float, default=120.0,
                     help="seconds to wait for the person to move the switch (120)")
-    ap.add_argument("--root", help="the bus root (else $LAMP_BUS_ROOT, else /run/lampos-bus)")
+    ap.add_argument("--root", help="the bus root (else the one of this lamp's lampOS)")
     ap.add_argument("--evidence", help="append one JSON object with the states and times")
     ap.add_argument("--dry-run", action="store_true", help="print the steps, ask nothing")
     args = ap.parse_args()
@@ -306,14 +317,15 @@ def main():
                           "at": utc_now()}), flush=True)
         return code
 
-    binary = os.environ.get("LAMP_BUS_BIN") or shutil.which("lamp-bus") or "/usr/local/bin/lamp-bus"
+    part = lamp_names()["PRE"]
+    binary = os.environ.get("LAMP_BUS_BIN") or shutil.which(f"{part}-bus") or f"/usr/local/bin/{part}-bus"
     if args.dry_run:
         for topic in TOPICS:
-            say(f"[dry-run] lamp-bus tap {topic} --seconds N   (listen only)")
+            say(f"[dry-run] {part}-bus tap {topic} --seconds N   (listen only)")
         say("[dry-run] then: ask to close the switch, judge; ask to open it, judge")
         return finish("not_checked", "dry run: nothing was read", 3)
     if not os.access(binary, os.X_OK):
-        return finish("not_checked", f"lamp-bus not found ({binary}): not run on a lampOS lamp?", 2)
+        return finish("not_checked", f"{part}-bus not found ({binary}): not run on a lampOS lamp?", 2)
 
     lasting = BASELINE_S + 2 * (args.answer_timeout + args.within + STAY_S + 3) + 10
     watch = Watch(binary, args.root, lasting)
@@ -325,10 +337,10 @@ def main():
         say(f"Before: switch {before['switch']}, mic2 {before['mic2']}, "
             f"mic1 {before['mic1']}, camera {before['camera']}")
         if before["switch"] is None:
-            return finish("not_checked", "nothing on controls/state: is lamp-controls running?", 3)
+            return finish("not_checked", f"nothing on controls/state: is {part}-controls running?", 3)
         if before["switch"] == "no_route":
             return finish("not_checked", "controls/state carries no switch reading: "
-                          "LAMP_PRIVACY_CONTROLS is not on in Controls, Voice and Ears", 3)
+                          f"{part.upper()}_PRIVACY_CONTROLS is not on in Controls, Voice and Ears", 3)
         if before["switch"] == "unknown":
             return finish("fail", "controls/state says the switch cannot be read (a fault)", 1)
         if before["switch"] == "closed":
@@ -341,7 +353,7 @@ def main():
             evidence["before"] = dict(before, at=utc_now())
         opened_before = [p for p in PARTS if is_open(before, p)]
         if before["camera"] == "unheard":
-            return finish("not_checked", "the eyes said nothing on diagnostics: is lamp-eyes running?", 3)
+            return finish("not_checked", f"the eyes said nothing on diagnostics: is {part}-eyes running?", 3)
         not_open = [p for p in PARTS if p not in opened_before]
         if not_open:
             return finish("not_checked", "with the switch open these were not open before the switch "

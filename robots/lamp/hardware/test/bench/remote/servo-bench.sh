@@ -6,7 +6,8 @@ ID=$1; MIN=$2; H=/home/orangepi
 D=/var/lib/lamp-test/servo-bench/$(date +%Y%m%d-%H%M%S); mkdir -p "$D" && ln -sfn "$D" /var/lib/lamp-test/servo-bench/last
 exec >>"$D/run.log" 2>&1
 say() { echo "$(date '+%H:%M:%S') $*"; echo "$*" > /var/lib/lamp-test/servo-bench/status; }
-U=/etc/systemd/system; B=lamp-body; [ -f $U/pai.target ] && [ ! -L $U/pai.target ] && B=pai-body
+. $H/lamp-names.sh || { say "STOPPED: ${MIXED:-no lamp-names.sh in $H}"; exit 1; }
+B=$PRE-body
 for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && { say "STOPPED: a lampOS update is under way ($f.json)"; exit 1; }; done
 systemctl is-active -q lamp-product-migration.service && { say "STOPPED: the rename is under way"; exit 1; }
 upd=$(systemctl is-active lamp-update); systemctl stop lamp-update
@@ -17,7 +18,7 @@ back() { rm -f $BF "$BH"; systemctl daemon-reload; [ "$upd" = active ] && system
 trap back EXIT
 systemctl stop $B; systemctl is-active -q $B && { say "STOPPED: $B did not stop"; exit 1; }
 echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2>/dev/null), $B stopped; SoC $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
-grep -h -E '^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL|BODY_POSES)=' /var/lib/lamp-test/factory.env; cat /etc/lampOS/body/lamp.env | grep BODY_POSES
+grep -h -E '^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL|BODY_POSES)=' /var/lib/lamp-test/factory.env; grep BODY_POSES $ENV_FILE
 say "RUNNING $MIN min"
 SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
 tail -400 /var/lib/lamp-test/servo-stress.log > "$D/servo-stress.log"

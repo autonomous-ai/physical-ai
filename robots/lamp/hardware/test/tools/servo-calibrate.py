@@ -44,7 +44,8 @@
 # cut half way must not leave a lamp that starts on them.
 # Prints RECORD KEY=value lines for factory-run.sh (check also records each
 # servo's register 85 and firmware). Run as root, with
-# lamp-body stopped (it owns the servo port otherwise).
+# lamp-body stopped (it owns the servo port otherwise). lamp.env, the pins file
+# and lampOS's parts go by the names they have on this lamp (lamp-names.sh).
 import importlib.util, json, os, re, select, subprocess, sys, termios, time
 
 PROMPTS = os.environ.get("PROMPTS", "/var/lib/lamp-test/prompts")
@@ -62,13 +63,23 @@ REST_SPREAD = 30
 # How far a joint of the folded lamp may be from lamp.env's rest, in counts (4096 a turn). On the kept logs a rerun with
 # nothing changed is at most 77 off on any joint, and one whose arm was changed 295 or more on two.
 REST_OFF = 150
-ENV_FILE = os.environ.get("ENV_FILE", "/etc/lampOS/body/lamp.env")
-PINS = os.environ.get("PINS", "/etc/lampOS/controls/controls-pins.json")
+ENV_FILE = os.environ.get("ENV_FILE")          # this lamp's own when not given
+PINS = os.environ.get("PINS")
 # The presses counted while calibrating, as input-check.py --touch-from reads them.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")
 # There from a calibration's first write until it is through: lamp.env is set aside by then, so the rest no longer tells.
 BEGUN_FILE = os.environ.get("CAL_BEGUN_FILE", "/var/lib/lamp-test/cal-begun")
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
 
 fd = os.open(PORT, os.O_RDWR | os.O_NOCTTY)
 t = termios.tcgetattr(fd); t[0] = 0; t[1] = 0; t[2] = termios.CS8 | termios.CREAD | termios.CLOCAL; t[3] = 0
@@ -287,8 +298,8 @@ def judge(rows):
 def run(secs):
     # The voice holds the speaker, and a busy speaker makes every prompt
     # silent (lamp-9224, 9 Nov); factory-run.sh starts it again at its end.
-    subprocess.run(["systemctl", "stop", "lamp-voice"], check=False)
-    held = [u for u in ("lamp-ears", "lamp-controls")
+    subprocess.run(["systemctl", "stop", f"{PART}-voice"], check=False)
+    held = [u for u in (f"{PART}-ears", f"{PART}-controls")
             if subprocess.run(["systemctl", "is-active", "--quiet", u]).returncode == 0]
     for u in held:
         subprocess.run(["systemctl", "stop", u], check=False)
@@ -414,10 +425,13 @@ def fail(why):
 
 
 cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
+if cmd == "release":                           # asks for no names: it works whatever else is missing
+    sys.exit(release())
+if cmd in ("check", "run"):
+    lampos = lamp_names()
+    PART, ENV_FILE, PINS = lampos["PRE"], ENV_FILE or lampos["ENV_FILE"], PINS or lampos["PINS"]
 if cmd == "check":
     sys.exit(check())
-if cmd == "release":
-    sys.exit(release())
 if cmd == "run":
     sys.exit(run(float(sys.argv[2]) if len(sys.argv) > 2 else 300))
 sys.exit(f"usage: {sys.argv[0]} check | release | run [SECONDS]")

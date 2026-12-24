@@ -7,7 +7,7 @@ on() { "$D/sshpass" -p orangepi ssh $O orangepi@"$IP" "$@"; }
 h=$(on hostname) || { echo "lamp-$ID does not answer at $IP"; exit 1; }
 [ "$h" = "lamp-$ID" ] || { echo "$IP is $h, not lamp-$ID: nothing done"; exit 1; }
 on 'systemctl is-active -q servo-bench factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
-for f in "$T/servo-stress.py" "$D/remote/servo-bench.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
+for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$D/remote/servo-bench.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
 on "echo orangepi | sudo -S -p '' systemd-run --unit=servo-bench --collect /bin/bash /home/orangepi/servo-bench.sh $ID $MIN" || exit 1
 last=; end=$(( $(date +%s) + MIN * 60 + 600 ))
 while [ "$(date +%s)" -lt $end ]; do

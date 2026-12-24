@@ -12,8 +12,9 @@
 #   ring-check.py --within 2    a stricter bound
 #
 # Each colour is asked for on `light/test` exactly as lamp-selftest asks
-# (type lamp_msgs/Light, level 3, asked again every second: the owner shows a
-# test 2 s at most), and is seen on `light/drawn`, which the owner says only
+# (type lamp_msgs/Light, pai_msgs/Light on the renamed lampOS; level 3, asked
+# again every second: the owner shows a test 2 s at most), and is seen on
+# `light/drawn`, which the owner says only
 # from its own write receipts. The bus is spoken directly (docs/bus.md): one
 # datagram, a header line and the payload, to every subscriber socket in
 # light/test/subs, the same bytes put in light/test/latest, and a pubs/ entry
@@ -24,26 +25,35 @@
 # switch closed, or a turn owns the ring: not_checked), 2 could not run.
 # Python 3 standard library only.
 
-import argparse, json, os, secrets, socket, sys, time
+import argparse, json, os, secrets, socket, subprocess, sys, time
 
 COLOURS = ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"]
-LIGHT_TYPE = "lamp_msgs/Light"
 LEVEL = 3                  # lamp-selftest's ring.rs LEVEL
 ASK_EVERY_S = 1.0          # the owner shows a test 2 s at most (TEST_HOLDS_US)
 HOLD_S = 0.3               # ring.rs HOLD: each drawn colour kept a moment
 SOURCE = "hwtest"
 
 
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
 class Bus:
-    def __init__(self, root):
+    def __init__(self, root, light_type):
         self.root = root
+        self.light_type = light_type
         self.boot = secrets.token_hex(8)
         self.seq = 0
         self.mark = os.path.join(root, "light/test/pubs", f"{SOURCE}.{os.getpid()}.{self.boot}")
 
     def publish(self, topic, value):
         self.seq += 1
-        header = {"topic": topic, "kind": "latest", "enc": "json", "type": LIGHT_TYPE, "source": SOURCE,
+        header = {"topic": topic, "kind": "latest", "enc": "json", "type": self.light_type, "source": SOURCE,
                   "boot": self.boot, "seq": self.seq, "at_us": time.monotonic_ns() // 1000,
                   "at_unix_ms": int(time.time() * 1000)}
         data = (json.dumps(header, separators=(",", ":")) + "\n" + json.dumps(value, separators=(",", ":"))).encode()
@@ -92,12 +102,15 @@ class Bus:
 def main():
     ap = argparse.ArgumentParser(description="The ring's ten colours, each drawn within 4 s (see the header).")
     ap.add_argument("--within", type=float, default=4.0, help="seconds a colour may take to be drawn (4)")
-    ap.add_argument("--root", default=os.environ.get("LAMP_BUS_ROOT", "/run/lampos-bus"))
+    ap.add_argument("--root", default=os.environ.get("LAMP_BUS_ROOT", ""), help="the bus (this lamp's own)")
     args = ap.parse_args()
+    names = lamp_names()
+    args.root = args.root or names["BUS"]
+    part = names["PRE"]                        # lampOS's parts and messages: lamp-voice, lamp_msgs/Light
     if not os.path.isdir(os.path.join(args.root, "light")):
-        print(f"ring-check: no light topics under {args.root}: is the lamp set up and lamp-voice running?", file=sys.stderr)
+        print(f"ring-check: no light topics under {args.root}: is the lamp set up and {part}-voice running?", file=sys.stderr)
         return 2
-    bus = Bus(args.root)
+    bus = Bus(args.root, f"{part}_msgs/Light")
     took, missed = {}, []
     try:
         for colour in COLOURS:
@@ -106,7 +119,7 @@ def main():
             start = last_ask = time.monotonic()
             sent = bus.publish("light/test", light)
             if not sent:
-                print("ring-check: nobody listens on light/test (lamp-voice down?)", file=sys.stderr)
+                print(f"ring-check: nobody listens on light/test ({part}-voice down?)", file=sys.stderr)
                 return 2
             while time.monotonic() - start < args.within:
                 seen = bus.latest("light/drawn")

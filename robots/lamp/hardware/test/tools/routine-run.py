@@ -30,7 +30,9 @@
 # volume and never plays a tone. On V2 lamp-voice holds the speaker, so a
 # prompt is played with lamp-voice stopped and lamp-voice is started again
 # before any step that needs it (all but the inspection); the prompt is waited
-# for before a step's microphones or speaker are used.
+# for before a step's microphones or speaker are used. lamp-voice, the
+# self-test's folder and the measuring tools go by the names lampOS has on this
+# lamp (lamp-names.sh); steps.sh is lampOS's own and has to be one for them.
 #
 # Output, in --out (default /var/lib/lamp-test/runs/<started>/):
 #   answers.json   lamp-station's answers file (crates/station/src/inputs.rs):
@@ -57,7 +59,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEPS = ["inspection", "pads", "selftest", "ring", "privacy", "buzz", "exchange"]
 NEEDS_VOICE = {"pads", "selftest", "ring", "privacy", "buzz", "exchange"}
-SELFTEST_DIRS = os.environ.get("SELFTEST_DIRS", "/var/lib/lampOS/selftest:/var/lib/lamp-selftest").split(":")
+SELFTEST_DIRS = os.environ.get("SELFTEST_DIRS")     # this lamp's own when not given
 
 # Environment overrides, for a host test with stand-ins (routine-run-test.py).
 APLAY = os.environ.get("APLAY", "aplay")
@@ -71,9 +73,21 @@ def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
 class Run:
     def __init__(self, args):
         self.args = args
+        names = lamp_names()
+        self.part = names["PRE"]                        # lamp-voice, or pai-voice on the renamed lampOS
+        self.selftest_dirs = (SELFTEST_DIRS or names["SELFTEST_DIR"] + ":/var/lib/lamp-selftest").split(":")
         self.started = utc_now()
         self.out = args.out or os.path.join("/var/lib/lamp-test/runs", self.started.replace(":", ""))
         self.steps = []          # lamp-station answer steps
@@ -111,14 +125,14 @@ class Run:
 
     # ── voice and prompts ────────────────────────────────────────────────────
     def voice_active(self):
-        r = subprocess.run([SYSTEMCTL, "is-active", "--quiet", "lamp-voice"])
+        r = subprocess.run([SYSTEMCTL, "is-active", "--quiet", f"{self.part}-voice"])
         return r.returncode == 0
 
     def voice(self, on):
         if self.args.dry_run:
-            self.say(f"  (would {'start' if on else 'stop'} lamp-voice)")
+            self.say(f"  (would {'start' if on else 'stop'} {self.part}-voice)")
             return
-        subprocess.run([SYSTEMCTL, "start" if on else "stop", "lamp-voice"], check=False)
+        subprocess.run([SYSTEMCTL, "start" if on else "stop", f"{self.part}-voice"], check=False)
         if on:
             time.sleep(self.args.voice_settle)
 
@@ -189,7 +203,7 @@ class Run:
         env = []
         c = self.args.channel
         if c:
-            env = [f"MEASURE_BIN={c}/lamp-body-measure", f"MOOD_BIN={c}/lamp-body-mood"]
+            env = [f"MEASURE_BIN={c}/{self.part}-body-measure", f"MOOD_BIN={c}/{self.part}-body-mood"]
         return env
 
     # ── the steps ────────────────────────────────────────────────────────────
@@ -224,7 +238,7 @@ class Run:
             self.notes.append("self-test: steps.sh not found"); return
         rc = subprocess.run(cmd).returncode
         newest = None
-        for d in SELFTEST_DIRS:
+        for d in self.selftest_dirs:
             for f in glob.glob(os.path.join(d, "*.json")):
                 if os.path.basename(f).startswith("latest"):
                     continue

@@ -39,7 +39,9 @@
 #       3 = not_checked or interrupted (never a pass).
 #
 # Settings: LAMP_BUS_BIN (lamp-bus on PATH, else /usr/local/bin/lamp-bus);
-# --root or LAMP_BUS_ROOT for the bus root (/run/lampos-bus).
+# --root for the bus root (else lamp-bus's own, /run/lampos-bus).
+# On the renamed lampOS these are pai-bus, pai-voice and pai_msgs/Light
+# (lamp-names.sh beside this file).
 # Python 3.11 standard library only.
 import argparse
 import datetime
@@ -53,7 +55,6 @@ import time
 
 CHECK = "ring_pixels"
 COLOURS = ["white", "red", "green", "blue"]
-LIGHT_TYPE = "lamp_msgs/Light"
 TEST_TOPIC = "light/test"
 DRAWN_TOPIC = "light/drawn"
 COMMAND_TOPIC = "light/command"
@@ -84,6 +85,15 @@ def say(text):
     print(text, file=sys.stderr, flush=True)
 
 
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
 class Interrupted(Exception):
     pass
 
@@ -91,8 +101,9 @@ class Interrupted(Exception):
 class Bus:
     """lamp-bus from a shell, as lamp-selftest's library calls do it."""
 
-    def __init__(self, binary, root, dry_run):
-        self.binary, self.root, self.dry_run = binary, root, dry_run
+    def __init__(self, binary, root, dry_run, light_type):
+        self.binary, self.root, self.dry_run, self.light_type = binary, root, dry_run, light_type
+        self.name = os.path.basename(binary)
 
     def _run(self, *args, timeout=5):
         cmd = [self.binary] + (["--root", self.root] if self.root else []) + list(args)
@@ -111,15 +122,15 @@ class Bus:
     def publish(self, topic, value):
         line = json.dumps(value, separators=(",", ":"))
         if self.dry_run:
-            say(f"[dry-run] lamp-bus pub {topic} latest '{line}' --type {LIGHT_TYPE}")
+            say(f"[dry-run] {self.name} pub {topic} latest '{line}' --type {self.light_type}")
             return True
         try:
-            done = self._run("pub", topic, "latest", line, "--type", LIGHT_TYPE)
+            done = self._run("pub", topic, "latest", line, "--type", self.light_type)
         except (OSError, subprocess.TimeoutExpired) as error:
-            say(f"lamp-bus pub {topic}: {error}")
+            say(f"{self.name} pub {topic}: {error}")
             return False
         if done.returncode != 0:
-            say(f"lamp-bus pub {topic}: {done.stderr.strip()}")
+            say(f"{self.name} pub {topic}: {done.stderr.strip()}")
         return done.returncode == 0
 
 
@@ -235,7 +246,7 @@ def main():
     ap.add_argument("--hold", type=float, default=3.0, help="seconds each colour (3)")
     ap.add_argument("--answer-timeout", type=float, default=120.0,
                     help="seconds to wait for the person (120); none is not_checked")
-    ap.add_argument("--root", help="the bus root (else $LAMP_BUS_ROOT, else /run/lampos-bus)")
+    ap.add_argument("--root", help="the bus root (else the one of this lamp's lampOS)")
     ap.add_argument("--evidence", help="append one JSON object with times and answers")
     ap.add_argument("--dry-run", action="store_true", help="print the steps, change nothing")
     args = ap.parse_args()
@@ -254,16 +265,17 @@ def main():
                           "at": utc_now()}), flush=True)
         return code
 
-    binary = os.environ.get("LAMP_BUS_BIN") or shutil.which("lamp-bus") or "/usr/local/bin/lamp-bus"
+    part = lamp_names()["PRE"]
+    binary = os.environ.get("LAMP_BUS_BIN") or shutil.which(f"{part}-bus") or f"/usr/local/bin/{part}-bus"
     if not args.dry_run and not os.access(binary, os.X_OK):
-        return finish("not_checked", f"lamp-bus not found ({binary}): not run on a lampOS lamp?", 2)
-    bus = Bus(binary, args.root, args.dry_run)
+        return finish("not_checked", f"{part}-bus not found ({binary}): not run on a lampOS lamp?", 2)
+    bus = Bus(binary, args.root, args.dry_run, f"{part}_msgs/Light")
 
     person_light = None
     if not args.dry_run:
         state = bus.latest(STATE_TOPIC)
         if state is None or state[1] is None:
-            return finish("not_checked", "nothing on light/state: is lamp-voice (the ring's owner) running?", 3)
+            return finish("not_checked", f"nothing on light/state: is {part}-voice (the ring's owner) running?", 3)
         age = (now_ms() - state[0].get("at_unix_ms", 0)) / 1000
         if age > STATE_FRESH_S:
             return finish("not_checked", f"light/state is {age:.1f} s old: the ring's owner stopped saying what it shows", 3)

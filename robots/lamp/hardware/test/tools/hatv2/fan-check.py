@@ -133,6 +133,15 @@ def tacho_open():
     return lfd
 
 
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what ../lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
 def holder():
     """The program that has the tacho line now, as the kernel names it."""
     try:
@@ -210,8 +219,8 @@ def main():
     if None in (full, half, off):
         who = holder()
         out("FAIL", f"no tacho reading: the tacho line is held by {who}" + (
-            ", which has v1's pins on this HAT v2 lamp (a lamp that renamed itself without this kit: b3dd, 24 Dec); stop pai-controls "
-            "for the reading and start it again after" if "controls" in who else " and lamp-fan has no reading"), 1)
+            f", which still has v1's pins on this HAT v2 lamp: factory env writes v2's, and hatv2/hatv2-setup.sh; for the reading alone "
+            f"stop {lamp_names()['PRE']}-controls and start it again after" if "controls" in who else " and lamp-fan has no reading"), 1)
     t = soc_c()
     bad = []
     if full < FULL_MIN:
