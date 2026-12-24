@@ -4,6 +4,7 @@
 //! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
+use crate::record::labelled;
 use crate::stream::{Call, Frame, ago, with_pictures};
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
@@ -57,8 +58,7 @@ pub struct Cost {
     pub longest_ms: u64,
 }
 
-/// What a labelled answer says. Only its `changed:` and `seen:` lines are read, the last of each,
-/// each no longer than its line: whatever else the model writes is no part of what it saw.
+/// What a labelled answer says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     /// Absent when it said neither yes nor no.
@@ -66,26 +66,29 @@ pub struct Said {
     pub seen: Option<String>,
 }
 
+/// Reads the `changed:` and `seen:` lines that end the answer, as the stream's own records are
+/// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
+/// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
     let mut said = Said::default();
-    for line in answer.lines() {
-        let Some((label, rest)) = line.split_once(':') else {
-            continue;
-        };
-        // A model may dress its label: `**Seen:** …`, `- seen: …`.
-        let dressed = |c: char| !c.is_alphanumeric();
-        let label = label.trim_matches(dressed);
-        if label.eq_ignore_ascii_case("changed") {
-            said.changed = match rest.trim_matches(dressed) {
-                rest if rest.eq_ignore_ascii_case("yes") => Some(true),
-                rest if rest.eq_ignore_ascii_case("no") => Some(false),
-                _ => None,
-            };
-        } else if label.eq_ignore_ascii_case("seen") {
-            let rest = rest.trim_start_matches(['*', '_']).trim();
-            said.seen = Some(rest.to_owned()).filter(|rest| !rest.is_empty());
+    let lines = answer.lines().rev().map(str::trim);
+    for line in lines.filter(|line| !line.is_empty() && !line.starts_with("```")) {
+        match labelled(line) {
+            Some((label, rest)) if label == "seen" && said.seen.is_none() => {
+                said.seen = Some(rest.to_owned());
+            }
+            Some((label, rest)) if label == "changed" && said.changed.is_none() => {
+                let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
+                said.changed = match word {
+                    word if word.eq_ignore_ascii_case("yes") => Some(true),
+                    word if word.eq_ignore_ascii_case("no") => Some(false),
+                    _ => break,
+                };
+            }
+            _ => break,
         }
     }
+    said.seen = said.seen.filter(|seen| !seen.is_empty());
     said
 }
 
@@ -346,8 +349,16 @@ mod tests {
             ),
             (
                 "Of course. Here is a description of the scene.\n**Changed:** Yes.\n**Seen:** A \
-                 mug: red.\nShall I go on?",
+                 mug: red.\n",
                 said(Some(true), Some("A mug: red.")),
+            ),
+            (
+                "Thinking Process:\nseen: a cat, or a coat?\nI look again.",
+                said(None, None),
+            ),
+            (
+                "seen: a cat, or a coat?\nIt is a coat.\nchanged: no\nseen:",
+                said(Some(false), None),
             ),
             (
                 "Okay, I've got it. The scene is the same.",
