@@ -114,7 +114,7 @@ pub struct Gate {
     pub head_leased: bool,
     /// Whether the body looks to someone who called, by its own reflex
     /// (`body/now`): it refuses every ask until that ends, so the head isn't
-    /// free.
+    /// free. The same while a move plays that came another way than here (the voice's nod, an app's).
     pub head_reflex: bool,
 }
 

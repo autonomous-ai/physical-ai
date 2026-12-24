@@ -217,14 +217,18 @@ impl BodyLease {
 /// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
 /// alone: on change, and once a second. While `reflex` plays the head isn't
 /// free, so `pai-act` keeps what a person asked in its queue until it is null again. Both null: nothing asked by `body/move` plays, and no
-/// reflex does. The body's own small shifts at rest, which any ask ends, and a move that still
-/// comes by the mood socket or `body/request`, aren't told here.
+/// reflex does. The body's own small shifts at rest, which any ask ends, aren't told here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyNow {
     /// The ask on `body/move` whose move plays, by its id.
     pub ask: Option<String>,
     /// The body's own reflex that plays, by short code: [`BodyNow::CALLED`].
     pub reflex: Option<String>,
+    /// A move plays that didn't come by `body/move`: the voice's nod, an app's or a computer's, by the
+    /// mood socket or `body/request`. No turn was given for it and no ask can name it, so the head
+    /// isn't free until it ends.
+    #[serde(default)]
+    pub other: bool,
     /// Since when, on the lamp's one clock.
     pub since_us: u64,
 }
@@ -254,9 +258,14 @@ impl BodyNow {
         }
         if let Some(reflex) = &self.reflex {
             check_code("reflex", reflex)?;
-            if self.ask.is_some() {
-                return invalid("one thing plays at a time".into());
-            }
+        }
+        if [self.ask.is_some(), self.reflex.is_some(), self.other]
+            .iter()
+            .filter(|&&is| is)
+            .count()
+            > 1
+        {
+            return invalid("one thing plays at a time".into());
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());

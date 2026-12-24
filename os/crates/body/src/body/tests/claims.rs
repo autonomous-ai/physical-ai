@@ -1299,7 +1299,7 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
         let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
         let said: BodyNow = message.parse().unwrap();
         said.check().unwrap();
-        let what = (said.ask, said.reflex);
+        let what = (said.ask, said.reflex.or(said.other.then(|| "other".into())));
         if !changed || last.as_ref() != Some(&what) {
             last = Some(what.clone());
             return (what, said.since_us);
@@ -1338,9 +1338,17 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
     assert_eq!((cut.ask.as_str(), cut.outcome), ("step-1", Went::Cut));
     f.door.borrow_mut().step(&Glimpse::default(), &[]);
     assert_eq!(next(true).0, (None, None));
-    // A move that still comes by the mood socket is nobody's ask here.
-    f.door.borrow_mut().step(&playing("nod", None), &[]);
     assert_eq!(next(false).0, (None, None), "said again each second");
+    // A move that still comes by the mood socket is nobody's ask, and is said all the same; the
+    // body's own shift at rest isn't.
+    for source in [None, Source::new("person")] {
+        f.door.borrow_mut().step(&playing("nod", source), &[]);
+        assert_eq!(next(true).0, (None, Some("other".into())));
+        f.door
+            .borrow_mut()
+            .step(&playing(clips::SETTLE.name, None), &[]);
+        assert_eq!(next(true).0, (None, None));
+    }
 }
 
 #[test]
@@ -1954,6 +1962,19 @@ fn after_a_turn(
 /// it eases out. Another's move there, or one from the mood socket, leaves what plays alone.
 #[test]
 fn an_ask_takes_the_place_of_the_move_it_names_and_of_no_other() {
+    // One from the mood socket is another's, whether it says who sent it or not.
+    let deadlines = crate::claims::Deadlines::EMPTY;
+    let mut f = Fixture::new("pai-act.service");
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    assert!(
+        f.draw("own", "wave", &still, json!({"instead": null}))
+            .accepted
+    );
+    let own = f.door.borrow().take().map(|motion| motion.2);
+    for there in [None, Source::new("person")] {
+        assert_eq!(deadlines.may_take(own, there), Some(false));
+    }
+    drop(f);
     let ms = Duration::from_millis;
     let said = |ends: &[(String, Went, Option<String>)]| -> Vec<(String, Went, String)> {
         let end = |(ask, went, why): &(String, Went, Option<String>)| {
