@@ -8720,6 +8720,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && gaze
                 .as_ref()
                 .is_some_and(|gaze| gaze.turn_due(now.as_micros().try_into().unwrap_or(u64::MAX)));
+        // The gaze has the head turned to someone, or on its way back: a glance now would take that as where the head rests
+        // and leave the base and the pitch there once the gaze lets go.
+        let gaze_has_it = gaze_look_was != [0.0; 2];
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -8743,8 +8746,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some())
-            // Nor while a turn to someone is due.
+            // Nor while a turn to someone is due, or made and not yet gone back.
             && !turn_due
+            && !gaze_has_it
             // Nor just after a move it was asked for: it holds there.
             && asked_moved_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_MOVE_REST);
         if glance {
@@ -8772,6 +8776,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || far_fold_since.is_some()
             // While it is kept, the base isn't turned.
             || turn_due
+            || gaze_has_it
         {
             glance_from = None;
         }

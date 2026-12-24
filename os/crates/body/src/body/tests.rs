@@ -5337,6 +5337,96 @@ fn a_breathing_lamp_stays_on_someone_the_stream_looks_at() {
     assert!(high - low >= 50, "it breathes on after: {low} to {high}");
 }
 
+/// The look over, the head goes back to where it rested, its drift going on: a
+/// glance begun while the gaze had the head turned took the turned pose as its
+/// rest, and the base and the pitch stayed there (Peter-actor, c8015547665).
+#[test]
+fn once_they_have_gone_the_head_is_back_where_it_rests() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits {
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 100, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let (mut last, mut asked) = (Duration::ZERO, false);
+    let mut steps: Vec<(Duration, [u16; 3], f32)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            // The stream looks at them at 15 s and they go at 22 s; the eyes
+            // look every 150 ms, and Expression moves the head all along.
+            let now = asked_at.get();
+            let look = now >= Duration::from_secs(15) && !asked;
+            asked |= look;
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                Seen {
+                    face: (now < Duration::from_secs(22)).then_some(crate::gaze::Sight {
+                        x: 0.4,
+                        y: 0.3,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                someone: Some(true),
+                expression: Some([(now.as_secs_f32() * 2.4).sin() * 8.0 - 20.0, 0.0, 0.0]),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                breath: breathes(None),
+                ..Asked::default()
+            }
+        },
+        |glimpse| steps.push((seen_at.get(), glimpse.goals, glimpse.look[0])),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let seconds = |from: u64, to: u64| {
+        steps
+            .iter()
+            .filter(|step| (Duration::from_secs(from)..Duration::from_secs(to)).contains(&step.0))
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        seconds(19, 21).iter().all(|step| step.2.abs() > 50.0),
+        "it looked at them"
+    );
+    // The gaze lets go within LET_GO_US of the face going stale, and goes back.
+    let after = seconds(36, 44);
+    assert!(after.iter().all(|step| step.2 == 0.0), "the gaze let go");
+    // The middle of where each joint goes, the head's drift and all.
+    let middle = |steps: &[&(Duration, [u16; 3], f32)], joint: usize| {
+        let goals = || steps.iter().map(|step| f32::from(step.1[joint]));
+        (goals().fold(f32::MAX, f32::min) + goals().fold(f32::MIN, f32::max)) / 2.0
+    };
+    for joint in [0, 2] {
+        let (was, is) = (middle(&seconds(7, 15), joint), middle(&after, joint));
+        assert!((was - is).abs() <= 12.0, "joint {joint}: {was}, then {is}");
+    }
+}
+
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
 /// (the SDK's c8000135267 on #12464).
