@@ -1,0 +1,23 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "what was that noise",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Something banged a moment ago, and I had a peek."
+    },
+    {
+      "when": "that bang was",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Goodness, what was that bang?"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Okay."
+    }
+  ]
+}

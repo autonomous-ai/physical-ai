@@ -267,6 +267,8 @@ struct SaidLately {
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
     heard_kept: VecDeque<(u64, pai_msgs::HearingLine)>,
+    /// The newest [`crate::LINES_KEPT`] of those over with no words: what is known of the sound.
+    wordless: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// When each of the newest lines was first told, by its id, with words or without.
     heard_at: VecDeque<(String, u64)>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
@@ -305,6 +307,7 @@ impl SaidLately {
                     .ok()
             }),
             heard_kept: VecDeque::new(),
+            wordless: VecDeque::new(),
             heard_at: VecDeque::new(),
             forgets_one,
             forgets,
@@ -319,6 +322,7 @@ impl SaidLately {
             lines,
             heard,
             heard_kept,
+            wordless,
             heard_at,
             forgets_one,
             forgets,
@@ -337,6 +341,8 @@ impl SaidLately {
                     }
                     if line.words.is_some() {
                         heard_kept.push_back((at_us, line));
+                    } else if line.r#final {
+                        wordless.push_back((at_us, line));
                     }
                 }
             }
@@ -372,11 +378,15 @@ impl SaidLately {
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
         heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
+        wordless.retain(|(at_us, _)| *at_us > *forgot_us);
         while heard_at.len() > crate::LINES_KEPT {
             heard_at.pop_front();
         }
         while heard_kept.len() > crate::LINES_KEPT {
             heard_kept.pop_front();
+        }
+        while wordless.len() > crate::LINES_KEPT {
+            wordless.pop_front();
         }
         while kept.len() > crate::OWN_MOST {
             kept.pop_front();
@@ -805,6 +815,15 @@ impl Senses for BusSenses {
         said.read();
         let mut heard = said.heard_kept.iter().rev();
         heard
+            .find(|(_, heard)| heard.line == line)
+            .map(|(_, heard)| heard.clone())
+    }
+
+    fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let mut said = self.said.lock().ok()?;
+        said.read();
+        let mut wordless = said.wordless.iter().rev();
+        wordless
             .find(|(_, heard)| heard.line == line)
             .map(|(_, heard)| heard.clone())
     }
