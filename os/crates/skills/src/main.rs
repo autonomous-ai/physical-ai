@@ -181,6 +181,10 @@ struct May {
     /// note is asked `"moment": true`, one the voice's model may leave
     /// unsaid (#10683). Never a run a person asked for.
     moment: bool,
+    /// The run was asked for, by a person or a function the mind or the voice called, not started
+    /// by its own trigger: its gestures and moves say `"asked": true`, so the body ends a move of
+    /// the lamp's own still playing for them (#12464, 24 Dec).
+    asked: bool,
 }
 
 impl May {
@@ -4088,6 +4092,7 @@ impl Runner {
             made: self.made.borrow().contains(skill),
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
             moment: false,
+            asked: false,
         };
         sockets
     }
@@ -4328,6 +4333,7 @@ fn start(
             .map(pai_skills::routine::Client::for_run),
     );
     sockets.may.moment = moment;
+    sockets.may.asked = let_go && !moment;
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -9034,10 +9040,14 @@ impl pai_skills::service_read::Room for LampRoom {
 }
 
 /// A body ask marked `"lively": true` for a lively skill's run above energy
-/// level 1 (#6893); any other, as it was.
+/// level 1 (#6893), and `"asked": true` for a run that was asked for
+/// ([`May::asked`]); any other, as it was.
 fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     if may.lively {
         ask["lively"] = json!(true);
+    }
+    if may.asked {
+        ask["asked"] = json!(true);
     }
     ask
 }
@@ -10960,6 +10970,7 @@ mod tests {
                 made: false,
                 lively: false,
                 moment: false,
+                asked: false,
             },
             body_on_bus: false,
         }
@@ -11877,6 +11888,12 @@ mod tests {
             json!({"gesture": "nod", "source": "skill:music-sway", "priority": "skill"})
         );
         assert_eq!(sent(true)["lively"], json!(true));
+        sockets.may.asked = true;
+        make(&Call::Gesture("nod".into()), &sockets, &bus, None);
+        let mut datagram = [0u8; 256];
+        let length = body.recv(&mut datagram).unwrap();
+        let told: serde_json::Value = serde_json::from_slice(&datagram[..length]).unwrap();
+        assert_eq!(told["asked"], json!(true), "{told}");
     }
 
     /// A folded lamp stands up before the first dance begins: the dance's

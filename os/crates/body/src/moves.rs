@@ -301,6 +301,10 @@ pub struct Asker {
     /// dropped while pai-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
     pub lively: bool,
+    /// `"asked": true`: its skill was asked for, not started by its own
+    /// trigger. Taken from `pai-skills` alone
+    /// ([`crate::body::Asked::asked_for`]). Absent, false.
+    pub asked: bool,
 }
 
 impl Asker {
@@ -327,6 +331,8 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         replace: bool,
         #[serde(default)]
         lively: bool,
+        #[serde(default)]
+        asked: bool,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let asker = Asker {
@@ -334,6 +340,7 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         priority: message.priority,
         replace: message.replace,
         lively: message.lively,
+        asked: message.asked,
     };
     Some((message.sent, asker))
 }
