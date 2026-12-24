@@ -2898,6 +2898,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 (None, pai_body::moves::Priority::Conversation),
                 |(clip, priority)| (Some(clip), priority),
             );
+            // Read before the asks: one made before the stop goes no further.
+            let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
+            if stopped {
+                eprintln!("pai-body: a person's stop: what plays ends now");
+            }
             // Admit at most one service ask per step. A busy socket must
             // neither starve the service nor lend its flags to a new ask.
             let claimed = move_door
@@ -2909,6 +2914,24 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .as_ref()
                 .map(pai_body::claims::Door::deadlines)
                 .unwrap_or_default();
+            let last_stop = stop_in.as_ref().and_then(|stop| stop.said_at_us());
+            let claimed = claimed.filter(|&(clip, _, source)| {
+                let late = pai_body::claims::asked_before(source, last_stop);
+                if late {
+                    intake_told.borrow_mut().push((
+                        (
+                            clip.name,
+                            pai_msgs::GestureState::Dropped,
+                            Some(pai_body::body::STOP_DROPPED),
+                        ),
+                        pai_body::body::Told {
+                            source: Some(source),
+                            by: None,
+                        },
+                    ));
+                }
+                !late
+            });
             let claimed = claimed.filter(|&(clip, rank, source)| {
                 let Some(other) = gesture else { return true };
                 let legacy = asked_by
@@ -2950,10 +2973,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
-            let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
-            if stopped {
-                eprintln!("pai-body: a person's stop: what plays ends now");
-            }
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));

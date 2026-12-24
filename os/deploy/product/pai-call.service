@@ -1,10 +1,9 @@
-# lampOS call (Brain v3, the Dec 22 build; docs/call.md): was the lamp called? One verdict for each
-# line a person begins on call/verdict, by the voice's own simple rule: its name, a tap, or the
-# conversation's window (begun while the lamp speaks or within 20 s of its words, or within 15 s of a
-# call); any other line when the brain says it is for the lamp (thought/listening, from
-# pai-thought alone). It also says a stop or a pause said while the lamp speaks, from stop/heard or
-# the line's words (hearing/line). It keeps and logs no words. pai-choice takes call/verdict from this
-# unit alone, as user pai (pai_msgs::CallVerdict::WRITERS): the unit's name and user are the contract.
+# lampOS call (Brain v3, the Dec 22 build; docs/call.md): was the line for the lamp, and was it a
+# stop? pai-call alone judges it (contract 0.114). It reads each line's words on hearing/line, a stop
+# heard on stop/heard, its name and a tap, and settles every line once on call/verdict; any other
+# line is for the lamp when the brain says so (thought/listening, from pai-thought alone). It keeps
+# and logs no words. Every reader takes call/verdict from this unit alone, as user pai
+# (pai_msgs::CallVerdict::WRITERS): the unit's name and user are the contract.
 # A product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
 [Unit]
 Description=lampOS call (pai-call)
@@ -12,8 +11,9 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes, as pai-voice is: it alone judges whether a line was for the
+# lamp, so a lamp whose pai-call systemd gave up on would answer nobody until a reboot (0.114).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

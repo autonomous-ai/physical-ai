@@ -135,6 +135,7 @@ pub async fn time_chat(
             ChatEvent::ToolCalls(_)
             | ChatEvent::Calling(_)
             | ChatEvent::Argued(..)
+            | ChatEvent::Line(_)
             | ChatEvent::Mark(..)
             | ChatEvent::Reasoning(_) => {}
             ChatEvent::Searched => {

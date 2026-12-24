@@ -86,26 +86,13 @@ fn a_line_is_speaking_pausing_resumed_and_ended_said_each_100_ms_and_once_as_it_
     // The line as it opened: not final, nothing called it yet.
     assert_eq!(lines.len(), 1);
     assert!(!lines[0].r#final && !lines[0].called.open && lines[0].start_us == S);
-    // The verdict: answered with no name or touch is the window's.
-    hearing.verdict(
-        &VoiceTurn {
-            request: 7,
-            verdict: TurnVerdict::Answered,
-        },
-        2_700 * MS,
-    );
-    assert!(hearing.take().1.is_empty(), "its words may still come");
-    hearing.tick(2_700 * MS + WORDS_WAIT_US);
+    // Its words, whole: said final at once, with them, and no judgment.
+    hearing.words(7, "what time is it?", 2_700 * MS);
     let (_, lines) = hearing.take();
     assert_eq!(lines.len(), 1);
     assert!(lines[0].r#final);
-    assert_eq!(
-        lines[0].called,
-        Called {
-            open: true,
-            why: Some(CalledWhy::Window)
-        }
-    );
+    assert_eq!(lines[0].called, not_called());
+    assert_eq!(lines[0].words.as_deref(), Some("what time is it?"));
     assert!(lines[0].check().is_ok());
 }
 
@@ -113,12 +100,6 @@ fn a_line_is_speaking_pausing_resumed_and_ended_said_each_100_ms_and_once_as_it_
 /// listening before the words are back, so it is said again, the same but for that.
 #[test]
 fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
-    let speech = |request, text: &str| Speech {
-        text: text.into(),
-        finished: true,
-        locale: None,
-        request: Some(request),
-    };
     let ended = |h: &mut Hearing| -> Vec<(String, u64, Option<bool>)> {
         let turns = h.take().0;
         assert!(turns.iter().all(|t| t.check().is_ok()));
@@ -134,30 +115,23 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     h.activity(&activity(1, true, S), S);
     h.voice_state(&thinking, 2 * S);
     assert_eq!(ended(&mut h), [(line(1), 2 * S, None)]);
-    h.heard(&speech(1, " . "), 2_300 * MS);
+    h.words(1, " . ", 2_300 * MS);
     assert_eq!(ended(&mut h), [(line(1), 2 * S, Some(false))]);
-    // Heard in parts: a word in any of them counts, and it is said once they are whole.
     h.activity(&activity(7, true, 2_400 * MS), 2_400 * MS);
     h.voice_state(&thinking, 2_500 * MS);
     assert_eq!(ended(&mut h), [(line(2), 2_500 * MS, None)]);
-    let part = Speech {
-        finished: false,
-        ..speech(7, "yes")
-    };
-    h.heard(&part, 2_600 * MS);
-    assert!(ended(&mut h).is_empty());
-    h.heard(&speech(7, "."), 2_700 * MS);
+    h.words(7, "yes.", 2_700 * MS);
     assert_eq!(ended(&mut h), [(line(2), 2_500 * MS, Some(true))]);
     // Heard whole while still open: said once, with it.
     h.activity(&activity(2, true, 3 * S), 3 * S);
-    h.heard(&speech(2, "set a timer"), 4 * S);
+    h.words(2, "set a timer", 4 * S);
     assert_eq!(ended(&mut h), [(line(3), 4 * S, Some(true))]);
     // A newer line has begun: its turn is the one kept, never said over.
     h.activity(&activity(3, true, 5 * S), 5 * S);
     h.voice_state(&thinking, 6 * S);
     h.activity(&activity(4, true, 6_100 * MS), 6_100 * MS);
     assert_eq!(ended(&mut h), [(line(4), 6 * S, None)]);
-    h.heard(&speech(3, ""), 6_200 * MS);
+    h.words(3, "", 6_200 * MS);
     assert!(ended(&mut h).is_empty());
 }
 
@@ -175,22 +149,7 @@ fn the_name_or_a_touch_just_before_calls_the_line_from_its_start() {
             hearing.touch(S);
         }
         hearing.activity(&activity(3, true, 6 * S), 6 * S);
-        hearing.heard(
-            &Speech {
-                text: String::new(),
-                finished: true,
-                locale: None,
-                request: Some(3),
-            },
-            7 * S,
-        );
-        hearing.verdict(
-            &VoiceTurn {
-                request: 3,
-                verdict: TurnVerdict::Answered,
-            },
-            7 * S,
-        );
+        hearing.words(3, "", 7 * S);
         let (turns, lines) = hearing.take();
         assert_eq!(turns.last().map(|t| t.state), Some(TurnState::Ended));
         let called = Called {
@@ -213,31 +172,11 @@ fn the_name_or_a_touch_just_before_calls_the_line_from_its_start() {
     assert!(!hearing.take().1[0].called.open);
 }
 
+/// Every line gets its final one, with no time to wait out: one whose words
+/// will not come is told so ([`words`] with none), and is said without them.
 #[test]
-fn held_back_or_no_verdict_is_a_line_not_said_to_the_lamp() {
+fn a_line_whose_words_never_come_is_said_as_it_is_told_so() {
     let mut hearing = Hearing::new("t");
-    hearing.name_heard(S);
-    hearing.activity(&activity(1, true, S), S);
-    hearing.voice_state(
-        &VoiceState {
-            state: Voice::Thinking,
-        },
-        2 * S,
-    );
-    hearing.verdict(
-        &VoiceTurn {
-            request: 1,
-            verdict: TurnVerdict::HeldBack,
-        },
-        2 * S,
-    );
-    hearing.tick(2 * S + WORDS_WAIT_US);
-    let (_, lines) = hearing.take();
-    assert_eq!(
-        lines.last().map(|l| (l.r#final, l.called.open)),
-        Some((true, false))
-    );
-    // No verdict: said as not called once it has waited 3 s, and only then.
     hearing.activity(&activity(2, true, 10 * S), 10 * S);
     hearing.voice_state(
         &VoiceState {
@@ -246,40 +185,19 @@ fn held_back_or_no_verdict_is_a_line_not_said_to_the_lamp() {
         11 * S,
     );
     hearing.take();
-    hearing.tick(11 * S + VERDICT_WAIT_US - 1);
-    assert!(hearing.take().1.is_empty());
-    hearing.tick(11 * S + VERDICT_WAIT_US);
-    let (_, lines) = hearing.take();
+    hearing.tick(60 * S);
+    assert!(hearing.take().1.is_empty(), "its words may still come");
+    hearing.words(2, "", 61 * S);
+    let lines = finals(&mut hearing);
     assert_eq!(lines.len(), 1);
-    assert!(lines[0].r#final && !lines[0].called.open);
+    assert!(!lines[0].called.open && lines[0].words.is_none() && lines[0].sound.is_some());
 }
 
 #[test]
 fn words_heard_whole_or_a_voice_gone_quiet_end_the_line() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(5, true, S), S);
-    hearing.heard(
-        &Speech {
-            text: String::new(),
-            finished: false,
-            locale: None,
-            request: Some(5),
-        },
-        S + 200 * MS,
-    );
-    assert!(
-        hearing.take().0.iter().all(|t| t.state != TurnState::Ended),
-        "not yet whole"
-    );
-    hearing.heard(
-        &Speech {
-            text: String::new(),
-            finished: true,
-            locale: None,
-            request: Some(5),
-        },
-        S + 400 * MS,
-    );
+    hearing.words(5, "", S + 400 * MS);
     assert_eq!(
         hearing.take().0.last().map(|t| (t.state, t.since_us)),
         Some((TurnState::Ended, S + 400 * MS))
@@ -367,8 +285,8 @@ fn a_name_heard_in_an_open_line_says_it_called_at_once() {
     assert!(idle.take().1.is_empty());
 }
 
-/// A name heard after a line ended, while it waits for its verdict, is the
-/// next line's: the answered line is the window's, not called by the name.
+/// A name heard after a line ended, while it waits for its words, is the
+/// next line's: the line is not called by it.
 #[test]
 fn a_name_after_a_line_ended_does_not_call_it() {
     let mut hearing = Hearing::new("t");
@@ -380,34 +298,17 @@ fn a_name_after_a_line_ended_does_not_call_it() {
         2 * S,
     );
     hearing.name_heard(3 * S);
-    hearing.verdict(
-        &VoiceTurn {
-            request: 1,
-            verdict: TurnVerdict::Answered,
-        },
-        4 * S,
-    );
-    hearing.tick(4 * S + WORDS_WAIT_US);
-    let (_, lines) = hearing.take();
-    assert_eq!(
-        lines.last().map(|l| (l.r#final, l.called)),
-        Some((
-            true,
-            Called {
-                open: true,
-                why: Some(CalledWhy::Window)
-            }
-        ))
-    );
+    hearing.words(1, "what time is it?", 4 * S);
+    assert_eq!(finals(&mut hearing)[0].called, not_called());
 }
 
 /// The voice's own thread on a bus (`run`): its activity speaking, pausing
-/// and gone quiet, and its verdict, are said as the contract's `hearing/turn`
+/// and gone quiet, and its words, are said as the contract's `hearing/turn`
 /// (speaking, pausing, ended, one line id) and `hearing/line` (as it opens,
-/// and final, called), all under the voice's name.
+/// and final), all under the voice's name.
 #[test]
 fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
-    use pai_msgs::{HearingLine, HearingTurn, TurnState, TurnVerdict, VoiceTurn};
+    use pai_msgs::{HearingLine, HearingTurn, TurnState};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -425,9 +326,6 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
             "voice",
         )
         .unwrap();
-    let mut verdicts = bus
-        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
-        .unwrap();
     let mut heard_stt = bus.subscribe(pai_msgs::SttUse::TOPIC, "test_stt").unwrap();
     let uses = SttUses::default();
     let reread = pai_msgs::SttUse {
@@ -441,9 +339,10 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     };
     uses.tell(reread);
     let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
     let thread = {
-        let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &uses, &stop))
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, false, &told, &uses, &stop))
     };
     // The thread subscribes as it starts.
     let up_by = Instant::now() + Duration::from_secs(5);
@@ -479,15 +378,7 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     listen(500, Some(true), &mut turns, &mut lines);
     listen(700, Some(false), &mut turns, &mut lines);
     listen(1_500, None, &mut turns, &mut lines);
-    verdicts
-        .publish_json(
-            pai_bus::monotonic_us(),
-            &VoiceTurn {
-                request: 4,
-                verdict: TurnVerdict::Answered,
-            },
-        )
-        .unwrap();
+    told.tell(4, "what time is it?");
     listen(1_000, None, &mut turns, &mut lines);
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
@@ -515,7 +406,7 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
         "{lines:?}"
     );
     assert!(lines.iter().all(|line| line.line == turns[0].line));
-    assert!(lines[1].called.open, "answered: said to the lamp");
+    assert_eq!(lines[1].words.as_deref(), Some("what time is it?"));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -588,57 +479,35 @@ fn a_face_is_numbered_as_the_world_view_numbers_its_people() {
 
 /// The open line is said again, not final, as soon as it is placed, when its
 /// placement moves and when it is taken back, and once only for the same
-/// one; the final line keeps the last placement, answered or not.
+/// one; the final line keeps the last placement.
 #[test]
 fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
-    for answered in [true, false] {
-        let mut hearing = Hearing::new("w");
-        hearing.activity(&activity(3, true, S), S);
-        hearing.seen(None);
-        hearing.seen(Some(0));
-        hearing.seen(Some(0));
-        hearing.seen(Some(1));
-        hearing.seen(None);
-        hearing.seen(Some(0));
-        let (_, lines) = hearing.take();
-        assert_eq!(
-            lines.iter().map(|line| line.who).collect::<Vec<_>>(),
-            [None, Some(0), Some(1), None, Some(0)],
-            "{lines:?}"
-        );
-        assert!(
-            lines
-                .iter()
-                .all(|line| !line.r#final && line.check().is_ok())
-        );
-        hearing.heard(
-            &Speech {
-                text: String::new(),
-                finished: true,
-                locale: None,
-                request: Some(3),
-            },
-            2 * S,
-        );
-        if answered {
-            hearing.verdict(
-                &VoiceTurn {
-                    request: 3,
-                    verdict: TurnVerdict::Answered,
-                },
-                2_100 * MS,
-            );
-        } else {
-            hearing.tick(2 * S + VERDICT_WAIT_US);
-        }
-        let (_, lines) = hearing.take();
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].r#final && lines[0].who == Some(0), "{lines:?}");
-        assert_eq!(lines[0].called.open, answered);
-        // A line over is not placed again.
-        hearing.seen(Some(2));
-        assert!(hearing.take().1.is_empty());
-    }
+    let mut hearing = Hearing::new("w");
+    hearing.activity(&activity(3, true, S), S);
+    hearing.seen(None);
+    hearing.seen(Some(0));
+    hearing.seen(Some(0));
+    hearing.seen(Some(1));
+    hearing.seen(None);
+    hearing.seen(Some(0));
+    let (_, lines) = hearing.take();
+    assert_eq!(
+        lines.iter().map(|line| line.who).collect::<Vec<_>>(),
+        [None, Some(0), Some(1), None, Some(0)],
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|line| !line.r#final && line.check().is_ok())
+    );
+    hearing.words(3, "", 2 * S);
+    let (_, lines) = hearing.take();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].r#final && lines[0].who == Some(0), "{lines:?}");
+    // A line over is not placed again.
+    hearing.seen(Some(2));
+    assert!(hearing.take().1.is_empty());
 }
 
 /// The voice's ask of the mind carries the placement `hearing/line` last
@@ -654,6 +523,8 @@ fn the_minds_ask_reads_the_lines_last_placement() {
         start_us: 1,
         words: None,
         sound: None,
+        opened: None,
+        care: false,
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
     keep_placed(&said(&one, Some(0)));
@@ -674,7 +545,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
 /// on nobody (the contract: never just the one face in view).
 #[test]
 fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
-    use pai_msgs::{HearingLine, SpeakingState, TurnVerdict, VoiceTurn};
+    use pai_msgs::{HearingLine, SpeakingState};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -693,18 +564,14 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
                 "voice",
             )
             .unwrap();
-        let mut verdicts = bus
-            .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
-            .unwrap();
         let mut looks = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
         let stop = Arc::new(AtomicBool::new(false));
+        let told = Arc::new(Told::default());
         let thread = {
-            let (bus, stop) = (bus.clone(), stop.clone());
-            std::thread::spawn(move || {
-                super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
-            })
+            let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+            std::thread::spawn(move || super::run(&bus, false, &told, &SttUses::default(), &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
@@ -738,15 +605,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
                 lines.push(message.parse::<HearingLine>().unwrap());
             }
         }
-        verdicts
-            .publish_json(
-                pai_bus::monotonic_us(),
-                &VoiceTurn {
-                    request: 9,
-                    verdict: TurnVerdict::Answered,
-                },
-            )
-            .unwrap();
+        told.tell(9, "good morning");
         let until = Instant::now() + Duration::from_millis(1_000);
         while Instant::now() < until {
             std::thread::sleep(Duration::from_millis(50));
@@ -762,7 +621,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
             "{lines:?}"
         );
         let last = lines.last().expect("a line");
-        assert!(last.r#final && last.called.open, "{lines:?}");
+        assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
         assert_eq!(placed(&last.line), who);
         match who {
@@ -777,19 +636,6 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
             None => assert!(lines.iter().all(|line| line.who.is_none()), "{lines:?}"),
         }
     }
-}
-
-fn speech(request: u64, text: &str, finished: bool) -> Speech {
-    Speech {
-        text: text.into(),
-        finished,
-        locale: None,
-        request: Some(request),
-    }
-}
-
-fn told(request: u64, verdict: TurnVerdict) -> VoiceTurn {
-    VoiceTurn { request, verdict }
 }
 
 fn finals(hearing: &mut Hearing) -> Vec<HearingLine> {
@@ -818,9 +664,7 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             h.voice_state(&resting, now);
         }
     });
-    hearing.heard(&speech(41, "shall we eat ", false), 5 * S);
-    hearing.heard(&speech(41, "at eight?", true), 5 * S);
-    hearing.verdict(&told(41, TurnVerdict::HeldBack), 5 * S);
+    hearing.words(41, "shall we eat at eight?", 5 * S);
     let (turns, lines) = hearing.take();
     assert!(turns.iter().all(|turn| turn.line == "t-line-1"));
     assert_eq!(lines.len(), 2, "opened, then final: {lines:?}");
@@ -848,13 +692,11 @@ fn under_the_split_the_final_line_says_which_model_heard_it() {
     run(&mut hearing, S, 3 * S, |h, now| {
         h.activity(&activity(9_141, now <= 2 * S, now), now);
     });
-    hearing.heard(&speech(9_141, "is that coffee?", true), 3 * S);
-    hearing.verdict(&told(9_141, TurnVerdict::HeldBack), 3 * S);
+    hearing.words(9_141, "is that coffee?", 3 * S);
     run(&mut hearing, 4 * S, 6 * S, |h, now| {
         h.activity(&activity(9_142, now <= 5 * S, now), now);
     });
-    hearing.heard(&speech(9_142, "it is", true), 6 * S);
-    hearing.verdict(&told(9_142, TurnVerdict::HeldBack), 6 * S);
+    hearing.words(9_142, "it is", 6 * S);
     let (_, lines) = hearing.take();
     let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
     assert_eq!(finals.len(), 2, "{lines:?}");
@@ -866,68 +708,55 @@ fn under_the_split_the_final_line_says_which_model_heard_it() {
     assert_eq!(finals[1].sound.and_then(|sound| sound.heard_by), None);
 }
 
-/// The verdict comes from another process than the words, so it may be
-/// first: the line waits for them, a little.
-#[test]
-fn a_verdict_before_the_words_waits_for_them() {
-    let mut hearing = Hearing::new("t");
-    hearing.activity(&activity(42, true, S), S);
-    hearing.verdict(&told(42, TurnVerdict::Answered), 2 * S);
-    assert!(finals(&mut hearing).is_empty());
-    hearing.heard(&speech(42, "what time is it?", true), 2 * S + 20 * MS);
-    let lines = finals(&mut hearing);
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].called.open);
-    assert_eq!(lines[0].words.as_deref(), Some("what time is it?"));
-    // None come: said without them.
-    hearing.activity(&activity(43, true, 4 * S), 4 * S);
-    hearing.verdict(&told(43, TurnVerdict::Answered), 5 * S);
-    hearing.tick(5 * S + WORDS_WAIT_US);
-    let lines = finals(&mut hearing);
-    assert_eq!((lines.len(), &lines[0].words), (1, &None));
-    assert!(lines[0].called.open);
-}
-
 /// Words whose line was already said, or never opened, are not lost.
 #[test]
 fn words_with_no_open_line_are_a_line_of_their_own() {
     let mut hearing = Hearing::new("t");
-    hearing.heard(&speech(44, "is it raining", true), S);
-    hearing.verdict(&told(44, TurnVerdict::HeldBack), S);
+    hearing.words(44, "is it raining", S);
     let lines = finals(&mut hearing);
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].words.as_deref(), Some("is it raining"));
     // A sound with no words is none.
-    hearing.heard(&speech(45, " ", true), 2 * S);
+    hearing.words(45, " ", 2 * S);
     hearing.tick(9 * S);
     assert!(finals(&mut hearing).is_empty());
+    // And its turn is told there is none, so it waits for no verdict.
+    assert_eq!(hearing.take_finals().last(), Some(&(45, None)));
 }
 
-/// The lamp's own words heard back are not the person's; what they said
-/// beside them is.
+/// A turn cut before the engine began it owes its words to nobody: its line is
+/// said with none once the engine begins a newer one, whichever is told first,
+/// and one whose words are only late keeps waiting.
 #[test]
-fn the_lamps_own_words_heard_back_are_not_the_lines() {
-    let requests = [9_000_046, 9_000_047];
-    own_echo(requests[0], None);
-    own_echo(requests[1], Some("and bread"));
-    let mut hearing = Hearing::new("t");
-    for request in requests {
-        hearing.heard(&speech(request, "I added milk and bread", true), S);
-        hearing.verdict(&told(request, TurnVerdict::HeldBack), S);
+fn a_line_the_engine_never_began_is_said_with_no_words() {
+    for begun_first in [true, false] {
+        let mut hearing = Hearing::new("t");
+        hearing.begun(46);
+        hearing.activity(&activity(46, true, S), S);
+        hearing.activity(&activity(47, true, 2 * S), 2 * S);
+        if begun_first {
+            hearing.begun(48);
+            hearing.activity(&activity(48, true, 3 * S), 3 * S);
+        } else {
+            hearing.activity(&activity(48, true, 3 * S), 3 * S);
+            hearing.begun(48);
+        }
+        let lines = finals(&mut hearing);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!((lines[0].start_us, &lines[0].words), (2 * S, &None));
+        hearing.words(46, "pass the salt", 4 * S);
+        let lines = finals(&mut hearing);
+        assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
     }
-    let lines = finals(&mut hearing);
-    assert_eq!(lines[0].words, None);
-    assert_eq!(lines[1].words.as_deref(), Some("and bread"));
 }
 
-/// Shut in the middle of a line, or before its words or verdict are in:
+/// Shut in the middle of a line, or before its words are in:
 /// nothing that was heard is told, then or after.
 #[test]
 fn a_mute_stops_every_line_and_its_words() {
     let mut hearing = Hearing::new("t");
-    hearing.heard(&speech(50, "said before", true), S);
+    hearing.words(50, "said before", S);
     hearing.activity(&activity(51, true, S), S);
-    hearing.heard(&speech(51, "half a", false), S);
     hearing.shut(true, 2 * S);
     let (turns, lines) = hearing.take();
     assert_eq!(turns.last().map(|turn| turn.state), Some(TurnState::Ended));
@@ -939,16 +768,15 @@ fn a_mute_stops_every_line_and_its_words() {
     );
     // While shut, and after, for what was begun before it.
     hearing.activity(&activity(52, true, 3 * S), 3 * S);
-    hearing.heard(&speech(52, "while muted", true), 3 * S);
+    hearing.words(52, "while muted", 3 * S);
     hearing.shut(false, 4 * S);
-    hearing.heard(&speech(51, "half a line", true), 4 * S);
+    hearing.words(51, "half a line", 4 * S);
     hearing.activity(&activity(51, true, 4 * S), 4 * S);
     hearing.tick(9 * S);
     let (turns, lines) = hearing.take();
     assert!(turns.is_empty() && lines.is_empty(), "{lines:?}");
     // The next line is heard again.
-    hearing.heard(&speech(53, "good morning", true), 10 * S);
-    hearing.verdict(&told(53, TurnVerdict::HeldBack), 10 * S);
+    hearing.words(53, "good morning", 10 * S);
     assert_eq!(finals(&mut hearing).len(), 1);
 }
 
@@ -1026,13 +854,12 @@ fn a_mute_read_only_once_expired_still_stops_the_words() {
     microphones.settle(&mut mute, &mut leases, &mut hearing);
     say(true);
     let secret_at = pai_bus::monotonic_us();
-    hearing.heard(&speech(72, "a secret", true), secret_at);
+    hearing.words(72, "a secret", secret_at);
     // Past its 20 ms and the bus's 50 ms of grace.
     std::thread::sleep(std::time::Duration::from_millis(150));
     say(false);
     let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
     let _ = std::fs::remove_dir_all(&root);
-    hearing.verdict(&told(72, TurnVerdict::HeldBack), now);
     assert_eq!(mute.expired(), 1, "the mute came expired");
     let lines = finals(&mut hearing);
     assert_eq!(lines.len(), 1);
@@ -1095,7 +922,7 @@ fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
         microphones.settle(&mut mute, &mut leases, &mut hearing);
         assert!(!microphones.shut_for(start + 5 * MS, start + 10 * MS));
 
-        hearing.heard(&speech(71, "a secret", true), start + 15 * MS);
+        hearing.words(71, "a secret", start + 15 * MS);
         if closed_came {
             slide
                 .publish_json(start + 20 * MS, &lease(false, 3))
@@ -1106,7 +933,6 @@ fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
             .unwrap();
         microphones.settle(&mut mute, &mut leases, &mut hearing);
         let _ = std::fs::remove_dir_all(&root);
-        hearing.verdict(&told(71, TurnVerdict::HeldBack), start + 45 * MS);
         let lines = finals(&mut hearing);
         assert_eq!(lines.len(), 1, "closed came: {closed_came}");
         assert_eq!(lines[0].words, None, "closed came: {closed_came}");
@@ -1120,8 +946,7 @@ fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
 #[test]
 fn a_line_not_yet_told_as_the_microphones_shut_loses_its_words() {
     let mut hearing = Hearing::new("boot1");
-    hearing.heard(&speech(70, "a secret", true), S);
-    hearing.verdict(&told(70, TurnVerdict::HeldBack), S);
+    hearing.words(70, "a secret", S);
     hearing.shut(true, S);
     let told = finals(&mut hearing);
     assert_eq!(told.len(), 1);
@@ -1144,21 +969,14 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     let _ = std::fs::remove_dir_all(&root);
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
-    let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-        .unwrap();
-    let mut turns = bus
-        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
-        .unwrap();
     let mut mutes = bus
         .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
     let thread = {
-        let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || {
-            super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
-        })
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, false, &told, &SttUses::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1179,13 +997,7 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
         // At a different point of the thread's 20 ms look each time.
         std::thread::sleep(Duration::from_micros(400 * (request - 100)));
         mute(true);
-        let now = pai_bus::monotonic_us();
-        heard
-            .publish_json(now, &speech(request, "a secret", true))
-            .unwrap();
-        turns
-            .publish_json(now, &told(request, TurnVerdict::HeldBack))
-            .unwrap();
+        told.tell(request, "a secret");
         if request % 2 == 0 {
             std::thread::sleep(Duration::from_millis(60));
         }
@@ -1193,13 +1005,7 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
         std::thread::sleep(Duration::from_millis(40));
     }
     // Unmuted, a line is told: the thread was listening all along.
-    let now = pai_bus::monotonic_us();
-    heard
-        .publish_json(now, &speech(200, "good night", true))
-        .unwrap();
-    turns
-        .publish_json(now, &told(200, TurnVerdict::HeldBack))
-        .unwrap();
+    told.tell(200, "good night");
     std::thread::sleep(Duration::from_millis(1_000));
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
@@ -1225,18 +1031,14 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     let _ = std::fs::remove_dir_all(&root);
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
-    let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-        .unwrap();
     let mut mutes = bus
         .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
     let thread = {
-        let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || {
-            super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
-        })
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, false, &told, &SttUses::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1254,19 +1056,14 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
         mutes.publish_json(pai_bus::monotonic_us(), &said).unwrap();
         std::thread::sleep(Duration::from_millis(200));
     };
-    let mut say = |request: u64, text: &str| {
-        heard
-            .publish_json(pai_bus::monotonic_us(), &speech(request, text, true))
-            .unwrap();
-    };
-    say(60, "pass the salt");
-    std::thread::sleep(Duration::from_millis(3_300));
+    told.tell(60, "pass the salt");
+    std::thread::sleep(Duration::from_millis(300));
     mute(true);
-    say(61, "a secret");
+    told.tell(61, "a secret");
     std::thread::sleep(Duration::from_millis(200));
     mute(false);
-    say(62, "good night");
-    std::thread::sleep(Duration::from_millis(3_300));
+    told.tell(62, "good night");
+    std::thread::sleep(Duration::from_millis(300));
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
     let mut words = Vec::new();
@@ -1277,6 +1074,74 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     }
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(words, ["pass the salt", "good night"]);
+}
+
+/// A line `pai-call` has not settled is said again to a new `pai-call`, the
+/// same line with its words; one it settled is not, and none from before the
+/// microphones shut.
+#[test]
+fn a_line_nobody_settled_is_said_again_to_a_new_pai_call() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vha-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+    let mut mutes = bus
+        .publisher_declared(
+            pai_msgs::VoiceMute::TOPIC,
+            &pai_msgs::VoiceMute::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
+    let thread = {
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, false, &told, &SttUses::default(), &stop))
+    };
+    let up_by = Instant::now() + Duration::from_secs(5);
+    while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "the thread never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut finals = || {
+        std::thread::sleep(Duration::from_millis(200));
+        let mut finals = Vec::new();
+        while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
+            let line = message.parse::<HearingLine>().unwrap();
+            if line.r#final {
+                finals.push((line.line, line.words));
+            }
+        }
+        finals
+    };
+    told.tell(9_401, "what time is it?");
+    told.tell(9_402, "and tomorrow?");
+    let said = finals();
+    assert_eq!(said.len(), 2, "{said:?}");
+    told.settled(&said[0].0);
+    told.say_again();
+    assert_eq!(finals(), said[1..]);
+    for muted in [true, false] {
+        let mute = pai_msgs::VoiceMute {
+            muted,
+            reason: None,
+            muted_by: None,
+            control: false,
+            hears_name: false,
+        };
+        mutes.publish_json(pai_bus::monotonic_us(), &mute).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    told.say_again();
+    assert_eq!(finals(), []);
+    stop.store(true, Ordering::Relaxed);
+    thread.join().unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// The lamp's name in a line, on a lamp with a privacy slide: `name/heard`
@@ -1308,21 +1173,14 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
             "voice",
         )
         .unwrap();
-    let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-        .unwrap();
-    let mut turns = bus
-        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
-        .unwrap();
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
     let thread = {
-        let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || {
-            super::run(&bus, true, &Told::default(), &SttUses::default(), &stop)
-        })
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, true, &told, &SttUses::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1357,13 +1215,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     };
     names.publish_json(1, &name).unwrap();
     std::thread::sleep(Duration::from_millis(100));
-    heard
-        .publish_json(now(), &speech(1, "Hey Lamp, what time is it?", true))
-        .unwrap();
-    std::thread::sleep(Duration::from_millis(100));
-    turns
-        .publish_json(now(), &told(1, TurnVerdict::Answered))
-        .unwrap();
+    told.tell(1, "Hey Lamp, what time is it?");
     std::thread::sleep(Duration::from_millis(500));
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
@@ -1379,20 +1231,39 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     assert_eq!(finals, [(Some(CalledWhy::Name), words)]);
 }
 
-/// The next line began before this one's words were back (`voice/heard`
-/// numbers them by the input begun last): they are still this line's, with
-/// its own sound, and the next line keeps its own.
+/// The final line says who opened it: a person speaking, a hand on the lamp
+/// just before it, or a paired computer, once for that line alone.
+#[test]
+fn the_final_line_says_who_opened_it() {
+    let mut hearing = Hearing::new("t");
+    opened_by_a_computer(9_161);
+    for (request, at) in [(9_160, 20 * S), (9_161, 40 * S), (9_162, 60 * S)] {
+        if request == 9_162 {
+            hearing.touch(at - S);
+        }
+        hearing.activity(&activity(request, true, at), at);
+        hearing.words(request, "what time is it?", at + S);
+    }
+    let opened: Vec<_> = finals(&mut hearing)
+        .iter()
+        .map(|line| line.opened)
+        .collect();
+    assert_eq!(
+        opened,
+        [OpenedBy::Person, OpenedBy::Computer, OpenedBy::Touch].map(Some)
+    );
+}
+
+/// The next line began before this one's words were back: they are still
+/// this line's, with its own sound, and the next line keeps its own. A line
+/// told to have none stays one line: nothing more is said of it.
 #[test]
 fn words_back_after_the_next_line_began_are_their_own_lines() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(80, true, S), S);
     hearing.activity(&activity(81, true, 2 * S), 2 * S);
-    hearing.words(80, "shall we eat?", true, 2 * S);
-    hearing.heard_on_the_bus(&speech(81, "shall we eat?", true), 2 * S);
-    hearing.verdict(&told(80, TurnVerdict::HeldBack), 2 * S);
-    hearing.words(81, "at eight.", true, 3 * S);
-    hearing.heard_on_the_bus(&speech(81, "at eight.", true), 3 * S);
-    hearing.verdict(&told(81, TurnVerdict::HeldBack), 3 * S);
+    hearing.words(80, "shall we eat?", 2 * S);
+    hearing.words(81, "at eight.", 3 * S);
     let lines = finals(&mut hearing);
     let said: Vec<_> = lines
         .iter()
@@ -1403,20 +1274,18 @@ fn words_back_after_the_next_line_began_are_their_own_lines() {
         [(S, Some("shall we eat?")), (2 * S, Some("at eight."))]
     );
     assert!(lines.iter().all(|line| line.sound.is_some()), "{lines:?}");
-    // The Live route tells no words by number: the bus's are taken.
-    hearing.heard_on_the_bus(&speech(82, "at eight.", true), 4 * S);
-    hearing.verdict(&told(82, TurnVerdict::HeldBack), 4 * S);
-    assert_eq!(finals(&mut hearing).len(), 1);
+    hearing.words(81, "", 4 * S);
+    assert!(finals(&mut hearing).is_empty());
 }
 
-/// A line whose turn was over before its words were in has no verdict to
-/// wait for: it is said as they come, and not while the microphones are shut.
+/// A line whose turn was over before its words were in is said as they come,
+/// and not while the microphones are shut.
 #[test]
 fn a_line_heard_out_is_said_as_its_words_come() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(83, true, S), S);
     hearing.activity(&activity(84, true, 2 * S), 2 * S);
-    hearing.words(83, "pass the salt", false, 2 * S);
+    hearing.words(83, "pass the salt", 2 * S);
     let lines = finals(&mut hearing);
     assert_eq!(lines.len(), 1);
     assert!(!lines[0].called.open);
@@ -1425,15 +1294,15 @@ fn a_line_heard_out_is_said_as_its_words_come() {
     hearing.activity(&activity(85, true, 2 * S), 2 * S);
     hearing.name_heard(2 * S);
     hearing.activity(&activity(84, true, 3 * S), 3 * S);
-    hearing.words(85, "Hey Lamp,", false, 3 * S);
+    hearing.words(85, "Hey Lamp,", 3 * S);
     let lines = finals(&mut hearing);
     let of_85 = lines.iter().find(|line| line.words.is_some()).unwrap();
     assert_eq!(of_85.called.why, Some(CalledWhy::Name));
     hearing.shut(true, 3 * S);
     let _ = hearing.take();
-    hearing.words(84, "a secret", false, 3 * S);
+    hearing.words(84, "a secret", 3 * S);
     hearing.shut(false, 4 * S);
-    hearing.words(84, "a secret", false, 4 * S);
+    hearing.words(84, "a secret", 4 * S);
     assert!(finals(&mut hearing).is_empty());
 }
 
@@ -1460,6 +1329,7 @@ fn a_typed_line_is_said_once_final_and_called_for_typed() {
     );
     assert_eq!(line.who, None);
     assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
+    assert_eq!(line.opened, Some(OpenedBy::Typed));
     assert!(line.check().is_ok());
     assert_eq!(
         hearing.typed(6_000, "and again").as_deref(),
@@ -1475,4 +1345,22 @@ fn a_typed_line_is_said_once_final_and_called_for_typed() {
     let mut named = line.clone();
     named.who = Some(1);
     assert!(named.check().is_err());
+}
+
+/// Words of self-harm say so on the line itself, heard or typed, so no reader
+/// of the words keeps them; any other line says nothing of it.
+#[test]
+fn a_line_of_self_harm_says_it_is_one() {
+    let mut hearing = Hearing::new("w");
+    hearing.activity(&activity(3, true, S), S);
+    hearing.words(3, "Whatever, I wish I was dead", 2 * S);
+    hearing.typed(3 * S, "I wish I was dead");
+    hearing.typed(4 * S, "what's the weather");
+    let (_, lines) = hearing.take();
+    let care: Vec<_> = lines
+        .iter()
+        .filter(|line| line.r#final)
+        .map(|line| line.care)
+        .collect();
+    assert_eq!(care, [true, true, false], "{lines:?}");
 }

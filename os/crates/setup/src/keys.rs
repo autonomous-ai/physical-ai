@@ -1646,7 +1646,8 @@ impl Unit {
     /// Phonon's `restart` starts it on a choice and leaves it stopped
     /// without one (its `ConditionPathExists=`); the mind's, the voice's and
     /// pai-cloud's `try-restart` leaves a stopped one stopped, to take the
-    /// change when it starts.
+    /// change when it starts. One that failed until systemd gave up on it
+    /// is started ([`restart`]): nothing else would.
     fn verb(self) -> &'static str {
         match self {
             Self::Phonon => "restart",
@@ -1709,8 +1710,20 @@ impl Restart {
 /// this lamp at all ([`crate::change::Systemd::here`]): a lamp without the
 /// Phonon unit has nothing to restart, which is not a failure; any other
 /// failure, or an answer that can't be read, is.
+///
+/// A unit systemd gave up on (a mind with no key fails until its start limit)
+/// is told that what it lacked may have come: its failure is forgotten and it
+/// is started, since `try-restart` would leave it down for good.
 pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart {
-    match systemd.systemctl(&[unit.verb(), unit.unit()]) {
+    let verb = if systemd.gave_up(unit.unit()) {
+        // Without this the start limit refuses the start too. Should it fail,
+        // the start says so.
+        let _ = systemd.systemctl(&["reset-failed", unit.unit()]);
+        "restart"
+    } else {
+        unit.verb()
+    };
+    match systemd.systemctl(&[verb, unit.unit()]) {
         Ok(()) => Restart::Done,
         Err(why) => match systemd.here(unit.unit()) {
             Ok(false) => Restart::NotHere,

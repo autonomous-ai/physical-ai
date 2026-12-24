@@ -38,8 +38,8 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
-    MoodState, StopBy, TouchEvent,
+    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateHold, GateScope,
+    GateSenses, GateStop, MoodState, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -161,10 +161,14 @@ impl Gate {
     ///
     /// One that is `unsure` (contract 0.67) may be a stop: kept for
     /// [`Self::hold`] until a verdict on its line says what it was.
+    ///
+    /// A `settled` stop (contract 0.114) repeats one said before it, which may
+    /// have had no line's id yet: it is no second stop.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
         self.unsure(verdict, now_us);
         self.called(verdict, now_us);
         if verdict.kind != Some(CallKind::Stop)
+            || verdict.settled
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
             || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
         {
@@ -179,11 +183,15 @@ impl Gate {
     /// may say so too: "Stop, what time is it?" is heard as a stop first, and
     /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
     /// before its stop, never after.
+    ///
+    /// A `settled` call repeats an early one, and may be of a line said before
+    /// the stop, so it ends no hold. A computer's line has no other verdict.
     fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
         let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
         if let Some(stop) = &self.stop
             && fresh
             && verdict.called.open
+            && (!verdict.settled || verdict.called.why == Some(CalledWhy::Computer))
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
             && verdict.at_us > stop.at_us

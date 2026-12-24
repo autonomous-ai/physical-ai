@@ -26,6 +26,7 @@
 //! are read from Schedule only when they are said, into the framing
 //! [`PLAIN_REMINDER`] carries.
 use crate::{Call, Run};
+use pai_msgs::Went;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -174,6 +175,7 @@ pub fn dropped_outcome(
         outcome: pai_msgs::Went::Dropped,
         why: Some(why.to_owned()),
         by: by.map(str::to_owned),
+        by_ask: None,
         at_us,
         took_ms: 0,
     }
@@ -653,19 +655,40 @@ fn skill_greets(skill: &str) -> bool {
     skill == WELCOME_BACK
 }
 
-/// How a run `skills/run` let through ended, from what its end said of each
+/// What ended a run before all of it was made, as `robot/outcome` tells it: `dropped` when nothing
+/// of it began, `cut` when some had, `failed` when it couldn't go on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunCut {
+    pub went: Went,
+    pub why: String,
+    pub by: Option<String>,
+}
+
+/// How a run `skills/run` let through ended: as what cut it says, else from what its end said of each
 /// step (`say: spoken; …`): `outcome` and its code for `robot/outcome`, its
 /// act (`say` for a run with a say), and whether its say was spoken. A say
 /// that ended any other way, an outcome lost included ("the voice ended
 /// without an outcome"), is never `did`.
-pub fn run_ended(why: &str) -> (&'static str, Option<String>, &'static str, bool) {
+pub fn run_ended(
+    why: &str,
+    cut: Option<&RunCut>,
+) -> (&'static str, Option<String>, &'static str, bool) {
     let parts = || why.split("; ");
     let spoke = parts().any(|part| part.starts_with("say: spoken"));
     let has_say = parts().any(|part| part.starts_with("say:"));
-    let (outcome, code) = match (spoke, has_say, outcome_of_run(why)) {
-        (true, _, _) => ("did", None),
-        (false, true, ("did", _)) => ("failed", Some("unsaid".to_owned())),
-        (_, _, other) => other,
+    let (outcome, code) = match (cut, spoke, has_say, outcome_of_run(why)) {
+        (Some(cut), ..) => (
+            match cut.went {
+                Went::Did => "did",
+                Went::Dropped => "dropped",
+                Went::Failed => "failed",
+                Went::Cut => "cut",
+            },
+            Some(cut.why.clone()),
+        ),
+        (None, true, _, _) => ("did", None),
+        (None, false, true, ("did", _)) => ("failed", Some("unsaid".to_owned())),
+        (None, _, _, other) => other,
     };
     (outcome, code, if has_say { "say" } else { "run" }, spoke)
 }
@@ -978,15 +1001,24 @@ mod tests {
     #[test]
     fn a_say_that_ended_with_no_outcome_is_never_did() {
         assert_eq!(
-            run_ended("body.gaze: sent; say: spoken"),
+            run_ended("body.gaze: sent; say: spoken", None),
             ("did", None, "say", true)
         );
         assert_eq!(
-            run_ended("body.gaze: sent; say: the voice ended without an outcome"),
+            run_ended(
+                "body.gaze: sent; say: the voice ended without an outcome",
+                None
+            ),
             ("failed", Some("unsaid".into()), "say", false)
         );
-        assert_eq!(run_ended("say: refused (the lamp is muted)").0, "dropped");
-        assert_eq!(run_ended("gesture: played"), ("did", None, "run", false));
+        assert_eq!(
+            run_ended("say: refused (the lamp is muted)", None).0,
+            "dropped"
+        );
+        assert_eq!(
+            run_ended("gesture: played", None),
+            ("did", None, "run", false)
+        );
     }
 
     #[test]

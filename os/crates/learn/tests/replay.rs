@@ -77,6 +77,7 @@ fn act(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         // The contract: a failed act says why.
         why: (went == Went::Failed).then(|| "refused".into()),
         by: (went != Went::Did).then(|| "voice".into()),
+        by_ask: None,
         at_us,
         took_ms,
     }
@@ -94,6 +95,8 @@ fn heard(id: &str, start_us: u64, open: bool) -> HearingLine {
         start_us,
         words: None,
         sound: None,
+        opened: None,
+        care: false,
     }
 }
 

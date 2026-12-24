@@ -1,0 +1,11 @@
+# Seam 4 (24 Dec, #12831): the talker is told in words that nobody is there, and since when. In the PM's screen test the lamp
+# said a person was back in their chair with nobody in view: the talker is told "Someone has been here with you for 5 min", and
+# nothing in words when nobody is (core-loop-m2, 12:31). He sits a moment and goes; `pai-world` says he left about 80 s later; then
+# a voice asks who is there. What the model answers is scripted: the scene shows what it is told. Run it with `pai-sim run DIR
+# --brain --thought-script seam-nobody-told.thought.json --mind-script seam-nobody-told.model.json`.
+0:05 arrive
+0:08 sit
+0:12 stand
+0:14 leave
+2:30 say Hey Lamp, who is at the desk?
+2:45 end

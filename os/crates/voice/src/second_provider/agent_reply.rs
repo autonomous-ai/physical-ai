@@ -156,6 +156,12 @@ async fn say_kept_pieces(
         let text = match next {
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Line(of))) => {
+                if !shared.emit(ProviderOutput::Answering { request, of }).await {
+                    return said > 0;
+                }
+                continue;
+            }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
                 let marked = ProviderOutput::Marked {
                     request,
@@ -214,6 +220,14 @@ async fn say_kept_pieces(
 /// touch that opened the window is told as the window.
 fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     use pai_msgs::CalledWhy;
+    // As `pai-call` settled it (contract 0.114).
+    let settled = playback.shared.settled.as_ref();
+    if let Some(why) = settled
+        .and_then(|settled| settled.now(playback.request))
+        .and_then(|verdict| verdict.called.why)
+    {
+        return why;
+    }
     let led = || {
         let led = playback.shared.name_led.as_ref();
         led.is_some_and(|led| led(playback.request))
@@ -251,6 +265,12 @@ async fn stream_reply(
         words: said,
         why,
         cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
+        earlier: shared.overtaken.beside(request),
+        // Marked before the answer is asked, alone or for a line beside it.
+        care: shared
+            .care
+            .as_ref()
+            .is_some_and(|care| care.is_turn(request)),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's
@@ -274,6 +294,12 @@ async fn stream_reply(
             }
             Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Line(of))) => {
+                if !shared.emit(ProviderOutput::Answering { request, of }).await {
+                    return Err(Stop::Gone);
+                }
+                continue;
+            }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
                 let marked = ProviderOutput::Marked {
                     request,
