@@ -136,6 +136,10 @@ impl Act {
     }
 
     fn take_back(&mut self, act: &ActRequest) {
+        // A person who calls it off sees its light go out, not ten seconds later.
+        if act.action.kind == pai_msgs::ActionKind::Light {
+            self.give_back(&act.id);
+        }
         match self.turns.withdraw(&act.id, act.from) {
             turns::Withdrawn::Holds(turns::Device::Head) => {
                 self.parts.send(turns::Ask::End {
@@ -143,7 +147,7 @@ impl Act {
                     of: act.id.clone(),
                 });
             }
-            // A light holds no device and lapses with its claim, and no act
+            // A light holds no device, and no act
             // of a plan waits ([`Self::start_plans`]).
             turns::Withdrawn::Waited(_) | turns::Withdrawn::Holds(_) | turns::Withdrawn::Over => {}
         }
@@ -539,5 +543,58 @@ mod tests {
         }
         assert_eq!(told, [("5f2a-light".to_owned(), Went::Did, None)]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Called off after its start, a plan's light goes out at once: its claim
+    /// is given back. A newer light asked here since stays.
+    #[test]
+    fn a_plan_called_off_gives_its_light_back_unless_a_newer_one_shows() {
+        for newer in [false, true] {
+            let (root, bus, mut act, _lamps) = unanswered(&format!("lamps-light-{newer}"));
+            let mut lights = bus
+                .subscribe_typed(
+                    pai_msgs::LightRequest::TOPIC,
+                    "test",
+                    pai_msgs::LightRequest::TYPE,
+                )
+                .unwrap();
+            let now = pai_ipc::monotonic_us();
+            act.together.sent(invite("a1", now));
+            let mut agreed = plan("agreed", now + 100);
+            agreed.actions =
+                serde_json::from_value(json!([{"kind": "light", "what": "warm"}])).unwrap();
+            act.together.plan(&agreed);
+            act.poll(now + 100);
+            if newer {
+                let blue = request(
+                    json!({"id": "s2-0", "at_us": now, "cause": "s2", "from": "thought",
+                    "action": {"kind": "light", "what": "blue"}}),
+                );
+                let gate = act.gate(now + 101);
+                let taken = act.turns.request(&blue, &gate, &|_| None, now + 101);
+                act.taken(&blue, taken, now + 101);
+            }
+            while let Ok(Some(_)) = lights.recv(Duration::ZERO) {}
+            let mut off = plan("off", now + 100);
+            off.actions.clone_from(&agreed.actions);
+            let Heard::Off(acts) = act.together.plan(&off) else {
+                panic!("a plan begun is taken back");
+            };
+            for gone in &acts {
+                act.take_back(gone);
+            }
+            let mut said = Vec::new();
+            while let Ok(Some(message)) = lights.recv(Duration::ZERO) {
+                said.push(message.parse::<pai_msgs::LightRequest>().unwrap());
+            }
+            if newer {
+                assert!(said.is_empty(), "{said:?}");
+            } else {
+                assert_eq!(said.len(), 1, "{said:?}");
+                assert_eq!(said[0].id, None);
+                assert!(said[0].claim.until_us <= pai_ipc::monotonic_us());
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 }

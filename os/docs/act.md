@@ -325,7 +325,9 @@ turn: `pai-tasks` keeps its own queue.
   again since) starts nothing.
 - **No `settle` together:** it only gives a lamp's own light back, so it is neither offered nor taken in an
   invitation. A light given back (`settle`) ends as `did` as it is sent: the ring is told no id and tells no end.
-- **Off:** a plan called off before its start never starts; a move under way is ended by the body, and a light lapses with its claim.
+- **Off:** a plan called off before its start never starts; a move under way is ended by the body, and its light is
+  given back at once, unless this layer has asked another light since: the ring keeps one light for each asker, so
+  no one else's is touched, and a newer one of the lamp's own stays.
 - **A person's stop** ends it here as it ends any turn, with no word from `pai-lamps` or the network: a plan waiting
   for its start, asked before the stop, never starts.
 
