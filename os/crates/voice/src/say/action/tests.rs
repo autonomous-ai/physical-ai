@@ -1151,7 +1151,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
                 id: "m1".into(),
                 at: 3,
             }],
-            false,
+            Some("h-1.2-3"),
             Duration::from_secs(3),
         )
     });
@@ -1164,6 +1164,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
     };
     let (mut body, _, _) = ask::split(&goal.body).unwrap();
     assert_eq!(marks(&mut body).unwrap().len(), 1);
+    assert_eq!(answers_line(&mut body).as_deref(), Some("h-1.2-3"));
     assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
     server.accept(goal).unwrap();
     assert!(asked.join().unwrap().is_ok());

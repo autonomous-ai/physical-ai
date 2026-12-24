@@ -41,10 +41,10 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         why: Some(CalledWhy::ForMe),
         who: heard.who,
         start_us: heard.start_us,
+        early: heard.sound.is_some_and(|sound| sound.early),
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
-        early: heard.sound.is_some_and(|sound| sound.early),
     })
 }
 
@@ -166,7 +166,7 @@ impl Mind {
         }
         loop {
             let turn = self.aloud_turn.lock().await;
-            self.let_go();
+            self.let_go_of_the_waiting();
             if !self.waits(&id) {
                 return None;
             }
@@ -190,7 +190,7 @@ impl Mind {
     /// are answered with it (contract 0.117's `earlier`). They wait until that answer was heard: the
     /// voice knows nothing of them, and tells of `line` alone when it was not.
     pub(crate) fn take_along(&self, line: &mut Line) -> Along<'_> {
-        self.let_go();
+        self.let_go_of_the_waiting();
         let along = Along {
             mind: self,
             line: line.line.clone(),
@@ -265,7 +265,7 @@ impl Mind {
 
     /// Lets go of what need not be answered any more: what was said before the person's own stop
     /// or "wait", or before a forget, and what they asked for that was already asked of an actor.
-    fn let_go(&self) {
+    fn let_go_of_the_waiting(&self) {
         let forgot_us = self.senses.forgot_us();
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.retain(|one| {
@@ -320,7 +320,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(&ids);
                 }
-                self.let_go();
+                self.let_go_of_the_waiting();
                 let _ = told.send(said == Some(true));
             }
         );
@@ -357,6 +357,8 @@ impl Mind {
                 }
             }
         }
+        // The newest: the decision's `also` has the others.
+        let answers = lines.last().map(String::as_str);
         let mut said = None;
         for n in 1.. {
             while open && ready.is_empty() {
@@ -385,7 +387,7 @@ impl Mind {
                 chars: text.chars().count(),
             };
             let within = Duration::from_millis(crate::moment::ASK_MS);
-            let Ok(goal) = self.say(id, n, text, &[], true, within).await else {
+            let Ok(goal) = self.say(id, n, text, &[], answers, within).await else {
                 // Refused at the first part, nobody heard any of it.
                 return said.or(Some(false));
             };
@@ -501,7 +503,11 @@ fn part(ready: &mut VecDeque<String>) -> Option<String> {
     let mut text = String::new();
     while let Some(clause) = ready.pop_front() {
         let clause = clause.split_whitespace().collect::<Vec<_>>().join(" ");
-        let room = MOST_SAY_BYTES - text.len() - usize::from(!text.is_empty());
+        if clause.is_empty() {
+            continue;
+        }
+        let taken = text.len() + usize::from(!text.is_empty());
+        let room = MOST_SAY_BYTES.saturating_sub(taken);
         if clause.len() > room {
             if !text.is_empty() {
                 ready.push_front(clause);
@@ -529,8 +535,13 @@ mod tests {
         let mut ready: VecDeque<String> = ["One.\nTwo", "", "three."].map(String::from).into();
         assert_eq!(part(&mut ready).as_deref(), Some("One. Two three."));
         assert_eq!(part(&mut ready), None);
+        // One that fills a part to its last byte leaves the next to a part of its own.
+        let full = "a".repeat(MOST_SAY_BYTES);
+        let mut ready: VecDeque<String> = [full.as_str(), "b"].map(String::from).into();
+        assert_eq!(part(&mut ready), Some(full));
+        assert_eq!(part(&mut ready).as_deref(), Some("b"));
         // Two that don't fit together go apart; one too long is parted at a space, never in a word.
-        let long = "caf\u{e9} ".repeat(170).trim().to_owned();
+        let long = "caf\u{e9} ".repeat(140).trim().to_owned();
         let longer = "caf\u{e9} ".repeat(400).trim().to_owned();
         let mut ready: VecDeque<String> = [&long, &long, &longer].map(String::clone).into();
         let mut parts = Vec::new();
@@ -540,7 +551,7 @@ mod tests {
         }
         assert_eq!(parts[..2], [long.clone(), long.clone()]);
         let all = parts.join(" ");
-        assert_eq!(all.split_whitespace().count(), 170 + 170 + 400);
+        assert_eq!(all.split_whitespace().count(), 140 + 140 + 400);
         assert!(all.split_whitespace().all(|word| word == "caf\u{e9}"));
     }
 
