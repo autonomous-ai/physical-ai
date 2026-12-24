@@ -122,3 +122,28 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
     stopper.stop();
     serving.join().unwrap().unwrap();
 }
+
+/// On a scene's clock (the virtual lamp's) a forget is told at the scene's time and as its boot's, so
+/// the models that run on it take it.
+#[test]
+fn on_a_scenes_clock_a_forget_is_told_at_the_scenes_time() {
+    let scratch = Scratch::new("s");
+    let root = scratch.0.join("b");
+    fs::create_dir_all(&root).unwrap();
+    let file = scratch.0.join("scene-clock");
+    fs::write(&file, "7000000 1798020000000\n").unwrap();
+    let clock = pai_memory::ahead::Clock::scene(&file, "scene").unwrap();
+    let mut told = clock
+        .bus(&root)
+        .unwrap()
+        .subscribe_typed(
+            pai_msgs::MemoryForgotOne::TOPIC,
+            "t",
+            pai_msgs::MemoryForgotOne::TYPE,
+        )
+        .unwrap();
+    let mut out = ForgotOut::on_clock(&root, clock).unwrap();
+    out.tell_one().unwrap();
+    let message = told.recv(Duration::from_secs(5)).unwrap().expect("told");
+    assert_eq!(message.header.at_us, 7_000_000);
+}
