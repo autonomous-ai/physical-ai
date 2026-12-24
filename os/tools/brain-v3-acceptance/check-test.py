@@ -2263,7 +2263,7 @@ def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
         return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": text} for text in said]}}
-    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n"):
+    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n", whom=None):
         r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, the picnic is on Friday"})
         r.add(28.0, "voice/heard", {"text": line})
         if told:
@@ -2274,11 +2274,14 @@ def forget_test():
                 with open(os.path.join(root, "day.0000000001.jsonl"), "w") as out:
                     out.write(record)
             r.files = {"asked.jsonl": stream_asked([ask_of(14.1, *knew), ask_of(28.1, line), ask_of(29.5, line, "ok"), ask_of(46.1, *talk_after)]),
-                       "thought.jsonl": stream_asked([ask_of(20.0, *knew), ask_of(29.4, *knew), ask_of(31.0, *stream_after)])}
+                       "thought.jsonl": stream_asked([ask_of(20.0, *knew), ask_of(29.4, *knew), ask_of(31.0, *stream_after)] + ([ask_of(47.0, whom)] if whom else []))}
             return r.world(62.0).run("seam-forget", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
     expect("seam-forget: both models and the record let go, passes", run(), 0, "PASS record-lets-go")
     expect("seam-forget: the talker still told of it fails", run(talk_after=("You: The picnic is gone.", after)), 1, "FAIL talker-lets-go")
     expect("seam-forget: the stream still told of it fails", run(stream_after=("you said: the picnic is gone",)), 1, "FAIL stream-lets-go")
+    whom = 'Said before, oldest first:\n- 40 s ago, voice A said: "the picnic is on Friday"\nAnswer with one word: lamp, person, phone, self, pet or radio.'
+    expect("seam-forget: \"was it said to me?\" still told of it fails", run(whom=whom), 1, "FAIL stream-lets-go")
+    expect("seam-forget: \"was it said to me?\" without it passes", run(whom=whom.replace("picnic", "bus")), 0, "PASS stream-lets-go")
     expect("seam-forget: the record still has it fails", run(record='{"text": "a picnic"}\n'), 1, "FAIL record-lets-go")
     expect("seam-forget: no record fails", run(record=None), 1, "FAIL record-there")
     expect("seam-forget: never told as forgotten fails", run(told=False), 1, "FAIL forgot-told")

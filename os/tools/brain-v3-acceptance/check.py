@@ -4026,6 +4026,8 @@ def scene_seam_forget(messages, report, args, requests):
                      if bad else "the talker is told nothing of it after the forget")
     later = [r for r in stream if r["scene_us"] > since]
     if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream after the forget"):
+        # "Was it said to me?" carries what was said before the line, so it counts here too.
+        later = [r for r in args.thought_all or [] if (r.get("scene_us") or 0) > since]
         bad = [r for r in later if has(r)]
         report.check(not bad, "stream-lets-go", f"{len(bad)} of {len(later)} asks of the stream after the forget still have it, the last "
                      f"{(bad[-1]['scene_us'] - told[0].at_us) / 1e6:.0f} s after" if bad else "the stream is told nothing of it after the forget")
@@ -4351,7 +4353,8 @@ def main(argv):
     args = parser.parse_args(argv)
     if not args.speed > 0:
         parser.error("--speed must be more than 0")
-    args.thought_requests = without_said_to_me(asked(args.thought_asked))
+    args.thought_all = asked(args.thought_asked)
+    args.thought_requests = without_said_to_me(args.thought_all)
     messages = read(args.recording)
     report = Report()
     common(messages, report, args.speed)
