@@ -363,7 +363,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // which only its worker read, and the comments naming Live.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "184657f35073469842463ba1f8f3460ba19efc96a5b891132cac66f89afe12f3",
+            "0819d7348cb269385a51fc8bb7266b8dbdac17481d4eb1dd2c1f39769553b1b5",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -679,11 +679,6 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-npu.service",
-        " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
-        " -/run/pai-eyes-kept -/var/lib/pai-control",
-    ),
-    (
-        "product/pai-seen.service",
         " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
         " -/run/pai-eyes-kept -/var/lib/pai-control",
     ),
@@ -1077,40 +1072,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 ),
             ],
         ),
-        "product/pai-seen.service" => once(
-            name,
-            text,
-            &[
-                (
-                    "# After the voice (its say socket says the opt-in back), and before the eyes, so the visits file\n\
-                     # below is there when the eyes start and read it.\n",
-                    "# After the voice (its say socket says the opt-in back), and before the eyes, so seen/opt_in, whose yes the\n\
-                     # eyes count visits by, is said as they start.\n",
-                ),
-                (
-                    "# The eyes' visits file (eyes-visits.env, read by pai-eyes.service), kept at every start.\n\
-                     ExecStartPre=/opt/pai/seen/current/pai-seen visits --folder /run/pai-seen\n",
-                    "",
-                ),
-                (
-                    "# besides the eyes that does.\n",
-                    "# besides the eyes that does. Whether the opt-in stands is said on seen/opt_in (docs/seen.md), which the eyes\n\
-                     # take from this unit alone; it replaced the eyes' visits file this unit kept, so it has no runtime folder.\n",
-                ),
-                (
-                    "# Its own state, private and writable (the said-back record), and the eyes' visits file, kept\n\
-                     # across its own stop and restart.\n\
-                     StateDirectory=pai-seen\n\
-                     StateDirectoryMode=0700\n\
-                     RuntimeDirectory=pai-seen\n\
-                     RuntimeDirectoryMode=0700\n\
-                     RuntimeDirectoryPreserve=yes\n",
-                    "# Its own state, private and writable (the said-back record).\n\
-                     StateDirectory=pai-seen\n\
-                     StateDirectoryMode=0700\n",
-                ),
-            ],
-        ),
         _ => text.clone(),
     };
     // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and
@@ -1209,28 +1170,9 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             expected = expected.replacen(from, to, 1);
         }
     }
-    // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
-    // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
-    // comments say where the yes comes from. Keep the original fixtures and allow
-    // only these exact changes.
-    if name == "product/pai-seen.service" {
-        expected = expected
-            .replacen(
-                "# The owner's yes, /var/lib/pai/consent/seen-activity.json, only read here, as a member of lampos\n\
-                 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root\n\
-                 # path; any forget removes it). pai-seen never writes the consent folder: under ProtectSystem=strict\n\
-                 # it can't. Its \"said once\" record goes in its own state folder below.\n",
-                "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n\
-                 # pai-seen neither reads nor writes /var/lib/pai/consent, the voice's and root's helper's own store\n\
-                 # (under ProtectSystem=strict it can't write it). Its \"said once\" record goes in its own state folder below.\n",
-                1,
-            )
-            .replacen(
-                " --opt-in-folder /var/lib/pai/consent --state-folder",
-                " --state-folder",
-                1,
-            );
-    }
+    // The consent topic deliberately moves pai-eyes' yes onto `consent/state`:
+    // its unit's comment says where the yes comes from. Keep the original fixture
+    // and allow only this exact change.
     if name == "product/pai-eyes.service" {
         expected = expected.replacen(
             "# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh\n",
@@ -1269,10 +1211,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "InaccessiblePaths=-/run/pai-eyes-image\n",
         ),
         (
-            "pai-seen.service",
-            "InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control\n",
-        ),
-        (
             "pai-skills.service",
             "InaccessiblePaths=-/run/pai-eyes-image\n",
         ),
@@ -1288,7 +1226,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         assert_eq!(expected.matches(from).count(), 1, "{name}: {from:?}");
         expected = expected.replacen(from, to, 1);
     }
-    let expected = expected.into_bytes();
+    let expected = without_seen(name, expected).into_bytes();
     (actual != expected).then(|| {
         let offset = actual
             .iter()
@@ -1299,6 +1237,90 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "{name} differs from build 21233 at byte {offset}, check the installed bytes before changing the fixture"
         )
     })
+}
+
+/// `pai-seen` runs inside `pai-eyes` (24 Dec 2026, docs/seen.md, "In the
+/// eyes' process"): the eyes' unit takes what its unit gave it, and the other
+/// units' comments no longer name it (the voice's unit is pinned by its digest
+/// above). Only these exact changes, each once.
+fn without_seen(name: &str, expected: String) -> String {
+    const SAME_LINE: (&str, &str) = (
+        "The same line in pai-seen,\n# pai-eyes, pai-ears,",
+        "The same line in pai-eyes,\n# pai-ears,",
+    );
+    let edits: &[(&str, &str)] = match name {
+        "product/pai-skills.service"
+        | "product/pai-ears.service"
+        | "product/pai-setup.service"
+        | "product/pai-cloud.service" => &[SAME_LINE],
+        "product/pai-setup-change@.service" => {
+            &[("same line in pai-seen, pai-eyes,", "same line in pai-eyes,")]
+        }
+        "product/pai-control.service" => &[(
+            "every other part but the eyes,\n# pai-seen and the voice:",
+            "every other part but the eyes\n# and the voice:",
+        )],
+        "product/pai-bridge.service" => &[(
+            "(%S is /var/lib), as pai-seen writes it, so no file names\n",
+            "(%S is /var/lib), so no file names\n",
+        )],
+        "pai.conf" => &[(
+            "before the parts that hide it start: pai-seen\n\
+             # and pai-npu (InaccessiblePaths=-/run/pai-eyes; \"-\" skips a folder that is missing, and pai-seen starts before the\n\
+             # eyes).",
+            "before the part that hides it starts: pai-npu\n\
+             # (InaccessiblePaths=-/run/pai-eyes; \"-\" skips a folder that is missing).",
+        )],
+        "product/pai-eyes.service" => &[
+            SAME_LINE,
+            (
+                concat!("where and whose (lampOS", "/docs/eyes.md).\n"),
+                concat!(
+                    "where and whose (lampOS",
+                    "/docs/eyes.md); and what the lamp sees\n",
+                    "# for its skills, from the cloud perception service on the owner's opt-in (lampOS",
+                    "/docs/seen.md, #6543).\n",
+                ),
+            ),
+            (
+                "pai-seen and pai-npu hide it\n\
+                 # (InaccessiblePaths=-/run/pai-eyes), and a hide is skipped for a folder not there as the part starts (pai-seen\n\
+                 # starts before the eyes) and undone",
+                "pai-npu hides it\n\
+                 # (InaccessiblePaths=-/run/pai-eyes), and a hide is skipped for a folder not there as the part starts and undone",
+            ),
+            (
+                "StateDirectory=pai-eyes\n",
+                "# The faces' folder, and the one of what it sees for the skills (what was said back of the opt-in, said-back.json).\n\
+                 StateDirectory=pai-eyes pai-seen\n",
+            ),
+            (
+                "# Visits (humans/familiar,",
+                "# What the lamp sees for its skills (--seen-state and on, docs/seen.md): nothing is sent until the owner's yes, taken\n\
+                 # on consent/state. Root's files are handed in by systemd and read by path, never on the command line: setup's account\n\
+                 # (llm_base_url, the perception service's base) and the voice's key, as pai-cloud reads them. A lamp without them\n\
+                 # starts all the same (one newline each: no base, nothing sent). PAI_SEEN_JOURNAL_LABELS stays unset: a diagnostics\n\
+                 # switch. The two set here have their whys and rules in their rows in docs/switches.md (#6543).\n\
+                 SetCredential=account:\\n\n\
+                 SetCredential=key:\\n\n\
+                 LoadCredential=account:/etc/pai/setup/backend.json\n\
+                 LoadCredential=key:/etc/pai/voice/credential\n\
+                 Environment=PAI_SEEN_HOLDS_SITTING=on\n\
+                 Environment=PAI_SEEN_BREAK_IS_STANDING=on\n\
+                 # Visits (humans/familiar,",
+            ),
+            (
+                "# pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).\n",
+                "# that opt-in stands (#1670; eyes.md).\n",
+            ),
+            (
+                " --camera-helper on\n",
+                " --camera-helper on --seen-state /var/lib/pai-seen --account %d/account --key %d/key\n",
+            ),
+        ],
+        _ => return expected,
+    };
+    once(name, &expected, edits)
 }
 
 fn compare(name: &str, actual: &[u8]) {
@@ -1315,8 +1337,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578).
-    assert_eq!(install::PRODUCT.len(), 74);
+    // `pai-search` (#12578). `pai-seen.service` runs inside `pai-eyes`.
+    assert_eq!(install::PRODUCT.len(), 73);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1355,7 +1377,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 62);
+    // `pai-seen.service` runs inside `pai-eyes`.
+    assert_eq!(build.units.len(), 61);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

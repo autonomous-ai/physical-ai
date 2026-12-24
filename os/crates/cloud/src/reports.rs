@@ -150,7 +150,6 @@ pub const UNITS: &[&str] = &[
     "pai-region.service",
     "pai-schedule.service",
     "pai-search.service",
-    "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",

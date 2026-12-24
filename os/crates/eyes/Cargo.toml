@@ -42,6 +42,8 @@ serde_json.workspace = true
 libc = "0.2"
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# What the lamp sees for its skills, run on a thread of its own (docs/seen.md).
+pai-seen = { path = "../seen" }
 pai-local-time = { path = "../local-time" }
 sha2.workspace = true
 # Opaque account repair tickets use OS entropy, as tasks and schedule do.

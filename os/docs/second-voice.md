@@ -7179,7 +7179,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   it keeps the same three removals.
   **The product unit sees the eyes' image folder.** Every product unit that
   runs as a part hides `/run/pai-eyes-image` (`InaccessiblePaths=`,
-  #10303) but the eyes', which write it, pai-seen's and, since #10242, the
+  #10303) but the eyes', which write it, and, since #10242, the
   voice's, which read it (lamp-update's
   `only_the_eyes_see_camera_images_folder`); the voice's unit keeps its
   other hide, `-/dev/ttyACM0`. Under that hide the file is never there,

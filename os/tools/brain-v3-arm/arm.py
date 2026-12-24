@@ -33,12 +33,12 @@ BIN = "/opt/pai-brain-trial/bin"
 # pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
 # open and the lamp not muted, in place of the ring's red dot: the product owner's yes, #12464 c7973356651)
 # reaches the lamp; A's pai-control still asks for the dot.
-# pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
-# goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
+# pai-bridge is swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing goes with its last
+# askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
 # pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge",
         "pai-name"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
@@ -53,7 +53,13 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
 # pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood"]
+# pai-seen runs inside pai-eyes (24 Dec 2026): today's own beside it would send each frame twice.
+STOP = ["pai-policy", "pai-mood", "pai-seen"]
+# What B's unit of a swapped program gives it that a lamp's older unit may lack: from this option of its
+# start line on, and the [Service] lines that go with it, put in its drop-in when the lamp's line has not
+# the option. Read from the product unit, so there is one place that says them.
+GAINED = {"pai-eyes": ("--seen-state", ("SetCredential=", "LoadCredential=", "Environment=PAI_SEEN_",
+                                        "StateDirectory="))}
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -130,6 +136,27 @@ def unit_text(root, name):
     return "\n".join(lines).strip("\n")
 
 
+def gained(root, swap):
+    """The script's lines that give a swapped program what its product unit gained ([`GAINED`])."""
+    cases = []
+    for name in swap:
+        if name not in GAINED:
+            continue
+        option, kinds = GAINED[name]
+        with open(unit_file(root, name)) as f:
+            lines = [line.rstrip("\n") for line in f]
+        starts = [line for line in lines if line.startswith("ExecStart=")]
+        if len(starts) != 1 or starts[0].count(" %s " % option) != 1:
+            raise Refused("%s's unit does not pass %s exactly once" % (name, option))
+        args = starts[0][starts[0].index(" %s " % option):]
+        more = [line for line in lines if line.startswith(kinds)]
+        if "'" in args or any("'" in line for line in more):
+            raise Refused("%s's unit has a quote the script can't carry" % name)
+        cases.append("      %s) case \"$exec_line\" in *' %s '*) ;; *) exec_line=\"$exec_line\"'%s'; more='%s\n';; esac;;"
+                     % (name, option, args, "\n".join(more)))
+    return "\n".join(cases + ["      *) ;;"])
+
+
 def make(artifact, root, swap, new, tools, stop=()):
     stop = list(stop)
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
@@ -162,6 +189,7 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@STOP@": " ".join(stop),
         "@TOOLS@": " ".join(tools),
         "@HEAR@": HEAR,
+        "@GAINED@": gained(root, swap),
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
     }

@@ -340,6 +340,40 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
 
+    def test_swapped_eyes_get_what_their_own_unit_gained_where_the_lamps_lacks_it(self):
+        """pai-eyes sees for the skills from its own process, and the lamp's older unit names none of
+        that: its drop-in adds the options and lines B's unit has, once; a lamp whose unit has them
+        gets the new binary alone."""
+        name = "pai-eyes"
+        data = b"binary pai-eyes"
+        with open(os.path.join(self.f.artifact, name), "wb") as f:
+            f.write(data)
+        with open(os.path.join(self.f.artifact, "SHA256SUMS"), "a") as f:
+            f.write("%s  %s\n" % (hashlib.sha256(data).hexdigest(), name))
+        shutil.copy(arm.unit_file(arm.ROOT, name), os.path.join(self.f.root, "os", "deploy", "product"))
+        old = (UNIT % (name, "eyes", name)).replace("/opt/pai/", self.a_root() + "/")
+        drop_in = os.path.join(self.lamp, "run", name + ".service.d", "zz-b-arm.conf")
+        sets = dict(swap=("pai-world", "pai-voice", name))
+        added = " --seen-state /var/lib/pai-seen --account %d/account --key %d/key"
+        for text, gains in ((old, True), (old.replace("--bus-root /run/pai-bus", "--bus-root /run/pai-bus" + added), False)):
+            with open(os.path.join(self.lamp, "etc", name + ".service"), "w") as f:
+                f.write(text)
+            self.systemctl("start", name)
+            done = self.run_script("on", **sets)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            with open(drop_in) as f:
+                lines = f.read().splitlines()
+            start = "ExecStart=%s/%s --bus-root /run/pai-bus%s" % (os.path.join(self.lamp, "bin"), name, added)
+            self.assertEqual(lines[-2:], ["ExecStart=", start])
+            self.assertEqual(lines[0], "[Service]")
+            wanted = ["StateDirectory=pai-eyes pai-seen", "SetCredential=account:\\n", "SetCredential=key:\\n",
+                      "LoadCredential=account:/etc/pai/setup/backend.json",
+                      "LoadCredential=key:/etc/pai/voice/credential",
+                      "Environment=PAI_SEEN_HOLDS_SITTING=on", "Environment=PAI_SEEN_BREAK_IS_STANDING=on"]
+            self.assertEqual(sorted(lines[1:-2]), sorted(wanted) if gains else [])
+            self.assertEqual(self.run_script("back", **sets).returncode, 0)
+        self.assertIn("pai-seen", arm.STOP)
+
     def test_on_copies_a_swapped_parts_a_folder_and_puts_bs_binary_on_top(self):
         """What the swapped voice reads beside its binary is copied from A's folder, and its own binary is
         B's (the PM's 05:05). A part whose A folder isn't there is said, and the switch goes on."""

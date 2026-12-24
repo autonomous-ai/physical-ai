@@ -255,12 +255,15 @@ the rest of each script keeps its 21233 bytes. A round rewrites them as
 for any changed entry point, with no reinstall.
 
 The product units `pai-eyes.service` and `pai-seen.service` drop the eyes'
-visits file, deliberately: the eyes' visits follow `seen/opt_in` (seen.md,
-"The opt-in on the bus"). pai-eyes loses the file's comment,
+visits file, deliberately: the eyes' visits follow `seen/opt_in` (seen.md). pai-eyes loses the file's comment,
 `Environment=PAI_EYES_VISITS=`, the `EnvironmentFile=` line and
 `$PAI_EYES_VISITS`; pai-seen loses its `ExecStartPre=` and its runtime folder,
 with their comments. The test applies just those edits to the historical
 units, each found once.
+
+`pai-seen.service` is gone since 24 Dec 2026: what it did runs inside
+`pai-eyes` (seen.md, "In the eyes' process"). The installer retires the unit
+and its program, and keeps `/var/lib/pai-seen`.
 
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.

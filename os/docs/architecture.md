@@ -37,7 +37,7 @@ In the diagrams, a solid line or box is how the product runs on `main` today. A 
 
 ```mermaid
 flowchart LR
-    S["SENSES<br/>mic2 → pai-name: Hey Lamp<br/>mic2 → pai-voice: words<br/>mic1 → pai-ears: sound classes<br/>camera → pai-eyes: faces, look<br/>touch → pai-controls<br/>air → pai-air<br/>activity → pai-seen"]
+    S["SENSES<br/>mic2 → pai-name: Hey Lamp<br/>mic2 → pai-voice: words<br/>mic1 → pai-ears: sound classes<br/>camera → pai-eyes: faces, look, activity<br/>touch → pai-controls<br/>air → pai-air"]
     W["WORLD<br/>pai-world: world/state<br/>counts and states, once a second"]
     D["DECIDING, in three places today<br/>reflexes, instant: wake word,<br/>privacy cut, perk-up, light<br/>each program's own rules,<br/>the voice's call rules among them<br/>pai-policy: the hello by rule<br/>Jev, asked in shadow"]
     A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Codex, Claude Code"]
@@ -216,7 +216,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | Hardware | a physical part | two microphones, camera, servos, speaker, ring light, button, head touch pads, air sensor, the NPU |
 | Driver | the one program that owns a piece of hardware | pai-voice (mic2, speaker, ring), pai-ears (mic1), pai-eyes (camera), pai-body (servos), pai-controls (button, pads), pai-air, pai-npu (the NPU) |
 | Topic | a named stream on the bus that any part may read | `voice/state`, `humans/faces/tracked`, `world/state` |
-| Consumer | reads topics, works something out, publishes a new topic | pai-name (hears "Hey Lamp"), pai-world, pai-seen, pai-health |
+| Consumer | reads topics, works something out, publishes a new topic | pai-name (hears "Hey Lamp"), pai-world, pai-health |
 | Behaviour | continuous local code that turns topics into movement or light | pai-expression |
 | Service | something asked on the bus (a private service or an action) or on one of the few sockets left, that answers done or not | pai-actions (`actions/call`), pai-schedule (`schedule/call`), pai-tasks (`tasks/*`), the voice's `voice/say` action, pai-memory (`memory.sock`), pai-services (the person's linked services) |
 | Model | intelligence off the lamp, called over the network | speech-to-text (Deepgram), chat (DeepSeek), speech (ElevenLabs), Jev (the Policy's judge) |
@@ -229,7 +229,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 ```mermaid
 flowchart TB
     subgraph LAMP["On the lamp"]
-        senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
+        senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
         deciding["WORLD AND DECIDING<br/>pai-thought · pai-act<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
@@ -263,7 +263,6 @@ flowchart TB
 | pai-ears | mic1: sound classes, sudden sounds, the room's sound; `microphone.stream` for developer access | [ears.md](ears.md) |
 | pai-eyes (+ camera helper) | the camera: faces, where they are, turned to the lamp or not, mouth moving, known faces; the picture for a look | [eyes.md](eyes.md) |
 | pai-controls | the button and the head's touch pads: taps, holds, strokes; and the privacy slide's position, on `controls/state` | [controls.md](controls.md), [privacy-switch.md](privacy-switch.md) |
-| pai-seen | activity at the desk and sitting time; posture, off in the product since 30 Nov | [seen.md](seen.md) |
 | pai-air (+ its bus clock) | the air sensor | [air.md](air.md) |
 | pai-npu | the only owner of the board's NPU (`/dev/vipcore`), with its models fetched from the Skills Store's model folder; its private services on the bus (`npu/infer`, `npu/look`, `npu/activity`, `npu/asd`, `npu/body`, `npu/expression`, `npu/app`) are asked by the eyes, and `npu/app` by pai-control for an app's pictures | [npu.md](npu.md) |
 
@@ -442,7 +441,7 @@ sequenceDiagram
   - the voice's own call rules decide whether to answer. The comparison trial (#9146) ended without handing that choice to the Policy, and it was removed on 13 Dec;
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), and it's asked only in shadow;
   - the world's picture, published once a second, is read as each turn's message is made and never waited on.
-- **The say service:** other parts ask the voice to say something, on its bus action `voice/say` or, until each caller moves, its socket `say.sock`. The SDK bridge asks on the bus; pai-skills, pai-seen, pai-body's seat line, pai-cloud's onboarding page, pai-setup and pai-control still use the socket, and the moves of seen, body and cloud are in review (#11752, #11755, #11757). A due reminder is said by the Reminders skill (`PAI_SCHEDULE_SPEAK=skill`), and the voice says it itself if no skill asks within 10 s. The wait for the Policy's say at a pause (#9186) was retired on 14 Dec: its code is never on.
+- **The say service:** other parts ask the voice to say something, on its bus action `voice/say` or, until each caller moves, its socket `say.sock`. The SDK bridge and pai-eyes ask on the bus; pai-skills, pai-body's seat line, pai-cloud's onboarding page, pai-setup and pai-control still use the socket, and the moves of body and cloud are in review (#11755, #11757). A due reminder is said by the Reminders skill (`PAI_SCHEDULE_SPEAK=skill`), and the voice says it itself if no skill asks within 10 s. The wait for the Policy's say at a pause (#9186) was retired on 14 Dec: its code is never on.
 - **The first route** (Gemini Live) was removed from `pai-voice` on 23 Dec: the second route is its only one, and the voice does not start without it. The client in `crates/gemini` followed on 24 Dec; the crate stays for the shape of a function, the bounds on notes and pictures, and the checks on the provider file.
 
 ## Privacy and data
@@ -454,13 +453,13 @@ flowchart LR
     slide["The privacy slide"] --> controls["pai-controls<br/>reads its pin"]
     controls -- "controls/state" --> voice["pai-voice<br/>closes mic2"]
     voice -- "voice/privacy: a permission that<br/>lasts 50 ms, renewed every 10 ms" --> ears["pai-ears<br/>drops mic1"]
-    voice -- "voice/privacy" --> others["pai-seen: no frames<br/>pai-control: no camera, no sound<br/>pai-bridge: no camera"]
+    voice -- "voice/privacy" --> others["pai-eyes: no frames sent<br/>pai-control: no camera, no sound<br/>pai-bridge: no camera"]
     voice -- "its camera permits stop" --> eyes["pai-eyes<br/>closes the camera"]
     voice -- "the ring" --> ring["a red breath"]
 ```
 
 - pai-controls reads the slide and publishes its position on `controls/state`. pai-voice turns that into `voice/privacy`, a permission that lasts 50 ms and is renewed every 10 ms: a microphone or the camera works only while a fresh permission allows it.
-- With the slide closed, pai-voice closes mic2, pai-ears drops mic1, pai-eyes closes the camera when the voice's camera permits stop, pai-seen takes no frames, pai-control refuses a computer's camera and microphone, and pai-bridge reads and sends no frame. The ring shows a red breath; the owner can pick red, dim or off, which changes only the light.
+- With the slide closed, pai-voice closes mic2, pai-ears drops mic1, pai-eyes closes the camera when the voice's camera permits stop and sends no frame, pai-control refuses a computer's camera and microphone, and pai-bridge reads and sends no frame. The ring shows a red breath; the owner can pick red, dim or off, which changes only the light.
 - **The mute is not the slide.** `voice/mute` is the voice's own: asleep (a hold, or "Lamp, go to sleep"), or the guard after a fault. A tap or a press wakes it. In the product a sleeping lamp doesn't listen for its name.
 
 **What stays on the lamp, and what leaves it, each for one job:**
@@ -473,7 +472,7 @@ flowchart LR
         memory[("memory: pai-memory<br/>has no network")]
         voice["pai-voice"]
         policy["pai-policy"]
-        seen["pai-seen"]
+        eyes["pai-eyes"]
         cloud["pai-cloud"]
         tasks["pai-tasks"]
         control["pai-control"]
@@ -488,7 +487,8 @@ flowchart LR
     computer(["A paired computer"])
     voice -- "a line's sound · the words it answers and their context<br/>· a picture when asked to look · once a day, a known person's day as text" --> relay
     policy -- "heard lines as text, and the end of the lamp's<br/>own last words, for Jev, in shadow" --> relay
-    seen -- "a desk frame, encrypted" --> perception
+    faces -.- eyes
+    eyes -- "a desk frame, encrypted, never a face print" --> perception
     cloud -- "health and crash reports:<br/>numbers from fixed lists" --> broker
     tasks -- "a task's words" --> agent
     control -- "camera pictures,<br/>with developer access on" --> computer
@@ -501,7 +501,7 @@ flowchart LR
   - speech-to-text gets the sound of each line the voice transcribes: every line its detector opens, since the call is decided from the words afterwards. Limiting it to called lines (#9151) was closed on 9 Dec, not built;
   - the chat model gets the line it answers with its context, and one picture when the person asks the lamp to look, only while the camera is open. It may search the web through DeepSeek's search (`PAI_SECOND_SEARCH=deepseek`) with the words a question needs. The nightly memory pass (`PAI_NIGHTLY_ANY_QUIET`: once a day has ended, at the first 20 quiet minutes, slide open) sends each known person's day before, as text;
   - Jev's service gets each heard line as text, in shadow;
-  - pai-seen sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
+  - pai-eyes sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
   - the public SDK bridge accepts unpaired computers on the same network by default after setup. The privacy slide and the lamp's mute block camera access ([developer kit lifecycle](developer-kit-product.md));
@@ -581,7 +581,7 @@ flowchart LR
 | `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
 | `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
-| `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
+| `room/activity` (pai-eyes), `humans/doing` (pai-eyes) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
 | `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`) | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
@@ -945,7 +945,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `room/state` | voice | expression, policy, world | kept value |
 | `room/stood_up` | — | control, lamp_seen, skills | events |
 | `schedule/due` | schedule | expression, mood, skills, world | kept value |
-| `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |
 | `selftest/speaker/request` | — | voice | — |
 | `skills/ask` | — | policy | events |

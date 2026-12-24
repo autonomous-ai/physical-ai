@@ -13,7 +13,7 @@
 //!   only a person's or an owed line), or one whose claim says `person` from
 //!   `pai-mind` (the line said to the lamp) or `pai-controls`. No scope
 //!   holds it.
-//! - **Owed:** `pai-seen`'s line said back to a person's yes. Never held.
+//! - **Owed:** `pai-eyes`' line said back to a person's yes. Never held.
 //! - **Weighed already:** `pai-skills`' says, as it weighs each run before
 //!   it begins, and the mind's at `skill`, each carrying a go the choice
 //!   weighed (contract 0.14, "An act is weighed once").
@@ -48,7 +48,7 @@ const PERSONS: [&str; 3] = [
     "pai-voice.service",
 ];
 /// The units whose every say is owed: the opt-in said back.
-const OWED: [&str; 1] = ["pai-seen.service"];
+const OWED: [&str; 1] = ["pai-eyes.service"];
 
 /// The hold the last `gate/hold` says: none when there is none, it has
 /// expired (the gate said nothing for 3 s, by the clock its header names), it

@@ -510,8 +510,8 @@ pai-setup reset-now`). That unit, in this order:
    the touch strip's device claim, the eyes'
    frames, full look, known name and sockets, and the time the camera
    helper last re-authorized the camera; `/run/pai-eyes` is made at
-   boot too and kept across the eyes' stop so pai-seen's and pai-npu's
-   hides hold, eyes.md, "The runtime folder", #10243).
+   boot too and kept across the eyes' stop so pai-npu's
+   hide holds, eyes.md, "The runtime folder", #10243).
    Every other part's `RuntimeDirectory=` goes as its unit stops. If they
    can't be emptied it reboots instead. Then, best effort, it forgets what
    else a reboot dropped from memory (`reset::FORGET`): `wpa_cli -i wlan0

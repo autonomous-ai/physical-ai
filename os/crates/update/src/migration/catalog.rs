@@ -68,12 +68,14 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// retires it as it retires the old camera's. So is the old decision model,
 /// `lamp-policy.service` (the owner's split, 20 Dec 2026). So is
 /// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now.
+/// So is `lamp-seen.service` (24 Dec 2026): it runs inside `pai-eyes`.
 pub(super) const RETIRED: &[&str] = &[
     "lamp-eyes-camera.socket",
     "lamp-eyes-camera@.service",
     "lamp-addons.service",
     "lamp-policy.service",
     "lamp-mood.service",
+    "lamp-seen.service",
 ];
 
 /// Whether an activation link names a [`RETIRED`] unit.

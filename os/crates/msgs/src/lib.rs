@@ -303,8 +303,6 @@ mod reports;
 pub use reports::*;
 mod familiar;
 pub use familiar::*;
-mod seen_opt_in;
-pub use seen_opt_in::*;
 mod seems;
 pub use seems::*;
 mod doing;
@@ -3524,7 +3522,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(bodies_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
-        .chain(seen_opt_in_topics())
         .chain(activity_topics())
         .chain(seems_topics())
         .chain(doing_topics())

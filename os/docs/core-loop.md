@@ -123,7 +123,7 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 | pai-voice | `voice/said` | pai-expression, pai-policy, lamp-update | per answer |
 | pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
 | pai-voice | `voice/mute` | pai-control, pai-expression, lamp-update | 1/s |
-| pai-voice | `voice/privacy` | pai-control, pai-ears, pai-seen | 92/s |
+| pai-voice | `voice/privacy` | pai-control, pai-ears, pai-eyes | 92/s |
 | pai-voice | `room/state` | pai-expression, pai-policy | 1/s |
 | pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-expression, setup | 49/s, per touch |
 | pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-expression | 10/s, 2/s, per sound |

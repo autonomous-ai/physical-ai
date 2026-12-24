@@ -45,8 +45,8 @@ Slice=pai-voice.slice
 MemoryMin=256M
 WorkingDirectory=/
 UMask=0077
-# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes and
-# pai-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
+# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes:
+# take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
 ExecStart=/opt/pai/voice/current/pai-voice serve /etc/pai/voice/provider.json /var/lib/pai/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/pai/voice/mute/record.json --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
@@ -221,8 +221,8 @@ Environment=PAI_SLEEP_ASKED=on
 # PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=PAI_DESK_TIME=on
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.

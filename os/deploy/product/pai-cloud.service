@@ -31,8 +31,8 @@ Environment=PAI_CLOUD=on
 # A skill whose `needs` names a part robot/health says is not fitted is not loaded, and the app lists it "needs <part>" (#9668,
 # docs/skills.md `needs`); an unknown need still loads.
 Environment=PAI_SKILL_NEEDS=on
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 # What the app's Lamp 2 pages change after setup (25 Oct, for the first customer lamps: the app's setup
 # sends no time zone or name). Each passed from the app on lamp-0c89 (docs/lamp-runs.md): the time zone,

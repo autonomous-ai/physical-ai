@@ -265,11 +265,15 @@ ghi lại chúng như mọi entry point đã đổi, không cần cài lại.
 
 Hai tệp `pai-eyes.service` và `pai-seen.service` của sản phẩm bỏ tệp ghé
 thăm (visits) của mắt, có chủ ý: số lần ghé thăm của mắt theo `seen/opt_in`
-(seen.md, "The opt-in on the bus"). pai-eyes mất chú thích của tệp,
+(seen.md). pai-eyes mất chú thích của tệp,
 `Environment=PAI_EYES_VISITS=`, dòng `EnvironmentFile=` và
 `$PAI_EYES_VISITS`; pai-seen mất `ExecStartPre=` và thư mục chạy của nó,
 cùng các chú thích. Phép thử chỉ áp dụng đúng những thay đổi này lên các
 unit lịch sử, mỗi thay đổi tìm thấy đúng một lần.
+
+`pai-seen.service` đã bỏ từ 24/12/2026: việc của nó chạy bên trong
+`pai-eyes` (seen.md, "In the eyes' process"). Trình cài đặt gỡ unit và
+chương trình của nó, và giữ `/var/lib/pai-seen`.
 
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.

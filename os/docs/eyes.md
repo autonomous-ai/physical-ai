@@ -304,13 +304,13 @@ gone) closes the camera on time
 `/run/pai-eyes` holds what the eyes write while they run: nothing now (no
 `who.sock` since #10152: every part asks the eyes on the bus's `eyes/who`
 and `eyes/known`; no `frames.sock` since #10547; no `known` or `tellable`,
-no sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). pai-seen and pai-npu
-run as the same user (`pai`) and still hide it
+no sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). pai-npu
+runs as the same user (`pai`) and still hides it
 (`InaccessiblePaths=-/run/pai-eyes`), a precaution now that it holds
 nothing. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
-starts: pai-seen starts before the eyes. And the eyes' unit keeps it
+starts. And the eyes' unit keeps it
 across a stop (`RuntimeDirectory=pai-eyes`,
 `RuntimeDirectoryPreserve=yes`): a folder removed under another part's
 hide takes the hide with it (the kernel detaches a mount on a removed
@@ -325,10 +325,9 @@ kept across a restart") and `camera/image`'s file in
 `/run/pai-eyes-image` ("The camera stream"), each a folder of its own. A
 reset that starts setup in place empties it too, the folder kept
 (`reset::VOLATILE`, setup.md, "The reset"). Before this the folder was the
-eyes' `RuntimeDirectory=` alone, and both gaps were open in the product: at
-boot pai-seen started with no hide, and after any stop of the eyes (an
-update, a restart on a crash) pai-seen and pai-npu were without it until
-their own next start. That is read from the units and the kernel's rule,
+eyes' `RuntimeDirectory=` alone, and the gap was open in the product: after
+any stop of the eyes (an update, a restart on a crash) pai-npu was without
+it until its own next start. That is read from the units and the kernel's rule,
 not yet shown on a lamp.
 
 ## What the model sees
@@ -3603,7 +3602,7 @@ off nothing is declared, written or said. Code:
   in a folder of its own (`/run/pai-eyes-image`, 0700, made by
   `pai.conf`) that only the units reading the camera see: every other
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
-  `camera/image` is given it by its own change (#10152): pai-seen's, the
+  `camera/image` is given it by its own change (#10152): the
   voice's for take a look since #10242, and pai-control's for a
   computer's camera (#10547). The NPU also has read-only access for
   [inference services](eyes-npu-services.md). It is the
@@ -3682,7 +3681,8 @@ off nothing is declared, written or said. Code:
   eyes' start line says whether the CPU has them, the CPU's ability and not
   the build's: `camera/image said on the bus: ...; this CPU has SHA-256
   instructions: yes` (`no` on a CPU without them, such as a Raspberry Pi 4).
-- **Who reads it.** pai-seen (#10393), and the voice (#10242): subscribed
+- **Who reads it.** What the eyes themselves see for the skills
+  ([seen.md](seen.md), #10393), and the voice (#10242): subscribed
   as `voice_look` only while a look waits for its frame (the eyes then keep
   their camera as it is), it takes a look's picture from the topic, never
   from the eyes ("A full look", above; [second-voice.md](second-voice.md)).
@@ -3695,7 +3695,7 @@ off nothing is declared, written or said. Code:
   each frame as the camera made it (#10152). Every product unit that runs as
   a part hides that folder (`InaccessiblePaths=-/run/pai-eyes-image`,
   #10303; as `pai` or `pai-memory`) but the eyes', which write it, and
-  the NPU's, pai-seen's, the voice's, pai-control's and pai-bridge's, which read it
+  the NPU's, the voice's, pai-control's and pai-bridge's, which read it
   (lamp-update's install test holds it); root
   helpers such as lamp-update and pai-setup don't hide it. Under the hide
   the file is never there and a look has no picture, so the voice's unit
@@ -4134,37 +4134,28 @@ wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
 ### How familiar a remembered person is (#1670)
 
-Counted only while the owner's opt-in to seen activity stands, as
-`pai-seen` says on `seen/opt_in` (`pai_msgs::SeenOptIn`, `visits.rs`;
-[seen.md](seen.md#the-opt-in-on-the-bus)), and only with the recogniser
+Counted only while the owner's opt-in to seen activity stands, as the part
+that sees for the skills holds it in this same process
+(`pai_seen::standing::Standing`, `visits.rs`;
+[seen.md](seen.md#in-the-eyes-process)), and only with the recogniser
 (`--recogniser`, `--people`). Only for someone who asked
 to be remembered. The first builder's ruling on #1670 (12:19): keep less
 than a day-by-day record, and the owner decides whether it is on in the
 product.
 
 - **Following the opt-in, while the eyes run.** Off as they start and until
-  a yes is heard. A thread of its own waits on the topic, subscribed as the
-  eyes start, so `pai-seen`'s next yes finds them within its second; the
-  look loop reads only what that thread heard (one lock, at the top of
-  every turn), never the bus. A no stops the counting at once: from that
+  a yes is heard. That part's thread says whether it stands every 100 ms, and
+  the look loop reads it at the top of every turn (one lock), never the
+  bus. A no stops the counting at once: from that
   turn nothing is counted, written or said, and `humans/familiar` says
   `null` once, so mood and the world drop the level now, not after its
-  5 s. A yes lasts 3 s from its stamp, as the camera's grant does
-  (`permit::given_at`): a `pai-seen` that stopped or failed lets visits go
-  within 3 s, and a yes that waited behind a newer no never undoes it.
+  5 s. A yes lasts 3 s after it was last said: a thread that
+  stopped lets visits go at once, one that hangs within 3 s.
   The numbers already kept stay as they are while off ("forget my face"
   still removes them), and counts made before the no but not yet written
   wait for the next write while on; the zone is read at the first write.
-- **Only from `pai-seen`.** The eyes take `seen/opt_in` from
-  `pai-seen.service` as `pai` alone (`SeenOptIn::WRITERS`,
-  `Bus::subscribe_from`; [bus.md](bus.md#writers-checked)): another part
-  run as `pai` cannot turn visits on. Its refusals are counted
-  (`Visits::refused`) and each sender said once.
-- **Until this moved onto the bus** (#10152's topic rule), the product unit
-  loaded `PAI_EYES_VISITS=--visits on` from a file `pai-seen` kept for it
-  whatever the opt-in said, read once at start. `--visits`, which a unit
-  from before passes, is taken once and ignored, with one journal line;
-  given twice it is refused, as any option is.
+- `--visits`, which old units pass, is taken once and ignored, with one
+  journal line; given twice it is refused, as any option is.
 
 - **Kept:** one number per remembered person in `people.json`
   (`familiar`), beside one time of scoring for the whole file

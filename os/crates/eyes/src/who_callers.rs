@@ -52,8 +52,8 @@
 //! `pai` process that controls an asker (attached to pai-cloud or the
 //! bridge), a connector gone before its unit was read whose pid was reused
 //! (`pai_ipc::caller`'s best effort), and anything that reaches the people
-//! file another way. The eyes run as `pai`, and only pai-bridge,
-//! pai-seen and pai-npu hide their folder: a skill refused `list` here
+//! file another way. The eyes run as `pai`, and only pai-bridge
+//! and pai-npu hide their folder: a skill refused `list` here
 //! can still read the file and signal the eyes, and pai-tasks can also
 //! rewrite the file.
 use crate::who::Ask;

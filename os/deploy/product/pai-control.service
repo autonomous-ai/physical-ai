@@ -54,8 +54,8 @@ Environment=PAI_CONTROL_RUN_SOCKET_USER=pai
 # Its certificate and paired computers in --state-dir, the owner's side on --admin-socket (0600),
 # the body's mood and lease sockets, the voice's say socket, pai-actions' call socket (`volume`),
 # root's skills manage helper (skill push) and the ring's light requests on the bus.
-# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes,
-# pai-seen and the voice: a paired computer's fast camera stream is the frame camera/image names (#10152, the topic
+# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes
+# and the voice: a paired computer's fast camera stream is the frame camera/image names (#10152, the topic
 # rule; it was the eyes' private frames socket, now gone). What it costs in privacy: this unit, which runs as lampos,
 # can read every frame the eyes write while the camera is open, not only while a stream runs. pai-control subscribes
 # only while a computer's camera stream runs (the camera grant, never while private), and reads a frame only once the
