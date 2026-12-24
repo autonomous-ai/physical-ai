@@ -83,7 +83,10 @@ no stop: the person may want the rest.
   written: the note says there was more to say. A `mind/moment`'s words are not held yet.
 - A sound that cut the answer and brought no words (`mind/hear` with empty `words` and a `cut`, 0.110) is the
   model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
-  something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing.
+  something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing. It is told what
+  the sound's own `hearing/line` says of it: how long it lasted, how much louder than the room it was, whether
+  somebody was turned to the lamp, and whether speech to text failed on it (`words_unknown`). What isn't known
+  is left out.
 - The words stay in the mind's memory: on no topic, in no log.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
