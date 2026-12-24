@@ -520,12 +520,6 @@ const LEAN_SECONDS: f32 = 1.5;
 /// cubic does, never faster than `GESTURE_STEP`, so it neither snaps back
 /// nor stops dead.
 const EASE_OUT: Duration = Duration::from_millis(700);
-/// A shift at rest found under way as someone arrives stops this quickly,
-/// from the speed it had and as a cubic does, as a creature stops what it
-/// was doing when someone comes in: the gaze turns to them only once the
-/// head is still (`gaze::STILL_US`), and `EASE_OUT` would put that turn past
-/// its second (World on #12464, ten on #12472).
-const ARRIVAL_EASE: Duration = Duration::from_millis(200);
 /// How long a new energy level waits for a still head before it is taken
 /// under one no faster than its pace (#7749: taken within 5 s of the send).
 const LEVEL_PATIENCE: Duration = Duration::from_secs(2);
@@ -955,7 +949,7 @@ const EASE_LEAST: f32 = 0.1;
 
 /// An ease out under way: steps since it began, the offsets then, how far
 /// they moved in the step before, each joint's pace, counts a step, and the
-/// least it takes (`EASE_OUT`, or `ARRIVAL_EASE` as someone arrives).
+/// least it takes (`EASE_OUT`).
 type EaseOut = (u32, [f32; 5], [f32; 5], [f32; 5], Duration);
 
 /// One step of an ease out (`easing_out`): from offsets `from`, moving
@@ -1187,9 +1181,8 @@ pub struct Asked {
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
     /// Whether someone is at the lamp, by `world/state`'s `here` (#7301), `None` when not known
-    /// (stale, missing, no `pai-world`; `presence_in::someone_in`). A
-    /// fresh `false` becoming `true` is an arrival: the head turns to them
-    /// (`gaze::ARRIVAL_US`), unless kept quiet or still. Only with presence.
+    /// (stale, missing, no `pai-world`; `presence_in::someone_in`). Whom the
+    /// head turns to as they come is `pai-attention`'s to ask. Only with presence.
     pub someone: Option<bool>,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
@@ -7940,9 +7933,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // hold has stopped it where the head was (`Asked::held_still`).
     let mut gaze_look_from = [0.0f32; 2];
     let mut look_stopped = false;
-    // `world/state`'s `here` on the last step, for an arrival: a fresh
-    // false becoming true.
-    let mut someone_was: Option<bool> = None;
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
@@ -8803,12 +8793,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             0
         };
-        let someone_came = gaze.as_ref().is_some_and(|gaze| {
-            gaze.arrived_within(
-                now.as_micros().try_into().unwrap_or(u64::MAX),
-                GLANCE_AFTER_TALK.as_micros() as u64,
-            )
-        });
+        // The look at someone (`pai-attention`'s, or the stream's) has the head.
+        let looks_at_them = playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK));
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -8821,9 +8807,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // as where it rests and, ending, leave it there (our test lamp, 15 Dec: after its name was heard the head stayed
             // lifted at the listening pose, 60 to 100 counts above its rest, until a nod).
             && stirred_at.is_none_or(|at| now.saturating_sub(at) >= GLANCE_AFTER_TALK)
-            // Nor as someone arrives: the gaze turns to them (`gaze::ARRIVAL_US`), and a glance over that turn would
-            // take it as where the head rests.
-            && !someone_came
+            // Nor under a look at someone: a glance over that turn would take it as where the head rests.
+            && !looks_at_them
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some())
@@ -8847,11 +8832,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
         // the glance's and the look would be answered `there` unmoved (#8720). So does a fold waiting for a far head
         // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
-        // out (lamp-75c9, 8 Dec). So does someone arriving: the base is not turned under a glance, and the turn to them kept
+        // out (lamp-75c9, 8 Dec). So does a look at someone: the base is not turned under a glance, and the turn to them kept
         // the head from the second of rest that ends one, so a breathing lamp worked its turn out and never made it.
         if mood != Mood::Resting
             || leaving.is_some()
-            || someone_came
+            || looks_at_them
             || (asked_now.held && asked_now.aim.is_some())
             || far_fold_since.is_some()
         {
@@ -9659,24 +9644,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             idler.share = lively.idle_share;
             idle_size = lively.idle_size;
         }
-        // As someone arrives, a shift at rest under way stops, eased over
-        // `ARRIVAL_EASE`, and none begins in the arrival's moment: the gaze
-        // takes no sight while the head moves (`gaze::STILL_US`), so a shift
-        // would hold the turn to them past its second (World on #12464: 1.2 to
-        // 1.4 s late over a `settle`). Eased, not cut: a `settle` stopped
-        // halfway would jump (ten on #12472).
-        let someone_arriving = gaze
-            .as_ref()
-            .is_some_and(|gaze| gaze.arriving(now.as_micros().try_into().unwrap_or(u64::MAX)));
-        if someone_arriving && playing.is_some_and(|(clip, _)| idle::is_move(clip)) {
-            playing = None;
-            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, ARRIVAL_EASE));
-            eprintln!(
-                "pai-body: step {}: someone arrived: the shift at rest stops ({} ms)",
-                report.steps,
-                ARRIVAL_EASE.as_millis()
-            );
-        }
         let idling = playing.is_some_and(|(clip, _)| idle::is_move(clip));
         let quiet = upright
             && mood == Mood::Resting
@@ -9688,9 +9655,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !test_held
             && !(limits.presence && asked_now.held)
             // Kept still for someone (#7689): no shift at rest.
-            && !asked_now.quiet
-            // Nor as someone arrives (above): none begins in its moment.
-            && !someone_arriving;
+            && !asked_now.quiet;
         if !quiet {
             idle_due = None;
             if idling {
@@ -11190,18 +11155,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
-            // Nor does it breathe in an arrival's moment when the looks come with no picture's age: the gaze turns on those only
-            // once no joint has been asked to move for `gaze::STILL_US`, and a breath asks the arm on nearly every step.
-            let turns_to_them = may
-                && shifts
-                && gaze.as_ref().is_some_and(|gaze| {
-                    gaze.needs_stillness()
-                        && gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
-                });
             let kept = blind
                 || in_hand_now
                 || app_plays
-                || turns_to_them
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
             if !kept || leaving.is_some() {
@@ -11359,31 +11315,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else if !matches!(mood, Mood::Listening | Mood::Speaking)
             && !gaze
                 .as_ref()
-                .is_some_and(|gaze| gaze.arriving(now.as_micros().try_into().unwrap_or(u64::MAX)))
+                .is_some_and(crate::gaze::Gaze::following_asked)
         {
             Some("neither listening nor speaking")
         } else {
             None
         };
-        // Someone arriving (the Dec 22 design's first second, the same rule
-        // as Expression's light): `world/state`'s `here` from a fresh
-        // false to true. Not known is no arrival. The head turns to them only
-        // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
-        // keeps the lamp quiet or Expression keeps it still for someone
-        // working, as no shift or rest glance moves it then.
-        let arrived = someone_was == Some(false) && asked_now.someone == Some(true);
-        someone_was = asked_now.someone;
-        if let Some(gaze) = gaze.as_mut() {
-            let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
-            // Nobody there any more ends it too: a turn owed to someone
-            // who came while the lamp was folded is not made once they've
-            // gone (`gaze::OWED_US`).
-            if asked_now.quiet || asked_now.still || asked_now.someone == Some(false) {
-                gaze.end_arrival();
-            } else if arrived {
-                gaze.arrive(now_us);
-            }
-        }
         if let Some(gaze) = gaze.as_mut() {
             let seen = asked_now.seen;
             face = seen
@@ -11485,14 +11422,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     u64::from(still_steps) * TICK.as_micros() as u64,
                     now.as_micros().try_into().unwrap_or(u64::MAX),
                     placed,
-                    ready,
                 );
             }
             // A turn of the gaze, or its going back, is the head's to make,
             // as a held look is (below): nothing of it rests, relaxed or
-            // asleep. At rest that is a turn to someone arriving
-            // (`gaze::ARRIVAL_US`), which a rest that had lasted would
-            // otherwise never move for.
+            // asleep. At rest that is a look at someone, which a rest that
+            // had lasted would otherwise never move for.
             look_stopped = asked_now.held_still && !asked_now.held;
             if look != gaze_look_was {
                 gaze_look_from = gaze_look_was;

@@ -4130,41 +4130,44 @@ fn the_eyes_take_the_head_further_round_than_any_pose_does() {
     assert!((250.0..=330.0).contains(&round), "{round}");
 }
 
-/// Piece 11 of the Dec 22 build: someone arriving at a lamp at rest
-/// (`room/presence`'s `someone` from a fresh false to true, read as
-/// `Asked::someone`) turns its head to them within a second, from its own
-/// sights. Not under the voice's care hold (`quiet`), nor while Expression
-/// keeps it still for someone working (`still`), and never for a face
-/// alone with no arrival said.
+/// Piece 11 of the Dec 22 build: someone comes to a lamp at rest, and the look
+/// `pai-attention` asks at them turns its head within a second. Not under the
+/// voice's care hold (`quiet`), and never by the body itself: a face alone, or
+/// the world saying that someone is here, turns nothing.
 #[test]
-fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
-    let run = |quiet: bool, still: bool, arrives: bool, looks: bool| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+fn someone_who_comes_is_turned_to_only_when_a_look_is_asked() {
+    let run = |quiet: bool, asks: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(19));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
         let looking = Looking::new([342, 200], [250, 120]).unwrap();
-        let limits = Limits::folded_with(Tuning {
-            reach: [100, 15, 30, 150],
-            speed: 120,
-            servo_speed: 300,
-            servo_acceleration: 60,
-        })
-        .unwrap();
         let time = clock.time.clone();
         let watched = clock.time.clone();
         let (mut last, mut asked) = (Duration::ZERO, false);
-        let mut turns: Vec<(Duration, f32)> = Vec::new();
+        let mut looks: Vec<(Duration, f32)> = Vec::new();
         let report = run_alive(
             &mut lamp,
             &mut clock,
-            limits,
-            None,
-            None,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
             Some(looking),
             || Some((Mood::Resting, 0)),
             move || {
                 let now = time.get();
-                // Someone comes into view at 5 s, to one side; the eyes look
-                // every 150 ms, and presence says them at once.
-                let there = now >= Duration::from_secs(5);
+                // Someone comes into view at 15 s, to one side; the eyes look
+                // every 150 ms, and the look at them is asked 0.3 s after.
+                let there = now >= Duration::from_secs(15);
+                let ask = asks && !asked && now >= Duration::from_millis(15_300);
+                asked |= ask;
                 let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
                     last = now;
                     Seen {
@@ -4181,10 +4184,9 @@ fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
                 asked |= ask;
                 Asked {
                     seen,
+                    someone: Some(there),
                     gesture: ask.then_some(&crate::clips::FACE_LOOK),
-                    someone: Some(there && arrives),
                     quiet,
-                    still,
                     ..Asked::default()
                 }
             },
@@ -4194,41 +4196,23 @@ fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
         turns
             .iter()
             .find(|(_, yaw)| *yaw != 0.0)
-            .map(|(at, _)| at.as_secs_f32() - 5.0)
+            .map(|(at, _)| at.as_secs_f32() - 15.0)
     };
-    let started = run(false, false, true, false).expect("the head never turned to the arrival");
-    eprintln!("the turn began {started:.2} s after the arrival");
+    let started = run(false, true).expect("the head never turned to them");
+    eprintln!("the turn began {started:.2} s after they came");
     assert!((0.2..=0.8).contains(&started), "{started}");
-    assert_eq!(
-        run(true, false, true, false),
-        None,
-        "turned under the care hold"
-    );
-    assert_eq!(
-        run(false, true, true, false),
-        None,
-        "turned while kept still"
-    );
-    assert_eq!(
-        run(false, false, false, false),
-        None,
-        "turned for a face alone"
-    );
-    // A look asked at them turns it, and one asked under the care hold doesn't.
-    assert!(run(false, false, false, true).is_some());
-    let kept = run(true, false, false, true);
-    assert_eq!(kept, None, "a look turned it under the care hold");
+    assert_eq!(run(true, true), None, "turned under the care hold");
+    assert_eq!(run(false, false), None, "turned with no look asked");
 }
 
 /// World on #12464 (c7970951405), the virtual lamp's `first-arrival-awake`:
 /// someone came back while a shift at rest was moving the head, and the turn
-/// began 1.2 to 1.4 s after, past the 10:00 bar of a second. The gaze takes
-/// no sight while the head moves (`gaze::STILL_US`), so an arrival ends a
-/// shift under way, as a conversation beginning does, and the head turns
+/// began 1.2 to 1.4 s after, past the 10:00 bar of a second. The look
+/// asked at them takes the head from a shift under way, and the head turns
 /// within the second. Here the lamp, spoken to and left standing, begins its
 /// first shift on its own; someone arrives 0.3 s into it.
 #[test]
-fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
+fn a_look_at_someone_takes_the_head_from_a_shift_within_a_second() {
     // The first shift's start, and how long after the arrival the head
     // began to turn, if anyone arrives and it does.
     let run = |arrives: Option<Duration>| {
@@ -4236,17 +4220,10 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let looking = Looking::new([342, 200], [250, 120]).unwrap();
-        let limits = Limits::folded_with(Tuning {
-            reach: [100, 15, 30, 150],
-            speed: 120,
-            servo_speed: 300,
-            servo_acceleration: 60,
-        })
-        .unwrap();
         let news_at = clock.time.clone();
         let time = clock.time.clone();
         let watched = clock.time.clone();
-        let mut last = Duration::ZERO;
+        let (mut last, mut asked) = (Duration::ZERO, false);
         let mut shift_began: Option<Duration> = None;
         let mut turned: Option<Duration> = None;
         // The most the head's pitch goal moved in one step after the arrival.
@@ -4255,7 +4232,7 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
         let report = run_alive(
             &mut lamp,
             &mut clock,
-            limits,
+            gesture_limits(),
             Some(HOME),
             Some(standing(100, 3_600).idling(true).seeded(5)),
             Some(looking),
@@ -4269,7 +4246,11 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
             move || {
                 let now = time.get();
                 let there = arrives.is_some_and(|at| now >= at);
-                // The eyes look every 150 ms, and presence says them at once.
+                // The eyes look every 150 ms, and the look is asked 0.3 s after
+                // they came.
+                let ask =
+                    !asked && arrives.is_some_and(|at| now >= at + Duration::from_millis(300));
+                asked |= ask;
                 let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
                     last = now;
                     Seen {
@@ -4284,6 +4265,7 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
                 Asked {
                     seen,
                     someone: Some(there),
+                    gesture: ask.then_some(&crate::clips::FACE_LOOK),
                     ..Asked::default()
                 }
             },
@@ -4330,8 +4312,8 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
         "a shift began at {began:?}; someone came 0.3 s into it, the turn {turned:.2} s after"
     );
     assert!(turned <= 1.0, "{turned}");
-    // Stopped over `ARRIVAL_EASE`, not cut: cut, the head's pitch jumped 8
-    // counts in one step (ten on #12472).
+    // Eased out, not cut: cut, the head's pitch jumped 8 counts in one step
+    // (ten on #12472).
     eprintln!("the most the pitch moved in a step after the arrival: {jump}");
     assert!(jump <= 3, "{jump}");
 }
@@ -5327,10 +5309,9 @@ fn a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels() {
     assert_eq!(low, high, "folded");
 }
 
-/// A lamp that breathes at rest still turns its head to someone arriving at
-/// its side, within a second, and breathes on after: the gaze turns only once
-/// no joint has been asked to move for a while, and a breath asks the arm on
-/// nearly every step.
+/// A lamp that breathes at rest still turns its head to someone who comes to
+/// its side, within a second, and breathes on after, also where its looks come
+/// with no picture's age.
 #[test]
 fn a_breathing_lamp_turns_to_someone_arriving() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
@@ -5355,7 +5336,7 @@ fn a_breathing_lamp_turns_to_someone_arriving() {
         .unwrap()
     };
     let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
-    let mut last = Duration::ZERO;
+    let (mut last, mut asked) = (Duration::ZERO, false);
     let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -5367,9 +5348,11 @@ fn a_breathing_lamp_turns_to_someone_arriving() {
         || Some((Mood::Resting, 60)),
         move || {
             // Someone comes into view at 15 s, to one side; the eyes look
-            // every 150 ms.
+            // every 150 ms, and the look at them is asked 0.3 s after.
             let now = asked_at.get();
             let there = now >= Duration::from_secs(15);
+            let ask = !asked && now >= Duration::from_millis(15_300);
+            asked |= ask;
             let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
                 last = now;
                 Seen {
@@ -5384,6 +5367,7 @@ fn a_breathing_lamp_turns_to_someone_arriving() {
             Asked {
                 seen,
                 someone: Some(there),
+                gesture: ask.then_some(&crate::clips::FACE_LOOK),
                 breath: breathes(None),
                 ..Asked::default()
             }
@@ -5435,7 +5419,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     // The base's yaw at each step, and the person's place, 137 counts round.
     let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
     let (taken_from, went) = (yaws.clone(), yaws.clone());
-    let mut last = Duration::ZERO;
+    let (mut last, mut asked) = (Duration::ZERO, false);
     let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -5448,6 +5432,8 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
         move || {
             let now = asked_at.get();
             let there = now >= Duration::from_secs(15);
+            let ask = !asked && now >= Duration::from_millis(15_300);
+            asked |= ask;
             let age = Duration::from_millis(180);
             let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
                 last = now;
@@ -5473,6 +5459,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
                 // under way when they come.
                 expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 someone: Some(there),
+                gesture: ask.then_some(&crate::clips::FACE_LOOK),
                 breath: breathes(None),
                 ..Asked::default()
             }
@@ -5501,14 +5488,15 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
         .max()
         .unwrap();
     assert!((2_083..=2_165).contains(&base), "{base}");
-    // It breathes through the turn: no half second of it keeps the arm still.
+    // The arm keeps still under a move of the head alone (`crate::breath`), and
+    // breathes on once the look, 1.7 s long, is over.
     let still = steps
         .iter()
-        .filter(|step| (15.0..18.0).contains(&step.0.as_secs_f32()))
+        .filter(|step| (17.2..19.0).contains(&step.0.as_secs_f32()))
         .collect::<Vec<_>>()
         .windows(50)
         .any(|steps| steps.iter().all(|step| step.1 == steps[0].1));
-    assert!(!still, "the breath stopped for the arrival");
+    assert!(!still, "the breath did not go on after the look");
 }
 
 /// Someone sits still, 137 counts round, from `there` on, and a look at them is
