@@ -53,6 +53,7 @@
     add([kind, topic, at, body]) {
       this.version++;
       if (kind === "o") { this.offset = body.unix_less_mono_ms; return; }
+      if (kind === "x") { this.clear(); return; }                // the robot can't be heard, so a forget couldn't be
       if (kind === "m") {
         if (topic === "memory/forgot" || topic === "memory/forgot_one") this.clear();
         let arr = this.topics.get(topic);

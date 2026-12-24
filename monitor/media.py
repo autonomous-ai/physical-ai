@@ -52,6 +52,8 @@ class Media:
         self.tell = tell or (lambda topic, at, body: None)     # a line the lamp said, for the moments (kept.py)
         self.shown = collections.deque()    # the last 10 minutes' pictures: (the lamp's time, bytes)
         self.shown_bytes = 0
+        self.forgot_at = 0                  # the newest forget's time, on the lamp's clock
+        self.gone = 0                       # how many times everything went: the page lets go of its copy then
         self.lock = threading.Lock()
         self.asked_at = 0.0
         self.thread = None
@@ -70,6 +72,15 @@ class Media:
         self.open_line = {}         # voice/heard or voice/said -> the entry whose line is still coming
         self.air = None             # air/state's newest reading: {"t", "fresh", the sensor's values}
         self.skew = None            # this computer's clock minus the lamp's, from the loop's status lines
+
+    def let_go(self):
+        """Every picture, face, word and event goes: a forget came, or none could be heard any more."""
+        self.frame = self.faces = None
+        self.events.clear()
+        self.open_line.clear()
+        self.shown.clear()
+        self.shown_bytes = 0
+        self.gone += 1
 
     # -- asks from the page ----------------------------------------------------------------------------------
     def asked(self):
@@ -99,7 +110,7 @@ class Media:
                     "subs": self.status.get("subs") or {},
                     "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4]},
                     "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
-                    "air": self.air, "words": words, "skew": 0 if self.replay else self.skew or 0}
+                    "air": self.air, "words": words, "gone": self.gone, "skew": 0 if self.replay else self.skew or 0}
 
     def keep(self, at, data):
         """The picture, for the moments that were shown it: 10 minutes of them, and never more than SHOWN_MOST."""
@@ -136,6 +147,8 @@ class Media:
                 # the lamp's now as it printed the line: the smallest gap seen is the closest to the clocks' own
                 gap = now_ms() - raw["t"]
                 self.skew = gap if self.skew is None or abs(gap - self.skew) > 2000 else min(self.skew, gap)
+            if k in ("cam", "faces", "ev") and self.there(raw.get("t")) <= self.forgot_at:
+                return                      # from before the newest forget, however late it came
             if k == "cam" and isinstance(raw.get("b"), str):
                 try:
                     data = base64.b64decode(raw["b"], validate=True)
@@ -154,10 +167,8 @@ class Media:
                                    raw.get("own")])
             elif k == "forgot":
                 # A forget (memory/forgot, never whose): everything heard, said or seen before it goes at once.
-                self.events.clear()
-                self.open_line.clear()
-                self.shown.clear()
-                self.shown_bytes = 0
+                self.let_go()
+                self.forgot_at = max(self.forgot_at, self.there(raw.get("t")))
             elif k == "air" and isinstance(raw.get("f"), dict):
                 self.air = dict(raw["f"], t=self.here(raw.get("t")), fresh=raw.get("fresh") is not False)
             elif k == "ev" and raw.get("topic") == LINE and isinstance(raw.get("f"), dict):
@@ -263,7 +274,8 @@ class Media:
                     self.proc.kill()
                 self.proc = None
                 with self.lock:
-                    self.frame = None           # no session: no picture that may be hours old
+                    self.let_go()               # no session hears a forget: nothing it could reach stays
+                    self.status = {}            # and no word is kept until the next one says that it hears them
             if not self.wanted():
                 break
             tail = " | ".join(x for x in err if x)
@@ -275,9 +287,8 @@ class Media:
             self.sleep(backoff)
             backoff = min(60, backoff * 2)
         with self.lock:
+            self.let_go()
             self.reset()
-            self.shown.clear()              # no session hears a forget: no picture stays
-            self.shown_bytes = 0
         self.set_conn("idle")
         self.log("media: nobody watching: no session")
 
