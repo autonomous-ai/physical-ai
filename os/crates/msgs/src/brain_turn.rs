@@ -27,7 +27,8 @@ pub enum MindEnd {
     /// A newer line for the lamp came before anything of it was heard: that line's turn has its
     /// lines too.
     Superseded,
-    /// The model or an actor failed it: `why` says which.
+    /// The model or an actor failed it, or nobody could say whom its lines were for: `why` says
+    /// which.
     Failed,
 }
 
@@ -37,8 +38,10 @@ pub struct MindLine {
     /// The line, as `hearing/line` names it.
     pub line: String,
     /// `why` is `for_me` when the model was asked, and otherwise the fact that came with the line.
-    pub called: Called,
-    /// From the line's words until this was known.
+    /// Absent when the model was asked and gave no answer: that is not a no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called: Option<Called>,
+    /// From the line's words until this was known, or given up.
     pub took_ms: u32,
 }
 
@@ -53,8 +56,8 @@ pub struct MindTurn {
     /// When it was said. Every time here is on the host's monotonic clock.
     pub at_us: u64,
     pub began_us: u64,
-    /// None for the question alone, whether lines were for the lamp, that ended in no: what was said
-    /// is then one more thing that happened.
+    /// None for the question alone, whether lines were for the lamp, that ended in no or in no
+    /// answer: what was said is then one more thing that happened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub half: Option<MindHalf>,
     /// The first of the entries of `world/state`'s `happened` that were new to it; absent when
@@ -64,6 +67,9 @@ pub struct MindTurn {
     /// How far into that list it had read; absent when it had read none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub happened_n: Option<u64>,
+    /// When the newest picture it was shown was taken; absent when it was shown none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
     /// The lines it answers, the oldest first, or that were asked about. A thought has none: it
     /// answers no line.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -71,7 +77,8 @@ pub struct MindTurn {
     /// Absent while it goes on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<MindEnd>,
-    /// A short code, exactly when it failed.
+    /// A short code: always when it failed, and when it is done with nothing asked, for why it said
+    /// and did nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The feeling it held, and since when; absent while calm.
@@ -108,26 +115,47 @@ impl MindTurn {
         }
         for line in &self.lines {
             check_id("line", &line.line)?;
-            line.called.check()?;
+            if let Some(called) = &line.called {
+                called.check()?;
+            }
         }
-        let all = |open: bool| self.lines.iter().all(|line| line.called.open == open);
+        let said = |line: &MindLine| line.called.map(|called| called.open);
+        let all = |open: Option<bool>| self.lines.iter().all(|line| said(line) == open);
         let fits = match self.half {
-            Some(MindHalf::Talk) => !self.lines.is_empty() && all(true),
+            Some(MindHalf::Talk) => !self.lines.is_empty() && all(Some(true)),
             Some(MindHalf::Think) => self.lines.is_empty() && self.end.is_some(),
-            None => !self.lines.is_empty() && all(false) && self.end == Some(MindEnd::Done),
+            None => {
+                let known = match self.end {
+                    Some(MindEnd::Done) => all(Some(false)),
+                    Some(MindEnd::Failed) => all(None),
+                    _ => false,
+                };
+                !self.lines.is_empty() && known
+            }
         };
         if !fits {
             return invalid(
                 "a talk has lines for the lamp, a thought has none and is over, and with no half \
-                 the lines were not for it"
+                 the lines were not for it, or it failed and nobody knows"
                     .into(),
             );
         }
         if self.half.is_none() && !self.asked.is_empty() {
             return invalid("a line that was not for the lamp asks for nothing".into());
         }
-        if self.why.is_some() != (self.end == Some(MindEnd::Failed)) {
-            return invalid("why is given exactly when it failed".into());
+        let nothing = self.end == Some(MindEnd::Done) && self.asked.is_empty();
+        let fits = match &self.why {
+            Some(_) => self.end == Some(MindEnd::Failed) || nothing,
+            None => self.end != Some(MindEnd::Failed),
+        };
+        if !fits {
+            return invalid(
+                "why is given when it failed, and else only when it is done and asked nothing"
+                    .into(),
+            );
+        }
+        if self.seen_at_us == Some(0) {
+            return invalid("seen_at_us is 0".into());
         }
         if let Some(why) = &self.why {
             check_code("why", why)?;
