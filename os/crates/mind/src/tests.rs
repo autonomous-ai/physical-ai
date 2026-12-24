@@ -7121,17 +7121,18 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    let mut heard = |id: &str, words: Option<&str>| {
+    let mut heard = |id: &str, words: Option<&str>, ago_s: u64| {
         let mut line = json!({"line": id, "final": words.is_some(), "called": {"open": false},
             "start_us": 1});
         if let Some(words) = words {
             line["words"] = words.into();
         }
-        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
+        voice.publish_json(at_us, &line).unwrap();
     };
-    heard("h-1.2-3", None);
-    heard("h-1.2-3", Some("guess what"));
-    heard("h-1.2-4", None);
+    heard("h-1.2-3", None, 0);
+    heard("h-1.2-3", Some("guess what"), 0);
+    heard("h-1.2-4", None, 0);
     let model = Scripted::new(vec![]);
     let mind = Mind::new(model, senses, Arc::new(Kept::default()), Stage::none());
     hear(&mind, line("h-1.2-3", "")).await;
@@ -7156,6 +7157,9 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             .publish_json(crate::clock::now_us(), &json!({}))
             .unwrap();
         assert!(ask("h-1.2-3").ends_with("It answers what the person just said to you."));
+        // Said before the forget and read after it: gone too.
+        heard("h-1.2-5", Some("my secret"), 1);
+        assert!(ask("h-1.2-5").ends_with("It answers what the person just said to you."));
     }
 }
 

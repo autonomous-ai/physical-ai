@@ -90,7 +90,7 @@ pub struct BusSenses {
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
-    said: Mutex<SaidLately>,
+    said: Arc<Mutex<SaidLately>>,
 }
 
 /// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
@@ -140,8 +140,9 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
     }
 }
 
-/// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered, and the lamp's
-/// lines of the last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
+/// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered and by a thread of
+/// its own ([`keep_said`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
+/// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     /// Every line a person said, handed to the mind or not.
@@ -209,13 +210,39 @@ impl SaidLately {
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
                 *forgot_us = message.header.at_us.max(*forgot_us);
-                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
-                heard_kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
             }
         }
+        // Each time, as a line said before a forget may be read after it.
+        kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
+        heard_kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
         while heard_kept.len() > crate::LINES_KEPT {
             heard_kept.pop_front();
         }
+        while kept.len() > crate::OWN_MOST {
+            kept.pop_front();
+        }
+    }
+}
+
+/// Reads `said`'s topics as they come, for as long as anyone else holds it: every line heard in the
+/// room is one, and a talk between people, with nothing for the lamp to answer, would fill the queue.
+/// The bus then drops the newest, the very line a late answer is for.
+fn keep_said(said: &Arc<Mutex<SaidLately>>) {
+    const READ_EVERY: Duration = Duration::from_millis(500);
+    let said = Arc::downgrade(said);
+    let reading = std::thread::Builder::new()
+        .name("mind-said".into())
+        .spawn(move || {
+            while let Some(said) = said.upgrade() {
+                if let Ok(mut said) = said.lock() {
+                    said.read();
+                }
+                drop(said);
+                std::thread::sleep(READ_EVERY);
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: lines are read only as one is answered: {error}");
     }
 }
 
@@ -306,9 +333,10 @@ impl BusSenses {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
         }
-        let said = SaidLately::new(&bus);
+        let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
+        keep_said(&said);
         Self {
-            said: Mutex::new(said),
+            said,
             bus,
             asks,
             recall: Mutex::new(None),
@@ -575,9 +603,6 @@ impl Senses for BusSenses {
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
-        while kept.len() > crate::OWN_MOST {
-            kept.pop_front();
-        }
         kept.iter()
             .map(|(at_us, text, cut)| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
