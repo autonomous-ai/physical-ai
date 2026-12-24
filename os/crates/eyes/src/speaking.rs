@@ -2435,14 +2435,14 @@ mod steady_tests {
         // slow looks: one 200 ms before the capture, then 100 and 180 ms
         // after it, a frame 200 ms old at its look (lamp-52e6, #4558). The
         // newest is past FRESH_MS; the one 100 ms after the capture is not.
-        let frame = 50_000;
+        let frame: u64 = 50_000;
         let joints = history(frame, &[(-200, false), (100, false), (180, false)]);
         assert_eq!(joints.head_moved_at(frame), Some(false));
     }
 
     #[test]
     fn the_reading_nearest_the_capture_says_whether_the_head_moved() {
-        let frame = 50_000;
+        let frame: u64 = 50_000;
         let joints = history(frame, &[(-120, false), (30, true), (150, false)]);
         assert_eq!(joints.head_moved_at(frame), Some(true));
         let joints = history(frame, &[(-120, true), (-20, false), (60, true)]);
@@ -2451,7 +2451,7 @@ mod steady_tests {
 
     #[test]
     fn the_reading_nearest_the_capture_says_where_the_camera_pointed() {
-        let frame = 50_000;
+        let frame: u64 = 50_000;
         let mut joints = JointHistory::default();
         for (off, yaw) in [(-100, 0.1), (20, 0.2), (150, 0.3)] {
             let mut read = turning(0.0);
@@ -2471,7 +2471,7 @@ mod steady_tests {
 
     #[test]
     fn no_reading_near_the_capture_either_side_is_unknown_and_its_pairs_drop() {
-        let frame = 50_000;
+        let frame: u64 = 50_000;
         let joints = history(frame, &[(-200, false), (170, false), (250, false)]);
         let moved = joints.head_moved_at(frame);
         assert_eq!(moved, None);
