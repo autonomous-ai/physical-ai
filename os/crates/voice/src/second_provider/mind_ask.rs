@@ -53,6 +53,7 @@ const LINE_ENDED_WITHIN_US: u64 = 5_000_000;
 /// A line for the mind, the voice's own number for it, and what called it.
 pub struct AgentLine {
     pub request: u64,
+    /// None for a sound that cut the answer `cut` names and brought no words.
     pub words: String,
     pub why: CalledWhy,
     /// The request whose answer was cut last, and how many of its characters
@@ -154,15 +155,15 @@ impl MindAsk {
 
     /// [`request`], with what was heard of the answer cut last.
     fn request(&self, bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
-        let mut request = request(bus, line)?;
         let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
-        request.cut = line.cut.and_then(|(of, heard)| {
+        let cut = line.cut.and_then(|(of, heard)| {
             let (_, line) = handed.iter().rev().find(|(handed, _)| *handed == of)?;
             Some(pai_msgs::CutHeard {
                 line: line.clone(),
                 heard,
             })
         });
+        let request = request(bus, line, cut)?;
         handed.push_back((line.request, request.line.clone()));
         while handed.len() > HANDED_KEPT {
             handed.pop_front();
@@ -177,7 +178,11 @@ impl MindAsk {
 /// person has already followed with another is no longer the one kept. Its
 /// `who` is the one `hearing/line` placed that line on; a line of the
 /// voice's own id is placed on nobody.
-fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
+fn request(
+    bus: &Bus,
+    line: &AgentLine,
+    cut: Option<pai_msgs::CutHeard>,
+) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
     let id = turn.as_ref().map_or_else(own_id, |turn| turn.line.clone());
@@ -193,7 +198,7 @@ fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
         },
         // When the turn's state began, the nearest time this side has.
         start_us: turn.map_or(now, |turn| turn.since_us).max(1),
-        cut: None,
+        cut,
     };
     request
         .check()
