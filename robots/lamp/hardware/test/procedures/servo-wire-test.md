@@ -22,8 +22,8 @@ bench/wire-test.sh ID IP quick    # 4 minutes: only the part at the test's speed
 ```
 
 1. Slow, 9 degrees a second: each servo over its range, 3 times each way.
-2. At the arm stress's speed, 52 degrees a second: 8 times each way.
-3. Each servo that dropped the power: at 17, 26 and 39 degrees a second, to
+2. At the arm stress's speed, 53 degrees a second: 8 times each way.
+3. Each servo that dropped the power: at 18, 26 and 40 degrees a second, to
    see from which speed on it happens.
 
 At a drop the moving servo stops there. The test measures how long the power
@@ -47,11 +47,11 @@ limp, usually after about a second. Servos 1, 2 and 4 kept it.
 
 | Moving alone, head raised | Degrees a second | Drops |
 |---|---|---|
-| Wrist roll (4) | 9, 17, 26 | 0 in 9 turns |
-| Wrist roll (4) | 39 | 1 in 3 |
-| Wrist roll (4) | 52 | 2 in 4 |
+| Wrist roll (4) | 9, 18, 26 | 0 in 9 turns |
+| Wrist roll (4) | 40 | 1 in 3 |
+| Wrist roll (4) | 53 | 2 in 4 |
 | Each of the other four | 9 | 0 in 3 |
-| Each of the other four | 52 | 0 in 4 |
+| Each of the other four | 53 | 0 in 4 |
 
 - Every drop had the wrist between 30 degrees to one side and its middle, and
   in all but the last it was turning up (13 drops that evening, the longer runs

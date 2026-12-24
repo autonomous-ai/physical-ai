@@ -2,8 +2,8 @@
 # wire-test.sh ID [quick] — on the lamp, as root, as the unit wire-test (bench/wire-test.sh starts it). Which servo's move
 # drops the 12 V of a servo, and from which speed on (procedures/servo-wire-test.md): tools/wire-slow.py, one servo at a time,
 #   1. slow, 9 degrees a second, 3 times each way (left out with "quick")
-#   2. at the arm stress's speed, 52 degrees a second, 8 times each way
-#   3. each servo that dropped it: at 17, 26 and 39 degrees a second, 3 times each way, to see from where it starts
+#   2. at the arm stress's speed, 53 degrees a second, 8 times each way
+#   3. each servo that dropped it: at 18, 26 and 40 degrees a second, 3 times each way, to see from where it starts
 # The lamp's body and updates stay off for the test and after it, until the next boot: hands may be on the arm then.
 ID=$1; HOW=${2:-full}; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/wire-test}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}; UPD=${BENCH_UPD:-/var/lib/lampos-update}
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
