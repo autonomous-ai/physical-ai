@@ -2001,7 +2001,9 @@ impl Mind {
                 cause.to_owned(),
                 settings.to_vec(),
                 call.clone(),
-                answer.person.clone(),
+                // Only theirs who said all that is answered here: with two people's lines
+                // together, a remember or a forget is nobody's own.
+                answer.person_of_all.clone(),
             );
             let done = tokio::task::spawn_blocking(move || {
                 let (cause, person) = ((cause.as_str(), said_us), person.as_deref());

@@ -305,7 +305,7 @@ async fn a_known_persons_lines_are_kept_recalled_and_forgotten_as_theirs() {
             Some(&theirs),
             Some(&theirs),
         ),
-        (Some("face-3"), beside("face-1"), None, Some(&theirs)),
+        (Some("face-3"), beside("face-1"), None, None),
         (Some("face-1"), Vec::new(), None, None),
         (None, Vec::new(), None, None),
     ] {
@@ -342,7 +342,7 @@ async fn a_known_persons_lines_are_kept_recalled_and_forgotten_as_theirs() {
         }
         assert_eq!(
             *senses.0.lock().unwrap(),
-            [(vec![ADA.to_owned()], kept_of.is_some())]
+            [(vec![ADA.to_owned()], face == Some("face-3"))]
         );
         let calls = model.asked();
         let room = calls[0].system.find("kept: the room's").unwrap();
