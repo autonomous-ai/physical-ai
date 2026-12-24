@@ -36,6 +36,11 @@ one second to send its line. A second `pai-actions` on the same directory
 is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
+A light the talk or the lamp's own mind asks for by name goes to `pai-light`
+(`light/call`, [light.md](light.md#a-light-asked-for-by-name)), not here. The
+light's functions here are only for who still asks this program itself: the
+voice's own chat, and a skill's light steps.
+
 With `--bus-root`, the same executive also answers the private bus service
 `actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
 skills and cloud (pai) can send the JSON object they would write to

@@ -64,7 +64,7 @@
 | `hearing/turn` | kept | – |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud` |
+| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-light` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `light/test` | – | `pai-selftest` |
@@ -113,9 +113,9 @@ From the hardware: microphone 2.
 | `hearing/line` | event | `pai-call`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-call`, `pai-mind`, `pai-world` |
 | `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
-| `light/drawn` | – | `pai-actions`, `pai-control`, `pai-selftest`, `pai-world` |
+| `light/drawn` | – | `pai-actions`, `pai-control`, `pai-light`, `pai-selftest`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `light/state` | – | `pai-act`, `pai-actions`, `pai-cloud`, `pai-control`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `light/state` | – | `pai-act`, `pai-actions`, `pai-cloud`, `pai-control`, `pai-light`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |

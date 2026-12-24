@@ -25,8 +25,10 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 |---|---|---|
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
+| `light/drawn` | – | `pai-voice` |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills` |
+| `light/state` | – | `pai-voice` |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 
@@ -34,9 +36,16 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-voice`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+
+## Asks
+
+| It answers | Asked by |
+|---|---|
+| `light/call` | `pai-act` |
 
 ## Its code and tests
 
