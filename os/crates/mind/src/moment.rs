@@ -648,9 +648,12 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
-        if let Some(answers) = &talk.answers {
-            let face = self.face_of(&answers.line).await;
-            system.push_str(crate::who_note(face.as_deref(), world.as_ref()));
+        // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
+        if let Some(answers) = &talk.answers
+            && let Some(told) = self.line_told(&answers.line).await
+        {
+            let (face, why) = (told.face.as_deref(), told.called.why);
+            system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
         }
         let wording = Wording {
             id: &id,

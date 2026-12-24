@@ -196,23 +196,39 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     text
 }
 
-/// Who said a line, by the `face` the eyes saw saying it: what the model is told beside the words.
-/// Told nothing of it, it gave a voice from out of its sight the name in its learned list (the
-/// main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been, says
-/// nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
-fn who_note(face: Option<&str>, world: Option<&Value>) -> &'static str {
+/// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the
+/// words. Told nothing of it, it gave a voice from out of its sight the name in its learned list
+/// (the main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been,
+/// says nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+/// Whose face it was as they said it comes first (`happened`'s `heard`), as they may have turned
+/// away since. Nothing for a line nobody said aloud: a program's note, or one typed on the lamp.
+fn who_note(
+    id: &str,
+    face: Option<&str>,
+    why: Option<pai_msgs::CalledWhy>,
+    world: Option<&Value>,
+) -> &'static str {
+    use pai_msgs::CalledWhy::{Computer, Typed};
+    if matches!(why, Some(Computer | Typed)) {
+        return "";
+    }
     let Some(face) = face else {
         return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
     };
-    let people = world.and_then(|world| world["people"].as_array());
-    let them = people.into_iter().flatten().find(|person| {
+    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
+    let then = (list("/happened/entries").into_iter().flatten())
+        .find(|entry| entry["ref"] == id && entry["heard"].is_object());
+    let now = list("/people").into_iter().flatten().find(|person| {
         let ids = person["ids"].as_array();
         person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
     });
-    if them.is_some_and(|them| them["known"] == true || them["person"].is_string()) {
-        "\n\nYou saw who said this line: somebody whose face you know."
-    } else {
-        "\n\nYou saw who said this line, and you don't know whose face it is."
+    let known = then.is_some_and(|then| then["heard"]["person"].is_string())
+        || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
+    match (known, now) {
+        (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
+        (false, Some(_)) => "\n\nYou saw who said this line, and you don't know whose face it is.",
+        // Out of view by now, and nobody said whose it was.
+        (false, None) => "\n\nYou saw who said this line.",
     }
 }
 
@@ -1361,10 +1377,12 @@ impl Mind {
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
-        // A program's note is nobody's line.
-        if !line.is_note() {
-            system.push_str(who_note(line.face.as_deref(), world.as_ref()));
-        }
+        system.push_str(who_note(
+            &line.line,
+            line.face.as_deref(),
+            line.why,
+            world.as_ref(),
+        ));
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(early_note(line));
@@ -2355,10 +2373,10 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// The face the eyes saw saying `line`, when they saw one.
-    async fn face_of(&self, line: &str) -> Option<String> {
+    /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
+    async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let (senses, line) = (self.senses.clone(), line.to_owned());
-        tokio::task::spawn_blocking(move || senses.heard_line(&line)?.face)
+        tokio::task::spawn_blocking(move || senses.heard_line(&line))
             .await
             .ok()
             .flatten()
