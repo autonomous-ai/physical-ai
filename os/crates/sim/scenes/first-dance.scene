@@ -1,8 +1,8 @@
 # Asked for a dance, the lamp dances it through (the 08:00 build of 24 Dec: 11 of 11 were cut after a second by the move
-# marked in the lamp's own answer). The scripted talker starts the dance skill and marks a wiggle in the words it says as
-# it begins. A second dance is stopped by him, and a third, asked for moments later, is danced: the skill is free as soon
-# as the body says the dance ended. Run it with
-# `pai-sim run DIR --kit --full --brain --mind-script first-dance.model.json`.
+# marked in the lamp's own answer). The scripted talker starts the dance skill half a second after he asks, while the
+# lamp still turns to him for his "Hey Lamp", and marks a wiggle in the words it says as the dance begins. A second
+# dance is stopped by him, and a third, asked for moments later, is danced: the skill is free as soon as the body says
+# the dance ended. Run it with `pai-sim run DIR --kit --full --brain --mind-script first-dance.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, do a dance for me.
