@@ -421,6 +421,41 @@ pub struct RobotOutcome {
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
     pub took_ms: u64,
+    /// Of a skill's run (contract 0.115): each of its steps that wasn't done. The run may still be
+    /// `did`, as a dance without its light is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undone: Vec<Undone>,
+}
+
+/// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undone {
+    /// The step, by an act's name, as [`RobotOutcome::what`].
+    pub what: String,
+    /// Never `did`.
+    pub outcome: Went,
+    /// Why, as a short code.
+    pub why: String,
+    /// Who cut or outranked it, where it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+impl Undone {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_name("undone.what", &self.what)?;
+        if !is_act_name(&self.what) {
+            return invalid(format!("{:?} is no act's name", self.what));
+        }
+        check_code("undone.why", &self.why)?;
+        if let Some(by) = &self.by {
+            check_code("undone.by", by)?;
+        }
+        if self.outcome == Went::Did {
+            return invalid("a step that was done is not undone".into());
+        }
+        Ok(())
+    }
 }
 
 impl RobotOutcome {
@@ -490,6 +525,7 @@ impl RobotOutcome {
         if self.outcome == Went::Failed && self.why.is_none() {
             return invalid("a failed act says why".into());
         }
+        self.undone.iter().try_for_each(Undone::check)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }

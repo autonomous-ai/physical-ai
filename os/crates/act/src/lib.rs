@@ -170,6 +170,7 @@ impl Ended {
             by_ask: None,
             at_us: now_us,
             took_ms: 0,
+            undone: Vec::new(),
         }
     }
 }

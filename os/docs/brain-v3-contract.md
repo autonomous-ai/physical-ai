@@ -102,7 +102,7 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 | `pai-mind` | keeps a skill's brief for 10 minutes (`BRIEF_KEPT`: "no topic says so") | words a changed skill by its old brief |
 | `pai-act` | passes an ask over (`busy`, `held`, ...) and says so only on `act/turns`, which no program reads. What a part refuses it by an error or no answer goes to its journal only | the model that asked is never told, and thinks it did it |
 | `pai-thought` | takes only the body's and the light's outcomes, without `why` or `by` | isn't told how a skill, a timer, a task or a talk it asked for went |
-| `pai-skills` | decides how a run went by looking for words ("dropped", "failed", ...) in the sentence its end is told with (`outcome_of_run`). "Cut" isn't one of them, and `by` is always null | a dance cut after a second is told as `did`; so is a run whose line was said but whose move was refused |
+| `pai-skills` | decided, until 0.115, how a run went by looking for words ("dropped", "failed", ...) in the sentence its end is told with (`outcome_of_run`, now only for a linked service's read or write and an add-on's proposal). "Cut" wasn't one of them, and `by` was always null | a dance cut after a second is told as `did`; so is a run whose line was said but whose move was refused |
 | `pai-mind` | leaves a talk unsaid and answers `said: false` with no reason | the stream isn't told that its remark was never said |
 
 **1. `memory/pages`** (0.115; the row above).

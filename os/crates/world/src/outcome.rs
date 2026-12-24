@@ -172,6 +172,7 @@ impl Outcomes {
             by_ask: None,
             at_us,
             took_ms: began_us.map_or(0, |began| at_us.saturating_sub(began) / 1_000),
+            undone: Vec::new(),
         };
         debug_assert!(outcome.check().is_ok(), "{outcome:?}");
         if outcome.check().is_ok() {

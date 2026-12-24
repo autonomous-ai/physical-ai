@@ -247,6 +247,7 @@ mod tests {
             by_ask: None,
             at_us: 1,
             took_ms: 900,
+            undone: Vec::new(),
         }
     }
 
