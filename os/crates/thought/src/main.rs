@@ -412,6 +412,7 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
     if let Some(act) = act.filter(|act| act.check().is_ok()) {
         view.now.chosen(&act);
+        view.now.waits(&act);
     }
     view
 }
@@ -1071,7 +1072,10 @@ fn run(args: Args) -> Result<(), String> {
                         if let Some(note) = step
                             .actions
                             .iter()
-                            .find(|action| action.args.contains_key("keep"))
+                            .find(|action| {
+                                action.args.contains_key("keep")
+                                    && !stream::kept_nowhere(&step, action)
+                            })
                             && !moments.keep(&step.id, step.at_us, &note.what, felt)
                         {
                             eprintln!(

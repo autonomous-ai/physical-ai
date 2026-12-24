@@ -329,10 +329,13 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
 
 - **The stream can't think:** `thought/now` says so, with why, or is older than its 3 s
   (`pai-thought` is gone).
-- **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`). Not known
-  counts as nobody. With someone there the lamp stays as it is, so one failed step never folds it
+- **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`; one that doesn't
+  know counts as nobody). While no fresh one is there (`pai-world` is gone, and the stream can't think
+  without it), the eyes' own: `room/presence`, a glance away held for 20 s (`pai_msgs::HeldPresence`,
+  as every reader). With neither, nothing is asked: with the camera closed, `pai-world` starting again
+  would fold the lamp in front of someone. With someone there the lamp stays as it is, so one failed step never folds it
   in front of them.
-- **The lamp stands**, nothing plays or waits on the head, and nothing holds it.
+- **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
 
 - **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
   it stays up until the stream is back or a person asks it down.
@@ -341,11 +344,11 @@ This is a rule, and it holds only while no model can choose. It asks once for ea
 stood up, as the lamp's own (`from: expression`, the lowest rank), so anything a person asks goes
 before it. Once something else has had or held the head since (another's move, a stop's hold), it
 asks again, so a fold that was dropped isn't lost. The ask's `cause` is `nobody-can-choose-` and why:
-`thought/now`'s own `why`, or `gone`. So its turn and its `robot/outcome` both say what it was for. With no fresh `world/state` it asks nothing.
+`thought/now`'s own `why`, or `gone`. So its turn and its `robot/outcome` both say what it was for.
 
 `act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
 it in, if one did. The talker asks the body itself when a person asks for a move, so one that ends
 on `robot/outcome` under an ask that isn't `pai-act`'s is the talker's, for the line that is its
-`cause`. It is forgotten once `world/state` shows the lamp the other way; an arm that settles a
+`cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.

@@ -163,8 +163,8 @@ unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), or with nobody seen, `You see
-no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with no face in view (`people_in_view` 0, also while a
+voice alone says someone is here), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same, `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
@@ -173,6 +173,9 @@ for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+**What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
+for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
+idea, for 2 s).`, so it isn't asked again.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -202,7 +205,10 @@ wrote** in the last ten minutes are told too, each with its age: `Notes you wrot
 minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
 steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
-room). A forget lets the notes go with its own lines; a wake keeps them.
+room). A forget lets the notes go with its own lines; a wake keeps them. **A step told a line of
+self-harm keeps no note** (`care` on `hearing/line`, contract 0.121; `stream::kept_nowhere`), nor does
+any step while the conversation may still hold that line: the note goes to no page of memory's, to no
+kept moment and into none of these. Its talk and its other acts go on as ever.
 
 **Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
@@ -384,9 +390,11 @@ Looking is most of what it does, and the big moves are for big moments (his 23:0
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
-**What it feels is told back with since when** (`You feel happy, since 40 s ago.`, contract 0.116): from
-the first of the steps that named it one after another. Another feeling takes its place, `calm` ends it,
-and an answer that names none leaves it. `thought/step` says it as `felt`.
+**What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of
+the steps that named it one after another. Another feeling takes its place, `calm` ends it, and an
+answer that names none leaves it. The talker is told it (`You feel happy, since 40 s ago.`), the stream
+isn't: told its own word it names it again, and a small sadness over a hard report held for all 200 s of
+quiet in 4 of 15 talks, against 0 of 15 (24 Dec, off the lamp).
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives

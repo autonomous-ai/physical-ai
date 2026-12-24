@@ -42,9 +42,10 @@ class Recording:
         self.rows.append(row)
         return self
 
-    def world(self, at_s, speaking=False, open_="settled", stand="standing"):
+    def world(self, at_s, speaking=False, open_="settled", stand="standing", tasks_running=0):
         return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], **facts(open_),
-                                              "self": {"posture": {"stand": stand, "share": 100}}})
+                                              "self": {"posture": {"stand": stand, "share": 100}},
+                                              "tasks_running": tasks_running})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
                 host_ahead_s=0):
@@ -201,7 +202,7 @@ FAILED = []
 
 
 def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
-               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False):
+               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False, news=True, settles=True):
     """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                         "finished": True})
@@ -214,6 +215,10 @@ def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask=
     acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
     r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": yes_line, "acts": acts, "said": True,
                                   "quiet": None})
+    if news:
+        # The run's task working on `tasks/status`, as pai-world reads it, then settled before the end.
+        r.world(11.0, tasks_running=1)
+        r.world(13.5, tasks_running=0 if settles else 1)
     if ended:
         r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
         if twice:
@@ -1480,6 +1485,8 @@ def look_stays_test():
            "PASS look-stays")
     expect("thought-look-stays: already on them, a look past them and then back in front fails",
            run(look_stays_scene(out=101, stays=-150, already=150)), 1, "FAIL look-stays")
+    expect("thought-look-stays: already on them, a look back to the front that stays there fails",
+           run(look_stays_scene(out=-150, stays=-150, already=150)), 1, "FAIL look-stays")
     expect("thought-look-stays: a look that turned nothing fails", run(look_stays_scene(out=0)), 1, "FAIL look-turned")
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
@@ -2118,6 +2125,10 @@ def main():
     expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
     expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
            "FAIL nothing-before-the-yes")
+    # The agents' news back (#11876, the System 2 arrows).
+    expect("task: no task running in world/state fails", task_scene(news=False).run("task"), 1, "FAIL news-running")
+    expect("task: a task still running at the end fails", task_scene(settles=False).run("task"), 1,
+           "FAIL news-settled")
     # Core Loop's three negatives (c7895689098 on #12071).
     expect("task: a no after the ask is no yes", task_scene(yes="No, cancel it.").run("task"), 1, "FAIL the-yes")
     expect("task: a run caused by the ask's line, not the yes, fails",

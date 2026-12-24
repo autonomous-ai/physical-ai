@@ -143,7 +143,8 @@ impl Looking {
 /// off still settles: each correction takes [`SHARE`] of what it sees, so
 /// any gain under about 2.8 times the true one converges, and it never
 /// searches.
-pub const PRODUCT_TURN: [i16; 2] = [760, 555];
+/// The eyes follow a face over the head's turns by the same two numbers.
+pub const PRODUCT_TURN: [i16; 2] = pai_msgs::head_settle::CAMERA_TURN;
 
 /// A picture whose age isn't known counts only if the head has been still this
 /// long: one taken while it moved, or just after, shows where the face was. One

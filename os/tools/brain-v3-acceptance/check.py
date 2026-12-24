@@ -922,6 +922,19 @@ def scene_task(messages, report, args, requests):
                  if len(runs) == 1 and did
                  else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
                  f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
+    # The agents' news back (#11876, the System 2 arrows): the run's task said working on `tasks/status`, read by
+    # pai-world into `world/state`'s `tasks_running`, and settled again by the run's end.
+    states = [m for m in on(messages, "world/state") if m.n > yes.n]
+    end = did[0].n if did else None
+    working = [m for m in states if (m.payload.get("tasks_running") or 0) >= 1 and (end is None or m.n < end)]
+    report.check(bool(working), "news-running",
+                 f"world/state says a task running after the yes (n={working[0].n})" if working
+                 else "no world/state after the yes says a task running before the run ended")
+    if working:
+        settled = [m for m in states if m.n > working[0].n and (m.payload.get("tasks_running") or 0) == 0]
+        report.check(bool(settled), "news-settled",
+                     f"world/state says none running again (n={settled[0].n})" if settled
+                     else "world/state still says a task running at the recording's end")
 
 
 # The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.
@@ -2679,10 +2692,11 @@ def scene_thought_look_stays(messages, report, args, requests):
         return
     out = max((y - before[0] for y in during), key=abs)
     stays = after[len(after) // 2] - before[0]
-    if abs(before[0] - yaws[0][1]) >= LOOK_STAYS_COUNTS:
-        # Already on them from their arrival: the head has only to end there, or farther the way the look went. The virtual lamp's
-        # face keeps its place in the picture however the head turns, so there a look goes past them and comes back.
-        report.check(abs(stays) < LOOK_STAYS_COUNTS or stays * out > 0, "look-stays",
+    turned = before[0] - yaws[0][1]
+    if abs(turned) >= LOOK_STAYS_COUNTS:
+        # Already on them from their arrival: the head has only to end there, or farther the same way, never back toward the front.
+        # The virtual lamp's face keeps its place in the picture however the head turns, so there a look goes past them and back.
+        report.check(stays * math.copysign(1, turned) > -LOOK_STAYS_COUNTS, "look-stays",
                      f"already turned to them; the look went {out:.0f} counts, and the head is {stays:.0f} from there 2 to 4 s later")
         return
     if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
