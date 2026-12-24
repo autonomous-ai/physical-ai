@@ -282,14 +282,9 @@ each line plays exactly as before.
 
 The second route's fixed answers (`FixedClips`: the lines above rendered
 "as its worker starts", the limit's lines and the time's pieces) are
-rendered ahead by its voice, and each one not kept is asked for again at
-the next line's start. A pass stops once two lines in a row fail
-(`FIXED_FAILS_IN_A_ROW`, #11098). On lamp-52e6 after a reboot, before the
-network was up, every line was asked for, each failed at once and was
-asked once more: 134 pairs of failures in one second. Now the voice is
-asked for two and the rest wait for the next line's pass. A line that
-fails alone keeps none after it from being said. Test:
-`second_provider::tests::an_unreachable_voice_is_asked_for_two_fixed_lines_not_every_one`.
+rendered ahead by its voice. A pass stops at the first one that fails, and
+the rest wait as told under `ahead::Pause` below (#11098, lamp-52e6 after a
+reboot; lamp-a63e at its usage limit).
 
 The words are `language::FIXED_LINES`, one row per English line with its
 Vietnamese, Japanese, Chinese, Korean, French (#8381, the lamp's words
