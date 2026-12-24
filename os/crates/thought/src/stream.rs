@@ -162,6 +162,8 @@ pub struct View {
     pub due: Vec<String>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
+    /// When the oldest of those was chosen: none with none kept.
+    pub kept_since_us: Option<u64>,
     /// The `world/state` all this is from, whole, for the day's record alone (`day_rows`).
     pub world: Value,
 }
@@ -379,6 +381,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
+        kept_since_us: None,
         world: state.clone(),
     }
 }
@@ -964,9 +967,11 @@ pub struct Stream {
     /// thing was forgotten, or may be: their rows have ids and times and no words, and each says so on
     /// `thought/step` ([`Stream::free_words`]).
     withheld: Option<Withheld>,
-    /// The conversation is a fresh one since then: the newest line or note from before it that is
+    /// The conversation is a fresh one since then: lines, notes and kept moments from before it are
     /// still told.
     carried_us: Option<u64>,
+    /// When it was last polled: nothing it is told of before a fresh conversation is newer.
+    polled_us: u64,
 }
 
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
@@ -1061,6 +1066,7 @@ impl Stream {
             record: None,
             withheld: None,
             carried_us: None,
+            polled_us: 0,
         }
     }
 
@@ -1176,7 +1182,7 @@ impl Stream {
         self.felt = None;
         self.conversation = Conversation::new(opening);
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
-        self.carried_us = Some(self.told_at().max().unwrap_or(0));
+        self.carried_us = Some(self.polled_us);
         cut
     }
 
@@ -1200,10 +1206,11 @@ impl Stream {
             .chain(self.notes.iter().map(|(at_us, _)| *at_us))
     }
 
-    /// Lets go of `withheld` once nothing from before a fresh conversation is told.
-    fn free_words(&mut self) {
+    /// Lets go of `withheld` once nothing from before a fresh conversation is told: not a line, a
+    /// note, nor a moment it chose to keep, the oldest from `kept_since_us`.
+    fn free_words(&mut self, kept_since_us: Option<u64>) {
         if let Some(carried) = self.carried_us
-            && !self.told_at().any(|at_us| at_us <= carried)
+            && !(self.told_at().chain(kept_since_us)).any(|at_us| at_us <= carried)
         {
             self.withheld = None;
         }
@@ -1561,7 +1568,7 @@ impl Stream {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
         };
-        self.free_words();
+        self.free_words(view.kept_since_us);
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
             if let Some(why) = self.withheld {
@@ -1609,6 +1616,7 @@ impl Stream {
     /// One look: takes what arrived, and starts, cuts or ends a step. Call it often (every
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
+        self.polled_us = now_us;
         for line in &fresh.line_ids {
             if !self.unanswered.contains(line) {
                 self.unanswered.push(line.clone());

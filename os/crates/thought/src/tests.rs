@@ -490,7 +490,7 @@ fn awake() -> View {
         now: Default::default(),
         time: "09:32 on Tuesday".into(),
         due: vec!["- 09:30 mon-fri: coffee".into()],
-        kept: Vec::new(),
+        ..View::default()
     }
 }
 
@@ -533,6 +533,7 @@ async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let view = View {
         kept: vec!["9 s ago: \"a cake\" (kept with its picture, taken 1 s before)".into()],
+        kept_since_us: Some(1),
         ..awake()
     };
     stream.poll(1_000, &view, Fresh::default());
@@ -1473,6 +1474,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         seen_at_us: None,
         last_saw: None,
         felt: None,
+        withheld: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -3578,11 +3580,24 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
         held.iter()
             .all(|row| row.words.is_empty() && row.parts.is_empty())
     );
-    // A fresh conversation holds it no more.
+    // A fresh conversation holds it no more, but for a moment it chose to keep after that line.
     let cut = stream.afresh("opening".into());
     if cut.is_some() {
         assert_eq!(rows().last().unwrap().facts["ended"], "fresh_start");
     }
+    let keeping = View {
+        kept: vec!["9 s ago: \"what they said\" (kept with its picture)".into()],
+        kept_since_us: Some(11_000_000),
+        ..view.clone()
+    };
+    stream.poll(19_000_000, &keeping, Fresh::default());
+    let kept_told = rows();
+    assert!(!kept_told.is_empty());
+    assert!(
+        (kept_told.iter()).all(|row| row.withheld == Some(Withheld::Care) && row.words.is_empty())
+    );
+    // Cut, and the next step is told of nothing from before.
+    stream.poll(19_500_000, &View::default(), Fresh::default());
     stream.poll(20_000_000, &view, Fresh::default());
     let last = rows().pop().unwrap();
     assert_eq!((last.what.as_str(), last.withheld), ("asked", None));

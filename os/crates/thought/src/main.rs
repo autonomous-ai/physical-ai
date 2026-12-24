@@ -949,6 +949,7 @@ fn run(args: Args) -> Result<(), String> {
                 moments.came(&id, came);
             }
             view.kept = moments.told(now);
+            view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(ready) = moments.ready()
             {

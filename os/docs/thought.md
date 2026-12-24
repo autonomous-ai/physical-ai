@@ -481,8 +481,8 @@ the step was told. Nothing the stream does reads them, and no step waits for the
 - **`answered`:** all the model wrote, and how it ended.
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
   (`care` on `hearing/line`), and each one after a forget of one thing, since the conversation goes on and
-  may still say it. Both end with a fresh conversation, once nothing said or noted before it is
-  told either. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
+  may still say it. Both end with a fresh conversation, once nothing said or noted before it, nor a
+  moment it chose to keep before it, is told either. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
   out of the record too.
 - **Not in it:** the summaries of the day so far, and the descriptions of the pictures, which have their
   own day above. A summary is in the next step's text.
