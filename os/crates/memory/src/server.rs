@@ -305,7 +305,20 @@ impl Server {
         log: fn(&str),
     ) -> io::Result<()> {
         let steps = crate::pages::steps(&clock.bus(root)?)?;
-        self.keeping_pages_on(steps, pages, log)
+        self.keeping_pages_on(steps, pages, log)?;
+        // On the host's clock, as every ask of a page is. Not said, a reader keeps what it has.
+        let told = self.pages.clone().map(|pages| {
+            crate::pages::tell(
+                &pai_bus::Bus::new(root)?,
+                pages,
+                Arc::clone(&self.stop),
+                log,
+            )
+        });
+        if let Some(Err(_)) = told {
+            log("changed pages are not told: memory/pages could not be opened");
+        }
+        Ok(())
     }
 
     /// [`Self::keeping_pages`] on a reader of `thought/step` already open:

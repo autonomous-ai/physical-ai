@@ -64,13 +64,15 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
-`pai-world` only, and memory opens its store first). So memory is asked again in the background:
-1 s after a miss, then after twice as long each time, to every 30 s at most, until it has
-answered, then every hour. When the pages it gives differ from the
-opening's, they take the opening's place, and the conversation, its history and the day so far
-stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
-answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).
+**Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
+`memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
+it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
+person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`). So an
+opening made before memory was up gets its pages, a changed page reaches it within about a second,
+and the new yesterday comes with the day's turn. An ask that failed is made again at the next
+second's word. When the pages differ from the opening's, they take the opening's place, and the
+conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
+nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
@@ -82,10 +84,12 @@ second); what arrives during that ask came after the forget, and is told.
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
-program starts at once, so a list not given in those 5 s is asked again in the background as
-memory's pages are (after 1 s, up to every 30 s), never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
+`skills/changed` (contract 0.115) when a skill was added, changed, removed, or turned on or off,
+from its start and each second, and the list is asked for again in the background when that count
+isn't the one it has, never on a step's path. A list that differs takes its
 place at the opening's end, the day's parts and the conversation kept. The journal says "the
-skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
+skills' list not given yet" and, later, "the opening takes the skills' newer list: N
 skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
