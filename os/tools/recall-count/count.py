@@ -67,19 +67,23 @@ def table():
     after={r['key']:r for r in (load('after.json') if os.path.exists(P('after.json')) else [])}; rows=collections.defaultdict(list)
     for r in load('first.json'): k,w,_=ASKS[r['id']]; rows[k if k=='none' else k+(', on the list' if w in ON_LIST else ', not on it'),r['arm']].append(r)
     mid=lambda v: sorted(v)[len(v)//2] if v else '-'
-    print('| Lines | Memory | Looked | Used what was told | First word, ms (middle) | Failed |\n|---|---|---|---|---|---|')
+    print('| Lines | Memory | Looked | Used what was told | Said nothing | Wrote "[recall]" | First word, ms (middle) | Whole answer, ms (middle) | Failed |\n|---|---|---|---|---|---|---|---|---|')
     for kind in ('asked, on the list','asked, not on it','bears, on the list','bears, not on it','none'):
         for arm in ARMS:
-            look=used=bad=0; times=[]; rs=rows[kind,arm]
+            look=used=bad=empty=wrote=0; times=[]; ends=[]; rs=rows[kind,arm]
             for r in rs:
                 if 'failed' in r: bad+=1; continue
                 l=looked(r); a=after.get(r['key']) if l else r; look+=bool(l)
                 if a is None or 'failed' in a: bad+=1; continue
-                want=ASKS[r['id']][2]; used+=bool(want and re.search(want,a['words'],re.I))
+                # Its words before the look-up count too: the person hears both.
+                said=r['words']+' '+a['words'] if l else r['words']
+                empty+=not said.strip() and (bool(l) or not r['calls']); wrote+='[recall' in said.lower()
+                ends.append(r['end']+a['end'] if l else r['end'])
+                want=ASKS[r['id']][2]; used+=bool(want and re.search(want,said,re.I))
                 # Heard first: words said before the look-up, else the call's end and then the second ask's first word.
                 t=r['first'] if r['first'] else (r['end']+a['first'] if l and a['first'] else None)
                 if t: times.append(t)
-            print(f"| {kind} | {arm} | {look} of {len(rs)} | {used if kind!='none' else '-'} | {mid(times)} | {bad} |")
+            print(f"| {kind} | {arm} | {look} of {len(rs)} | {used if kind!='none' else '-'} | {empty} | {wrote} | {mid(times)} | {mid(ends)} | {bad} |")
 if __name__=='__main__':
     a=sys.argv[1:] or ['']
     {'first':lambda:first(int(a[1]) if len(a)>1 else 4),'asked':asked,'second':second,'table':table}.get(a[0],lambda:sys.exit(__doc__))()
