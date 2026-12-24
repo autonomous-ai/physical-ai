@@ -427,6 +427,9 @@ pub(super) struct KeptAnswer {
     /// it was asked while that line was open ([`ask_ahead`]), or that line was
     /// ended for it ([`answer_ready`]).
     goes_on: bool,
+    /// It is what comes after an answer `sayer` cut in its middle, asked while
+    /// `sayer` had no words: over once `sayer` has some.
+    rest: bool,
 }
 
 /// A kept answer to say in a line's place ([`take_answer`]).
@@ -490,6 +493,7 @@ pub(super) fn start_answer(
         stopped: Arc::clone(&stopped),
         from: None,
         goes_on: false,
+        rest: false,
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
@@ -520,10 +524,12 @@ pub(super) fn start_answer(
 }
 
 /// The agent's answer to `of` (`chat`), asked while the newer line `sayer` is
-/// still open: kept for that line to say, as one its start cut would be.
+/// still open: kept for that line to say, as one its start cut would be. `rest`
+/// is one that goes on with what `sayer` cut.
 pub(super) fn ask_ahead(
     shared: &Shared,
     (of, sayer): (u64, u64),
+    rest: bool,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) {
     let log = Arc::new(RoundLog::new());
@@ -541,6 +547,7 @@ pub(super) fn ask_ahead(
             stopped: Arc::default(),
             from: None,
             goes_on: true,
+            rest,
         });
     } else {
         task.abort();
@@ -775,11 +782,21 @@ pub(super) fn rest_goes_on(shared: &Shared, line: u64) {
     }
 }
 
+/// Whether what `line` would say goes on with an answer it cut in its middle.
+pub(super) fn is_the_rest(shared: &Shared, line: u64) -> bool {
+    shared.kept_answer.lock().is_ok_and(|slot| {
+        slot.as_ref()
+            .is_some_and(|kept| kept.sayer == line && kept.rest)
+    })
+}
+
 /// `line` had words after all: an answer it cut in its middle is over, as it
 /// is for a line whose words come in time.
 pub(super) fn rest_is_over(shared: &Shared, line: u64) {
     if let Ok(mut slot) = shared.kept_answer.lock() {
-        slot.take_if(|kept| kept.request < line && kept.sayer > line && kept.from.is_some());
+        slot.take_if(|kept| {
+            kept.request < line && kept.sayer > line && (kept.from.is_some() || kept.rest)
+        });
     }
 }
 

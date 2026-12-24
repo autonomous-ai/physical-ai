@@ -11837,9 +11837,10 @@ async fn spoken(
     // An answer older than this line, asked while it is open.
     let mut answer_waits = false;
     let mut told_ready = false;
+    let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
     let ahead = async {
         if settles_here {
-            agent_reply::asked_ahead(&shared, request).await;
+            agent_reply::asked_ahead(&shared, request, wordless).await;
         } else {
             std::future::pending::<()>().await;
         }
@@ -11869,7 +11870,10 @@ async fn spoken(
         }
         tokio::select! {
             () = &mut ahead, if !answer_waits => answer_waits = true,
-            Some(result) = next_listened(&mut listened) => words_heard.listened(result),
+            Some(result) = next_listened(&mut listened) => {
+                words_heard.listened(result);
+                tell_wordless.send_replace(words_heard.none_so_far());
+            }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
                     interim = Some(words.clone());
@@ -14206,7 +14210,8 @@ async fn spoken(
         let says_kept = if empty {
             heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            !asked_quiet(&text)
+            // Its words end an answer it cut in its middle.
+            !asked_quiet(&text) && !kept_round::is_the_rest(&shared, request)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle

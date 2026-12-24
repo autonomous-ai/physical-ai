@@ -576,3 +576,96 @@ async fn a_story_cut_by_one_sound_after_another_is_still_the_minds_to_go_on_with
         assert_eq!(*script.cuts.lock().unwrap(), cuts, "case {at}");
     }
 }
+
+/// A noise that goes on after it cut a story: the mind is asked what is said
+/// next as soon as speech to text has listened and found no word, while the
+/// noise is still heard, and that is said over it. A word of a person's in it
+/// ends the story.
+#[tokio::test]
+async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
+    for (at, (results, second, goes_on)) in [
+        (vec![(0.5, None)], "", true),
+        (
+            vec![(0.5, None), (1.0, Some(0.6))],
+            "Dinner is ready.",
+            false,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _thread = thread_held();
+        let base = 9_901 + 10 * at as u64;
+        let results = results
+            .into_iter()
+            .map(|(through, word_at)| net::Listened { through, word_at })
+            .collect();
+        let script = Arc::new(Script {
+            agent_route: true,
+            // The word is heard before what is said next is there.
+            first_event_after: Some(Duration::from_millis(200)),
+            heard: Mutex::new(
+                ["Tell me a story.", second]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            listened_to: Mutex::new([vec![], results].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        text("Once upon a time. The keeper lit the lamp."),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("The keeper lit it."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (told, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let why = (request == base).then_some(CalledWhy::Window);
+                told.take(verdict(&line, why, None));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        engine.submit(start(base));
+        engine.submit(audio(base, 1));
+        engine.submit(end(base));
+        let first = first_piece_sent(&mut engine, base).await;
+        engine.submit(start_cutting(base + 1, base, first + 1));
+        engine.submit(audio(base + 1, 1));
+        let mut ready = false;
+        while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), engine.next()).await {
+            if let ProviderOutput::AnswerReady {
+                request,
+                ready: now,
+            } = event
+            {
+                assert_eq!((request, now), (base + 1, true));
+                ready = true;
+                break;
+            }
+        }
+        assert_eq!(ready, goes_on, "case {at}");
+        engine.submit(end(base + 1));
+        let said = said_by(&mut engine, base + 1).await.concat();
+        let expected = if goes_on { "The keeper lit it." } else { "" };
+        assert_eq!(said, expected, "case {at}");
+        // Asked at most once more, told how much of the story was heard.
+        let cuts = script.cuts.lock().unwrap().clone();
+        assert!(!goes_on || cuts == [None, Some((base, 14))], "{cuts:?}");
+        assert!(cuts.len() <= 2, "case {at}: {cuts:?}");
+    }
+}

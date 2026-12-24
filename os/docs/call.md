@@ -135,7 +135,9 @@ far. A line in a care turn waits for the newer line's end. A stop, a pause or a
 mute lets the older one go.
 A sound that cut an answer in its middle, and is itself overtaken before it is
 judged, hands the rest on: the newer line asks the mind what is said now. If
-the first sound had words after all, the rest is let go.
+the first sound had words after all, the rest is let go. The mind is asked while the
+noise is still heard, once speech to text has listened to it and found no word,
+and goes on over it.
 Words of self-harm are asked whatever their verdict, and the turn that asks them
 is a care turn.
 

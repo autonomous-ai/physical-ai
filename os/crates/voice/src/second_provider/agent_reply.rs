@@ -120,7 +120,16 @@ pub(super) async fn answer(
 /// newer sound, is still open ([`overtaken`]). Done once the answer `request`
 /// may say in its place has words enough to begin; never, if there is none.
 /// A care turn's lines wait for `request`'s end, whose turn they mark.
-pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
+///
+/// An answer `request` itself cut in its middle is gone on with the same way,
+/// once speech to text has listened to `request` and found no word
+/// (`wordless`): the agent is asked what is said now under the line that answer
+/// is for, as `request` is no line yet. A stop, heard first, lets it all go.
+pub(super) async fn asked_ahead(
+    shared: &Shared,
+    request: u64,
+    mut wordless: tokio::sync::watch::Receiver<bool>,
+) {
     let mut older = shared.overtaken.take(request).await;
     let care = older.iter().any(|line| line.harm)
         || shared
@@ -146,7 +155,29 @@ pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
             earlier: older,
             care: false,
         });
-        kept_round::ask_ahead(shared, (line.request, request), chat);
+        kept_round::ask_ahead(shared, (line.request, request), false, chat);
+    } else if let Some(of) = kept_round::cut_in_part(shared, request) {
+        let listened = wordless.wait_for(|wordless| *wordless).await.is_ok();
+        let cut = shared
+            .cut_heard
+            .lock()
+            .ok()
+            .and_then(|cut| *cut)
+            .filter(|(cut, _)| *cut == of);
+        if listened && cut.is_some() && kept_round::cut_in_part(shared, request) == Some(of) {
+            eprintln!(
+                "pai-voice second: request {request}: a sound with no words so far cut request {of}'s answer from the agent: the agent is asked now what is said next"
+            );
+            let chat = shared.services.agent_chat(AgentLine {
+                request: of,
+                words: String::new(),
+                why: pai_msgs::CalledWhy::Window,
+                cut,
+                earlier: Vec::new(),
+                care: false,
+            });
+            kept_round::ask_ahead(shared, (of, request), true, chat);
+        }
     }
     if let Some(mut answer) = kept_round::coming_answer(shared, request) {
         let mut pieces = Pieces {
