@@ -875,7 +875,7 @@ impl Attention {
     /// (past [`CALLED_US`], no conversation open), and once for each line they
     /// are heard to begin: that is how the lamp shows it heard them, before it
     /// knows a word. Never for one who only faces
-    /// it (sitting there is no turn), and once: the same person kept for the
+    /// it while someone was in view already (sitting there is no turn), and once: the same person kept for the
     /// same reason asks nothing more, so a nod while they talk still plays. Nobody
     /// in view forgets the last ask, so someone who comes back is turned to
     /// again. The id is never made twice: `boot` (the kernel's boot id, or the
@@ -896,7 +896,10 @@ impl Attention {
         {
             *why = held.why;
         }
-        if held.why == Why::Facing {
+        // With nobody in view before them, who is held now has just come, also
+        // when they look at the lamp as they do.
+        let came = self.asked.is_none();
+        if held.why == Why::Facing && !came {
             return None;
         }
         let new_person = self
@@ -918,7 +921,9 @@ impl Attention {
         if !new_person && !called_now && !heard_now {
             return None;
         }
-        let why = if new_person || called_now {
+        let why = if came && held.why == Why::Facing {
+            Why::Arrived
+        } else if new_person || called_now {
             held.why
         } else {
             Why::Heard

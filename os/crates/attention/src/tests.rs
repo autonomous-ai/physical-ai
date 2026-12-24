@@ -997,6 +997,26 @@ fn someone_who_comes_back_is_turned_to_again_under_a_new_id() {
     assert_eq!(again.id, format!("attention-0f3cboot-{}-2", T0 + 3 * S));
 }
 
+/// Someone who comes to an empty desk already looking at the lamp has come: they are turned to
+/// once, and sitting there facing it asks nothing more (the virtual lamp's first-arrival-awake,
+/// 24 Dec: the head never moved).
+#[test]
+fn someone_who_comes_already_facing_the_lamp_is_turned_to_once() {
+    let mut attention = Attention::new();
+    let there = || vec![looking(face("f1", 0.3, 0.3))];
+    for came in [T0, T0 + 20 * S] {
+        look(&mut attention, came, there());
+        assert_eq!(focus(&mut attention, came), on("f1", Why::Facing));
+        assert_eq!(asked(&mut attention, came).unwrap().0, "arrived");
+        for later in 1..8 {
+            look(&mut attention, came + later * S, there());
+            assert_eq!(asked(&mut attention, came + later * S), None, "{later}");
+        }
+        look(&mut attention, came + 10 * S, vec![]);
+        assert_eq!(asked(&mut attention, came + 10 * S), None);
+    }
+}
+
 /// Started again on the same boot, its count begins again but its ids don't:
 /// `pai-act` would pass over a turn whose id it has seen.
 #[test]
@@ -1022,7 +1042,7 @@ fn a_sound_of_the_room_takes_nobody_while_the_stream_is_elsewhere() {
     let mut attention = Attention::new();
     let there = || looking(face("a", 0.3, 0.3));
     look(&mut attention, T0, vec![there()]);
-    assert_eq!(asked(&mut attention, T0), None);
+    assert_eq!(asked(&mut attention, T0).unwrap().0, "arrived");
     let mut at = T0 + S;
     for sound in 0..20 {
         at = T0 + (1 + 10 * sound) * S;
@@ -1277,7 +1297,9 @@ fn someone_already_there_is_turned_to_as_each_line_of_theirs_begins() {
     let mut attention = Attention::new();
     let there = || vec![looking(face("f1", 0.3, 0.3))];
     look(&mut attention, T0, there());
-    assert_eq!(asked(&mut attention, T0), None, "facing is no turn");
+    // They came: one look. Facing it afterwards is no turn.
+    assert_eq!(asked(&mut attention, T0).unwrap().0, "arrived");
+    assert_eq!(asked(&mut attention, T0 + 100 * MS), None);
     attention.take(T0);
     let mut at = T0 + S;
     for line in ["l1", "l2"] {
@@ -1357,6 +1379,7 @@ fn a_line_turns_nobody_while_the_lamp_speaks_nor_after_its_names_first_sign() {
     let mut attention = Attention::new();
     let there = || vec![looking(face("f1", 0.3, 0.3))];
     look(&mut attention, T0, there());
+    assert_eq!(asked(&mut attention, T0).unwrap().0, "arrived");
     attention.lamp_speaks(true);
     attention.line_heard("l1", T0);
     assert_eq!(asked(&mut attention, T0), None);
