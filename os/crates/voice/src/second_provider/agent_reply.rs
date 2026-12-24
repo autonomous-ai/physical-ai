@@ -214,6 +214,14 @@ async fn say_kept_pieces(
 /// touch that opened the window is told as the window.
 fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     use pai_msgs::CalledWhy;
+    // As `pai-call` settled it (contract 0.114).
+    let settled = playback.shared.settled.as_ref();
+    if let Some(why) = settled
+        .and_then(|settled| settled.now(playback.request))
+        .and_then(|verdict| verdict.called.why)
+    {
+        return why;
+    }
     let led = || {
         let led = playback.shared.name_led.as_ref();
         led.is_some_and(|led| led(playback.request))

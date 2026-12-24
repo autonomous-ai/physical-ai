@@ -2591,9 +2591,10 @@ async fn a_short_line_held_is_never_journaled_and_one_answered_is() {
 
 /// Brain v3's `hearing/line`: in talk between people the next line often
 /// begins before the last one's words are back. Its turn is over, it asks
-/// and says nothing, and its words are still told, by its own number; not a
-/// short line's, whose sound all went first in the next one's; and none
-/// after a stop, or a change of the privacy switch.
+/// and says nothing, and its words are still told, by its own number. Told
+/// too, as having none, so that nobody waits for them: a short line, whose
+/// sound all went first in the next one's, and one before a stop or a change
+/// of the privacy switch.
 #[tokio::test(start_paused = true)]
 async fn a_line_the_next_one_began_before_its_words_is_still_told() {
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2614,13 +2615,10 @@ async fn a_line_the_next_one_began_before_its_words_is_still_told() {
         });
         let judged = Judged::default();
         let (engine, now) = lamp(&played, true, &judged);
-        let told: Arc<Mutex<Vec<(u64, String, bool)>>> = Arc::default();
+        let told: Arc<Mutex<Vec<(u64, String)>>> = Arc::default();
         let every = told.clone();
-        let mut engine = engine.telling_every_line(Arc::new(move |request, words, on_the_bus| {
-            every
-                .lock()
-                .unwrap()
-                .push((request, words.to_owned(), on_the_bus));
+        let mut engine = engine.telling_every_line(Arc::new(move |request, words| {
+            every.lock().unwrap().push((request, words.to_owned()));
         }));
         engine.privacy((true, 1, true, 1));
         engine.submit(start(1));
@@ -2647,10 +2645,8 @@ async fn a_line_the_next_one_began_before_its_words_is_still_told() {
         let said = "heard:shall we eat at eight?";
         assert!(!heard.iter().any(|label| label == said), "{heard:?}");
         assert!(asked(&played).is_empty(), "{blocks} {then:?}");
-        let mut expected = vec![(2, "yes, let's.".to_owned(), true)];
-        if first {
-            expected.insert(0, (1, "shall we eat at eight?".to_owned(), false));
-        }
+        let of_1 = if first { "shall we eat at eight?" } else { "" };
+        let expected = [(1, of_1.to_owned()), (2, "yes, let's.".to_owned())];
         assert_eq!(*told.lock().unwrap(), expected, "{blocks} {then:?}");
     }
 }
