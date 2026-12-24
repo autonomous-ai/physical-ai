@@ -109,6 +109,17 @@ async fn words_on_the_way_are_told_and_not_judged_here() {
     }
 }
 
+/// A line longer than the sound kept for the next one, so that its words come
+/// on their own: a shorter one's all goes first in the next line's.
+async fn long_line(engine: &mut Engine, request: u64) {
+    engine.submit(start(request));
+    for sequence in 1..=(KEPT_SAMPLES / pai_audio::CAPTURE_SAMPLES) as u64 + 1 {
+        engine.submit(audio(request, sequence));
+        tokio::task::yield_now().await;
+    }
+    engine.submit(end(request));
+}
+
 /// hear-m2's 10:19:58 (#12464, 24 Dec): a request's words came back after a
 /// newer sound had begun, and nothing was asked. Settled as called, it is asked
 /// in the newer line's turn, once: alone when that one had no words or was not
@@ -159,9 +170,7 @@ async fn a_called_line_overtaken_by_a_newer_one_is_still_asked() {
                 }
             }))
             .settling(settled);
-        engine.submit(start(base));
-        engine.submit(audio(base, 1));
-        engine.submit(end(base));
+        long_line(&mut engine, base).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         engine.submit(start(base + 1));
         engine.submit(audio(base + 1, 1));
@@ -216,11 +225,13 @@ async fn two_called_lines_overtaken_in_turn_are_both_asked() {
         }))
         .settling(settled);
     for request in base..base + 3 {
-        engine.submit(start(request));
-        engine.submit(audio(request, 1));
-        engine.submit(end(request));
         if request < base + 2 {
+            long_line(&mut engine, request).await;
             tokio::time::sleep(Duration::from_millis(300)).await;
+        } else {
+            engine.submit(start(request));
+            engine.submit(audio(request, 1));
+            engine.submit(end(request));
         }
     }
     turn_within(&mut engine, Duration::from_secs(5)).await;
