@@ -39,7 +39,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone",
+           "thought-looks-alone", "seam-one-giver",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -362,6 +362,26 @@ def without_its_words(message):
     return payload
 
 
+def acts_done(messages):
+    """The acts that were done, or begun and cut, as each actor's `robot/outcome` says."""
+    return [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") in ("did", "cut")]
+
+
+def turnless(messages):
+    """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
+    or `follows` (the stage 1 seam: `pai-act` the only turn-giver)."""
+    turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
+    return [m for m in acts_done(messages) if not {m.payload.get("ask"), m.payload.get("cause")} & turned]
+
+
+def acts_by_actor(outcomes):
+    counts = {}
+    for m in outcomes:
+        name = f"{m.payload.get('who')} {m.payload.get('what')}"
+        counts[name] = counts.get(name, 0) + 1
+    return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -384,6 +404,10 @@ def common(messages, report, speed=1.0):
     report.check(not twice, "one-outcome-per-ask",
                  f"{len(asks)} asks, each ended once" if not twice
                  else f"{len(twice)} asks ended more than once ({ns([m for ms in twice for m in ms])})")
+    if on(messages, "act/turns"):
+        free = turnless(messages)
+        if free:
+            report.say("WARN", "one-turn-giver", f"{len(free)} of {len(acts_done(messages))} acts done with no turn from `pai-act`: {acts_by_actor(free)}")
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
@@ -2594,6 +2618,24 @@ def scene_thought_learned(messages, report, args, requests):
             later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
             told = [r for r in later if re.search(rf"\b{what}, \d", newest_text(r))]
             report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{what}`")
+
+
+# The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
+GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", "say"), ("the dance", "body", "move.dance_"))
+
+
+def scene_seam_one_giver(messages, report, args, requests):
+    """Seam 1: every act done has a turn from `pai-act`, whichever program wanted it."""
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+    acts = acts_done(messages)
+    for name, who, what in GIVER_WAYS:
+        mine = [m for m in acts if m.payload.get("who") == who and str(m.payload.get("what", "")).startswith(what)]
+        report.check(bool(mine), "case-" + name.split()[-1], f"{name} was done {len(mine)} time(s)" if mine
+                     else f"{name} was never done, so the scene doesn't make its case")
+    free = turnless(messages)
+    report.check(not free, "one-turn-giver", f"each of {len(acts)} acts had its turn from `pai-act`" if not free
+                 else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)}")
 
 
 JOKE_WORDS = "trust atoms"

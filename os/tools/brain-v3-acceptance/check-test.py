@@ -1499,6 +1499,36 @@ def looks_alone_test():
     expect("thought-looks-alone: talk to nobody fails", run(looks_alone_scene(talks=True)), 1, "FAIL says-nothing")
 
 
+def giver_scene(free=(), missing=None):
+    """The stream's nod, the talker's words and the dance it started, each with its turn but those in `free`."""
+    r = Recording().world(4.0)
+    for at, ident, cause, who, what in ((17.0, "s3-0", "s3", "body", "move.nod"), (28.0, "d1-a1", "l-1", "voice", "say"),
+                                        (55.0, "skills-run-2", "d2-a1", "body", "move.dance_groove")):
+        if ident == missing:
+            continue
+        if ident not in free:
+            asked = "d2-a1" if ident.startswith("skills") else ident
+            r.add(at - 2, "act/turns", {"id": asked, "cause": cause, "from": "thought", "kind": "body", "turn": "given", "why": None})
+        r.outcome(at, ident, cause, who=who, what=what, took_ms=1000)
+    r.add(18.0, "act/turns", {"id": "s4-0", "cause": "s4", "from": "thought", "kind": "body", "turn": "passed", "why": "busy"})
+    return r
+
+
+def giver_test():
+    run = lambda r: r.run("seam-one-giver")
+    expect("seam-one-giver: passes, a skill's move by the turn its run had", run(giver_scene()), 0, "PASS one-turn-giver")
+    expect("seam-one-giver: words with no turn fail", run(giver_scene(free=("d1-a1",))), 1, "1 of 3 had none: voice say 1")
+    expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("skills-run-2",))), 1, "FAIL one-turn-giver")
+    expect("seam-one-giver: no dance is no case", run(giver_scene(missing="skills-run-2")), 1, "FAIL case-dance")
+    r = giver_scene()
+    r.outcome(20.0, "s4-0", "s4", who="body", what="move.lean")
+    expect("seam-one-giver: an act done though passed over fails", run(r), 1, "FAIL one-turn-giver")
+    r = giver_scene(free=("d1-a1",))
+    r.outcome(21.0, "x-1", None, who="light", what="light", outcome="dropped")
+    expect("seam-one-giver: one never done needs no turn", run(r), 1, "1 of 3 had none")
+    expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1554,6 +1584,7 @@ def main():
     first_joke_test()
     look_stays_test()
     looks_alone_test()
+    giver_test()
     learned_test()
     note_test()
     first_minute_test()
