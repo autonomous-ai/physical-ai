@@ -8,10 +8,12 @@ elbow on its support, the head raised). One servo at a time goes to and fro over
   - if it stays away, the servo goes on slowly, and the angle where the power is back is written down;
   - the servos that lost it come back limp: they get their place again, then the test goes on.
 It feels its way: up to 200 counts a second a moving servo that drives over 30 % (shoulder and elbow 35 %) for 0.15 s has
-met something, and the test ends there. Slow moves need 9 to 20 % (lamp-a024). So run it slow before it goes fast.
+met something: it stops there. The base yaw and the wrist then stay 10 degrees short of that place, also in the later, faster
+steps (WIRE_FREE, a file with the free range); for any other servo the test ends. Slow moves need 9 to 20 % (lamp-a024). So
+run it slow before it goes fast.
 Every read goes to CSV (WIRE_CSV, or servo-bench/slow-TIME.csv). A strain, 60 C, a power away for 60 s, or SIGTERM: it folds
 slowly and all five let go. The last lines, SLOW ..., say it for each servo."""
-import os, re, select, signal, socket, statistics, subprocess, sys, termios, time
+import json, os, re, select, signal, socket, statistics, subprocess, sys, termios, time
 
 ID = sys.argv[1]; PASSES = int(sys.argv[2]) if len(sys.argv) > 2 else 3; SPEED = int(sys.argv[3]) if len(sys.argv) > 3 else 100
 ONLY = [int(x) for x in sys.argv[4].split(",")] if len(sys.argv) > 4 else [4, 5, 1, 2, 3]
@@ -53,6 +55,9 @@ stop = [None]
 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
     signal.signal(sig, lambda n, _f: stop.__setitem__(0, stop[0] or f"stopped ({signal.Signals(n).name})"))
 pos, seen, lost, over, touch, warm, moving = {}, {}, {}, {}, {}, {i: [] for i in FOLD}, [0]
+met, free, FREE = [], {}, os.environ.get("WIRE_FREE")
+if FREE and os.path.exists(FREE):
+    free = {int(k): v for k, v in json.load(open(FREE)).items()}
 low, missed = set(), [0]   # seen under 9 V since the last look at it; short silences of a servo that kept its power
 
 
@@ -75,7 +80,11 @@ def look():
         over[sid] = over.get(sid, 0.0) + min(dt, 0.2) if load > 500 else 0.0
         touch[sid] = touch.get(sid, 0.0) + min(dt, 0.05) if sid == moving[0] and SPEED <= 200 and load > (350 if sid in (2, 3) else 300) else 0.0
         if touch[sid] >= 0.15 and not stop[0]:
-            goal(sid, at, 100); stop[0] = f"{NAME[sid]}: something is in its way at {deg(sid, at)}, load {load / 10:.0f} %"
+            goal(sid, at, 100); touch[sid] = 0.0; what = f"{NAME[sid]}: something is in its way at {deg(sid, at)}, load {load / 10:.0f} %"
+            if sid in (1, 4):
+                met.append((at, what))
+            else:
+                stop[0] = what
         warm[sid] = warm[sid][-60:] + [temp]
         if over[sid] >= 1.0:
             stop[0] = stop[0] or f"{NAME[sid]}: strain, load {load} at {at}"
@@ -128,12 +137,24 @@ def drop(joint, way, target):
 
 
 def sweep(joint, lo, hi):
-    moving[0] = joint; out, done, target = [], {1: 0, -1: 0}, lo
+    if joint in free:
+        lo, hi = max(lo, free[joint][0]), min(hi, free[joint][1])
+    met.clear(); moving[0] = joint; out, done, target, hits = [], {1: 0, -1: 0}, lo, 0
     goal(joint, target, SPEED); limit = (hi - lo) / SPEED + 15; since = time.time()
     say(f"{NAME[joint]} alone, {deg(joint, lo)} to {deg(joint, hi)}, {PASSES} times each way")
     while not stop[0] and min(done.values()) < PASSES:
         look(); way = 1 if target == hi else -1
-        if lost:
+        if met:   # stay 10 degrees short of it from now on
+            at, what = met.pop(); hits += 1
+            if target == hi:
+                hi = at - 114
+            else:
+                lo = at + 114
+            say(f"{what}; from now on it turns from {deg(joint, lo)} to {deg(joint, hi)}")
+            if hits > 3 or hi - lo < 680 or not lo + 60 <= FOLD[joint] <= hi - 60:
+                stop[0] = stop[0] or f"{NAME[joint]}: not enough free room ({deg(joint, lo)} to {deg(joint, hi)})"; break
+            free[joint] = [lo, hi]; target = lo if target > lo and at > (lo + hi) / 2 else hi; goal(joint, target, SPEED); since = time.time()
+        elif lost:
             x = drop(joint, way, target); out += [x] if x else []; goal(joint, target, SPEED); since = time.time()
         elif abs(pos[joint] - target) <= 15:
             done[way] += 1; target = lo if target == hi else hi; goal(joint, target, SPEED); since = time.time()
@@ -198,5 +219,9 @@ finally:
     csv.close()
 if missed[0]:
     lines.append(f"{missed[0]} short silences of a servo that kept its power (missed answers, not a loose wire)")
+if free:
+    lines.append("free room: " + ", ".join(f"{NAME[i]} {deg(i, a)} to {deg(i, b)}" for i, (a, b) in sorted(free.items())))
+    if FREE:
+        json.dump(free, open(FREE, "w"))
 print("\n".join(lines), flush=True)
 sys.exit(1 if why else 0)

@@ -17,11 +17,11 @@ B=lamp-body; [ -f "$U/pai.target" ] && [ ! -L "$U/pai.target" ] && B=pai-body
 BF=$RUN/lamp-test/hold-body; BH=$RUN/systemd/system/$B.service.d/zz-bench-hold.conf
 systemctl stop lamp-update; mkdir -p "${BF%/*}" "${BH%/*}"; : > "$BF"; printf '[Unit]\nConditionPathExists=!%s\n' "$BF" > "$BH"; systemctl daemon-reload; systemctl stop $B
 systemctl is-active -q $B && end "STOPPED: $B did not stop"
-echo "servo,speed,up,drops_up,down,drops_down,at,lost" > "$D/result.csv"; n=0
+echo "servo,speed,up,drops_up,down,drops_down,at,lost" > "$D/result.csv"; n=0; export WIRE_FREE=$D/free.json
 step() {   # PASSES SPEED SERVOS
   n=$((n + 1)); say "servo ${3//,/, } alone, $((($2 * 360 + 2048) / 4096)) degrees a second, $1 times each way"
   WIRE_CSV="$D/reads-$n.csv" python3 -u "$H/wire-slow.py" "$ID" "$1" "$2" "$3" > "$D/step-$n.log" 2>&1; r=$?
-  grep -E 'DROP|stopped|NOT|not |power away' "$D/step-$n.log" | sort -u; sed -n 's/^ROW //p' "$D/step-$n.log" >> "$D/result.csv"; gzip -f "$D/reads-$n.csv" 2>/dev/null
+  grep -E 'DROP|stopped|NOT|not |power away|in its way|free room' "$D/step-$n.log" | sort -u; sed -n 's/^ROW //p' "$D/step-$n.log" >> "$D/result.csv"; gzip -f "$D/reads-$n.csv" 2>/dev/null
   [ $r = 0 ] || end "STOPPED: $(grep -E 'stopped|only|not |another' "$D/step-$n.log" | tail -1 | cut -c1-200)"
 }
 [ "$HOW" = quick ] || step 3 100 4,5,1,2,3

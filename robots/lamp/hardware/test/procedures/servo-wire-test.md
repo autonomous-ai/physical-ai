@@ -12,8 +12,10 @@ movement slow, each servo a time, check when in drop".
   the head pitch servo can go) and refuses a v1 arm before anything moves.
 - The lamp on a flat desk, 40 cm free all around, also behind it: the arm
   reaches 29 cm from the middle of the base. Without a person there it still
-  feels its way: the slow part ends at the first light touch (`STOPPED`,
-  "something is in its way"), so never run `quick` in a place nobody has seen.
+  feels its way: at a light touch the base or the wrist stops and from then on
+  stays 10 degrees short of that place ("free room"); any other servo ends the
+  test. So never run `quick` in a place nobody has seen.
+- Lamps that stand side by side: one after the other, never two at once.
 - A lamp that stands is folded first.
 - Hands off until it says that the arm is folded. It moves by itself.
 - The lamp's ID and address on a network this Mac reaches.
