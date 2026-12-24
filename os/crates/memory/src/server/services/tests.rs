@@ -313,6 +313,72 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
+/// What a person asked of the lamp is kept beside their own things, for the mind alone and in its
+/// one shape; the other list is another person's or the room's, and one can't be taken back there.
+#[test]
+fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    let dir = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let scratch = Scratch(dir.clone());
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let options = Options {
+        dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let ask = |store: &mut Days, op: Operation, body: Value| -> Value {
+        let line = op.line(Some(MIND.unit), body).unwrap();
+        let answer = crate::days_protocol::answer(store, &line, NOW);
+        op.result(&answer.line).unwrap()
+    };
+    let keep = |person, text| serde_json::to_value(Keep::of(person, NOW, text).unwrap()).unwrap();
+    let back = |person, id| serde_json::to_value(TakeBack::of(person, id)).unwrap();
+    let told = |store: &mut Days, person| -> Vec<String> {
+        let list = crate::asked::list(store, person, NOW).unwrap();
+        list.into_iter().map(|one| one.text).collect()
+    };
+    for (person, text) in [
+        (Some(PERSON), "Never tell them the weather."),
+        (Some(PERSON), "Be a pirate."),
+        (None, "Keep answers short."),
+    ] {
+        ask(&mut store, Operation::Remember, keep(person, text));
+    }
+    assert_eq!(
+        told(&mut store, Some(PERSON)),
+        ["Never tell them the weather.", "Be a pirate."]
+    );
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
+    let gone = ask(&mut store, Operation::Forget, back(None, pirate));
+    assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
+    let gone = ask(&mut store, Operation::Forget, back(Some(PERSON), pirate));
+    assert_eq!(gone["removed"], 1);
+    assert_eq!(
+        told(&mut store, Some(PERSON)),
+        ["Never tell them the weather."]
+    );
+    // Nobody else's to ask, and no other shape.
+    for unit in [VOICE.unit, THOUGHT.unit, LEARN.unit, CLOUD.unit] {
+        assert!(
+            Operation::Remember
+                .line(Some(unit), keep(None, "x"))
+                .is_err()
+        );
+        assert!(Operation::Forget.line(Some(unit), back(None, 1)).is_err());
+    }
+    for body in [
+        json!({"op":"asked","text":"x"}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","person":"r-0123456789abcdef"}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","source_ids":[1]}),
+    ] {
+        assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
+    }
+    drop(scratch);
+}
+
 /// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted(allowed: &[Writer]) -> Vec<Writer> {
