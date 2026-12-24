@@ -1781,6 +1781,25 @@ def need_focus_test():
     expect("seam-need-focus: no question first is no case", run(asked=False), 1, "FAIL case-asked-first")
 
 
+def looks_line_test():
+    def run(begins, asks=10, look_s=1.6):
+        r = Recording().world(4.0)
+        for i in range(asks):
+            r.add(14.0 + i, "attention/focus", {"track": f"scene{i}", "why": "arrived"})
+            r.add(14.0 + i, "act/request", {"id": f"attention-{i}", "from": "attention", "cause": "attention",
+                                            "action": {"kind": "body", "what": "look"}}, source="attention")
+        for i, at in begins:
+            r.outcome(at + look_s, f"attention-{i}", "attention", who="body", what="move.look_at_face", outcome="did",
+                      took_ms=int(look_s * 1000))
+        return r.world(45.0).run("seam-looks-line")
+    expect("seam-looks-line: only the newest asked for is played, passes", run([(0, 14.1), (1, 15.7), (3, 17.4), (9, 23.2)]), 0,
+           "PASS newest-played")
+    expect("seam-looks-line: each played in its turn, later and later, fails", run([(i, 14.1 + 1.65 * i) for i in range(10)]), 1,
+           "FAIL newest-played")
+    expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
+    expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -1993,6 +2012,7 @@ def main():
     forget_test()
     same_ask_test()
     need_focus_test()
+    looks_line_test()
     learned_test()
     note_test()
     first_minute_test()

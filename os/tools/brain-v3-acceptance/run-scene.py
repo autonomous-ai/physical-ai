@@ -145,6 +145,8 @@ SCENES = {
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
+    "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", THOUGHT_LOOK_STAYS)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),

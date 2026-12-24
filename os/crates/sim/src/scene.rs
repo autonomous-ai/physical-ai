@@ -294,6 +294,8 @@ pub enum Act {
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// The same face under a new id, as the eyes give one they lost and found again.
+    NewFace,
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     /// The lamp's privacy slide, moved.
@@ -362,6 +364,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("face", "new") => Act::NewFace,
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
@@ -373,7 +376,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -428,6 +431,8 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// Which id the eyes have for the face: one more at each `face new`.
+    face: u32,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -1144,6 +1149,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
                     if out.mute.is_none() {
@@ -1191,7 +1197,7 @@ pub fn play_with(
             vec![Face {
                 pitch: None,
                 looking: None,
-                id: "scene0".to_owned(),
+                id: format!("scene{}", person.face),
                 xmin: 0.3 + side,
                 ymin: 0.2,
                 xmax: 0.7 + side,
@@ -1880,6 +1886,32 @@ mod tests {
         );
         assert!(parse("0:40 remind 0:30 too late").is_err());
         assert!(parse("0 remind 0:30").is_err());
+    }
+
+    /// `face new` is the same face in the same place under the next id.
+    #[test]
+    fn a_face_gets_a_new_id_as_the_eyes_find_it_again() {
+        let dir = folder("face");
+        let events = parse("0 arrive\n0:05 face new\n0:10 face new\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::NewFace);
+        assert!(parse("0:05 face old").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let face = |bus: &Bus| -> Option<(String, f32)> {
+            let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
+            faces.faces.first().map(|face| (face.id.clone(), face.xmin))
+        };
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                seen.push((at.as_secs(), face(&bus)));
+            }
+            true
+        })
+        .unwrap();
+        let id = |n: u32| Some((format!("scene{n}"), 0.3));
+        assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A face looks at the lamp until `look away`, and again from `look back`,
