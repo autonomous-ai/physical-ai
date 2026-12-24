@@ -37,9 +37,7 @@ for f in journal self migration-active; do P test -e $R/$f.json && no "lampOS is
 systemctl is-active -q lamp-product-migration.service && no "the rename is under way: wait until it is done"
 parts=$(systemctl show -p ConsistsOf --value $T.target) || no "lampOS parts could not be read to stop them"
 P test -x $SETUP || no "no $SETUP: nothing stopped, not reset"
-# the factory run's hold on updates (tools/lamp-updates.sh), left by a run that was cut: the reset starts lamp-update
-P rm -f /var/lib/lamp-test/updates-held $U/lamp-update.service.d/zz-factory-hold.conf
-P systemctl daemon-reload
+# No daemon-reload here: on a set-up lamp it can have the path unit start lamp-body, with torque on, after a run let it go.
 P systemctl stop $T-setup-done.path || no "$T-setup-done.path did not stop: not reset"
 # shellcheck disable=SC2086  # the parts are a space-separated unit list
 P systemctl stop $T.target $parts || no "lampOS did not stop: not reset"
@@ -47,6 +45,13 @@ P systemctl reset-failed lamp-setup-wipe 2>/dev/null
 P systemd-run --no-block --collect --unit=lamp-setup-wipe --property=Type=oneshot \
   $SETUP reset-now --plan $ETC/setup/reset-plan.json --enable >/dev/null 2>&1 \
   || no "the reset unit did not start: hold the button 5 s"
+# The bench's hold on lampOS's updates (tools/lamp-updates.sh) ends with every factory reset, by the lamp's own button too:
+# its file is in a folder the reset empties. That file is left to it: a name that goes while the reset empties its folder
+# stops the reset half way. Here its drop-in goes, which a customer's lamp has no use for, and the file of kits before this
+# one, which no reset reaches.
+P rm -f /var/lib/lamp-test/updates-held $U/lamp-update.service.d/zz-factory-hold.conf
+[ $T = pai ] && P rm -f /etc/lampOS/kit/updates-held   # the renamed reset empties the folder's new name
+P rm -f /run/lamp-test/factory-body-off   # a cut run's: the lamp's body may start at the next set-up
 # Only a boot starts the path unit again: a lamp reset here and set up without being switched off had no voice, body or
 # app (23 Dec). Started once the wipe is over, it waits for the next set-up.
 P systemd-run --collect --on-active=180 --unit=factory-path-again /usr/bin/systemctl start $T-setup-done.path >/dev/null 2>&1

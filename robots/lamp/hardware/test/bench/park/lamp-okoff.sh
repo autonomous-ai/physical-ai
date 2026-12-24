@@ -13,6 +13,6 @@ for id in $U; do lsusb | grep -q $id || bad="$bad missing-$id"; done
   arecord -l 2>/dev/null | grep -q sndi2s4 || bad="$bad no-room-mic-sndi2s4"; }
 grep -q "^PASS" /var/lib/lamp-test/factory-run.status 2>/dev/null || bad="$bad factory-not-passed"
 test -e /var/lib/lampos-setup/done && bad="$bad still-set-up"
-test -e /var/lib/lamp-test/updates-held && bad="$bad updates-held"   # tools/lamp-updates.sh: it would never update
+for f in /etc/lampOS/kit/updates-held /var/lib/lamp-test/updates-held; do test -e $f && bad="$bad updates-held"; done   # tools/lamp-updates.sh: it would never update
 [ "$V2" ] || grep -qs "sset Speaker" /etc/systemd/system/lamp-cmedia-speaker.service.d/*.conf || bad="$bad no-speaker-level"
 echo "VERDICT: powered off on the lead's order (not a ship verdict); notes:${bad:- none}"; systemctl poweroff

@@ -49,13 +49,15 @@
 # A passed v2 unset run ends with hatv2/hatv2-setup.sh (HATV2_*): what the
 # lamp needs to run lampOS until lampOS has v2 support (#9865).
 #
-# The bench script that starts the run sends which kit it is (KIT=<commit>,
-# recorded) and the end0 address of the board it is for (END0): on any other
-# board the run stops with nothing written.
+# lampOS's own updates are held from the run's first step on, and stay held
+# when it ends (lamp-updates.sh). The bench script that starts the run sends
+# which kit it is (KIT=<commit>, recorded) and the end0 address of the board
+# it is for (END0): on any other board the run stops with nothing written.
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
-# device-tests.sh, hatv2/; the prompts in /var/lib/lamp-test/prompts.
+# device-tests.sh, lamp-updates.sh, hatv2/; the prompts in
+# /var/lib/lamp-test/prompts.
 # Each unset and selftest run, pass or fail, ends by sending the record to the
 # Device Tests API (device-tests.sh; the key in /run/lamp-test, never kept).
 # As root.
@@ -211,22 +213,81 @@ keep_run() {
 }
 trap report EXIT
 
+# --- what an unset run holds, and lets go when it ends (cleanup, armed before anything is held) ---
+stage=waiting                               # run: the updates are held, and parts of the lamp may be stopped
+voice_on=no; input_pid=""
+amp_pid=""                                  # HAT v2: the amp's holder
+V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
+# The voice holds the C-Media speaker (device_speaker), so every prompt failed
+# "Device or resource busy" while it ran (build 10824 runs it unset, lamp-9224
+# 9 Nov): it is stopped for the run and started again at the end, pass or fail.
+# Called again after the speaker step: restarting lamp-cmedia-speaker brings
+# the voice back within seconds (lamp-9224, 9 Nov).
+quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
+# The lamp's body may not start before the run says so: each daemon-reload can have lampos-setup-done.path start every
+# stopped part of a set-up lamp again (lamp-fd08, 10 Dec), with hands in the arm. lamp-updates.sh puts the condition on it
+# before the run's first reload ("hold body"); these two only move the file it looks at, /run's, gone at the next boot.
+BODY_OFF=/run/lamp-test/factory-body-off
+body_off() { mkdir -p "${BODY_OFF%/*}" && : >"$BODY_OFF"; }
+body_may_start() { rm -f "$BODY_OFF"; }
+# lamp-body leaves all five servos holding when it is stopped, by design: the
+# person at the pads fought the motors (lamp-fd08, 10 Dec), and a base held
+# after a failed run went from 38 to 53 C in 2 min (lamp-1dd6, 9 Dec).
+release_servos() {
+  local out st
+  st=$(systemctl is-active lamp-body)        # every caller has just stopped it
+  [[ $st =~ ^(inactive|failed)$ ]] || { rec "SERVO_RELEASED=NO: lamp-body still $st"; say "lamp-body still $st: torque not turned off"; return 0; }
+  out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
+  say "$out"
+}
+cleanup() {
+  local u
+  # Stopped while it waited for an update of the lamp's own: that must not lose a part now (21233 refused for good, 24 Dec).
+  [[ $stage == run ]] || { report; return; }
+  body_off                                   # against the reloads below; stopped and let go at the end, as ever
+  [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
+  # the holder sets line 37 high (amp muted) as it ends
+  [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
+  # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
+  # holders of v2's lines back, the amp's after the run's holder let line 37 go.
+  if [[ ${#V2_OWN[@]} -gt 0 && $v2_setup_done != yes ]]; then
+    for u in "${V2_OWN[@]}"; do rm -f "/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf"; done
+    systemctl daemon-reload; systemctl start "${V2_OWN[@]}" 2>/dev/null
+  fi
+  # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
+  # again. It reads v2's floating line 100 as v1's reset button (phantom reset
+  # presses: a wipe once setup is done, #9865); it comes back with a reboot,
+  # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
+  [[ $voice_on == yes ]] && systemctl start lamp-voice
+  # Every unset run ends with torque off on all five, a passed one too (the
+  # hardware lead, 23 Dec): lamp-body, started above to check it runs on the
+  # new lamp.env, holds them while it runs. Last, after the daemon-reloads.
+  systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
+  release_servos
+  body_may_start                             # when the lamp is next set up, reset or switched on; nothing starts it now
+  # The hold on lampOS's updates stays (lamp-updates.sh): a lamp that failed, or waits for its reset, must not rename itself.
+  report                                     # this trap replaces report's own
+}
+
 # lampOS's own updates (24 Dec): from 25181 on stable, a lamp set up from the app renames itself to pai-* about 10 min
 # after its set-up, in the middle of a run as well. tools/lamp-updates.sh lets what is under way finish, then holds
-# lamp-update until the run ends (cleanup below). This kit writes the old names only, so a renamed lamp is refused here,
-# before anything on it is stopped or written: the run would check files nobody reads, and a real file left at an old
-# name stops that lamp's next factory reset for good.
-updates_held=no; keep_updates_hold=no
+# lamp-update from here on, also after the run: until a factory reset, or lamp-updates.sh free. This kit writes the old
+# names only, so a renamed lamp is refused here, before anything on it is stopped or written: the run would check files
+# nobody reads, and a real file left at an old name stops that lamp's next factory reset for good.
 RENAMED="this lamp runs the renamed lampOS (pai-*), which this kit cannot test yet: nothing on it was stopped or changed. Flash it again and hold its updates before factory env (README, The lamp's own updates)"
 [[ -f $HOME_DIR/lamp-updates.sh ]] || fail "no $HOME_DIR/lamp-updates.sh: copy the kit again"
-if [[ $MODE == unset ]]; then
-  status "RUNNING hold lampOS's updates (up to 15 min when one is under way)"
-  out=$(bash "$HOME_DIR/lamp-updates.sh" hold 2>&1); rc=$?; echo "$out"
+# SET_UP_OK=yes: a lamp set up from the app before its factory steps (lamp-ee17), as every one is since 24 Dec.
+[[ $MODE == unset && -e /var/lib/lampos-setup/done && ${SET_UP_OK:-} != yes ]] &&
+  fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
+if [[ $MODE == unset || ${RESET:-no} == yes ]]; then   # a self-test that ends in a reset must not meet an update either
+  [[ $MODE == unset ]] && trap cleanup EXIT
+  status "RUNNING hold lampOS's updates (up to 15 min when one is under way)$([[ $MODE == unset ]] && echo "; hands off the arm")"
+  out=$(bash "$HOME_DIR/lamp-updates.sh" hold $([[ $MODE == unset ]] && echo body) 2>&1); rc=$?; echo "$out"
   [[ $rc == 2 ]] && fail "$RENAMED"
   [[ $rc == 0 ]] || fail "lampOS's updates could not be held for the run: $(tail -1 <<<"$out")"
-  updates_held=yes
+  stage=run
   # an update that was let finish may have moved the build on
-  rec "UPDATES=held for the run; lamp-update starts again with the next boot or reset" \
+  rec "UPDATES=held, also after the run: until a factory reset or lamp-updates.sh free" \
       "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
       "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)"
 elif [[ $(bash "$HOME_DIR/lamp-updates.sh" state) == renamed ]]; then fail "$RENAMED"
@@ -297,64 +358,27 @@ if [[ $MODE == selftest ]]; then
   systemd-run --no-block --collect --unit=lamp-setup-wipe --property=Type=oneshot \
     /opt/lampOS/setup/current/lamp-setup reset-now --plan /etc/lampOS/setup/reset-plan.json --enable \
     || fail "could not start the reset: hold the button 5 s"
+  # The hold on the updates ends with the reset, which empties the folder its file is in (never taken away beside it: a name
+  # that goes while the reset empties its folder stops it half way). What no reset reaches goes here, as in bench/remote/reset.sh.
+  rm -f /var/lib/lamp-test/updates-held /etc/systemd/system/lamp-update.service.d/zz-factory-hold.conf
+  # Only a boot starts the path unit again (23 Dec): once the wipe is over, for a lamp set up again without being switched off.
+  systemd-run --collect --on-active=180 --unit=factory-path-again /usr/bin/systemctl start lampos-setup-done.path
   exit 0
 fi
 
 # unset
 status "RUNNING checks"
-# The voice holds the C-Media speaker (device_speaker), so every prompt failed
-# "Device or resource busy" while it ran (build 10824 runs it unset, lamp-9224
-# 9 Nov): it is stopped for the run and started again at the end, pass or fail.
-voice_on=no; input_pid=""
-# Called again after the speaker step: restarting lamp-cmedia-speaker brings
-# the voice back within seconds (lamp-9224, 9 Nov).
-quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
 quiet_voice
-amp_pid=""                                  # HAT v2: the amp's holder
-V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of v2's lines
-# lamp-body leaves all five servos holding when it is stopped, by design: the
-# person at the pads fought the motors (lamp-fd08, 10 Dec), and a base held
-# after a failed run went from 38 to 53 C in 2 min (lamp-1dd6, 9 Dec).
-release_servos() {
-  local out st
-  st=$(systemctl is-active lamp-body)        # every caller has just stopped it
-  [[ $st =~ ^(inactive|failed)$ ]] || { rec "SERVO_RELEASED=NO: lamp-body still $st"; say "lamp-body still $st: torque not turned off"; return 0; }
-  out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
-  say "$out"
-}
-cleanup() {
-  # the hold on lampOS's updates; kept over the run's own reboot for the fan's overlay (frun.sh starts the run again)
-  [[ $updates_held == yes && $keep_updates_hold != yes ]] && bash "$HOME_DIR/lamp-updates.sh" free
-  [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
-  # the holder sets line 37 high (amp muted) as it ends
-  [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
-  # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
-  # holders of v2's lines back, the amp's after the run's holder let line 37 go.
-  if [[ ${#V2_OWN[@]} -gt 0 && $v2_setup_done != yes ]]; then
-    for u in "${V2_OWN[@]}"; do rm -f "/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf"; done
-    systemctl daemon-reload; systemctl start "${V2_OWN[@]}" 2>/dev/null
-  fi
-  # HAT v2: lamp-controls stays held off (CTL_HOLD below) and is NOT started
-  # again. It reads v2's floating line 100 as v1's reset button (phantom reset
-  # presses: a wipe once setup is done, #9865); it comes back with a reboot,
-  # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
-  [[ $voice_on == yes ]] && systemctl start lamp-voice
-  # Every unset run ends with torque off on all five, a passed one too (the
-  # hardware lead, 23 Dec): lamp-body, started above to check it runs on the
-  # new lamp.env, holds them while it runs. Last, after the daemon-reloads.
-  systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
-  release_servos
-  report                                     # this trap replaces report's own
-}
-trap cleanup EXIT
-speak factory_run_start
-# SET_UP_OK=yes: a lamp set up from the app before its factory steps
-# (lamp-ee17): steps.sh stops what holds the touch lines itself; lamp-body,
-# failing without lamp.env, is stopped so the servo port is free.
+# "Hands off me until I ask", before anything can move: lamp-body folds the arm as it stops, so it is stopped only once this
+# was heard. A HAT v2 lamp whose sound is not set up yet has no speaker here (aplay fails): its arm is left alone until the
+# speaker step has said it.
+told=no; speak factory_run_start && told=yes
 if [[ -e /var/lib/lampos-setup/done ]]; then
-  [[ ${SET_UP_OK:-} == yes ]] || fail "already set up: the unset run is for a lamp before the app setup (SET_UP_OK=yes runs it anyway)"
-  systemctl stop lamp-body; systemctl reset-failed lamp-body 2>/dev/null
-  release_servos
+  # steps.sh stops what holds the touch lines itself; lamp-body is stopped so the servo port is free.
+  if [[ $told == yes ]]; then
+    systemctl stop lamp-body; systemctl reset-failed lamp-body 2>/dev/null
+    release_servos
+  fi
   rec "SET_UP_BEFORE_STEPS=yes"
 fi
 grep -q ^country_code /etc/hostapd/hostapd.conf && fail "old image (country_code in hostapd.conf)"
@@ -383,14 +407,13 @@ card_start
 # servo-calibrate.py read the inputs on its lines. v2 has no C-Media speaker
 # (a ReSpeaker Lite, or a USB DAC on the HAT) and lampOS has no v2 audio yet:
 # the speaker step below plays this run's prompts on the ReSpeaker Lite or the
-# basic variant's USB DAC (the
-# one before it, factory_run_start, is silent on v2).
+# basic variant's USB DAC (the one before it, factory_run_start, is silent on
+# a v2 lamp whose sound is not set up yet, and is said again there).
 # A lamp set up by hatv2-setup.sh before (a rerun): its own holders of v2's
 # lines (37: lamp-amp-auto; PL9 and PL4: lamp-dev-privacy; PL5: lamp-hatv2-reset)
 # are held off for the run, before the board is read (--detect reads PL4 and
 # PL5), as lamp-controls is below; hatv2-setup.sh lets them go on a pass,
 # cleanup on a fail. Only such a lamp has these units.
-V2_OWN=()
 for u in lamp-amp-auto lamp-dev-privacy lamp-hatv2-reset; do
   systemctl cat "$u.service" >/dev/null 2>&1 || continue
   hold=/run/systemd/system/$u.service.d/zz-factory-hat-v2.conf
@@ -430,7 +453,6 @@ if [[ $HAT == v2 ]]; then
     rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after the reboot" "PWM5_REBOOT=$(date '+%F %T %z')"
     sync; systemd-run --on-active=10 --unit=factory-pwm5-reboot /bin/systemctl reboot >/dev/null 2>&1 \
       || fail "the fan's pwm5 overlay was written, but the reboot could not be started: reboot the lamp, then factory env again"
-    keep_updates_hold=yes
     fail "REBOOTING for the fan's pwm5 overlay (written now, read only at boot); factory env again after the boot (nothing else was tested)"
   fi
 fi
@@ -650,6 +672,7 @@ EOF
   fi
 fi
 sleep 5; quiet_voice
+[[ $told == yes ]] || { speak factory_run_start && told=yes; }   # "Hands off", unheard at the start (HAT v2, its sound new)
 # HAT v2: which card each mic is, and that both hear, before anything moves
 # (hatv2/mics.py); hatv2-setup.sh writes the mapping at the end of a passed run.
 if [[ $HAT == v2 ]]; then
@@ -901,7 +924,8 @@ fi
 
 # lamp-body on the new lamp.env (gaze included): a run resumed after a failed
 # step, or a lamp that booted without lamp.env, left it stopped (ff83, 8dbe,
-# 0b32, a0ae on 4 Nov).
+# 0b32, a0ae on 4 Nov). The first time in this run that it may start.
+body_may_start
 systemctl reset-failed lamp-body 2>/dev/null; systemctl restart lamp-body
 for _ in $(seq 20); do systemctl is-active -q lamp-body && break; sleep 0.5; done
 systemctl is-active -q lamp-body || fail "lamp-body did not start on the new lamp.env"
