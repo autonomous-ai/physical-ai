@@ -220,6 +220,10 @@ mod tests {
                 "pai-act",
                 include_str!("../../../deploy/product/pai-act.service"),
             ),
+            (
+                "pai-lamps",
+                include_str!("../../../deploy/product/pai-lamps.service"),
+            ),
         ];
         for (name, unit) in units {
             let user = unit
