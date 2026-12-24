@@ -1273,6 +1273,7 @@ mod person_tests {
             renews: None,
             r#move: "nod".into(),
             drawn: None,
+            asked_at_us: None,
             level: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
