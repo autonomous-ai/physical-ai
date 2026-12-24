@@ -149,8 +149,10 @@ pub(crate) struct Grown {
     /// did not see still: times only.
     faced: VecDeque<u64>,
     /// Each face's passing id, the track it is kept as, and since when it
-    /// is in view.
+    /// is in view. One out of view is kept, for the id that follows it.
     tracks: VecDeque<(String, String, u64)>,
+    /// Which start of the eyes' publisher the ids are of.
+    eyes_boot: String,
     mood: Option<(u64, MoodSeen)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
@@ -405,6 +407,15 @@ impl Grown {
         }
     }
 
+    /// The start of the eyes' publisher a look came from: another one counts
+    /// its ids from one again, so the old ids are nobody's.
+    pub(crate) fn eyes_boot(&mut self, boot: &str) {
+        if self.eyes_boot != boot {
+            self.eyes_boot = boot.into();
+            self.tracks.clear();
+        }
+    }
+
     /// The faces in view: each kept by its track, a face the eyes say
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
@@ -436,9 +447,6 @@ impl Grown {
                 .unwrap_or_else(|| (id.clone(), at_us));
             if held.is_none() {
                 self.tracks.push_back((id, track.clone(), since));
-                while self.tracks.len() > TRACKS_KEPT {
-                    self.tracks.pop_front();
-                }
             }
             if alone {
                 self.lone = Some((track.clone(), since, at_us));
@@ -450,14 +458,20 @@ impl Grown {
                 speaking: face.speaking.map(|speaking| speaking.state),
             });
         }
-        // A face gone is someone to see as new when they come back, but for
-        // the lone one kept above.
-        let ids: Vec<String> = faces
-            .faces
-            .iter()
-            .filter_map(|face| to_code(&face.id))
-            .collect();
-        self.tracks.retain(|(id, _, _)| ids.contains(id));
+        // One a look missed keeps its track: whether an id is that face again,
+        // or a new one follows it, is the eyes' to say. The oldest out of
+        // view goes for room.
+        let in_look = |id: &String| {
+            faces
+                .faces
+                .iter()
+                .any(|f| to_code(&f.id).as_ref() == Some(id))
+        };
+        while self.tracks.len() > TRACKS_KEPT
+            && let Some(gone) = self.tracks.iter().position(|(id, _, _)| !in_look(id))
+        {
+            self.tracks.remove(gone);
+        }
         if seen
             .iter()
             .any(|face| face.facing && face.speaking != Some(SpeakingState::No))
@@ -888,11 +902,9 @@ impl World {
         self.grown.settle();
     }
 
-    /// `mind/decision`: the cause of the voice's next line.
-    pub fn decision(&mut self, decision: &crate::contract::MindDecision, at_us: u64) {
-        self.grown
-            .outcomes
-            .decision(&decision.id, decision.said, at_us);
+    /// `mind/decision`: the cause of the reply to the line it answers.
+    pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
+        self.grown.outcomes.decision(decision);
     }
 
     /// An actor's own `robot/outcome`.

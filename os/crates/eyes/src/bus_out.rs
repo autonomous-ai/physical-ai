@@ -27,8 +27,9 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
-    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, CameraClosed, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow,
+    HumanFamiliar, HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict,
+    VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -77,12 +78,19 @@ const SAME_WITHIN_US: u64 = 1_500_000;
 
 /// A temporary face id stays the same for as long as a
 /// face stays in view, nobody's once it has gone, and never a person's
-/// name. A face is followed by where its box is, one look to the next.
+/// name. A face is followed by where its box is, one look to the next, with
+/// the head's own turn between the two taken out ([`Ids::aim`]).
 #[derive(Debug, Default)]
 pub struct Ids {
     next: u32,
     /// The id, the box (xmin, ymin, xmax, ymax) and when it was last seen.
     seen: Vec<(u32, [f32; 4], u64)>,
+    /// Where the camera pointed when the next look's picture was taken
+    /// (`speaking::JointHistory::aim_at`), and at the last look: a turn moves
+    /// the whole picture, not the people. Unknown at either of the two, the
+    /// boxes stay where they were in the picture.
+    pub aim: Option<[f64; 2]>,
+    aimed: Option<[f64; 2]>,
     /// Each face's mouth, when speaking is judged (`PAI_EYES_SPEAKING=on`).
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
@@ -136,6 +144,17 @@ impl Ids {
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
         self.seen
             .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
+        // Every box kept is where that face would be in this picture.
+        if let (Some(was), Some(now)) = (self.aimed, self.aim) {
+            let [across, down] = crate::full_look::picture_moved(was, now);
+            for (_, [left, top, right, bottom], _) in &mut self.seen {
+                *left += across;
+                *right += across;
+                *top += down;
+                *bottom += down;
+            }
+        }
+        self.aimed = self.aim.take();
         let kept = self.seen.len();
         let mut taken = vec![false; kept];
         let mut ids = Vec::with_capacity(boxes.len());
@@ -441,6 +460,8 @@ pub struct BusOut {
     closed: Publisher,
     ids: Ids,
     alive_at_us: u64,
+    /// When the next look's picture was taken ([`BusOut::set_taken`]).
+    taken_us: Option<u64>,
     reported_at_us: Option<u64>,
     mouth_diagnostics: bool,
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
@@ -585,6 +606,7 @@ impl BusOut {
                 ..Ids::default()
             },
             alive_at_us: 0,
+            taken_us: None,
             reported_at_us: None,
             mouth_diagnostics: false,
             presence: None,
@@ -798,6 +820,12 @@ impl BusOut {
         }
     }
 
+    /// Where the camera pointed when the next look's picture was taken,
+    /// `None` unknown ([`Ids::aim`]).
+    pub fn set_aim(&mut self, aim: Option<[f64; 2]>) {
+        self.ids.aim = aim;
+    }
+
     /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
     /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
     pub fn drop_speaking_heard(&mut self) {
@@ -858,6 +886,13 @@ impl BusOut {
         self.ids.gazed(reads);
     }
 
+    /// When the next look's picture was taken, on the clock `saw`'s `now_us`
+    /// is on (`photo::frame_us`: zero is not known): the faces are said with
+    /// how old it is (`FacesAged`, contract 0.125).
+    pub fn set_taken(&mut self, frame_us: u64) {
+        self.taken_us = (frame_us > 0).then_some(frame_us);
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,
@@ -876,6 +911,14 @@ impl BusOut {
             self.mouth_diagnostics.then_some(&mut diagnostic),
         );
         self.alive_at_us = now_us;
+        // Taken, not kept: a look that says no time of its own has none.
+        let age_ms = (self.taken_us.take())
+            .and_then(|taken| now_us.checked_sub(taken))
+            .and_then(|age| u32::try_from(age / 1_000).ok());
+        let seen = FacesAged {
+            faces: seen,
+            age_ms,
+        };
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
@@ -1280,6 +1323,40 @@ mod tests {
         assert_eq!(ids.of(&[at(0.15), at(0.16)], 3_100_000), [3, 4]);
     }
 
+    /// The lamp turns its head past two people sitting still: the picture
+    /// moves by a fifth, and each keeps their id, also one missed for a look
+    /// in the turn. Told no aim, both are new faces.
+    #[test]
+    fn a_turn_of_the_head_makes_nobody_new() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // 304 counts of base yaw: 0.2 of the picture's width.
+        let yaw = 304.0 * std::f64::consts::TAU / 4_096.0;
+        let level = || Ids {
+            aim: Some([0.0, 0.0]),
+            ..Ids::default()
+        };
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3), at(0.7)], 0), [1, 2]);
+        ids.aim = Some([yaw / 2.0, 0.0]);
+        assert_eq!(ids.of(&[at(0.6)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 500_000), [1, 2]);
+        // Somebody who comes to where one of them was is still new.
+        assert_eq!(ids.of(&[at(0.1), at(0.3), at(0.5)], 750_000), [1, 3, 2]);
+        // The head tilts down by a quarter of the picture's height: up they go.
+        let down = 277.5 * std::f64::consts::TAU / 4_096.0;
+        let mut ids = level();
+        assert_eq!(ids.of(&[[0.4, 0.5, 0.5, 0.7]], 0), [1]);
+        ids.aim = Some([0.0, down]);
+        assert_eq!(ids.of(&[[0.4, 0.25, 0.5, 0.45]], 250_000), [1]);
+        // No aim said at one of the two looks: by the picture alone.
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3)], 0), [1]);
+        assert_eq!(ids.of(&[at(0.1)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1)], 500_000), [2]);
+    }
+
     /// #4885: a face lost for one look and back with too little overlap to
     /// keep its id gets a new one that follows the old, only with the switch.
     #[test]
@@ -1396,6 +1473,33 @@ mod tests {
         out.saw(&[], &[], PICTURE, 7);
         out.tick(2_000_000);
         out.report(Camera::Open, 0, 0, 2_000_000);
+    }
+
+    /// The camera is in the head, so a face is a place in the room only with
+    /// when its picture was taken: each look says its own picture's age, and
+    /// one with no known time says none, never the last one's.
+    #[test]
+    fn a_look_says_how_old_its_picture_is() {
+        let root = std::path::PathBuf::from(format!("/tmp/leg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut said = |taken_us: Option<u64>, now_us: u64| {
+            if let Some(taken_us) = taken_us {
+                out.set_taken(taken_us);
+            }
+            let found = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+            out.saw(&found, &[], PICTURE, now_us);
+            let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+            assert_eq!(latest.parse::<Faces>().unwrap().faces.len(), 1);
+            latest.parse::<FacesAged>().unwrap().age_ms
+        };
+        assert_eq!(said(Some(1_000_000), 1_180_500), Some(180));
+        assert_eq!(said(None, 1_400_000), None, "not the last look's");
+        assert_eq!(said(Some(0), 1_600_000), None, "no time of its own");
+        assert_eq!(said(Some(2_000_000), 1_800_000), None, "ahead of now");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

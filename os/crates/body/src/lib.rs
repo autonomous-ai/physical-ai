@@ -15,6 +15,7 @@ use std::fmt;
 #[cfg(test)]
 extern crate self as pai_body;
 
+pub mod act_in;
 pub mod ask;
 #[cfg(any(unix, test))]
 pub mod body;
@@ -65,6 +66,7 @@ pub mod idle;
 pub mod lead;
 pub mod lease;
 pub mod moves;
+pub mod placed;
 #[cfg(any(unix, test))]
 pub mod poses;
 pub mod protocol;

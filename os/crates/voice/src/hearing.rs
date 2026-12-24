@@ -1056,6 +1056,11 @@ struct Microphones {
     generation: Option<u64>,
     /// How many of `voice/mute` had come too old to be read, so far.
     mutes_expired: u64,
+    /// The same for `voice/privacy`.
+    leases_expired: u64,
+    /// The newest leases came too old to be read, and none since: nobody
+    /// knows whether the slide is open, so they are shut.
+    lease_unread: bool,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -1092,17 +1097,23 @@ impl Microphones {
             self.mutes_expired = mute.expired();
             self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
         }
+        let mut read = false;
         while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
             // The lease lasts 50 ms, so one read late is still the newest
             // word on the slide: its own time says how old.
             if let Ok(value) = message.parse::<MicrophonePrivacy>() {
                 self.lease(&value, message.header.at_us);
+                read = true;
             }
         }
+        // Those passed over as too old may have said the slide is shut. One
+        // that is read tells it, by its generation too.
+        self.lease_unread = !read && (self.lease_unread || lease.expired() != self.leases_expired);
+        self.leases_expired = lease.expired();
     }
 
     fn shut(&self, now_us: u64) -> bool {
-        self.muted || self.lease_shut(now_us)
+        self.muted || self.lease_unread || self.lease_shut(now_us)
     }
 
     fn lease_shut(&self, now_us: u64) -> bool {

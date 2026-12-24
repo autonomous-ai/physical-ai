@@ -1,0 +1,13 @@
+# Standing and folding because it chose to (contract 0.119, #12831). He asks the lamp to sit down: it folds, and stays down
+# with his face there, past the second and a half that raises a lamp the body's own clocks folded. A knock, and the stream
+# has it stand: it stays up, he goes, and it stays up past the body's 90 s. Then the stream's model fails (scripted: from the
+# minute in which it is told that it last saw a face 3 min ago): nobody can choose and nobody is there, so `pai-act` asks
+# it down, once. The stream is told each time who chose. Run it with `pai-sim run DIR --brain --mind-script
+# seam-stand-fold.model.json --thought-script seam-stand-fold.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 say Hey Lamp, please sit down
+0:55 knock
+1:15 stand
+1:17 leave
+5:00 end
