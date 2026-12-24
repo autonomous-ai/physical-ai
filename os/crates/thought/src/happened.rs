@@ -3,7 +3,7 @@
 
 use crate::stream::{Did, Fresh, Heard, Learned, Said};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Happened, HappenedAct, HappenedLine, WorldEventKind, WorldHappened};
+use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde_json::Value;
 
 /// `world/happened`'s reader, from `pai-world` alone: it holds what people said.
@@ -138,9 +138,16 @@ fn carries(entry: &Happened, run: &str, fresh: &mut Fresh) -> bool {
                 at_us: entry.at_us,
                 text: said.text.trim().to_owned(),
                 cut: said.cut,
+                by: said.by,
             });
         }
     } else if let Some(went) = &entry.went {
+        // `pai-act` ends a talk of the stream's under the talk's own ask. One that was spoken is told
+        // by its words, which are the entry before it.
+        let spoken = matches!(went.outcome, Went::Did | Went::Cut);
+        if went.who == Actor::Voice && went.what == "talk" && spoken {
+            return true;
+        }
         let ask = entry.r#ref.clone().unwrap_or_default();
         fresh.did.push(did(entry.at_us, ask, went, run));
     } else {
@@ -152,7 +159,7 @@ fn carries(entry: &Happened, run: &str, fresh: &mut Fresh) -> bool {
 /// `pai-call`'s settled word on a line.
 fn judged(line: &str, called: Option<&pai_msgs::Called>, fresh: &mut Fresh) {
     if let Some(called) = called {
-        fresh.called.push((line.to_owned(), called.clone()));
+        fresh.called.push((line.to_owned(), *called));
     }
 }
 
@@ -288,6 +295,7 @@ mod tests {
         let fresh = taken(&mut reader, &list(3, first.clone()));
         assert_eq!((fresh.lines.len(), fresh.said.len()), (1, 1));
         assert_eq!((fresh.heard[0].at_us, fresh.said[0].at_us), (20, 30));
+        assert_eq!(fresh.said[0].by, pai_msgs::LineBy::Lamp);
         assert_eq!(fresh.happened_n, Some(3));
         let mut more = first;
         more.push(entry(9, "sudden_sound", "s-1", ("", Value::Null)));
@@ -379,6 +387,26 @@ mod tests {
             &list(3, vec![entry(3, "said", "a-1", ("said", said))]),
         );
         assert!(fresh.care && fresh.said.is_empty());
+    }
+
+    /// A talk that was spoken is told by its words; one that wasn't, by its end.
+    #[test]
+    fn a_spoken_talk_is_told_by_its_words_alone() {
+        let mut reader = begun();
+        let end = |n: u64, outcome: &str| {
+            let mut went = json!({"who": "voice", "what": "talk", "outcome": outcome});
+            if outcome != "did" {
+                went["why"] = json!("busy");
+            }
+            entry(n, "outcome", "run-3-0", ("went", went))
+        };
+        assert!(
+            taken(&mut reader, &list(2, vec![end(2, "did")]))
+                .did
+                .is_empty()
+        );
+        let fresh = taken(&mut reader, &list(3, vec![end(3, "dropped")]));
+        assert_eq!(fresh.did[0].went, "dropped, busy, your ask");
     }
 
     /// Every ask that ended is told with why, whose ask it was, and what of a skill wasn't done.

@@ -539,6 +539,8 @@ pub struct Said {
     pub text: String,
     /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
     pub cut: bool,
+    /// Whose words they were: the lamp's own, or ones a skill or a computer had it say.
+    pub by: pai_msgs::LineBy,
 }
 
 /// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
@@ -587,7 +589,62 @@ enum What {
     After(Learned),
 }
 
+/// What one line of a moment or of the history tells, and when it was.
+struct Line {
+    at_us: u64,
+    /// The act or the words themselves.
+    what: String,
+    /// Of the lamp's own doing alone: what it came to, each end once with how many times in a row.
+    came_to: Vec<(String, usize)>,
+}
+
+impl Line {
+    fn of(at_us: u64, what: String) -> Self {
+        Self {
+            at_us,
+            what,
+            came_to: Vec::new(),
+        }
+    }
+
+    /// `other`, the same act or words again, is told on this line.
+    fn take(&mut self, other: Self) {
+        self.at_us = other.at_us;
+        for (end, times) in other.came_to {
+            match self.came_to.iter_mut().find(|(known, _)| *known == end) {
+                Some((_, known)) => *known += times,
+                None => self.came_to.push((end, times)),
+            }
+        }
+    }
+
+    fn words(&self) -> String {
+        let ends: Vec<String> = (self.came_to.iter())
+            .filter(|(end, times)| !end.is_empty() || *times > 1)
+            .map(|(end, times)| match (end.as_str(), times) {
+                (end, 1) => end.to_owned(),
+                ("", times) => format!("{times} times in a row"),
+                (end, times) => format!("{end}, {times} times in a row"),
+            })
+            .collect();
+        match ends.is_empty() {
+            true => self.what.clone(),
+            false => format!("{} ({})", self.what, ends.join("; ")),
+        }
+    }
+}
+
 impl Happening {
+    /// Whether it is something that happened to the lamp. Its own words and the end of what a step
+    /// of its own asked for are what that step came to, and no news.
+    fn is_news(&self) -> bool {
+        match &self.what {
+            What::Said(said) => said.by != pai_msgs::LineBy::Lamp,
+            What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
+            What::World(_) | What::Heard(_) | What::After(_) => true,
+        }
+    }
+
     /// Its room, in characters.
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
@@ -815,8 +872,8 @@ impl Conversation {
         ask
     }
 
-    /// Keeps a step. One to which nothing `new` had come, and which does what the newest entry did,
-    /// is that entry going on: the entry stands for it too, with its record.
+    /// Keeps a step. One to which nothing `new` had come but what its own acts came to, and which does
+    /// what the newest entry did, is that entry going on: the entry stands for it too, with its record.
     pub fn keep(&mut self, step: Entry, new: bool) {
         if let Some(last) = self.history.last_mut()
             && !new
@@ -1032,14 +1089,16 @@ struct Act {
 impl Act {
     /// As a moment tells it, without when.
     fn words(&self) -> String {
+        self.line(0).words()
+    }
+
+    fn line(&self, at_us: u64) -> Line {
         let what = self.asked.as_deref().unwrap_or(&self.did.what);
-        let times = if self.times > 1 {
-            format!(", {} times in a row", self.times)
-        } else {
-            String::new()
-        };
-        let went = self.did.went.replace('_', " ");
-        format!("your act: {} ({went}{times})", quoted(what))
+        Line {
+            at_us,
+            what: format!("your act: {}", quoted(what)),
+            came_to: vec![(self.did.went.replace('_', " "), self.times)],
+        }
     }
 }
 
@@ -1512,7 +1571,8 @@ impl Stream {
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
-    /// twice.
+    /// twice. An act of its own, or words of its own, again with nothing else between is told once, with
+    /// all it came to.
     fn happened(&self, after_us: Option<u64>, by_us: u64) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
@@ -1522,10 +1582,12 @@ impl Stream {
             let what = learned.what.replace('_', " ");
             format!("they: {what}, {soon:.1} s after")
         };
-        let mut all: Vec<(u64, String)> = Vec::new();
+        let mut all: Vec<(bool, Line)> = Vec::new();
         for past in self.past.iter().filter(within) {
-            let words = match &past.what {
-                What::World(what) => what.clone(),
+            let mut news = past.is_news();
+            let line = |what: String| Line::of(past.at_us, what);
+            let told = match &past.what {
+                What::World(what) => line(what.clone()),
                 What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
@@ -1534,24 +1596,28 @@ impl Stream {
                         Some(false) => "heard in the room",
                         None => "they said",
                     };
-                    format!("{who}: \"{}\"", quoted(&heard.text))
+                    line(format!("{who}: \"{}\"", quoted(&heard.text)))
                 }
                 What::Said(said) => {
                     let cut = if said.cut { " (cut short)" } else { "" };
-                    format!("you said: \"{}\"{cut}", quoted(&said.text))
+                    Line {
+                        came_to: vec![(String::new(), 1)],
+                        ..line(format!("you said: \"{}\"{cut}", quoted(&said.text)))
+                    }
                 }
                 // What people did after an act is told with it, or on a line of its own when it came
                 // after the act was told.
                 What::Act(act) => {
-                    let mut words = act.words();
+                    let mut told = act.line(past.at_us);
                     for learned in self.past.iter().filter(within) {
                         if let What::After(learned) = &learned.what
                             && learned.after == act.did.ask
                         {
-                            words.push_str(&format!("; {}", after(learned)));
+                            told = line(format!("{}; {}", told.words(), after(learned)));
+                            news = true;
                         }
                     }
-                    words
+                    told
                 }
                 What::After(learned) => {
                     let act = self.past.iter().rev().find_map(|past| match &past.what {
@@ -1563,13 +1629,42 @@ impl Stream {
                     }
                     let its =
                         act.map_or_else(|| "one of your acts".to_owned(), |(_, act)| act.words());
-                    format!("{} {its}", after(learned))
+                    line(format!("{} {its}", after(learned)))
                 }
             };
-            all.push((past.at_us, words));
+            all.push((news, told));
         }
-        all.sort_by_key(|(at_us, _)| *at_us);
-        all
+        all.sort_by_key(|(_, line)| line.at_us);
+        let mut told: Vec<Line> = Vec::new();
+        // Where the lamp's own doing since the last news begins.
+        let mut own = 0;
+        for (news, line) in all {
+            let again = (own..told.len()).find(|n| !news && told[*n].what == line.what);
+            let line = match again {
+                Some(n) => {
+                    let mut known = told.remove(n);
+                    known.take(line);
+                    known
+                }
+                None => line,
+            };
+            told.push(line);
+            if news {
+                own = told.len();
+            }
+        }
+        (told.iter())
+            .map(|line| (line.at_us, line.words()))
+            .collect()
+    }
+
+    /// Whether anything happened to the lamp after `after_us` and by `by_us`, beside its own doing.
+    fn news(&self, after_us: Option<u64>, by_us: u64) -> bool {
+        (self.past.iter())
+            .filter(|past| {
+                past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
+            })
+            .any(Happening::is_news)
     }
 
     /// The history as it is sent: each entry's words, what had happened by then since the one before
@@ -2148,7 +2243,7 @@ impl Stream {
                             }
                             // A picture alone is no news: the camera streams, as eyes do.
                             let after = self.conversation.until_us();
-                            let new = !self.happened(after, running.at_us).is_empty();
+                            let new = self.news(after, running.at_us);
                             self.conversation
                                 .keep(Entry::new(running.at_us, &running.when, text), new);
                         }
