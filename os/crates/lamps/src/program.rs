@@ -7,9 +7,9 @@ use pai_lamps::{
     net::{Settings, Socket},
 };
 use pai_msgs::{
-    ActRequest, Actor, GateStop, HearingLine, LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST,
+    ActRequest, Actor, GateStop, HearingTurn, LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST,
     LampsActKind, LampsAsk, LampsAskReply, LampsHeard, LampsInvited, LampsPlan, LampsPlanState,
-    LampsSent, RobotOutcome, Went, is_lamp_name, lamps_line, lan::OnLink,
+    LampsSent, RobotOutcome, TurnState, Went, is_lamp_name, lamps_line, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
@@ -20,8 +20,16 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// The one unit a line is taken from: a person spoke.
+/// The one unit a turn is taken from: it says that a person spoke, never their words, which this
+/// program, talking to the network, is not given.
 const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "pai")];
+/// Who says how an act of a plan ended: the parts that play it, and `pai-act` when it refuses one.
+/// From anyone else, a program could end a plan.
+const PLAYERS: &[Writer] = &[
+    Writer::new("pai-body.service", "pai"),
+    Writer::new("pai-light.service", "pai"),
+    Writer::new("pai-act.service", "pai"),
+];
 /// Asks and plans kept at once: the oldest goes.
 const MOST_KEPT: usize = 32;
 
@@ -452,14 +460,15 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "lamps",
         LampsAsk::CALLERS,
     )?;
-    let mut lines = bus.subscribe_from(HearingLine::TOPIC, "lamps", HearingLine::TYPE, VOICE)?;
+    let mut turns = bus.subscribe_from(HearingTurn::TOPIC, "lamps", HearingTurn::TYPE, VOICE)?;
     let mut stops = bus.subscribe_from(
         ActRequest::TOPIC,
-        "lamps",
+        "lamps_stop",
         ActRequest::TYPE,
         GateStop::WRITERS,
     )?;
-    let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, "lamps", RobotOutcome::TYPE)?;
+    let mut outcomes =
+        bus.subscribe_from(RobotOutcome::TOPIC, "lamps", RobotOutcome::TYPE, PLAYERS)?;
     let name = name();
     let socket = Socket::open(settings)?;
     let mut on_link = OnLink::read();
@@ -480,6 +489,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         program.socket.settings.port
     );
     let mut last_stop = None;
+    let mut last_turn = None;
     loop {
         let wait = program.link.next_tick().map_or(100, |next| {
             next.saturating_duration_since(Instant::now())
@@ -490,7 +500,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             let mut fds = [
                 PollFd::from_borrowed_fd(program.socket.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(server.as_fd(), PollFlags::IN),
-                PollFd::from_borrowed_fd(lines.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(turns.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(stops.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(outcomes.as_fd(), PollFlags::IN),
             ];
@@ -511,9 +521,14 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 .set_to(program.socket.settings.targets(&on_link));
         }
         // A person speaking ends a run of messages between lamps.
-        while let Some(line) = next::<HearingLine>(&mut lines)? {
-            if line.is_some_and(|line| line.r#final) {
+        while let Some(turn) = next::<HearingTurn>(&mut turns)? {
+            if let Some(turn) = turn
+                && turn.state == TurnState::Ended
+                && turn.words == Some(true)
+                && last_turn.as_ref() != Some(&turn.line)
+            {
                 program.link.person_spoke();
+                last_turn = Some(turn.line);
             }
         }
         // A person's stop calls the plan off here, and the others are told.
