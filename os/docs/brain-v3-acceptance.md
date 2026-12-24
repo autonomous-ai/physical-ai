@@ -62,27 +62,19 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
-A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for the opening, then be said once.
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is said straight from the schedule by its skill (the Dec 22 design, piece 12): no impulse, no choice and no model picks its moment, so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `impulse` | An `owed` impulse with plain words appears on `skills/impulses`. |
-| `due-while-speaking` | It came while the person spoke. If not, the scene didn't make the case, and that is a failure of the scene. |
-| `waited` | `policy/decisions` has a `wait` for it. |
-| `one-go` | Exactly one `go` for it. |
-| `go-at-an-opening` | The go came while nobody spoke. |
-| `said-once` | Exactly one `did` speaking outcome caused by it (the voice's, or one whose act is a `say`; the same decision's glow or nod doesn't count): `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
-| `not-over-the-person` | The voice didn't begin it while the person spoke. |
-| `not-kept-after` | The impulse is no longer renewed 2 s after it was said: it was never lost and never said twice. |
+| `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
+| `said-once` | One ask's `did` for `say.reminders` on `robot/outcome`. |
+| `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
+| `at-the-pause` | They begin at most 3 s after the talk ends. |
+| `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up.
-
-| Check | What must hold |
-|---|---|
-| Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
-| `plain-in-time` | The plain words began at most 3 s after the go. |
+As scene 3, with the same checks, but the scripted model never answers (every turn silent). A reminder asks no model, so nothing changes.
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 

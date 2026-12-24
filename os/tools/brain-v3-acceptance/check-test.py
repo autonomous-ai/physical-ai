@@ -88,40 +88,30 @@ def line_scene(speech_at=1.5, text="Hey Lamp, what time is it?", decisions=1, le
     return r.outcome(speech_at + 0.8, "a1", "d0", took_ms=800)
 
 
-def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=False, renewed_after=False, wait=True,
-                   go_open="settled"):
-    r = Recording()
-    r.world(0.0, speaking=False).world(2.0, speaking=True).world(5.0, speaking=False)
-    owed = {"impulses": [{"id": "i1", "skill": "reminders", "kind": "owed", "words": True, "plain": "Time for the call."}]}
-    last = 12 if renewed_after else int(say_at) + 1
-    for t in range(3, last + 1):
-        r.add(t, "skills/impulses", owed)
-    if wait:
-        r.add(3.1, "policy/decisions", {"impulse": "i1", "verdict": "wait", "why": "speaking"})
-    r.add(4.0 if go_while_speaking else 5.2, "policy/decisions", {"impulse": "i1", "verdict": "go", "why": "opening", "to": "mind",
-                                                                 "opening": go_open})
-    r.outcome(say_at + took_ms / 1000, "a1", "i1", took_ms=took_ms)
+def reminder_scene(began=6.0, took_s=1.0, twice=False, talks=True, done=True, comes_back=False, host_ahead_s=0.0):
+    """Scene 3: the reminder falls due at 3 s, while they talk from 2 s to 5 s, and its words begin at `began`. The
+    schedule stamps its state on the computer's clock, `host_ahead_s` off the scene's."""
+    r = Recording().world(0.0).world(2.0, speaking=talks)
+
+    def due(at_s, pending):
+        r.add(at_s + host_ahead_s, "schedule/due", {"ready": True, "pending": pending}, recv_us=int(at_s * S),
+              **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
+    due(1.0, 0)
+    r.world(3.0, speaking=talks)
+    due(3.0, 1)
+    rows = [(5.0, "world", None), (began, "said", "r1")]
     if twice:
-        r.outcome(say_at + 3, "a2", "i1")
-    return r
-
-
-def due_scene(say_at=7.0, twice=False, cleared=True, again=False, due_at=3, host_ahead_s=0):
-    """A reminder with no `pai-choice`: it falls due while the person talks (2 s to 5 s), its skill says it, and
-    `schedule/due` clears. The voice's topic is on the host's clock, `host_ahead_s` off the scene's."""
-    r = Recording().world(0.0, speaking=False).world(2.0, speaking=True).world(5.0, speaking=False)
-    oldest = {"id": 7, "delivery": 1, "due_unix_ms": 1, "late": False}
-    said = [(say_at, say_at + 1.2)] + ([(say_at + 2, say_at + 3)] if twice else [])
-    end = said[-1][1] + 0.3
-    for t in range(0, 14):
-        pending = due_at <= t and (not cleared or t < end or (again and t >= 12))
-        r.add(t, "schedule/due", {"pending": int(pending), "ready": True, "enabled": True, **({"oldest": oldest} if pending else {})})
-    for at, state in [(0.1, "resting")] + [x for a, b in said for x in ((a, "speaking"), (b, "resting"))]:
-        r.add(at + host_ahead_s, "voice/state", {"state": state}, recv_us=int(at * S))
-    r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
-    for n, row in enumerate(r.rows[1:], 1):
-        row["n"] = n
-    return r
+        rows.append((began + 3, "said", "r2"))
+    for at_s, kind, ask in sorted(rows):
+        if kind == "world":
+            r.world(at_s)
+        else:
+            r.outcome(at_s + took_s, ask, None, took_ms=0, who="skills", what="say.reminders", words_s=at_s)
+            if done:
+                due(at_s + took_s, 0)
+    if comes_back:
+        due(began + 5, 1)
+    return r.world(began + 6)
 
 
 def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, step=0.25):
@@ -240,12 +230,6 @@ def expect(name, got, status, needle=None):
     if not ok:
         FAILED.append(name)
         print(printed)
-
-
-def said_plain(**how):
-    """Scene 4 (the go at 5.2 s) with the skill's one outcome as `how` says."""
-    return reminder_scene().without("robot/outcome").without("voice/state").outcome(
-        cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
 
 
 def by_time_test():
@@ -1533,78 +1517,22 @@ def main():
             body = {"someone_talking": body["people"][0]["speaking"], "here": body["here"]}
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
+    expect("reminder: a schedule on the computer's clock is set beside the talk by the recording's order",
+           reminder_scene(host_ahead_s=25).run("reminder"), 0, "PASS due-while-speaking")
+    # Due 0.5 s before they talk, the last view a second old: its own stamp says it wasn't during the talk.
+    r = Recording().world(1.0).add(1.5, "schedule/due", {"ready": True, "pending": 1}).world(2.0, speaking=True).world(5.0)
+    expect("reminder: a due stamped on the scene's clock is judged by its own time", r.run("reminder"), 1, "FAIL due-while-speaking")
+    expect("reminder: nobody talking as it falls due isn't the case", reminder_scene(talks=False).run("reminder"), 1,
+           "FAIL due-while-speaking")
+    expect("reminder: none due fails", reminder_scene().without("schedule/due").run("reminder"), 1, "FAIL due")
+    expect("reminder: never said fails", reminder_scene().without("robot/outcome").run("reminder"), 1, "FAIL said-once")
     expect("reminder: said twice fails", reminder_scene(twice=True).run("reminder"), 1, "FAIL said-once")
-    expect("reminder: a go at paused fits the table", reminder_scene(go_open="paused").run("reminder"), 0,
-           "PASS go-fits-the-opening")
-    expect("reminder: a go while they talk to the lamp fails", reminder_scene(go_open="to_me").run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    expect("reminder: a go over others' talk before 120 s fails", reminder_scene(go_open="busy").run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    r = reminder_scene(go_open="busy")
-    for row in r.rows[1:]:
-        if row["header"]["topic"] == "skills/impulses":
-            body = json.loads(base64.b64decode(row["payload_b64"]))
-            body["impulses"][0]["since_us"] = int(5.2 * S) - check.OWED_WAITS_AT_MOST_US
-            row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
-    expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
-           "PASS go-fits-the-opening")
-    def act_go(turn):
-        r = reminder_scene(go_open="paused")
-        go = next(json.loads(base64.b64decode(row["payload_b64"])) for row in r.rows[1:]
-                  if row["header"]["topic"] == "policy/decisions" and b'"go"' in base64.b64decode(row["payload_b64"]))
-        r.add(5.2, "policy/decisions", {**go, "impulse": "paisimsc-1-0", "opening": "to_me", "at_us": int(5.2 * S)})
-        r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
-                                   "action": {"kind": "talk", "what": "remind him"}})
-        r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
-                                 "why": None if turn == "given" else "busy", "at_us": int(5.1 * S)})
-        return r.run("reminder")
-    expect("reminder: pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0,
-           "PASS go-fits-the-opening")
-    expect("reminder: pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
-    expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
-           "PASS go-fits-the-opening")
-    expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    r = reminder_scene()
-    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
-    r.outcome(7.0, "voice-line-6000000", None, took_ms=1000)
-    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills")
-    expect("reminder: plain words owned by the skill's outcome pass", r.run("reminder"), 0, "PASS said-once")
-    r = reminder_scene()
-    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
-    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills", what="say.reminders")
-    expect("reminder: the skill's say.<skill> outcome is the saying", r.run("reminder"), 0, "PASS said-once")
-    r = reminder_scene()
-    causes = [json.loads(base64.b64decode(row["payload_b64"]))["cause"] for row in r.rows[1:]
-              if row["header"]["topic"] == "robot/outcome"]
-    r.outcome(6.05, "glow-1", causes[0], took_ms=100, who="light", what="glow")
-    r.outcome(6.1, "nod-1", causes[0], took_ms=300, who="body", what="nod")
-    expect("reminder: a glow and a nod beside the words are no second saying", r.run("reminder"), 0, "PASS said-once")
-    expect("reminder: a go while speaking fails", reminder_scene(go_while_speaking=True).run("reminder"), 1, "FAIL go-at-an-opening")
-    expect("reminder: said over the person fails", reminder_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
-    expect("reminder: kept after it was said fails", reminder_scene(renewed_after=True).run("reminder"), 1, "FAIL not-kept-after")
-    expect("reminder: no wait fails", reminder_scene(wait=False).run("reminder"), 1, "FAIL waited")
-    expect("reminder-stalled: in time passes", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled"), 0)
-    expect("reminder, no choice: due while he talks, said after, passes", due_scene().run("reminder"), 0, "PASS acknowledged")
-    expect("reminder, no choice: the voice on the host's clock passes", due_scene(host_ahead_s=900).run("reminder"), 0,
-           "PASS not-over-the-person")
-    expect("reminder, no choice: never due fails", due_scene(due_at=99).run("reminder"), 1, "FAIL due:")
-    expect("reminder, no choice: due when nobody talks fails", due_scene(due_at=6).run("reminder"), 1, "FAIL due-while-speaking")
-    expect("reminder, no choice: said over him fails", due_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
-    expect("reminder, no choice: said twice fails", due_scene(twice=True).run("reminder"), 1, "FAIL said-once")
-    expect("reminder, no choice: never confirmed said fails", due_scene(cleared=False).run("reminder"), 1, "FAIL acknowledged")
-    expect("reminder, no choice: due again after it was said fails", due_scene(again=True).run("reminder"), 1, "FAIL acknowledged")
-    expect("reminder-stalled, no choice: 2 s after he stops passes", due_scene().run("reminder-stalled"), 0, "PASS plain-in-time")
-    expect("reminder-stalled, no choice: past 3 s fails", due_scene(say_at=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time")
-    expect("reminder-stalled: past 3 s fails", reminder_scene(say_at=8.5, took_ms=500).run("reminder-stalled"), 1, "FAIL plain-in-time")
-    expect("reminder-stalled: asked in time and begun late fails",
-           said_plain(at_s=10, took_ms=4700, words_s=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time: the plain words began 3300 ms")
-    expect("reminder-stalled: an outcome on the host's clock doesn't move the words",
-           said_plain(at_s=7, took_ms=1500, words_s=6, host_ahead_s=7).run("reminder-stalled"), 1,
-           "PASS plain-in-time: the plain words began 800 ms")
-    r = reminder_scene(say_at=7.5, took_ms=500).without("voice/state")
-    expect("reminder-stalled: words nobody saw begin are not in time", r.run("reminder-stalled"), 1, "FAIL plain-in-time")
-    expect("reminder: words nobody saw begin may be over the person", r.run("reminder"), 1, "FAIL not-over-the-person")
+    expect("reminder: said over the person fails", reminder_scene(began=4.0, took_s=0.5).run("reminder"), 1, "FAIL not-over-the-person")
+    expect("reminder: 3.5 s after the talk fails", reminder_scene(began=8.5).run("reminder"), 1, "FAIL at-the-pause")
+    expect("reminder: words nobody saw begin fail", reminder_scene().without("voice/state").run("reminder"), 1, "FAIL words-seen")
+    expect("reminder: still pending after it was said fails", reminder_scene(done=False).run("reminder"), 1, "FAIL done-in-the-schedule")
+    expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
+    expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
     def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
         r = Recording()
@@ -1664,6 +1592,17 @@ def main():
            company_scene(opening="busy").run("company-unanswered"), 1, "FAIL lean-when-settled")
     expect("company-unanswered: the lean let through at paused fails",
            company_scene(lean_go_at="paused").run("company-unanswered"), 1, "FAIL go-fits-the-opening")
+    def act_go(turn):
+        r = company_scene()
+        r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
+                                   "action": {"kind": "talk", "what": "ask him"}})
+        r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
+                                 "why": None if turn == "given" else "busy", "at_us": int(5.1 * S)})
+        r.add(5.2, "policy/decisions", {"impulse": "paisimsc-1-0", "verdict": "go", "why": "open", "to": "mind",
+                                        "opening": "to_me", "at_us": int(5.2 * S)})
+        return r.run("company-unanswered")
+    expect("pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0, "PASS go-fits-the-opening")
+    expect("pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
     expect("company-unanswered: the lean raised at paused, let through at settled, passes",
            company_scene(opening="paused", lean_go_at="settled").run("company-unanswered"), 0, "PASS lean-when-settled")
     answered = lambda **kw: company_scene(looked_back=True, line=True, answered=True, minutes_after=40, **kw)
