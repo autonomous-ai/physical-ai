@@ -7204,6 +7204,46 @@ fn a_remark_with_nobody_here_is_told_so() {
     );
 }
 
+/// "Forget about the party" lets go of every line heard in the room, and not of what the lamp said.
+/// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_forget_of_one_thing_lets_the_lines_heard_go_and_the_talk_goes_on() {
+    use pai_msgs::{HearingLine, MemoryForgotOne, SaidLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let said_line = SaidLine::declaration();
+    let mut said = bus
+        .publisher_declared(SaidLine::TOPIC, &said_line, "voice")
+        .unwrap();
+    let mut heard = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut hears = |id: &str| {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1,
+            "words": "the party is on Friday"});
+        heard.publish_json(crate::clock::now_us(), &line).unwrap();
+    };
+    let line = json!({"text": "Sounds fun!", "by": "lamp", "source": "reply", "cut": false});
+    said.publish_json(crate::clock::now_us(), &line).unwrap();
+    hears("h-1.2-3");
+    assert!(senses.heard_words("h-1.2-3").is_some());
+    let one = MemoryForgotOne::declaration();
+    let mut memory = bus
+        .publisher_declared(MemoryForgotOne::TOPIC, &one, "memory")
+        .unwrap();
+    memory
+        .publish_json(crate::clock::now_us(), &MemoryForgotOne {})
+        .unwrap();
+    assert_eq!(senses.heard_words("h-1.2-3"), None);
+    assert_eq!(senses.own_lines().len(), 1);
+    assert_eq!(senses.forgot_us(), 0);
+    std::thread::sleep(Duration::from_millis(2));
+    hears("h-1.2-4");
+    assert!(senses.heard_words("h-1.2-4").is_some());
+}
+
 #[test]
 fn a_steps_awareness_is_current_by_its_own_time() {
     let minute = 60 * 1_000_000;

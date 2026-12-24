@@ -417,7 +417,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **One thing** (`forget_about`, contract 0.105) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
   with nothing in it, once it is done and whether or not memory held any of
-  it: what `pai-thought` saw that day may hold it, and memory can't tell. A
+  it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
+  in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused
   (`forgotten`), as far back as this start of memory.
 - **A bus that can't be written to:** the journal says "a forget could not be
