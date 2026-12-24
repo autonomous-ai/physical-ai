@@ -15,16 +15,21 @@ use std::fmt;
 #[cfg(test)]
 extern crate self as pai_body;
 
+pub mod act_in;
 pub mod ask;
 #[cfg(any(unix, test))]
 pub mod body;
+pub mod breath;
 #[cfg(any(unix, test))]
 pub mod bus_out;
+#[cfg(any(unix, test))]
+pub mod claims;
 pub mod energy_in;
 #[cfg(any(unix, test))]
 pub mod exit_report;
 #[cfg(any(unix, test))]
 pub mod expression_in;
+pub mod felt_in;
 pub mod hold_in;
 #[cfg(any(unix, test))]
 pub mod inspection;
@@ -38,36 +43,46 @@ pub mod peaks;
 pub mod presence_in;
 pub mod sleep_in;
 pub mod stand_in;
+pub mod stop_in;
 #[cfg(unix)]
 pub mod stop_signal;
 
+pub mod aim;
+pub mod aim_run;
 pub mod blend;
 pub mod calibration;
 pub mod clips;
 pub mod cog;
+pub mod collide;
 pub mod command;
 pub mod control;
+pub mod curious;
 pub mod energy;
 pub mod first_stand;
+pub mod gate_hold_in;
 pub mod gaze;
 pub mod gesture;
 pub mod idle;
 pub mod lead;
 pub mod lease;
 pub mod moves;
+pub mod placed;
 #[cfg(any(unix, test))]
 pub mod poses;
 pub mod protocol;
 #[cfg(any(unix, test))]
 pub mod reach_map;
 pub mod readback;
+pub mod rest;
 pub mod runtime;
 pub mod seat_say;
 pub mod targets;
 pub mod trajectory;
+mod travel;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod v1_moves;
 pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to

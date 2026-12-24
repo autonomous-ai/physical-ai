@@ -5,12 +5,13 @@
 //! words fixed plain text checked when it loads. The actions part is stood
 //! in for by a socket that keeps a list as the schedule does.
 use pai_skills::Permissions;
+use pai_skills::actions::Actions;
 use pai_skills::remind::{self, MOST_A_DAY, Remind, RemindFile, Tally};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// The stand-in actions part: every call it took, in order, and what it
@@ -22,9 +23,8 @@ struct Schedule {
 }
 
 /// The actions part on `dir/actions.sock`, answering as the real one's
-/// schedule adapter does: `list_reminders` one page of what is set, and a
-/// set `committed` with the local `clock` it is due.
-fn actions(dir: &Path) -> (PathBuf, Arc<Mutex<Schedule>>) {
+/// schedule adapter does ([`answer`]).
+fn actions(dir: &Path) -> (Actions, Arc<Mutex<Schedule>>) {
     let socket = dir.join("actions.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let schedule = Arc::new(Mutex::new(Schedule::default()));
@@ -33,43 +33,49 @@ fn actions(dir: &Path) -> (PathBuf, Arc<Mutex<Schedule>>) {
         for stream in listener.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(asked["op"], "call");
-            let name = asked["name"].as_str().unwrap().to_owned();
-            let args = asked["args"].clone();
-            // A skill's call is the room's: it names no caller.
-            assert!(asked.get("caller").is_none());
-            let mut schedule = kept.lock().unwrap();
-            schedule.calls.push((name.clone(), args.clone()));
-            let answer = match name.as_str() {
-                "list_reminders" => {
-                    let items: Vec<Value> = schedule
-                        .set
-                        .iter()
-                        .map(|(id, text, clock)| {
-                            json!({"id": id, "kind": "reminder", "text": text,
-                                "state": "scheduled", "clock": clock})
-                        })
-                        .collect();
-                    json!({"ok": true, "result": {"items": items, "next_after_id": null,
-                        "pending_only": false, "complete": true}})
-                }
-                "set_reminder" | "set_timer" => {
-                    let id = schedule.set.len() as u64 + 1;
-                    let clock = args["time"].as_str().unwrap_or("10:20").to_owned();
-                    let text = args["text"].as_str().unwrap().to_owned();
-                    schedule.set.push((id, text, clock.clone()));
-                    json!({"ok": true, "result": {"status": "committed", "id": id,
-                        "delivery": 1, "clock": clock}})
-                }
-                _ => json!({"ok": false, "error": "I can't do that."}),
-            };
+            let answer = answer(&kept, &serde_json::from_str(&line).unwrap());
             (&stream)
                 .write_all(format!("{answer}\n").as_bytes())
                 .unwrap();
         }
     });
-    (socket, schedule)
+    (Actions::socket(socket), schedule)
+}
+
+/// The real one's schedule adapter's answer to `asked`: `list_reminders`
+/// one page of what is set, and a set `committed` with the local `clock`
+/// it is due.
+fn answer(schedule: &Mutex<Schedule>, asked: &Value) -> Value {
+    assert_eq!(asked["op"], "call");
+    let name = asked["name"].as_str().unwrap().to_owned();
+    let args = asked["args"].clone();
+    // A skill's call is the room's: it names no caller.
+    assert!(asked.get("caller").is_none());
+    let mut schedule = schedule.lock().unwrap();
+    schedule.calls.push((name.clone(), args.clone()));
+    match name.as_str() {
+        "list_reminders" => {
+            let items: Vec<Value> = schedule
+                .set
+                .iter()
+                .map(|(id, text, clock)| {
+                    json!({"id": id, "kind": "reminder", "text": text,
+                        "state": "scheduled", "clock": clock})
+                })
+                .collect();
+            json!({"ok": true, "result": {"items": items, "next_after_id": null,
+                "pending_only": false, "complete": true}})
+        }
+        "set_reminder" | "set_timer" => {
+            let id = schedule.set.len() as u64 + 1;
+            let clock = args["time"].as_str().unwrap_or("10:20").to_owned();
+            let text = args["text"].as_str().unwrap().to_owned();
+            schedule.set.push((id, text, clock.clone()));
+            json!({"ok": true, "result": {"status": "committed", "id": id,
+                "delivery": 1, "clock": clock}})
+        }
+        _ => json!({"ok": false, "error": "I can't do that."}),
+    }
 }
 
 fn step(toml: &str) -> Result<Remind, String> {
@@ -140,7 +146,8 @@ words = "Time to drink some water.""#,
         &remind,
         &mut tally,
         1_000_000,
-    );
+    )
+    .0;
     assert_eq!(said, "remind at 22:00: set, due 22:00");
     let schedule = schedule.lock().unwrap();
     let names: Vec<&str> = schedule
@@ -156,6 +163,48 @@ words = "Time to drink some water.""#,
     // Its words never reach the journal's line.
     assert!(!said.contains("water"));
     assert_eq!(tally.count("water", 1_000_000), 1);
+}
+
+/// Where pai-actions names pai-skills (#10709): the same calls on its
+/// private service `actions/call`, its socket never dialled.
+#[test]
+fn a_reminder_is_set_on_actions_call_where_named() {
+    let dir = socket_dir();
+    let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
+    let schedule = Arc::new(Mutex::new(Schedule::default()));
+    let kept = Arc::clone(&schedule);
+    let served = pai_ipc::actions_call::fake_actions(&bus, "pai-skills.service", 2, move |asked| {
+        answer(&kept, asked)
+    });
+    // Nothing listens on the socket: an answer came on the bus or none did.
+    let actions = Actions {
+        socket: dir.path().join("actions.sock"),
+        calls: Some(pai_ipc::actions_call::calls_for_test(&bus, "skills")),
+    };
+    let remind = step(
+        r#"at = "22:00"
+words = "Time to drink some water.""#,
+    )
+    .unwrap();
+    let said = remind::set(
+        &actions,
+        "water",
+        &may(&["set_reminder"]),
+        &remind,
+        &mut Tally::default(),
+        1_000_000,
+    )
+    .0;
+    assert_eq!(said, "remind at 22:00: set, due 22:00");
+    assert_eq!(
+        served.join().unwrap(),
+        [
+            json!({"op": "call", "name": "list_reminders", "args": {"after_id": 0}}),
+            json!({"op": "call", "name": "set_reminder",
+                "args": {"text": "Time to drink some water.", "time": "22:00"}}),
+        ]
+    );
+    assert_eq!(schedule.lock().unwrap().set.len(), 1);
 }
 
 #[test]
@@ -175,7 +224,8 @@ words = "Time to stand up and stretch.""#,
         &remind,
         &mut Tally::default(),
         0,
-    );
+    )
+    .0;
     assert!(said.starts_with("remind in 3600 s: set, due "), "{said}");
     assert_eq!(
         schedule.lock().unwrap().calls[1],
@@ -210,7 +260,8 @@ words = "Time to drink some water.""#,
             &remind,
             &mut tally,
             at,
-        );
+        )
+        .0;
         assert_eq!(
             said,
             "remind at 22:00: not set, the same words are set already, due 22:00"
@@ -244,7 +295,8 @@ fn at_most_a_few_a_day_are_set() {
             &remind,
             &mut tally,
             n * hour,
-        );
+        )
+        .0;
         assert!(said.contains(": set, due "), "{said}");
     }
     let more = step("in = \"20m\"\nwords = \"One stretch too many.\"").unwrap();
@@ -255,7 +307,8 @@ fn at_most_a_few_a_day_are_set() {
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert_eq!(
         said,
         format!("remind in 1200 s: not set, {MOST_A_DAY} set within a day already")
@@ -269,7 +322,8 @@ fn at_most_a_few_a_day_are_set() {
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert!(other.contains(": set, due "), "{other}");
     // A day after the first, one more is allowed.
     let later = step("in = \"20m\"\nwords = \"Stretch again.\"").unwrap();
@@ -280,7 +334,8 @@ fn at_most_a_few_a_day_are_set() {
         &later,
         &mut tally,
         24 * hour,
-    );
+    )
+    .0;
     assert!(said.contains(": set, due "), "{said}");
     let schedule = schedule.lock().unwrap();
     // The refused one asked nothing of the actions part.
@@ -313,7 +368,8 @@ words = "Time to drink some water.""#,
             &remind,
             &mut Tally::default(),
             0,
-        );
+        )
+        .0;
         assert!(
             said.contains(
                 "refused, the actions part's set_reminder is not in [permissions] actions"
@@ -432,7 +488,7 @@ fn a_list_that_cannot_be_read_sets_nothing() {
     let dir = socket_dir();
     // Nothing listens: the actions part is not reached, so nothing is set
     // and nothing counted.
-    let socket = dir.path().join("actions.sock");
+    let socket = Actions::socket(dir.path().join("actions.sock"));
     let remind = step(
         r#"at = "22:00"
 words = "Time to drink some water.""#,
@@ -446,7 +502,8 @@ words = "Time to drink some water.""#,
         &remind,
         &mut tally,
         0,
-    );
+    )
+    .0;
     assert!(
         said.starts_with("remind at 22:00: not set, what is set could not be read"),
         "{said}"

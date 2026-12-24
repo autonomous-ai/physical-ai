@@ -1,0 +1,30 @@
+[package]
+name = "pai-learn"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-env = { path = "../pai-env" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+serde.workspace = true
+serde_json.workspace = true
+signal-hook = "0.4"
+# The list engine's model (`pai-learn list`, docs/learn.md "The list"): asked as pai-mind and
+# pai-thought ask theirs, from the second route's settings file, so no new package.
+pai-mind = { path = "../mind" }
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
+[dev-dependencies]
+tempfile = "3"
+# A scripted OpenAI-compatible model for `pai-learn list`'s program test, as pai-thought's uses.
+pai-model-standin = { path = "../model-standin" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-learn"
+path = "src/main.rs"

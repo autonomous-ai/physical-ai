@@ -95,7 +95,7 @@ mod tests {
         ] {
             assert_eq!(value(&set, name), Some(on), "{name}");
         }
-        // `%d/owner`: the credentials' folder, only systemd's to name.
+        // No owner file: the owner's name is memory's `memory/person` (#10709's A42).
         assert_eq!(value(&set, "PAI_SKILLS_OWNER_FILE"), None);
     }
 

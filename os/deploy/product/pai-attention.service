@@ -1,0 +1,40 @@
+# lampOS attention: who the lamp attends to, one focus from the lamp's one picture on
+# world/state (the eyes' faces and bodies, the lamp's name rising, the line being said,
+# what pai-call finds it was, what the mind attends to and whether a conversation is
+# open), said on the bus as attention/focus for pai-world,
+# and after each look the head's aim on body/gaze_command for pai-body
+# (docs/attention-focus.md, docs/brain-v3.md). It reads that one topic and publishes those
+# two and its asks on act/request, with no servo, camera, microphone or speaker of its
+# own. It carries the eyes' passing face id, never a name.
+[Unit]
+Description=lampOS attention (pai-attention)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-eyes.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/attention/current/pai-attention --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-attention
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

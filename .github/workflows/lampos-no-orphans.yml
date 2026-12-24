@@ -1,0 +1,72 @@
+name: lampOS no orphans
+
+# Brain v3, step one (os/docs/brain-v3.md): every topic on the bus has a
+# reader in another program, and every service a caller. On a pull request
+# into first/brain-v3 the check reads the code at the base and at the change,
+# and fails when the change has an orphan the base hasn't and
+# os/tools/no-orphans/awaited.tsv doesn't promise, when a promised end has
+# come and its line is still there, or when a row of sdk-read.tsv (topics the
+# SDK's apps read) is no longer needed. On a push the
+# report goes to the run's summary. Python only: nothing is built.
+
+on:
+  pull_request:
+    branches: ['first/brain-v3']
+    paths:
+      - 'os/crates/**'
+      - 'os/deploy/package-binaries.json'
+      - 'os/tools/no-orphans/**'
+      - 'skills/*/skill.toml'
+      - 'sdk/python/src/pai/catalog.json'
+      - 'sdk/js/src/catalog.json'
+      - '.github/workflows/lampos-no-orphans.yml'
+  push:
+    branches: ['first/brain-v3']
+    paths:
+      - 'os/crates/**'
+      - 'os/deploy/package-binaries.json'
+      - 'os/tools/no-orphans/**'
+      - 'skills/*/skill.toml'
+      - 'sdk/python/src/pai/catalog.json'
+      - 'sdk/js/src/catalog.json'
+      - '.github/workflows/lampos-no-orphans.yml'
+
+permissions:
+  contents: read
+
+# `shell: bash` runs each step with -eo pipefail, so `check | tee` keeps the
+# check's status.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: lampos-no-orphans-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: no orphans (no new topic without a reader, no new service without a caller)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the check's own tests
+        run: python3 -B -I os/tools/no-orphans/orphans-test.py
+      - name: the report
+        run: |
+          python3 -B os/tools/no-orphans/orphans.py --json "$RUNNER_TEMP/head.json" --markdown "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: the change against its base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE"
+          # The base's code, read by this change's check, so a fix to the
+          # check itself never reads as a new orphan.
+          python3 -B os/tools/no-orphans/orphans.py --root "$RUNNER_TEMP/base/os" --json "$RUNNER_TEMP/base.json" > /dev/null
+          python3 -B os/tools/no-orphans/orphans.py --check "$RUNNER_TEMP/base.json" | tee -a "$GITHUB_STEP_SUMMARY"

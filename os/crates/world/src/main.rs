@@ -4,29 +4,102 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldState};
-use pai_world::read::{Counts, Input, look, unix_ms};
-use pai_world::{Cadence, PUBLISHER, SUBSCRIBER, World};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_world::contract::{RobotOutcome, WorldEvent};
+use pai_world::known::Eyes;
+use pai_world::read::{Counts, Input, look_on, unix_ms};
+use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "world";
-const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
+const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE] [--clock-file FILE --boot-id ID]\n\
   --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
-  --zone      the lamp's zone for its quiet hours (default system)";
-/// Nothing waiting on any topic: rest this long before looking again.
-const REST: Duration = Duration::from_millis(50);
+  --zone      the lamp's zone for its quiet hours (default system)\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
+              desk does (pai-sim scene: DIR/scene-clock, MONOTONIC_US WALL_MS, and\n\
+              pai-sim-scene); every stamp and every judging of one is on it\n\
+       pai-world replay FILE [--check]\n\
+  a recording of the bus (pai-bus record-all) taken through the world view again:\n\
+  one line for each world/state pai-world said in it, with what the replay gives\n\
+  then; with --check, only those that differ, and status 1 if any does";
+/// The longest wait on the desk's clock (`--clock-file`), which can run many times
+/// faster than real time, and moves with no message to wake on: at 30 times, 50 ms is 1.5 s of
+/// the desk's time, and the voice's slide reading (a 50 ms lease) would be over before each look.
+const DESK_REST: Duration = Duration::from_millis(1);
 /// How often pai-world says how it is on `diagnostics`: once a second, as
 /// the topic asks. pai-health takes a part not heard from for 5 s as stale.
 const DIAGNOSTIC_US: u64 = 1_000_000;
 
-fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
-    let bus = Bus::new(root)?;
+/// This process's clocks now, `(monotonic_us, unix_ms)`.
+type Now = Arc<dyn Fn() -> (u64, u64) + Send + Sync>;
+
+/// The clock in a file (`MONOTONIC_US WALL_MS`, as `pai-sim scene` keeps
+/// `DIR/scene-clock`), read at each use; the last good reading stands while
+/// the file is being replaced.
+struct FileClock {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl FileClock {
+    fn read(file: &std::path::Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let Ok(mut last) = self.last.lock() else {
+            return (0, 0);
+        };
+        if let Some(read) = Self::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::Result<()> {
+    let asked = root.clone();
+    let mut bus = Bus::new(root)?;
+    // This process's clocks, `(monotonic_us, unix_ms)`: the host's, or the
+    // file's, under its boot id (Brain v3's rig, "the loop on the scene
+    // clock"). Every stamp, every judging of one and the quiet hours follow
+    // them.
+    let on_desk = clock.is_some();
+    let (now, boot): (Now, Option<String>) = match clock {
+        None => (
+            Arc::new(|| (monotonic_us(), unix_ms())),
+            kernel_boot_id().map(str::to_owned),
+        ),
+        Some((file, boot)) => {
+            let Some(first) = FileClock::read(&file) else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                        file.display()
+                    ),
+                ));
+            };
+            let reading = Arc::new(FileClock {
+                file,
+                last: Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+            bus = bus
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(&boot));
+            (Arc::new(move || reading.now()), Some(boot))
+        }
+    };
     let zone = LocalTime::zone(zone)?;
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
@@ -35,16 +108,50 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         .iter()
         .map(|input| {
             let (topic, type_name) = input.topic_and_type();
-            bus.subscribe_typed(topic, SUBSCRIBER, type_name)
-                .map(|subscriber| (*input, subscriber))
+            match (type_name, input.writers()) {
+                (Some(type_name), Some(writers)) => {
+                    bus.subscribe_from(topic, SUBSCRIBER, type_name, writers)
+                }
+                (Some(type_name), None) => bus.subscribe_typed(topic, SUBSCRIBER, type_name),
+                (None, _) => bus.subscribe(topic, SUBSCRIBER),
+            }
+            .map(|subscriber| (*input, subscriber))
         })
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
+    let mut outcomes =
+        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
+    // What the person at the desk is doing, for pai-mind alone (contract
+    // 0.5): it stays on the lamp and no skill reads it.
+    let mut doing_out =
+        bus.publisher_declared(WorldDoing::TOPIC, &WorldDoing::declaration(), PUBLISHER)?;
+    let mut doing_cadence = DoingCadence::default();
+    let mut events =
+        bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    // On the desk's clock, every message says so (`clock`, its boot id), so
+    // readers on that clock judge pai-world's stamps by it, as they judge
+    // the desk's own (the acceptance check's one clock). On a lamp, the
+    // headers stay as they are.
+    if on_desk {
+        for publisher in [
+            &mut out,
+            &mut outcomes,
+            &mut doing_out,
+            &mut events,
+            &mut diagnostics,
+        ] {
+            publisher.stamp_monotonic_clock();
+        }
+    }
     let mut world = World::new();
-    let mut cadence = Cadence::default();
+    // What happened is told from this start on: a forget may have come since an earlier one. Its
+    // numbers go on from the clock: past any an earlier start gave, since entries come slower
+    // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
+    world.happened_after(pai_bus::monotonic_us());
+    let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     // Reads that went wrong, as of the report before.
@@ -52,22 +159,42 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
     // The clock a slide reading's lease runs on, as the voice's reader
     // checks it. Without it no reading is taken, and the slide stays
     // unknown.
-    let boot = kernel_boot_id();
+    let boot = boot.as_deref();
     if boot.is_none() {
         eprintln!("pai-world: this boot's id cannot be read: the slide is never told");
     }
     eprintln!(
-        "pai-world: started, {} topics read, world/state said on change and once a second",
+        "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
         ears.len()
     );
+    // Whose a face is, by memory's id: asked of the eyes, never on a topic.
+    let mut eyes = Eyes::ask(asked, bus.looks_every())?;
     while !stop.load(Ordering::Relaxed) {
-        let any = look(&mut world, &mut ears, boot, &mut counts);
-        let now = monotonic_us();
-        let quiet = quiet_hours(zone.minute_of_day(unix_ms()));
-        if let Some(state) = cadence.take(world.snapshot(now, quiet), now)
-            && state.check().is_ok()
+        let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
+        eyes.tell(&mut world);
+        let (now, wall) = now();
+        let quiet = quiet_hours(zone.minute_of_day(wall));
+        // How each act went, then the moment, then the news in it: a
+        // reader the news wakes (the stream steps at once) finds it in the
+        // state already kept.
+        for outcome in world.take_outcomes() {
+            let _ = outcomes.publish_json(now, &outcome);
+        }
+        let view = world.view(now, quiet);
+        if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
+            && doing.check().is_ok()
         {
-            let _ = out.publish_json(now, &state);
+            let _ = doing_out.publish_json(now, &doing);
+        }
+        let news = world.take_events();
+        if let Some(view) = cadence.take(view, now, !news.is_empty())
+            && view.check().is_ok()
+            && let Ok(bytes) = wire(view)
+        {
+            let _ = out.publish_bytes(now, pai_bus::JSON, &bytes);
+        }
+        for event in news {
+            let _ = events.publish_json(now, &event);
         }
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             // At warn while a read goes wrong: a message not its type, a
@@ -92,27 +219,101 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);
         }
-        if !any {
-            thread::sleep(REST);
+        // A message wakes it. With none it looks again as often as the bus asks of a reader, which
+        // is also when what is over by the clock alone (someone gone, a window shut) is told.
+        let most = if on_desk {
+            DESK_REST
+        } else {
+            bus.looks_every()
+        };
+        if !any
+            && pai_bus::wait_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).is_err()
+        {
+            thread::sleep(DESK_REST);
         }
     }
     // Stopped on purpose: pai-health forgets the part rather than count
     // its silence as a part that stopped working.
-    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    let _ = diagnostics.publish_json(now().0, &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-world: stopped on purpose");
     Ok(())
 }
 
+/// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
+/// pai-world said in the recording, beside what the replay gives for it.
+fn replay(args: &[String]) -> ExitCode {
+    let (file, check) = match args {
+        [file] => (file, false),
+        [file, flag] if flag == "--check" => (file, true),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let replayed = match std::fs::File::open(file)
+        .and_then(|opened| pai_world::replay::replay(std::io::BufReader::new(opened)))
+    {
+        Ok(replayed) => replayed,
+        Err(error) => {
+            eprintln!("pai-world: replay: {file}: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let before = replayed
+        .moments
+        .iter()
+        .filter(|moment| moment.before)
+        .count();
+    let compared = replayed.moments.len() - before;
+    let same = replayed
+        .moments
+        .iter()
+        .filter(|moment| !moment.before && moment.same())
+        .count();
+    for moment in &replayed.moments {
+        if check && moment.holds() {
+            continue;
+        }
+        let line = serde_json::json!({
+            "n": moment.n,
+            "at_us": moment.at_us,
+            "same": moment.same(),
+            "before_the_recording": moment.before,
+            "differs": moment.differences(),
+            "live": moment.live,
+            "replayed": moment.replayed,
+        });
+        println!("{line}");
+    }
+    let counts = replayed.counts;
+    eprintln!(
+        "pai-world: replay: {same} of {compared} world views the same ({before} stamped before the recording began, not compared); {} messages taken, {} unreadable, {} slide readings refused, {} late, {} passed over",
+        counts.received, counts.unreadable, counts.refused, counts.late, replayed.passed_over
+    );
+    if check && same < compared {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn main() -> ExitCode {
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    if given.first().map(String::as_str) == Some("replay") {
+        return replay(&given[1..]);
+    }
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let mut zone = String::from("system");
+    let (mut clock_file, mut boot) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--zone", Some(value)) => zone = value,
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -123,7 +324,15 @@ fn main() -> ExitCode {
         eprintln!("pai-world: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    match run(root, &zone) {
+    let clock = match (clock_file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some((file, boot)),
+        _ => {
+            eprintln!("pai-world: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(root, &zone, clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-world: stopped: {error}");

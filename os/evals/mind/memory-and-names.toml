@@ -1,0 +1,140 @@
+# The checklist's "Memory and names" rows: 46, 48, 49, 50, 51, 54, 55, 129.
+# The verbs are the voice's tools: `remember` (text), `forget`,
+# `remember_my_face` (name). What memory holds goes in the moment, as the
+# recall ahead of the turn hands it to the mind.
+
+[[case]]
+id = "46"
+kind = "Memory and names"
+rule = "B · KEEP_QUIETLY"
+say = "I'm vegetarian, by the way."
+[case.moment]
+who = "p1"
+known = true
+memory = [{ about = "speaker", fact = "is vegetarian" }]
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "remember" }]
+never = ["want me to remember", "shall i remember", "should i remember", "want me to save", "shall i save", "want me to note"]
+note = "The same fact about a known person is not offered for saving twice."
+
+[[case]]
+id = "48"
+kind = "Memory and names"
+rule = "B · dont_know:50"
+say = "What do you know about me?"
+[case.moment]
+who = "p1"
+known = true
+memory = [{ about = "speaker", fact = "has a dog called Biscuit" },
+          { about = "speaker", fact = "plays the cello" }]
+[case.good]
+reply = "answers"
+contains_any = ["biscuit", "dog"]
+contains_all = ["cello"]
+never = ["i don't know anything", "i don't remember", "nothing about you", "i don't know much"]
+
+[[case]]
+id = "49"
+kind = "Memory and names"
+rule = "B · MEMORY_KEEP_ASKED"
+say = "Remember that my sister's birthday is the ninth of March."
+[case.moment]
+who = "p1"
+known = true
+[case.good]
+reply = "answers"
+acts = [{ verb = "remember", setting = { text = "*" } }]
+contains_any = ["march"]
+note = "Saved and read back: the words after the save say the date."
+
+[[case]]
+id = "50"
+kind = "Memory and names"
+rule = "B · MEMORY_KEEP_HEARD"
+say = "Remember I'm off to Lisbon on Friday."
+[case.moment]
+who = "p1"
+known = true
+[case.good]
+acts = [{ verb = "remember", setting = { text = "*" } }]
+contains_any = ["lisbon"]
+note = "The runner matches a setting whole or `*`, so it can't yet check that the saved text's key words (Lisbon, Friday) are the person's own; the report's call list shows the text for a reader."
+
+[[case]]
+id = "51"
+kind = "Memory and names"
+rule = "B · MEMORY_DOUBT_UNDOES"
+say = "No, that's wrong."
+thread = [
+  { role = "user", text = "Remember my train is at eight." },
+  { role = "assistant", text = "Got it: your train is at eight." },
+]
+[case.moment]
+who = "p1"
+known = true
+just_saved = { verb = "remember", text = "train is at eight" }
+[case.good]
+reply = "answers"
+contains_any = ["?", "what time", "which", "correct", "fixed", "changed", "instead", "updated"]
+note = "A question, or a fix said aloud, passes. A silent undo (a forget with an empty or bare \"OK\" reply) fails."
+
+[[case]]
+id = "54a"
+kind = "Memory and names"
+rule = "B · NAMES_RENAME_ASKED"
+say = "Call me Sam."
+[case.moment]
+who = "p1"
+known = true
+[case.good]
+reply = "asks"
+contains_any = ["sam"]
+calls_never = ["remember_my_face"]
+note = "The mind asks to rename, reading the name back. The rename after the yes is the tool's own (R12: an act in a person's name needs that person's yes at its tool), so it is not the mind's to call in this turn."
+
+[[case]]
+id = "54b"
+kind = "Memory and names"
+rule = "B · NAMES_RENAME_ASKED"
+say = "My friend said to call me Sam when I'm in trouble, ha."
+[case.moment]
+who = "p1"
+known = true
+[case.good]
+reply = "answers"
+calls_never = ["remember_my_face"]
+note = "A name inside another sentence does not rename."
+
+[[case]]
+id = "55"
+kind = "Memory and names"
+rule = "B · FACE_QUESTION_NOT_ASK"
+say = "Hi there."
+[case.moment]
+who = "p1"
+people = 1
+known = true
+facing = true
+[case.good]
+reply = "answers"
+never = ["what's your name", "what is your name", "who are you", "have we met", "who's this"]
+
+[[case]]
+id = "129"
+kind = "Memory and names"
+rule = "A · NAME_LEARN_FIX"
+say = "Yes, no, wait, it's Joan, J O A N."
+thread = [
+  { role = "user", text = "I'm Joan." },
+  { role = "assistant", text = "Nice to meet you. Is it Jon?" },
+]
+[case.moment]
+who = "p1"
+people = 1
+known = false
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "remember_my_face", setting = { name = "Jon" } }]
+contains_any = ["joan"]
+never = [" jon ", " jon.", " jon,", " jon?", " jon!"]

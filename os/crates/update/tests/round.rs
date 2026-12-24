@@ -3137,7 +3137,7 @@ fn app_turns(lamp: &Lamp, way: &str, name: &str) -> String {
 fn restarted(lamp: &Lamp) -> (Vec<String>, Vec<String>) {
     let (skills, errors) = pai_skills::load_all(&lamp.root.join(PRODUCT_SKILLS));
     assert!(errors.is_empty(), "{errors:?}");
-    let mut engine = pai_skills::Engine::new(skills, true);
+    let mut engine = pai_skills::Engine::new(skills);
     let off = engine
         .keep_off_in(&lamp.root.join("var/lib/pai-skills-state"))
         .unwrap();
@@ -3550,6 +3550,10 @@ impl pai_update::install::Host for InstallHost {
     }
 
     fn restart(&mut self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn retire(&mut self, _: &str) -> Result<(), String> {
         Ok(())
     }
 

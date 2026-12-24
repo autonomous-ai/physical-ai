@@ -1,0 +1,44 @@
+# lampOS gate: the hard stops. From the privacy slide on controls/state and the lamp's sleep on
+# mood/state, it says gate/senses (whether the senses may take anything in) and gate/hold (what every
+# actor and the choice must hold), kept and said each second (docs/brain-v3.md,
+# docs/brain-v3-contract.md). It only closes: it reads two topics and publishes two, with no servo,
+# camera, microphone or speaker of its own.
+[Unit]
+Description=lampOS gate (pai-gate)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-controls.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+# A person's mute is kept here (contract 0.19, 0.27). The voice's root-owned record comes as a credential, a
+# blank one when it has none: the gate carries it over once as its own user, and reads it until then, never open.
+# One newline, never empty: systemd 252 fails an empty SetCredential= when the file is missing (lamp-75c9, 5 Nov).
+StateDirectory=pai-gate
+StateDirectoryMode=0700
+LoadCredential=voice-mute:/var/lib/pai/voice/mute/record.json
+SetCredential=voice-mute:\n
+ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-gate
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

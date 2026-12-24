@@ -1,0 +1,199 @@
+//! What a program did, and why, handed to `pai-memory` a row at a time (`memory/record`, contract
+//! 0.124): what `pai-mind`, `pai-thought` and `pai-act` each say of a step, an answer or an act, by
+//! its id. Memory alone keeps them, for a day, and lets them all go at a forget.
+//!
+//! Nothing waits for it: a row goes to a thread of its own by a bounded queue, and one that finds the
+//! queue full, or that memory doesn't take, is let go and counted in the journal.
+use pai_bus::{Bus, service::Client};
+use pai_msgs::memory_record::{self, Part, Row, Withheld};
+use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
+use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// The most rows waiting to be handed over.
+const QUEUE: usize = 256;
+/// How long memory has to take one.
+const TAKES: Duration = Duration::from_secs(2);
+/// Rows lost are said in the journal at most this often.
+const SAYS: Duration = Duration::from_secs(60);
+
+/// `text` as a [`Part`], and what a row's words have in its place.
+pub fn part(text: &str) -> (Part, Value) {
+    let digest = Sha256::digest(text.as_bytes());
+    let is: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let named = json!({"part": is});
+    let text = text.to_owned();
+    (Part { is, text }, named)
+}
+
+/// One program's hand on the record. Clones hand to the same thread.
+#[derive(Clone)]
+pub struct DayRecord {
+    to: SyncSender<Row>,
+    lost: Arc<AtomicU64>,
+}
+
+/// One thing's rows: a step, an answer or an act, by its id.
+#[derive(Clone)]
+pub struct About {
+    record: DayRecord,
+    id: String,
+    began_us: u64,
+    withheld: Option<Withheld>,
+}
+
+impl DayRecord {
+    /// A hand on `bus`, on the host's clock, for the program `source`. `log` is given a line when
+    /// rows are lost: how many, never a word of them.
+    pub fn open(bus: &Bus, source: &'static str, log: fn(&str)) -> io::Result<Self> {
+        let (to, rows) = sync_channel(QUEUE);
+        let lost = Arc::new(AtomicU64::new(0));
+        let (bus, counted) = (bus.clone(), lost.clone());
+        std::thread::Builder::new()
+            .name("day-record".to_owned())
+            .spawn(move || hand(&bus, source, &rows, &counted, log))?;
+        Ok(Self { to, lost })
+    }
+
+    /// A hand whose rows go to the test, as they would to memory.
+    #[cfg(any(test, feature = "test-seam"))]
+    pub fn for_test() -> (Self, Receiver<Row>) {
+        let (to, rows) = sync_channel(QUEUE);
+        let lost = Arc::default();
+        (Self { to, lost }, rows)
+    }
+
+    /// The rows of the thing `id`, which begins now.
+    pub fn about(&self, id: &str) -> About {
+        About {
+            record: self.clone(),
+            id: id.to_owned(),
+            began_us: crate::monotonic_us(),
+            withheld: None,
+        }
+    }
+}
+
+impl About {
+    /// No words of it are handed over from here on: they are a care turn's or from before a forget,
+    /// or it was told of such words and may say them again.
+    pub fn withhold(&mut self, why: Withheld) {
+        self.withheld = Some(why);
+    }
+
+    /// Hands over a row at `at_us`, on the lamp's one clock. `facts` are ids, times and codes,
+    /// always kept; `words` are all else, with the `parts` they name.
+    pub fn row(&self, what: &str, at_us: u64, facts: Value, words: Value, parts: Vec<Part>) {
+        let out = self.withheld.is_some();
+        let row = Row {
+            id: self.id.clone(),
+            what: what.to_owned(),
+            at_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64),
+            at_us,
+            began_us: self.began_us,
+            withheld: self.withheld,
+            facts: fields(facts),
+            words: if out { Map::new() } else { fields(words) },
+            parts: if out { Vec::new() } else { parts },
+        };
+        if self.record.to.try_send(row).is_err() {
+            self.record.lost.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+fn fields(value: Value) -> Map<String, Value> {
+    match value {
+        Value::Object(fields) => fields,
+        _ => Map::new(),
+    }
+}
+
+fn hand(bus: &Bus, source: &str, rows: &Receiver<Row>, lost: &AtomicU64, log: fn(&str)) {
+    let mut client = None::<Client>;
+    let (mut told, mut said) = (0, None::<Instant>);
+    for (n, row) in rows.iter().enumerate() {
+        let taken = hand_over(bus, source, &mut client, n, &row);
+        if taken.is_err() {
+            // In doubt after a failure: a new one for the next row.
+            client = None;
+            lost.fetch_add(1, Ordering::SeqCst);
+        }
+        let now = lost.load(Ordering::SeqCst);
+        if now != told && said.is_none_or(|at| at.elapsed() >= SAYS) {
+            (told, said) = (now, Some(Instant::now()));
+            let why = taken
+                .err()
+                .map_or(String::new(), |error| format!(": {error}"));
+            log(&format!(
+                "the day's record: {now} rows lost since the start{why}"
+            ));
+        }
+    }
+}
+
+fn hand_over(
+    bus: &Bus,
+    source: &str,
+    client: &mut Option<Client>,
+    n: usize,
+    row: &Row,
+) -> io::Result<()> {
+    if client.is_none() {
+        *client = Some(crate::private_call::client(
+            bus,
+            memory_record::SERVICE,
+            memory_record::TYPE,
+            source,
+            memory_record::SERVER,
+        )?);
+    }
+    let Some(client) = client else { return Ok(()) };
+    let bytes = serde_json::to_vec(row)?;
+    let call = format!("r{}-{n}", std::process::id());
+    client
+        .call_attached(&call, &json!({}), Some(&bytes), 0, TAKES)
+        .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A care turn's words never leave the program: its rows have ids and times only, from the
+    /// moment it is known, and what was said before that keeps its words.
+    #[test]
+    fn a_care_turns_words_are_not_handed_over() {
+        let (to, rows) = sync_channel(1);
+        let record = DayRecord {
+            to,
+            lost: Arc::default(),
+        };
+        let mut about = record.about("d-1");
+        let (text, named) = part("you are a lamp");
+        assert_eq!(named["part"], text.is.as_str());
+        let say = |about: &About| {
+            let words = json!({"messages": [named.clone(), "hello"]});
+            about.row("asked", 7, json!({"round": 1}), words, vec![text.clone()]);
+        };
+        say(&about);
+        let row = rows.try_recv().unwrap();
+        assert_eq!((row.check(), row.parts.len()), (Ok(()), 1));
+        assert_eq!(row.words["messages"][1], "hello");
+        about.withhold(Withheld::Care);
+        say(&about);
+        // The queue is full: the next is let go and counted, and nobody waited.
+        say(&about);
+        assert_eq!(record.lost.load(Ordering::SeqCst), 1);
+        let row = rows.try_recv().unwrap();
+        assert_eq!((row.check(), row.withheld), (Ok(()), Some(Withheld::Care)));
+        assert!(row.words.is_empty() && row.parts.is_empty());
+        assert_eq!((row.facts["round"].as_u64(), row.at_us), (Some(1), 7));
+    }
+}

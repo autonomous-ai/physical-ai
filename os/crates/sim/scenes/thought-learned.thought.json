@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- body: lean"
+    },
+    {
+      "when": "away",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- body: nod"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: rest\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

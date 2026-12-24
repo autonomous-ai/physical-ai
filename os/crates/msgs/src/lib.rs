@@ -85,26 +85,86 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+mod acting;
+pub use acting::Acting;
+// Brain v3's contract (`docs/brain-v3-contract.md`): its topics, the
+// world view's additions and its asks. Nothing publishes them yet.
+mod brain_v3;
+pub use brain_v3::*;
+mod brain_happened;
+mod brain_signals;
+mod brain_world;
+pub use brain_happened::*;
+pub use brain_signals::*;
+pub use brain_world::*;
+mod faced;
+pub use faced::*;
+mod brain_asks;
+pub use brain_asks::*;
+mod brain_vision;
+pub use brain_vision::*;
+mod brain_thought;
+pub use brain_thought::*;
+mod brain_turn;
+pub use brain_turn::*;
+mod brain_act;
+pub use brain_act::*;
+mod changed;
+pub use changed::*;
+mod people_topics;
+pub use people_topics::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529).
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
+/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
+/// gazes as the vision programs pass them to each other (contract 0.13:
+/// landmarks and where a face looks are for the lamp's own parts), and how
+/// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
+/// person's microphone, for the ring alone), and the stream's steps
+/// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
+/// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
+/// person in the room said, who and when), and whether each was said to the
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
+/// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
+/// which no list can name.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
+    WorldDoing::TOPIC,
+    FacesMarks::TOPIC,
+    FacesSpeaking::TOPIC,
+    FacesGaze::TOPIC,
+    VoiceLevel::TOPIC,
+    ThoughtStep::TOPIC,
+    ActRequest::TOPIC,
+    HearingLine::TOPIC,
+    ThoughtListening::TOPIC,
+    CallVerdict::TOPIC,
+    MindTurn::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
 /// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
-pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[(MoodState::TOPIC, MoodState::FELT)];
+/// A field inside another is named by its dotted path: Brain v3's world
+/// view holds the feeling as `self.mood.felt`. A path walks into every item
+/// of a list it meets, so a field of each item is named the same way.
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (MoodState::TOPIC, MoodState::FELT),
+    (WorldView::TOPIC, WorldView::FELT),
+    (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::MEMORY),
+    (WorldView::TOPIC, WorldView::SIGNALS),
+    (WorldView::TOPIC, WorldView::PERSON),
+];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
 /// [`FIELDS_STAY_ON_THE_LAMP`] names for it taken out, and the payload as it
@@ -128,12 +188,44 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     };
     let mut had = false;
     for field in fields {
-        had |= object.remove(field).is_some();
+        had |= remove_path(&mut object, field);
     }
     if !had {
         return Cow::Borrowed(payload);
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
+}
+/// A JSON message's fields at the dotted `paths` taken out of it: `None` when it holds none of
+/// them, or is no object.
+pub(crate) fn without(payload: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(payload).ok()?;
+    let object = value.as_object_mut()?;
+    let had = paths
+        .iter()
+        .fold(false, |had, path| remove_path(object, path) | had);
+    had.then(|| serde_json::to_vec(&value).unwrap_or_default())
+}
+
+/// Take the field at the dotted `path` out of `object`, from every item of
+/// each list on the way: whether there was one.
+fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
+    match path.split_once('.') {
+        None => object.remove(path).is_some(),
+        Some((head, rest)) => object
+            .get_mut(head)
+            .is_some_and(|inner| remove_inside(inner, rest)),
+    }
+}
+/// [`remove_path`] inside `value`: an object's field, or the field of each
+/// item of a list (lists in lists too).
+fn remove_inside(value: &mut serde_json::Value, path: &str) -> bool {
+    match value {
+        serde_json::Value::Object(inner) => remove_path(inner, path),
+        serde_json::Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |had, item| remove_inside(item, path) | had),
+        _ => false,
+    }
 }
 mod sound_classes;
 pub use sound_classes::*;
@@ -161,6 +253,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+mod phrase;
+pub use phrase::*;
 mod arrival;
 pub use arrival::*;
 mod attachments;
@@ -193,6 +287,8 @@ mod heat;
 pub use heat::*;
 mod account;
 pub use account::*;
+mod setup_language;
+pub use setup_language::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -231,8 +327,24 @@ pub use speaker_state::*;
 mod world;
 pub use world::*;
 
+/// `camera/glimpse`: the camera's newest picture, small, for the stream,
+/// the eyes' private service with `pai-thought` its one caller.
+pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// A moment kept for good with its picture: the stream's `memory/remember` ask.
+pub mod memory_moment;
+/// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
+pub mod memory_note;
+/// `memory/page`: the lamp's plain pages, memory's private service for the
+/// stream's opening (the Dec 22 build's piece 13).
+pub mod memory_page;
+/// `memory/person`: a person's name, memory's private service (#10709's A42).
+pub mod memory_person;
+/// `memory/record`: what the lamp did and why, a row at a time, kept for a day (contract 0.124).
+pub mod memory_record;
+/// A person's routines in their page's one form (the Dec 22 build, "Routines").
+pub mod routines;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -788,6 +900,22 @@ impl Faces {
     }
 }
 
+/// [`Faces`] as the eyes say them, with how old their picture is: the same
+/// topic, type and shape, and one field more, which a reader of [`Faces`]
+/// passes over. The camera is in the lamp's head, so a face's place in the
+/// picture means a place in the room only with where the head pointed when
+/// the picture was taken.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FacesAged {
+    #[serde(flatten)]
+    pub faces: Faces,
+    /// How long before this was said the picture was taken, in
+    /// milliseconds. An age and not a time, since the writer and the reader
+    /// may be on different clocks (the virtual lamp's). Absent is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_ms: Option<u32>,
+}
+
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
 /// `text` field. The `finished` flag tells readers when the words
@@ -1245,6 +1373,54 @@ pub struct SaidLine {
     /// may be told (pai-control's `lamp.said`). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
+    /// The Brain v3 ask this line says, when the voice took it as one
+    /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
+    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// another for the line. An id ([`is_id`]); absent for every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    /// Which of the voice's own lines it is, when no model and no skill gave
+    /// its words (contract 0.124). [`OwnLine::Care`] has no `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<OwnLine>,
+    /// The heard line it was said to (`hearing/line`'s id), as in
+    /// `voice/now`. Absent when it answers none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+}
+
+/// The voice's own lines ([`SaidLine::own`]): words nobody asked a model
+/// for. It names the line and decides nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnLine {
+    /// An answer was lost, and the person is asked to say it again.
+    TurnLost,
+    /// The internet can't be reached.
+    Offline,
+    /// It can again.
+    BackOnline,
+    /// The internet answers and the voice service does not.
+    ServiceDown,
+    /// The answer to its name alone.
+    CallAnswered,
+    /// The answer to a sound with no words that ended the lamp's own.
+    NoWords,
+    /// A run it was told to stop is stopped.
+    Stopped,
+    /// A skill it was told not to make is let go.
+    MakeLetGo,
+    /// A due reminder or timer.
+    Reminder,
+    /// The line of who to call, after words of self-harm.
+    Care,
+    /// It goes to sleep.
+    Sleep,
+    /// It is back after a power cut.
+    Back,
+    /// One a later build knows.
+    #[serde(other)]
+    Other,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -1566,6 +1742,24 @@ impl MemoryForgot {
             }
             Some(_) => Err("a person is memory's own id: p-…, its r-… twin, or everyone"),
         }
+    }
+}
+
+/// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
+/// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
+/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
+/// about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {}
+
+impl MemoryForgotOne {
+    pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/forgot_one";
+
+    /// Once a forget: no period is promised.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 }
 
@@ -1994,8 +2188,8 @@ impl NameHeard {
 }
 
 /// "Stop", "wait" or "hold on" was heard in what the microphone hears
-/// (`stop/heard`, #828): by `pai-name`'s fourth model, `stop.onnx`, on the
-/// numbers it already makes for the name. A sign, never proof: talk sets
+/// (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its
+/// own sense (contract 0.50). A sign, never proof: talk sets
 /// it off now and then, and a word under a louder voice is missed. Said at
 /// the step the score first reaches the listener's bar, since a stop is
 /// wanted at once.
@@ -2006,12 +2200,27 @@ pub struct StopHeard {
     /// How long before this was sent the score reached the bar, in
     /// milliseconds.
     pub ago_ms: u32,
+    /// Which was said, when the listener can tell. Left out when it can't:
+    /// the lamp then goes still, and the words settle it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<StopWord>,
+}
+
+/// What a stop word asks: "stop" ends it, "wait" and "hold on" pause it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopWord {
+    Stop,
+    Pause,
 }
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
+    /// Who may write it: a reader that acts on a stop takes it from
+    /// `pai-stop` alone, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-stop.service", "pai")];
 
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
@@ -2047,8 +2256,8 @@ impl Pause {
     }
 }
 
-/// The stand a person asked for by voice (`body/stand_asked`, #4135): a
-/// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
+/// The stand last asked for (`body/stand_asked`, #4135), by voice or an app:
+/// a share of the lamp's own factory stand in percent, 1 to 100 (the stand as
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its
@@ -3140,8 +3349,17 @@ pub mod body_command {
     pub const MAX_AGE_MS: u64 = 250;
     pub const GAZE_TOPIC: &str = "body/gaze_command";
     pub const MOOD_TOPIC: &str = "body/mood_command";
+    /// The mood socket's requests (a mood, a gesture, a move sent whole) as
+    /// events on the bus, each judged by the sender the kernel names
+    /// (`docs/body.md`, "Who may ask"): [`REQUESTS_TYPE`], the socket's JSON.
+    pub const REQUESTS_TOPIC: &str = "body/request";
+    /// pai-body's subscriber name on [`REQUESTS_TOPIC`]: a sender counts
+    /// only this one as the body (a tap, a recording or the bridge is none).
+    pub const REQUESTS_READER: &str = "pai_body";
     pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
     pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
+    /// [`REQUESTS_TOPIC`]'s type: the mood socket's JSON, byte for byte.
+    pub const REQUESTS_TYPE: &str = "pai_msgs/BodyRequest";
 
     pub fn gaze() -> Declaration {
         Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
@@ -3149,6 +3367,11 @@ pub mod body_command {
 
     pub fn mood() -> Declaration {
         Declaration::new(MOOD_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+
+    /// Each request an event, never kept: a kept one would name no sender.
+    pub fn request() -> Declaration {
+        Declaration::new(REQUESTS_TYPE, 1, Kind::Event)
     }
 }
 
@@ -3159,6 +3382,7 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
         (BodyGesture::TOPIC, BodyGesture::declaration()),
         (body_command::GAZE_TOPIC, body_command::gaze()),
         (body_command::MOOD_TOPIC, body_command::mood()),
+        (body_command::REQUESTS_TOPIC, body_command::request()),
         (StandAsked::TOPIC, StandAsked::declaration()),
         (BodyLimits::TOPIC, BodyLimits::declaration()),
     ]
@@ -3318,6 +3542,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (MemoryForgotOne::TOPIC, MemoryForgotOne::declaration()),
         (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
@@ -3379,7 +3604,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
-        .chain(skills_topics())
+        .chain(skills_topics().into_iter().chain(changed_topics()))
         .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())
@@ -3421,6 +3646,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(attachments_topics())
         .chain(speaker_state_topics())
         .chain(world_topics())
+        .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 
@@ -3476,11 +3702,30 @@ mod tests {
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
                 super::HumanSeems::TOPIC,
-                super::HumanDoingNow::TOPIC
+                super::HumanDoingNow::TOPIC,
+                super::WorldDoing::TOPIC,
+                super::FacesMarks::TOPIC,
+                super::FacesSpeaking::TOPIC,
+                super::FacesGaze::TOPIC,
+                super::VoiceLevel::TOPIC,
+                super::ThoughtStep::TOPIC,
+                super::ActRequest::TOPIC,
+                super::HearingLine::TOPIC,
+                super::ThoughtListening::TOPIC,
+                super::CallVerdict::TOPIC,
+                super::MindTurn::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
+        assert_eq!(super::WorldDoing::TOPIC, "world/doing");
+        assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
+        assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
+        assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
+        assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3489,7 +3734,17 @@ mod tests {
     /// that isn't a JSON object leaves as `{}`.
     #[test]
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
-        assert_eq!(super::FIELDS_STAY_ON_THE_LAMP, [("mood/state", "felt")]);
+        assert_eq!(
+            super::FIELDS_STAY_ON_THE_LAMP,
+            [
+                ("mood/state", "felt"),
+                ("world/state", "self.mood.felt"),
+                ("world/state", "happened"),
+                ("world/state", "memory"),
+                ("world/state", "signals"),
+                ("world/state", "people.person"),
+            ]
+        );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =
             serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();
@@ -3500,6 +3755,35 @@ mod tests {
         for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
             assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
         }
+    }
+
+    /// A path reaches into lists (the PM's reader's P2, 20 Dec): the field
+    /// leaves every item that has it, lists in lists too, and a path that
+    /// meets a value with no fields takes nothing.
+    #[test]
+    fn a_path_that_stays_reaches_into_every_item_of_a_list() {
+        let mut view = json!({
+            "people": [
+                {"track": "t1", "felt": "glad"},
+                {"track": "t2"},
+                [{"track": "t3", "felt": "low"}],
+                "not an object"
+            ],
+            "self": {"mood": {"felt": "low", "energy": 0.5}}
+        });
+        let object = view.as_object_mut().unwrap();
+        assert!(super::remove_path(object, "people.felt"));
+        assert!(super::remove_path(object, "self.mood.felt"));
+        assert!(!super::remove_path(object, "people.felt"));
+        assert!(!super::remove_path(object, "self.mood.energy.felt"));
+        assert!(!super::remove_path(object, "people.track.felt"));
+        assert_eq!(
+            view,
+            json!({
+                "people": [{"track": "t1"}, {"track": "t2"}, [{"track": "t3"}], "not an object"],
+                "self": {"mood": {"energy": 0.5}}
+            })
+        );
     }
 
     use super::*;
@@ -3705,6 +3989,22 @@ mod tests {
         round_trip(&Faces { faces: vec![] }, "{\"faces\":[]}");
         needs::<Faces>(text, "faces");
         assert_eq!(faces.check(), Ok(()));
+        // With the picture's age: said when known, left out when not, and
+        // passed over by a reader that doesn't know it.
+        let aged = FacesAged {
+            faces: Faces { faces: vec![] },
+            age_ms: Some(180),
+        };
+        round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
+        assert_eq!(
+            serde_json::from_str::<Faces>("{\"faces\":[],\"age_ms\":180}").unwrap(),
+            aged.faces
+        );
+        let unknown = FacesAged {
+            faces: faces.clone(),
+            age_ms: None,
+        };
+        round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
         let later = "{\"faces\":[{\"id\":\"f7\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\
                      \"ymax\":0.625,\"confidence\":0.875,\"age\":31}]}";
@@ -4077,6 +4377,9 @@ mod tests {
                 request: Some(7),
                 cut: false,
                 scope: None,
+                ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -4089,6 +4392,9 @@ mod tests {
                 request: Some(8),
                 cut: true,
                 scope: None,
+                ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -4101,9 +4407,47 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
         );
+        // A line that says a Brain v3 ask names it (#11909).
+        round_trip(
+            &SaidLine {
+                text: "Tea's ready.".into(),
+                by: LineBy::Lamp,
+                source: LineSource::Exact,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: Some("say-b0-1".into()),
+                own: None,
+                answers: None,
+            },
+            "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
+        );
+        // One of the voice's own lines names itself and the line it answers
+        // (contract 0.124); a name a later build says is read as another.
+        let own = SaidLine {
+            text: "Yes?".into(),
+            by: LineBy::Lamp,
+            source: LineSource::Reply,
+            app: None,
+            request: Some(9),
+            cut: false,
+            scope: None,
+            ask: None,
+            own: Some(OwnLine::CallAnswered),
+            answers: Some("line-9".into()),
+        };
+        let told = "{\"text\":\"Yes?\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":9,\"own\":\"call_answered\",\"answers\":\"line-9\"}";
+        round_trip(&own, told);
+        let later: SaidLine =
+            serde_json::from_str(&told.replace("call_answered", "a_later_one")).unwrap();
+        assert_eq!(later.own, Some(OwnLine::Other));
         for (source, word) in [
             (LineSource::Reply, "reply"),
             (LineSource::Exact, "exact"),
@@ -4119,6 +4463,9 @@ mod tests {
                     request: None,
                     cut: false,
                     scope: None,
+                    ask: None,
+                    own: None,
+                    answers: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"
@@ -4285,6 +4632,11 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
+        round_trip(&MemoryForgotOne {}, "{}");
+        assert_eq!(
+            declaration_of(MemoryForgotOne::TOPIC),
+            Some(MemoryForgotOne::declaration())
+        );
         assert_eq!(MemoryForgot::declaration().kind, Kind::Event);
         assert_eq!(
             declaration_of(MemoryForgot::TOPIC),
@@ -4573,9 +4925,15 @@ mod tests {
         let heard = StopHeard {
             score: 0.93,
             ago_ms: 0,
+            word: None,
         };
         let text = "{\"score\":0.93,\"ago_ms\":0}";
         round_trip(&heard, text);
+        let paused = StopHeard {
+            word: Some(StopWord::Pause),
+            ..heard
+        };
+        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
         needs::<StopHeard>(text, "ago_ms");
         assert_eq!(heard.check(), Ok(()));
         assert!(

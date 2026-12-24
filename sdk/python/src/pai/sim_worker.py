@@ -22,6 +22,9 @@ def main(argv=None):
     sim.add_argument("--background", action="store_true",
                      help="keep the virtual robot running after this terminal closes")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
+    sim.add_argument("--brain-demo", action="store_true", dest="brain_demo",
+                     help="play a scripted Brain v3 story on the bus (world/state's self, here and turn, skills/impulses, "
+                          "policy/decisions, mind/decision, robot/outcome), for a brain view")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
     sim.add_argument("--mirror", metavar="DIR", help="serve the viewer from this folder (default: the SDK viewer)")

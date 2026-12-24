@@ -32,7 +32,7 @@ section here when it is written.
 | Spinal cord, brainstem | Reflexes: act before thinking | look up at its name, startle, stop talking on a tap, the privacy slide's cut | strong |
 | Hypothalamus | Body clock, balance, drives (hunger, tiredness) | `pai-health` and the self-test, night limits, night sleep; no drives | partly |
 | Amygdala | Fast feelings, before thought | the startle only; reading a person's mood is in progress | missing |
-| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-mood` (energy, warmth, attention, [mood.md](mood.md)); only the breath and the idle moves read it | partly |
+| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-thought`, on `mood/state` ([mood.md](mood.md)); the breath and the light read it | partly |
 | Hippocampus | Records the day, replays it in sleep | `pai-memory`'s nightly pass and weekly chapters, partly on ([memory.md](memory.md)) | partly |
 | Cortex memory | Facts, faces, voices | kept facts about a person, known faces, voice prints | strong |
 | Procedural memory | Skills and habits | skills and moves; no habits | partly |
@@ -98,6 +98,6 @@ what it replaces, and how it is measured with a real person at a lamp.
 | The body answers first | cerebellum | not started |
 | The idle mind and sleep | default mode network, hippocampus | not started |
 | Noticing its own mistakes | anterior cingulate | not started |
-| Habits | basal ganglia | not started |
+| Habits | basal ganglia | proposed, 21 December 2026: [habits.md](habits.md) |
 | One focus of attention | thalamus | not started |
 | The body schema | body schema | not started |

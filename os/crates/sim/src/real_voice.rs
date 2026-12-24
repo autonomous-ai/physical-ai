@@ -1,8 +1,8 @@
-//! The real `pai-voice` on a developer's computer (`pai-sim run DIR --real-voice --microphone`): the
-//! voice's LIVE route with one Google (Gemini) key, from `~/.config/lampos/voice-keys.toml` or the
-//! environment (`keys.rs`). This is the voice's Live route, not the route a customer lamp runs (every
-//! product lamp answers through its second route); `--real-voice=second` starts that second route on the
-//! developer's own DeepSeek, Deepgram and ElevenLabs-or-OpenAI keys ([`prepare_second`]).
+//! The real `pai-voice` on a developer's computer (`pai-sim run DIR --real-voice=second --microphone`): the
+//! voice's one route, the one a customer lamp runs, on the team's relay key or the developer's own DeepSeek,
+//! Deepgram and ElevenLabs-or-OpenAI keys ([`prepare_second`]). The bare `--real-voice` was the voice's Gemini
+//! Live route, which pai-voice no longer has: [`check`] refuses it, so [`prepare`] and what is its alone are
+//! reached by no run.
 //!
 //! pai-sim writes the voice's private files in `DIR/voice` (folder 0700, files 0600, gone with the
 //! lamp's folder) and starts `pai-voice serve` with the least argv that starts it. The key goes into
@@ -80,7 +80,7 @@ const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
 /// `--real-voice=second`: the voice's SECOND route, the one a customer lamp runs, on the developer's own keys.
 pub const FLAG_SECOND: &str = "--real-voice=second";
 
-/// Whether `--real-voice` (the Live route) or `--real-voice=second` was given to `pai-sim run`.
+/// Whether `--real-voice` (refused by [`check`]) or `--real-voice=second` was given to `pai-sim run`.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG || arg == FLAG_SECOND)
 }
@@ -117,7 +117,7 @@ pub fn region_wanted(args: &[String]) -> Result<Option<&'static str>, String> {
     }
     if !second_wanted(args) {
         return Err(format!(
-            "{FLAG_REGION} CN needs {FLAG_SECOND}: the region changes the second route's limits (the Live route has no standby to fall back to)"
+            "{FLAG_REGION} CN needs {FLAG_SECOND}: the region changes that route's limits"
         ));
     }
     Ok(Some("CN"))
@@ -146,6 +146,11 @@ fn refused_off_linux() -> String {
 
 /// Why the voice cannot be started with these flags and this bin folder, said before anything starts.
 pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
+    if !second_wanted(args) {
+        return Err(format!(
+            "{FLAG} alone was the voice's Gemini Live route, which is gone: use {FLAG_SECOND} (the team's relay key, or your own DeepSeek, Deepgram and ElevenLabs or OpenAI keys)"
+        ));
+    }
     // The browser as the microphone (`--page-audio`, `--page`): no host microphone is opened, so the Mac's rule is not in play.
     let page = args
         .iter()
@@ -406,7 +411,7 @@ fn absolute_paths(setup: &Setup) -> io::Result<(PathBuf, PathBuf, PathBuf, KeyHo
     ))
 }
 
-/// A model name as `lamp_gemini` takes one: letters, digits, `.`, `_` and `-`, at most 128 (so not `models/...`).
+/// A model name as `pai_gemini` takes one: letters, digits, `.`, `_` and `-`, at most 128 (so not `models/...`).
 fn model_name_ok(model: &str) -> bool {
     !model.is_empty()
         && model.len() <= 128
@@ -592,7 +597,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
     ("PAI_NIGHTLY_ANY_QUIET", "on"),
-    ("PAI_MEMORY_HITS_WITHIN_MS", "400"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 
@@ -654,7 +658,7 @@ pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
         .collect();
     set.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule").join("call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     set.push((
         "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
@@ -1038,6 +1042,8 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         // asks this one). A test ties it to pai-voice's `DEEPSEEK_MODEL`.
         "llm_model": DEEPSEEK_MODEL,
         "llm_credential_file": deepseek,
+        // The same address, so that pai-mind (`--brain`) asks it as DeepSeek, without its thinking, as on a lamp.
+        "deepseek_base_url": deepseek_base,
         "deepgram_credential_file": deepgram,
         "tts_provider": keys.speech.name(),
         "tts_base_url": keys.speech.base_url(),
@@ -1721,20 +1727,29 @@ mod tests {
         assert!(wanted(&args(&["pai-sim", "run", "/d", "--real-voice"])));
         assert!(!wanted(&args(&["pai-sim", "run", "/d", "--real-voice=on"])));
         let bin = folder("bin");
+        // The bare flag was the Live route, which the voice no longer has: refused everywhere, naming the one to use.
+        let live = check(&args(&["run", "/d", "--real-voice", "--page-audio"]), &bin).unwrap_err();
+        assert!(live.contains("use --real-voice=second"), "{live}");
         if !cfg!(target_os = "linux") {
             // Off Linux it is refused before anything else is looked at.
-            let refused =
-                check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
+            let refused = check(
+                &args(&["run", "/d", "--real-voice=second", "--microphone"]),
+                &bin,
+            )
+            .unwrap_err();
             assert!(refused.contains("is for Linux only for now"), "{refused}");
             assert!(refused.contains("host microphone"), "{refused}");
             assert!(!refused.contains("has no pai-voice"), "{refused}");
             let _ = fs::remove_dir_all(&bin);
             return;
         }
-        let without_mic = check(&args(&["run", "/d", "--real-voice"]), &bin).unwrap_err();
+        let without_mic = check(&args(&["run", "/d", "--real-voice=second"]), &bin).unwrap_err();
         assert!(without_mic.contains("needs --microphone"), "{without_mic}");
-        let without_binary =
-            check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
+        let without_binary = check(
+            &args(&["run", "/d", "--real-voice=second", "--microphone"]),
+            &bin,
+        )
+        .unwrap_err();
         assert!(
             without_binary.contains("needs pai-voice")
                 && without_binary
@@ -1742,7 +1757,13 @@ mod tests {
             "{without_binary}"
         );
         fs::write(bin.join(PROGRAM), "#!/bin/sh\n").unwrap();
-        assert!(check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).is_ok());
+        assert!(
+            check(
+                &args(&["run", "/d", "--real-voice=second", "--microphone"]),
+                &bin
+            )
+            .is_ok()
+        );
         let _ = fs::remove_dir_all(&bin);
     }
 
@@ -2705,6 +2726,15 @@ mod tests {
                 .starts_with("https://deepseek.")
         );
         assert_eq!(second["tts_base_url"], "https://api.elevenlabs.io/v1");
+        // pai-mind reads the same file (`--brain`): the developer's own DeepSeek with their own key, its thinking off.
+        let mind = pai_mind::model::Settings::read(&home.path.join("second.json")).unwrap();
+        let route = mind.route().unwrap();
+        assert!(route.deepseek && route.url.starts_with("https://deepseek."));
+        assert_eq!(
+            route.extra["thinking"],
+            serde_json::json!({"type": "disabled"})
+        );
+        assert_eq!(mind.llm_credential_file, home.path.join(OWN_DEEPSEEK_KEY));
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 

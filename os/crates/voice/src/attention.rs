@@ -1095,7 +1095,9 @@ fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
     };
     let second = words.next();
     if second.is_some_and(|word| word.eq_ignore_ascii_case("lamp")) {
-        return first.eq_ignore_ascii_case("hey")
+        return HEY_GREETINGS
+            .iter()
+            .any(|greeting| first.eq_ignore_ascii_case(greeting))
             || language.is_some_and(|lang| {
                 written(lang)
                     .greetings
@@ -1902,6 +1904,8 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// ([`crate::ring_face::TAP_LISTENS_US`]) uses the control turn window.
 /// A request that begins inside it keeps it however long it goes on.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
+// The ring keeps the listening face at rest for the same window.
+const _: () = assert!(TAPPED_BEFORE_US == crate::ring_face::TAP_LISTENS_US);
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through pai-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
@@ -2140,15 +2144,8 @@ pub struct Attention {
     /// shows it was said to the lamp (`PAI_SHORT_SOUNDS=quiet-room-checked`,
     /// #800), and whether the request in hand ended as such a sound.
     sounds_checked: bool,
-    /// Ask again rather than answer what makes no sense in a conversation
-    /// (#926, `PAI_OTHER_LANGUAGE=sorry`), and whether the lamp's last line
-    /// was a question.
-    ask_unclear: bool,
+    /// Whether the lamp's last line was a question.
     lamp_asked: bool,
-    /// The request judged unclear, and why.
-    unclear: Option<(u64, &'static str)>,
-    /// The request in hand ended as a cut-in over the lamp's own answer.
-    cut_in: bool,
     sound: bool,
     /// Whether the request judged last was the lamp's own turn, as the
     /// judging read it, for the record ([`Attention::baseline`]).
@@ -3054,6 +3051,11 @@ impl Attention {
     }
 
     /// A direct greeting can also call the lamp without a detector score.
+    /// BRIDGE, to remove when pai-name alone is the gate (the contract's
+    /// "Fitting a lamp that runs today's build"): it needs every line's words
+    /// transcribed before the lamp knows it was called. On the main test lamp
+    /// at 07:50 on 21 Dec it called 4 lines whose pai-name score was under
+    /// its bar (0.665 to 0.811).
     pub fn simple_called(&self, heard: &str) -> bool {
         self.tapped || self.opened || self.named_near_the_start || explicit_greeting(heard)
     }
@@ -3135,12 +3137,6 @@ impl Attention {
     /// its words calling it.
     fn day_bars(&self) -> bool {
         self.judges_by_day() && !self.night
-    }
-
-    /// Whether the rule reads the eyes for every request, whatever the
-    /// room: it does when it plays only for a lamp spoken to.
-    pub fn speaks_when_spoken_to(&self) -> bool {
-        self.spoken_to
     }
 
     /// The lamp's own turn `request` began to be heard at `at_us`: its first
@@ -3357,7 +3353,8 @@ impl Attention {
     /// heard surely or not and how surely, the text heard so far, whether it
     /// was close, and whether it was said to the lamp from close to it. Its window begins where the first part's did.
     /// Anything else is as for [`Self::began_at`].
-    pub fn continued_at(&mut self, request: u64, session: u64, now_us: u64) {
+    #[cfg(test)]
+    fn continued_at(&mut self, request: u64, session: u64, now_us: u64) {
         self.continued_at_led(request, session, now_us, 0);
     }
 
@@ -3550,25 +3547,10 @@ impl Attention {
         self.near_at_the_name = false;
         self.addressed = false;
         self.sound = false;
-        self.cut_in = false;
         self.one_person = false;
         self.names_with_a_sign = false;
         self.one_counts = false;
         self.name_taken_as_a_word = false;
-    }
-
-    /// Short sounds let through are checked (`--sounds-checked`, #800).
-    /// Ask again ("Sorry?") rather than answer a turn of a conversation heard
-    /// in another script, or as a number alone (#926).
-    pub fn ask_again_when_unclear(&mut self, on: bool) {
-        self.ask_unclear = on;
-    }
-
-    /// The request in hand ended as a cut-in over the lamp's answer (#926).
-    pub fn ended_as_cut_in(&mut self, request: u64) {
-        if request == self.request {
-            self.cut_in = true;
-        }
     }
 
     /// Count the words written for the lamp's name standing alone as its
@@ -3636,26 +3618,9 @@ impl Attention {
         self.lamp_asked = asked;
     }
 
-    /// `request`'s line was held by another rule after all (the simple call,
-    /// #9697): it is not to be asked again, so its unclear hold is let go.
-    /// What it was held as unclear for, if it was.
-    pub fn forget_unclear(&mut self, request: u64) -> Option<&'static str> {
-        let why = self.unclear(request);
-        if why.is_some() {
-            self.unclear = None;
-        }
-        why
-    }
-
-    /// Why `request` was held as unclear, if it was: then it is to be asked
-    /// again.
-    pub fn unclear(&self, request: u64) -> Option<&'static str> {
-        self.unclear
-            .filter(|(unclear, _)| *unclear == request)
-            .map(|(_, why)| why)
-    }
-
-    pub fn check_sounds(&mut self, on: bool) {
+    /// Short sounds let through are checked (`--sounds-checked`, #800).
+    #[cfg(test)]
+    pub(crate) fn check_sounds(&mut self, on: bool) {
         self.sounds_checked = on;
     }
 
@@ -3794,24 +3759,6 @@ impl Attention {
         // Kept for the line even if it is weighed again (the slot is gone).
         if news_ago.is_some() {
             self.news_taken_ago = news_ago;
-        }
-        // In a conversation held in English, a turn heard mostly in another
-        // script, or as a number alone after no question, was misheard
-        // (#926): on lamp-4ace on 2026-10-16 at 05:39 a cut-in heard as
-        // Hindi was answered in Hindi. It is held and asked again.
-        if self.ask_unclear
-            && going_on
-            && !own
-            && let Some(why) = crate::not_speech::unclear_in_conversation(
-                &self.heard,
-                self.lamp_asked,
-                self.cut_in,
-            )
-        {
-            let verdict = Verdict::Hold(why);
-            self.unclear = Some((request, why));
-            self.verdict = Some(verdict);
-            return Some(verdict);
         }
         let called_in_text = self.called_in_text();
         // A short sound let through in a quiet room (#800): on lamp-52e6 on
@@ -4217,7 +4164,8 @@ impl Attention {
     }
 
     /// The request in hand, for the journal.
-    pub fn in_hand_request(&self) -> u64 {
+    #[cfg(test)]
+    fn in_hand_request(&self) -> u64 {
         self.request
     }
 
@@ -4372,6 +4320,42 @@ mod tests {
             "Tell me. Ey Lamp",
         ] {
             assert!(!explicit_greeting_in(line, Some(Spanish)), "{line}");
+        }
+    }
+
+    /// The product owner's base rule (27 Nov 2026): "Hey, Hi or Hello Lamp"
+    /// at the line's start is a call, in every language. The spelling stays
+    /// strict, and nothing may come before it.
+    #[test]
+    fn hey_hi_and_hello_lamp_at_the_start_are_calls() {
+        for language in [None, Some(Language::Vietnamese), Some(Language::Spanish)] {
+            for line in [
+                "Hey Lamp, what time is it?",
+                "Hey, Lamp. What time is it?",
+                "Hi Lamp, what time is it?",
+                "HI, LAMP!",
+                "Hello Lamp",
+                "hello, lamp. What time is it?",
+            ] {
+                assert!(explicit_greeting_in(line, language), "{line}");
+            }
+            for line in [
+                "Hi",
+                "Hello.",
+                "Hello, is anyone there?",
+                "Hi Lamb, what time is it?",
+                "Hello Lamb",
+                "Hey Lamb",
+                "Hi Lamp's off",
+                "Hello lamp-post",
+                "Um, hi Lamp",
+                "Hi there, Lamp",
+                "I said hello lamp",
+                "Oh Lamp",
+                "Lamp, hello",
+            ] {
+                assert!(!explicit_greeting_in(line, language), "{line}");
+            }
         }
     }
 

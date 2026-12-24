@@ -28,6 +28,8 @@ on:
       - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
+  # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
+  # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
   workflow_dispatch:
   schedule:
     - cron: '30 19 * * *'   # 02:30 GMT+7; a schedule runs on the default branch, lamp-voice

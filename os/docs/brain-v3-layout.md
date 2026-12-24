@@ -1,0 +1,182 @@
+# Brain v3: the 17:00 layout, topic by topic
+
+This page lists every topic, service and program that comes, goes or changes writer in the layout being built for 17:00 on 23 Dec 2026. The plan is the PM's 09:40 post on #12464, and the shapes are rows 14 to 19 of the design page. Each piece's own PR changes its rows in [the contract](brain-v3-contract.md) and takes its number in the version line. This page is the checklist that keeps the numbers apart and gives every topic one writer, and it records which pieces have landed. It is piece K (first-hey), read by Reviewer 1 or 4.
+
+**The layers' names** (the product owner, PM 11:31): **the shared world** (`pai-world`, once "the shared picture"), **the shared action** (`pai-act`), and **actions** (once "acts": basic actions, skills and tasks). Programs and topics keep their names.
+
+**When this page and a merged contract row disagree, the contract row is right**, and this page is corrected. A shape below that is still open is marked **open**, with the person who settles it.
+
+## The contract's numbers
+
+| Number | What it covers | Piece | Owner | PR | Merged |
+|---|---|---|---|---|---|
+| 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | yes, `429430c191` |
+| 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Stop (Dec 23) | #12621 | yes, #12796 |
+| 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | yes, `659358c09f` |
+| 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | yes, #12789 |
+| 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | yes, `170409c80b` |
+| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landed with #12537 and went with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
+| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
+| 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me`. Builder 4 adds the field to `pai_msgs` with the gate; Hearing's `pai-call` writes it | D, G | Hearing (Dec 22), Builder 4 | #12542 | yes, `170409c80b` |
+| 0.57 | `gate/stop`, a new topic `pai-gate` alone writes: a person's stop, said once. Every output's act under way ends at once, a person's own included, and `gate/hold` holds `all`, why `stop`, until someone speaks to the lamp or touches it, 3 s at the least | G | Builder 4 | #12577 | yes, `170409c80b` |
+| 0.58 | `memory/note`, a private service: `pai-memory` provides it, `pai-act` alone calls it, `{id: <step>-<n>, cause: <step>, what, about?}` gives `{taken}` or `{taken: false, why}`, onto today's page or the person's. Memory reads notes from `thought/step` until then, so nothing is lost or written twice | I | Builder 2b | #12563 | yes, #12796 |
+| 0.59 | `body/lease`, kept, on change and each second (good for 3 s), from `pai-body` alone: `{state: "free" \| "held" \| "suspended", why, since_us}`, the lease `lease.rs` already keeps. `pai-act` reads it: while the SDK holds the head, ranks 3 to 6 are `busy` for the head and a stop still goes through. The SDK's hold stays while someone talks to the lamp; only the voice's care hold suspends it (PM 10:46 item 3; #12566 closes into it) | H | Builder 4 | #12570 | yes, #12789 |
+| 0.60 | `search/ask`, served by `pai-search` (user `pai`), the mind's `web_search` (#12287, carried to the tip; its old draft number 0.34 goes back) | the B build | Builder 2b, Core Loop-140c | #12578 (carries #12287) | yes, #12801 |
+| 0.61 | **`mood/state` stays the one mood topic, now from `pai-thought`**, in the same shape (the feeling, `awake`, `energy`, `warmth`, `asleep` from the stream's own sleep rule), so the SDK's `mood_state` and `pai-expression` change nothing. `pai-mood`, the needs and `mood/impulses` go; `thought/state` and `thought/mood` came out with it (PM 11:46) | C, M | Mood (Dec 22), Core Loop-140c | #12577 | yes, `170409c80b` |
+| 0.62 | `memory/routines`, a private service: `pai-memory` provides it, `pai-tasks` alone calls it. It writes a person's `## Routines` section whole, in the fixed form ("coffee, around 9:30, weekdays"; `pai_msgs::routines`, #12575): a fact for the moment, never a rule (PM 11:16) | I | Builder 2b | #12584 | no |
+| 0.63 | `mind/hear`'s `cut`: the answer the voice cut last and how much of it was heard, so the talker can go on after a pause | F | World | #12569 | yes, `170409c80b` |
+| 0.64 | the curious moves by name on `body/move` | Q | Builder 2 (#2) | #12592 | yes, `32f2f1eff5` |
+| 0.65 | `body/move` names fifteen of v1's recorded moves by v1's own file names | Q | Builder 2 (#2) | #12606 | yes, `14dc5210c0` |
+| 0.66 | `eyes/saw`, `pai-eyes` says in words what a look saw, for `pai-thought` (the frames to the stream, 0.73, take over from it) | the 23 Dec build | core-loop-m2 | #12612, dropped for 0.73 | no |
+| 0.67 | the unsure stop: `call/verdict`'s pause may say `unsure: true`, and `gate/hold` gets the move `maybe_stop` | D, G | Hearing (Dec 22) | #12617 | yes, `170409c80b` |
+| 0.68 | `pai-light` takes a `light/request` that names a paired computer only from `pai-control.service` | the 23 Dec build | Peter-actor | #12634 | yes, #12789 |
+| 0.69 | `body/move` names v1's `goodbye` and `playful` too | Q | Builder 2 (#2) | #12640 | yes |
+| 0.70 | a light its own asker replaces ends `did` when the ring showed it and nothing was over it | the 23 Dec build | World (Dec 22) | #12627 | yes, `67d8664181` |
+| 0.71 | the whole-arm looks by name on `body/move`: `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | the 23 Dec build | Builder 2 (#2), Builder 4 | #12656 | yes |
+| 0.72 | turning to someone: `pai-attention` writes `act/request` (`what: look`, `args.why` `called`, `arrived` or `speaking`, `args.lasts_ms`) | the 23 Dec build | Builder 4 | #12671 | yes, #12798 |
+| 0.73 | `camera/glimpse`, a private call from `pai-thought.service` alone: `pai-eyes` answers with its newest frame as a sealed JPEG | the 23 Dec build | core-loop-m2 | #12667, in #12773 | yes, #12798 |
+| 0.74 | falling asleep and waking: the fold and the deep, slow light, then the light and a stretch | C | Mood (Dec 22) | #12665 | no |
+| 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673, in #12806 | yes |
+| 0.76 | `act/turns` gains the codes `before_ended` and `not_a_turn` (the turn's other half; 0.72 is attention's ask) | the 23 Dec build | Quiet 2 | #12651 | yes, #12789 |
+| 0.77 | `light/show` gains a reader, `pai-thought`: each moment says what the light shows now | the 23 Dec build | Core Loop-140c | #12687 | yes, `2a18252679` |
+| 0.78 | `hearing/turn`'s `ended` says whether the line had words, a yes or no, never the words | the 23 Dec build | World (Dec 22) | #12693 | yes, #12801 |
+| 0.79 | `gate/stop` gains its readers `pai-skills` (every run under way ends on it) and `pai-act` | E, G | Stop (Dec 23), Quiet 2 | #12702, Stop's `stop-and-act` join | yes, #12796 |
+| 0.80 | `pai-stop` rests only when the lamp is fully still: it reads `body/posture` and the other acting topics | E | Stop (Dec 23) | #12654, #12680 | yes, #12798 |
+| 0.81 | `policy/decisions` written by `pai-act` until 10 January, the whole `ImpulseDecision`, for the rc12 SDK | A, M | Quiet 2 | #12548 | yes, #12789 |
+| 0.82 | `body/posture` gains `since`, `asked` and `by hand` | C | Builder #2 | #12703 | yes |
+| 0.83 | `skills/run`, for a function that is nothing but its note, gives the note back as `next`, for the mind to word | A, I | World (Dec 22) | #12731 | yes, #12789 |
+| 0.84 | `mood/state`'s `felt.kind` may be `curious`; a feeling stays at least 5 s before another (it was 30); sleep is parked, so `asleep` stays false | C | Mood (Dec 22) | #12752 | yes, #12789 |
+| 0.85 | `hearing/line`'s `sound.heard_by`, `nova` or `parakeet`: the model that heard the line under the speech split, absent otherwise | the 23 Dec build | Builder 2b | #12754 | yes, #12796 |
+| 0.86 | `body/move` names v1's `idle` too, the calm feeling's move. `thinking_deep` holds every joint still, so it isn't one | Q | Builder #2 | #12640 | yes |
+| 0.87 | the twelve feelings (the PM's 22:57 list, below), on `thought/step`'s `mood` and `mood/state`'s `felt.kind` | B, C | Core Loop-140c, Mood (Dec 22) | #12770 | yes, #12789 |
+| 0.88 | posture and breathing: one gentle motion for every feeling, always on. The feeling sets only its speed and the lamp's height. It may need no change of shape, and then the number comes back unused | C, Q | Builder 4, Mood (Dec 22), Builder #2 | #12784 | yes, #12796 |
+| 0.89 | light as feeling: each feeling's colour, brightness and pulse | C | Mood (Dec 22) | #12770 | yes, #12789 |
+| 0.90 | `world/state` says how long since anyone spoke, and in one short line what's new since the last moment | the 23 Dec build | World (Dec 22) | #12763 | yes, #12789 |
+| 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | #12773 | yes, #12798 |
+| 0.92 | a skill's note beside its move or its light: the skill does both, and the talker gets the note | A, I | World (Dec 22) | #12758 | yes, #12789 |
+| 0.93 | `mind/words` given back `failed` says `why` and `back_at` | the 23 Dec build | World (Dec 22) | | no |
+| 0.94 | the marks, apart from the words: `marks` on `mind/words`' reply and on `voice/say` | the 23 Dec build, point 2 | World (Dec 22), Hearing (Dec 22) | #12775 | yes, #12789 |
+| 0.95 | `voice/phrase`, a new event from `pai-voice`: a marked phrase starts to play, or the speech is over | the 23 Dec build, point 2 | Hearing (Dec 22) | #12774, in #12775 | yes, #12789 |
+| 0.96 | `act/request` gains `when`, the mark it waits for, and the writer `pai-mind.service`; `act/turns` says `waits`, and the codes `speech_over`, `phrase_passed`, `no_speech` and `too_many` | the 23 Dec build, point 2 | Quiet 2 | #12548 | yes, #12789 |
+| 0.97 | what `pai-thought` hands over with a `talk`: its feeling, moves and light, through `pai-act` to `mind/moment` | the 23 Dec build, point 2 | Core Loop-140c, World (Dec 22), Quiet 2 | #12781; the talker's side is in, with #12775 | yes |
+| 0.98 | `pai-talk` may change the lamp's one feeling, through its one writer | the 23 Dec build, point 2 | World (Dec 22), Core Loop-140c | | no |
+| 0.99 | `voice/stt`, a new event `pai-voice` alone writes: a speech-to-text model opened or closed under the speech split, and why, with no words | the 23 Dec build | Builder 2b | #12779 | yes |
+| 0.100 | `pai-learn`'s second job, beside `learn/notes`: it reads the new talk and notes with the list it keeps, and writes the list back, short and corrected | I, M | Brain Loop | #12797, in #12799 | yes, #12803 |
+| 0.101 | a raised hand: `world/state`'s `seen {raised_hand_ms_ago}` for 60 s, and `hand_raised` on `world/events` once each time a hand goes up, from the eyes' `humans/gestures`. Not where, how sure, or who | the 23 Dec build | Scholes | #12782 | yes, #12796 |
+| 0.102 | music is playing, in `world/state`, from `ears/classes` (the PM's 23:49, point 6) | the 23 Dec build | World | #12787 | yes |
+| 0.103 | a strong moment kept for good: `pai-thought` hands `pai-memory` its picture and the full description (the PM's 23:49, point 5) | the 23 Dec build | Core Loop-140c, Brain Loop | #12812 | yes |
+| 0.104 | `camera/glimpse`'s answer gains `changed_pct`, how much of the picture changed since the last one, so the stream's model gets five pictures when something moves and one when nothing does (the PM's 23:49, point 5) | the 24 Dec build | Mood | #12803 | yes |
+| 0.105 | `memory/forget`: a person asks the lamp to forget something ("forget about the party"), and `pai-mind` asks `pai-memory` to drop it | I | Brain Loop | #12812 | yes |
+| 0.106 | a short sudden sound: `sudden_sound` on `world/events`, from `ears/sudden`, so the stream steps on it | the 24 Dec build | Quiet 2 | #12806 | yes |
+| 0.107 | the v1 lamp's eight dances, each asked for by its name | the 24 Dec build | Builder #2 | #12806 | yes |
+| 0.108 | `memory/forgot_one`: `pai-memory` tells the programs that keep a person's words of their own that one thing was forgotten, so they drop it too | I | Builder 2b | #12812 | yes |
+| 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | #12812 | yes |
+| 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | #12818, #12825 | yes |
+| 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
+| 0.112 | `mind/hear` may carry `goes_on`, the id of the line that comes first in its words, so a sentence with a pause in it is answered once | I | Hearing | waits for the product owner's review | no |
+| 0.113 | `pai-act` is the only one that gives turns, and it queues | stage 1, seam 1 | Core Loop, Quiet 2 | #12830; the parts that still ask for themselves: #12821 | in part |
+| 0.114 | `pai-call` alone judges "for me" and "stop", and settles every line once; a line's words go out before any verdict | stage 1, seam 2 | Hearing, Stop, first-hey | #12829 | yes |
+| 0.115 | the missing events and results: a page or the skills' list changed, whose light it is, how a talk or a skill went | stage 1, seam 3 | World, Brain Loop | #12828, #12830 | yes |
+| 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | #12830 | yes |
+| 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
+| 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
+| 0.119 | `stand` and `fold` as moves the stream can ask for, and whether the lamp can think (its topic, `thought/now`, is gone, with 0.152) | the idle life | Quiet, Builder #2 | #12863 | yes |
+| 0.120 | `voice/now`: which person's line the voice answers now, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | #12848 | yes |
+| 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
+| 0.122 | a stop in the words is the model's to judge: an action `stop`, asked of `pai-gate` (`gate/ask_stop`) | stage 2 | Stop | built: the gate, `pai-call`, `pai-act`, the talker, the voice, the body and the skills | no |
+| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | #12848, #12863 | yes |
+| 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | #12863: the keeper, the talker's, `pai-act`'s and the stream's rows | in part |
+| 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | #12863 | yes |
+| 0.128 | a "stop" takes what somebody or something set going, never the lamp's own breath: `pai-call` reads `body/now` and `body/lease` in place of `moving` | stage 1, seam 2 | first-hey | #12863 | yes |
+| 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | #12866 | yes |
+| 0.133 | `sound.early` on `hearing/line`, `early` on `mind/hear`: the words are those speech to text had while the line was being said, as its whole reading came back empty, so the model knows some may be wrong or missing | stage 1, seam 2 | Hearing | built; for group 22 | no |
+| 0.137 | `face` on `hearing/line`: the eyes' own id of who was seen saying it, beside `who`, their place in the room | stage 1, seam 2 | Hearing, World | the voice's half built, for group 22; World's `people[].ids` (0.139) says how the id maps | no |
+| 0.139 | `ids` on `world/state`'s `people[]`: the passing ids their face has had, so a line's `face` (0.137) finds its person | stage 1, seam 2 (#12831) | World | built | no |
+| 0.140 | `face` on `mind/hear`, for the line and each in `earlier`: whether one person said both is told by the face and the person `world/state` keeps it under (0.139), as a slot is only a place | stage 1, seam 2 | Hearing | built; for group 22 | no |
+| 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
+| 0.143 | What the lamp attends to when nothing asks for its head, a person, a thing or nothing (its topic, `thought/attends`, is gone, with 0.152) | the living lamp, piece 4 (#12872) | Core Loop-140c, Quiet 2 | the stream's half built | no |
+| 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
+| 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
+| 0.148 | `shift` on `body/move`: another way of sitting, when the stream asks for it; and `sits_since_us` on `body/now`, since when it sits so, told to the stream | the living lamp (#12872) | Builder 4, Quiet 2 | built, not yet tested | no |
+| 0.149 | `world/state` in three parts: now, with `signals`, what the senses said for the programs that act by it; `happened`, each thing once and in order, with the words; `memory` (Mood's, to come) | the brain's new shape, 24 Dec (#12831) | World; the reading is each reader's own | the world's half built | no |
+| 0.152 | `mind/state` and `world/state`'s `signals.mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
+| 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
+| 0.159 | `person` on `world/state`'s `people[]`: memory's id for the person whose face it is, asked of the eyes, never a name; absent is not known | who somebody is (#12831) | World | built, not yet tested on a lamp | no |
+
+The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+
+## The action list
+
+What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The model picks, several together if it likes; no timer or rule does. A row with no PR isn't built yet, and its shape is its owner's to set.
+
+| Kind | Names | Number | State |
+|---|---|---|---|
+| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.148 | on the branch |
+| Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
+| Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
+| Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |
+| Move, v1's 29: two more | `goodbye`, `playful` | 0.69 | #12640 |
+| Move, v1's 29: the last ten | `idle`, `thinking_deep`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz` | 0.86 | not built |
+| Posture and breathing | not asked for by name: always on, faster when excited and slower when sad or sleepy, taller when happy and lower when sad or shy | 0.88 | not built |
+| Light as feeling | a colour, a brightness and a pulse for each feeling | 0.89 | not built; #12752 has the first feelings' light |
+
+**The twelve feelings (0.87),** each with its v1 move (the PM's 22:57, in place of 22:30's list): curious (`curious`), excited (`excited`), happy (`happy_wiggle`), amused (`laugh`), playful (`playful`), calm (`idle`), surprised (`shock`), scared (`fear`), shy (`shy`), sad (`sad`), sleepy (`sleepy`) and confused (`confused`). Each also gets a light, a speed of breathing and a height. `playful` waits for 0.69 and `idle` for 0.86. Bored and caring are out until they have moves of their own.
+
+**v1's other seventeen are things it does, not feelings:** `greeting`, `goodbye`, `nod`, `headshake`, `acknowledge`, `listening`, `thinking_deep`, `scanning` and `stretching` go with what's happening, and the eight dances with music.
+
+**Three things at once** (the PM's 23:07). Most of the time the lamp looks: `pai-thought` picks what interests it, and the head goes there, stays until it has had enough and finds the next thing. Posture and breathing never stop, except while an app holds the body or after a person's stop, and "take no action" means no new action. The 29 moves are short and only for big moments, when the model decides.
+
+**Moves with the words** (the PM's 22:46, point 2; 0.94 to 0.98). When the lamp speaks, `pai-talk` has the last say on its feeling, moves and light. It marks the phrases a move belongs to, `pai-voice` says when each starts to play, and `pai-act` starts the move then. If the speech is cut off, the moves still waiting are dropped. With nothing to say, `pai-thought` acts by itself.
+
+## New topics
+
+| Topic | Kind | Written by | Read by | Shape |
+|---|---|---|---|---|
+| `act/request` | event | `pai-thought`, `pai-attention`, `pai-expression`, `pai-talk`. These are the only topic's writers by design; `pai-act` reads it from those units alone | `pai-act` alone | `{id, at_us, cause, kind, what, args, answers, from}` (Core Loop-140c, 09:39). `id` is `<step>-<n>`, the id `robot/outcome` names. `kind` is one of the record's: `body`, `light`, `talk`, `skill`, `task`, `note`, `timer`. **The shape is #12568's** (PM 10:46 item 2): `{id, at_us, cause: id \| null, from, action}`, `action` being the record's own `StepAction` (`kind`, `what`, `args`, `answers`), one action type everywhere. `from` is `thought`, `attention`, `expression`, `talk` or `app` (for later: people's apps keep their direct paths, so `app` has no sender yet). `rank()` lives in `pai-msgs` beside it. `act/request` stays on the lamp |
+| `thought/state` | kept; at each change and each second, good for 2.5 s | `pai-thought` | `pai-expression` | `{at_us, asleep, since_us}` (Mood, 09:20). Asleep after 15 minutes with nobody seen or heard; someone coming, the name or a touch wakes it. **Gone with #12577**, into `mood/state` (PM 11:46) |
+| `thought/mood` | kept; only when it changes | `pai-thought` | `pai-expression` | `{at_us, felt: "glad" \| "lively" \| "low" \| null, since_us}` (Mood, 09:20). A feeling stays 30 s before another replaces it, and goes to null 90 s after a step last named it. **Gone with #12577**, into `mood/state` (PM 11:46) |
+| `thought/listening` | event; just before each step's record | `pai-thought` | `pai-call` alone, in place of `thought/step` | `{step, line, for_me, at_us}`, once for each line the stream was told, whether a `talk` answers it, an act was asked for in it, or neither, with no words (Hearing, 09:35, #12542; every line since #12830) |
+| `stop/heard` | event; once for each word heard | `pai-stop` | `pai-call` | `{score, ago_ms, word}`, `word` `stop` or `pause`, absent until the model can name it: "stop", "wait" or "hold on", from the stop model (#828), never one the lamp says itself. Until it reaches a lamp, after 500 played lines and an office hour, the words decide as now |
+
+## Topics and services that change
+
+| Name | What changes | Piece |
+|---|---|---|
+| `call/verdict` | gains `kind`: `start` (the name), `stop` and `pause` (while the lamp speaks or is paused), or none. `pai-talk` acts on start and pause, and `pai-gate` on stop. For any other line, `thought/listening` decides. The facing and speaking-mouth checks go, and `humans/faces/tracked` with them (Hearing, 09:36) | D |
+| `thought/step` | stays the full record, for the Stream screen and the journal. `pai-choice`, `pai-call`, `pai-mind`, `pai-learn`, `pai-mood` and `pai-memory` no longer read it | A, B, D |
+| `body/move` | `pai-act` joins the door's callers in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move; `body/src/claims.rs`, #12544). Nobody else is removed. The body's older ways for people's apps stay: `body/mood`, `body/gaze` and the lease socket. While a paired computer holds the head, the body tells an ask of `skill` or lower `held` (#12557) | A, H |
+| `light/request` | `pai-act` writes it for the lamp's own minds, in `pai-choice`'s and `pai-expression`'s place. **People's apps keep writing it** until they send `act/request`: `pai-control` (a paired computer), `pai-bridge` and `pai-cloud` (the app's preview), at least until rc12's freeze ends on 10 Jan. `pai-skills` stays too. `pai-light` checks no writer (PM 10:05 item 2; Peter-actor 09:59) | A, H |
+| `mind/moment` | called by `pai-act` in `pai-choice`'s place (a `talk`) | A, F |
+| `skills/run` | called by `pai-act`, in `pai-choice`'s place. `pai-mind` stays a caller until `pai-talk`'s words go through `pai-act` (Builder 3, #12540) | A, I |
+| `tasks/run`, `tasks/prepare`, `tasks/status` | called by `pai-act`. A task offer is a `prepare`; the yes is a confirm within 120 s, only for a line `pai-call` said was for the lamp (Brain Loop, 09:29) | A, I |
+| `schedule/call` | called by `pai-act`, through `pai_schedule::client::set_after` (Builder 2b, 09:43) | A, I |
+| `policy/decisions` | **stays until 10 January, for the rc12 SDK, written by `pai-act`** in `pai-choice`'s place (PM 18:23, option (a)). It's the whole `ImpulseDecision` in today's type: `about` impulse, `choice` the verdict (`go` for given, `wait` for busy, follows or waits, `dropped` for passed), `probability` 1 for `go` and 0 otherwise, `answers` empty, `by` rule, `took_ms` 0, `shadow` false. `impulse` is the request's id, and `opening` is a reading of `world/state` kept for the record (Quiet 2's port of `Opening::from_world`), which decides nothing and is never made up. It's written only for a turn the lamp was asked to take, never one per heard line. Privacy filters on it wait for later (PM 18:56 ruling 3). It goes on 10 January (0.81; Quiet 2, #12548) | A, M |
+| `gate/stop` | gains two readers: `pai-skills` ends every run under way on it (#12702), and `pai-act` does the same for its turns (`quiet-2/act-stop`, joined into Stop's `stop-dec23/stop-and-act`) (0.79) | E, G |
+| `body/posture` | gains `since`, `asked` and `by hand`: how long the lamp has stood so, the height a person asked for, and whether a hand put it there. No rule says when an asked height ends: the moment shows the posture, and the stream decides when to stand back up (PM 18:56 ruling 4, replacing 18:23's "until it next sleeps"; 0.82; Builder #2) | C |
+| `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
+| `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
+
+**The rank** (PM 10:05 item 2 and 10:23, on Peter-actor's 09:41): 1 stop and safety, 2 the SDK, a developer's program (the phone app's few controls sit here too, a nice-to-have), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **Every lease follows the rank, not only the body's** (PM 12:04, on eighth's question). The SDK (rank 2) keeps whatever it holds (the head, the light or the rest) while someone talks. Speaking (rank 4) takes only the voice. No rank below 2 takes a held device, and a stop still cuts everything. `pai-control` stops suspending every lease when the lamp speaks (eighth); `pai-body`'s half lands with it (Builder 4). **A hold is the same** (PM 13:35): a `gate/hold` on a hearing with no word named stills the lamp's own moves (ranks 3 to 6), and the head stops following a face too. A developer's program (rank 2) plays on, as the SDK's README promises, and only a real stop (`gate/stop`, rank 1) cuts it (#12617 for `pai-call` and `pai-gate`, #12619 for the body). **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
+
+## Topics and programs that go
+
+| Name | Why | Piece |
+|---|---|---|
+| `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
+| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
+| `skills/impulses` | `pai-skills` says it. `pai-choice`, which acted on it, is gone; `pai-world` (into its view) and `pai-mind` (for the words of the runs a moment names) still read it. **Open, Quiet 2 and Builder 3:** whether it goes, with those two reads, or stays | A, I |
+
+## New programs
+
+| Program | Unit and user | Piece |
+|---|---|---|
+| `pai-act` | **its own program, `os/crates/act`, unit `pai-act.service` as user `pai`** (PM 10:05 item 1; Quiet 2, 10:39). Quiet 2's `Carrier` (#12556) is its core, run by `pai-act`'s own `main`. Every caller list names `pai-act.service` as `pai` | A, M |
+| `pai-stop` | its own program, `os/crates/stop`, unit `pai-stop.service` as user `pai` (Stop (Dec 23), #12621). It enters the arm in a PR of its own | E, M |
+| `pai-learn`, a second job (the PM's 23:28 and 00:00; 0.100) | **`pai-memory` remembers and `pai-learn` learns,** two programs, so either can be swapped. Whenever nobody is talking and there's something new, it gives a model the new talk and notes with the list so far, and gets back a short list in plain sentences: who the person is, their things, their days, and what they like and don't like from the lamp. Each entry it reads carries the lamp's feeling then. It never holds up a reply. `pai-talk` and `pai-thought` always have the list in front of them. **It isn't a new program:** the `pai-learn` on the branch does both. It keeps saying `learn/notes`, what people did just after the lamp's acts, which is one of the list's best sources. Brain Loop builds it. Its unit runs as root and reads the voice's model settings (`--second-config`), as `pai-thought`'s does; without them it says the notes alone | I, M |
+
+## Callers named before 09:39
+
+These PRs were built to the 09:16 shape, where `pai-thought` was the caller. Under 09:39 the caller is `pai-act.service`, and each holds until `pai-act` exists (PM 09:49):
+- **#12543** (Hearing, a draft again): `mind/moment`.
+- **#12544** (Peter-actor, a draft): `body/move`.
+- **#12545** (Brain Loop): `tasks/*`, now naming `pai-act.service` as `pai` at `0d89fdb3c0`.

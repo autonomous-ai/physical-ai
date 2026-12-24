@@ -1,0 +1,7 @@
+# Brain v3 acceptance, scene 2: "Are you standing?" answered from the world
+# view, folded: the lamp is folded from the start (`lamp folds`).
+0:00 lamp folds
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, are you standing?
+0:30 end

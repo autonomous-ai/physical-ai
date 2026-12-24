@@ -4,9 +4,9 @@
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
 //! - think slow: `DIR/tasks/{request,voice}.sock` keep a task that is queued, starting, working and, after 3 s, answered with one fixed
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
-//! - who is there: the bus's `eyes/who`, which the kit's bridge asks (#10152), and `RUN/pai-eyes/who.sock`, which an older bridge's
-//!   `robot/socket` reached (this one no longer does), answer as eyes that know nobody (the virtual lamp's is `pai-sim kit-who`). Not while
-//!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
+//! - who is there: the bus's `eyes/who`, which the kit's bridge asks (#10152), answers as eyes that know nobody (the virtual lamp's is
+//!   `pai-sim kit-who`); the eyes' who socket is gone, so no stand-in serves one. Not while `--faces=who` recognises: this lamp then keeps
+//!   faces, and the kit's door, which asks no pairing, is not led to them.
 //! - the camera: with none asked for, `pai robot start`'s still test picture ([`test_card`]), which pai-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
 //!   (pai-control's snapshot and stream, the voice's look) gets it too while the kit watches. The host's camera is not opened.
@@ -226,15 +226,9 @@ fn who_answer(line: &str) -> Value {
     }
 }
 
-/// `eyes/who` for the kit: eyes that know nobody, on the run's bus (the developer's own processes, `pai_bus::Writer::same_user`) and
-/// in the kit's own run folder.
-pub fn who(run: &Path, bus_root: &Path) -> io::Result<()> {
-    who_on_bus(bus_root)?;
-    serve(run.join("pai-eyes/who.sock"), 4096, who_answer)
-}
-
-/// `eyes/who` on `bus_root` alone, eyes that know nobody, on a thread of its own until the bus ends. `pai-sim kit-who BUS` runs it
-/// for the virtual lamp, whose entrypoint starts the kit's bridge itself.
+/// `eyes/who` for the kit on `bus_root`, eyes that know nobody, on a thread of its own until the bus ends: taken from the developer's
+/// own processes (`pai_bus::Writer::same_user`). `pai-sim run DIR --kit` runs it on the run's bus, and `pai-sim kit-who BUS` for the
+/// virtual lamp, whose entrypoint starts the kit's bridge itself.
 pub fn who_on_bus(bus_root: &Path) -> io::Result<thread::JoinHandle<()>> {
     let bus = pai_bus::Bus::new(bus_root)?;
     let mut eyes = pai_bus::service::Server::bind_private(
@@ -347,38 +341,19 @@ mod tests {
 
     #[test]
     fn the_eyes_stand_in_knows_nobody_and_keeps_nothing() {
-        let run = folder("who");
-        fs::create_dir_all(run.join("pai-eyes")).unwrap();
         // Short: a socket's whole path on a Mac.
         let bus_root = crate::test_root().join(format!("lsk{}", std::process::id()));
         let _ = fs::remove_dir_all(&bus_root);
-        who(&run, &bus_root).unwrap();
-        let socket = run.join("pai-eyes/who.sock");
-        assert_eq!(ask(&socket, r#"{"who":true}"#), json!({"who": null}));
-        assert_eq!(ask(&socket, r#"{"list":true}"#), json!({"people": []}));
-        let refused = ask(&socket, r#"{"remember":"A"}"#);
-        assert_eq!(refused["error"], "the virtual lamp keeps no faces");
+        who_on_bus(&bus_root).unwrap();
         // On the bus, as the kit's bridge asks (#10152).
         let on_bus = |body: Value| {
             pai_ipc::eyes_who::ask(&bus_root, "bridge", &body, Duration::from_secs(5)).unwrap()
         };
         assert_eq!(on_bus(json!({"list": true})), json!({"people": []}));
         assert_eq!(on_bus(json!({"who": true})), json!({"who": null}));
+        let refused = on_bus(json!({"remember": "A"}));
+        assert_eq!(refused["error"], "the virtual lamp keeps no faces");
         let _ = fs::remove_dir_all(&bus_root);
-        // `pai-sim kit-who BUS`, the virtual lamp's: the bus alone.
-        let alone = crate::test_root().join(format!("lsw{}", std::process::id()));
-        let _ = fs::remove_dir_all(&alone);
-        who_on_bus(&alone).unwrap();
-        let asked = pai_ipc::eyes_who::ask(
-            &alone,
-            "bridge",
-            &json!({"who": true}),
-            Duration::from_secs(5),
-        )
-        .unwrap();
-        assert_eq!(asked, json!({"who": null}));
-        let _ = fs::remove_dir_all(&alone);
-        fs::remove_dir_all(&run).unwrap();
     }
 
     #[test]

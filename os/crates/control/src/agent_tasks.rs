@@ -1,8 +1,10 @@
 //! `agent.task`: a paired computer the owner granted `agent` gives the
 //! lamp's own agent a task (docs/control.md, "A task for the lamp's agent").
 //!
-//! pai-control asks pai-tasks over its sockets in `dir` (the product's
-//! `/run/pai-tasks`): `status` and `targets` on the public `request.sock`,
+//! pai-control asks pai-tasks for `status` and `targets` on the bus's
+//! private `tasks/status` and `tasks/targets` when it has a bus (#10152),
+//! else on the public `request.sock` in `dir` (the product's
+//! `/run/pai-tasks`); prepare and confirm stay on `app.sock` there.
 //! The product refuses computer requests on the app socket. A simulator
 //! can supply its own task stand-in. The task steps and end
 //! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
@@ -32,6 +34,19 @@ pub const TASKS_DIR: &str = "/run/pai-tasks";
 /// pai-tasks' same route and direct session; only OpenClaw's steps are read
 /// yet, so a Hermes task has no `task.progress`.
 pub const ENGINES: [&str; 2] = ["openclaw", "hermes"];
+/// pai-tasks' unit, run as `pai`: the only one whose answers pai-control
+/// takes for its reads on the bus.
+const TASKS_SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-tasks.service", "pai")];
+
+/// pai-control's two reads of pai-tasks on the bus (#10152): `tasks/status`
+/// and `tasks/targets`, each from any number of threads.
+#[derive(Clone)]
+struct Reads {
+    status: pai_bus::service::Calls,
+    targets: pai_bus::service::Calls,
+}
+
 /// The most tasks whose owner is remembered: the oldest go first.
 const OWNERS_MOST: usize = 256;
 
@@ -47,6 +62,9 @@ pub const TAKEN_BACK: &str =
 #[derive(Clone)]
 pub struct AgentTasks {
     dir: PathBuf,
+    /// With a bus, `status` and `targets` are asked there and never on
+    /// `request.sock` ([`AgentTasks::on_bus`]).
+    reads: Option<Reads>,
     owners: Arc<Mutex<Owners>>,
     /// Each computer's count of times its `agent` was taken back (revoked,
     /// the grant removed, its last connection gone): a task asked before
@@ -98,8 +116,54 @@ impl AgentTasks {
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
+            reads: None,
             owners: Arc::default(),
             cuts: Arc::default(),
+        }
+    }
+
+    /// The same, asking pai-tasks' `status` and `targets` on the bus at
+    /// `bus` (as `control`), taking answers only from pai-tasks' unit.
+    pub fn on_bus(self, bus: &pai_bus::Bus) -> Self {
+        let calls = |op: &str| {
+            pai_bus::service::Calls::new_private_from(
+                bus,
+                &format!("tasks/{op}"),
+                &format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]),
+                "control",
+                TASKS_SERVER,
+            )
+        };
+        self.on_bus_calls(calls("status"), calls("targets"))
+    }
+
+    /// [`Self::on_bus`] with the calls given, for a test whose server is
+    /// named in the kernel's place.
+    pub fn on_bus_calls(
+        mut self,
+        status: pai_bus::service::Calls,
+        targets: pai_bus::service::Calls,
+    ) -> Self {
+        self.reads = Some(Reads { status, targets });
+        self
+    }
+
+    /// One of pai-control's reads (`status` or `targets`): on the bus when
+    /// it has one, else on `request.sock`.
+    fn read(&self, op: &str) -> std::io::Result<Value> {
+        let line = json!({"op": op});
+        match &self.reads {
+            Some(reads) => {
+                let calls = if op == "targets" {
+                    &reads.targets
+                } else {
+                    &reads.status
+                };
+                calls
+                    .call_attached(&call_id(), &line, None, 0, WAIT)
+                    .map(|(answer, _)| answer)
+            }
+            None => ask(&self.dir.join("request.sock"), &line),
         }
     }
 
@@ -127,11 +191,10 @@ impl AgentTasks {
     /// task number and engine, or why not in the lamp's words.
     pub fn start(&self, ticket: &Ticket, text: &str) -> Result<Value, Error> {
         let client = ticket.client.as_str();
-        let public = self.dir.join("request.sock");
         let app = self.dir.join("app.sock");
         let unreachable = || Error::new(ErrorCode::Unavailable, UNREACHABLE);
-        let status = ask(&public, &json!({"op": "status"})).map_err(|_| unreachable())?;
-        let targets = ask(&public, &json!({"op": "targets"})).map_err(|_| unreachable())?;
+        let status = self.read("status").map_err(|_| unreachable())?;
+        let targets = self.read("targets").map_err(|_| unreachable())?;
         let Some(engine) =
             lamp_engine(&targets).filter(|engine| ENGINES.contains(&engine.as_str()))
         else {
@@ -153,7 +216,7 @@ impl AgentTasks {
         ) else {
             return Err(unreachable());
         };
-        let status = ask(&public, &json!({"op": "status"})).map_err(|_| unreachable())?;
+        let status = self.read("status").map_err(|_| unreachable())?;
         let session = status["summary"]["session_id"].as_str().unwrap_or_default();
         let confirm = json!({"op": "confirm", "guard": guard(&status, format!("control-{nonce}-confirm")),
                     "id": task, "prepared_digest": digest, "session_id": session});
@@ -384,6 +447,26 @@ fn nonce() -> String {
 }
 
 /// One request line to pai-tasks at `socket` and its one answer line.
+/// A call id no other call has: this process, when it first called, and its count.
+fn call_id() -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 fn ask(socket: &Path, line: &Value) -> std::io::Result<Value> {
     send(socket, line).and_then(answer)
 }
@@ -435,6 +518,122 @@ fn answer(stream: UnixStream) -> std::io::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The stand-in for pai-tasks' unit, run as root here (a test has no
+    /// `pai` user), and pai-control as its caller.
+    const TASKS_STAND_IN: &[pai_bus::service::Writer] =
+        &[pai_bus::service::Writer::new("pai-tasks.service", "root")];
+    const CONTROL: &[pai_bus::service::Writer] =
+        &[pai_bus::service::Writer::new("pai-control.service", "root")];
+
+    fn named(unit: &str) -> pai_bus::service::Caller {
+        pai_bus::service::Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some(unit.into()),
+        }
+    }
+
+    /// A fresh folder under `/tmp`, short enough for the bus's socket paths
+    /// on any host.
+    fn short_dir(tag: &str) -> PathBuf {
+        let dir = std::fs::canonicalize("/tmp")
+            .unwrap()
+            .join(format!("at-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// `AgentTasks` on a test bus at `root`, its two reads' servers named
+    /// in the kernel's place.
+    fn on_test_bus(dir: PathBuf, bus: &pai_bus::Bus) -> AgentTasks {
+        let calls = |op: &str| {
+            pai_bus::service::Calls::new_private_from_naming(
+                bus,
+                &format!("tasks/{op}"),
+                &format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]),
+                "control",
+                TASKS_STAND_IN,
+                Arc::new(|| Box::new(|_| Some(named("pai-tasks.service")))),
+            )
+        };
+        AgentTasks::new(dir).on_bus_calls(calls("status"), calls("targets"))
+    }
+
+    /// #10152: with a bus, `status` and `targets` are asked on pai-tasks'
+    /// `tasks/status` and `tasks/targets`, and `request.sock` is never
+    /// there to answer; prepare and confirm still go on `app.sock`.
+    #[test]
+    fn on_the_bus_a_task_starts_with_its_reads_from_tasks_status_and_targets() {
+        use std::os::unix::net::UnixListener;
+        let dir = short_dir("start");
+        let bus = pai_bus::Bus::new(dir.join("b")).unwrap();
+        let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+        for op in ["status", "targets"] {
+            let mut server = pai_bus::service::Server::bind_private_for_test(
+                &bus,
+                &format!("tasks/{op}"),
+                &format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]),
+                "tasks",
+                CONTROL,
+                named("pai-control.service"),
+            )
+            .unwrap();
+            let asked = asked.clone();
+            std::thread::spawn(move || {
+                while let Ok(got) = server.recv(Duration::from_secs(5)) {
+                    let Some(request) = got else { break };
+                    asked
+                        .lock()
+                        .unwrap()
+                        .push(request.body["op"].as_str().unwrap_or("").into());
+                    let answer = if op == "status" {
+                        json!({"ok": true, "store_id": "s", "revision": 1, "summary": {"session_id": "v"}})
+                    } else {
+                        json!({"ok": true, "targets": [{"alias": "lamp", "engine": "hermes"}]})
+                    };
+                    server.reply(request, Ok(answer)).unwrap();
+                }
+            });
+        }
+        let app = UnixListener::bind(dir.join("app.sock")).unwrap();
+        std::thread::spawn(move || {
+            for stream in app.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = if asked["op"] == "prepare" {
+                    json!({"ok": true, "id": 5, "prepared_digest": "d"})
+                } else {
+                    assert_eq!(asked["session_id"], "v", "{asked}");
+                    json!({"ok": true, "id": 5, "queued": true})
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        let tasks = on_test_bus(dir.clone(), &bus);
+        assert!(!dir.join("request.sock").exists());
+        let ticket = tasks.ticket("c_aa");
+        let started = tasks.start(&ticket, "tidy my notes").unwrap();
+        assert_eq!(started, json!({"task": 5, "engine": "hermes"}));
+        assert_eq!(*asked.lock().unwrap(), ["status", "targets", "status"]);
+    }
+
+    /// With a bus and nobody serving pai-tasks' reads on it, the lamp's
+    /// agent is unreachable, at once, and nothing is prepared.
+    #[test]
+    fn on_the_bus_no_tasks_reads_is_the_agent_unreachable() {
+        let dir = short_dir("none");
+        let bus = pai_bus::Bus::new(dir.join("b")).unwrap();
+        let tasks = on_test_bus(dir.clone(), &bus);
+        let started = std::time::Instant::now();
+        let error = tasks
+            .start(&tasks.ticket("c_aa"), "tidy my notes")
+            .unwrap_err();
+        assert_eq!(error.why, UNREACHABLE);
+        assert!(started.elapsed() < WAIT, "{:?}", started.elapsed());
+    }
 
     #[test]
     fn a_tasks_steps_and_end_go_only_to_the_computer_that_started_it_its_end_once() {

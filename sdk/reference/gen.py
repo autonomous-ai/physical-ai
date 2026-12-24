@@ -53,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lesson_topics  # noqa: E402  (the CLI lesson's short list, made from topics.md)
+from retired import RETIRED  # noqa: E402  (what the SDK no longer offers)
 
 HERE = Path(__file__).resolve().parent
 LAMPOS = HERE.parent.parent / "os"
@@ -309,14 +310,15 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, list[str]]]:
+def parse_fields(body: str, public: bool = True, private: bool = False) -> list[tuple[str, str, str, list[str]]]:
     """Each `pub name: Type` of a struct body (each `name: Type` of an enum
-    variant's, with `public` false), with its doc and attributes."""
+    variant's, with `public` false; both kinds with `private`), with its doc
+    and attributes."""
     out = []
     lines = body.split("\n")
     i = 0
     while i < len(lines):
-        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i]) if public else \
+        m = re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)" + ("?" if private else "") + r"(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i]) if public else \
             re.match(r"\s*(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i])
         if not m:
             i += 1
@@ -344,6 +346,8 @@ class Rust:
         # each have a type of one name (`doctor::Proof`, `required_face::Proof`).
         self.qualified: dict[str, Struct | Enum] = {}
         self.by_name: dict[str, list[str]] = {}
+        # `pub type Name = Type;`: an alias is its target on the wire (`brain_v3::PersonSlot` is a `u8`).
+        self.aliases: dict[str, str] = {}
         # A topic's own doc comment, on a `*_TOPIC` constant of its type.
         self.topic_docs: dict[str, str] = {}
         self.types: dict[str, TypeInfo] = {}
@@ -415,6 +419,9 @@ class Rust:
             or re.fullmatch(r"[A-Za-z0-9_.:+-]{1,64}/[A-Za-z0-9_./:+-]{1,64}", v)
             or re.fullmatch(r"[A-Z0-9_]{2,16}", v)
         )
+        for m in re.finditer(r"pub type (\w+)\s*=\s*([^;]+);", text):
+            if mask[m.start()]:
+                self.aliases[f"{module}::{m.group(1)}" if module else m.group(1)] = m.group(2).strip()
         for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:pai_bus::)?Declaration\)>", text):
             if not mask[m.start()]:
                 continue
@@ -463,7 +470,9 @@ class Rust:
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             fields = []
-            for fname, rust, fdoc, fattrs in parse_fields(body):
+            # A struct that serde writes puts its private fields on the wire too (`Hardware`).
+            written = any(a.startswith("#[derive") and re.search(r"\bSerialize\b", a) for a in attrs)
+            for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
@@ -593,6 +602,14 @@ class Rust:
                 return self.qualified[key]
         return self.qualified[keys[0]] if keys else None
 
+    def alias(self, name: str, module: str | None = None) -> str | None:
+        """What the alias `name` stands for, as code in `module` means it (its own module's first, else the
+        only one of that name), or None when `name` is no alias."""
+        if module and f"{module}::{name}" in self.aliases:
+            return self.aliases[f"{module}::{name}"]
+        found = [target for key, target in self.aliases.items() if key.split("::")[-1] == name]
+        return found[0] if len(found) == 1 else None
+
     def key_of(self, obj: Struct | Enum) -> str:
         """The name a page gives `obj`: its own, or with its module when two
         types share it."""
@@ -710,12 +727,48 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 # field of theirs, and the bridge is not one, so the bridge's test leaves
 # their examples out; these are the guards' own names. gen.py still reads
 # each one back as its type before it writes the pages (`check_examples`).
-STAYS_HOME = (
-    "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
-    "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
-    "humans/seems", "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
-    "humans/doing_now", "HumanDoingNow", "DoingNow",
-)
+# The topics themselves are not written here: `lamp_only()` reads them from
+# `pai_msgs::STAYS_ON_THE_LAMP`, the list the bridge itself obeys, and adds
+# them (and each one's type) to this list before any page is made.
+STAYS_HOME = [
+    "LampDid", "did_history", "DidHistory",
+    "BodySound", "BodyClass", "BodyScores", "throat_clear",
+    "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
+    "HumanDoingNow", "DoingNow",
+]
+# The topics of an ask between two programs that carries a person's words
+# (a request whose type says `PRIVATE`, and its reply): pages document them,
+# but no app reaches them, so the libraries and catalogs leave them out.
+# Filled by `lamp_only()`.
+TWO_PROGRAM_ONLY: list[str] = []
+# Topics retired from the SDK: `retired.py`'s RETIRED.
+
+
+def lamp_only(rust: Rust, found: list[dict]) -> None:
+    """What no app may reach, as pai-msgs itself says: the topics of
+    `pai_msgs::STAYS_ON_THE_LAMP`, and the asks whose request type has
+    `PRIVATE` true. Read by a program built against pai-msgs, so a list
+    here can't drift from the bridge's."""
+    asks = []
+    for path in sorted(MSGS.rglob("*.rs")):
+        text = without_tests(path.read_text())
+        for m in re.finditer(r"\nimpl (\w+) \{\n(.*?)\n\}", text, re.S):
+            if "pub const PRIVATE: bool" in m.group(2) and "pub const SERVICE: &str" in m.group(2):
+                found_type = rust.find(m.group(1), rust._module_of(path))
+                call = rust.rust_path(found_type) if found_type else None
+                need(call, f"{rel(path)}: {m.group(1)} is private but not reachable from outside pai-msgs")
+                asks.append(call)
+    lines = ["fn main() {", "    let mut private: Vec<&str> = Vec::new();"]
+    lines += [f"    if {call}::PRIVATE {{ private.push({call}::SERVICE); }}" for call in asks]
+    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "people": pai_msgs::PEOPLE_TOPICS, "private": private}));', "}"]
+    out = json.loads(rust_program("lamp_only", lines))
+    need(out["stays"], "pai_msgs::STAYS_ON_THE_LAMP is empty")
+    types = {each["topic"]: each["declaration"].get("type", "") for each in found}
+    # A person's own topic is below `people`, by memory's id for them: each that the sources name.
+    people = [topic for topic in types if topic == out["people"] or topic.startswith(out["people"] + "/")]
+    for topic in [*out["stays"], out["people"], *people]:
+        STAYS_HOME.extend(name for name in (topic, types.get(topic, "").split("/")[-1]) if name and name not in STAYS_HOME)
+    TWO_PROGRAM_ONLY[:] = sorted(f"{service}/{end}" for service in out["private"] for end in ("request", "reply"))
 
 
 def reference_test(checks: list[tuple[str, str, object]]) -> str:
@@ -1279,6 +1332,9 @@ class Page:
             return "integer"
         if base in ("Value", "Map<String,Value>"):
             return "any JSON"
+        target = self.rust.alias(base, module)
+        if target is not None:
+            return self.type_text(target, module)
         found = self.rust.find(base, module)
         if isinstance(found, Enum):
             if found.codes:
@@ -1326,6 +1382,9 @@ class Page:
             return 1
         if base in ("Value", "Map<String,Value>"):
             return {}
+        target = self.rust.alias(base, module)
+        if target is not None:
+            return self.example(target, depth + 1, module)
         found = self.rust.find(base, module)
         override = EXAMPLES_OF_TYPES.get(self.rust.key_of(found)) if found else None
         if override is not None:
@@ -1427,6 +1486,9 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
         "light": {"on": True, "colour": "blue", "level": 2},
     },
+    # A hidden line shows no face, so not every field at once (expression.rs,
+    # `RingTurn::check`).
+    "RingTurn": {"face": "listening"},
     # A read that names a mood is the expression read's (#1671): FER+ never
     # says one.
     "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
@@ -1437,6 +1499,8 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "room_sounds": {"allowed": False, "no": True, "by": "voice", "at_unix_s": 1765880000},
         "seen_activity": {"allowed": True, "by": "default", "gone": True},
     },
+    # Its values lie deeper in `skills/brief/reply` than an example is made (`example`'s depth).
+    "SkillTakes": {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
 }
 
 # What a source says that the code no longer does: per topic, the words in
@@ -1521,8 +1585,6 @@ TOPIC_NOTES: dict[str, str] = {
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `pai.light()` included, which shows here only.",
     "ears/body": "The bridge excludes this reserved topic (#7685).",
-    "robot/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
-                "is told of this topic. It is for the lamp's own parts.",
     "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
                     "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
     "humans/doing_now": "What the person at the desk is doing now as the lamp's own eyes read it, never through the "
@@ -1542,7 +1604,7 @@ TOPIC_NOTES: dict[str, str] = {
 # at its first publish, so a lamp lists each from the first time its publisher ran, until it restarts
 # (a confirmed fold turns the product lamp off, which clears the bus); on a lamp at build 18890, 9 Dec,
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
-# `crates/expression/src/unplug.rs`, `crates/voice/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
+# `crates/expression/src/unplug.rs`, `crates/ring-loop/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
 # not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
 # program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
 # readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
@@ -1643,7 +1705,9 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                               "who": ("the bridge's `think/slow`", "any client that asked")},
     }
     made = made | UNPLUG_TOPICS
-    topics = sorted(set(declared) | set(seen) | set(made))
+    for topic in RETIRED:
+        need(topic in declared, f"{topic}, retired in gen.py, is no topic pai-msgs declares now; take it out of RETIRED")
+    topics = sorted((set(declared) | set(seen) | set(made)) - set(RETIRED))
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
     page = Page(rust)
@@ -1794,7 +1858,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                     made_up = {"audio": made_up, "pcm_b64": "AAA="}
                 lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
                           json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
-            if topic not in STAYS_HOME:
+            if topic not in STAYS_HOME and topic not in TWO_PROGRAM_ONLY:
                 example = None
                 if s and s.get("example") is not None and real_kept(topic):
                     example = s["example"]
@@ -1836,7 +1900,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     for entry in catalog["topics"].values():
         entry["type"] = public_type(entry["type"])
     catalog_json = json.dumps(
-        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
+        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
+         "two_program_only": len([t for t in topics if t in TWO_PROGRAM_ONLY])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
     ) + "\n"
     return {
@@ -1873,7 +1938,7 @@ SERVICES = {
     },
     "body/mood": {
         "socket": "mood",
-        "does": "Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions.",
+        "does": "Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions. On a lamp the body takes the datagram because the bridge's unit, `pai-bridge.service`, is one it lets in: a mood, a named gesture and a whole move all pass.",
         "request": [
             ("gesture", "string", "A gesture by name, such as `nod`."),
             ("mood", "string", "`resting`, `listening`, `thinking`, `speaking` or `reading`, with `level`."),
@@ -2400,6 +2465,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     return "\n".join([
         "# The lamp developer reference",
         "",
+        "- [CLI and SDK names](commands.md) compares Python and JavaScript calls with their commands.",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
         f"{ROBOT_LISTS_ABOUT}, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
@@ -2439,10 +2505,8 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `robot/did` and its history, #7757, a person's body sounds, #7685, "
-        "how a face seems, `humans/seems`, #1671, and what the person at the desk is doing as the eyes read it, "
-        "`humans/doing_now`, #10529, "
-        "which only `gen.py` checks), so a "
+        "what stays on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`, as `gen.py` reads it, which only `gen.py` "
+        "checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "
         "(a colour's name, a light's level) are written in `gen.py` (`EXAMPLES_OF_TYPES`), and a doc's words the "
@@ -2481,6 +2545,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
+    lamp_only(rust, found)
     examples = json.loads(EXAMPLES.read_text()) if EXAMPLES.exists() else {}
     kept = sorted(
         topic for topic, seen in examples.get("topics", {}).items()

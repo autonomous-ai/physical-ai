@@ -75,13 +75,12 @@ below). An ordinary bedtime request belongs to the bedtime skill.
 4. Body alone proves physical settling. Its `body/unplug_state` says
    `folding`, `ready`, or `failed`, with the same request identifier and a
    reason on failure. It is refreshed every 50 ms and expires after 500 ms.
-5. Expression publishes the existing resting presentation with the `asleep`
-   and `ready to unplug` behaviours only for a matching fresh Ready. Its
-   `expression/unplug_state` acknowledges that publication. When Expression
-   has no light of its own to send (its last voice turn was cancelled, or
-   voice timing is not fresh), it acknowledges that it presents asleep and
-   asks nothing of the body. Without this, lamp-52e6 never acknowledged a
-   Ready body (2026-10-20). In shadow it never acknowledges. The active voice
+5. Expression says the `asleep` and `ready to unplug` behaviours on
+   `expression/state` only for a matching fresh Ready. Its
+   `expression/unplug_state` acknowledges that it asks nothing of the body. It
+   publishes no light (Brain v3), so this never waits for one: lamp-52e6, which
+   waited, never acknowledged a Ready body (2026-10-20). In shadow it never
+   acknowledges. The active voice
    ring worker renders the asleep pixels through its existing permission and
    sink-write checks; `ring/unplug_state` acknowledges a successful write.
    The ring worker starts with a cleared environment, so Voice hands it
@@ -175,8 +174,9 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    (a follow-up); and nothing tells who said the yes, so a TV's short
    "Yes." right after a fold the TV itself caused would turn the lamp off
    (two coincidences; it needs the voice to tell a person from a speaker).
-   pai-skills reads the owner's language from `PAI_LANGUAGE_FILE`, as
-   the voice does. Tests:
+   pai-skills reads the owner's language from setup's kept
+   `setup/language` on the bus (#10709's A41; none kept is English, as no
+   language file was), where the voice still reads `PAI_LANGUAGE_FILE`. Tests:
    `a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes`,
    `a_fold_that_hears_no_yes_stands_up_and_never_turns_off`,
    `a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again`,
@@ -300,9 +300,9 @@ payload validity. An unreadable live wire message or malformed `skills` request
 retains the existing fail-closed inhibit.
 
 Receipt readers check source, request identifier and monotonic age; none uses
-the bus expiry grace to extend readiness. The Expression receipt confirms its
-asleep presentation (a bus publication, when it has a light to send); only the
-ring receipt confirms a successful sink write.
+the bus expiry grace to extend readiness. The Expression receipt confirms that
+it asks nothing of the body; only the ring receipt confirms a successful sink
+write.
 
 ## Never mind: cancelling an unplug that doesn't come (#2069)
 

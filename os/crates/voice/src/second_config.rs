@@ -22,6 +22,8 @@ struct Raw {
     #[serde(default)]
     stt_language: Option<String>,
     #[serde(default)]
+    stt_model: Option<String>,
+    #[serde(default)]
     deepgram_credential_file: Option<String>,
     #[serde(default)]
     tts_base_url: Option<String>,
@@ -38,13 +40,14 @@ struct Raw {
     /// setting, say). The request's own fields cannot be replaced.
     #[serde(default)]
     llm_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// Google's Gemini API, for `PAI_SECOND_CHAT=gemini` and
-    /// `PAI_SECOND_SPEECH=gemini`: its base URL (absent: Google's own)
-    /// and the models (absent: [`GEMINI_CHAT_MODEL`],
+    /// Google's Gemini API, for `PAI_SECOND_SPEECH=gemini`: its base URL
+    /// (absent: Google's own) and the model (absent:
     /// [`GEMINI_SPEECH_MODEL`]). Its key is the voice unit's credential
     /// [`GEMINI_CREDENTIAL`], never a field here.
     #[serde(default)]
     gemini_base_url: Option<String>,
+    /// Read by nothing since the Gemini chat was removed; still taken, so a
+    /// file that has it loads.
     #[serde(default)]
     gemini_chat_model: Option<String>,
     #[serde(default)]
@@ -57,8 +60,9 @@ struct Raw {
     search_credential_file: Option<String>,
     #[serde(default)]
     search_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The model `PAI_SECOND_CHAT=openrouter` asks through OpenRouter, a
-    /// slug from its public model list; absent: [`OPENROUTER_MODEL`].
+    /// A slug from OpenRouter's public model list, which sets the thinking
+    /// asked of the person's own OpenRouter model when
+    /// `openrouter_reasoning_effort` is absent; absent: [`OPENROUTER_MODEL`].
     #[serde(default)]
     openrouter_model: Option<String>,
     /// OpenRouter's `reasoning.effort` for it; absent: `minimal` for a
@@ -86,9 +90,6 @@ pub const OPENROUTER_BASE_URL: &str = pai_msgs::own_model::OPENROUTER_API;
 /// `GET https://openrouter.ai/api/v1/models` on 19 Oct (text and image in,
 /// tools); never the moving alias `~deepseek/deepseek-flash-latest`.
 pub const OPENROUTER_MODEL: &str = "deepseek/deepseek-v4.1-flash-1017";
-/// The second candidate through OpenRouter (`openrouter_model`), from the
-/// same list.
-pub const OPENROUTER_SECOND_MODEL: &str = "google/gemini-3.6-flash";
 /// DeepSeek's own OpenAI-compatible API (`/chat/completions`, `/models`,
 /// `/v1/tools/search`, `/v1/tools/fetch`). Its peak hours, 01:00 to 04:00
 /// and 06:00 to 10:00 UTC on weekdays, cost double (DeepSeek's pricing page,
@@ -285,45 +286,34 @@ pub struct SearchService {
 
 /// Google's Gemini API, called directly.
 pub const GEMINI_BASE_URL: &str = pai_msgs::own_model::GEMINI_API;
-/// The text model `PAI_SECOND_CHAT=gemini` asks, with thinking at its
-/// floor (the research of 19 Oct: the fastest first token among the
-/// sub-second models with the higher score).
-pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
 /// The voice `PAI_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// Check the literal address before parsing so aliases, credentials and
-/// URL normalization cannot change the destination of spoken words.
+/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`:
+/// the one way the voice reaches the mind. The loopback chat door it used
+/// before `mind/hear` is gone, so no other address is taken.
+pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+
+/// Where the agent is: the mind on the bus, the only address taken. Checked
+/// as a literal, so no alias or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AgentUrl(reqwest::Url);
+pub(crate) enum AgentUrl {
+    /// [`MIND_ON_THE_BUS`].
+    Mind,
+}
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        let invalid = || {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
-            )
-        };
-        let base = value.strip_suffix('/').unwrap_or(value);
-        let port = base
-            .strip_prefix("http://127.0.0.1:")
-            .or_else(|| base.strip_prefix("http://[::1]:"))
-            .and_then(|path| path.strip_suffix("/v1"))
-            .ok_or_else(invalid)?;
-        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().unwrap_or(0) == 0 {
-            return Err(invalid());
+        if value == MIND_ON_THE_BUS {
+            return Ok(Self::Mind);
         }
-        reqwest::Url::parse(&format!("{base}/chat/completions"))
-            .map(Self)
-            .map_err(|_| invalid())
-    }
-
-    pub(crate) fn completions(&self) -> reqwest::Url {
-        self.0.clone()
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected bus:mind/hear (the loopback chat door is gone)",
+        ))
     }
 }
 
@@ -367,6 +357,47 @@ pub enum Stt {
     Autonomous { base_url: String, key: Key },
 }
 
+/// Which model the relay's speech to text runs: `second.json`'s `stt_model`,
+/// `nova` (Deepgram's, as V1) or `parakeet` (ours, on our own GPUs; the
+/// PM's 12:23 and 12:49 on #12464). A model choice in the shipped settings,
+/// not a switch: no variable goes over it (the owner's rule).
+/// Both answer on Deepgram's socket, with the same query and the same
+/// replies; only the socket's path differs. Deepgram's own address, with a
+/// person's own key, has Nova alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SttModel {
+    #[default]
+    Nova,
+    Parakeet,
+    /// The product owner's speech split (the PM's 15:26 on #12464): Parakeet hears the room,
+    /// and Deepgram's Nova takes a conversation's lines and re-reads a line called after it
+    /// began. Chosen per line by the second route; a socket opened for no line is Nova's.
+    Split,
+}
+
+impl SttModel {
+    pub fn parse(name: &str) -> io::Result<Self> {
+        match name {
+            "nova" | "nova-3-general" => Ok(Self::Nova),
+            "parakeet" => Ok(Self::Parakeet),
+            "split" => Ok(Self::Split),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "stt_model is nova, parakeet or split",
+            )),
+        }
+    }
+
+    /// Its name in a journal line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nova => "nova",
+            Self::Parakeet => "parakeet",
+            Self::Split => "split",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TtsProvider {
     OpenAi,
@@ -393,6 +424,8 @@ pub struct SecondConfig {
     pub llm_key: Key,
     pub stt: Stt,
     pub stt_language: Option<String>,
+    /// The relay's speech-to-text model (`stt_model`).
+    pub stt_model: SttModel,
     /// Words speech to text is told to expect beside the lamp's name
     /// from the configuration file.
     pub stt_key_terms: Vec<String>,
@@ -428,7 +461,6 @@ pub struct Pinned {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gemini {
     pub base_url: String,
-    pub chat_model: String,
     pub speech_model: String,
 }
 
@@ -586,11 +618,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
     let model = |name: Option<String>, default: &str| {
         gemini_model(given(name).unwrap_or_else(|| default.to_owned()))
     };
+    model(raw.gemini_chat_model, GEMINI_SPEECH_MODEL)?;
     let gemini = Gemini {
         base_url: checked_url(
             given(raw.gemini_base_url).unwrap_or_else(|| GEMINI_BASE_URL.to_owned()),
         )?,
-        chat_model: model(raw.gemini_chat_model, GEMINI_CHAT_MODEL)?,
         speech_model: model(raw.gemini_speech_model, GEMINI_SPEECH_MODEL)?,
     };
     let search = match (given(raw.search_url), given(raw.search_credential_file)) {
@@ -661,6 +693,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         llm_model: raw.llm_model,
         stt,
         stt_language: given(raw.stt_language),
+        stt_model: given(raw.stt_model)
+            .as_deref()
+            .map(SttModel::parse)
+            .transpose()?
+            .unwrap_or_default(),
         stt_key_terms: Vec::new(),
         tts_base_url: checked_service_url(tts_base_url)?,
         tts_key: key(&tts_file)?,
@@ -676,10 +713,6 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
-/// The voice unit's credential for OpenRouter
-/// (`LoadCredential=openrouter.key:/etc/pai/policy/jev.key`, the key the
-/// Policy already uses).
-pub const OPENROUTER_CREDENTIAL: &str = "openrouter.key";
 /// The voice unit's credential for DeepSeek's own API
 /// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
 pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
@@ -1337,6 +1370,25 @@ mod tests {
         );
     }
 
+    /// The relay's speech-to-text model is Nova unless `stt_model` names
+    /// Parakeet; a name that is neither is refused.
+    #[test]
+    fn the_listening_model_is_nova_unless_parakeet_is_chosen() {
+        let (_, plain) = written("stt-model-none", "");
+        assert_eq!(load_from_path(&plain).unwrap().stt_model, SttModel::Nova);
+        let (_, nova) = written("stt-model-nova", r#","stt_model":"nova""#);
+        assert_eq!(load_from_path(&nova).unwrap().stt_model, SttModel::Nova);
+        let (_, chosen) = written("stt-model-file", r#","stt_model":"parakeet""#);
+        assert_eq!(
+            load_from_path(&chosen).unwrap().stt_model,
+            SttModel::Parakeet
+        );
+        let (_, split) = written("stt-model-split", r#","stt_model":"split""#);
+        assert_eq!(load_from_path(&split).unwrap().stt_model, SttModel::Split);
+        let (_, bad) = written("stt-model-bad", r#","stt_model":"whisper""#);
+        assert!(load_from_path(&bad).is_err());
+    }
+
     #[test]
     fn absent_stt_and_tts_settings_are_the_llms() {
         let (_, config) = written("fallback", r#","stt_base_url":"","tts_voice":"alloy""#);
@@ -1465,7 +1517,6 @@ mod tests {
             route.gemini,
             Gemini {
                 base_url: GEMINI_BASE_URL.into(),
-                chat_model: GEMINI_CHAT_MODEL.into(),
                 speech_model: GEMINI_SPEECH_MODEL.into(),
             }
         );
@@ -1496,7 +1547,6 @@ mod tests {
             route.gemini.base_url,
             "https://gemini.example.invalid/v1beta"
         );
-        assert_eq!(route.gemini.chat_model, "gemini-3.5-flash-lite");
         assert_eq!(route.gemini.speech_model, "gemini-3.8-flash-tts");
         assert_eq!(
             serde_json::Value::Object(route.llm_extra.clone()),
@@ -1532,7 +1582,6 @@ mod tests {
         );
         let (_, odd) = written("tts-model-odd", r#","tts_model":"../x""#);
         assert!(load_from_path(&odd).is_err());
-        assert_eq!(set.gemini.chat_model, GEMINI_CHAT_MODEL);
         let unset = route().with_environment(|_| Some("".into())).unwrap();
         assert_eq!(unset.gemini, route().gemini);
         assert!(set.stt_key_terms.is_empty());
@@ -1584,7 +1633,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_url_accepts_only_an_explicit_loopback_adapter() {
+    fn agent_url_accepts_only_the_mind_on_the_bus() {
         let (_, file) = written("agent-urls", "");
         let config = load_from_path(&file).unwrap();
         let read = |url: &str| {
@@ -1593,24 +1642,25 @@ mod tests {
                 .with_environment(|name| (name == AGENT_URL_ENV).then(|| url.into()))
         };
         assert!(read("").unwrap().agent_url.is_none());
-        for url in ["http://127.0.0.1:8765/v1", "http://[::1]:8765/v1/"] {
-            let endpoint = read(url).unwrap().agent_url.unwrap().completions();
-            assert_eq!(endpoint.path(), "/v1/chat/completions");
-            assert_eq!(endpoint.port(), Some(8765));
-        }
+        let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
+        assert_eq!(mind, Some(AgentUrl::Mind));
+        // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
+            "http://127.0.0.1:8765/v1",
+            "http://[::1]:8765/v1/",
             "http://127.0.0.1:0/v1",
-            "http://127.0.0.1:65536/v1",
-            "http://127.1:8765/v1",
             "http://localhost:8765/v1",
             "http://10.0.0.1:8765/v1",
             "http://secret@127.0.0.1:8765/v1",
             "http://127.0.0.1:8765/v1?secret",
-            "http://127.0.0.1:8765/v1#secret",
-            "http://127.0.0.1:8765/../v1",
+            "bus:mind/hear/",
+            "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
-            assert!(err.contains(AGENT_URL_ENV) && !err.contains("secret"));
+            assert!(
+                err.contains(AGENT_URL_ENV) && !err.contains("secret"),
+                "{err}"
+            );
         }
     }
 
@@ -2547,9 +2597,9 @@ mod tests {
     #[test]
     fn a_units_credential_is_read_from_its_directory_and_never_shown() {
         let directory = directory("unit-credentials");
-        private(&directory.join("openrouter.key"), "or-secret\n");
-        let key = unit_credential(Some(directory.as_os_str()), OPENROUTER_CREDENTIAL).unwrap();
-        assert_eq!(key.expose(), "or-secret");
+        private(&directory.join("gemini.key"), "g-secret\n");
+        let key = unit_credential(Some(directory.as_os_str()), GEMINI_CREDENTIAL).unwrap();
+        assert_eq!(key.expose(), "g-secret");
         assert_eq!(format!("{key:?}"), "Key([REDACTED])");
         let missing = unit_credential(Some(directory.as_os_str()), DEEPSEEK_CREDENTIAL)
             .unwrap_err()
@@ -2560,11 +2610,7 @@ mod tests {
             .to_string();
         assert!(unset.contains("CREDENTIALS_DIRECTORY"), "{unset}");
         assert!(
-            unit_credential(
-                Some(std::ffi::OsStr::new("relative")),
-                OPENROUTER_CREDENTIAL
-            )
-            .is_err()
+            unit_credential(Some(std::ffi::OsStr::new("relative")), GEMINI_CREDENTIAL).is_err()
         );
     }
 

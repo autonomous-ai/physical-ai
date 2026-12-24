@@ -4,10 +4,12 @@
 
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
-head, finds a face in what it sees and tells the body where in the picture
-that face is. The body (`pai-body`, [body.md](body.md), "Looking at a face")
-turns the head toward it while the lamp listens or speaks. With the bus on
-it also says each frame the camera makes on `camera/image`, and that topic
+head, finds the faces in what it sees and says on the bus where in the
+picture each is, and how old that picture is (`humans/faces/tracked`, whose
+`age_ms` is left out when the camera gives no time). It sends the body nothing: which
+face the head turns to is `pai-attention`'s, on `body/gaze_command`
+([attention-focus.md](attention-focus.md), "Aiming the head"). It
+also says each frame the camera makes on `camera/image`, and that topic
 is the one way any other program on the lamp takes a picture (#10152): take
 a look's picture, which lets the lamp say what it sees, is one of its
 frames. The eyes keep no sight file since #10152 ("What the model sees").
@@ -55,7 +57,14 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   320 by 240 MJPG at ten frames a second.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
-  nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
+  nobody there. A first sight (a face found when none was followed) is
+  followed by two looks 120 ms apart (`pace::FirstSight`, #11876 piece 11),
+  so the body's three sights in a row come about 0.25 s after it and an
+  arrival turns the head within a second: 0.90 s at most and 0.60 s on
+  average at 25 frames a second, against 1.16 and 0.86 s before (the pace's
+  own model, `an_arrival_turns_the_head_within_a_second_with_a_first_sights_quick_looks`).
+  A look that finds no face ends them, so a face seen once costs one quick
+  look. Each look: decode the JPEG (by libjpeg-turbo at half scale for the
   product's 1280 by 960, or whole with the gaze on, "The look's decode"
   below; `zune-jpeg` whole for a frame it refuses), put it into a 320 by
   256 picture, run the face
@@ -71,23 +80,19 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   barely changed. A small stationary face remains eligible. The old
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
-- It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere. Three kinds of look send none: a frame that cannot be read, a
-  look while the face being answered is out of view (with `PAI_BUS` and
-  `PAI_EYES_SPEAKING`, while the voice answers; #1810), and a look passed
-  over in the dark ("A dark picture"). The body keeps its last aim for
-  each:
-
-  ```json
-  {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
-  {"face":null}
-  ```
-
-  `x` and `y` are the face's centre from the middle of the picture, -1 at the
-  left or top edge to 1 at the right or bottom. `size` is its height as a
-  share of the picture's. `turned` is how far its nose is from the point
-  between its eyes, in eye distances: about 0 for a face turned to the
-  camera.
+- It sends the body nothing. Until 23 Dec 2026 each look was also one
+  datagram to the body's gaze socket, the largest near face or the one being
+  answered (#1810). The head's aim is now `pai-attention`'s alone, made from
+  `humans/faces/tracked` and said on `body/gaze_command`
+  ([attention-focus.md](attention-focus.md), "Aiming the head").
+  `--body-socket`, which units from before it pass, is taken once and
+  ignored.
+- A face keeps its passing id by where it is from one picture to the next,
+  with the head's own turn between the two taken out: the eyes read where the
+  camera pointed for each picture from `body/joint_states`, and a turn moves
+  the picture by what the body aims the head with (`head_settle::CAMERA_TURN`).
+  With no reading near one of the two pictures it goes by the picture alone.
+  They read the joints with `PAI_EYES_SPEAKING_STEADY=on`, the product's.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each
@@ -153,14 +158,8 @@ unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
 socket's path, which the voice takes as before for "given eyes" and says once
 it no longer uses. The eyes subscribe as they start; after a start the camera
-opens with the voice's next yes, within 0.5 s. Two dev lamps keep the socket
-for now: lamp-4ace's and lamp-52e6's own units (`deploy/lamp-4ace`,
-`deploy/lamp-52e6`, owned by first and fifth) pin October voice and eyes
-builds that pair over it, and are left as they are until both parts are
-re-pinned together; one re-pinned alone would leave the camera shut there
-(`only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket`, and the
-socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
-then).
+opens with the voice's next yes, within 0.5 s. No unit in the
+repository names the socket (`no_unit_names_the_permit_socket`).
 
 **Only the voice service is heard there.** Any part in the bus's group
 (`pai`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
@@ -280,7 +279,7 @@ together after it)
 
 **The camera still closes at once.** The sleep is the camera grant's own
 wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
-receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
+receipt's ask), on `voice/camera_permit`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
 permission (`permit::Permit::remaining`), so one that runs out (the voice
@@ -376,10 +375,8 @@ pai-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#101
 ```
 
 Either one given twice is refused, as any option is ("unknown or duplicate
-option"). The product unit (`deploy/product/pai-eyes.service`) and the
-template (`deploy/units/pai-eyes.service`) pass neither. lamp-4ace's and
-lamp-52e6's units pin eyes builds from before #10152 and still pass
-`--sight-file /run/pai-eyes/sight.jpg`, so those builds still write it.
+option"). The product unit (`deploy/product/pai-eyes.service`) passes
+neither.
 
 An update switches the parts one at a time, so old and new builds meet. A
 new pai-control with old eyes works: old eyes say `camera/image` too. An
@@ -464,9 +461,9 @@ once the head has settled. The rule was first written for the eyes' still
 (#842, #1251); the voice's look from `camera/image` waits by it now, and the
 eyes wait for nothing.
 
-1. The head is the body's. It already turns to the face the eyes see
-   (`--gaze-socket`) and to a call (`--look-at-name on`); nothing new is
-   asked of it. A look waits only while the head moves, as
+1. The head is the body's. It already turns to the face `pai-attention`
+   aims it at (`body/gaze_command`) and to a call (`--look-at-name on`);
+   nothing new is asked of it. A look waits only while the head moves, as
    `body/joint_states` on the bus says:
    `base_yaw`, `head_pitch` or `head_roll` turning faster than 25 counts a
    second (two counts in the 80 ms over which the body works out a joint's
@@ -1302,7 +1299,7 @@ second row and column. In office light the camera holds it near 120.
   the looks go on lifting; one that finds none hands back to the plain
   picture.
   - A face found in the lifted picture is the look's, in the same picture's
-    places: the body's aim, `eyes/near` and the hold take it as any face.
+    places: the head's aim, `eyes/near` and the hold take it as any face.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
     cut from the plain picture, near black there, so its `opens` stays none,
     as for a face too small to mesh, and no speaking is read from its mouth.
@@ -1333,7 +1330,7 @@ second row and column. In office light the camera holds it near 120.
     runs on it.
   - A plain try that misses while the lift was following a face is passed
     over, as a frame not read (`dark::Looked::PassedOver`, which carries no
-    faces). Nothing is told for it: no "no face" for the body's gaze, no
+    faces). Nothing is told for it: no "no face" for the head's aim, no
     miss for the hold, no sitter lost. The next look is lifted again.
   - After a missed try the next waits 1 s, and a plain look that finds
     the face starts again from half a second. In a room where only the lift
@@ -1819,8 +1816,8 @@ this room" until someone asks to be recognised.
   aside whole instead of recognising more widely and then dropping the
   field at its next save.
 - **Asked.** One call on the bus's private `eyes/who`, its body a line of
-  JSON as the who socket took (only lamp-4ace's pinned eyes still bind
-  `/run/pai-eyes/who.sock`), and its answer back:
+  JSON as the who socket took (no unit names that socket now, #10152),
+  and its answer back:
   - `{"remember":"Minh"}` takes five prints over the next looks while that
     one face is at the lamp and answers `{"remembered":"Minh","replaced":[]}`:
     `replaced` names the people that remembering forgot to keep it, as
@@ -1951,13 +1948,16 @@ this room" until someone asks to be recognised.
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
-  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)) |
+  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
   - The voice is `pai-voice.service` run as root; pai-cloud is
     `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
-    `/etc/passwd` at start: with none, none of them may ask). The bridge only while the app's Connect SDK is on
+    `/etc/passwd` at start: with none, none of them may ask), and pai-world
+    `pai-world.service` as `pai` (the waits on `eyes/known` alone); pai-memory is
+    `pai-memory.service` run as its own user, `pai-memory` (its uid read the
+    same way: with none, it may not ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
     manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
     The programs the kit deploys run in its unit, and are taken as it is.
@@ -2031,7 +2031,7 @@ this room" until someone asks to be recognised.
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
   It is asked of the eyes on the bus, `{"known":true}` on `eyes/who` and the
-  waits on `eyes/known` (the voice's and pai-skills'), never read from a
+  waits on `eyes/known` (the voice's, pai-skills' and pai-world's), never read from a
   file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
@@ -2157,9 +2157,9 @@ no longer pass it.
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 waits, each caller
+  eyes keep at most 10 waits, each caller
   within its own share (`known_now::Of::most`): 5 for the voice, 2 for
-  pai-skills and 1 for root by hand. A caller past its own share is
+  pai-skills, 2 for pai-world and 1 for root by hand. A caller past its own share is
   answered `{"error":"busy"}`, so a pai-skills that waits again and again
   never takes the voice's room ([below](#who-is-asked-on-the-bus-10152)).
 - **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
@@ -2171,7 +2171,10 @@ no longer pass it.
   from pai-skills, given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
-  unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
+  unsure, the v2 record or `changed_us`. pai-world may wait too, and is
+  given the id, the face it goes with, its age and `names_rev`, and no name
+  (`KnownAnswer::for_world`, contract 0.159;
+  [world.md](world.md#whose-a-face-is)). `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.
@@ -2218,10 +2221,12 @@ on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
 the answer is the reply's. **The who socket is gone**: every caller asks
 on the bus, and the eyes bind no socket. `--who-socket` is taken once and
-ignored, with one journal line; the product's unit still passes it for one
-build, since an older pai-eyes will not start with the recogniser and
-without it ([updates.md](updates.md)). Its row in `paths.tsv` becomes
-`moved` when the units' words for it go, a build later.
+ignored, with one journal line. The product's unit passed it one build
+more, since an older pai-eyes will not start with the recogniser and
+without it, and no longer does; that change goes up only once these eyes
+are in a promoted build ([updates.md](updates.md)). lamp-4ace's units,
+the October prototype's record (that lamp runs the product's units),
+name it no longer either, so its row in `paths.tsv` is `moved`.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender
@@ -3721,12 +3726,53 @@ off nothing is declared, written or said. Code:
   path should decode as a JPEG of that moment, and the eyes' ten-second line
   should show no change in their time a look.
 
+### The stream's glimpse: `camera/glimpse` (always on with the bus)
+
+The stream shows its model the camera's newest pictures at every step while
+it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
+seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
+picture reaches `pai-thought` by a private call, never on a topic:
+
+- **The camera loop keeps the newest frame** in this process's memory, as the
+  camera made it, in place of the one before. It is kept under the
+  permission's hold it was read under, the same as `camera/image`'s: a frame
+  read under a hold that has ended goes at the loop's next turn, and every
+  close of the camera takes it. It is never written anywhere. The
+  permission is asked again as each call is answered, so a camera taken back
+  is never shown, even before the loop's next turn (Reviewer 1 on #12667).
+- **`camera/glimpse` answers on a thread of its own** (`glimpse.rs`). Each ask
+  decodes that frame at a DCT scale (`look_decode::rgb_at_least`, a 1280 by
+  960 frame at 1/2 for 640), shrinks it by the mean of what each pixel covers
+  to the longest side asked, and encodes it as a JPEG at quality 75. A look
+  never waits on it, and nothing is decoded or encoded unless the stream asks.
+- **The ask** is `{}` (640 on the longest side) or `{"longest": N}`, 160 to
+  1280. The answer is `{width, height, at_us, at_unix_ms}`, the picture
+  attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
+  older than 2 s, or none (the camera shut), is refused `no picture`.
+- **`changed_pct` says how much of the picture changed** since the one given
+  just before it, in percent, so the stream can tell a still room from a
+  waving hand. The eyes keep the mean brightness of 16 by 12 cells of the last
+  picture given, never the picture, and count the cells that moved by
+  `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
+  the 2 s before. The lamp's own turning head changes the picture too.
+- **Only `pai-thought.service` as root may ask**, as the kernel names the
+  caller (`pai_msgs::camera_glimpse::CALLERS`), and the stream takes the
+  answer only from `pai-eyes.service` as `pai` (`SERVER`). The picture goes
+  to that caller alone: no other part, no recording and nothing that carries
+  the bus off the lamp ever has it. The journal says once a minute how many
+  pictures were given, their time and their size, never a picture.
+
+The eyes' faces, people and gaze stay as they are: the fast reflexes, and the
+labels in the stream's moment. The stream decides when to ask and what it
+does with the picture (`docs/thought.md`).
+
 ### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
 
 A person near the lamp who raises a hand to it is said on `humans/gestures`
 (`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
-sure, never the picture or who), for the parts that answer it (the body,
-skills, attention). The eyes only say what they saw. Code:
+sure, never the picture or who). `pai-world` puts it in the world view
+(world.md, `seen`), from which the lamp's other parts take it, and a skill
+may read it. The eyes only say what they saw. Code:
 `crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
 rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
 bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on
@@ -3779,8 +3825,8 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   how sure. Nothing while none is wanted. While one is wanted the eyes look
   four times a second, face or none (pai-control lets a hand go after a
   second unheard).
-- **After the body is told.** The hands run at the end of the look, after
-  the face's place is sent to the body, so a face to follow is never late
+- **After the faces are said.** The hands run at the end of the look, after
+  its faces are on the bus, so a face to follow is never late
   for them; the look's next frame waits for them instead (a few
   milliseconds of CPU and up to four asks of the NPU, two palm squares and
   two hands, all within one 150 ms deadline: an ask with no time left is
@@ -4374,10 +4420,8 @@ lamp-9e5f, may be ahead of it)
   its last seconds of reads (`crate::friend`, "Over seconds: the friend at
   the desk" below), `none` until three reads.
 - **`kind` stays one read's:** happy is `positive`, sad and stressed
-  `negative`, tired, focused and none `unsure`, so pai-mood reads on
-  unchanged: two positives in a row
-  are a smile, three negatives someone low (mood.md). Those runs are the
-  hold before the lamp acts on a mood; nothing else reads `humans/seems`
+  `negative`, tired, focused and none `unsure`. Nothing reads
+  `humans/seems` since `pai-mood` went (23 Dec 2026)
   (it stays on the lamp, `pai_msgs::STAYS_ON_THE_LAMP`, and no skill reads
   it).
 - **Without `,expression`:** the read is Blendshape V2's exactly as before:
@@ -4452,8 +4496,7 @@ and its kept refusal said once.
 
 With `,expression`, `humans/seems`' `mood` is no longer one read's. It is the mood the sitting's last seconds of
 reads name together, judged against the face this person has had calm in this sitting (`crate::friend`, on the
-`eyes-seems` thread). Each read still says its own `kind` and `confidence`, so pai-mood's quick reactions (two smiling
-reads in a row) are as before.
+`eyes-seems` thread). Each read still says its own `kind` and `confidence`.
 
 - **What a read leaves (`friend::Glance`):**
   - the model's four groups (happy; sad; stressed: anger, disgust and fear; calm: neutral, surprise and contempt);
@@ -5125,8 +5168,7 @@ and `,gaze` (the product's) and the bus; without them nothing of it runs
 and it is never said.
 
 - **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
-  After a look has said its faces on the bus and sent the body its
-  datagram, it offers its largest face and the frame at its own size (the
+  After a look has said its faces on the bus, it offers its largest face and the frame at its own size (the
   look's own decode, libjpeg-turbo's whole frame, "The look's decode";
   shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 180 ms after its
@@ -5656,7 +5698,7 @@ with the known face's id the eyes give with the name
     READ_RT=21, the voice's playback no worse (gaps 1.5 an answer against
     2.0, no underrun or xrun); 19 with the main thread kept on CPUs 6 and 7
     instead, the fast cores pai-name is kept on at Nice=5
-    (`deploy/units/pai-name.service`), so that way is not kept. Host tests:
+    (`CPUAffinity=6 7` in a unit since removed), so that way is not kept. Host tests:
     `read_rt::tests`.
   - **Each frame cut to its faces' rows (always; no switch, #10241).** The
     region decode below, given the whole frame, still entropy-decodes every
@@ -6644,41 +6686,22 @@ and capture-to-decision latency remain unmeasured.
 mesh is done: up to 85 ms on a big core and 290 ms on a small one under
 tract, 33 and 154 under ONNX Runtime.
 
-### Turning to the one it answers (#1810)
+### Turning to the one it answers (moved)
 
-With the bus and speaking judge available, [the eyes](../crates/eyes/src/answered.rs)
-select a gaze target from the speaking faces when `voice/state` announces
-an answer. Without these inputs the body gets the usual largest near face.
+The eyes picked the face seen asking as an answer began, and sent it to the
+body until the answer ended (#1810). That code is gone with the eyes' datagram,
+which the body had passed over since `pai-attention` aims the head: while that
+runs, nothing on a lamp changed. `pai-attention` turns the head to who called,
+else to who speaks, and stays with its focus while the lamp speaks
+([attention-focus.md](attention-focus.md), "It holds"). It is not the same rule:
 
-- **Who:** each look, the passing ids whose `speaking` read `yes` are kept
-  for 10 s, in memory only, and none while an answer is under way; each
-  pick starts the count again, so neither the last asker nor someone who
-  talked over the last answer counts for the next. As the voice begins an answer (`voice/state`
-  turns `speaking` on the bus, read at each look, and no older than 3 s),
-  the one face that read `yes` in at least 3 of those looks is the one
-  answered, and the journal says `pai-eyes: the answer turns to f3, the
-  face seen asking`. Two faces that did, or none, and nothing changes: the
-  lamp turns to nobody rather than to the wrong one.
-- **Once:** it is picked as the answer begins and kept until the answer
-  ends. Someone else talking over the answer does not take it. While that
-  face is in view and near (`sight::LEAST_SIZE`), it is the face sent on
-  `--body-socket`. While its passing id is not in view (it is out of view,
-  or came back under a new id after 1.5 s unseen), nothing is sent, so the
-  body keeps its last aim: the largest near face is not taken. An asker
-  back under a new id is not turned to again in this answer. A pause inside the turn (`thinking`, as between a filler and the
-  answer) keeps it, and the second `speaking` picks nothing again. When the
-  voice listens or rests, or says nothing for 3 s, the choice is let go.
-- **How it moves:** nothing new in the body. Its gaze ([body.md](body.md))
-  takes the face in small corrections with stillness between them, and while
-  the lamp speaks it leaves a face within 0.35 across and 0.40 down alone,
-  so a head already near the person barely moves. It never searches.
-- **Never over a hand:** the body never moves a joint that met resistance
-  for a gaze; it is left where it is for the whole ease
-  (`a_base_turning_to_a_face_that_meets_a_hand_is_left_where_it_is`).
-
-**What a lamp still has to show:** two people at the lamp, one asking. The
-`speaking` it rests on holds only for a near face (above), so the asker sits
-within about half a metre. Tested on the host only.
+- With no call, it stays with whoever was the focus as the lamp began to
+  speak, not the one face seen speaking in the 10 s before.
+- It stays only while the lamp speaks, not through a pause inside the answer.
+- An asker out of view for 1 s gives the focus to another face in view, where
+  the eyes sent nothing.
+- It takes a `speaking` guessed from the voice alone (`from: heard`) as
+  speaking; the eyes' pick didn't.
 
 ## The camera's frame link for pai-seen (removed)
 
@@ -6814,7 +6837,7 @@ hold as before, so the eyes decide exactly as they did.
 ## Running it
 
 ```text
-pai-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --body-socket /run/pai-body/gaze.sock
+pai-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx
 ```
 
 Optional inputs here include `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH` (`--sight-file` and `--sight-from-look`, from units before #10152, are taken once and ignored, "What the model sees" above). `--mouth-diagnostics on` observes the enabled speaking judge.
@@ -6835,8 +6858,7 @@ and no `--device` (#4074), and its helper the same ids, no port either
 lamp-4ace and lamp-52e6 but `3-1.3.4` on lamp-a63e and lamp-dbda, and the
 hardware can't change that. Every pai-eyes since 20 Oct (#2190) takes
 `--usb` with the ids alone, so an older binary beside this unit opens the
-camera too; a second camera with the same ids is refused, never guessed. The per-lamp units (`deploy/units/`, lamp-4ace,
-lamp-52e6) still give `--device` with the port, checked at open as before. The
+camera too; a second camera with the same ids is refused, never guessed. The
 lock directory must be private to the user it runs as. A camera that does not open, or fails, is tried again every five
 seconds while permission lasts. A start is given a 2 s budget (`OPEN_BUDGET_US`)
 and a close 250 ms, so a camera slow to answer after a close is opened rather
@@ -6879,7 +6901,7 @@ to fit; what is not a frame or not a JPEG is refused; a detection becomes a
 box where its cell is, and weak, duplicate and senseless detections are
 dropped; outputs of another shape are refused; a file that is not the pinned
 model is refused; the largest near face is chosen and a small one alone is
-not; the datagram's exact text; the command line and the permission message.
+not; the command line and the permission message.
 
 By hand, with the real model on a Mac (`look`): a 1920 by 1080 photo of a
 person a metre from the camera gave one face, `x` 0.05, `y` -0.43, `size`

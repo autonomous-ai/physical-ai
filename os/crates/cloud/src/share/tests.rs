@@ -156,8 +156,27 @@ fn only_a_made_skill_that_is_on_can_be_shared() {
         made_here_and_on(&places, "nobody"),
         Err(crate::skills::NOT_A_NAME.into())
     );
-    fs::write(&places.off, "water\n").unwrap();
+    fs::write(crate::skills::tests::off_file(&places), "water\n").unwrap();
     assert_eq!(made_here_and_on(&places, "water"), Err(NOT_ON.into()));
+    // pai-skills not answering (#10709): not known, said so, not "off".
+    let unasked = crate::skills::Places {
+        state: None,
+        ..places.clone()
+    };
+    assert_eq!(
+        made_here_and_on(&unasked, "water"),
+        Err(crate::skills::UNREAD.into())
+    );
+    // Answering `skills/catalog` and not `skills/state`: the skill is there,
+    // and whether it is on is not known.
+    let catalog_only = places.folder.with_file_name("catalog-bus");
+    fs::create_dir_all(&catalog_only).unwrap();
+    crate::skills::tests::served_catalog(&catalog_only, places.folder.parent().unwrap());
+    let unknown = crate::skills::Places {
+        state: Some(catalog_only),
+        ..places.clone()
+    };
+    assert_eq!(made_here_and_on(&unknown, "water"), Err(CANT_CHECK.into()));
 }
 
 #[test]
@@ -529,9 +548,18 @@ fn a_pushed_skill_that_is_on_can_be_shared_and_a_held_or_off_one_cannot() {
     let wave = pushed(&places, "wave", MADE);
     assert_eq!(shareable(&places, "wave"), Ok(wave.clone()));
     // Off: the owner turned it off.
-    fs::write(&places.off, "wave\n").unwrap();
+    fs::write(crate::skills::tests::off_file(&places), "wave\n").unwrap();
     assert_eq!(shareable(&places, "wave"), Err(NOT_ON.into()));
-    fs::remove_file(&places.off).unwrap();
+    fs::remove_file(crate::skills::tests::off_file(&places)).unwrap();
+    let unasked = crate::skills::Places {
+        state: None,
+        ..places.clone()
+    };
+    // pai-skills not answering (#10709): which skills there are not known.
+    assert_eq!(
+        shareable(&unasked, "wave"),
+        Err(crate::skills::UNREAD.into())
+    );
     // A skill that sees the picture is held until the owner says yes to it.
     let seen = pushed(
         &places,
@@ -547,7 +575,9 @@ fn a_pushed_skill_that_is_on_can_be_shared_and_a_held_or_off_one_cannot() {
     assert_eq!(shareable(&places, "watch"), Ok(seen));
     // The page's row and Share agree: Share takes exactly the pushed rows
     // that load, are on, and are not held for the picture.
-    for row in crate::skills::pushed_rows(&places, crate::skills::read_off(&places.off).as_ref()) {
+    for row in
+        crate::skills::pushed_rows(&places, crate::skills::kept(&places).off.as_ref()).unwrap()
+    {
         assert_eq!(
             shareable(&places, &row.name).is_ok(),
             row.loads && row.off == Some(false) && row.camera_allowed != Some(false),

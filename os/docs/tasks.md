@@ -1,5 +1,8 @@
 # Tasks
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Tasks is an optional process that keeps what the lamp proposed to an agent,
@@ -49,6 +52,33 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
+#11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
+`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+optional `cause` and `claim` (contract 0.6); neither changes the work, and a
+malformed `claim` is refused `bad_request`.
+pai-mind and pai-act (the action layer, the one writer of the parts'
+asks, which carries a step's task in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
+`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+and the mind hold the yes before a confirm. For pai-act, which carries what
+the stream asks, and the stream steps on everything it hears and sees,
+pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
+unless the task is one pai-act prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
+the one it was prepared on (`same_line`), that line was called for the lamp
+on `call/verdict` and began after the offer, by the verdict's `waited_ms`
+(`not_called`), so the line that asked for the work is never its own yes.
+Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
+`cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
+the confirm is `failed` with `uncertain`, since the work may run, and so
+is a goal that could not be taken after the confirm was committed.
+On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
+(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
+whose answer no thread could be started to wait for still ends, `failed`
+with `uncertain`, since the stop is with its engine already
+(`stop_unanswered`).
+
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
 capacity limits and token cleanup apply. Retrieve a skill result with
@@ -61,7 +91,38 @@ Other private services under `tasks/` are `targets`, `list`, `get_task`,
 `observe`, `claim_speech`, `ack_speech`, `told`, `remote_default` and
 `remote_default_clear`. With the app socket enabled, pai-cloud can call
 `app_engine_default` and `app_engine_default_state`. The update units may
-only read the latter. Sign-in exchanges stay on their sockets.
+only read the latter. lamp-update asks it on the bus first and on the app
+socket only when the bus gives no answer (no bus, or a pai-tasks one build
+apart that serves only the socket; `openclaw_install::Tasks`). Sign-in
+exchanges stay on their sockets.
+
+## The night's tidy for routines
+
+Once a day `pai-tasks` finds the owner's routines in their memory pages and
+writes them back as their page's `## Routines` section, for the stream's
+opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
+routine is a fact, never a rule.
+
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
+  `mood/state` says the lamp has fallen asleep (it never does while sleep is
+  parked), and the last tidy was at least 20 hours before (the store's
+  `night-routines.last`, so a restart doesn't run it twice). A night whose
+  read or model failed tries again the next time nobody
+  is around.
+- **What it reads:** the owner's page and their last 14 days' pages, through
+  `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
+  alone.
+- **What it asks:** the model, through pai-cloud's forwarder with its token, as
+  the watch judge does (`think`): the routines seen on 3 or more days, each a
+  line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
+  people.
+- **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
+- **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
+  with none that doesn't say `none` writes nothing, so a bad night never
+  clears the section; `none` clears it.
+- **What it says:** one journal line, `[pai-tasks] night's tidy: N days read, M
+  routines written for the owner` or `nothing written (why)`, never a word of
+  the pages.
 
 ## What exists and what we take
 
@@ -478,8 +539,10 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
     product's reset plan, `crates/setup/fixtures/reset-plan-product.json`),
     the folder the file is in. The owner's "forget everything" (marked by
     the second route's guard, their memory emptied, as the kept journal
-    goes) asks pai-tasks on the voice's socket `{"op":"forget_sessions"}`
-    and receives `{"forgotten":true|false}` after the index removal request.
+    goes) asks pai-tasks `{"op":"forget_sessions"}` on the bus's private
+    `tasks/forget_sessions` (#10152; the voice's route, as on `voice.sock`,
+    answers taken only from `pai-tasks.service`) and receives
+    `{"forgotten":true|false}` after the index removal request.
     Voice uses the owner IDs read before clearing the setup name for this
     request only. This covers an owner with no linked face. The answer to
     the person stays the same. A hand-over or look still running when the forget
@@ -838,7 +901,13 @@ X ms`, or `failed (KIND) after X ms`); news held and why, once for each
 reason (`pai-voice: task news held: task N, REASON, X ms since it
 landed`, the reason the first gate shut: `reminder_waiting`,
 `speech_not_paused`, `nobody_there`, `room_busy`,
-`lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
+`lamp_replying`, `turn_open`, `not_ready`; `turn_open` includes a line
+still pending, a sound not yet admitted, as a due reminder waits for one
+(`InputAdmission::idle_for_reminder`, #10162). After a hand Stop while a
+line was in flight, admission stays not idle until the next sound begins,
+so news, like a reminder, waits for that next sound; a sign-in's news
+too, so a sign-in code can wait for the next sound after such a Stop);
+news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
 ## Wire interface
@@ -4606,8 +4675,11 @@ the lamp unable to answer, so half the day is kept for the voice.
   HTTP answer of a metered route. It is counted the way the relay counts,
   and absent when the lamp has no day limit (Backend on #7347). In pai-cloud
   the forwarder reads it from each answer and
-  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600). The
-  file holds the UTC day, the day used, when it was read, and the day's
+  keeps it in `/var/lib/pai-cloud/day-used.json` (`pai`'s, 0600, pai-cloud's
+  alone). pai-skills asks it of pai-cloud on the bus's private
+  `cloud/day_used` before a run and for its run line (#10709 A43; no answer
+  within 500 ms is not known, so the run goes), and never opens the file: its unit can't see `/var/lib/pai-cloud` (`InaccessiblePaths=`). The
+  reading holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
 - **The bound:** in pai-skills, a skill's run is refused
@@ -5189,7 +5261,7 @@ one runner (a fresh home per run, the token as a file) with no new rules:
 
 - **`net`** (in pai-tasks,
   pai-skills and its manage helper, pai-control, pai-voice and
-  pai-cloud, whose skills page loads with pai-skills' loader): a task
+  pai-cloud, whose Share packs a skill with pai-skills' loader): a task
   grant beside pai-control's own (`NET_GRANT`). A hand-over whose grants
   name it runs through `skill_make::NetRunner`: with the one run path off,
   the make's net runner (`skill_make::net_runner`: held,
@@ -8222,17 +8294,30 @@ used only to say it.
   "stop" said before any word played commits as a cut-in, so it is
   `user_interrupted` and offers it once more like any cut-in. Once:
   cut again before any word played, it is let go (journal: "none of the
-  news (…) played a second time: let go"). Not for news partly played (the
+  news (…) played a second time: let go"). A cut by a person's line that
+  then ends with no words (a sound) does not count (#10162), at most twice
+  for each news (`task_news::RETRIES_KEPT_MOST`): when that line's
+  finished words come back empty, the reader is told (`Wake::RetryKept`),
+  the news keeps its offer once more, and news let go at that cut is
+  offered once more after all (journal: "task news (…) cut by a line with
+  no words: the retry is kept"). Past two, a wordless cut counts as a line
+  with words does (journal: "… 2 retries kept already, so this cut
+  counts"), so a sound that comes with every telling ends after four
+  tellings at most. A line with words counts as before. Not for news partly played (the
   retell retired in #9075 stays retired), progress or a sign-in's news.
   Played meanwhile on another turn (the person asked, `check_agent_task`,
   and the answer began or was heard whole), it is not told again
   (`Wake::Heard`). No switch.
   Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
   `news_heard_while_offered_once_more_is_not_told_again`,
-  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`,
+  `a_cut_by_a_line_with_no_words_keeps_the_retry`,
+  `only_the_cutting_lines_own_empty_words_keep_the_retry`,
+  `a_sound_at_every_telling_keeps_the_retry_only_so_often`
   (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
-  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
-  (coordinator).
+  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`,
+  `news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words`,
+  `news_does_not_begin_over_a_pending_line` (coordinator).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
@@ -8529,7 +8614,19 @@ corrected ask, read back again, and started only on a yes:
   the line goes to the model`). While a task waits, a line of only a plain
   yes or no is never held as a short sound, and one whose final words came
   back empty with a whole plain yes or no on the way is taken as said, as
-  for a waiting write (#6840). The Live route has no such hook yet. Tests:
+  for a waiting write (#6840). Words cut short and answered in a held
+  line's place (a line of no words, a line the rule held) are never taken
+  in code: the plain-yes and plain-no tests keep their one call site, the
+  line's own words. Their answer is told what waits, read from what
+  waits and never from words: a task waiting for its yes
+  (`agent_tasks::yes_waiting_note`, the same note a line's own words get
+  without a new ask), a write waiting for its send and work still open
+  (`second_provider::waiting_notes`, shared with the line's own words);
+  the model judges their yes or no and calls `confirm_agent_task` itself.
+  On the #10738 legs (lamp-74ff, 23 Dec) "Hey Lamp, yes, please." cut by
+  a line of no words reached the model as a bare yes told nothing waited,
+  it called nothing, and the task never started. The Live route has no
+  such hook yet. Tests:
   `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
   `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
   `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -8539,7 +8636,11 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_yes_starts_the_task_though_the_model_calls_nothing`,
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
-  `a_typed_yes_is_not_taken_in_code`. Not yet played on a lamp.
+  `a_typed_yes_is_not_taken_in_code`,
+  `a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+  `a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+  `a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Not yet played on
+  a lamp.
 - **A spoken yes starts a task only after the lamp's line before it was
   heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
   read-back was cut after 1 of its 30 words by a 1-word sound that began
@@ -8946,7 +9047,7 @@ statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
 whether to start comes from `start_agent_task`'s answer
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799),
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799),
 with what went wrong on lamp-4ace on 2026-10-16: a description too long
 for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
@@ -9253,7 +9354,7 @@ unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
   `PAI_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
-  is answered "Okay, I'll stop there." without the model (not-speech.md).
+  ends it, with nothing said and the model not asked (not-speech.md).
   A stop that names the agent's work goes to the model instead, so "Stop
   that task." just after "I'm still getting ready; I'll start in a moment."
   calls `stop_agent_task` and never claims a stop that did not happen. That
@@ -10299,7 +10400,7 @@ lamp-4ace keeps the switch on from 21:30.
 ROUNDS` writes #854's requests to the model, each in a session of its own,
 and counts how often each is handed over (`as_expected`), with work asked of
 the staff handed over, the note included
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799)).
 The model reads the words there; on the lamp it hears them.
 
 **Reopened: a story asked of the lamp was offered to Claude Code (2026-10-16).**
@@ -10373,8 +10474,8 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-Always on (the provider worker's `--staff-note`, after
-`--policy-holds-actions`, always given; only with the tasks part),
+Always on (the provider worker's `--staff-note`, always given; only with
+the tasks part),
 `crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
@@ -10450,9 +10551,9 @@ Always on (the provider worker's `--staff-note`, after
 - **The Live route only.** The second voice (`crate::second_provider`)
   parses the same flags and so has the clause in its `start_agent_task`, but
   it never sends the note. The clause says "may", so that is harmless.
-- **The switch:** `--staff-note` is taken after `--policy-holds-actions` and
+- **The switch:** `--staff-note` is taken after the tasks part's flag and
   also sets the tasks part's `Place::staff_note`, which the description reads
-  (`the_staff_note_is_read_after_the_policy_holds_and_reaches_the_tasks_part`).
+  (`the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part`).
 
 Without the switch nothing is matched or sent, a name in the words or not
 (`no_note_without_a_name_or_without_the_switch`); the matching is
@@ -11630,8 +11731,8 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
 ## The voice's side of progress news (#752)
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
-(the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `PAI_PROGRESS_NEWS=on`** and the tasks directory is set.
+(the voice is the first builder's; the change stays in that file). **Gone
+with the old Policy:** `PAI_PROGRESS_NEWS` and the progress decisions it read are removed.
 Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
@@ -11871,7 +11972,7 @@ For the first builder; nothing here was run on a lamp.
    `journalctl -u pai-policy -n 5` says `progress=true` and no `act`.
 2. Turn it on: add `--act progress` to `pai-policy`'s `ExecStart` (beside
    `--progress --utc-offset-minutes 420`) and `Environment=PAI_PROGRESS_NEWS=on`
-   to `pai-voice.service`; `sudo systemctl daemon-reload`, restart both.
+   to `pai-voice.service` (both gone since, with the old Policy); `sudo systemctl daemon-reload`, restart both.
    `journalctl -u pai-policy -n 5` ends `progress=true act=progress`;
    `pai-bus info policy/decisions` lists a `voice.` subscriber, and
    `pai-bus info tasks/status` two: progress's, and the one that listens

@@ -29,8 +29,8 @@
 use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
-    VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
+    LineBy, LineSource, LinkFault, OwnLine, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
+    VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
     io,
@@ -276,35 +276,6 @@ fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision
             }
         }
         _ => decision,
-    }
-}
-
-/// A line held as a remark about the lamp (`voice/remarked`, #4175), for
-/// Expression's small glance: its request's number alone.
-pub struct RemarkOut {
-    remarked: Publisher,
-}
-
-impl RemarkOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            remarked: bus.publisher_declared(
-                VoiceRemarked::TOPIC,
-                &VoiceRemarked::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    /// Says that `request` was held as a remark. A send that fails changes
-    /// nothing for the voice.
-    pub fn tell(&mut self, request: u64, now_us: u64) {
-        crate::bus_out::loud(
-            self.remarked
-                .publish_json(now_us, &VoiceRemarked { request }),
-            self.remarked.topic(),
-        );
     }
 }
 
@@ -954,6 +925,10 @@ pub enum Waiting {
     /// An audio device went mid-run (#8269): a session waits up to 10 s
     /// for it to come back (`GONE_AT_START`), the microphone closed.
     DeviceGone,
+    /// The voice's own reading says open, and `gate/senses` doesn't: shut
+    /// for a reason the voice doesn't hold itself, unheard, stale or not
+    /// `pai-gate`'s ([`crate::gate_senses`]). A mute nobody chose.
+    Gate,
 }
 
 /// A switch unread for this long while the voice waits is said to be
@@ -970,7 +945,12 @@ impl Waiting {
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
+            Self::Switch
+            | Self::Muted
+            | Self::Asleep
+            | Self::Unreadable
+            | Self::DeviceGone
+            | Self::Gate => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -1014,6 +994,7 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
+        Waiting::Gate => (Level::Warn, GATE_WAITING),
         Waiting::Opening => {
             let opening = Diagnostic::ok(SOURCE).with("link", "connecting");
             return if owed {
@@ -1031,6 +1012,10 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
     };
     report.with("link", "closed")
 }
+
+/// What the voice's health says while its own reading is open and
+/// `gate/senses` is not ([`Waiting::Gate`]).
+pub const GATE_WAITING: &str = "(until pai-gate says the senses may open)";
 
 /// What the voice's health says while it waits for a device gone mid-run
 /// (#8269), and once it is not back in time.
@@ -1339,9 +1324,20 @@ pub struct BusOut {
     said: Publisher,
     /// `voice/line` (#4209): each line the lamp says, once.
     line: Publisher,
+    /// `voice/phrase`: when the marked phrases of the lamp's words play.
+    phrase: Publisher,
+    /// `voice/now`: the line of a person's the voice answers now.
+    now: Publisher,
+    last_now: Option<pai_msgs::VoiceNow>,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
+    /// The request whose words are one of the voice's own lines, and which.
+    own: Option<(u64, OwnLine)>,
+    /// The request whose answer the care line followed.
+    care_after: Option<u64>,
+    /// The request answered last by the mind, and the line's id it has.
+    answering: Option<(u64, String)>,
     /// Whether the owner was alone in view for every piece of `replying`
     /// ([`crate::said_scope`]).
     reply_alone: bool,
@@ -1434,7 +1430,21 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            phrase: bus.publisher_declared(
+                pai_msgs::VoicePhrase::TOPIC,
+                &pai_msgs::VoicePhrase::declaration(),
+                SOURCE,
+            )?,
+            now: bus.publisher_declared(
+                pai_msgs::VoiceNow::TOPIC,
+                &pai_msgs::VoiceNow::declaration(),
+                SOURCE,
+            )?,
+            last_now: None,
             replying: None,
+            own: None,
+            care_after: None,
+            answering: None,
             reply_alone: false,
             reply_verbatim: false,
             input_at: None,
@@ -1656,9 +1666,8 @@ impl BusOut {
     /// it was heard in: the one whose input began last
     /// ([`Self::input_started`]), if one has. The service does not say which
     /// turn its text of what was heard is of; a piece it writes only after
-    /// the next turn's input began is taken as that next turn's. The
-    /// Policy's decision about the words carries the number, and the lamp's
-    /// actions are paired with it (`crate::policy_holds`).
+    /// the next turn's input began is taken as that next turn's, and its
+    /// readers pair what they decide of the words with it by that number.
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
         crate::bus_out::loud(
             self.heard
@@ -1729,6 +1738,77 @@ impl BusOut {
         let _ = finished;
     }
 
+    /// When the marked phrases of the lamp's words play (`voice/phrase`).
+    pub fn phrases(&mut self, told: Vec<pai_msgs::VoicePhrase>, now_us: u64) {
+        for phrase in told {
+            crate::bus_out::loud(
+                self.phrase.publish_json(now_us, &phrase),
+                self.phrase.topic(),
+            );
+        }
+    }
+
+    /// The line the voice answers now, or none (`voice/now`). Call every
+    /// tick: it publishes on a change and once a second.
+    pub fn answers(&mut self, answers: Option<String>, now_us: u64) {
+        if self.last_now.as_ref().is_some_and(|last| {
+            last.answers == answers && now_us.saturating_sub(last.at_us) < REPEAT_US
+        }) {
+            return;
+        }
+        let now = pai_msgs::VoiceNow {
+            answers,
+            at_us: now_us,
+        };
+        crate::bus_out::loud(self.now.publish_json(now_us, &now), self.now.topic());
+        self.last_now = Some(now);
+    }
+
+    /// `request`'s words are one of the voice's own lines, told with its
+    /// line; the care line is a line of its own, after the answer's.
+    pub fn own_line(&mut self, request: u64, own: OwnLine) {
+        if own == OwnLine::Care {
+            self.care_after = Some(request);
+        } else {
+            self.own = Some((request, own));
+        }
+    }
+
+    /// The mind answers `request` as the line `of`.
+    pub fn answering(&mut self, request: u64, of: String) {
+        self.answering = Some((request, of));
+    }
+
+    /// The heard line `request` answers: as the mind has it, else as it was
+    /// told.
+    fn answers_line(&self, request: u64) -> Option<String> {
+        self.answering
+            .as_ref()
+            .filter(|(held, _)| *held == request)
+            .map(|(_, of)| of.clone())
+            .or_else(|| crate::hearing::line_of(request))
+    }
+
+    /// One of the voice's own lines, played from sound it keeps: told as it
+    /// begins. `request` is the turn it plays as, told only as the line it
+    /// answers, as no reply of that number was said.
+    pub fn own_line_played(&mut self, own: OwnLine, text: &str, request: u64, now_us: u64) {
+        self.flush_reply(true, now_us);
+        let line = SaidLine {
+            text: text.trim().to_owned(),
+            by: LineBy::Lamp,
+            source: LineSource::Recording,
+            app: None,
+            request: None,
+            cut: false,
+            scope: None,
+            ask: None,
+            own: Some(own),
+            answers: self.answers_line(request),
+        };
+        crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
+    }
+
     /// The reply to `request` has played out: told as its line, `cut` if
     /// it was talked over or stopped before its end (its words are then
     /// what the model wrote, not what was heard).
@@ -1760,6 +1840,9 @@ impl BusOut {
         let Some((request, words, _)) = self.replying.take() else {
             return;
         };
+        let own = self.own.take_if(|(held, _)| *held == request);
+        let care = self.care_after.take_if(|held| *held == request).is_some();
+        let answers = self.answers_line(request);
         let words = if self.reply_verbatim {
             words.as_str()
         } else {
@@ -1786,37 +1869,57 @@ impl BusOut {
             request: Some(request),
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
+            ask: None,
+            own: own.map(|(_, own)| own),
+            answers: answers.clone(),
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
+        // That it was said, never its words (contract 0.121).
+        if care {
+            let line = SaidLine {
+                text: String::new(),
+                by: LineBy::Lamp,
+                source: LineSource::Cached,
+                app: None,
+                request: None,
+                cut,
+                scope: None,
+                ask: None,
+                own: Some(OwnLine::Care),
+                answers,
+            };
+            crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
+        }
     }
 
     /// A line played without the model: a computer's or a skill's exact
-    /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name. Told as it begins to play; an empty one is none.
-    pub fn line_played(
-        &mut self,
-        text: &str,
-        by: LineBy,
-        source: LineSource,
-        app: Option<&str>,
-        now_us: u64,
-    ) {
+    /// words, a cached phrase, a recording (#4209), with who asked it, the
+    /// Brain v3 ask it says and the heard line it answers, if any. Told as
+    /// it begins to play; an empty one is none.
+    pub fn line_played(&mut self, mut line: SaidLine, now_us: u64) {
         self.flush_reply(true, now_us);
-        let text = text.trim();
-        if text.is_empty() {
+        line.text = line.text.trim().to_owned();
+        if line.text.is_empty() {
             return;
         }
-        let line = SaidLine {
-            text: text.to_owned(),
-            by,
-            source,
-            app: app.map(str::to_owned),
-            request: None,
-            cut: false,
-            scope: None,
-        };
+        if let Some(told) = say_told(line.app.as_deref(), line.ask.as_deref()) {
+            eprintln!("{told}");
+        }
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
+}
+
+/// The journal's line for an asked line as it begins to play, never its
+/// words: no request plays it, so nothing else there says it was said
+/// (24 Dec, #12464). None for a line no ask named.
+fn say_told(app: Option<&str>, ask: Option<&str>) -> Option<String> {
+    ask.map(|ask| {
+        format!(
+            "pai-voice: says ask {} from {}",
+            ask.escape_debug(),
+            app.unwrap_or("-").escape_debug()
+        )
+    })
 }
 
 fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
@@ -1832,6 +1935,21 @@ fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// An asked line says in the journal that it plays, with its ask on one
+    /// line whatever an app named it; a line nobody asked for says nothing.
+    #[test]
+    fn an_asked_line_is_told_as_it_plays() {
+        assert_eq!(
+            say_told(Some("mind"), Some("d-1-216-s1")).as_deref(),
+            Some("pai-voice: says ask d-1-216-s1 from mind")
+        );
+        assert_eq!(
+            say_told(None, Some("a\nb")).as_deref(),
+            Some("pai-voice: says ask a\\nb from -")
+        );
+        assert_eq!(say_told(Some("timer"), None), None);
+    }
 
     /// #7267, Seventh's read on #7288: a turn that handed work over ends
     /// as that hand-over (its tools and time added), so the latest decision
@@ -2231,6 +2349,7 @@ mod tests {
             Waiting::Muted,
             Waiting::Asleep,
             Waiting::Unreadable,
+            Waiting::Gate,
         ] {
             assert!(closed.closed(), "{closed:?}");
         }
@@ -3156,6 +3275,69 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// The voice's own lines name themselves and the heard line they answer
+    /// (contract 0.124): one said as a reply, one played from a recording,
+    /// and the care line, beside the answer it follows and without its words.
+    #[test]
+    fn the_voices_own_lines_are_told_as_its_own() {
+        use pai_msgs::LineSource::{Cached, Recording, Reply};
+        let (bus, root) = bus("own-lines");
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut lines = bus
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
+            .unwrap();
+        out.own_line(970_001, OwnLine::CallAnswered);
+        out.said(970_001, "Yes?", true, 1);
+        out.reply_ended(970_001, false, 2);
+        // The mind's own answer is none of them.
+        out.answering(970_002, "line-2".into());
+        out.said(970_002, "I'm here.", true, 3);
+        out.own_line(970_002, OwnLine::Care);
+        out.reply_ended(970_002, false, 4);
+        out.answering(970_003, "line-3".into());
+        out.own_line_played(OwnLine::TurnLost, "Ask me again?", 970_003, 5);
+        let mut got = Vec::new();
+        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
+            let line: pai_msgs::SaidLine = message.parse().unwrap();
+            got.push((line.text, line.source, line.request, line.own, line.answers));
+        }
+        let line = |id: &str| Some(id.to_owned());
+        assert_eq!(
+            got,
+            [
+                (
+                    "Yes?".to_owned(),
+                    Reply,
+                    Some(970_001),
+                    Some(OwnLine::CallAnswered),
+                    None
+                ),
+                (
+                    "I'm here.".to_owned(),
+                    Reply,
+                    Some(970_002),
+                    None,
+                    line("line-2")
+                ),
+                (
+                    String::new(),
+                    Cached,
+                    None,
+                    Some(OwnLine::Care),
+                    line("line-2")
+                ),
+                (
+                    "Ask me again?".to_owned(),
+                    Recording,
+                    None,
+                    Some(OwnLine::TurnLost),
+                    line("line-3")
+                ),
+            ]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// A line the voice plays without the model (a computer's or a skill's
     /// exact words, a cached phrase, a recording) is told with who had it
     /// said (#4209).
@@ -3167,70 +3349,53 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.line_played(
-            "Build passed.",
-            LineBy::Computer,
-            LineSource::Exact,
-            Some("desk-wave"),
-            1,
-        );
-        out.line_played(
-            "Time to stand up.",
-            LineBy::Skill,
-            LineSource::Exact,
-            Some("stand-up"),
-            2,
-        );
-        out.line_played(
-            "Going to sleep now.",
-            LineBy::Lamp,
-            LineSource::Cached,
-            None,
-            3,
-        );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, 4);
-        let mut got = Vec::new();
-        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: pai_msgs::SaidLine = message.parse().unwrap();
-            got.push((
-                line.text,
-                line.by,
-                line.source,
-                line.app,
-                line.request,
-                line.cut,
-            ));
-        }
-        assert_eq!(
-            got,
-            [
-                (
-                    "Build passed.".to_owned(),
-                    LineBy::Computer,
-                    LineSource::Exact,
-                    Some("desk-wave".to_owned()),
-                    None,
-                    false
-                ),
-                (
-                    "Time to stand up.".to_owned(),
+        let line = |text: &str, by, source, app: Option<&str>| SaidLine {
+            text: text.to_owned(),
+            by,
+            source,
+            app: app.map(str::to_owned),
+            request: None,
+            cut: false,
+            scope: None,
+            ask: None,
+            own: None,
+            answers: None,
+        };
+        let told = [
+            line(
+                "Build passed.",
+                LineBy::Computer,
+                LineSource::Exact,
+                Some("desk-wave"),
+            ),
+            SaidLine {
+                // A Brain v3 ask's line names it (#11909, #11928), and the
+                // heard line it answers (contract 0.146).
+                ask: Some("skills.3.say-2".into()),
+                answers: Some("line-9".into()),
+                ..line(
+                    "Time to stand up.",
                     LineBy::Skill,
                     LineSource::Exact,
-                    Some("stand-up".to_owned()),
-                    None,
-                    false
-                ),
-                (
-                    "Going to sleep now.".to_owned(),
-                    LineBy::Lamp,
-                    LineSource::Cached,
-                    None,
-                    None,
-                    false
-                ),
-            ],
-            "an empty line is none"
-        );
+                    Some("stand-up"),
+                )
+            },
+            line(
+                "Going to sleep now.",
+                LineBy::Lamp,
+                LineSource::Cached,
+                None,
+            ),
+        ];
+        for (line, at_us) in told.iter().zip(1..) {
+            out.line_played(line.clone(), at_us);
+        }
+        out.line_played(line(" ", LineBy::Lamp, LineSource::Cached, None), 4);
+        let mut got = Vec::new();
+        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
+            got.push(message.parse::<SaidLine>().unwrap());
+        }
+        assert_eq!(got, told, "an empty line is none");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -3326,6 +3491,44 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         out.state(Some(RingPhase::Speaking), 2);
         out.said(1, "still talking", true, 3);
+    }
+
+    /// The line answered is told as it changes and once a second, so a
+    /// message lost is made good.
+    #[test]
+    fn the_line_answered_is_told_on_a_change_and_each_second() {
+        let (bus, root) = bus("answer");
+        let mut told = bus
+            .subscribe_typed("voice/now", "a", pai_msgs::VoiceNow::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let line = || Some("line-7".to_owned());
+        let steps = [
+            (None, 1),
+            (None, 2),
+            (line(), 3),
+            (line(), 4),
+            (line(), 3 + REPEAT_US),
+            (None, 5 + REPEAT_US),
+        ];
+        let mut said = Vec::new();
+        for (of, now) in steps {
+            out.answers(of, now);
+            while let Some(message) = told.recv(std::time::Duration::from_millis(20)).unwrap() {
+                let now: pai_msgs::VoiceNow = message.parse().unwrap();
+                said.push((now.answers, now.at_us));
+            }
+        }
+        assert_eq!(
+            said,
+            [
+                (None, 1),
+                (line(), 3),
+                (line(), 3 + REPEAT_US),
+                (None, 5 + REPEAT_US)
+            ]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A reply is the owner's only if the owner was alone in view at every

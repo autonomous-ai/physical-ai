@@ -4,8 +4,8 @@
 ceilings of 24 per light channel and 35 raw volume. It has no face or voice
 subscriptions, no triggers, and no action steps. A face arriving in the
 evening or morning cannot start a glow or hum from this skill. Welcome back
-handles its usual greeting independently. [Night sleep](alive.md#night-sleep-is-a-skill)
-and Expression still own sleep and waking.
+handles its usual greeting independently. Mood says
+when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
 
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
@@ -36,7 +36,7 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| (Expression, always) | Expression accepts leased rest intents. While pai-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
+| (Expression, always) | Expression accepts leased rest intents. When the lamp sleeps is the one sleep rule's ([alive.md](alive.md#one-sleep-rule)). Its existing `--enable` remains necessary for actuator requests. |
 | `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
@@ -82,9 +82,16 @@ not restricted to core skills: an enabled installable skill with
 `output_limits = true` can declare the same bounded restrictions. Removing
 that grant can still release this service's already-owned exact tokens.
 Accepted cap definitions carry a generation: a reconciliation overtaken by reload
-cannot send a put or removal based on the old definitions. The final socket
+acts on no snapshot read under the old definitions. On Actions' socket it
+cannot send a put or removal based on the old definitions: the final socket
 write checks that generation without holding its lock over connection,
-readiness waits or replies. A complete request sent before reload may still
+readiness waits or replies. On the private bus service `actions/call`, which
+Skills uses where it runs as `pai-skills.service` (#10709), the generation
+is checked just before the call and not held through it (a bus call is one
+send and its wait), so a reload landing between that check and the send
+can let one put or removal from the old definitions go; the next round, a
+second later (`limits::INTERVAL`), reads the snapshot and undoes that stale
+operation. A complete request sent before reload may still
 finish in Actions; the new generation reconciles any owned token rather
 than claiming that in-flight work was rolled back. Disabled core folders
 remain listed and protected from removal or replacement, while contributing
@@ -102,13 +109,10 @@ excluding its end.
 | Morning | 06:00–11:00; a nearby person for three seconds and nothing heard on `voice/heard` since 06:00 | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
 Evening and morning each have one daily chance and require Voice to
-have reported resting for 30 seconds. They retain the process's existing
-`PAI_SKILLS_ASK` mode. The product unit currently sets `skip`, so it does not
-ask Policy. With `policy`, their `nudge` declaration becomes an `unprompted`
-request: Policy may refuse it, including silent rest, because its existing
-question judges speaking up and its fallback refuses known absence and
-hours outside 08:00–22:00. There is no reminder exception or relaxed Policy
-rule for this skill. With neither mode, no automatic presentation starts.
+have reported resting for 30 seconds. On Brain v3 each run their triggers
+start starts nothing by itself: `pai-thought`, the lamp's stream, picks when a
+skill runs, and asks for it on `skills/run` ([skills.md](skills.md), "The
+stream picks when a skill runs").
 Record the ask mode in the lamp comparison; the policy-mode night path is
 not qualified by the host tests.
 
@@ -527,7 +531,9 @@ its exact token. Window endpoints are resolved in the configured zone,
 including skipped and repeated hours. This trust check governs Skills'
 scheduling; Actions and Ring retain their initialized-time expiry rules.
 
-The existing private Actions socket accepts these strict operations:
+The existing private Actions socket accepts these strict operations, and so
+does its private bus service `actions/call`, which Skills uses where it runs
+as `pai-skills.service` (#10709; elsewhere it keeps the socket):
 
 | Operation | Request fields | Meaning |
 |---|---|---|

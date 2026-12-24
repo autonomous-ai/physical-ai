@@ -1,4 +1,4 @@
-//! A stop said over the lamp's answer ends it with one fixed line, never a
+//! A stop said over the lamp's answer ends it and says nothing, never a
 //! question to the model (#3985), off unless `PAI_SPOKEN_STOP_ENDS=on`.
 //!
 //! On lamp-29e7 (stable 8001, 28 Oct 09:05) a person cut a long story with
@@ -7,15 +7,15 @@
 //! telling story." was answered "I wasn't telling a story": the model read
 //! its last answer, not the story it had been stopped in. A short line that
 //! asks the lamp to stop ([`is_stop_request`]), said over its own answer,
-//! now has its answer here: [`LINE`], said in the route's voice and kept in
-//! the thread as the lamp's, so the next turn sees the story, the stop and
-//! that the lamp stopped. The second route only.
+//! now ends here: the lamp goes quiet and stays quiet. It said [`LINE`]
+//! until 23 Dec, when the product owner heard every stop answered. [`LINE`]
+//! is said only for a stop that ends a skill's run while the lamp is quiet
+//! (#8475), as nothing else shows it. The second route only.
 //!
 //! A stop said just after the answer ended, within [`JUST_AFTER`] of its
-//! last sound, gets the same line (lamp-29e7 on 30 Oct, Sixth's item 6 on
+//! last sound, is the same stop (lamp-29e7 on 30 Oct, Sixth's item 6 on
 //! #4710: "Stop" said as the story's last words played out went to the
-//! model, or was held as a word of the room's): a stop always gets the
-//! same short line.
+//! model, or was held as a word of the room's).
 //!
 //! A stop that names the agent's work ([`names_agent_work`]: "Stop that
 //! task.", "Stop the research.") is not answered here only while the model
@@ -25,15 +25,15 @@
 //! over, not the lamp's words, and goes to the model. On a lamp on 29 Nov,
 //! "Hey, Lamp. Stop that task." said within 3 s of "I'm still getting
 //! ready; I'll start in a moment." got "Okay, I'll stop there.", and the
-//! task kept working. Without the tool, or with no work going, it gets the
-//! fixed line as any stop does (the Reviewer-lead's P2 on #8996): the
+//! task kept working. Without the tool, or with no work going, it is a
+//! stop as any (the Reviewer-lead's P2 on #8996): the
 //! model would have nothing to stop it with.
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "PAI_SPOKEN_STOP_ENDS";
-/// The provider worker's flag for it, right after `--cut-in-told`.
+/// The provider worker's flag for it.
 pub const FLAG: &str = "--spoken-stop-ends";
-/// What the lamp says to a stop said over its answer.
+/// What the lamp says to a stop that ends a skill's run while it is quiet.
 pub const LINE: &str = "Okay, I'll stop there.";
 /// How long after the lamp's answer ended a stop said is still said to
 /// it: the person heard the answer end as they spoke.
@@ -174,6 +174,18 @@ pub fn just_after(began_us: u64, until_us: u64) -> bool {
         && began_us <= until_us.saturating_add(JUST_AFTER.as_micros() as u64)
 }
 
+/// Whether a line begun at `began_us` follows a stop with nothing said since:
+/// the lamp's words still end at `until_us`, where the stop left them
+/// (`stopped_us`, 0 for no stop), within the 20 s a conversation carries
+/// ([`crate::follows_on::WITHIN_US`]). A stop said again then is the same
+/// stop, not something to answer.
+pub fn said_again(began_us: u64, until_us: u64, stopped_us: u64) -> bool {
+    began_us != 0
+        && stopped_us != 0
+        && until_us == stopped_us
+        && began_us <= until_us.saturating_add(crate::follows_on::WITHIN_US)
+}
+
 /// The worker's flags for the switch, from the coordinator's environment.
 pub fn arguments_from_environment() -> Vec<String> {
     arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
@@ -220,6 +232,23 @@ mod tests {
         assert!(!just_after(end + 3_000_001, end));
         assert!(!just_after(end + 1_000_000, 0), "no answer played");
         assert!(!just_after(0, end), "no start known");
+    }
+
+    /// The product owner's session, 23 Dec: "stop" 11 s after a stop.
+    #[test]
+    fn a_stop_said_again_follows_a_stop_with_nothing_said_since() {
+        let stopped = 100_000_000;
+        assert!(said_again(stopped + 11_000_000, stopped, stopped));
+        assert!(
+            !said_again(stopped + 20_000_001, stopped, stopped),
+            "long after"
+        );
+        assert!(
+            !said_again(stopped + 11_000_000, stopped + 1, stopped),
+            "it spoke since"
+        );
+        assert!(!said_again(stopped + 11_000_000, stopped, 0), "no stop");
+        assert!(!said_again(0, stopped, stopped), "no start known");
     }
 
     #[test]

@@ -182,7 +182,8 @@ time go in, a `Health` comes out):
   (`parts::mark_stopped`). A part not expected is forgotten as above. Who says it: the
   voice, for `voice-keys`, when own keys are turned off (the second
   worker's start with `PAI_OWN_KEYS` off) and when it drops the second
-  worker (#960) with the switch on ([own-keys.md](own-keys.md)); and the
+  worker (#960) with the switch on ([own-keys.md](own-keys.md)); the mind,
+  for `mind-model`, when the person has no model key of their own; and the
   body, in its last report as it stops (`pai_body::bus_out::stopped`). A
   body asked to stop says it at `warn` and is forgotten like any stop on
   purpose. A body stopped on a fault (too warm, pushed against, servos not
@@ -315,8 +316,7 @@ goes on with what it had, making the subscription again each second.
 Memory opts in with `--bus-root ABSOLUTE_DIR` on its existing command, in
 either JSONL or `--memory-days` mode, and Health expects it with
 `--expect memory`. The product's units have both since 15 Oct
-(`deploy/product/pai-memory.service` and `pai-health.service`); the
-templates under `deploy/units/` do not.
+(`deploy/product/pai-memory.service` and `pai-health.service`).
 
 Memory reports `name: "memory"` on `diagnostics` once per second. Its values
 include retained exchange/kept counts, their snapshot age, and the slowest
@@ -565,11 +565,11 @@ On lamp-4ace since 03:16 on 2026-10-14, as `pai-health.service` under
 the lamp's ordinary user, with the command also at
 `/usr/local/bin/pai-health`:
 
-    pai-health serve --bus-root /run/pai-bus --expect board --expect body --expect policy --judge-zone cpu --judge-zone skin
+    pai-health serve --bus-root /run/pai-bus --expect board --expect body --judge-zone cpu --judge-zone skin
 
-Three parts report: the board (this program), the body
-([body.md](body.md), "On the bus") and the policy
-([policy.md](policy.md)). The voice, the eyes, the memory and the actions
+Two parts report: the board (this program) and the body
+([body.md](body.md), "On the bus"); the policy did too until `pai-policy`
+was removed (20 Dec 2026, [policy.md](policy.md)). The voice, the eyes, the memory and the actions
 program do not report yet and are not expected, so their silence is not
 in the lamp's health.
 
@@ -692,9 +692,6 @@ Not exercised:
   cannot be published was played with a file in its way. A root that
   cannot be subscribed to at the start was played and ends the program.
 - **SIGTERM.** The built program was killed with SIGKILL.
-- **Memory reporting in a template unit.** The templates under
-  `deploy/units/` do not enable Memory's report by themselves; the
-  product's units do (above, "Memory reports").
 
 ## Evaluation recovery: current voice input evidence
 

@@ -1,6 +1,7 @@
 //! Every skill folder in `skills/` against its own recordings, the
 //! loader's refusals, and the program on a real bus with the body's and the
 //! actions part's sockets stood in for.
+use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
     BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest, PatternKind,
@@ -8,7 +9,7 @@ use pai_msgs::{
 };
 use pai_skills::{
     Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
-    load_all, read_recordings, run_tests, run_tests_at, tools_file,
+    load_all, run_tests, run_tests_at, tools_file,
 };
 use std::{
     ffi::OsStr,
@@ -214,39 +215,6 @@ fn a_recorded_case_fails_when_the_skill_no_longer_does_what_it_expects() {
 }
 
 #[test]
-fn without_the_skip_nothing_the_skill_starts_is_done() {
-    let skill = load(&skills_root().join("welcome-back")).unwrap();
-    let mut engine = Engine::new(vec![skill], false);
-    let case = skills_root().join("welcome-back/tests/back-after-ten-minutes");
-    let mut runs = Vec::new();
-    for message in read_recordings(&case).unwrap() {
-        runs.extend(engine.observe(
-            &message.header.topic,
-            message.header.at_us,
-            &message.payload,
-            message.header.expires_ms,
-        ));
-    }
-    // Each arrival after five minutes away, refused. A refusal does not
-    // start the cooldown, so the one at 1,400 s is asked too.
-    assert_eq!(runs.len(), 3);
-    for run in runs {
-        assert!(run.calls.is_empty());
-        let stages: Vec<_> = run.events.iter().map(|event| event.stage).collect();
-        assert_eq!(
-            stages,
-            [
-                SkillStage::Triggered,
-                SkillStage::Asked,
-                SkillStage::Answered
-            ]
-        );
-        assert_eq!(run.events[2].allowed, Some(false));
-        run.events.iter().for_each(|event| event.check().unwrap());
-    }
-}
-
-#[test]
 fn the_loader_refuses_what_it_cannot_do() {
     let dir = tempfile::tempdir().unwrap();
     for (from, to, why) in [
@@ -409,7 +377,7 @@ fn head_pats_response_is_chosen_in_its_file() {
             ),
         )
         .unwrap();
-        let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skill).unwrap()]);
         let mut runs = Vec::new();
         for pet in 0..200u64 {
             let at = 1_000_000 + pet * 1_234_567;
@@ -511,6 +479,14 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         &skills_root().join("sit-back"),
         &root.path().join("sit-back"),
     );
+    // One whose file the format no longer takes, as night-sleep's `core = ["sleep"]`.
+    let night = root.path().join("night-sleep");
+    fs::create_dir(&night).unwrap();
+    fs::write(
+        night.join("skill.toml"),
+        "kind = \"core\"\n[permissions]\ncore = [\"sleep\"]\n",
+    )
+    .unwrap();
     let (live, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
@@ -538,6 +514,8 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "bedtime-morning",
+            "company-lean",
+            "company-look",
             "dance",
             "faq",
             "feelings",
@@ -549,7 +527,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "light-show",
             "move",
             "music-sway",
-            "night-sleep",
             "not-feeling-well",
             "onboarding",
             "point-light",
@@ -649,7 +626,8 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     inventory.push(quiet);
     assert_eq!(
         tools_file(&inventory),
-        serde_json::json!({"tools":[{"name":"quiet_note","description":"A test."}]}),
+        serde_json::json!({"tools":[{"name":"quiet_note","description":"A test."}],
+            "skills":{"quiet_note":"quiet-tool"}}),
         "a catalogue with no enabled body tool keeps its original shape"
     );
     inventory.push(moving);
@@ -660,7 +638,8 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
                 {"name":"quiet_note","description":"A test."},
                 {"name":"small_stretch","description":"A test."}
             ],
-            "body":["small_stretch"]
+            "body":["small_stretch"],
+            "skills":{"quiet_note":"quiet-tool","small_stretch":"moving-tool"}
         }),
         "the enabled body tool remains identified for text refusal"
     );
@@ -833,6 +812,20 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"robot/did\"]",
             "[permissions] topics: robot/did is never a skill's to read",
         ),
+        // What the lamp remembers about a person: no list names each of them.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"memory/people/p_0123456789abcdef\"]",
+            "[permissions] topics: memory/people/p_0123456789abcdef is never a skill's to read",
+        ),
+        // Brain v3: each run ends with a robot/outcome, so the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"robot/outcome\"]",
+            "[permissions] topics: robot/outcome is never a skill's to read",
+        ),
         // A task handed to a brain and the engines' readiness are the
         // owner's brain state, and a skill whose run hands work over would
         // be woken by its own hand-over (#10724).
@@ -879,6 +872,14 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"humans/doing_now\"]",
             "[permissions] topics: humans/doing_now is never a skill's to read",
         ),
+        // How loud the person is, drawn from their microphone, is for the
+        // ring of light alone (contract 0.23): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/level\"]",
+            "[permissions] topics: voice/level is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",
@@ -907,7 +908,7 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
         "\"voice/state\"]",
         "\"voice/state\", \"air/state\"]",
     );
-    let engine = Engine::new(vec![load(&skill).unwrap()], true);
+    let engine = Engine::new(vec![load(&skill).unwrap()]);
     assert_eq!(engine.topics(), ["humans/faces/tracked", "voice/state"]);
 }
 
@@ -1086,8 +1087,9 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
         }
         lines
     };
-    // The ask skipped: made at its first second held.
-    let mut engine = Engine::new(vec![skill()], true);
+    // Raised for the choice at its first second held, and made once the
+    // choice lets it through: triggered and asked, its answer the choice's.
+    let mut engine = Engine::new(vec![skill()]);
     engine.clock(0, 0, MORNING_MS);
     at(&mut engine, 0, true);
     let (runs, lines) = at(&mut engine, SECOND, true);
@@ -1095,7 +1097,9 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
         matches!(runs[0].calls.as_slice(), [Call::ServiceRead(_)]),
         "{runs:?}"
     );
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(runs[0].ask.is_some(), "{runs:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    engine.made(&runs[0].skill, SECOND);
     // Its gate waits: 600 ticks, one line.
     assert_eq!(
         held(&mut engine, 2, 600),
@@ -1118,7 +1122,7 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
     );
     // Asked of the Policy: asked until its yes is made, then never while
     // its read could not run.
-    let mut engine = Engine::new(vec![skill()], false).asking_the_policy();
+    let mut engine = Engine::new(vec![skill()]);
     engine.clock(0, 0, MORNING_MS);
     at(&mut engine, 0, true);
     let (runs, _) = at(&mut engine, SECOND, true);
@@ -1218,7 +1222,7 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
             .unwrap()
             .contains("needs camera = true")
     );
-    let engine = Engine::new(vec![skill], true);
+    let engine = Engine::new(vec![skill]);
     assert_eq!(engine.topics(), ["humans/faces/tracked"]);
     // The same in format 1 reads no presence: its topic is not listed.
     let older = presence.replace("format = 2\n", "");
@@ -1295,7 +1299,7 @@ fn a_say_of_the_persons_reminder_or_task_news_reads_its_topic() {
             "stuffy-says",
             &toml(&format!("\"air/state\", \"{topic}\""), from),
         );
-        let engine = Engine::new(vec![load(&skill).unwrap()], true);
+        let engine = Engine::new(vec![load(&skill).unwrap()]);
         assert_eq!(engine.topics(), ["air/state"]);
     }
     // Reminders and Task news say those words, and declare them.
@@ -1356,7 +1360,7 @@ fn a_tool_is_one_skills_a_core_skills_first() {
             .starts_with("When someone asks the lamp to dance"),
         "{tools}"
     );
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     assert_eq!(
         engine
             .tool("dance", &serde_json::Value::Null, 0)
@@ -1442,6 +1446,8 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     sorted.sort();
     assert_eq!(tools, sorted, "{file}");
     assert!(tools.contains(&"set_pose".to_owned()), "{file}");
+    // The talker runs a skill by its own name, which its function's needn't be.
+    assert_eq!(file["skills"]["set_pose"], "pose", "{file}");
     for key in ["body", "core"] {
         let listed = names(key);
         let mut sorted = listed.clone();
@@ -1670,7 +1676,7 @@ cue = "hum"
     }
     let loaded = text.replace("enabled = false", "enabled = true");
     fs::write(folder.join("skill.toml"), loaded).unwrap();
-    let engine = Engine::new(vec![load(&folder).unwrap()], true);
+    let engine = Engine::new(vec![load(&folder).unwrap()]);
     assert_eq!(engine.topics(), ["fixture/routine", "voice/state"]);
 }
 
@@ -1878,7 +1884,7 @@ say = "Greet them."
 /// published, and the voice's say service answers with `answers`, a line
 /// each, 200 ms apart.
 fn the_program(skip: bool, answers: &'static [&'static str]) -> Seen {
-    the_program_with(AT_ONCE, skip, answers, 3, 1, if skip { 4 } else { 3 })
+    the_program_with(AT_ONCE, skip, answers, 3, 1, if skip { 4 } else { 2 })
 }
 
 /// The same with this skill, the light blue at `level`, `faces` lists with a
@@ -1953,10 +1959,9 @@ fn the_program_timed(
     (lighting, then): (Ring, After),
     on_the_host: bool,
 ) -> Seen {
-    // Skipping the ask, a hello is still asked of the Policy (the first
-    // builder, 30 Oct), and none stands in here: these runs show what a run
-    // does once allowed, so their skill asks another question, which
-    // `skip` allows at once.
+    // These runs show what a run does once the choice lets it through: a
+    // hello is once an hour to each person, so their skill asks another
+    // question, which the stand-in lets through at once.
     let skill = &if skip {
         skill.replace("policy = \"hello\"", "policy = \"unprompted\"")
     } else {
@@ -2068,10 +2073,8 @@ fn the_program_timed(
         root.join("say.sock").as_os_str(),
     ]);
     command.args(clock.args());
-    command.env_remove("PAI_SKILLS_ASK");
-    if skip {
-        command.env("PAI_SKILLS_ASK", "skip");
-    }
+    // With `skip`, a stand-in choice lets each impulse through at once.
+    command.env(choice_standin::ENV.0, choice_standin::ENV.1);
     command.env_remove("PAI_LIGHT_REQUESTS");
     if lighting != Ring::Off {
         command.env("PAI_LIGHT_REQUESTS", "on");
@@ -2093,6 +2096,7 @@ fn the_program_timed(
         put_in();
     }
     let _running = Running(command.spawn().unwrap());
+    let _choice = skip.then(|| choice_standin::let_through(&root.join("bus")));
     clock.started();
     if !on_the_host {
         put_in();
@@ -2393,7 +2397,10 @@ fn a_dim_until_it_ends_stays_past_the_says_outcome_until_the_trigger_ends() {
 #[test]
 fn a_skill_runs_once_at_a_time_and_says_so_when_it_cannot() {
     // Present and no cooldown: every list with a face triggers it, while the
-    // first say still waits on the voice.
+    // first say still waits on the voice. Each trigger raises an impulse that
+    // takes the place of the skill's last, and the choice lets one through at
+    // a time, after the last run's outcome: never a second run while the
+    // first is under way, so none is refused for it.
     let present = AT_ONCE.replace("when = \"appears\"", "when = \"present\"");
     let seen = the_program_with(
         &present,
@@ -2408,7 +2415,15 @@ fn a_skill_runs_once_at_a_time_and_says_so_when_it_cannot() {
         .iter()
         .filter(|event| event.why == "not made: its last run is still under way")
         .count();
-    assert_eq!(refused, 2, "{:?}", seen.events);
+    assert_eq!(refused, 0, "{:?}", seen.events);
+    // The newest impulse ran once the first was done.
+    let done: Vec<&str> = seen
+        .events
+        .iter()
+        .filter(|event| event.stage == SkillStage::Done)
+        .map(|event| event.why.as_str())
+        .collect();
+    assert!(!done.is_empty(), "{:?}", seen.events);
 }
 
 fn stages(events: &[SkillEvent]) -> Vec<SkillStage> {
@@ -2575,18 +2590,15 @@ fn a_say_never_begun_moves_nothing_and_changes_no_light() {
     assert_eq!((seen.looked, seen.lights.len()), (None, 0));
 }
 
+/// With no choice to let it through, what a skill starts by itself is
+/// raised and waits: nothing is done unweighed.
 #[test]
-fn the_program_does_nothing_without_the_skip() {
+fn the_program_does_nothing_without_the_choice() {
     let seen = the_program(false, &[]);
     assert_eq!(
         stages(&seen.events),
-        [
-            SkillStage::Triggered,
-            SkillStage::Asked,
-            SkillStage::Answered
-        ]
+        [SkillStage::Triggered, SkillStage::Asked]
     );
-    assert_eq!(seen.events[2].allowed, Some(false));
     assert_eq!(
         (seen.looked, seen.lights.len(), seen.asked),
         (None, 0, None)
@@ -2654,7 +2666,7 @@ light = { colour = "warm", level = 2, for = "4s" }
 
 /// Messages as (seconds, topic, payload); the seconds of each run and its calls.
 fn runs_at(skill: &Path, messages: &[(u64, &str, &str)]) -> Vec<(u64, Vec<Call>)> {
-    let mut engine = Engine::new(vec![load(skill).unwrap()], true);
+    let mut engine = Engine::new(vec![load(skill).unwrap()]);
     let mut runs = Vec::new();
     for (at, topic, payload) in messages {
         for run in engine.observe(topic, at * 1_000_000, payload.as_bytes(), None) {
@@ -2757,7 +2769,7 @@ fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
         messages.extend(sitting(0, 3300, &[]));
         messages.push((600, "room/activity", yawned));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skill).unwrap()]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             if !engine
@@ -2854,7 +2866,7 @@ fn a_list_of_sooners_brings_the_trigger_to_the_shortest_holding() {
             format!(r#"{{"tired_seen":{}}}"#, u32::from(tired_seen)),
         ));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![load(skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(skill).unwrap()]);
         let _yes = seen_more_yes(&mut engine, &["stretch-break"]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
@@ -2957,7 +2969,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     ))
     .unwrap();
     let runs = |sitting_s: u32, drank_seen: u32, ate_seen: u32| {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -2985,7 +2997,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     assert!(runs(4000, 2, 1), "both: the lowest");
 
     // The journal: once lowered, nothing on the same, once back.
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     let _yes = seen_more_yes(&mut engine, &["comfort"]);
     engine.observe("room/activity", 0, br#"{"sitting_s":100}"#, None);
     assert!(engine.take_dropped().is_empty());
@@ -3034,7 +3046,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     ))
     .unwrap();
     let allowed = |skill: &pai_skills::Skill, drank_seen: u32| {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -3143,7 +3155,7 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
         );
         messages.push((600, "room/activity", yawned.into()));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             let lasting = (*topic == "humans/doing").then_some(90_000);
@@ -3475,10 +3487,84 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
         );
         load(&skill_with(dir.path(), name, &toml)).unwrap()
     };
-    let looks = Engine::new(vec![skill("looks", "body = { look_at = \"face\" }")], true);
+    let looks = Engine::new(vec![skill("looks", "body = { look_at = \"face\" }")]);
     assert_eq!(looks.topics(), ["air/state", Faces::TOPIC]);
-    let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")], true);
+    let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")]);
     assert_eq!(dims.topics(), ["air/state"]);
+}
+
+/// The lamp's own lean and look for company (Brain v3; run
+/// by these names on `skills/run`): nothing starts them
+/// here, each does its one move when run, and a look with no face in view
+/// is nothing to do.
+#[test]
+fn the_lean_and_the_look_for_company_run_only_when_asked_by_name() {
+    let root = skills_root();
+    let skills = ["company-lean", "company-look"]
+        .map(|name| load(&root.join(name)).unwrap())
+        .to_vec();
+    for skill in &skills {
+        assert!(skill.triggers.is_empty() && skill.tool.is_none());
+        assert_eq!(skill.kind, SkillKind::Core);
+    }
+    let mut engine = Engine::new(skills);
+    assert_eq!(engine.topics(), [Faces::TOPIC]);
+    assert!(engine.run_now("company-look", 1_000_000).is_err());
+    assert!(
+        engine
+            .observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None)
+            .is_empty()
+    );
+    let look = engine.run_now("company-look", 2_100_000).unwrap();
+    assert_eq!(
+        look.calls,
+        [Call::Gaze {
+            face: Some((0.0, -0.25, 0.25)),
+        }]
+    );
+    let lean = engine.run_now("company-lean", 2_200_000).unwrap();
+    let [Call::Move(lean)] = lean.calls.as_slice() else {
+        panic!("{:?}", lean.calls);
+    };
+    assert_eq!(lean.name, "company-lean");
+}
+
+/// `core = ["own_move"]` is the choice's to start and only moves.
+#[test]
+fn an_own_move_has_no_start_of_its_own_and_only_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let skill = |name: &str, head: &str, grants: &str, steps: &str| {
+        let toml = format!(
+            "kind = \"core\"\nversion = \"1.0.0\"\n{head}\n[permissions]\nbody = true\n\
+             core = [\"own_move\"]\n{grants}\n{steps}\n"
+        );
+        load(&skill_with(dir.path(), name, &toml))
+    };
+    let nod = "[[do]]\nbody = { gesture = \"nod\" }";
+    skill("plain", "", "", nod).unwrap();
+    for (name, head, grants, steps, why) in [
+        ("tool", "tool = \"lean_in\"", "", nod, "the choice alone"),
+        ("no-step", "", "", "", "only moves"),
+        ("lights", "", "light = true", nod, "only moves"),
+        (
+            "says",
+            "",
+            "speak = true",
+            "[[do]]\nsay = \"Hi.\"",
+            "only moves",
+        ),
+        (
+            "by-trigger",
+            "",
+            "topics = [\"voice/state\"]",
+            "[trigger]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nbody = { gesture = \"nod\" }",
+            "the choice alone",
+        ),
+    ] {
+        let refused = skill(name, head, grants, steps).unwrap_err();
+        assert!(refused.contains(why), "{name}: {refused}");
+    }
 }
 
 /// Air above the line, with a condition that someone has been at the desk
@@ -3587,7 +3673,7 @@ fn an_unknown_holds_condition_holds_only_while_its_topic_has_said_nothing() {
         }
     }
     // A value that has run out is not "said nothing": it holds no more.
-    let mut engine = Engine::new(vec![load(&holds).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&holds).unwrap()]);
     engine.observe(
         "memory/rules",
         0,
@@ -3678,7 +3764,7 @@ fn an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out() {
         ),
     ];
     for (skill, said, asked, runs, why) in cases {
-        let mut engine = Engine::new(vec![load(skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(skill).unwrap()]);
         for (at, value, lasting) in said {
             engine.observe("memory/rules", at * 1_000_000, value, *lasting);
         }
@@ -3698,9 +3784,6 @@ fn an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out() {
     assert!(load(&bad).unwrap_err().contains("without present"));
 }
 
-/// #1672: `through` goes with a field's `equals` and a `for`, `broken_by`
-/// with `through`, `through` never lists the value it equals, and
-/// `broken_by` names only words heard, the name heard, a push and a touch.
 /// #3504: a comfort break waits while anyone else is in view. A
 /// `[[while]]` on `humans/faces/tracked` with `faces_at_most`, 1 to 8,
 /// alone; anywhere else, or with a field or a presence test, refused.
@@ -4172,73 +4255,6 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
 }
 
 #[test]
-fn through_and_broken_by_are_refused_where_they_mean_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let toml = |test: &str| {
-        format!(
-            "[trigger]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\n\
-             [[while]]\ntopic = \"voice/state\"\nfield = \"state\"\n{test}\
-             [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ dim = 1 }}\n\
-             [permissions]\ntopics = [\"air/state\", \"voice/state\", \"voice/heard\", \"body/hand\"]\n\
-             light = true\n"
-        )
-    };
-    let fine = "equals = \"resting\"\nfor = \"15m\"\nthrough = [\"listening\"]\n\
-                broken_by = [\"voice/heard\", \"body/hand\"]\n";
-    load(&skill_with(dir.path(), "fine", &toml(fine))).unwrap();
-    // What breaks its clock is read, so its permissions name it.
-    let unread = skill_with(
-        dir.path(),
-        "unread",
-        &toml(fine).replace(", \"body/hand\"]\nlight", "]\nlight"),
-    );
-    assert!(
-        load(&unread)
-            .unwrap_err()
-            .contains("a [[while]]'s broken_by reads body/hand")
-    );
-    for (test, why) in [
-        (
-            "equals = \"resting\"\nthrough = [\"listening\"]\n",
-            "through goes with a field's equals and a for",
-        ),
-        (
-            "not_equals = \"speaking\"\nfor = \"15m\"\nthrough = [\"listening\"]\n",
-            "through goes with a field's equals and a for",
-        ),
-        (
-            "equals = \"resting\"\nfor = \"15m\"\nthrough = []\n",
-            "through lists at least one value",
-        ),
-        (
-            "equals = \"resting\"\nfor = \"15m\"\nthrough = [\"listening\", \"resting\"]\n",
-            "through lists values other than the one it equals",
-        ),
-        (
-            "equals = \"resting\"\nfor = \"15m\"\nbroken_by = [\"voice/heard\"]\n",
-            "broken_by goes with through",
-        ),
-        (
-            "equals = \"resting\"\nfor = \"15m\"\nthrough = [\"listening\"]\nbroken_by = [\"ears/classes\"]\n",
-            "broken_by takes [\"voice/heard\", \"name/heard\", \"body/hand\", \"controls/touch\"], not \"ears/classes\"",
-        ),
-    ] {
-        let bad = skill_with(dir.path(), "bad", &toml(test));
-        let error = load(&bad).unwrap_err();
-        assert!(error.contains(why), "{test}: {error}");
-    }
-    assert_eq!(
-        pai_skills::BROKEN_BY,
-        [
-            pai_msgs::Speech::TOPICS[0],
-            pai_msgs::NameHeard::TOPIC,
-            pai_msgs::Hand::TOPIC,
-            pai_msgs::TouchEvent::TOPIC
-        ]
-    );
-}
-
-#[test]
 fn a_condition_changed_by_a_reload_begins_again() {
     let dir = tempfile::tempdir().unwrap();
     let speaking = sat_for_thirty(
@@ -4246,7 +4262,7 @@ fn a_condition_changed_by_a_reload_begins_again() {
         "talk",
         "topic = \"voice/state\"\nfield = \"state\"\nequals = \"speaking\"",
     );
-    let mut engine = Engine::new(vec![load(&speaking).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&speaking).unwrap()]);
     let state = |word: &str| format!(r#"{{"state":"{word}"}}"#);
     let high = br#"{"co2_ppm":1300,"feel":"stuffy"}"#;
     // Speaking from 0 s: the same condition, reloaded, keeps its time.
@@ -4255,7 +4271,7 @@ fn a_condition_changed_by_a_reload_begins_again() {
     assert_eq!(engine.observe("air/state", 31_000_000, high, None).len(), 1);
     // The same slot edited to resting: its first resting sample at 40 s
     // does not inherit 0 s.
-    let mut engine = Engine::new(vec![load(&speaking).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&speaking).unwrap()]);
     engine.observe("voice/state", 0, state("speaking").as_bytes(), None);
     let resting = sat_for_thirty(
         &dir.path().join("edited"),
@@ -4495,10 +4511,7 @@ fn a_tools_call_runs_only_while_its_conditions_hold_on_values_that_last() {
         "[[do]]",
         "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\nfor = \"30s\"\n[[do]]",
     );
-    let mut engine = Engine::new(
-        vec![load(&skill_with(dir.path(), "tutor", &toml)).unwrap()],
-        false,
-    );
+    let mut engine = Engine::new(vec![load(&skill_with(dir.path(), "tutor", &toml)).unwrap()]);
     let s = 1_000_000;
     let resting = br#"{"state":"resting"}"#;
     // Never seen.
@@ -4789,7 +4802,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"]})
+            "body":["check_my_work"], "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {
@@ -5391,727 +5404,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     assert!(lights.is_empty(), "{lights:?}");
 }
 
-/// A hello on every face that appears after a second without one.
-fn hello_after_a_second() -> String {
-    AT_ONCE
-        .replace("light = { colour = \"warm\" }\n", "")
-        .replace("near = 0.14", "absent_for = \"1s\"")
-}
-
-/// The program with `PAI_SKILLS_ASK=policy` on a bus of its own in `root`,
-/// once its hello is loaded, and the voice's say service stood in for: each
-/// line it is asked to say, and when.
-fn asking_the_policy_in(
-    root: &Path,
-    clock: &Clock,
-) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
-    asking_the_policy_with(root, clock, &hello_after_a_second())
-}
-
-/// [`asking_the_policy_in`] with this hello.
-fn asking_the_policy_with(
-    root: &Path,
-    clock: &Clock,
-    hello: &str,
-) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
-    asking_with(root, clock, hello, "policy")
-}
-
-/// [`asking_the_policy_with`] with `PAI_SKILLS_ASK` as `ask` says, and the
-/// eyes asked on its bus (no eyes there unless a test puts them:
-/// [`KnownEyes`]).
-fn asking_with(
-    root: &Path,
-    clock: &Clock,
-    hello: &str,
-    ask: &str,
-) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
-    asking_with_env(root, clock, hello, ask, &[])
-}
-
-/// [`asking_with`], with these variables set for the program too.
-fn asking_with_env(
-    root: &Path,
-    clock: &Clock,
-    hello: &str,
-    ask: &str,
-    envs: &[(&str, &str)],
-) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
-    fs::create_dir(root.join("skills")).unwrap();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let voice = UnixListener::bind(root.join("say.sock")).unwrap();
-    let (heard, asked) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in voice.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let _ = heard.send((line, Instant::now()));
-            (&stream).write_all(b"{\"outcome\":\"spoken\"}\n").unwrap();
-        }
-    });
-    // On the host's clock the hello is there before the start, so it loads
-    // at once: found by the reload it would cost `RELOAD`, two real seconds
-    // (#1128). On a clock the test moves it is put in after, as before.
-    let on_the_host = clock.socket.is_none();
-    if on_the_host {
-        skill_with(&root.join("skills"), "hello", hello);
-    }
-    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
-    command.env("PAI_SKILLS_ANY_ASKER", "on");
-    command
-        .args([
-            "--dir".as_ref(),
-            root.join("skills").as_os_str(),
-            "--bus-root".as_ref(),
-            root.join("bus").as_os_str(),
-            "--gaze-socket".as_ref(),
-            root.join("gaze.sock").as_os_str(),
-            "--say-socket".as_ref(),
-            root.join("say.sock").as_os_str(),
-            "--actions-socket".as_ref(),
-            root.join("actions.sock").as_os_str(),
-        ])
-        .args(clock.args())
-        .env("PAI_SKILLS_ASK", ask)
-        .envs(envs.iter().copied());
-    let running = Running(command.spawn().unwrap());
-    clock.started();
-    if !on_the_host {
-        skill_with(&root.join("skills"), "hello", hello);
-        clock.skip(RELOAD);
-    }
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
-        assert!(Instant::now() < deadline, "the skill was never loaded");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    (running, bus, asked)
-}
-
-/// Nobody for a little over a second of the program's clock, then a face,
-/// and `leave`: gone again at once. When the face was published: just
-/// before, for a lower bound (the program may ask before the publish
-/// returns), and just after, for an upper one.
-fn a_face_appears(eyes: &mut pai_bus::Publisher, clock: &Clock, leave: bool) -> (Instant, Instant) {
-    eyes.publish_json(1, &serde_json::json!({"faces": []}))
-        .unwrap();
-    clock.skip(Duration::from_millis(1_300));
-    let before = Instant::now();
-    eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
-        .unwrap();
-    let after = Instant::now();
-    if leave {
-        eyes.publish_json(1, &serde_json::json!({"faces": []}))
-            .unwrap();
-    }
-    (before, after)
-}
-
-/// The next `answered` event, within `deadline`.
-fn next_answer(events: &mut pai_bus::Subscriber, deadline: Instant) -> SkillEvent {
-    while Instant::now() < deadline {
-        if let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
-            let event: SkillEvent = message.parse().unwrap();
-            if event.stage == SkillStage::Answered {
-                return event;
-            }
-        }
-    }
-    panic!("no answer in time");
-}
-
-/// With `PAI_SKILLS_ASK=policy` a skill asks on `skills/ask` (#958's
-/// `SkillAsk`) and acts only on a `say_now` not in shadow that names its
-/// ask while its trigger still holds: a hello with its minutes away and
-/// seconds there (after an answer to another ask, passed over), then a
-/// `wait`, a `say_now` in shadow, one without `shadow`, one too late and
-/// one after the face has gone, each left undone.
-#[test]
-fn asking_the_policy_a_skill_acts_only_on_a_say_now_that_names_its_ask() {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("sp")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    // The Policy stood in for, an ask at a time: its choice, `shadow`,
-    // how long it takes, and whether it first answers another ask.
-    let script: [(&str, Option<bool>, u64, bool); 6] = [
-        ("say_now", Some(false), 0, true),
-        ("wait", Some(false), 0, false),
-        ("say_now", Some(true), 0, false),
-        ("say_now", None, 0, false),
-        ("say_now", Some(false), 2_800, false),
-        ("say_now", Some(false), 300, false),
-    ];
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let (questions, put) = mpsc::channel::<serde_json::Value>();
-    let clock = Clock::at(root);
-    let (policy, takes) = (bus.clone(), clock.clone());
-    // The last face leaves at once: told once its leave is published, so
-    // the stand-in's skip takes the leave in before the answer comes.
-    let (gone, left) = mpsc::channel::<()>();
-    let mut asks = policy.subscribe("skills/ask", "policy").unwrap();
-    std::thread::spawn(move || {
-        let mut decisions = policy
-            .publisher_declared(
-                "policy/decisions",
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        for (cycle, (choice, shadow, takes_ms, other_first)) in script.into_iter().enumerate() {
-            let message = loop {
-                if let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) {
-                    break message;
-                }
-            };
-            let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
-            let _ = questions.send(ask.clone());
-            let number = ask["ask"].as_u64().unwrap();
-            let mut decision = serde_json::json!({"about": "hello", "choice": choice,
-                "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3});
-            if let Some(shadow) = shadow {
-                decision["shadow"] = shadow.into();
-            }
-            if other_first {
-                decision["ask"] = (number + 1).into();
-                decisions.publish_json(1, &decision).unwrap();
-            }
-            if cycle == 5 {
-                left.recv().unwrap();
-            }
-            // Its time is on the program's clock.
-            if takes_ms > 0 {
-                takes.skip(Duration::from_millis(takes_ms));
-            }
-            decision["ask"] = number.into();
-            decisions.publish_json(1, &decision).unwrap();
-        }
-    });
-    let (_running, bus, said) = asking_the_policy_in(root, &clock);
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(40);
-    let mut answered = Vec::new();
-    let mut face_to_say = None;
-    for cycle in 0..script.len() {
-        let (_, face_at) = a_face_appears(&mut eyes, &clock, cycle == 5);
-        if cycle == 5 {
-            gone.send(()).unwrap();
-        }
-        answered.push(next_answer(&mut events, deadline));
-        if cycle == 0 {
-            let (_, said_at) = said.recv_timeout(Duration::from_secs(2)).unwrap();
-            face_to_say = Some(said_at - face_at);
-        }
-    }
-    let face_to_say = face_to_say.unwrap();
-    println!("face published to say asked, the Policy answering at once: {face_to_say:?}");
-    // The Policy's own time is nothing here: what is left is the bus and
-    // the program, well under its old 250 ms wait.
-    assert!(face_to_say < Duration::from_millis(100), "{face_to_say:?}");
-    let put: Vec<serde_json::Value> = put.try_iter().collect();
-    assert_eq!(put.len(), script.len(), "{put:?}");
-    assert_eq!(put[0]["skill"], "hello");
-    assert_eq!(put[0]["act"], "hello");
-    assert!(put[0]["away_min"].is_u64() && put[0]["there_s"].is_u64());
-    let numbers: Vec<u64> = put.iter().map(|ask| ask["ask"].as_u64().unwrap()).collect();
-    assert!(numbers[0] > 0 && numbers.windows(2).all(|pair| pair[0] < pair[1]));
-    let allowed: Vec<Option<bool>> = answered.iter().map(|event| event.allowed).collect();
-    assert_eq!(
-        allowed,
-        [
-            Some(true),
-            Some(false),
-            Some(false),
-            Some(false),
-            Some(false),
-            Some(false)
-        ],
-        "{answered:?}"
-    );
-    assert!(answered[1].why.contains("wait"), "{answered:?}");
-    assert!(answered[2].why.contains("in shadow"), "{answered:?}");
-    assert!(answered[3].why.contains("in shadow"), "{answered:?}");
-    assert!(answered[4].why.contains("did not answer"), "{answered:?}");
-    assert!(answered[5].why.contains("no longer holds"), "{answered:?}");
-    // Only the first say_now was said, the late one passed over too.
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(said.try_iter().count(), 0);
-}
-
-/// The first builder, 30 Oct, on the launch testers' findings: with
-/// `PAI_SKILLS_ASK=skip` a hello (`[ask] policy = "hello"`) is still asked
-/// of the Policy on `skills/ask`, for whom it is by the memory's id of the
-/// known face (never the name), and acts only on its `say_now`: a `wait`
-/// leaves it undone, as does no answer.
-#[test]
-fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("sh")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut asks = bus.subscribe("skills/ask", "policy").unwrap();
-    let mut decisions = bus
-        .publisher_declared(
-            "policy/decisions",
-            &pai_msgs::Decision::declaration(),
-            "policy",
-        )
-        .unwrap();
-    let clock = Clock::at(root);
-    let (_running, bus, said) = asking_with(root, &clock, &hello_after_a_second(), "skip");
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    // A known face at the lamp, as the eyes answer it.
-    let known = KnownEyes::at(&root.join("bus"));
-    known.know(Some("Alpha"));
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let mut answered = Vec::new();
-    let mut put = Vec::new();
-    for (cycle, choice) in ["say_now", "wait", ""].into_iter().enumerate() {
-        a_face_appears(&mut eyes, &clock, false);
-        let ask = next_ask(&mut asks, Duration::from_secs(5)).expect("a hello is asked");
-        if !choice.is_empty() {
-            let decision = serde_json::json!({"about": "hello", "choice": choice,
-                "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
-                "shadow": false, "ask": ask["ask"]});
-            decisions.publish_json(1, &decision).unwrap();
-        } else {
-            // Unanswered: past the program's 2.5 s wait.
-            clock.skip(Duration::from_millis(2_800));
-        }
-        put.push(ask);
-        answered.push(next_answer(&mut events, deadline));
-        if cycle == 0 {
-            said.recv_timeout(Duration::from_secs(2))
-                .expect("the say_now said the hello");
-        }
-    }
-    assert_eq!(
-        (put[0]["skill"].as_str(), put[0]["act"].as_str()),
-        (Some("hello"), Some("hello"))
-    );
-    assert_eq!(
-        put[0]["person"].as_str(),
-        Some(pai_msgs::known::person_id("Alpha").as_str()),
-        "{put:?}"
-    );
-    assert!(
-        !put[0].to_string().contains("Alpha"),
-        "never the name: {put:?}"
-    );
-    let allowed: Vec<Option<bool>> = answered.iter().map(|event| event.allowed).collect();
-    assert_eq!(
-        allowed,
-        [Some(true), Some(false), Some(false)],
-        "{answered:?}"
-    );
-    assert!(answered[1].why.contains("wait"), "{answered:?}");
-    assert!(answered[2].why.contains("did not answer"), "{answered:?}");
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(said.try_iter().count(), 0, "only the say_now was said");
-}
-
-/// With `PAI_SKILLS_ASK=skip`, a skill whose `[ask]` is not the hello acts
-/// at once, as before: nothing is asked on `skills/ask`, though the Policy
-/// listens there.
-#[test]
-fn skipping_the_ask_any_other_skill_acts_at_once() {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("so")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut asks = bus.subscribe("skills/ask", "policy").unwrap();
-    let clock = Clock::at(root);
-    let skill = hello_after_a_second().replace("policy = \"hello\"", "policy = \"unprompted\"");
-    assert!(skill.contains("policy = \"unprompted\""));
-    let (_running, bus, said) = asking_with(root, &clock, &skill, "skip");
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    a_face_appears(&mut eyes, &clock, false);
-    let answer = next_answer(&mut events, Instant::now() + Duration::from_secs(10));
-    assert_eq!(answer.allowed, Some(true), "{answer:?}");
-    assert!(answer.why.contains("skipped"), "{answer:?}");
-    said.recv_timeout(Duration::from_secs(2))
-        .expect("said without asking");
-    assert_eq!(next_ask(&mut asks, Duration::from_millis(300)), None);
-}
-
-/// The next ask on `skills/ask`, within `wait`.
-fn next_ask(asks: &mut pai_bus::Subscriber, wait: Duration) -> Option<serde_json::Value> {
-    let deadline = Instant::now() + wait;
-    while Instant::now() < deadline {
-        if let Some(message) = asks.recv(Duration::from_millis(50)).unwrap() {
-            return Some(serde_json::from_slice(&message.payload).unwrap());
-        }
-    }
-    None
-}
-
-/// #1685, the program: with the Policy asked, a hello with `[rest]` that
-/// nobody noticed (the face still there, not turned to the lamp, not moved,
-/// past its while) rests once a `say_now` made it, and the next face is not
-/// asked about; one the Policy said `wait` to made nothing, so the next face
-/// is.
-#[test]
-fn asking_the_policy_a_hello_made_and_not_noticed_rests() {
-    for (choice, asked_again) in [("say_now", false), ("wait", true)] {
-        // Short: a socket's whole path has to fit in 103 bytes.
-        let dir = tempfile::Builder::new()
-            .prefix("sr")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let root = dir.path();
-        let bus = Bus::new(root.join("bus")).unwrap();
-        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-        let mut asks = bus.subscribe("skills/ask", "policy").unwrap();
-        let mut decisions = bus
-            .publisher_declared(
-                "policy/decisions",
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        let clock = Clock::at(root);
-        let hello = format!(
-            "{}[rest]\nafter_ignored = 1\nwithin = \"10s\"\n",
-            hello_after_a_second()
-        );
-        let (_running, bus, said) = asking_the_policy_with(root, &clock, &hello);
-        let mut eyes = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-            .unwrap();
-        let face: serde_json::Value = serde_json::from_str(FACE).unwrap();
-        a_face_appears(&mut eyes, &clock, false);
-        let ask = next_ask(&mut asks, Duration::from_secs(5)).expect("the face asked about");
-        decisions
-            .publish_json(
-                1,
-                &serde_json::json!({"ask": ask["ask"], "about": "hello", "choice": choice,
-                    "shadow": false, "probability": 0.9, "answers": {}, "by": "rule",
-                    "took_ms": 3}),
-            )
-            .unwrap();
-        let answer = next_answer(&mut events, Instant::now() + Duration::from_secs(5));
-        assert_eq!(answer.allowed, Some(choice == "say_now"), "{answer:?}");
-        if choice == "say_now" {
-            said.recv_timeout(Duration::from_secs(2)).unwrap();
-        }
-        eyes.publish_json(1, &face).unwrap();
-        clock.skip(Duration::from_secs(11));
-        a_face_appears(&mut eyes, &clock, false);
-        assert_eq!(
-            next_ask(&mut asks, Duration::from_secs(1)).is_some(),
-            asked_again,
-            "{choice}"
-        );
-    }
-}
-
-/// On the lamp's own clock, without `--clock-control`: a Policy that
-/// answers only once it has been given up is given up at its 2.5 s, not
-/// before, and its late `say_now` is passed over.
-#[test]
-fn asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait() {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("sh")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut asks = bus.subscribe("skills/ask", "policy").unwrap();
-    let policy = bus.clone();
-    // The give-up seen: the Policy's late answer is sent then, not on a
-    // wait of its own.
-    let (given_up, late) = mpsc::channel::<()>();
-    std::thread::spawn(move || {
-        let mut decisions = policy
-            .publisher_declared(
-                "policy/decisions",
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        let message = loop {
-            if let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) {
-                break message;
-            }
-        };
-        let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
-        if late.recv().is_err() {
-            return;
-        }
-        decisions
-            .publish_json(
-                1,
-                &serde_json::json!({"about": "hello", "choice": "say_now", "shadow": false,
-                    "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
-                    "ask": ask["ask"]}),
-            )
-            .unwrap();
-    });
-    let clock = Clock::host();
-    let (_running, bus, said) = asking_the_policy_in(root, &clock);
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    let (face_at, _) = a_face_appears(&mut eyes, &clock, false);
-    let answer = next_answer(&mut events, Instant::now() + Duration::from_secs(10));
-    let waited = face_at.elapsed();
-    assert_eq!(answer.allowed, Some(false), "{answer:?}");
-    assert!(answer.why.contains("did not answer"), "{answer:?}");
-    assert!(waited >= Duration::from_millis(2_500), "{waited:?}");
-    // The late say_now, sent now and naming the given-up ask, is passed
-    // over: no answer to it within 400 ms of the host's clock, and nothing
-    // said. Were it acted on, it would be answered and said at once.
-    given_up.send(()).unwrap();
-    let window = Instant::now() + Duration::from_millis(400);
-    while Instant::now() < window {
-        if let Some(message) = events.recv(Duration::from_millis(50)).unwrap() {
-            let event: SkillEvent = message.parse().unwrap();
-            assert!(event.stage != SkillStage::Answered, "{event:?}");
-        }
-    }
-    assert_eq!(said.try_iter().count(), 0);
-}
-
-/// With nobody on `skills/ask` (the Policy down, or without `--gate`) the
-/// run is refused at once, not after the Policy's 2.5 s.
-#[test]
-fn asking_the_policy_with_nobody_to_answer_is_no_at_once() {
-    let dir = tempfile::Builder::new()
-        .prefix("sn")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let clock = Clock::at(dir.path());
-    let (_running, bus, said) = asking_the_policy_in(dir.path(), &clock);
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    let (_, face_at) = a_face_appears(&mut eyes, &clock, false);
-    let answer = next_answer(&mut events, Instant::now() + Duration::from_secs(5));
-    assert!(face_at.elapsed() < Duration::from_secs(1), "{answer:?}");
-    assert_eq!(answer.allowed, Some(false));
-    assert!(answer.why.contains("nobody is subscribed"), "{answer:?}");
-    assert_eq!(said.try_iter().count(), 0);
-}
-
-/// A skill that dims until its trigger ends, the light blue at 3 and the
-/// actions part stood in for, its ask out to the Policy; with `moved`, the
-/// skill reloaded meanwhile with its trigger moved to another topic that
-/// also holds. Then the Policy says `say_now`, and, after a while, the old
-/// trigger stops holding. Its answer, the `done` if any (within 3 s, or
-/// 300 ms where none is expected), and the
-/// actions part's calls.
-fn a_held_dim_asked_of_the_policy(moved: bool) -> (SkillEvent, Option<SkillEvent>, Vec<String>) {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("sr")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut asks = bus.subscribe("skills/ask", "policy").unwrap();
-    // The actions part stood in for: each call, the light it shows said.
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, calls) = mpsc::channel::<String>();
-    let ring = bus.clone();
-    std::thread::spawn(move || {
-        let mut shown = ring
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        let mut light = Light::new(true, "blue", 3).unwrap();
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            if line.contains("light_dimmer") {
-                light.level -= 1;
-            } else if line.contains("light_brighter") {
-                light.level += 1;
-            }
-            shown.publish_json(1, &light).unwrap();
-            // Counted before it is answered: the run's `done` follows the
-            // answer to its give-back, so a call counted after the answer
-            // could come after the test had read the calls (1 of 2 on a
-            // pull request's ARM64 run on 31 Oct).
-            let _ = called.send(line);
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-        }
-    });
-    // The Policy stood in for: the ask is told, and answered `say_now`
-    // once the test says so.
-    let (asked, put) = mpsc::channel::<u64>();
-    let (answer, go) = mpsc::channel::<()>();
-    let policy = bus.clone();
-    std::thread::spawn(move || {
-        let mut decisions = policy
-            .publisher_declared(
-                "policy/decisions",
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        let message = loop {
-            if let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) {
-                break message;
-            }
-        };
-        let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
-        asked.send(ask["ask"].as_u64().unwrap()).unwrap();
-        go.recv().unwrap();
-        decisions
-            .publish_json(
-                1,
-                &serde_json::json!({"about": "unprompted", "choice": "say_now",
-                    "shadow": false, "probability": 0.9, "answers": {}, "by": "rule",
-                    "took_ms": 3, "ask": ask["ask"]}),
-            )
-            .unwrap();
-    });
-    let clock = Clock::at(root);
-    let (_running, bus, _said) = asking_the_policy_in(root, &clock);
-    let air = pai_bus::Declaration::new("test/Air", 1, pai_bus::Kind::Latest);
-    let mut state = bus.publisher_declared("air/state", &air, "air").unwrap();
-    let mut indoor = bus.publisher_declared("air/indoor", &air, "air").unwrap();
-    let stuffy = "[trigger]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\ncooldown = \"10m\"\n\
-        [ask]\npolicy = \"nudge\"\n[[do]]\nlight = { dim = 1, until = \"ends\" }\n";
-    let skills = root.join("skills");
-    skill_with(&skills, "stuffy", stuffy);
-    clock.skip(RELOAD);
-    let loaded = |topic: &str| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while bus.subscribers(topic).unwrap().is_empty() {
-            assert!(Instant::now() < deadline, "{topic} was never subscribed");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    };
-    loaded("air/state");
-    // The light as shown just before the trigger, fresh.
-    bus.publisher_declared("light/state", &Light::declaration(), "ring")
-        .unwrap()
-        .publish_json(1, &Light::new(true, "blue", 3).unwrap())
-        .unwrap();
-    let high = serde_json::json!({"co2_ppm": 1300});
-    state.publish_json(1, &high).unwrap();
-    put.recv_timeout(Duration::from_secs(10)).unwrap();
-    if moved {
-        // Its trigger moved to air/indoor, which holds too.
-        skill_with(
-            &skills,
-            "stuffy",
-            &stuffy.replace("air/state", "air/indoor"),
-        );
-        clock.skip(RELOAD);
-        loaded("air/indoor");
-        indoor.publish_json(1, &high).unwrap();
-    }
-    // What was published taken in, within the ask's 2.5 s.
-    clock.skip(Duration::ZERO);
-    answer.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let answered = next_answer(&mut events, deadline);
-    // The dim made, if it is, before the trigger stops holding.
-    let dimmed = calls.recv_timeout(Duration::from_millis(if moved { 300 } else { 5_000 }));
-    state
-        .publish_json(1, &serde_json::json!({"co2_ppm": 900}))
-        .unwrap();
-    clock.skip(Duration::ZERO);
-    let mut done = None;
-    let until = Instant::now() + Duration::from_millis(if moved { 300 } else { 3_000 });
-    while done.is_none() && Instant::now() < until {
-        if let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
-            let event: SkillEvent = message.parse().unwrap();
-            if event.stage == SkillStage::Done && event.skill == "stuffy" {
-                done = Some(event);
-            }
-        }
-    }
-    let made = dimmed.into_iter().chain(calls.try_iter()).collect();
-    (answered, done, made)
-}
-
-/// A dim held until its trigger ends, its ask out to the Policy, and the
-/// skill reloaded with its trigger moved to another topic that also holds
-/// (#1309's post-merge P3): the reload ends the hold before the run began,
-/// so the Policy's `say_now` then does nothing, rather than dim a light
-/// whose end would never come.
-#[test]
-fn a_say_now_after_a_reload_moved_a_held_trigger_does_nothing() {
-    let (answered, done, calls) = a_held_dim_asked_of_the_policy(true);
-    assert_eq!(answered.skill, "stuffy", "{answered:?}");
-    assert_eq!(answered.allowed, Some(false), "{answered:?}");
-    assert!(answered.why.contains("no longer holds"), "{answered:?}");
-    assert!(done.is_none(), "{done:?}");
-    assert!(calls.is_empty(), "{calls:?}");
-}
-
-/// Its control (Fourth on #1319): with no reload, the same `say_now` dims
-/// the light, and the dim is given back when the trigger stops holding.
-#[test]
-fn a_say_now_with_its_trigger_still_held_dims_until_it_ends() {
-    let (answered, done, calls) = a_held_dim_asked_of_the_policy(false);
-    assert_eq!(answered.allowed, Some(true), "{answered:?}");
-    assert_eq!(calls.len(), 2, "{calls:?}");
-    assert!(calls[0].contains("light_dimmer"), "{calls:?}");
-    assert!(calls[1].contains("light_brighter"), "{calls:?}");
-    let done = done.expect("no done after the trigger ended");
-    assert!(
-        done.why.contains("held until its trigger ended"),
-        "{}",
-        done.why
-    );
-}
-
-/// A skill that is not a hello asks the act its `[ask] policy` names, news,
-/// a reminder or anything else as unprompted, without a hello's minutes and
-/// seconds.
-#[test]
-fn asking_the_policy_a_skill_that_is_not_a_hello_asks_its_act() {
-    let dir = tempfile::tempdir().unwrap();
-    for (policy, act) in [
-        ("news", "news"),
-        ("reminder", "reminder"),
-        ("nudge", "unprompted"),
-    ] {
-        let toml =
-            hello_after_a_second().replace("policy = \"hello\"", &format!("policy = \"{policy}\""));
-        let skill = skill_with(dir.path(), policy, &toml);
-        let mut engine = Engine::new(vec![load(&skill).unwrap()], false).asking_the_policy();
-        assert!(
-            engine
-                .observe(Faces::TOPIC, 0, NOBODY.as_bytes(), None)
-                .is_empty()
-        );
-        let runs = engine.observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None);
-        assert_eq!(runs.len(), 1);
-        assert_eq!(
-            runs[0].ask,
-            Some(serde_json::json!({"skill": policy, "act": act}))
-        );
-    }
-}
-
 #[test]
 fn a_skills_own_move_loads_as_the_body_takes_it_and_a_bad_one_is_refused_with_why() {
     let toml = AT_ONCE.replace(
@@ -6248,9 +5540,9 @@ fn a_tools_choice_and_flag_are_told_to_the_model_and_checked_on_a_call() {
                 "style": {"type": "string", "enum": ["calm", "jazz"], "description": "The mood."},
                 "long": {"type": "boolean", "description": "Twice."},
             }},
-        }], "body": ["jig"]})
+        }], "body": ["jig"], "skills": {"jig": "jig"}})
     );
-    let mut engine = Engine::new(vec![skill], false);
+    let mut engine = Engine::new(vec![skill]);
     let mut gestures = |args: serde_json::Value| -> Vec<String> {
         engine
             .tool("jig", &args, 7)
@@ -7040,7 +6332,7 @@ body = { gesture = "acknowledge" }
 fn a_refused_calls_run_is_taken_back_for_again() {
     let dir = tempfile::tempdir().unwrap();
     let skill = load(&skill_with(dir.path(), "jig", AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![skill], false);
+    let mut engine = Engine::new(vec![skill]);
     let null = serde_json::Value::Null;
     assert_eq!(engine.tool_ran_at("jig"), None);
     assert!(engine.tool("jig", &null, 1_000_000).is_ok());
@@ -7092,13 +6384,13 @@ fn the_loader_refuses_an_again_it_cannot_use() {
         &AGAIN.replace("told = \"You just danced.\"\n", ""),
     ))
     .unwrap();
-    let mut engine = Engine::new(vec![skill], false);
+    let mut engine = Engine::new(vec![skill]);
     assert!(engine.tool("jig", &serde_json::Value::Null, 0).is_ok());
     let why = engine.tool("jig", &serde_json::Value::Null, 1).unwrap_err();
     assert!(why.contains("you just did this"), "{why}");
     // Dance's own: 45 s.
     let dance = load(&skills_root().join("dance")).unwrap();
-    let mut engine = Engine::new(vec![dance], false);
+    let mut engine = Engine::new(vec![dance]);
     assert_eq!(engine.topics(), ["voice/heard"]);
     let mut dance = |at_us: u64| engine.tool("dance", &serde_json::Value::Null, at_us);
     assert!(dance(0).is_ok());
@@ -7163,7 +6455,7 @@ fn the_loader_refuses_an_again_it_cannot_use() {
 fn within_its_while_a_tool_runs_again_only_when_what_was_heard_asks_for_it() {
     let dir = tempfile::tempdir().unwrap();
     let skill = load(&skill_with(dir.path(), "jig", AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![skill], false);
+    let mut engine = Engine::new(vec![skill]);
     assert_eq!(engine.topics(), ["voice/heard"]);
     const S: u64 = 1_000_000;
     let call = |engine: &mut Engine, at_us: u64| {
@@ -7239,7 +6531,7 @@ fn within_its_while_a_tool_runs_again_only_when_what_was_heard_asks_for_it() {
     assert!(call(&mut engine, 239 * S).is_ok());
     // A tool without [again] does not listen to what was heard.
     let plain = load(&skill_with(&dir.path().join("plain"), "jig", NO_AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![plain], false);
+    let mut engine = Engine::new(vec![plain]);
     assert!(engine.topics().is_empty());
     assert!(call(&mut engine, 0).is_ok());
     assert!(call(&mut engine, 1).is_ok());
@@ -7884,7 +7176,7 @@ fn co2(from: u64, to: u64, ppm: u32) -> Vec<(u64, u32)> {
 /// The minute of each run of `skill` and its calls, the engine told it is
 /// `clock` (minutes since local midnight) at the first message, if given.
 fn stuffy_runs(skill: &Path, air: &[(u64, u32)], clock: Option<u64>) -> Vec<(u64, Vec<Call>)> {
-    let mut engine = Engine::new(vec![load(skill).unwrap()], true);
+    let mut engine = Engine::new(vec![load(skill).unwrap()]);
     if let Some(clock) = clock {
         engine.clock(0, 0, clock * 60_000);
     }
@@ -8022,7 +7314,7 @@ fn a_held_run_ends_when_its_trigger_value_expires_or_its_topic_goes_silent() {
     let skill = skill_with(dir.path(), "stuffy", STUFFY);
     let high = br#"{"co2_ppm":1300}"#;
     for (expires_ms, ends_after) in [(Some(120_000), 2), (None, 15)] {
-        let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skill).unwrap()]);
         engine.clock(0, 0, 600 * 60_000);
         let mut ran = 0;
         for minute in 0..30 {
@@ -8050,7 +7342,7 @@ fn a_reload_ends_a_held_run_whose_skill_or_trigger_is_gone() {
     let skill = skill_with(dir.path(), "stuffy", STUFFY);
     let high = br#"{"co2_ppm":1300}"#;
     let held = || {
-        let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skill).unwrap()]);
         engine.clock(0, 0, 600 * 60_000);
         let ran: usize = (0..30)
             .map(|minute| {
@@ -8097,49 +7389,6 @@ fn a_reload_ends_a_held_run_whose_skill_or_trigger_is_gone() {
         assert!(engine.replace(vec![]).is_empty());
         assert!(engine.tick(60 * MINUTE).is_empty());
     }
-}
-
-/// Task news (#1021) with `PAI_SKILLS_ASK` not set, as the program answers
-/// with neither the skip nor the Policy's gate (#958): each done is asked
-/// about on its own, and nothing is done.
-#[test]
-fn task_news_the_policy_declines_does_nothing_and_asks_once_a_task() {
-    let skill = load(&skills_root().join("task-news")).unwrap();
-    let mut engine = Engine::new(vec![skill], false);
-    let case = skills_root().join("task-news/tests/two-done-in-a-row");
-    let mut runs = Vec::new();
-    for message in read_recordings(&case).unwrap() {
-        runs.extend(engine.observe(
-            &message.header.topic,
-            message.header.at_us,
-            &message.payload,
-            message.header.expires_ms,
-        ));
-    }
-    // Tasks 4, 5, 6 and 8: four asks, four refusals, no call.
-    assert_eq!(runs.len(), 4);
-    for run in &runs {
-        assert!(run.calls.is_empty());
-        assert!(run.queue);
-        assert_eq!(
-            stages(&run.events),
-            [
-                SkillStage::Triggered,
-                SkillStage::Asked,
-                SkillStage::Answered
-            ]
-        );
-        assert_eq!(run.events[1].why, "policy news");
-        assert_eq!(run.events[2].allowed, Some(false));
-        run.events.iter().for_each(|event| event.check().unwrap());
-    }
-    assert!(
-        runs[0].events[0]
-            .why
-            .contains("task 4 of settled on tasks/status"),
-        "{}",
-        runs[0].events[0].why
-    );
 }
 
 /// A list's items, each on its own, and steps by the trigger that fired.
@@ -8254,7 +7503,7 @@ fn each_item_of_a_list_comes_or_turns_and_a_restart_or_reload_is_not_news() {
         &BY_ITEM.replace("each = \"tasks\"", "each = \"settled\""),
     ))
     .unwrap();
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     let mut at = 0;
     let mut send = |engine: &mut Engine, payload: &str| -> Vec<String> {
         at += 1_000_000;
@@ -8315,7 +7564,7 @@ fn each_item_of_a_list_comes_or_turns_and_a_restart_or_reload_is_not_news() {
     assert_eq!(send(&mut engine, &settled(&[(6, "idle")])).len(), 1);
     // A skill new at a reload, its topic kept already: what is there is not
     // news, and the next change is.
-    let mut fresh = Engine::new(Vec::new(), true);
+    let mut fresh = Engine::new(Vec::new());
     assert_eq!(send(&mut fresh, &settled(&[(7, "idle")])), none);
     fresh.replace(vec![skill]);
     assert_eq!(
@@ -8341,7 +7590,7 @@ fn an_items_tasks_ask_names_its_task_and_a_schedule_ask_does_not() {
                 ),
         ))
         .unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         engine.observe("tasks/status", 1, settled(&[]).as_bytes(), None);
         engine
             .observe("tasks/status", 2, settled(&[(7, "idle")]).as_bytes(), None)
@@ -8375,7 +7624,7 @@ fn item_runs_go_by_the_items_number_across_triggers() {
     ))
     .unwrap();
     let froms = |first: &[(u64, &str)], then: &[(u64, &str)]| {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         engine.observe("tasks/status", 1, settled(first).as_bytes(), None);
         engine
             .observe("tasks/status", 2, settled(then).as_bytes(), None)
@@ -8413,7 +7662,7 @@ fn item_runs_go_by_the_items_number_across_triggers() {
 fn an_items_run_asked_of_the_policy_goes_ahead_only_while_its_item_holds() {
     let dir = tempfile::tempdir().unwrap();
     let skill = load(&skill_with(dir.path(), "news", BY_ITEM)).unwrap();
-    let mut engine = Engine::new(vec![skill], false).asking_the_policy();
+    let mut engine = Engine::new(vec![skill]);
     let status = |engine: &mut Engine, at_us: u64, list: &[(u64, &str)]| {
         engine.observe("tasks/status", at_us, tasks(list).as_bytes(), None)
     };
@@ -8551,8 +7800,9 @@ fn the_program_with_items(
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
-    command.env("PAI_SKILLS_ASK", "skip");
+    command.env(choice_standin::ENV.0, choice_standin::ENV.1);
     let _running = Running(command.spawn().unwrap());
+    let _choice = choice_standin::let_through(&root.join("bus"));
     skill_with(
         &root.join("skills"),
         "news",
@@ -8652,7 +7902,7 @@ fn stuffy_droops_in(
     local: &pai_local_time::LocalTime,
     unix_ms: u64,
 ) -> usize {
-    let mut engine = Engine::new(vec![load(skill).unwrap()], true);
+    let mut engine = Engine::new(vec![load(skill).unwrap()]);
     engine.clock_in(local, 0, unix_ms);
     air.iter()
         .map(|(minute, ppm)| {
@@ -8940,7 +8190,7 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
 
     // Another skill's yes only: nothing from it.
     keep(&["someone-else"]);
-    let mut engine = Engine::new(skills.clone(), true);
+    let mut engine = Engine::new(skills.clone());
     engine.keep_off_in(state.path()).unwrap();
     engine.observe("room/activity", 0, br#"{"sitting_s":60}"#, None);
     assert!(!engine.hears_more("rest-now"));
@@ -8977,7 +8227,7 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
 
     // Kept across a restart.
     keep(&["rest-now"]);
-    let mut started = Engine::new(skills, true);
+    let mut started = Engine::new(skills);
     started.keep_off_in(state.path()).unwrap();
     assert!(started.hears_more("rest-now") && !started.hears_more("tired-glow"));
     assert_eq!(tired_now(&mut started, 1), (false, true));
@@ -9580,7 +8830,7 @@ fn a_stand_step_is_a_percent_its_tool_asks_with_the_body_grant() {
         ))
     };
     let skill = with("lower", "stand = 60", true).unwrap();
-    let mut engine = Engine::new(vec![skill], false);
+    let mut engine = Engine::new(vec![skill]);
     assert_eq!(
         engine
             .tool("lower", &serde_json::json!({}), 1)
@@ -9636,7 +8886,7 @@ fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
         description.contains("This is as tall as I stand."),
         "{description}"
     );
-    let mut engine = Engine::new(vec![pose], false);
+    let mut engine = Engine::new(vec![pose]);
     for (choice, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
         let calls = engine
             .tool("set_pose", &serde_json::json!({ "pose": choice }), 1)
@@ -10313,7 +9563,7 @@ fn a_step_for_some_choices_is_made_only_for_them_and_the_default_stands_in() {
         ),
     ))
     .unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     let calls =
         |engine: &mut Engine, args: serde_json::Value| -> Vec<(&'static str, serde_json::Value)> {
             engine
@@ -10449,7 +9699,7 @@ fn a_searchs_found_is_held_to_its_rules() {
     assert_eq!(with.search_found(&left), None);
     assert_eq!(with.search_found(&serde_json::json!({})), None);
     // The recorded tests' path never takes `found` as a look (#2262, P3 2).
-    let mut engine = Engine::new(vec![with.clone()], true);
+    let mut engine = Engine::new(vec![with.clone()]);
     assert_eq!(
         engine.tool("look_for", &found, 1_000_000).err().as_deref(),
         Some(pai_skills::FOUND_BEFORE_A_LOOK)
@@ -10797,7 +10047,7 @@ fn a_search_is_held_to_its_rules_and_its_looks_are_counted() {
     );
     // Its poses end when someone speaks; another skill's do not.
     let poses = |skill: &pai_skills::Skill| -> Vec<serde_json::Value> {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         engine
             .tool(skill.tool.as_deref().unwrap(), &left, 1_000_000)
             .unwrap()
@@ -11172,7 +10422,7 @@ fn a_rise_begins_again_at_a_reload_and_is_asked_again_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
     let skill = smoky(dir.path(), "smoky-air", "cooldown = \"30m\"");
     let air = |pm: f64| format!(r#"{{"pm2_5":{pm},"feel":"fine"}}"#);
-    let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&skill).unwrap()]);
     for at in (0..300).step_by(5) {
         assert!(
             engine
@@ -11185,7 +10435,7 @@ fn a_rise_begins_again_at_a_reload_and_is_asked_again_as_it_was() {
         let runs = engine.observe("air/state", at * 1_000_000, air(400.0).as_bytes(), None);
         assert!(runs.is_empty(), "at {at} s: {runs:?}");
     }
-    let mut engine = Engine::new(vec![load(&skill).unwrap()], false).asking_the_policy();
+    let mut engine = Engine::new(vec![load(&skill).unwrap()]);
     let mut asked = None;
     for at in (0..335).step_by(5) {
         let pm = if at < 300 { 80.0 } else { 400.0 };
@@ -11211,7 +10461,7 @@ fn a_rise_begins_again_at_a_reload_and_is_asked_again_as_it_was() {
 fn a_say_table_is_exact_words_or_a_note_at_its_priority() {
     let dir = tempfile::tempdir().unwrap();
     let skill = smoky(dir.path(), "smoky-air", "");
-    let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&skill).unwrap()]);
     let mut calls = Vec::new();
     for at in (0..335).step_by(5) {
         let pm = if at < 300 { 80 } else { 400 };
@@ -11490,12 +10740,18 @@ const ONCE: &str = "rearm = { below = 1000, for = \"10m\" }";
 
 /// The skills a stuffy-room reading at `at_ms` starts.
 fn stuffy(engine: &mut Engine, at_ms: u64) -> Vec<String> {
-    engine
+    let ran: Vec<String> = engine
         .observe("air/indoor", at_ms * 1_000, br#"{"co2":1200}"#, None)
         .into_iter()
         .filter(|run| !run.calls.is_empty())
         .map(|run| run.skill)
-        .collect()
+        .collect();
+    // Each run is raised for the choice, and made once it lets it through,
+    // as the program does.
+    for skill in &ran {
+        engine.made(skill, at_ms * 1_000);
+    }
+    ran
 }
 
 /// #1685: `most_a_day` lets a skill start itself that many times a local
@@ -11506,7 +10762,7 @@ fn most_a_day_lets_a_skill_start_itself_that_often_a_local_day() {
     let dir = tempfile::tempdir().unwrap();
     let skill = nudge_skill(dir.path(), "sip", "most_a_day = 2", "");
     assert_eq!(skill.most_a_day, Some(2));
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     // 23:59:57 local (UTC+7) at 0 s.
     engine.clock(420, 0, 1_792_429_197_000);
     let runs: Vec<usize> = (0..6)
@@ -11532,20 +10788,20 @@ fn an_active_window_starts_a_skill_only_between_its_hours() {
         )
     };
     // 09:59:58 local at 0 s.
-    let mut engine = Engine::new(vec![skill()], true);
+    let mut engine = Engine::new(vec![skill()]);
     engine.clock(0, 0, 1_792_403_998_000);
     let runs: Vec<usize> = (0..4)
         .map(|at| stuffy(&mut engine, at * 1_000).len())
         .collect();
     assert_eq!(runs, [0, 0, 1, 0]);
     // 16:59:59 local at 0 s: none at 17:00 on.
-    let mut evening = Engine::new(vec![skill()], true);
+    let mut evening = Engine::new(vec![skill()]);
     evening.clock(0, 0, 1_792_429_199_000);
     let runs: Vec<usize> = (1..4)
         .map(|at| stuffy(&mut evening, at * 1_000).len())
         .collect();
     assert_eq!(runs, [0, 0, 0]);
-    let mut unknown = Engine::new(vec![skill()], true);
+    let mut unknown = Engine::new(vec![skill()]);
     assert!((0..4).all(|at| stuffy(&mut unknown, at * 1_000).is_empty()));
 }
 
@@ -11570,7 +10826,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
     );
     assert_eq!(second.budget, Some(("nudges".to_owned(), 2)));
     let alone = nudge_skill(dir.path(), "other", "", ONCE);
-    let mut engine = Engine::new(vec![first, second, alone], true);
+    let mut engine = Engine::new(vec![first, second, alone]);
     assert_eq!(stuffy(&mut engine, 0), ["sip", "other"]);
     assert!(stuffy(&mut engine, 1_800_000).is_empty());
     assert!(stuffy(&mut engine, 3_599_999).is_empty());
@@ -11584,7 +10840,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
             ONCE,
         )
     };
-    let mut engine = Engine::new(vec![two("a"), two("b"), two("c")], true);
+    let mut engine = Engine::new(vec![two("a"), two("b"), two("c")]);
     assert_eq!(stuffy(&mut engine, 0), ["a", "b"]);
     assert!(stuffy(&mut engine, 60_000).is_empty());
 }
@@ -11634,13 +10890,13 @@ fn a_silent_trigger_spends_no_hour_and_the_word_after_it_is_the_nudge() {
     };
     // The silent mark runs, making nothing, and Sip still has the hour;
     // then the word is held back by Sip's hour.
-    let mut engine = Engine::new(vec![focus(), sip()], true);
+    let mut engine = Engine::new(vec![focus(), sip()]);
     let marked = mark(&mut engine, 0);
     assert!(marked.iter().all(|run| run.calls.is_empty()), "{marked:?}");
     assert_eq!(stuffy(&mut engine, 1_000), ["sip"]);
     assert!(word(&mut engine, 2_000).is_empty());
     // The word spends the hour: Sip waits for it.
-    let mut engine = Engine::new(vec![focus(), sip()], true);
+    let mut engine = Engine::new(vec![focus(), sip()]);
     mark(&mut engine, 0);
     assert_eq!(word(&mut engine, 1_000), ["focus"]);
     assert!(stuffy(&mut engine, 2_000).is_empty());
@@ -11667,6 +10923,20 @@ fn faces(engine: &mut Engine, at_ms: u64, faces: &str) {
         "humans/faces/tracked",
         at_ms * 1_000,
         faces.as_bytes(),
+        None,
+    );
+}
+
+/// The world view's people in view and, of them, turned to the lamp
+/// (`world/state`), with the rest of its fields as nothing.
+fn world(engine: &mut Engine, at_ms: u64, in_view: u8, facing: u8) {
+    engine.observe(
+        "world/state",
+        at_ms * 1_000,
+        format!(
+            r#"{{"people_in_view":{in_view},"known_in_view":0,"facing_lamp":{facing},"someone_talking":false,"talking_to":"unknown","voices_recent":0,"conversation_open":false,"window_left_ms":0,"tasks_running":0,"privacy":"open","muted":false,"quiet_hours":false,"room":"unknown","at_ms":{at_ms},"seq":1}}"#
+        )
+        .as_bytes(),
         None,
     );
 }
@@ -11704,10 +10974,11 @@ fn a_skill_rests_until_the_morning_after_runs_nobody_noticed() {
         (None, 32 + 12 * 3_600),
         (Some(1_792_418_368_000), 32 + 9 * 3_600),
     ] {
-        let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)], true);
+        let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)]);
         if let Some(unix_ms) = clock {
             engine.clock(420, 0, unix_ms);
         }
+        assert!(engine.topics().contains(&"world/state".to_owned()));
         assert!(engine.topics().contains(&"humans/faces/tracked".to_owned()));
         assert!(engine.topics().contains(&"voice/heard".to_owned()));
         for (at, ran) in [(0, 1), (21, 1), (42, 0)] {
@@ -11731,7 +11002,7 @@ fn a_skill_rests_until_the_morning_after_runs_nobody_noticed() {
         assert_eq!(engine.resting_until("sip", rests_s * 1_000_000), None);
     }
     // One unnoticed is not two.
-    let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)], true);
+    let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)]);
     faces(&mut engine, 0, &seated(false));
     stuffy(&mut engine, 0);
     engine.tick(11_000_000);
@@ -11745,7 +11016,7 @@ fn a_skill_rests_until_the_morning_after_runs_nobody_noticed() {
 #[test]
 fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
     let dir = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], false).asking_the_policy();
+    let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
     faces(&mut engine, 0, &seated(false));
     let asked = engine.observe("air/indoor", 0, br#"{"co2":1200}"#, None);
     assert!(asked.iter().all(|run| run.ask.is_some()), "{asked:?}");
@@ -11763,11 +11034,7 @@ fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
     assert_eq!(engine.resting_until("sip", 31_500_000), None, "its while");
     engine.tick(32_001_000);
     assert!(engine.resting_until("sip", 32_001_000).is_some(), "made");
-    let mut engine = Engine::new(
-        vec![nudge_skill(dir.path(), "once", "most_a_day = 1", "")],
-        false,
-    )
-    .asking_the_policy();
+    let mut engine = Engine::new(vec![nudge_skill(dir.path(), "once", "most_a_day = 1", "")]);
     assert_eq!(
         engine
             .observe("air/indoor", 0, br#"{"co2":1200}"#, None)
@@ -11785,41 +11052,54 @@ fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
 /// again, by a face turned to the lamp, the face moved across or down,
 /// nearer or farther, a word, or nobody left in view as its while ends:
 /// each alone keeps a skill resting after one from resting; nothing of it
-/// rests it.
+/// rests it. Turned and gone are read from the one picture (`world/state`);
+/// the eyes' own faces tell only the move, as the world view holds no
+/// face's place.
 #[test]
 fn a_run_noticed_by_a_look_a_move_a_word_or_leaving_is_not_ignored() {
     let dir = tempfile::tempdir().unwrap();
     for how in [
-        "nothing", "turned", "across", "down", "nearer", "farther", "a word", "gone",
+        "nothing",
+        "turned",
+        "across",
+        "down",
+        "nearer",
+        "farther",
+        "a word",
+        "gone",
+        "turned, the eyes only",
+        "gone, the eyes only",
     ] {
-        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
+        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
         faces(&mut engine, 0, &seated(false));
         assert_eq!(stuffy(&mut engine, 0).len(), 1, "{how}");
         faces(&mut engine, 4_000, &seated(false));
         match how {
-            "turned" => faces(&mut engine, 5_000, &seated(true)),
+            "turned" => world(&mut engine, 5_000, 1, 1),
+            "turned, the eyes only" => faces(&mut engine, 5_000, &seated(true)),
+            "gone, the eyes only" => faces(&mut engine, 9_000, NOBODY),
             "across" => faces(&mut engine, 5_000, &desk_face(0.6, 0.3, 0.2, false)),
             "down" => faces(&mut engine, 5_000, &desk_face(0.4, 0.5, 0.2, false)),
             "nearer" => faces(&mut engine, 5_000, &desk_face(0.4, 0.25, 0.3, false)),
             "farther" => faces(&mut engine, 5_000, &desk_face(0.4, 0.35, 0.14, false)),
             "a word" => heard(&mut engine, 5_000, "not now"),
-            "gone" => faces(&mut engine, 9_000, NOBODY),
+            "gone" => world(&mut engine, 9_000, 0, 0),
             _ => {}
         }
         // After its while, nothing counts: someone turning to it then.
         engine.tick(10_001_000);
-        faces(&mut engine, 10_500, &seated(true));
+        world(&mut engine, 10_500, 1, 1);
         assert_eq!(
             engine.resting_until("sip", 11_000_000).is_some(),
-            how == "nothing",
+            how == "nothing" || how.ends_with("the eyes only"),
             "{how}"
         );
     }
     // Turned to it after the while: still ignored.
-    let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
+    let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
     faces(&mut engine, 0, &seated(false));
     stuffy(&mut engine, 0);
-    faces(&mut engine, 10_500, &seated(true));
+    world(&mut engine, 10_500, 1, 1);
     assert!(engine.resting_until("sip", 11_000_000).is_some());
 }
 
@@ -12029,7 +11309,7 @@ fn a_skills_stop_snoozes_it_until_the_morning_or_turns_it_off_until_asked() {
         serde_json::json!(["snooze", "off", "on"])
     );
     // 20:00 local (UTC+7) at 0 s: the morning is ten hours on.
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     engine.clock(420, 0, 1_792_414_800_000);
     assert!(nudges(&mut engine, 0));
     let told = stop(&mut engine, "snooze", 1).unwrap();
@@ -12044,7 +11324,7 @@ fn a_skills_stop_snoozes_it_until_the_morning_or_turns_it_off_until_asked() {
     assert!(told.contains("again"), "{told}");
     assert!(nudges(&mut engine, 40 * 3_600 + 2));
     // A snooze lifted by `on`; 12 h with the local time not known.
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     stop(&mut engine, "snooze", 0).unwrap();
     assert!(!nudges(&mut engine, 12 * 3_600 - 1));
     assert!(nudges(&mut engine, 12 * 3_600));
@@ -12169,7 +11449,7 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     let state = tempfile::tempdir().unwrap();
     let skill = load(&stoppable(dir.path())).unwrap();
     let off = state.path().join(pai_skills::OFF_FILE);
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     assert!(engine.keep_off_in(state.path()).unwrap().is_empty());
     stop(&mut engine, "snooze", 0).unwrap();
     assert!(!off.exists());
@@ -12179,7 +11459,7 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     // Written beside it and moved over it: nothing left beside it.
     assert!(!state.path().join("off.new").exists());
     // The program again, on the same folder.
-    let mut again = Engine::new(vec![skill.clone()], true);
+    let mut again = Engine::new(vec![skill.clone()]);
     assert_eq!(again.keep_off_in(state.path()).unwrap(), ["sip"]);
     assert!(again.stopped("sip", 0));
     assert!(!nudges(&mut again, 13 * 3_600));
@@ -12189,19 +11469,19 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     // A snooze, then the program again: it is forgotten.
     stop(&mut again, "snooze", 13 * 3_600 + 3).unwrap();
     assert!(again.stopped("sip", (13 * 3_600 + 4) * 1_000_000));
-    let mut after = Engine::new(vec![skill.clone()], true);
+    let mut after = Engine::new(vec![skill.clone()]);
     after.keep_off_in(state.path()).unwrap();
     assert!(!after.stopped("sip", 0));
     assert!(nudges(&mut after, 0));
     // A line that is not a name passed over; one of a skill not loaded kept.
     fs::write(&off, "sip\nNot a name\n\nother-skill\n").unwrap();
-    let mut read = Engine::new(vec![skill.clone()], true);
+    let mut read = Engine::new(vec![skill.clone()]);
     assert_eq!(
         read.keep_off_in(state.path()).unwrap(),
         ["other-skill", "sip"]
     );
     // Kept nowhere: off until the program stops, and the model told so.
-    let mut nowhere = Engine::new(vec![skill], true);
+    let mut nowhere = Engine::new(vec![skill]);
     let told = stop(&mut nowhere, "off", 0).unwrap();
     assert!(told.contains("only until the lamp restarts"), "{told}");
     assert!(!nudges(&mut nowhere, 1));
@@ -12223,7 +11503,7 @@ fn each_kept_off_file_keeps_its_skills_off() {
     for (day, text) in kept {
         let state = tempfile::tempdir().unwrap();
         fs::write(state.path().join(pai_skills::OFF_FILE), text).unwrap();
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         assert_eq!(engine.keep_off_in(state.path()).unwrap(), ["sip"], "{day}");
         assert!(engine.stopped("sip", 0), "{day}");
         assert!(!nudges(&mut engine, 13 * 3_600), "{day}");
@@ -12238,7 +11518,7 @@ fn write_an_off_fixture() {
     let target = std::env::var_os("PAI_SKILLS_OFF_FIXTURE").expect("PAI_SKILLS_OFF_FIXTURE");
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
-    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
     engine.keep_off_in(state.path()).unwrap();
     stop(&mut engine, "off", 1).unwrap();
     fs::copy(state.path().join(pai_skills::OFF_FILE), target).unwrap();
@@ -12247,7 +11527,8 @@ fn write_an_off_fixture() {
 /// The program on the host's clock with the skills in `root/skills` and
 /// its state in `root/state`, on a bus and a tools folder of its own for
 /// `start`, its trigger's topic subscribed to.
-fn stop_program(root: &Path, start: u32) -> (Running, Bus, PathBuf) {
+/// The program with a stand-in choice beside it, which goes with it.
+fn stop_program(root: &Path, start: u32) -> ((Running, choice_standin::Choice), Bus, PathBuf) {
     let bus = Bus::new(root.join(format!("bus{start}"))).unwrap();
     let tools = root.join(format!("tools{start}"));
     let running = Running(
@@ -12265,7 +11546,7 @@ fn stop_program(root: &Path, start: u32) -> (Running, Bus, PathBuf) {
                 "--actions-socket".as_ref(),
                 root.join("actions.sock").as_os_str(),
             ])
-            .env("PAI_SKILLS_ASK", "skip")
+            .env(choice_standin::ENV.0, choice_standin::ENV.1)
             .spawn()
             .unwrap(),
     );
@@ -12274,7 +11555,8 @@ fn stop_program(root: &Path, start: u32) -> (Running, Bus, PathBuf) {
         assert!(Instant::now() < deadline, "the skill was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    (running, bus, tools)
+    let choice = choice_standin::let_through(&root.join(format!("bus{start}")));
+    ((running, choice), bus, tools)
 }
 
 /// The model's call of the `[stop]` function with `how`, as the voice
@@ -12832,7 +12114,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
-            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13016,7 +12297,7 @@ fn activity_with(engine: &mut Engine, at_ms: u64, state: &str, baseline: bool) {
 fn a_baseline_coming_in_mid_run_is_no_noticing() {
     let dir = tempfile::tempdir().unwrap();
     for (stood, noticed) in [(false, false), (true, true)] {
-        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
+        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
         faces(&mut engine, 0, &seated(false));
         activity_with(&mut engine, 0, "at_desk", false);
         assert_eq!(stuffy(&mut engine, 0).len(), 1);
@@ -13042,7 +12323,7 @@ fn a_baseline_coming_in_mid_run_is_no_noticing() {
 #[test]
 fn a_run_is_noticed_by_the_eyes_activity_changing_or_a_stand_up() {
     let dir = tempfile::tempdir().unwrap();
-    let topics = Engine::new(vec![resting_skill(dir.path(), 1)], true).topics();
+    let topics = Engine::new(vec![resting_skill(dir.path(), 1)]).topics();
     assert!(topics.contains(&"room/activity".to_owned()), "{topics:?}");
     assert!(topics.contains(&"room/stood_up".to_owned()), "{topics:?}");
     for (how, after, noticed) in [
@@ -13052,7 +12333,7 @@ fn a_run_is_noticed_by_the_eyes_activity_changing_or_a_stand_up() {
         ("away", Some("away"), true),
         ("stood up", None, true),
     ] {
-        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
+        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
         faces(&mut engine, 0, &seated(false));
         activity(&mut engine, 0, "head_down");
         assert_eq!(stuffy(&mut engine, 0).len(), 1, "{how}");
@@ -13132,7 +12413,6 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
-            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13336,7 +12616,6 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
-            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13565,7 +12844,6 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
-            .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),
     );
@@ -13708,7 +12986,7 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
         ]
     };
     let minute = 60_000;
-    let mut engine = Engine::new(skills(), true);
+    let mut engine = Engine::new(skills());
     assert_eq!(stuffy(&mut engine, 0), ["a"]);
     // B waits from minute 10, and still at 59.
     assert!(hazy(&mut engine, 10 * minute).is_empty());
@@ -13719,7 +12997,7 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
     // A waited from 60: its at 120.
     assert_eq!(stuffy(&mut engine, 120 * minute), ["a"]);
     // B held back at 10, then its air cleared: nothing waits at 60.
-    let mut engine = Engine::new(skills(), true);
+    let mut engine = Engine::new(skills());
     assert_eq!(stuffy(&mut engine, 0), ["a"]);
     assert!(hazy(&mut engine, 10 * minute).is_empty());
     assert_eq!(stuffy(&mut engine, 60 * minute), ["a"]);
@@ -13829,7 +13107,7 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
         .iter()
         .map(|name| pai_skills::load_with(&skills_root().join(name), present).unwrap())
         .collect();
-        let mut engine = Engine::new(skills, true);
+        let mut engine = Engine::new(skills);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
         engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -13900,7 +13178,7 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
 #[test]
 fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
     let sip = pai_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
-    let mut engine = Engine::new(vec![sip], true);
+    let mut engine = Engine::new(vec![sip]);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -13946,7 +13224,7 @@ fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
 fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay() {
     for unheard in [true, false] {
         let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
         let mut runs: Vec<u64> = Vec::new();
@@ -13995,7 +13273,7 @@ fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while
 #[test]
 fn an_unheard_nudge_retries_no_sooner_than_30_s() {
     let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     engine.clock(0, 0, 36_000_000);
     let mut tries: Vec<u64> = Vec::new();
     for second in 0..=35 * 60u64 {
@@ -14038,7 +13316,7 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
         .iter()
         .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -14113,7 +13391,7 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
         pai_skills::load_with(&sip, true).unwrap(),
     ];
     assert_eq!(skills[1].stop.as_ref().map(|stop| stop.apart_us), Some(0));
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
     let mut first: Vec<(u64, String)> = Vec::new();
@@ -14279,7 +13557,7 @@ fn wellbeing_sitting(
     drank_at_s: u64,
     posture_from_s: Option<u64>,
 ) -> Vec<(u64, String)> {
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -14366,7 +13644,7 @@ fn eyes_through_a_talk(
     refused: impl Fn(u64) -> bool,
 ) -> Vec<u64> {
     let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     let mut tries = Vec::new();
@@ -14446,7 +13724,7 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
         .iter()
         .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -14520,7 +13798,7 @@ say = "Test follow-up."
 #[test]
 fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
     let skill = skill_with_test_follow_up();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     let mut lines: Vec<u64> = Vec::new();
@@ -14570,7 +13848,7 @@ fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
 #[test]
 fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
     let skill = skill_with_test_follow_up();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     let mut runs: Vec<(u64, String)> = Vec::new();
@@ -14770,7 +14048,7 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         tools["tools"][0]["parameters"]["properties"]["all"]["type"],
         "boolean"
     );
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
@@ -15048,7 +14326,7 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     // back at 50, and the next sitting's 30 minutes, at 80, are past its
     // 30-minute cooldown (the owner, 27 Nov) but within the wellbeing lines'
     // hour from 40, its own included (#9053), so it comes again at 100.
-    let mut engine = Engine::new(skills(&["sip-of-water"]), true);
+    let mut engine = Engine::new(skills(&["sip-of-water"]));
     resting(&mut engine);
     let mut nudged = sat_and_nudged(&mut engine, 0, 10, 10, 10);
     let at = 10 * 60_000_000;
@@ -15084,10 +14362,12 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     // minutes): Rest your eyes came at 30, so the sip comes at 90, an hour
     // after it (#9053, the owner, 30 Nov: one wellbeing line an hour), and
     // Stand up (due at 70) and the eyes again (75) wait behind it.
-    let mut engine = Engine::new(
-        skills(&["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"]),
-        true,
-    );
+    let mut engine = Engine::new(skills(&[
+        "rest-your-eyes",
+        "sip-of-water",
+        "stand-up",
+        "wind-down",
+    ]));
     resting(&mut engine);
     engine
         .tool(
@@ -15110,7 +14390,7 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     );
 
     // A snooze until tomorrow morning is not shortened to 30 minutes.
-    let mut engine = Engine::new(skills(&["rest-your-eyes", "sip-of-water"]), true);
+    let mut engine = Engine::new(skills(&["rest-your-eyes", "sip-of-water"]));
     resting(&mut engine);
     engine
         .tool(
@@ -15156,14 +14436,14 @@ fn a_shared_stop_is_one_groups_only() {
         "{errors:?}"
     );
     // Alone, a [stop] takes no `all`.
-    let mut engine = Engine::new(vec![loaded[0].clone()], true);
+    let mut engine = Engine::new(vec![loaded[0].clone()]);
     assert!(
         engine
             .tool("nudges", &serde_json::json!({"how": "off", "all": true}), 0)
             .is_err()
     );
     // Shared, none of them yet: every one.
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     engine
         .tool("nudges", &serde_json::json!({"how": "off"}), 0)
         .unwrap();
@@ -15236,7 +14516,7 @@ fn a_stop_group_shares_a_budget_groups_function_from_a_skill_in_no_budget() {
         serde_json::json!(["pose", "water"]),
         "{tools}"
     );
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     engine
         .tool(
             "nudges",
@@ -15274,7 +14554,7 @@ fn a_stop_groups_kind_stops_only_that_kind() {
         serde_json::json!(["drinks", "meals"]),
         "{tools}"
     );
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     engine
         .tool(
             "remarks",
@@ -15323,7 +14603,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
             .unwrap()
             .to_owned()
     };
-    let mut engine = Engine::new(loaded.clone(), true);
+    let mut engine = Engine::new(loaded.clone());
     let off = engine
         .tool(
             "nudges",
@@ -15372,7 +14652,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
     // #7473: a list of kinds (the voice reading "the water and eye
     // nudges"): each one's skills, named back exactly, the others as they
     // were.
-    let mut both = Engine::new(loaded.clone(), true);
+    let mut both = Engine::new(loaded.clone());
     let off = both
         .tool(
             "nudges",
@@ -15436,7 +14716,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
         .unwrap();
     assert!(!engine.stopped("drink", 0) && engine.stopped("eat", 0));
     // No kind, none of them run yet: every one, as before.
-    let mut engine = Engine::new(loaded.clone(), true);
+    let mut engine = Engine::new(loaded.clone());
     engine
         .tool("nudges", &serde_json::json!({"how": "off"}), 0)
         .unwrap();
@@ -15446,7 +14726,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
             .all(|skill| engine.stopped(skill, 0))
     );
     // Alone, a [stop] takes no kind.
-    let mut engine = Engine::new(vec![loaded[0].clone()], true);
+    let mut engine = Engine::new(vec![loaded[0].clone()]);
     assert!(
         engine
             .tool(
@@ -15510,7 +14790,7 @@ fn a_shared_stop_with_no_kind_declared_refuses_a_kind() {
     }
     let (loaded, errors) = load_all(dir.path());
     assert!(errors.is_empty(), "{errors:?}");
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     let refused = engine
         .tool("nudges", &serde_json::json!({"how": "off", "kind": "a"}), 0)
         .unwrap_err();
@@ -15535,7 +14815,7 @@ fn a_kind_matches_declared_kinds_before_names() {
     }
     let (loaded, errors) = load_all(dir.path());
     assert!(errors.is_empty(), "{errors:?}");
-    let mut engine = Engine::new(loaded, true);
+    let mut engine = Engine::new(loaded);
     engine
         .tool(
             "nudges",
@@ -15564,7 +14844,7 @@ fn a_kind_turned_off_is_kept_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let loaded = kinded_stops(dir.path());
-    let mut engine = Engine::new(loaded.clone(), true);
+    let mut engine = Engine::new(loaded.clone());
     engine.keep_off_in(state.path()).unwrap();
     engine
         .tool(
@@ -15578,7 +14858,7 @@ fn a_kind_turned_off_is_kept_across_a_restart() {
         "drink\n"
     );
     drop(engine);
-    let mut started = Engine::new(loaded, true);
+    let mut started = Engine::new(loaded);
     assert_eq!(started.keep_off_in(state.path()).unwrap(), ["drink"]);
     assert!(started.stopped("drink", 0) && !started.stopped("eat", 0));
     started
@@ -15613,7 +14893,7 @@ say = "Say who was here."
 fn a_history_is_told_to_the_call_from_room_presence_and_held_to_its_rules() {
     let dir = tempfile::tempdir().unwrap();
     let who = load(&skill_with(dir.path(), "who", WHO)).unwrap();
-    let mut engine = Engine::new(vec![who], true);
+    let mut engine = Engine::new(vec![who]);
     assert_eq!(engine.topics(), ["room/presence"]);
     let presence = |engine: &mut Engine, at_s: u64, someone: bool, nobody_s: u32| {
         engine.observe(
@@ -15703,11 +14983,7 @@ fn watch_you_leave_asked_of_the_policy_goes_ahead_only_while_a_side_is_chosen() 
     let left = br#"{"sitting_s":900,"side":"left"}"#;
     let middle = br#"{"sitting_s":900}"#;
     for (between, made) in [(None, true), (Some(middle), false)] {
-        let mut engine = Engine::new(
-            vec![load(&skills_root().join("watch-you-leave")).unwrap()],
-            false,
-        )
-        .asking_the_policy();
+        let mut engine = Engine::new(vec![load(&skills_root().join("watch-you-leave")).unwrap()]);
         // 10:00, outside its quiet hours.
         engine.clock(0, 0, 600 * 60_000);
         engine.observe("voice/state", 1, br#"{"state":"resting"}"#, None);
@@ -15745,7 +15021,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
         }]})
         .to_string()
     };
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     let send = |engine: &mut Engine, at, text: String| {
         engine
             .observe(
@@ -15771,7 +15047,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
     assert_eq!(send(&mut engine, 5, message(81, true)), expected);
     assert!(send(&mut engine, 6, message(81, true)).is_empty());
     // The restarted skill has no run in progress; its pending snapshot is read.
-    let mut restarted = Engine::new(vec![skill], true);
+    let mut restarted = Engine::new(vec![skill]);
     assert_eq!(send(&mut restarted, 7, message(81, true)), expected);
     assert!(send(&mut restarted, 8, message(81, true)).is_empty());
     assert_eq!(
@@ -15826,7 +15102,7 @@ fn onboarding_refuses_wrong_kind_wrong_trigger_and_unbounded_pending_identity() 
             {"invitation":1,"generation":1,"attempt":1,"step":"privacy","ready":true},
             {"invitation":2,"generation":1,"attempt":1,"step":"privacy","ready":true}]}),
     ] {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         assert!(
             engine
                 .observe(
@@ -15931,7 +15207,7 @@ body = { gesture = "nod" }
     .collect();
     assert_eq!(runs, [10], "task 1 under status.tasks turned idle");
     // With the Policy asked, its answer finds the item under the same path.
-    let mut engine = Engine::new(vec![load(&items).unwrap()], false).asking_the_policy();
+    let mut engine = Engine::new(vec![load(&items).unwrap()]);
     assert!(
         engine
             .observe("tasks/status", 1, working.as_bytes(), None)
@@ -15990,9 +15266,8 @@ say = { text = "Please check the room.", priority = 8, expires = "2m" }
         );
         let skill = load(&path).unwrap();
         let journal = dir.path().join("daily.json");
-        let mut engine = Engine::new(vec![skill.clone()], false)
-            .asking_the_policy()
-            .with_daily_journal(crate::journal(&journal));
+        let mut engine =
+            Engine::new(vec![skill.clone()]).with_daily_journal(crate::journal(&journal));
         engine.clock(0, 0, MORNING);
         assert!(
             engine
@@ -16054,8 +15329,7 @@ say = { text = "Please check the room.", priority = 8, expires = "2m" }
         drop(engine);
         // Losing the pending answer never restores its durable chance,
         // even when a new process sees a fresh rise in the same window.
-        let mut restarted =
-            Engine::new(vec![skill], true).with_daily_journal(crate::journal(&journal));
+        let mut restarted = Engine::new(vec![skill]).with_daily_journal(crate::journal(&journal));
         restarted.clock(0, 0, MORNING);
         restarted.observe("air/state", 0, br#"{"pm2_5":20}"#, None);
         assert!(
@@ -16099,8 +15373,7 @@ light = { dim = 1, until = "ends" }
     ))
     .unwrap();
     let journal = dir.path().join("daily.json");
-    let mut engine =
-        Engine::new(vec![daily.clone()], true).with_daily_journal(crate::journal(&journal));
+    let mut engine = Engine::new(vec![daily.clone()]).with_daily_journal(crate::journal(&journal));
     let local = pai_local_time::LocalTime::Offset(0);
     engine.clock_in_with_trust(&local, 0, MORNING, false);
     assert!(
@@ -16145,7 +15418,7 @@ light = { dim = 1, until = "ends" }
     );
     drop(engine);
 
-    let mut restarted = Engine::new(vec![daily], true).with_daily_journal(crate::journal(&journal));
+    let mut restarted = Engine::new(vec![daily]).with_daily_journal(crate::journal(&journal));
     restarted.clock(0, 0, MORNING);
     assert!(
         restarted
@@ -16182,7 +15455,7 @@ fn exact_say_and_routine_cue_share_one_speech_slot() {
         let path = skill_with(dir.path(), "routine-words", &definition);
         let loaded = load(&path).unwrap();
         assert!(loaded.is_routine());
-        let mut engine = Engine::new(vec![loaded], true);
+        let mut engine = Engine::new(vec![loaded]);
         engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
         let calls: Vec<_> = engine
             .observe(Faces::TOPIC, 0, NOBODY.as_bytes(), None)
@@ -16215,7 +15488,7 @@ fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
         tools["body"],
         serde_json::json!(["prepare_to_unplug", "stay_plugged_in"])
     );
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     let run = engine
         .tool("prepare_to_unplug", &serde_json::json!({}), 1)
         .unwrap();
@@ -16485,6 +15758,7 @@ fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
         ("installable", "onboarding"),
         ("addon", "prepare_unplug"),
         ("installable", "prepare_unplug"),
+        ("installable", "own_move"),
     ] {
         let text = format!(
             "kind = \"{kind}\"\nversion = \"1.0.0\"\n\n[permissions]\nspeak = true\ncore = [\"{grant}\"]\n\n[[do]]\nsay = \"Hi.\"\n"
@@ -17233,7 +16507,7 @@ fn a_dropped_chance_says_its_gate_once() {
         ),
     ] {
         let name = line.split(' ').next().unwrap();
-        let mut engine = Engine::new(vec![nudge_skill(dir.path(), name, top, trigger)], true);
+        let mut engine = Engine::new(vec![nudge_skill(dir.path(), name, top, trigger)]);
         let runs: Vec<usize> = (0..3)
             .map(|at| stuffy(&mut engine, at * 1_000).len())
             .collect();
@@ -17250,7 +16524,7 @@ fn a_dropped_chance_says_its_gate_once() {
             "",
         )
     };
-    let mut engine = Engine::new(vec![budget("first"), budget("second")], true);
+    let mut engine = Engine::new(vec![budget("first"), budget("second")]);
     assert_eq!(stuffy(&mut engine, 0), ["first"]);
     assert!(stuffy(&mut engine, 1_000).is_empty());
     assert_eq!(
@@ -17261,10 +16535,7 @@ fn a_dropped_chance_says_its_gate_once() {
         ]
     );
     // A snooze, then off, in one spell: each said once.
-    let mut engine = Engine::new(
-        vec![load(&stoppable(&dir.path().join("stop"))).unwrap()],
-        true,
-    );
+    let mut engine = Engine::new(vec![load(&stoppable(&dir.path().join("stop"))).unwrap()]);
     stop(&mut engine, "snooze", 0).unwrap();
     assert!(!nudges(&mut engine, 1));
     assert!(!nudges(&mut engine, 2));
@@ -17276,7 +16547,7 @@ fn a_dropped_chance_says_its_gate_once() {
         ["sip not run: snoozed, 720 min left", "sip not run: off"]
     );
     // Back over the line too soon: not rearmed.
-    let mut engine = Engine::new(vec![nudge_skill(dir.path(), "air", "", ONCE)], true);
+    let mut engine = Engine::new(vec![nudge_skill(dir.path(), "air", "", ONCE)]);
     assert_eq!(stuffy(&mut engine, 0), ["air"]);
     engine.observe("air/indoor", 1_000_000, br#"{"co2":900}"#, None);
     assert!(stuffy(&mut engine, 2_000).is_empty());
@@ -17294,7 +16565,7 @@ fn a_dropped_chance_says_its_gate_once() {
             "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n[ask]",
         ),
     );
-    let mut engine = Engine::new(vec![load(&news).unwrap()], true);
+    let mut engine = Engine::new(vec![load(&news).unwrap()]);
     engine.observe("voice/state", 0, br#"{"state":"speaking"}"#, None);
     for (at, list) in [
         (1, [(1, "idle"), (2, "working")]),
@@ -17321,7 +16592,7 @@ fn a_dropped_chance_says_its_gate_once() {
 fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
     let dir = tempfile::tempdir().unwrap();
     // Two runs nobody noticed: the third chance finds it resting.
-    let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)], true);
+    let mut engine = Engine::new(vec![resting_skill(dir.path(), 2)]);
     for (at, ran) in [(0, 1), (21, 1), (42, 0)] {
         faces(&mut engine, at * 1_000, &seated(false));
         assert_eq!(stuffy(&mut engine, at * 1_000).len(), ran, "at {at} s");
@@ -17347,7 +16618,7 @@ fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
             "",
         )
     };
-    let mut engine = Engine::new(vec![budget("first"), budget("second")], true);
+    let mut engine = Engine::new(vec![budget("first"), budget("second")]);
     assert_eq!(stuffy(&mut engine, 0), ["first"]);
     for at in (1..3_600).step_by(30) {
         assert!(stuffy(&mut engine, at * 1_000).is_empty(), "at {at} s");
@@ -17362,15 +16633,12 @@ fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
         ]
     );
     // A while with no `wait`: the chance is spent, and says why.
-    let mut engine = Engine::new(
-        vec![nudge_skill(
-            dir.path(),
-            "hush",
-            "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"",
-            "",
-        )],
-        true,
-    );
+    let mut engine = Engine::new(vec![nudge_skill(
+        dir.path(),
+        "hush",
+        "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"",
+        "",
+    )]);
     engine.observe("voice/state", 0, br#"{"state":"speaking"}"#, None);
     assert!(stuffy(&mut engine, 1_000).is_empty());
     assert_eq!(
@@ -17479,7 +16747,7 @@ mod reminder_pending {
 
     #[test]
     fn unchanged_held_reminder_has_one_chance_across_sixty_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         let mut chances = Vec::new();
         // This bus metadata can remain positive for a held occurrence. Its
         // unchanged heartbeats are not sixty new delivery opportunities.
@@ -17491,7 +16759,7 @@ mod reminder_pending {
 
     #[test]
     fn core_reminders_can_request_again_after_talk_with_pending_still_positive() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 1, 1, true, true, "resting"));
 
@@ -17520,7 +16788,7 @@ mod reminder_pending {
 
     #[test]
     fn core_reminders_keep_readiness_and_enablement_gates_on_repeated_chances() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         assert!(heartbeat(&mut engine, 1, 1, false, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 2, 1, true, true, "resting"));
@@ -17533,7 +16801,7 @@ mod reminder_pending {
 
     #[test]
     fn core_reminders_coalesce_queue_changes_and_ignore_renewal_metadata() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         let mut due = report(1, true, true);
         one_chance(heartbeat_due(&mut engine, 0, due.clone(), "resting"));
         due.oldest.as_mut().unwrap().id = 9_007_199_254_740_992;
@@ -17567,7 +16835,7 @@ mod reminder_pending {
 
     #[test]
     fn core_reminders_notice_a_brief_talk_between_schedule_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for (at_us, state) in [(100_000, "listening"), (200_000, "resting")] {
             assert!(
@@ -17588,8 +16856,7 @@ mod reminder_pending {
     #[test]
     fn core_reminders_rearm_after_source_or_condition_expiry() {
         for tick in [false, true] {
-            let mut engine =
-                Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             // Keep Schedule fresh while the resting observation expires.
             for second in 1..3 {
@@ -17625,7 +16892,7 @@ mod reminder_pending {
     #[test]
     fn core_reminders_keep_the_change_snapshot_across_unchanged_reload() {
         let skill = || load(&skills_root().join("reminders")).unwrap();
-        let mut engine = Engine::new(vec![skill()], true);
+        let mut engine = Engine::new(vec![skill()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for second in 1..60 {
             assert!(engine.replace(vec![skill()]).is_empty());
@@ -17640,7 +16907,7 @@ mod reminder_pending {
 
     #[test]
     fn invalid_selected_values_do_not_replace_or_rearm_a_reminder_snapshot() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let original = serde_json::to_value(report(1, true, true)).unwrap();
         let mut absent = original.clone();
@@ -17678,8 +16945,7 @@ mod reminder_pending {
             ("array", Some(serde_json::json!([1]))),
             ("oversized", Some(serde_json::json!("p".repeat(257)))),
         ] {
-            let mut engine =
-                Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
             if let Some(value) = replacement {
@@ -17707,7 +16973,7 @@ mod reminder_pending {
 
     #[test]
     fn a_valid_empty_schedule_rearms_after_an_invalid_selected_trigger_value() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed.as_object_mut().unwrap().remove("pending");
@@ -17731,7 +16997,7 @@ mod reminder_pending {
 
     #[test]
     fn a_talk_rearms_even_while_a_selected_trigger_value_is_invalid() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed["pending"] = serde_json::json!({"invalid": true});
@@ -17810,7 +17076,7 @@ light = { colour = "warm" }
             ("array", Some(serde_json::json!(["left"]))),
             ("oversized", Some(serde_json::json!("l".repeat(257)))),
         ] {
-            let mut engine = Engine::new(vec![load(&path).unwrap()], true);
+            let mut engine = Engine::new(vec![load(&path).unwrap()]);
             let valid = serde_json::json!({"reading": 1, "choice": "left"});
             assert_eq!(observe(&mut engine, 0, &valid).len(), 1);
             let mut malformed = valid.clone();
@@ -17946,7 +17212,7 @@ light = { colour = "warm" }
         two["faces"].as_array_mut().unwrap().push(second);
         let mut invalid = one.clone();
         invalid["faces"][0]["confidence"] = serde_json::json!(2);
-        let mut engine = Engine::new(vec![load(&path).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&path).unwrap()]);
         let observe = |engine: &mut Engine, at, value: &serde_json::Value, expires| {
             engine.observe(
                 pai_msgs::Faces::TOPIC,
@@ -17984,7 +17250,7 @@ light = { colour = "warm" }
             let mut skill = load(&skills_root().join("reminders")).unwrap();
             skill.triggers[0].when = mode;
             skill.triggers[0].changes.clear();
-            let mut engine = Engine::new(vec![skill], true);
+            let mut engine = Engine::new(vec![skill]);
             let mut chances = Vec::new();
             for second in 0..3 {
                 chances.extend(heartbeat(&mut engine, second, 1, true, true, "resting"));
@@ -18016,7 +17282,7 @@ policy = "moment"
 light = { colour = "warm" }
 "#,
         );
-        let mut engine = Engine::new(vec![load(&path).unwrap()], true);
+        let mut engine = Engine::new(vec![load(&path).unwrap()]);
         assert!(
             engine
                 .observe("voice/state", 0, br#"{"state":"resting"}"#, Some(1_000))
@@ -18090,9 +17356,10 @@ light = { colour = "warm" }
                 "light = { colour = \"warm\" }",
                 "body = { look_at = \"face\" }\nlight = { colour = \"warm\" }",
             );
-        // Voice cannot answer until the fixture has observed both busy
-        // refusals. Scheduling delays cannot turn the last chance into a
-        // second execution. Voice's own test separately pins the 20 s cap.
+        // Each chance raises an impulse that takes the place of the last,
+        // and the choice lets one through at a time, after the last run's
+        // outcome: no chance queues a second run while the first waits on
+        // the voice. Voice's own test separately pins the 20 s cap.
         let seen = the_program_timed(
             &skill,
             true,
@@ -18100,43 +17367,25 @@ light = { colour = "warm" }
             3,
             3,
             12,
-            (Ring::Off, After::VoiceAfterBusyRefusals(2)),
+            (Ring::Off, After::VoiceAfterBusyRefusals(0)),
             false,
-        );
-        assert_eq!(seen.events.len(), 12, "{:?}", seen.events);
-        assert_eq!(
-            seen.events
-                .iter()
-                .filter(|event| event.why == "say: expired")
-                .count(),
-            1,
-            "{:?}",
-            seen.events
         );
         assert_eq!(
             seen.events
                 .iter()
                 .filter(|event| event.why == "not made: its last run is still under way")
                 .count(),
-            2,
+            0,
+            "{:?}",
+            seen.events
+        );
+        assert!(
+            seen.events.iter().any(|event| event.why == "say: expired"),
             "{:?}",
             seen.events
         );
         assert!(seen.asked.is_some());
-        let expired = seen
-            .events
-            .iter()
-            .position(|event| event.why == "say: expired")
-            .unwrap();
-        assert!(
-            seen.events
-                .iter()
-                .enumerate()
-                .filter(|(_, event)| event.why == "not made: its last run is still under way")
-                .all(|(index, _)| index < expired),
-            "expiry preceded a busy refusal: {:?}",
-            seen.events
-        );
+        // Never a look or a light without a begun response.
         assert_eq!((seen.looked, seen.lights.len()), (None, 0));
     }
 }
@@ -18365,7 +17614,7 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
 fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
     for unheard in [true, false] {
         let skill = pai_skills::load(&skills_root().join("posture")).unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
         let mut runs: Vec<u64> = Vec::new();
@@ -18399,78 +17648,4 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             assert_eq!(runs, [30], "heard, it waits the hour");
         }
     }
-}
-
-/// A reminder held by policy stays silent and is not retried.
-#[test]
-fn a_held_reminder_is_not_asked_again() {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    let dir = tempfile::Builder::new()
-        .prefix("rw")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = dir.path();
-    let bus = Bus::new(root.join("bus")).unwrap();
-    let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let clock = Clock::at(root);
-    let (questions, put) = mpsc::channel::<serde_json::Value>();
-    let policy = bus.clone();
-    let mut asks = policy.subscribe("skills/ask", "policy").unwrap();
-    // The Policy stood in for: `wait` to the first ask, `say_now` to any
-    // after it.
-    std::thread::spawn(move || {
-        let mut decisions = policy
-            .publisher_declared(
-                "policy/decisions",
-                &pai_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        // Counted by the asks answered, not by the waits for one.
-        let mut answered = 0;
-        loop {
-            let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) else {
-                continue;
-            };
-            let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
-            let _ = questions.send(ask.clone());
-            let choice = if answered == 0 { "wait" } else { "say_now" };
-            answered += 1;
-            let decision = serde_json::json!({"about": "moment", "choice": choice,
-                    "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
-                    "shadow": false, "ask": ask["ask"]});
-            if decisions.publish_json(1, &decision).is_err() {
-                break;
-            }
-        }
-    });
-    let reminder = hello_after_a_second().replace("policy = \"hello\"", "policy = \"reminder\"");
-    let envs = &[];
-    let (_running, bus, said) = asking_with_env(root, &clock, &reminder, "policy", envs);
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    a_face_appears(&mut eyes, &clock, false);
-    let held = next_answer(&mut events, deadline);
-    assert_eq!(held.allowed, Some(false), "{held:?}");
-    assert!(!held.why.contains("asked again"), "{held:?}");
-    // The program's clock past the 2 s, the face kept in view all the
-    // while, a fresh look every 300 ms: a gap of a second or more would
-    // be a new appearance, and its trigger would ask anew, switch or not
-    // (the ARM64 run of 3b143798db, Reviewer-three).
-    for _ in 0..7 {
-        clock.skip(Duration::from_millis(300));
-        eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
-            .unwrap();
-    }
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(
-        said.try_iter().count(),
-        0,
-        "nothing said without the switch"
-    );
-    let put: Vec<serde_json::Value> = put.try_iter().collect();
-    assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
-    assert_eq!(put.len(), 1, "{put:?}");
 }

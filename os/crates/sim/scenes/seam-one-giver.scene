@@ -1,0 +1,14 @@
+# Seam 1 of the product owner's order of work (24 Dec, #12464): `pai-act` is the only one that gives a turn. Each way the
+# lamp comes to act is taken once: attention's turn to who comes in at the side, the stream's nod and light on a laugh, the
+# talker's answer with a move marked in it, and a skill he asks for. Every act that was done, `robot/outcome` by
+# `robot/outcome`, must name an ask that `act/turns` gave a turn. Today the talker, the skills and the body's own programs
+# move things themselves, so it fails and lists them. Run it with `pai-sim run DIR --kit --full --brain --mind-script
+# seam-one-giver.model.json --thought-script seam-one-giver.thought.json`.
+0:05 arrive left stays
+0:05 look away
+0:08 sit
+0:10 look back
+0:16 laugh 0:18
+0:26 say Hey Lamp, tell me about the history of lamps.
+0:42 say Hey Lamp, do a dance for me.
+1:05 end

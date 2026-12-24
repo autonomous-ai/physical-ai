@@ -7,7 +7,7 @@ The lamp is a dozen processes, each its own systemd unit
 This page says how they are started, watched, paused and stopped as one
 lamp: the units and their order, the slices, the restart limits, the
 watchdog each part keeps, and the states each part says. The units are in
-[`deploy/units/`](../deploy/units/README.md). The program that acts on
+[`deploy/product/`](../deploy/product/README.md). The program that acts on
 them, `pai-keeper` (`crates/keeper`), is described with its crate.
 
 ## What exists and what we take
@@ -88,7 +88,7 @@ together):
 | 1 | memory, actions, controls | The voice reads what is kept before its first session and calls the actions for its functions. It starts after Controls, so at a shutdown it stops before Controls (#3697) |
 | 2 | voice | The lamp's reason to be: listening as early as it can. The ring is the voice's own, so "the light" comes with it |
 | 3 | body, name, policy | The body's mood comes from the voice; name and policy read and write the voice's topics |
-| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes send each look to the body's gaze socket; Expression's requests go to the body and the ring's owner |
+| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes say each look's faces on the bus, and send the body nothing; Expression's requests go to the body and the ring's owner |
 
 Health is ordered against none of them: it starts and stops with the
 target, at no fixed point in either order.
@@ -100,11 +100,10 @@ memory, actions and controls.
 
 What is known and what is not:
 
-- **Body before eyes**: checked in the code. `pai-eyes` sends each look as
-  a datagram to `--body-socket` and ignores a failure to send
-  (`crates/eyes/src/main.rs`), so eyes without a body work and their looks
-  are dropped. With the body `Type=notify`, the eyes start once the body is
-  ready, and its gaze socket is there for the first look.
+- **Body before eyes**: checked in the code. `pai-eyes` sends the body
+  nothing (`pai-attention` aims the head, on `body/gaze_command`), so eyes
+  without a body work. They read its joints (`body/joint_states`), and go on
+  without them.
 - **Voice before body**: as on lamp-4ace since 2026-10-13. Nothing needs it:
   the voice sends moods without waiting. It is chosen so that the lamp can
   talk before it can move, and a slow body start does not delay listening.
@@ -247,7 +246,7 @@ still speaking after an end sent early goes on with the same request.
 `voice/state` then says resting as for any finished turn, which is what
 `stop lamp` waits for. A change is a line in the journal and `keeper_pause`
 in the session record. Expression, paused, publishes nothing on
-`expression/body` or `expression/light`; what it sent runs out with its
+`expression/body`; what it sent runs out with its
 200 ms lease, and the next request after resume is the planner's own.
 With nothing said on `robot/pause` both do exactly what they did before.
 
@@ -382,6 +381,9 @@ the migration. It prints the paths it wrote, never
 the key, not even its length. Checking the release (unit templates filled,
 programs present) is the adapter's, which renders the units.
 
+(The move from V1 is no longer offered, and its unit templates were removed on
+24 December 2026; what follows is what prepare still writes.)
+
 Then prepare writes what a V1 lamp lacks for the generic package (#2163,
 `profile::prepare`), each only where it is missing, so a lamp that has it
 keeps its own:
@@ -399,7 +401,7 @@ keeps its own:
   `"gaze": "default, not measured"`. A lamp without one is not refused: the
   generic body unit reads its poses from the files, and
   `pai-body-measure.service` reads them seated, at rest, after cutover
-  (#2163, `deploy/units/README.md`). That profile has no `BODY_POSES` and
+  (#2163). That profile has no `BODY_POSES` and
   says `"gaze": "not measured"`.
 - The settings the package carries in `provision/`: the voice's
   `provider.json` (0600), and the controls' `controls.json` and
@@ -537,11 +539,6 @@ keeper's `health` says no more than that.
 
 ## What was not shown
 
-- The templates in `deploy/units/` have not run on a lamp as a whole: they
-  were checked with `systemd-analyze verify` (systemd 252, Debian bookworm,
-  in a container) with every placeholder filled, no complaint but the
-  missing binaries. lamp-52e6 ran its own three (voice, body, eyes) under
-  the target, above.
 - The updater installing the package: the layout and the unit were copied
   from it by hand; its activation, its own health check and a rollback
   through it were not run.

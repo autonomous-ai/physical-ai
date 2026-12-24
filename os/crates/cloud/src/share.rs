@@ -57,6 +57,10 @@ const REASON_MOST: usize = 300;
 pub const NOT_MADE_HERE: &str =
     "only a skill made on this lamp, or one a paired computer pushed, can be shared";
 pub const NOT_ON: &str = "turn the skill on before sharing it";
+/// A skill that can be turned off whose off is not known now: pai-skills
+/// did not answer `skills/state`, or its off file can't be read (#10709).
+pub const CANT_CHECK: &str =
+    "the lamp can't check whether the skill is on right now: try again in a moment";
 /// A pushed skill that sees the camera's picture, before the owner said yes to it.
 pub const PUSHED_HELD: &str =
     "say yes to the skill seeing the picture before sharing it: it is held until then";
@@ -245,6 +249,9 @@ pub fn made_here_and_on(places: &crate::skills::Places, name: &str) -> Result<Pa
     if row["group"] != "made_here" {
         return Err(NOT_MADE_HERE.to_owned());
     }
+    if row["off"].is_null() && row["can_turn_off"] == true {
+        return Err(CANT_CHECK.to_owned());
+    }
     if row["off"] != false {
         return Err(NOT_ON.to_owned());
     }
@@ -269,8 +276,10 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     // the row cannot disagree: a pushed skill (a real folder with its
     // `.pushed.json`, never a link) that loads, is on, and, when it asks the
     // picture, has the owner's yes.
-    let off = crate::skills::read_off(&places.off);
-    let Some(row) = crate::skills::pushed_rows(places, off.as_ref())
+    // pai-skills not saying which skills there are now is said so, never
+    // taken for no such skill.
+    let off = crate::skills::kept(places).off;
+    let Some(row) = crate::skills::pushed_rows(places, off.as_ref())?
         .into_iter()
         .find(|row| row.name == name)
     else {
@@ -279,12 +288,18 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
     if let Some(why) = row.why.as_ref().filter(|_| !row.loads) {
         return Err(format!("the skill did not load: {why}"));
     }
-    // Off, or not known to be on (the off file unreadable): not shared.
-    if row.off != Some(false) {
-        return Err(NOT_ON.to_owned());
-    }
+    // Held for the owner's yes to the picture: pai-skills keeps it off
+    // until then, so this comes before whether it is on.
     if row.camera_allowed == Some(false) {
         return Err(PUSHED_HELD.to_owned());
+    }
+    // Not known to be on (the off file unreadable, or pai-skills not
+    // answering `skills/state`), or off: not shared.
+    if off.is_none() {
+        return Err(CANT_CHECK.to_owned());
+    }
+    if row.off != Some(false) {
+        return Err(NOT_ON.to_owned());
     }
     Ok(crate::skills::pushed_dir(places).join(name))
 }

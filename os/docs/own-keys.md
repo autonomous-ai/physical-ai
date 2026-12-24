@@ -145,7 +145,21 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   endpoint that isn't https) is passed over for the relay, said by its
   error's kind.
 
-After a change the helper restarts the voice (`systemctl try-restart`) once
+**The answers are the mind's.** With the voice's `PAI_SECOND_CHAT=agent` (the
+product), the voice leaves the person's model key unused, and `pai-mind` asks
+the person's model itself, from its unit's copies of the same folder's model files (`--own-keys`,
+one `LoadCredential=` each, made as it starts; [mind.md](mind.md), "The model"). The lamp's own model answers when the
+person's gives no first word. Deepgram's and the voices' keys stay the voice's.
+While the person has a model key, `pai-mind` reports the part `mind-model`
+once a second (publisher `mind_model`), so the app shows the warning
+`voice-keys` gave before: their key refused (401 or 403), their model
+couldn't answer, or its settings couldn't be read. It clears at their model's
+next answer or a changed key. A failure with no HTTP status counts only once
+the lamp's own model has answered, so a lamp off its Wi-Fi never blames the
+person's model. With no key the mind says once that the part is stopping.
+
+After a change the helper restarts the voice, and just before it the mind
+when a model key changed (`systemctl try-restart`), once
 the voice has rested 1 s with nobody heard and nothing said
 (`change::KEY_CHANGE_QUIET`, the lead's call on #8710: not an update's
 45 s, so the person's next words already go the new way; a turn in flight
@@ -155,6 +169,10 @@ through the restart (`change::quiet_and_unlocked`, as the zone's
 voice it restarted changes process in its watch (`updates.md` step 9).
 While an update holds the lock it looks again 10 s later, after the quiet
 again. It waits at most 30 minutes in all.
+A unit that failed until systemd gave up on it is started by the change, with its
+failure forgotten first (`keys::restart`): a mind that had no key starts when its key
+comes. One that was stopped stays stopped, unless systemd holds it failed (it had given up
+before the stop, or had to be killed): that one is started too.
 
 What a change owes is kept per unit until that unit's own restart is made
 (`keys::settle_restarts`, #9846). Once the change is kept, and before the
@@ -163,8 +181,8 @@ still leaves it owed; the reply still goes before any restart), the helper
 publishes it as owed in `/run/pai-setup-keys/restart-owed`
 (root's, 0600, gone at a reboot, which starts every part on what is kept):
 under the file's lock (`restart-owed.lock` beside it) it takes a generation
-newer than any before and gives it to each unit the change owes, the voice,
-Phonon or `pai-cloud`. Every read-and-write of the file, a request's
+newer than any before and gives it to each unit the change owes, the mind,
+the voice, Phonon or `pai-cloud`. Every read-and-write of the file, a request's
 publication and a helper's settlement alike, is made under that lock; it is
 never held while waiting for quiet or for lamp-update's lock, nor through a
 restart. Holding lamp-update's lock, the helper then takes each unit owed in

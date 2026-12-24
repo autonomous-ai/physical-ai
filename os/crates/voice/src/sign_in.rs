@@ -1413,14 +1413,6 @@ static MARKED: Mutex<Marked> = Mutex::new(Marked {
     lined: BTreeSet::new(),
 });
 
-std::thread_local! {
-    /// The Live session that heard a code or an account. The Live worker
-    /// runs on one thread (its current-thread runtime), which sees both
-    /// its connections and its words, so it is kept there: each test's
-    /// worker has its own.
-    static HELD_SESSION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-}
-
 impl Marked {
     fn mark(&mut self, request: u64) {
         self.requests.insert(request);
@@ -1527,76 +1519,6 @@ pub fn leaving_text(request: Option<u64>, text: String) -> String {
     } else {
         SAID_LINE.to_owned()
     }
-}
-
-/// A marked `request` was heard in Live session `session`, with words or
-/// none (an answer cut before its first word, the asking note): that
-/// session heard the code or the account.
-pub fn in_session(request: u64, session: u64) {
-    if marked(request) {
-        HELD_SESSION.set(Some(session));
-    }
-}
-
-/// A Live connection was made as `session`: `resumed`, it goes on with the
-/// conversation before it, so what that one heard is held in it too; fresh,
-/// it heard nothing, and nothing is held.
-pub fn connected(session: u64, resumed: bool) {
-    HELD_SESSION.set(if resumed {
-        HELD_SESSION.get().map(|_| session)
-    } else {
-        None
-    });
-}
-
-/// [`leaving_text`] for the lamp's words of `request` in Live session
-/// `session`: once a marked request's words come in a session, that
-/// session heard the code or the account, and may say them again in any
-/// later request, so each of its requests leaves as [`HELD_LINE`], in it
-/// and in any connection resumed from it ([`connected`]), until a fresh
-/// one (Jarvis's and the reviewer's P2 on #2137). The audio is untouched.
-pub fn leaving_live(request: u64, session: u64, text: String) -> String {
-    if let Ok(mut marked) = MARKED.lock() {
-        if marked.requests.contains(&request) {
-            HELD_SESSION.set(Some(session));
-        } else if HELD_SESSION.get() == Some(session) {
-            marked.mark(request);
-            marked.held.insert(request);
-        }
-    }
-    leaving_text(Some(request), text)
-}
-
-/// In this worker: the person's words of the line being heard, held while
-/// a sign-in's code or account is kept ([`person_piece`]).
-static PERSON: Mutex<String> = Mutex::new(String::new());
-/// The most of a line held: past it, what is held leaves.
-const MOST_HELD: usize = 4_000;
-
-/// The person's words on Live as they leave this worker. While a sign-in's
-/// code or account is kept, each piece is held until its line is finished,
-/// and the line leaves whole, scrubbed: a piece split inside the code or
-/// the account can't be scrubbed alone, and one sent can't be taken back
-/// (Jarvis's P2 on #2137). Empty for a piece held. Otherwise each piece is
-/// scrubbed as it comes ([`scrub_piece`]). The second route hears each line
-/// whole, so it never needs this.
-pub fn person_piece(text: &str, finished: bool) -> String {
-    let holding = SAID.lock().is_ok_and(|mut said| {
-        expire(&mut said);
-        said.code.is_some() || said.email.is_some()
-    });
-    let Ok(mut held) = PERSON.lock() else {
-        return scrub_piece(text);
-    };
-    if !holding && held.is_empty() {
-        return scrub_piece(text);
-    }
-    held.push_str(text);
-    if finished || !holding || held.len() > MOST_HELD {
-        let whole = std::mem::take(&mut *held);
-        return scrub_piece(&whole);
-    }
-    String::new()
 }
 
 /// [`scrub`], and for a piece of the person's words, also any run of three
@@ -1716,13 +1638,6 @@ fn without_code_part(text: &str, code: &str) -> String {
     kept
 }
 
-/// The code and the account, as a sign-in's would be kept, for a test of
-/// a worker's path.
-#[cfg(test)]
-pub(crate) fn keep_said_for_test(code: &str, email: &str) {
-    keep_said(Some(code), Some(email));
-}
-
 #[cfg(test)]
 pub(crate) fn forget() {
     if let Ok(mut marked) = MARKED.lock() {
@@ -1731,17 +1646,6 @@ pub(crate) fn forget() {
     if let Ok(mut said) = SAID.lock() {
         *said = Said::default();
     }
-    if let Ok(mut held) = PERSON.lock() {
-        held.clear();
-    }
-    HELD_SESSION.set(None);
-}
-
-/// The Live session that heard a sign-in's code, for a test of a resumed
-/// connection.
-#[cfg(test)]
-pub(crate) fn held_session_for_test() -> Option<u64> {
-    HELD_SESSION.get()
 }
 
 /// The sign-in ended `ago` already, for a test of how long its code and
@@ -2246,7 +2150,6 @@ mod tests {
                 key: key.into(),
                 note: "ordinary task news".into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -2324,7 +2227,6 @@ mod tests {
                             key: news.key,
                             note: news.note,
                             until: news.until,
-                            progress: None,
                             finished: None,
                             also: Vec::new(),
                             short: None,
@@ -2588,7 +2490,6 @@ mod tests {
                         key: code.key,
                         note: code.note,
                         until: code.until,
-                        progress: None,
                         finished: None,
                         also: Vec::new(),
                         short: None,
@@ -2618,30 +2519,24 @@ mod tests {
         }
     }
 
-    /// Jarvis's P2 and the reviewer's P3 5 on #2137: while a sign-in's code
-    /// and account are kept, the person's pieces on Live are held to their
-    /// line's end and leave whole, scrubbed; two minutes after the sign-in
-    /// ended both are forgotten, and pieces leave as they come again.
+    /// The code and the account are taken out while the sign-in is kept, and
+    /// forgotten [`KEPT_AFTER`] it ended.
     #[test]
-    fn the_code_is_kept_only_for_its_sign_in_and_held_pieces_leave_whole() {
+    fn the_code_is_kept_only_for_its_sign_in() {
         let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         forget();
-        assert_eq!(person_piece("four eight", false), "four eight");
         keep_said(Some("48213907"), Some("someone@example.com"));
-        assert_eq!(person_piece("It said 4 8", false), "");
-        assert_eq!(person_piece(" 2 1 3 9", false), "");
         assert_eq!(
-            person_piece(" 0 7, someone", true),
+            scrub_piece("It said 4 8 2 1 3 9 0 7, someone"),
             "It said a sign-in code, their account"
         );
         // Ended: still kept a while, for the person may say it back.
         said_ended();
-        assert_eq!(person_piece("four eight two", true), "a sign-in code");
+        assert_eq!(scrub_piece("four eight two"), "a sign-in code");
         ended_for_test(KEPT_AFTER);
         assert_eq!(scrub_piece("48213907, someone"), "48213907, someone");
-        assert_eq!(person_piece("four eight", false), "four eight");
         forget();
     }
 

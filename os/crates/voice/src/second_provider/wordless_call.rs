@@ -71,6 +71,18 @@ impl Hearings {
     }
 }
 
+impl Hearings {
+    /// Whether the name was heard, at [`crate::called::LEAST_SCORE`] or more,
+    /// in a line whose first sound was read at `from_us`, or since: from
+    /// [`crate::attention::NAME_BEFORE_US`] before it. Read from these and
+    /// never from the bus's last value: `name/heard` is an event, which the
+    /// bus does not keep.
+    pub fn named_since(&self, from_us: u64) -> bool {
+        self.best((from_us, u64::MAX))
+            .is_some_and(|score| score >= crate::called::LEAST_SCORE)
+    }
+}
+
 impl Drop for Hearings {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -166,7 +178,7 @@ mod tests {
 
     fn bus_root(name: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
-            "wordless-call-{name}-{}-{}",
+            "wc-{name}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
@@ -218,6 +230,35 @@ mod tests {
             best = hearings.best(window);
         }
         assert_eq!(best, Some(1.0), "the sure hearing was {delivered:?}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// "Hey Lamp, what time …", cut at a short pause (a test lamp, 21 Dec,
+    /// requests 143 and 144): the name heard in the first piece, said on the
+    /// bus as pai-name says it, is found for the line that goes on from it.
+    /// A fainter one, or one from well before the piece, is not.
+    #[test]
+    fn a_name_said_on_the_bus_is_found_for_the_line_after_it() {
+        let root = bus_root("since");
+        let hearings = Hearings::on(&root).unwrap();
+        let mut says = says(&root);
+        let piece_began = pai_ipc::monotonic_us();
+        let settles = |least: f32| {
+            let until = std::time::Instant::now() + Duration::from_secs(2);
+            while hearings.best((piece_began, u64::MAX)) < Some(least - 0.001) {
+                assert!(std::time::Instant::now() < until, "not read");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        assert!(!hearings.named_since(piece_began));
+        says.publish_json(1, &heard(0.85)).unwrap();
+        settles(0.85);
+        assert!(!hearings.named_since(piece_began), "a near miss");
+        says.publish_json(1, &heard(0.954)).unwrap();
+        settles(0.954);
+        assert!(hearings.named_since(piece_began));
+        let long_after = pai_ipc::monotonic_us() + crate::attention::NAME_BEFORE_US + 1_000_000;
+        assert!(!hearings.named_since(long_after));
         let _ = std::fs::remove_dir_all(root);
     }
 

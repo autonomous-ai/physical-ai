@@ -757,6 +757,7 @@ impl TtsCache {
         // within the cap.
         let feed = Feed::for_line(2 * MOST_FRAMES as usize);
         feed.push(&first);
+        feed.piece_over();
         let cache = Arc::clone(self);
         let rest = pieces[1..].to_vec();
         let voice = voice.map(str::to_owned);
@@ -839,6 +840,7 @@ impl TtsCache {
             };
             match self.stream_piece(piece, lamps_only, feed, &mut tell) {
                 Ok((said_in, samples)) => {
+                    feed.piece_over();
                     lamps_only |= said_in != SaidIn::Own;
                     last = samples;
                 }
@@ -991,6 +993,7 @@ impl TtsCache {
                     lamps_only |= said_in != SaidIn::Own;
                     last = samples.len();
                     feed.push(&samples);
+                    feed.piece_over();
                 }
                 Err(why) => {
                     eprintln!(
@@ -1019,16 +1022,22 @@ impl TtsCache {
     /// The sleep line (`pai_msgs::SLEEP_LINE`, #3748) if kept: the owner's
     /// words when kept, else the English. Never rendered here. The one
     /// lookup for a hand's hold and a sleep asked aloud alike.
-    pub fn sleep_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(pai_msgs::SLEEP_LINE)
-            .or_else(|| self.kept(pai_msgs::SLEEP_LINE))
+    pub fn sleep_line(&self) -> Option<(Vec<i16>, &'static str)> {
+        self.kept_with_words(pai_msgs::SLEEP_LINE)
+    }
+
+    /// `english` as it is kept, with the words its sound says: the owner's
+    /// when kept, else the English.
+    fn kept_with_words(&self, english: &'static str) -> Option<(Vec<i16>, &'static str)> {
+        self.owners_words(english)
+            .and_then(|(_, words)| Some((self.kept(words)?, words)))
+            .or_else(|| Some((self.kept(english)?, english)))
     }
 
     /// The replug's line (`pai_msgs::BACK_LINE`, #9036) if kept: the
     /// owner's words when kept, else the English. Never rendered here.
-    pub fn back_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(pai_msgs::BACK_LINE)
-            .or_else(|| self.kept(pai_msgs::BACK_LINE))
+    pub fn back_line(&self) -> Option<(Vec<i16>, &'static str)> {
+        self.kept_with_words(pai_msgs::BACK_LINE)
     }
 
     /// Each of `lines` rendered and kept, unless it is already: every one
@@ -1247,6 +1256,28 @@ const MARKS: [&[char]; 2] = [&['.', '!', '?'], &[',', ';', ':']];
 /// then clause ends, then between words, every word kept in its order.
 pub fn pieces(line: &str) -> Vec<String> {
     split(line, &MARKS)
+}
+
+/// `line` cut where its `pieces` are, with every space of its own that
+/// they leave out: a character of `line` has the same place in these.
+pub fn as_written(line: &str, pieces: &[String]) -> Vec<String> {
+    let mut rest = line;
+    let last = pieces.len().saturating_sub(1);
+    let cut = pieces.iter().enumerate().map(|(at, piece)| {
+        let mut owed = piece.chars().filter(|c| !c.is_whitespace()).count();
+        let end = rest
+            .char_indices()
+            .find(|(_, c)| {
+                let over = owed == 0 && !c.is_whitespace();
+                owed -= usize::from(owed > 0 && !c.is_whitespace());
+                over
+            })
+            .map_or(rest.len(), |(end, _)| end);
+        let (own, after) = rest.split_at(if at == last { rest.len() } else { end });
+        rest = after;
+        own.to_owned()
+    });
+    cut.collect()
 }
 
 /// `text` within [`MOST_PIECE_CHARS`]: whole when it fits, else its units
@@ -2026,7 +2057,10 @@ mod tests {
         );
         assert_eq!(
             cache.back_line(),
-            Some(vec![pai_msgs::BACK_LINE.len() as i16; 2_400])
+            Some((
+                vec![pai_msgs::BACK_LINE.len() as i16; 2_400],
+                pai_msgs::BACK_LINE
+            ))
         );
         assert_eq!(calls.load(Ordering::SeqCst), 5, "kept never renders");
     }

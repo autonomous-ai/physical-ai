@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "timer", "first_ms": 900, "every_ms": 60,
+     "say": "One minute, starting now.",
+     "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
+    {"role": "tool", "first_ms": 400, "say": "It's set."},
+    {"when": "think", "first_ms": 3500, "say": "This one comes past three seconds, on purpose."},
+    {"when": "relay down", "first_ms": 200, "status": 503},
+    {"again": true, "first_ms": 700, "say": "Sorry, could you say that again?"}
+  ]
+}

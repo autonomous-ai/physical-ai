@@ -55,7 +55,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--services-outside' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--services-outside' || arg === '--brain' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -82,8 +82,8 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
 // Whether the real voice has the keys its route needs, from `pai-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
-// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
-// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
+// `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`, `own.deepgram` and `own.elevenlabs` or
+// `own.openai`). A lamp told it without them has no voice, whatever the flag says. pai-sim refuses the bare `--real-voice` (Live).
 export function voiceKeySet(text, route = 'second') {
   const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
   if (route === 'live') return set('main.gemini');

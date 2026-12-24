@@ -352,6 +352,7 @@ fn the_faces_page_reads_names_and_removes_one() {
         faces: Some(pai_cloud::faces::Eyes {
             who: who.clone(),
             memory: None,
+            memory_on_bus: false,
         }),
         schedule: None,
         update_page: false,
@@ -639,6 +640,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         faces: Some(pai_cloud::faces::Eyes {
             who: who.clone(),
             memory: None,
+            memory_on_bus: false,
         }),
         schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
         update_page: false,

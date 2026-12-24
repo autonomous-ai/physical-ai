@@ -288,7 +288,7 @@ fn scope(request: u64, snapshot: ScopeSnapshot) -> RequestScope {
 }
 
 fn keep(memory: &Memory, scope: &RequestScope, text: &str) -> Value {
-    let runner = super::scoped_tool_runner(memory.settings(), None, None, false);
+    let runner = super::scoped_tool_runner(memory.settings(), None, None);
     let lease = scope.lease();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -307,7 +307,7 @@ fn keep(memory: &Memory, scope: &RequestScope, text: &str) -> Value {
 /// line no test here holds, and which with no line held asks which instead
 /// of taking the newest keep (C134).
 fn forget(memory: &Memory, scope: &RequestScope) -> Value {
-    let runner = super::scoped_tool_runner(memory.settings(), None, None, false);
+    let runner = super::scoped_tool_runner(memory.settings(), None, None);
     let lease = scope.lease();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

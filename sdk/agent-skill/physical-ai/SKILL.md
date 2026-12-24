@@ -1,6 +1,6 @@
 ---
 name: physical-ai
-description: Write, test and debug Python programs for a PhysicalAI robot or desk lamp using the pai command, ROBOT, bus topics, bridge services and actions. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
+description: Write, test and debug Python programs for a PhysicalAI robot or desk lamp using the pai command, ROBOT, bus topics and bridge services. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
 ---
 
 # Program a robot with pai
@@ -36,7 +36,7 @@ pai topic sub room/presence --once
 |---|---|---|
 | State or an event | `pai.latest` for kept state, `pai.listen` for a stream | Read the field you need. Subscribe before sending an event. |
 | A request with a reply | `pai.call("voice/say", {"text": "Hello"})` | Check `outcome`. A reply can report refusal. |
-| A named action | Discover with `actions/tools` and invoke through `actions/call` | Check `ok` and observe the resulting state. |
+| A named lamp function (the `actions/call` service) | Discover with `actions/tools` and invoke through `actions/call` | Check `ok` and observe the resulting state. |
 | A gesture that must finish | `pai.gesture("nod", priority="skill", source="skill:desk")` | Check `state`. Sending `body/mood` alone proves only delivery. |
 
 For a new target, start with this read-only probe.
@@ -67,7 +67,7 @@ A light action changes the person's setting and can outlast your program.
 ## Read only what the task needs
 
 - [Bridge](references/bridge.md) for discovery, topic kinds, wire format and custom publications.
-- [Calls and actions](references/api.md) for request shapes and completion signals.
+- [Services](references/api.md) for request shapes and completion signals.
 - [Patterns](references/patterns.md) for presence transitions and temporary feedback.
 - [Camera](references/camera.md) for permission and simulated frames.
 - [Outcomes](references/outcomes.md) for refusals, timeouts and recovery.

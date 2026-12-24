@@ -32,6 +32,7 @@ on:
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
+      - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
       - 'os/docs/control*'
@@ -41,7 +42,9 @@ on:
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   push:
-    branches: [lamp-voice, main]
+    # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
+    # A newer merge waits for the running one (concurrency, below), so each run finishes.
+    branches: [lamp-voice, main, first/brain-v3]
     paths:
       - 'skills/**'
       - 'sdk/bridge/**'
@@ -59,6 +62,7 @@ on:
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
+      - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
       - 'os/docs/control*'
@@ -74,7 +78,7 @@ permissions:
 
 concurrency:
   group: lampos-sim-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.ref != 'refs/heads/first/brain-v3' }}
 
 jobs:
   sim:
@@ -87,6 +91,7 @@ jobs:
         run: |
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
+          # A mirror can also stall without failing (a clippy run sat here for its whole 45 minutes, 20 Dec): update gets three minutes.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
           # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
           # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
@@ -95,7 +100,7 @@ jobs:
             [ "${s##*/}" = ubuntu.sources ] && continue
             grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
-          if ! sudo apt-get --error-on=any update; then
+          if ! sudo timeout -k 10 180 apt-get --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
             # take the first mirror outside that domain that serves this release.
             if [ "$(dpkg --print-architecture)" = amd64 ]; then
@@ -165,7 +170,7 @@ jobs:
   # PR runs and train 1044 waited 50 min for one. A failure here is reported on the Queue and fixed after.
   sim-macos:
     name: lampOS virtual lamp — lamp-sim builds and tests on macOS arm64
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/first/brain-v3'  # macOS runners are few; no pull request runs it
     runs-on: macos-15
     timeout-minutes: 60
     steps:

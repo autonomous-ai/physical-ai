@@ -1,0 +1,4 @@
+thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
+thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
+thought/said_to_me.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
+thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters

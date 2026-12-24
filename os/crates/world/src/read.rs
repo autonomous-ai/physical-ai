@@ -2,13 +2,31 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
+use crate::contract::{
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, MoodSeen,
+    RobotOutcome,
+};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    Faces, HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, VoiceArrival, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
+    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
+    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
+    MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, StoodUp, StopHeard,
+    SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The body's name on the bus, the only sender of `body/hand` taken.
+pub const BODY: &str = "body";
+
+/// `light/show`'s one writer, as the ring and the stream name it.
+pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+
+/// What the ring drew at rest, said on change and each second by the
+/// voice's ring worker, and not at all while it draws something else.
+pub const LIGHT_DRAWN: &str = "light/drawn";
 
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
@@ -17,10 +35,32 @@ pub const MOST_AT_ONCE: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     Faces,
+    /// Where somebody whose face is out of the picture is.
+    Bodies,
     Familiar,
     Presence,
     Room,
+    /// The first sign of the lamp's name, while it is still being said.
+    NameRising,
     NameHeard,
+    /// The slide, and a press that says stop.
+    Controls,
+    /// Any press.
+    Press,
+    /// Where a hand is on the lamp now.
+    Hands,
+    StopHeard,
+    /// Whether the camera may be open now.
+    Camera,
+    /// `light/command`: the light a person set.
+    OwnLight,
+    /// `body/now`, from the body alone.
+    BodyNow,
+    /// `room/activity` and `room/stood_up`, from the eyes.
+    Desk,
+    StoodUp,
+    /// `controls/pet`.
+    Pat,
     VoiceState,
     Heard,
     Said,
@@ -31,17 +71,85 @@ pub enum Input {
     Privacy,
     Tasks,
     Due,
-    Arrival,
     Sound,
+    /// Brain v3: the body's gestures, for the outcome bridge.
+    Gesture,
+    /// Brain v3: the command servers' receipts, for the outcome bridge.
+    Action,
+    /// Brain v3: `body/posture`.
+    Posture,
+    /// Brain v3: `controls/touch`.
+    Touch,
+    /// Brain v3: `air/state`.
+    Air,
+    /// Brain v3: `hearing/turn`.
+    HearingTurn,
+    /// Brain v3: `hearing/line`, a line over: what was said goes to `happened` alone.
+    HearingLine,
+    /// Brain v3: `call/verdict`, whether a line was for the lamp.
+    Verdict,
+    /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
+    Forgot,
+    ForgotOne,
+    /// Brain v3: an actor's own `robot/outcome`.
+    Outcome,
+    /// Brain v3: `mind/decision`, the cause of the reply to a line.
+    Decision,
+    /// Brain v3: `mood/state`, the feeling.
+    Mood,
+    /// Brain v3: `robot/health`.
+    Health,
+    /// Brain v3: `skills/impulses`, what the lamp waits on.
+    Impulses,
+    /// Brain v3: `gate/hold`.
+    GateHold,
+    /// Brain v3: `attention/focus`, who the lamp attends to.
+    Focus,
+    /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
+    /// (contract 0.5, #10529).
+    DoingNow,
+    /// `consent/state`, from its one writer only: the seen-activity yes that
+    /// [`Input::DoingNow`] is read under.
+    Consent,
+    /// Brain v3: `body/hand`, a hand on the body, from the body alone
+    /// (contract 0.10).
+    Hand,
+    /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.144).
+    Motors,
+    /// Brain v3: `mind/state`, what the mind says of itself (contract 0.152).
+    Mind,
+    /// Brain v3: `humans/gestures`, a hand raised to the lamp.
+    HandRaised,
+    /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
+    Sudden,
+    /// Brain v3: `light/show`, the light at rest and who asked for it, from
+    /// `pai-light` alone (contract 0.115).
+    LightShow,
+    /// Brain v3: `light/drawn`, what the ring drew.
+    LightDrawn,
+    /// Brain v3: `light/state`, the person's own light as the ring keeps it.
+    LightState,
 }
 
 impl Input {
-    pub const ALL: [Input; 17] = [
+    pub const ALL: [Input; 55] = [
         Input::Faces,
+        Input::Bodies,
         Input::Familiar,
         Input::Presence,
         Input::Room,
+        Input::NameRising,
         Input::NameHeard,
+        Input::Controls,
+        Input::Press,
+        Input::Hands,
+        Input::StopHeard,
+        Input::Camera,
+        Input::OwnLight,
+        Input::BodyNow,
+        Input::Desk,
+        Input::StoodUp,
+        Input::Pat,
         Input::VoiceState,
         Input::Heard,
         Input::Said,
@@ -52,16 +160,104 @@ impl Input {
         Input::Privacy,
         Input::Tasks,
         Input::Due,
-        Input::Arrival,
         Input::Sound,
+        Input::Gesture,
+        Input::Action,
+        Input::Posture,
+        Input::Touch,
+        Input::Air,
+        Input::HearingTurn,
+        Input::HearingLine,
+        Input::Verdict,
+        Input::Forgot,
+        Input::ForgotOne,
+        Input::Outcome,
+        Input::Decision,
+        Input::Mood,
+        Input::Health,
+        Input::Impulses,
+        Input::GateHold,
+        Input::Focus,
+        Input::DoingNow,
+        Input::Consent,
+        Input::Hand,
+        Input::Motors,
+        Input::Mind,
+        Input::HandRaised,
+        Input::Sudden,
+        Input::LightShow,
+        Input::LightDrawn,
+        Input::LightState,
     ];
 
-    pub fn topic_and_type(self) -> (&'static str, &'static str) {
+    /// The only senders a topic is taken from, when it names them: the
+    /// consents come from the voice alone (`ConsentState::WRITERS`), and
+    /// whose light it is from `pai-light` alone, as the ring takes it, and
+    /// what the mind says of itself from the program that thinks. Off Linux
+    /// no sender is named, so there these two are taken as they come.
+    pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
         match self {
+            Input::Consent => Some(ConsentState::WRITERS),
+            Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
+            // One that says stop stops every motor: `pai-gate` takes it from here.
+            Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
+            Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
+            Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
+            Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
+            _ => None,
+        }
+    }
+
+    /// Its topic, and the type it is read as. The contract's topics not yet
+    /// in `pai_msgs` are read untyped: a type name of ours that differs from
+    /// their writer's would stop pai-world at its start
+    /// (`Bus::subscribe_typed`), so each message is read by its shape.
+    pub fn topic_and_type(self) -> (&'static str, Option<&'static str>) {
+        let (topic, type_name) = match self {
+            Input::Posture => return (BodyPosture::TOPIC, None),
+            Input::Motors => return (BodyMotors::TOPIC, None),
+            Input::Mind => return (MindState::TOPIC, None),
+            Input::HearingTurn => return (HearingTurn::TOPIC, None),
+            Input::HearingLine => return (HearingLine::TOPIC, None),
+            Input::Outcome => return (RobotOutcome::TOPIC, None),
+            Input::Decision => return (MindDecision::TOPIC, None),
+            Input::Focus => return (FocusSeen::TOPIC, None),
+            Input::Impulses => return (Impulses::TOPIC, None),
+            Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
+            Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
+            Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
+            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
+            Input::Health => (Health::TOPIC, Health::TYPE),
+            Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
+            Input::Action => (ActionDone::TOPIC, ActionDone::TYPE),
+            Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
+            Input::Air => (AirState::TOPIC, AirState::TYPE),
+            Input::Hand => (Hand::TOPIC, Hand::TYPE),
+            Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
+            Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
+            Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
+            Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
+            Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
+            Input::Bodies => (Bodies::TOPIC, Bodies::TYPE),
+            Input::Controls => (ControlsState::TOPIC, ControlsState::TYPE),
+            Input::Press => (ControlGesture::TOPIC, ControlGesture::TYPE),
+            Input::Hands => (TouchState::TOPIC, TouchState::TYPE),
+            Input::StopHeard => (StopHeard::TOPIC, StopHeard::TYPE),
+            Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
+            Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
+            Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
+            Input::Desk => (RoomActivity::TOPIC, RoomActivity::TYPE),
+            Input::StoodUp => (StoodUp::TOPIC, StoodUp::TYPE),
+            Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
             Input::Room => (RoomState::TOPIC, RoomState::TYPE),
+            Input::NameRising => (NameHeard::RISING_TOPIC, NameHeard::TYPE),
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Heard => (Speech::TOPICS[0], Speech::TYPE),
@@ -73,9 +269,9 @@ impl Input {
             Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
-            Input::Arrival => (VoiceArrival::TOPIC, VoiceArrival::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
-        }
+        };
+        (topic, Some(type_name))
     }
 }
 
@@ -138,7 +334,13 @@ pub fn feed(
     clock: Clock<'_>,
     counts: &mut Counts,
 ) {
-    let at = message.header.at_us;
+    // The body and the air sensor stamp by the time since they started
+    // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
+    // beside the others' times and `now_us`: theirs are taken as they come.
+    let at = match input {
+        Input::Gesture | Input::Hand | Input::Motors | Input::Air => clock.now_us,
+        _ => message.header.at_us,
+    };
     // The first state of a voice begun again: the one before it is gone,
     // with the window it kept.
     if message.publisher_restarted && input == Input::VoiceState {
@@ -146,7 +348,27 @@ pub fn feed(
     }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
-        Input::Faces => message.parse::<Faces>().map(|v| world.faces(&v, at)),
+        Input::Faces => message.parse::<FacesAged>().map(|v| {
+            world.eyes_boot(&message.header.boot);
+            world.faces(&v.faces, at);
+            world.signals.faces(&v, at);
+            if let Some(age_ms) = v.age_ms {
+                world.picture(at.saturating_sub(u64::from(age_ms) * 1_000));
+            }
+        }),
+        Input::Bodies => message.parse::<Bodies>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.bodies(&v, at);
+            }
+        }),
+        Input::Controls => message.parse::<ControlsState>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.controls(&v, at);
+            }
+        }),
+        Input::NameRising => message
+            .parse::<NameHeard>()
+            .map(|v| world.signals.name(&v, false, at)),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),
@@ -154,7 +376,10 @@ pub fn feed(
             .parse::<RoomPresence>()
             .map(|v| world.presence(&v, at)),
         Input::Room => message.parse::<RoomState>().map(|v| world.room(&v, at)),
-        Input::NameHeard => message.parse::<NameHeard>().map(|_| world.name_heard(at)),
+        Input::NameHeard => message.parse::<NameHeard>().map(|v| {
+            world.signals.name(&v, true, at);
+            world.name_heard(at);
+        }),
         Input::VoiceState => message
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
@@ -165,11 +390,167 @@ pub fn feed(
             .parse::<VoicePlayout>()
             .map(|v| world.playout(&v, at)),
         Input::Turn => message.parse::<VoiceTurn>().map(|v| world.turn(&v, at)),
-        Input::Mute => message.parse::<VoiceMute>().map(|v| world.mute(&v, at)),
+        Input::Mute => message.parse::<VoiceMute>().map(|v| {
+            world.signals.mute(&v, at);
+            world.mute(&v, at);
+        }),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
-        Input::Due => message.parse::<ScheduleDue>().map(|v| world.due(&v, at)),
-        Input::Arrival => message.parse::<VoiceArrival>().map(|_| world.arrival(at)),
+        Input::Due => message.parse::<ScheduleDue>().map(|v| {
+            world.signals.due(&v);
+            world.due(&v, at);
+        }),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
+        Input::Gesture => message
+            .parse::<BodyGesture>()
+            .map(|v| world.gesture(&v, at)),
+        Input::Action => match ActionDone::from_message(message) {
+            Ok(done) => {
+                world.action(&done, at);
+                Ok(())
+            }
+            Err(_) => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
+        Input::Posture => message
+            .parse::<BodyPosture>()
+            .map(|v| world.posture(&v, at)),
+        Input::Touch => message.parse::<TouchEvent>().map(|v| {
+            world.signals.touch(&v);
+            world.touch(&v, at);
+        }),
+        Input::Press => message
+            .parse::<ControlGesture>()
+            .map(|v| world.signals.press(&v)),
+        Input::Hands => message.parse::<TouchState>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.held(&v, at);
+            }
+        }),
+        Input::StopHeard => message.parse::<StopHeard>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.stop_heard(&v, at);
+            }
+        }),
+        Input::Camera => message
+            .parse::<CameraPermit>()
+            .map(|v| world.signals.camera(&v, at)),
+        Input::BodyNow => message.parse::<BodyNow>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.body_now(&v, at);
+            }
+        }),
+        Input::Desk => message.parse::<RoomActivity>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.desk(&v, at);
+            }
+        }),
+        Input::StoodUp => message
+            .parse::<StoodUp>()
+            .map(|v| world.signals.stood_up(&v, at)),
+        Input::Pat => message.parse::<HeadPet>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.pat(&v, at);
+            }
+        }),
+        Input::OwnLight => message.parse::<Light>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.own_light(&v);
+            }
+        }),
+        Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
+        // The body alone says where a hand is, as pai-controls reads it
+        // (`touch_runtime::pushed_now`): anyone else's is passed over.
+        Input::Hand | Input::Motors if message.header.source != BODY => {
+            counts.unreadable += 1;
+            return;
+        }
+        Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
+        Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
+        Input::Mind => message
+            .parse::<MindState>()
+            .map(|v| world.signals.mind(v, at)),
+        Input::HandRaised => message
+            .parse::<HumanGesture>()
+            .map(|v| world.gesture_seen(&v, at)),
+        Input::Sudden => message.parse::<SuddenSound>().map(|v| {
+            world.signals.sudden(&v, at);
+            eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
+        }),
+        // Said by the voice (`pai-voice`'s `hearing.rs`).
+        Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
+            world.signals.turn(&v, at);
+            world.hearing_turn(&v, at);
+        }),
+        Input::HearingLine => message
+            .parse::<LineSeen>()
+            .map(|v| world.hearing_line(&v, at))
+            .and_then(|()| message.parse::<HearingLine>())
+            .map(|v| {
+                if v.check().is_ok() {
+                    world.line_over(&v, at);
+                }
+            }),
+        Input::Verdict => message.parse::<CallVerdict>().map(|v| {
+            if v.check().is_ok() {
+                world.verdict(&v);
+            }
+        }),
+        // By the clock here, whatever memory's own is: what was read by now is from before it.
+        Input::Forgot => message
+            .parse::<MemoryForgot>()
+            .map(|_| world.forget(clock.now_us)),
+        Input::ForgotOne => message
+            .parse::<MemoryForgotOne>()
+            .map(|_| world.forget(clock.now_us)),
+        Input::Mood => message.parse::<MoodSeen>().map(|v| {
+            world.mood(&v, at);
+            if let Ok(whole) = message.parse::<MoodState>() {
+                world.signals.mood(&whole, at);
+            }
+        }),
+        Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
+        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
+        Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
+        Input::LightShow => message.parse::<LightShow>().map(|v| {
+            if v.check().is_ok() {
+                world.light_show(&v, at, clock.now_us, clock.now_unix_ms);
+            }
+        }),
+        Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
+        Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
+        Input::DoingNow => message
+            .parse::<HumanDoingNow>()
+            .map(|v| world.doing_now(&v, at)),
+        Input::Consent => match message.parse::<ConsentState>() {
+            Ok(consent) if consent.check().is_ok() => {
+                world.consent(&consent, at);
+                Ok(())
+            }
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
+        Input::Decision => message.parse::<MindDecision>().map(|v| {
+            if v.check().is_ok() {
+                world.decision(&v);
+            }
+        }),
+        // What pai-world published itself it took in as it made it.
+        Input::Outcome if message.header.source == crate::OUTCOMES => return,
+        Input::Outcome => match message.parse::<RobotOutcome>() {
+            Ok(outcome) if outcome.check().is_ok() => {
+                world.outcome(&outcome);
+                Ok(())
+            }
+            _ => {
+                counts.unreadable += 1;
+                return;
+            }
+        },
     };
     match read {
         Ok(()) => counts.received += 1,
@@ -217,10 +598,11 @@ fn slide(world: &mut World, message: &Message, clock: Clock<'_>, counts: &mut Co
 /// `input`'s source is gone now. The states said only when they change,
 /// whose publishers say they are alive between changes, are not known
 /// without them; the rest are events, or run out by their own age.
-fn gone(world: &mut World, input: Input, now_us: u64) {
+pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Room => world.room_gone(),
+        Input::Camera => world.signals.camera_gone(),
         _ => {}
     }
 }
@@ -233,6 +615,27 @@ pub fn look(
     boot: Option<&str>,
     counts: &mut Counts,
 ) -> bool {
+    look_on(world, ears, boot, counts, &|| (monotonic_us(), unix_ms()))
+}
+
+/// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
+/// host's, or the virtual lamp's scripted desk's (`--clock-file`, Brain v3's
+/// rig), so a message stamped on the desk's clock is judged on it.
+pub fn look_on(
+    world: &mut World,
+    ears: &mut [(Input, Subscriber)],
+    boot: Option<&str>,
+    counts: &mut Counts,
+    now: &dyn Fn() -> (u64, u64),
+) -> bool {
+    let clock = |boot| {
+        let (now_us, now_unix_ms) = now();
+        Clock {
+            boot,
+            now_us,
+            now_unix_ms,
+        }
+    };
     let mut any = false;
     for (input, subscriber) in ears.iter_mut() {
         let input = *input;
@@ -246,7 +649,7 @@ pub fn look(
                     if input == Input::Privacy {
                         newest_slide = Some(message);
                     } else {
-                        feed(world, input, &message, Clock::now(boot), counts);
+                        feed(world, input, &message, clock(boot), counts);
                     }
                 }
                 Ok(None) => break,
@@ -257,7 +660,7 @@ pub fn look(
             }
         }
         if let Some(message) = newest_slide {
-            feed(world, input, &message, Clock::now(boot), counts);
+            feed(world, input, &message, clock(boot), counts);
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
@@ -269,7 +672,7 @@ pub fn look(
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
         if gone_now {
-            gone(world, input, monotonic_us());
+            gone(world, input, now().0);
         }
     }
     any

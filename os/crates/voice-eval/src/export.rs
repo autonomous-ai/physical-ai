@@ -130,8 +130,8 @@ const POLICY_KEYS: &[&str] = &[
 /// a journal line left out is counted under one of these, else `other`, so
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
+    "pai-act",
     "pai-actions",
-    "pai-addons",
     "pai-air",
     "pai-air-clock",
     "pai-app",
@@ -139,9 +139,11 @@ const PARTS: &[&str] = &[
     "pai-apps-manage",
     "pai-apps-folders",
     "pai-apps-start",
+    "pai-attention",
     "pai-body",
     "pai-body-port",
     "pai-bridge",
+    "pai-call",
     "pai-cloud",
     "pai-control",
     "pai-controls",
@@ -149,31 +151,37 @@ const PARTS: &[&str] = &[
     "pai-expression",
     "pai-eyes",
     "pai-eyes-camera-helper",
+    "pai-gate",
     "pai-health",
     "pai-keeper-restart",
+    "pai-learn",
+    "pai-light",
     "pai-memory",
-    "pai-mood",
+    "pai-mind",
     "pai-name",
     "pai-npu",
     "pai-peek",
     "pai-phonon",
     "pai-play",
-    "pai-policy",
+    "pai-posture",
     "pai-records",
     "pai-region",
     "pai-schedule",
+    "pai-search",
     "pai-seen",
     "pai-selftest",
     "pai-services",
     "pai-setup",
     "pai-setup-change",
     "pai-setup-keys",
+    "pai-setup-language",
     "pai-setup-recover",
     "pai-setup-reset",
     "pai-setup-wifi",
     "pai-setup-wifi-restore",
     "pai-skills",
     "pai-tasks",
+    "pai-thought",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",
@@ -477,11 +485,17 @@ struct Entry {
     voice_invocation: Option<String>,
 }
 
+/// Parts no product unit has now, whose saved journals are still read: a run
+/// of a build that had them (today's product build runs `pai-policy`, removed
+/// on Brain v3 on 20 Dec 2026; Brain v3's own builds ran `pai-choice` until
+/// 23 Dec 2026) exports as before.
+const RETIRED_PARTS: &[&str] = &["pai-choice", "pai-policy"];
+
 /// A saved journal can predate the rename. Return only a shipped tag,
 /// never an arbitrary identifier supplied by the journal.
 fn journal_part(tag: &str) -> Option<&'static str> {
     let legacy = tag.strip_prefix("lamp-");
-    PARTS.iter().copied().find(|part| {
+    PARTS.iter().chain(RETIRED_PARTS).copied().find(|part| {
         *part == tag || legacy.is_some_and(|old| part.strip_prefix("pai-") == Some(old))
     })
 }
@@ -686,11 +700,28 @@ const VOICE_STATE_TOPIC: &str = "voice/state";
 /// `pai_msgs::Voice`, as the bus writes it.
 const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"];
 
+/// What a left-out message on `topic` is counted under. A person's own topic holds memory's id for
+/// them, so all of those are one count.
+fn counted_under(topic: &str) -> &str {
+    if BUS_TOPICS.contains(&topic) {
+        topic
+    } else if pai_msgs::of_a_person(topic) {
+        pai_msgs::PEOPLE_TOPICS
+    } else {
+        "other"
+    }
+}
+
 /// The lampOS bus topics a left-out message is counted under: every
 /// `TOPIC` in `crates/msgs` (a test holds this to them) and the few the parts
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "act/ask/reply",
+    "act/ask/request",
+    "act/now",
+    "act/request",
+    "act/turns",
     "actions/coverage",
     "actions/done",
     "addon/ask",
@@ -717,8 +748,15 @@ const BUS_TOPICS: &[&str] = &[
     "body/gesture",
     "body/hand",
     "body/joint_states",
+    "body/lease",
     "body/limits",
     "body/mood_command",
+    "body/motors",
+    "body/move/reply",
+    "body/move/request",
+    "body/now",
+    "body/posture",
+    "body/request",
     "body/stand_asked",
     "body/unplug_request",
     "body/unplug_state",
@@ -728,7 +766,11 @@ const BUS_TOPICS: &[&str] = &[
     "brain/events",
     "brain/reply",
     "brain/turn",
+    "call/verdict",
+    "camera/decoded",
     "camera/image",
+    "camera/ring/reply",
+    "camera/ring/request",
     "character/energy",
     "chat/in",
     "chat/out",
@@ -755,13 +797,23 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "gate/ask_stop/reply",
+    "gate/ask_stop/request",
+    "gate/hold",
+    "gate/senses",
+    "gate/stop",
     "goals/set",
     "goals/state",
+    "hearing/line",
+    "hearing/turn",
     "humans/bodies/tracked",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_now",
     "humans/doing_seen",
+    "humans/faces/gaze",
+    "humans/faces/marks",
+    "humans/faces/speaking",
     "humans/faces/tracked",
     "humans/familiar",
     "humans/gestures",
@@ -769,9 +821,21 @@ const BUS_TOPICS: &[&str] = &[
     "humans/hands/wanted",
     "humans/posture",
     "humans/seems",
+    "learn/notes",
+    "memory/ahead",
+    "mind/decision",
+    "mind/hear/reply",
+    "mind/hear/request",
+    "mind/moment/reply",
+    "mind/moment/request",
+    "mind/state",
+    "mind/turn",
+    "mind/words/reply",
+    "mind/words/request",
     "robot/did",
     "robot/health",
     "robot/online",
+    "robot/outcome",
     "robot/pause",
     "robot/selftest",
     "robot/shutdown_request",
@@ -782,10 +846,14 @@ const BUS_TOPICS: &[&str] = &[
     "light/outranked",
     "light/reached",
     "light/request",
+    "light/show",
     "light/state",
     "light/test",
+    "memory/pages",
+    pai_msgs::PEOPLE_TOPICS,
     "memory/rules",
     "memory/forgot",
+    "memory/forgot_one",
     "messages/out",
     "mic2/audio",
     "mic2/sleep_audio",
@@ -813,9 +881,18 @@ const BUS_TOPICS: &[&str] = &[
     "seen/opt_in",
     "selftest/speaker",
     "selftest/speaker/request",
+    "setup/language",
     "skills/ask",
+    "skills/brief/reply",
+    "skills/brief/request",
+    "skills/changed",
     "skills/events",
+    "skills/folder",
     "skills/holds",
+    "skills/impulses",
+    "skills/push_kept",
+    "skills/run/reply",
+    "skills/run/request",
     "skills/tools",
     "skills/tasks",
     "speaker/audio",
@@ -828,6 +905,8 @@ const BUS_TOPICS: &[&str] = &[
     "brain/run",
     "tasks/status",
     "tasks/step",
+    "thought/listening",
+    "thought/step",
     "update/check",
     "update/engine_install",
     "update/status",
@@ -837,9 +916,12 @@ const BUS_TOPICS: &[&str] = &[
     "voice/decision",
     "voice/exchange",
     "voice/heard",
+    "voice/level",
     "voice/line",
     "voice/link",
     "voice/mute",
+    "voice/now",
+    "voice/phrase",
     "voice/playout",
     "voice/privacy",
     "voice/progress",
@@ -847,12 +929,15 @@ const BUS_TOPICS: &[&str] = &[
     "voice/said",
     "voice/sound",
     "voice/state",
+    "voice/stt",
     "voice/timing",
     "voice/tone",
     "voice/turn",
     "voice/turn_record",
     "voice/turn_accounting",
     "voice/turn_time",
+    "world/doing",
+    "world/events",
     "world/state",
 ];
 
@@ -989,11 +1074,7 @@ fn bus_messages(
         }
         let header = &value["header"];
         let topic = header["topic"].as_str().unwrap_or_default();
-        let counted = if BUS_TOPICS.contains(&topic) {
-            topic
-        } else {
-            "other"
-        };
+        let counted = counted_under(topic);
         let (Some(at_us), Some(at_unix_ms)) =
             (header["at_us"].as_u64(), header["at_unix_ms"].as_u64())
         else {
@@ -2224,6 +2305,15 @@ mod tests {
         for topic in &named {
             assert!(BUS_TOPICS.contains(&topic.as_str()), "{topic}");
         }
+    }
+
+    #[test]
+    fn a_persons_topic_is_counted_without_their_id() {
+        for topic in ["memory/people/p_0123456789abcdef", "memory/people/anything"] {
+            assert_eq!(super::counted_under(topic), "memory/people");
+        }
+        assert_eq!(super::counted_under("memory/pages"), "memory/pages");
+        assert_eq!(super::counted_under("humans/known/annasmith"), "other");
     }
 
     /// #1119's "done when": a skill's case rebuilt from `export` output alone

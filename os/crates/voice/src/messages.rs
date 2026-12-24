@@ -16,8 +16,7 @@ use pai_msgs::{ChatIn, ChatOut, ChatPart};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// The provider workers' flag for it, after `--misheard-hum` and
-/// `--holding-answer`.
+/// The provider workers' flag for it, after `--holding-answer`.
 pub const FLAG: &str = "--messages";
 /// What the model is told beside the lamp's own system message.
 pub const NOTE: &str = "(For you to know, not to answer: this conversation is typed, in the Autonomous app on the person's phone, not spoken at the lamp. They may be in another room or away. Answer in text, briefly and as yourself; you can't see or hear them now, and nothing you write is said aloud.)";
@@ -280,7 +279,9 @@ impl Model for Chat {
                     ChatEvent::Reasoning(_)
                     | ChatEvent::Searched
                     | ChatEvent::Calling(_)
-                    | ChatEvent::Argued(..) => {}
+                    | ChatEvent::Argued(..)
+                    | ChatEvent::Line(_)
+                    | ChatEvent::Mark(..) => {}
                     ChatEvent::Done => break,
                 }
             }
@@ -667,7 +668,6 @@ mod tests {
             key: key.into(),
             note: note.into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short: None,

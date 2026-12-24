@@ -4,7 +4,7 @@ use pai_expression::{Catalogue, Engine, Input, LEAN, Output};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ControlIntent, ControlSource, Face, Faces, Gesture,
     JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
-    Speech, SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 use std::f64::consts::PI;
 use std::time::Instant;
@@ -20,23 +20,21 @@ fn catalogue() -> Catalogue {
     Catalogue::from_json(include_str!("../../alive-behaviours.json")).unwrap()
 }
 
-/// The same, falling asleep after one minute of nobody, to reach sleep soon.
-fn drowsy() -> Catalogue {
+/// [`catalogue`] with the head's limits as the product has them (0.13 up or
+/// down): what the lamp feels is sized for those.
+fn on_the_product() -> Catalogue {
+    let product = Catalogue::from_json(include_str!(
+        "../../../../deploy/product/settings/expression.json"
+    ))
+    .unwrap();
     let mut value = catalogue();
-    value
-        .alive
-        .as_mut()
-        .unwrap()
-        .sleep
-        .as_mut()
-        .unwrap()
-        .nobody_us = MINUTE;
+    value.limits = product.limits;
     value.check().unwrap();
     value
 }
 
 fn speech_gated() -> Catalogue {
-    let mut value = drowsy();
+    let mut value = catalogue();
     value
         .alive
         .as_mut()
@@ -55,7 +53,7 @@ fn sleeping_with(catalogue: Catalogue) -> Lamp {
     lamp
 }
 
-/// The ring's resting breath at `now_us` (`crates/voice/src/ring_face.rs`).
+/// The ring's resting breath at `now_us` (`crates/ring-loop/src/ring_face.rs`).
 fn ring(now_us: u64) -> f64 {
     let seconds = (now_us % 3_600_000_000) as f64 / 1e6;
     0.5 - 0.5 * (2.0 * PI * seconds / 5.2).cos()
@@ -86,11 +84,8 @@ struct Lamp {
     session: &'static str,
     accepting_input: bool,
     turn: u64,
-    started: u64,
     /// What the eyes report every 600 ms; `None` while they are silent.
     faces: Option<Vec<Face>>,
-    /// The local minute of the day at `START`, told every minute.
-    minute: Option<u16>,
     /// The goals the body says for its five joints at a time (none by
     /// default).
     goals: fn(u64) -> Vec<f64>,
@@ -109,13 +104,11 @@ impl Lamp {
             engine: Engine::new(catalogue, true, CLOCK).unwrap(),
             sequence: 0,
             now,
-            started: now,
             state: Voice::Resting,
             session: "voice-one",
             accepting_input: true,
             turn: 1,
             faces: Some(vec![]),
-            minute: None,
             goals: |_| vec![],
             voice_silent: false,
         };
@@ -128,8 +121,9 @@ impl Lamp {
         lamp
     }
 
+    /// Mood says it sleeps (`mood/state`'s `asleep`).
     fn at_night(mut self) -> Self {
-        self.minute = Some(23 * 60 + 30);
+        self.engine.set_rule_asleep(Some(true));
         self
     }
 
@@ -172,6 +166,7 @@ impl Lamp {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
     }
 
@@ -188,16 +183,6 @@ impl Lamp {
             self.send(Input::Faces {
                 stamp,
                 value: Faces { faces },
-            });
-        }
-        if self.now.is_multiple_of(MINUTE)
-            && let Some(minute) = self.minute
-        {
-            let since = (self.now - self.started) / MINUTE;
-            let stamp = self.stamp();
-            self.send(Input::DayTime {
-                stamp,
-                minute: ((u64::from(minute) + since) % 1_440) as u16,
             });
         }
         self.engine.tick(self.now)
@@ -400,7 +385,6 @@ fn a_catalogue_without_alive_asks_nothing_of_a_resting_lamp() {
 fn at_rest_it_breathes_with_the_ring_and_only_lifts_its_head() {
     let mut lamp = Lamp::new(catalogue());
     lamp.run(SECOND, |_, _| {});
-    // The first drift comes no sooner than 30 s after the layer came in.
     let mut lowest: f64 = 0.0;
     lamp.run(20 * SECOND, |output, now| {
         let offsets = asked(output);
@@ -504,7 +488,27 @@ fn the_layer_comes_in_and_goes_out_within_its_blend() {
     });
 }
 
+/// #12872: at rest nothing moves by a clock. A quarter of an hour with
+/// nobody and nothing happening is the ring's breath and no more: no turn,
+/// no tilt, and the head back where it was at the end of each breath.
 #[test]
+fn at_rest_with_nothing_happening_only_the_breath_moves_it() {
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(SECOND, |_, _| {});
+    lamp.run(15 * MINUTE, |output, now| {
+        let offsets = asked(output);
+        assert!(named(output, "breathing"));
+        assert!(!named(output, "drifting"));
+        assert!(
+            (offsets.head_pitch - -0.03 * ring(now)).abs() < 1e-9,
+            "{offsets:?} at {now}"
+        );
+        assert_eq!((offsets.head_roll, offsets.base_yaw), (0.0, 0.0));
+    });
+}
+
+#[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
 fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
     let mut lamp = Lamp::new(catalogue());
     // Past the layer's coming in, which is quicker by design (0.35 s).
@@ -547,6 +551,30 @@ fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
     // 0.75 and 0.4 milliradians a tick. No leap anywhere.
     assert!(largest[0] <= 0.00075, "{largest:?}");
     assert!(largest[1] <= 0.00041, "{largest:?}");
+}
+
+#[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
+fn held_by_the_gate_no_drift_begins_and_the_breath_goes_on() {
+    // `gate/hold`'s `own` (the lamp asleep, Brain v3): a drift is the
+    // lamp's own act, so none begins while it holds. The breath is not
+    // started, it goes on, as a sleeping creature's does.
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(SECOND, |_, _| {});
+    lamp.engine.set_own_held(true);
+    let (mut drifted, mut breathed) = (false, false);
+    lamp.run(5 * MINUTE, |output, _| {
+        drifted |= named(output, "drifting");
+        breathed |= named(output, "breathing");
+    });
+    assert!(!drifted && breathed, "{drifted} {breathed}");
+    // Let go, it drifts again within the longest wait, 90 s.
+    lamp.engine.set_own_held(false);
+    let mut drifted = false;
+    lamp.run(95 * SECOND, |output, _| {
+        drifted |= named(output, "drifting")
+    });
+    assert!(drifted);
 }
 
 #[test]
@@ -656,11 +684,13 @@ fn a_close_face_that_moves_is_not_someone_working() {
 }
 
 #[test]
-fn late_at_night_with_nobody_there_it_falls_asleep_into_a_slow_breath() {
-    let mut lamp = Lamp::new(catalogue()).at_night();
-    lamp.run(14 * MINUTE, |output, _| {
+fn when_mood_sleeps_it_falls_asleep_into_a_slow_breath() {
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(16 * MINUTE, |output, _| {
         assert!(!named(output, "asleep") && !named(output, "falling asleep"));
     });
+    lamp = lamp.at_night();
+    let said = lamp.now;
     let mut falling = 0;
     let mut asleep_at = None;
     // Nodding off, the head goes no faster than the pose and the fading
@@ -682,10 +712,10 @@ fn late_at_night_with_nobody_there_it_falls_asleep_into_a_slow_breath() {
             asleep_at.get_or_insert(now);
         }
     });
-    // 15 minutes of nobody, then 4 s into the pose.
+    // Mood's word, then 4 s into the pose.
     let asleep_at = asleep_at.expect("asleep");
     assert!(largest <= 0.001, "{largest}");
-    assert!((15 * MINUTE..15 * MINUTE + 5 * SECOND).contains(&(asleep_at - START)));
+    assert!((4 * SECOND..5 * SECOND).contains(&(asleep_at - said)));
     assert_eq!(falling, 200, "four seconds of 20 ms ticks");
     // Asleep: the head a little bowed, lifting only with a slow breath,
     // nothing else.
@@ -700,7 +730,7 @@ fn late_at_night_with_nobody_there_it_falls_asleep_into_a_slow_breath() {
 
 #[test]
 fn asleep_a_bang_or_talk_in_the_room_does_not_wake_it() {
-    let mut lamp = Lamp::new(drowsy()).at_night();
+    let mut lamp = Lamp::new(catalogue()).at_night();
     assert!(lamp.sleep_within(2 * MINUTE));
     lamp.run(5 * SECOND, |_, _| {});
     lamp.sudden();
@@ -722,7 +752,7 @@ fn asleep_a_bang_or_talk_in_the_room_does_not_wake_it() {
 
 #[test]
 fn its_name_wakes_it_with_a_stretch_and_no_leap() {
-    let mut lamp = Lamp::new(drowsy()).at_night();
+    let mut lamp = Lamp::new(catalogue()).at_night();
     assert!(lamp.sleep_within(2 * MINUTE));
     lamp.run(10 * SECOND, |_, _| {});
     lamp.name();
@@ -764,8 +794,9 @@ fn its_name_wakes_it_with_a_stretch_and_no_leap() {
 /// while it sleeps, and no longer from the tick its name wakes it.
 #[test]
 fn the_nights_sleep_says_asleep_for_the_rings_face_until_it_wakes() {
-    let mut lamp = Lamp::new(drowsy()).at_night();
+    let mut lamp = Lamp::new(catalogue());
     assert_eq!(lamp.last(TICK).state.asleep, Some(false));
+    let mut lamp = lamp.at_night();
     assert!(lamp.sleep_within(2 * MINUTE));
     lamp.run(10 * SECOND, |output, _| {
         assert_eq!(output.state.asleep, Some(true));
@@ -780,7 +811,7 @@ fn the_nights_sleep_says_asleep_for_the_rings_face_until_it_wakes() {
 #[test]
 fn a_tap_a_stroke_a_reminder_or_its_own_answer_wake_it() {
     let wakes = |act: &dyn Fn(&mut Lamp)| {
-        let mut lamp = Lamp::new(drowsy()).at_night();
+        let mut lamp = Lamp::new(catalogue()).at_night();
         assert!(lamp.sleep_within(2 * MINUTE));
         act(&mut lamp);
         named(&lamp.last(2 * TICK), "waking")
@@ -813,7 +844,7 @@ fn a_tap_a_stroke_a_reminder_or_its_own_answer_wake_it() {
 
 #[test]
 fn the_same_reminder_wakes_it_once() {
-    let mut lamp = Lamp::new(drowsy()).at_night();
+    let mut lamp = Lamp::new(catalogue()).at_night();
     assert!(lamp.sleep_within(2 * MINUTE));
     lamp.due(7);
     assert!(named(&lamp.last(2 * TICK), "waking"));
@@ -828,77 +859,24 @@ fn the_same_reminder_wakes_it_once() {
 }
 
 #[test]
-fn a_face_at_night_lets_it_sleep_and_the_first_face_of_the_morning_wakes_it() {
-    let mut lamp = Lamp::new(drowsy());
-    // 05:57: asleep a minute later, still night.
-    lamp.minute = Some(5 * 60 + 57);
-    assert!(lamp.sleep_within(2 * MINUTE));
-    lamp.faces = Some(vec![face(0.1, 0.1, 0.1)]);
-    lamp.run(5 * SECOND, |output, _| assert!(named(output, "asleep")));
-    // Nobody again, past 06:00 (told on the minute), then the first person
-    // of the day.
-    lamp.faces = Some(vec![]);
-    lamp.run(3 * MINUTE, |output, _| assert!(named(output, "asleep")));
-    lamp.faces = Some(vec![face(0.1, 0.1, 0.1)]);
-    assert!(named(&lamp.last(SECOND), "waking"));
-}
-
-#[test]
-fn it_does_not_sleep_by_day_without_eyes_or_without_the_time() {
-    let stays_awake = |lamp: &mut Lamp| !lamp.sleep_within(5 * MINUTE);
-    // By day.
-    let mut day = Lamp::new(drowsy());
-    day.minute = Some(10 * 60);
-    assert!(stays_awake(&mut day));
-    // At night, but the eyes are silent: nobody cannot be said to be gone.
-    let mut blind = Lamp::new(drowsy()).at_night();
-    blind.faces = None;
-    assert!(stays_awake(&mut blind));
-    // At night with nobody, but no time of day was ever told.
-    let mut timeless = Lamp::new(drowsy());
-    assert!(stays_awake(&mut timeless));
-    // At night, with someone passing every ten minutes.
-    let mut visited = Lamp::new(catalogue()).at_night();
-    for _ in 0..3 {
-        visited.faces = Some(vec![face(0.1, 0.1, 0.1)]);
-        visited.run(SECOND, |_, _| {});
-        visited.faces = Some(vec![]);
-        assert!(!visited.sleep_within(10 * MINUTE));
-    }
-}
-
-#[test]
-fn energy_changes_the_size_and_pace_of_the_same_moves() {
+fn energy_changes_the_size_of_the_same_breath() {
     let breath_at = |energy: f32| {
         let mut value = catalogue();
         value.alive.as_mut().unwrap().energy = energy;
         value.check().unwrap();
         let mut lamp = Lamp::new(value);
         lamp.run(SECOND, |_, _| {});
-        // The breath alone, until the first drift.
         let mut lowest: f64 = 0.0;
-        let mut first_drift = None;
-        lamp.run(2 * MINUTE, |output, now| {
-            if named(output, "drifting") {
-                first_drift.get_or_insert(now - START);
-            }
-            if first_drift.is_none() {
-                lowest = lowest.min(asked(output).head_pitch);
-            }
+        lamp.run(2 * MINUTE, |output, _| {
+            lowest = lowest.min(asked(output).head_pitch);
         });
-        (lowest, first_drift.unwrap())
+        lowest
     };
-    let (quiet, quiet_drift) = breath_at(0.0);
-    let (lively, lively_drift) = breath_at(1.0);
+    let quiet = breath_at(0.0);
+    let lively = breath_at(1.0);
     // 0.7 and 1.3 times the breath's 0.03.
     assert!((quiet - -0.021).abs() < 1e-4, "{quiet}");
     assert!((lively - -0.039).abs() < 1e-4, "{lively}");
-    // The same drift, waited for 1.25 and 0.75 times as long.
-    let ratio = quiet_drift as f64 / lively_drift as f64;
-    assert!(
-        (ratio - 1.25 / 0.75).abs() < 0.02,
-        "{quiet_drift} {lively_drift}"
-    );
 }
 
 #[test]
@@ -964,13 +942,7 @@ fn the_catalogue_refuses_a_layer_that_could_twitch_or_reach_too_far() {
         .drift
         .high
         .base_yaw = 0.01));
-    // Sleep: no night, too soon, a pose too far.
-    assert!(refused(&|v| {
-        v.alive.as_mut().unwrap().sleep.as_mut().unwrap().night = [600, 600]
-    }));
-    assert!(refused(&|v| {
-        v.alive.as_mut().unwrap().sleep.as_mut().unwrap().nobody_us = 10_000_000
-    }));
+    // Sleep: a pose too far.
     assert!(refused(&|v| {
         v.alive
             .as_mut()
@@ -999,7 +971,7 @@ fn the_catalogue_refuses_a_layer_that_could_twitch_or_reach_too_far() {
 
 #[test]
 fn the_name_speech_switch_defaults_off_in_old_json_and_preserves_outputs() {
-    let mut json = serde_json::to_value(drowsy()).unwrap();
+    let mut json = serde_json::to_value(catalogue()).unwrap();
     json["alive"]["sleep"]
         .as_object_mut()
         .unwrap()
@@ -1053,19 +1025,6 @@ fn a_gated_name_without_person_speech_stays_asleep_and_reports_once() {
     lamp.name_at(onset, 0);
     let paused = lamp.activity_at(lamp.now, false);
     lamp.send(Input::Activity(paused));
-    let text = Speech {
-        text: "Lamp, are you there?".into(),
-        finished: true,
-        locale: Some("en_GB".into()),
-        request: Some(lamp.turn * 10 + 1),
-    };
-    let stamp = lamp.stamp();
-    lamp.send(Input::Heard {
-        stamp,
-        value: text.clone(),
-    });
-    let stamp = lamp.stamp();
-    lamp.send(Input::Said { stamp, value: text });
     lamp.sudden();
     lamp.stay_asleep_until(onset + 2 * SECOND + 300_000 - 1);
     assert!(lamp.engine.take_sleep_name_notices().is_empty());
@@ -2191,6 +2150,7 @@ fn drift_starts(goals: fn(u64) -> Vec<f64>, minutes: u64) -> Vec<u64> {
 /// begins within 30 s of the body moving by itself, seen on
 /// `body/joint_states`; a goal that jumps once is not such a move.
 #[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
 fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
     // Every 70 s the body lifts its head 0.08 rad and back over 3.2 s,
     // eased, as its `look_up` does.
@@ -2223,4 +2183,244 @@ fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
     let still = drift_starts(|_| vec![0.0; 5], 15);
     assert!(still.len() >= 9, "{still:?}");
     assert_eq!(drift_starts(leaping, 15), still);
+}
+
+/// Brain v3, the feeling in the head (`feeling.rs`): beside the same lamp
+/// that feels nothing, Mood's glad lifts and tilts the head by
+/// `feeling::HAPPY` once it has come in, lively lifts it by
+/// `feeling::EXCITED` and low lowers it by `feeling::SAD`, each named in the
+/// state while it shows, over the breath as deep as each has it.
+#[test]
+fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
+    use pai_expression::feeling;
+    let held_in = |felt: Option<pai_msgs::FeltKind>| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        let until_us = lamp.now + MINUTE;
+        lamp.engine
+            .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
+        lamp.run(5 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (
+                asked(output),
+                pai_msgs::FeltKind::NAMED
+                    .iter()
+                    .any(|(kind, _)| named(output, feeling::look(*kind).name)),
+            );
+        });
+        last
+    };
+    let (plain, named_plain) = held_in(None);
+    assert!(!named_plain);
+    for (kind, _) in pai_msgs::FeltKind::NAMED {
+        let shape = feeling::look(kind).pose;
+        let (felt, named_felt) = held_in(Some(kind));
+        assert!(named_felt, "{kind:?}");
+        // Held at the top of the breath, all the lamp feeling nothing shows.
+        assert!(
+            (felt.head_pitch - plain.head_pitch - shape.head_pitch).abs() < 1e-9,
+            "{kind:?}: {felt:?} beside {plain:?}"
+        );
+        assert!(
+            (felt.head_roll - plain.head_roll - shape.head_roll).abs() < 1e-9,
+            "{kind:?}"
+        );
+        assert_eq!(
+            (felt.base_yaw, felt.shoulder, felt.elbow),
+            (plain.base_yaw + shape.base_yaw, plain.shoulder, plain.elbow)
+        );
+    }
+}
+
+/// The feeling never shows while the lamp thinks: the head is exactly the
+/// thinking lamp's, glad or not.
+#[test]
+fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
+    use pai_expression::feeling;
+    let thinking_with = |glad: bool| {
+        let mut lamp = Lamp::new(catalogue());
+        lamp.run(SECOND, |_, _| {});
+        let until_us = lamp.now + MINUTE;
+        if glad {
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Happy,
+                until_us,
+            }));
+        }
+        lamp.voice(Voice::Thinking);
+        lamp.run(3 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (
+                asked(output),
+                named(output, feeling::look(pai_msgs::FeltKind::Happy).name),
+            );
+        });
+        last
+    };
+    assert_eq!(thinking_with(true), thinking_with(false));
+    assert!(!thinking_with(true).1);
+}
+
+/// While the lamp speaks the feeling holds the head still (the PM's
+/// finding on #11876, 20 Dec): beside the same lamp feeling nothing, the
+/// glad lamp's head differs by `feeling::HAPPY` at every tick of its first
+/// three seconds of speech, so nothing the feeling does moves the head
+/// under its words.
+#[test]
+fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
+    use pai_expression::feeling;
+    let speaking_with = |glad: bool| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Happy,
+                until_us,
+            }));
+        }
+        lamp.run(3 * SECOND, |_, _| {});
+        lamp.voice(Voice::Speaking);
+        let mut heads = Vec::new();
+        lamp.run(3 * SECOND, |output, _| {
+            let head = asked(output);
+            heads.push((head.head_pitch, head.head_roll));
+        });
+        heads
+    };
+    let plain = speaking_with(false);
+    let glad = speaking_with(true);
+    assert_eq!(plain.len(), glad.len());
+    for (at, (plain, glad)) in plain.iter().zip(&glad).enumerate() {
+        assert!(
+            (glad.0 - plain.0 - feeling::HAPPY.head_pitch).abs() < 1e-9
+                && (glad.1 - plain.1 - feeling::HAPPY.head_roll).abs() < 1e-9,
+            "tick {at}: glad {glad:?} beside plain {plain:?}"
+        );
+    }
+}
+
+/// Joy named as the lamp's answer begins shows with its words: within two
+/// seconds the glad lamp's head is `feeling::HAPPY` from the plain one's,
+/// having come there without a jump, and it stays there while it speaks.
+#[test]
+fn a_feeling_named_while_the_lamp_speaks_shows_with_its_words() {
+    use pai_expression::feeling;
+    let speaking_with = |glad: bool| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        lamp.run(3 * SECOND, |_, _| {});
+        lamp.voice(Voice::Speaking);
+        lamp.run(SECOND / 2, |_, _| {});
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Happy,
+                until_us,
+            }));
+        }
+        let mut heads = Vec::new();
+        lamp.run(4 * SECOND, |output, _| heads.push(asked(output).head_pitch));
+        heads
+    };
+    let (plain, glad) = (speaking_with(false), speaking_with(true));
+    let by: Vec<f64> = glad.iter().zip(&plain).map(|(g, p)| g - p).collect();
+    assert!(by[0].abs() < 0.002, "{}", by[0]);
+    assert!(by.windows(2).all(|two| (two[1] - two[0]).abs() < 0.002));
+    let in_by = by.len() / 2;
+    assert!(
+        by[in_by..]
+            .iter()
+            .all(|by| (by - feeling::HAPPY.head_pitch).abs() < 1e-9),
+        "{:?}",
+        &by[in_by..in_by + 3]
+    );
+}
+
+/// A hold on the lamp's own moves (`gate/hold` `move`, asked of
+/// `GateHold::holds`) gives the head back: the feeling is an own move, so
+/// the glad lamp's head is the plain lamp's; a hold on its own light alone
+/// keeps the feeling (voice-removals-b's P3 on #11977).
+#[test]
+fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
+    use pai_expression::feeling;
+    let resting_with = |glad: bool, moves: bool, light: bool| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        lamp.engine.set_own_held_by(moves, light);
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Happy,
+                until_us,
+            }));
+        }
+        lamp.run(4 * SECOND, |_, _| {});
+        let mut last = (BodyOffsets::ZERO, false);
+        lamp.run(SECOND, |output, _| {
+            last = (
+                asked(output),
+                named(output, feeling::look(pai_msgs::FeltKind::Happy).name),
+            );
+        });
+        last
+    };
+    assert_eq!(
+        resting_with(true, true, false),
+        resting_with(false, true, false)
+    );
+    assert!(!resting_with(true, true, false).1);
+    let (lit, named_lit) = resting_with(true, false, true);
+    let (plain, _) = resting_with(false, false, true);
+    assert!(named_lit);
+    assert!((lit.head_pitch - plain.head_pitch - feeling::HAPPY.head_pitch).abs() < 1e-9);
+}
+
+/// What a person sees over one breath, on the product's own catalogue: glad
+/// feelings hold the lamp taller than calm and heavy ones lower, by what the
+/// servos follow, and none changes how deep it breathes (the PM's 23:07 on
+/// #12464, 23 Dec: one gentle motion for every feeling).
+#[test]
+fn every_feeling_changes_the_lamps_height_and_not_its_breath() {
+    use pai_expression::feeling;
+    use pai_msgs::{FeltKind, mood_liveliness};
+    const COUNTS: f64 = 652.0;
+    let shown = |kind: Option<FeltKind>| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.engine.set_rule_asleep(Some(false));
+        lamp.engine
+            .set_mood_liveliness(Some(mood_liveliness(1.0, 0.3, false)));
+        let until_us = lamp.now + MINUTE;
+        lamp.engine
+            .set_felt(kind.map(|kind| pai_msgs::Felt { kind, until_us }));
+        let start = lamp.now;
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        // In by 6 s, then two whole breaths.
+        while lamp.now < start + 17 * SECOND {
+            let breaths = (lamp.now - start) as f64 / 5.2e6;
+            lamp.engine.set_mood_breath(Some(breaths.fract()));
+            let output = lamp.step();
+            if lamp.now > start + 6 * SECOND {
+                let pitch = asked(&output).head_pitch * COUNTS;
+                (low, high) = (low.min(pitch), high.max(pitch));
+            }
+        }
+        (low, high)
+    };
+    let (calm_low, calm_high) = shown(None);
+    for (kind, name) in FeltKind::NAMED {
+        let (low, high) = shown(Some(kind));
+        println!("{name}: {low:.0} to {high:.0}, calm {calm_low:.0} to {calm_high:.0}");
+        let moved = feeling::look(kind).pose.head_pitch * COUNTS;
+        assert!((high - calm_high - moved).abs() < 1.5, "{name}");
+        assert!((low - calm_low - moved).abs() < 1.5, "{name}");
+        // The whole breath is inside the head's limit, never cut flat.
+        assert!(low >= -0.1301 * COUNTS && high <= 0.1301 * COUNTS, "{name}");
+    }
 }

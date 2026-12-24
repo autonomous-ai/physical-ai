@@ -986,13 +986,11 @@ mod tests {
             .filter(|unit| unit.lamp == manifest::PRODUCT_LAMP)
             .map(|unit| (unit.unit.as_str(), text(unit)))
             .collect();
-        let mut hosts = BTreeMap::<&str, usize>::new();
         for unit in made
             .units
             .iter()
             .filter(|unit| unit.lamp != manifest::PRODUCT_LAMP)
         {
-            *hosts.entry(unit.lamp.as_str()).or_default() += 1;
             let own = text(unit);
             let theirs = product
                 .get(unit.unit.as_str())
@@ -1008,9 +1006,8 @@ mod tests {
                 unit::linked(&own)
             );
         }
-        // The two dev lamps whose units moved 52e6 back on 27 Oct are read.
-        assert_eq!(hosts.get("lamp-52e6"), Some(&12), "{hosts:?}");
-        assert_eq!(hosts.get("lamp-4ace"), Some(&16), "{hosts:?}");
+        // No dev lamp has units of its own now: every one runs the product's.
+        assert_eq!(made.units.len(), product.len());
     }
 
     /// Every unit a build carries, made from the repository's own folders,

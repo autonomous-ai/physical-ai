@@ -27,6 +27,8 @@ static GRADIUM_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 static HEYGEN_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 /// HeyGen's documented limit: 30 requests a minute.
 const HEYGEN_PER_MINUTE: usize = 30;
+/// That minute.
+const HEYGEN_MINUTE: Duration = Duration::from_secs(60);
 static HEYGEN_ASKED: Mutex<VecDeque<Instant>> = Mutex::new(VecDeque::new());
 
 /// The longest a piece waits on the service's own limit (a free slot, a
@@ -273,7 +275,7 @@ async fn minute_slot(until: Instant) -> bool {
             let now = Instant::now();
             while asked
                 .front()
-                .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
+                .is_some_and(|at| now.duration_since(*at) >= HEYGEN_MINUTE)
             {
                 asked.pop_front();
             }
@@ -281,7 +283,7 @@ async fn minute_slot(until: Instant) -> bool {
                 asked.push_back(now);
                 return true;
             }
-            (asked[0] + Duration::from_secs(60)).saturating_duration_since(now)
+            (asked[0] + HEYGEN_MINUTE).saturating_duration_since(now)
         };
         if Instant::now() + wait >= until {
             return false;

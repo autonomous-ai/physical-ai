@@ -13,14 +13,22 @@ Khai báo bằng
 
 | Chủ đề và kiểu | Ví dụ | Tác dụng |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. Chỉ nhận khi đã cấu hình socket hướng nhìn. pai-skills gửi `look_at` của một skill vào đây khi chạy dưới `pai-skills.service` với user `pai` (bên gửi duy nhất mà pai-body nhận diện được; ở nơi khác thì gửi qua socket hướng nhìn), và coi subscriber đang sống của chính pai-body (socket tên `body`, `pai_body::ask::SOURCE`) là có hướng nhìn đã đo; một tap, một bản ghi hay bridge không tính (#10709). |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. `"let_go":true` đi cùng một khuôn mặt: người vẫn ở đó (đèn vẫn đứng vì họ, vẫn đáp khi được gọi và vẫn nhìn họ được), nhưng đầu đèn lúc này không dõi theo họ và trở về như sau khi nói chuyện xong (0.143). `age_ms` (không bắt buộc): ảnh đã chụp được bao lâu khi gửi, tính bằng mili giây; có nó, thân đèn ngắm từ hướng đầu đèn lúc chụp và không phải chờ đèn đứng yên, không có thì vẫn chờ 0,4 giây như trước. Chỉ nhận khi đã cấu hình socket hướng nhìn. pai-skills gửi `look_at` của một skill vào đây khi chạy dưới `pai-skills.service` với user `pai` (bên gửi duy nhất mà pai-body nhận diện được; ở nơi khác thì gửi qua socket hướng nhìn), và coi subscriber đang sống của chính pai-body (socket tên `body`, `pai_body::ask::SOURCE`) là có hướng nhìn đã đo; một tap, một bản ghi hay bridge không tính (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` hoặc `reading`, mức 0–255. Chỉ `reading` dùng vị trí ngang tùy chọn từ −1 đến 1. |
 
 Thân đèn kiểm tra cả tên dịch vụ systemd và UID do nhân hệ điều hành
 cung cấp cho từng bản tin. Hướng nhìn nhận từ pai-eyes và pai-skills
 chạy bằng `pai`. Tư thế nhận từ pai-voice chạy bằng `root` và
 pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
-cử chỉ qua socket. Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
+cử chỉ qua socket. Cử chỉ, động tác gửi nguyên cả bài và tư thế giữ của
+một skill thì pai-skills gửi thành sự kiện trên `body/request` (kiểu
+`pai_msgs/BodyRequest` được khai báo), đúng JSON của socket mood, khi chạy dưới `pai-skills.service` với user `pai` (cùng
+một phép kiểm `pai_skills::named_on_bus` với `look_at`); ở nơi khác
+(simulator, đèn ảo, máy Mac) vẫn gửi qua socket mood (#10709). Chỉ
+subscriber của chính pai-body (tên `pai_body`) được tính là thân đèn; tap,
+bản ghi hay bridge thì không. Khi pai-body không có mặt trên chủ đề, cùng
+JSON đó đi qua socket mood; khi có mặt mà hàng đợi không nhận, lần chạy báo
+"the body was not reached (the body did not take body/request (dropped N))". Khi Connect SDK bật (mặc định sau khi thiết lập), cầu nối
 (pai-bridge.service chạy bằng `pai`) được gửi cả hai loại với đúng
 kiểu và thời hạn ngay từ lần đầu. Tên nguồn tự khai không cấp quyền.
 Nếu không xác minh được bên gửi, socket vẫn hoạt động. Thân đèn không

@@ -1,5 +1,7 @@
 # Visual context for the Gemini session
 
+> **History.** The Gemini Live client this page describes, with its tests and probes in `crates/gemini`, was removed on 24 Dec 2026. The commands below no longer run.
+
 Scope: `crates/gemini` only. This is the transport's side of giving Gemini a
 picture: `InputSender::try_image`, `Supervisor::try_image` and what the
 connection does with an accepted image. Nothing in the provider worker,

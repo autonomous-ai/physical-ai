@@ -1,0 +1,51 @@
+[
+ {
+  "id": "time",
+  "start_ms": 1797760800000,
+  "end_ms": 1797760802000,
+  "said": "Hey Lamp, what time is it?",
+  "tz_min": 420
+ },
+ {
+  "id": "posture",
+  "start_ms": 1797760815000,
+  "end_ms": 1797760817000,
+  "said": "Hey Lamp, are you standing or folded?",
+  "tz_min": 420
+ },
+ {
+  "id": "light",
+  "start_ms": 1797760830000,
+  "end_ms": 1797760832000,
+  "said": "Hey Lamp, make your light a little warmer.",
+  "tz_min": 420
+ },
+ {
+  "id": "look",
+  "start_ms": 1797760845000,
+  "end_ms": 1797760846500,
+  "said": "Hey Lamp, look at me.",
+  "tz_min": 420
+ },
+ {
+  "id": "fact",
+  "start_ms": 1797760860000,
+  "end_ms": 1797760862000,
+  "said": "Hey Lamp, what is the capital of Australia?",
+  "tz_min": 420
+ },
+ {
+  "id": "reminder",
+  "start_ms": 1797760875000,
+  "end_ms": 1797760877500,
+  "said": "Hey Lamp, remind me in one minute to stretch.",
+  "tz_min": 420
+ },
+ {
+  "id": "extra",
+  "start_ms": 1797761000000,
+  "end_ms": 1797761001000,
+  "said": "Hey Lamp, are you there?",
+  "tz_min": 420
+ }
+]

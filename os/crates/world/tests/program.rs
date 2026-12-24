@@ -62,7 +62,9 @@ impl Drop for Running {
 }
 
 impl Running {
+    /// What it said. It is ended first: what a running program says has no end.
     fn stderr(&mut self) -> String {
+        let _ = self.0.kill();
         let mut text = String::new();
         if let Some(mut stderr) = self.0.stderr.take() {
             let _ = stderr.read_to_string(&mut text);
@@ -141,4 +143,559 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
         "{said:?}"
     );
     assert!(said.last().is_some_and(Diagnostic::is_stopping), "{said:?}");
+}
+
+/// The standard alphabet, with padding, as `pai-bus record-all` writes it.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for chunk in bytes.chunks(3) {
+        let group = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |group, (index, &byte)| {
+                group | u32::from(byte) << (16 - 8 * index)
+            });
+        for index in 0..4 {
+            if index <= chunk.len() {
+                text.push(ALPHABET[(group >> (18 - 6 * index) & 63) as usize] as char);
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
+/// Brain v3's test rig: the real pai-world on a bus of its own, its topics
+/// recorded in the order they came as `pai-bus record-all` records them, and
+/// the replay (`pai_world::replay`) gives the world view pai-world said at
+/// every moment it said one. The same recording with one message of the
+/// eyes taken out does not: the check can tell.
+#[test]
+fn a_recording_replayed_gives_the_world_view_pai_world_said() {
+    use pai_msgs::{Face, Faces};
+    let root = root("wrp");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut ears = [
+        bus.subscribe(Faces::TOPIC, "record").unwrap(),
+        bus.subscribe(WorldState::TOPIC, "record").unwrap(),
+    ];
+    let unix_ms = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+    };
+    let mut lines = vec![
+        serde_json::json!({"recording": {"format": 1, "boot": pai_bus::kernel_boot_id(),
+            "recv_us": pai_bus::monotonic_us(), "recv_unix_ms": unix_ms()}})
+        .to_string(),
+    ];
+    let mut eyes = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let mut world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = |id: &str| Face {
+        id: id.into(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.5,
+        confidence: 0.9,
+        yaw: None,
+        facing: Some(true),
+        pitch: None,
+        looking: None,
+        speaking: None,
+        follows: None,
+    };
+    // pai-world is up once it says its first moment (it says one each
+    // second): the eyes speak only then, so a start slowed by a busy machine
+    // never misses their first message. What came before is not recorded.
+    let up_by = Instant::now() + Duration::from_secs(20);
+    'up: while Instant::now() < up_by {
+        for ear in &mut ears {
+            while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
+                if message.header.topic == WorldState::TOPIC {
+                    break 'up;
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    for ear in &mut ears {
+        while ear.recv(Duration::ZERO).unwrap().is_some() {}
+    }
+    let mut n = 0u64;
+    // What pai-world said, and the line of the eyes' message with two faces.
+    let (mut moments, mut two_at) = (0, None);
+    let started = Instant::now();
+    for (step, people) in [1usize, 2, 0, 1].into_iter().enumerate() {
+        let list = (0..people)
+            .map(|index| face(&format!("f{step}{index}")))
+            .collect();
+        eyes.publish_json(pai_bus::monotonic_us(), &Faces { faces: list })
+            .unwrap();
+        // Listen as record-all does: every topic each look, in the order the
+        // messages were stamped.
+        let until = Instant::now() + Duration::from_millis(1_300);
+        while Instant::now() < until {
+            let read_us = pai_bus::monotonic_us();
+            let mut heard = Vec::new();
+            for ear in &mut ears {
+                while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
+                    heard.push(message);
+                }
+            }
+            heard.sort_by_key(|message| message.header.at_us);
+            for message in heard {
+                n += 1;
+                if message.header.topic == WorldState::TOPIC {
+                    moments += 1;
+                }
+                if message.header.topic == Faces::TOPIC && people == 2 {
+                    two_at = Some(lines.len());
+                }
+                lines.push(
+                    serde_json::json!({"n": n, "recv_us": read_us, "header": message.header,
+                        "payload_b64": base64(&message.payload)})
+                    .to_string(),
+                );
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        if let Some(status) = world.0.try_wait().unwrap() {
+            panic!("pai-world ended, {status}: {}", world.stderr());
+        }
+    }
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(moments >= 4, "pai-world said {moments} moments");
+    let replayed = pai_world::replay::replay(lines.join("\n").as_bytes()).unwrap();
+    let compared: Vec<_> = replayed.moments.iter().filter(|m| !m.before).collect();
+    assert!(compared.len() >= 4, "{} compared", compared.len());
+    for moment in &compared {
+        assert!(moment.same(), "n {}: {:?}", moment.n, moment.differences());
+    }
+    // Every count of people pai-world said is in it: 1, 2, 0 and 1 again.
+    let counts: Vec<u64> = compared
+        .iter()
+        .map(|moment| moment.live["people_in_view"].as_u64().unwrap())
+        .collect();
+    let mut changes = counts.clone();
+    changes.dedup();
+    assert_eq!(changes, [1, 2, 0, 1], "{counts:?}");
+    // Without the eyes' message with two faces, the replay can't give the
+    // moments that held two people, and says so.
+    let mut cut = lines.clone();
+    cut.remove(two_at.unwrap());
+    let replayed = pai_world::replay::replay(cut.join("\n").as_bytes()).unwrap();
+    let differing: Vec<_> = replayed
+        .moments
+        .iter()
+        .filter(|m| !m.before && !m.same())
+        .collect();
+    assert!(
+        differing
+            .iter()
+            .any(|m| m.differences().contains(&"people_in_view".to_owned()))
+    );
+    assert!(
+        differing
+            .iter()
+            // With nobody in view after them, it differs in when a face was
+            // last seen alone.
+            .all(|m| m.differences().contains(&"people_in_view".to_owned())
+                || (m.live["people_in_view"] == 0 && m.differences() == ["seen"])),
+        "{:?}",
+        differing
+            .iter()
+            .map(|m| m.differences())
+            .collect::<Vec<_>>()
+    );
+}
+
+/// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
+/// pai-world only reads it. A turn said under the voice's name that pauses
+/// shows in the world view as it is, wakes a reader of `world/events` with
+/// the view already saying so, and pai-world says no turn or line of
+/// its own.
+#[test]
+fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
+    use pai_msgs::{HearingLine, HearingTurn, TurnState, WorldEvent, WorldEventKind};
+    let root = root("wbh");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut heard_turns = bus.subscribe(HearingTurn::TOPIC, "test_turn").unwrap();
+    let mut heard_lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+    let mut states = bus.subscribe(WorldState::TOPIC, "test_state").unwrap();
+    let mut voice = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let mut world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // Up once it says its first moment.
+    let up_by = Instant::now() + Duration::from_secs(20);
+    while states.recv(Duration::from_millis(50)).unwrap().is_none() {
+        assert!(
+            Instant::now() < up_by,
+            "pai-world said no moment: {}",
+            world.stderr()
+        );
+    }
+    let mut news = bus
+        .subscribe_typed(WorldEvent::TOPIC, "test_news", WorldEvent::TYPE)
+        .unwrap();
+    // The kept turn's state; none, said to be over or not kept now.
+    let kept = || -> Option<String> {
+        let kept: serde_json::Value = bus.latest(WorldState::TOPIC).unwrap()?.json().unwrap();
+        kept["turn"]["state"].as_str().map(str::to_owned)
+    };
+    let mut paused = 0;
+    let since = pai_bus::monotonic_us();
+    // Ten pauses, and the kept state read the instant each event comes: said
+    // the other way round, one of them would find the old state. The voice
+    // says each state until the world has it, however busy the machine.
+    for round in 0..20 {
+        let state = [TurnState::Speaking, TurnState::Pausing][round % 2];
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut taken = false;
+        while !taken {
+            assert!(Instant::now() < until, "round {round}: {}", world.stderr());
+            let turn = HearingTurn {
+                line: "voice-line-1".into(),
+                state,
+                since_us: since,
+                request: Some(4),
+                words: None,
+            };
+            voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
+            while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {
+                if message.parse::<WorldEvent>().unwrap().kind != WorldEventKind::Paused {
+                    continue;
+                }
+                paused += 1;
+                taken = true;
+                assert_ne!(kept().as_deref(), Some("speaking"));
+            }
+            if state == TurnState::Speaking {
+                taken = kept().as_deref() == Some("speaking");
+            }
+        }
+    }
+    assert_eq!(paused, 10, "one change, one event");
+    // Every turn heard is the voice's, and no line was said at all.
+    while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
+        assert_eq!(message.header.source, "voice");
+    }
+    assert!(heard_lines.recv(Duration::ZERO).unwrap().is_none());
+    assert!(world.0.try_wait().unwrap().is_none(), "{}", world.stderr());
+}
+
+/// One run of the real pai-world on `root`, given `extra` arguments, while a
+/// face is said on the scripted desk's clock (ten minutes ahead of this
+/// host's, under its own boot id, as `pai-sim scene` keeps it): the people
+/// in view pai-world says, read on that same clock.
+fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Option<u64> {
+    use pai_msgs::{Face, Faces};
+    let root = root(name);
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    let set = |clock: &std::path::Path| {
+        std::fs::write(
+            clock,
+            format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+        )
+        .unwrap();
+    };
+    set(&clock);
+    let reading = clock.clone();
+    let monotonic = move || -> u64 {
+        std::fs::read_to_string(&reading)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let desk = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(|| 1_800_000_000_000, monotonic)
+        .boot_id(Some("pai-sim-scene"));
+    let mut moments = desk
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut eyes = desk
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    assert!(eyes.stamp_monotonic_clock());
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-world"));
+    command
+        .env_clear()
+        .args(["--zone", "UTC", "--bus-root"])
+        .arg(root.path().join("bus"));
+    if with_the_desks_clock {
+        command
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"]);
+    }
+    let mut world = Running(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = Face {
+        id: "f1".into(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.5,
+        confidence: 0.9,
+        yaw: None,
+        facing: Some(true),
+        pitch: None,
+        looking: None,
+        speaking: None,
+        follows: None,
+    };
+    // Long enough for a first moment with the face; without the desk's clock
+    // it never comes, so that run waits less.
+    let wait = if with_the_desks_clock { 10 } else { 3 };
+    let deadline = Instant::now() + Duration::from_secs(wait);
+    let mut seen = None;
+    while Instant::now() < deadline {
+        set(&clock);
+        eyes.publish_json(
+            desk.now().monotonic_us,
+            &Faces {
+                faces: vec![face.clone()],
+            },
+        )
+        .unwrap();
+        while let Some(message) = moments.recv(Duration::from_millis(100)).unwrap() {
+            if message.header.source == pai_world::PUBLISHER {
+                let state: serde_json::Value = message.json().unwrap();
+                seen = state["people_in_view"].as_u64();
+                if seen == Some(1) {
+                    // Said on the desk's clock, as its own stamp says.
+                    assert_eq!(message.header.clock.as_deref(), Some("pai-sim-scene"));
+                    return seen;
+                }
+            }
+        }
+        if let Some(status) = world.0.try_wait().unwrap() {
+            panic!("pai-world ended, {status}: {}", world.stderr());
+        }
+    }
+    seen
+}
+
+/// Brain v3's rig, "the loop on the scene clock" (Brain Loop's 0 of 6): with
+/// `--clock-file` and `--boot-id`, pai-world takes the scripted desk's face,
+/// stamped on the desk's clock, and says the moment on that clock. Without
+/// them the face is another boot's, passed over as expired, and nobody is in
+/// view.
+#[test]
+fn on_the_desks_clock_pai_world_sees_the_desks_person() {
+    assert_eq!(people_seen_on_the_desks_clock("wsc1", true), Some(1));
+    assert_ne!(people_seen_on_the_desks_clock("wsc2", false), Some(1));
+}
+
+/// The program says what happened on `world/state`, with a line's words, and one begun again gives higher
+/// numbers than the last one did, with none of its entries.
+#[test]
+fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
+    use pai_msgs::{HearingLine, WorldEventKind, WorldView};
+    let root = root("whp");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut lists = bus
+        .subscribe_typed(WorldView::TOPIC, "test", WorldView::TYPE)
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut numbers = Vec::new();
+    for id in ["l-1", "l-2"] {
+        let _world = Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut said = false;
+        loop {
+            assert!(Instant::now() < until, "{id} was never told");
+            let Some(message) = lists.recv(Duration::from_millis(100)).unwrap() else {
+                continue;
+            };
+            let view: WorldView = message.parse().unwrap();
+            view.check().unwrap();
+            let list = view.happened.unwrap();
+            let lines = list.entries.iter();
+            let line = lines
+                .clone()
+                .find(|told| told.kind == WorldEventKind::Heard);
+            if let Some(line) = line.filter(|line| line.r#ref.as_deref() == Some(id)) {
+                let words = line.heard.as_ref().unwrap().words.as_deref();
+                assert_eq!(words, Some("Hello there."));
+                assert_eq!(lines.count(), 1);
+                numbers.push(line.n);
+                break;
+            }
+            // Its first list: it is up, and this one is its own.
+            if !std::mem::replace(&mut said, true) {
+                continue;
+            }
+            let at = pai_bus::monotonic_us();
+            let line: HearingLine = serde_json::from_value(serde_json::json!({
+                "line": id, "final": true, "called": {"open": false}, "start_us": at,
+                "words": "Hello there."}))
+            .unwrap();
+            voice.publish_json(at, &line).unwrap();
+        }
+    }
+    assert!(numbers[0] < numbers[1], "{numbers:?}");
+}
+
+/// Eyes on `eyes/known` for a test, as the real ones take waits: a wait for a count not theirs is
+/// answered at once, any other at the next change or a heartbeat on. `None` stops answering.
+type Knows = std::sync::Arc<std::sync::Mutex<(Option<serde_json::Value>, u64)>>;
+
+fn eyes_that_know(bus: &Bus, knows: &Knows) {
+    use pai_bus::service::{Caller, Server, Writer};
+    use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, KNOWN_WAIT, SUBSCRIBE_HEARTBEAT};
+    let unit = "pai-world.service";
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some(unit.into()),
+    };
+    let allowed = [Writer::new(unit, "root")];
+    let mut eyes =
+        Server::bind_private_for_test(bus, KNOWN_SERVICE, KNOWN_TYPE, "eyes", &allowed, caller)
+            .unwrap();
+    let knows = std::sync::Arc::clone(knows);
+    thread::spawn(move || {
+        let mut held = Vec::new();
+        loop {
+            if let Ok(Some(call)) = eyes.recv(Duration::from_millis(5)) {
+                held.push((call, Instant::now()));
+            }
+            let (answer, rev) = knows.lock().unwrap().clone();
+            for (call, since) in std::mem::take(&mut held) {
+                let theirs = call.body[KNOWN_WAIT] == rev;
+                match &answer {
+                    Some(answer) if !theirs || since.elapsed() >= SUBSCRIBE_HEARTBEAT => {
+                        let mut answer = answer.clone();
+                        answer["rev"] = rev.into();
+                        let _ = eyes.reply(call, Ok(answer));
+                    }
+                    _ => held.push((call, since)),
+                }
+            }
+            eyes.forget_kept();
+        }
+    });
+}
+
+/// Whose a face is, asked of the eyes (contract 0.159): memory's id on the person whose face it is
+/// though another is nearer, gone with the eyes' next word or when they stop answering, and no
+/// name, though these eyes say one.
+#[test]
+fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
+    let root = root("wkf");
+    let bus = Bus::new(root.path()).unwrap();
+    let person = "p-0123456789abcdef";
+    let known = |face: serde_json::Value| {
+        serde_json::json!({"name": "Generated Person", "id": person, "face": face, "held": false,
+            "age_ms": 0, "names_rev": 0})
+    };
+    let knows: Knows = Default::default();
+    *knows.lock().unwrap() = (Some(known("f2".into())), 1);
+    eyes_that_know(&bus, &knows);
+    let mut moments = bus
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut eyes = bus
+        .publisher_declared(
+            pai_msgs::Faces::TOPIC,
+            &pai_msgs::Faces::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    let mut world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = |id: &str, xmin: f32, tall: f32| {
+        serde_json::json!({"id": id, "xmin": xmin, "ymin": 0.1, "xmax": xmin + 0.2,
+            "ymax": 0.1 + tall, "confidence": 0.9, "facing": true})
+    };
+    let faces: pai_msgs::Faces = serde_json::from_value(
+        serde_json::json!({"faces": [face("f1", 0.1, 0.5), face("f2", 0.6, 0.3)]}),
+    )
+    .unwrap();
+    let mut until = |whose: [Option<&str>; 2]| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            eyes.publish_json(pai_bus::monotonic_us(), &faces).unwrap();
+            while let Some(message) = moments.recv(Duration::from_millis(50)).unwrap() {
+                let said: serde_json::Value = message.json().unwrap();
+                assert!(!said.to_string().contains("Generated"), "{said}");
+                let people = said["people"].as_array().cloned().unwrap_or_default();
+                let now: Vec<_> = people.iter().map(|one| one["person"].as_str()).collect();
+                if now == whose {
+                    return;
+                }
+            }
+            if Instant::now() >= deadline {
+                panic!("never {whose:?}: {}", world.stderr());
+            }
+        }
+    };
+    until([None, Some(person)]);
+    // Said with no face to put it to: not known, never the nearest.
+    *knows.lock().unwrap() = (Some(known(serde_json::Value::Null)), 2);
+    until([None, None]);
+    *knows.lock().unwrap() = (Some(known("f1".into())), 3);
+    until([Some(person), None]);
+    // The eyes stop answering: nobody is known.
+    *knows.lock().unwrap() = (None, 4);
+    until([None, None]);
 }

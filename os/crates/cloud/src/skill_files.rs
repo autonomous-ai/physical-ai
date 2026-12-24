@@ -14,6 +14,10 @@
 //! skills folder, never under a skill. A link is shown as one and never
 //! followed, listing or reading: a path under one is refused as `..` is
 //! (`docs/cloud.md`, "A skill's files").
+//!
+//! Which skills there are, and so which folder a name is, is asked of
+//! `pai-skills` on `skills/catalog` (#10709, [`crate::skills::located`]);
+//! only the files' names, sizes and text are read here, in that folder.
 
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -60,6 +64,8 @@ pub fn source(group: Group) -> &'static str {
         Group::Installed => "store",
         Group::MadeHere => "made",
         Group::Pushed => "pushed",
+        // A group a newer pai-skills names that this build doesn't know.
+        Group::Unknown => "unknown",
     }
 }
 
@@ -76,8 +82,7 @@ pub fn files(places: &Places, data: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or_else(|| crate::skills::NOT_A_NAME.to_owned())?;
-    fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let (folder, group) = crate::skills::located(places, name)
+    let (folder, group) = crate::skills::located(places, name)?
         .ok_or_else(|| format!("no skill named {name} on this lamp"))?;
     match data.get("path") {
         None | Some(Value::Null) => {

@@ -1,0 +1,8 @@
+# The lamp remembers what it said (#12595, the PM's 11:53: it kept saying the same line): someone sits and says "Hey Lamp,
+# hello"; the talker answers. Every stream ask after that answer tells it, under "What was said",
+# with how long ago, so the stream can see it already spoke. Run it with `pai-sim run DIR --brain --mind-script
+# thought-said.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, hello
+0:45 end

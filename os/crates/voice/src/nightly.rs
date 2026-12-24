@@ -18,9 +18,8 @@
 //!
 //! - it is the lamp's night ([`NIGHT_FROM_HOUR`] to [`NIGHT_UNTIL_HOUR`],
 //!   local);
-//! - nobody has spoken or written to the lamp for [`QUIET_FOR`], or what
-//!   [`QUIET_ENVIRONMENT`] sets ([`stir`],
-//!   called where the voice hears speech and where it hands a line on);
+//! - nobody is speaking to the lamp or being answered now ([`talk`], told
+//!   by the voice's own loop at each pass);
 //! - the privacy slide is open and has been told within [`OPEN_FRESH`]
 //!   ([`privacy`], from the privacy gate);
 //! - this night's calls, bytes and tokens are under [`NIGHT_CALLS`],
@@ -32,33 +31,37 @@
 //! the night thread's last look (every [`LOOK_EVERY`], off the turn's
 //! path; the memory's writer runs in the route workers, so this is how the
 //! voice's own process learns who talked), on a day before today, at most
-//! [`MOST_PENDING`] of them, at most [`DAYS_BACK`] days back; held in
-//! memory only, so a restart loses that day's list. Days itself gives only
+//! [`MOST_PENDING`] of them at once; held in memory only. Days itself gives only
 //! the person's own records: their own words, and, for the lamp's news of
 //! what became of work they handed to their agent (#10672), only each
 //! task's ask (their words handing it over) and how it ended, never the
 //! news line itself.
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
-//! flight dropped and nothing applied, when anyone speaks, a line is
-//! handed on, or the slide closes; the batch is asked again after the next
-//! quiet (Days gives the same job back). A reply the voice cannot read, or
-//! a call that timed out, is applied as an empty proposal, which closes the
-//! job with nothing kept, so nothing is retried in a loop. With
-//! [`RETRY_ENVIRONMENT`] on, such a job is first asked once more, as an
-//! interrupted call is, after the next quiet and within the night's caps;
-//! only a second failure closes it empty. Nothing of it is
+//! flight dropped and nothing applied, when the slide closes; the batch is
+//! asked again at a later look (Days gives the same job back). Speech does
+//! not stop it: the call is away from the answers, on a connection of its
+//! own, and what it brings is given to Days once no turn is open, so Days
+//! has only the answers to serve meanwhile. A day is read when a reply was
+//! read, never because a call was made: after a reply the voice cannot
+//! read, or a call that timed out, nothing is applied, and the day is set
+//! aside until the next local day, so the other days go on and nothing is
+//! retried in a loop. With [`RETRY_ENVIRONMENT`] on, it is first asked
+//! once more the same day, within the caps. Nothing of it is
 //! ever said or shown: the module has no speech, ring or bus of its own.
+//!
+//! While a day waits and the night may not work, the journal says so, with
+//! the reason, once each time the reason changes ([`Step::Waiting`]).
 //!
 //! With [`ANY_QUIET_ENVIRONMENT`] on too (#9396, on in the product, #9674), the hours
 //! are dropped: at any hour, once a day has ended, at the first look where
-//! the quiet, the slide and the budget hold, the budget counted per local
-//! day with the same caps; weekly chapters follow the same gate. From the
-//! thread's first look the voice also asks Days who talked on days not yet
-//! passed (`nightly_pending`, ids and days only) and merges it, so a
-//! restart loses no day; with no answer it asks again at each later look,
-//! and an older memory's `unknown_op` leaves the list as this run hears
-//! it. Off, the hours hold and Days is not asked.
+//! nobody is talking and the slide and the budget hold, the budget counted
+//! per local day with the same caps; weekly chapters follow the same gate.
+//! Days is what knows which days are over and unread, however long ago
+//! (`nightly_pending`, ids and days only): the voice asks it at the
+//! thread's first look, when the local day turns and after each day read,
+//! the oldest first; with no answer it asks again at each later look.
+//! Off, the hours hold and Days is not asked.
 //!
 //! Off, none of it runs and [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
 //! journalled: the journal has counts per kind and reason, never text or a
@@ -91,9 +94,8 @@ pub const CHAPTERS_ENVIRONMENT: &str = "PAI_MEMORY_WEEKLY_CHAPTERS";
 /// A day's call that timed out or gave a reply that did not read is asked
 /// once more before its job is closed empty: `on` only (#9378).
 pub const RETRY_ENVIRONMENT: &str = "PAI_NIGHTLY_RETRY_ONCE";
-/// The night at any quiet window after a day ends, and who talked rebuilt
-/// from Days at the thread's start (#9396): `on` only, with [`ENVIRONMENT`]
-/// on; off unless set.
+/// The night at any hour after a day ends, and every unread day asked of
+/// Days (#9396): `on` only, with [`ENVIRONMENT`] on; off unless set.
 pub const ANY_QUIET_ENVIRONMENT: &str = "PAI_NIGHTLY_ANY_QUIET";
 /// Nightly summaries (#9395, on in the product, #9674): `on` only, and only with
 /// [`ENVIRONMENT`] on. A known person with a day applied tonight gets one
@@ -115,18 +117,6 @@ pub const CHAPTER_REASONS: [&str; 7] = [
 /// The night's hours, local.
 pub const NIGHT_FROM_HOUR: u8 = 3;
 pub const NIGHT_UNTIL_HOUR: u8 = 6;
-/// No line heard or handed on for this long: the lamp is idle.
-pub const QUIET_FOR: Duration = Duration::from_secs(20 * 60);
-/// Where the voice reads the quiet in place of [`QUIET_FOR`], a whole
-/// number of seconds from [`QUIET_LEAST`] to [`QUIET_MOST`], so a row can
-/// see a pass start by itself in minutes (Leo, 3 Dec). Anything else is
-/// said once at the thread's start, and [`QUIET_FOR`] holds.
-pub const QUIET_ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY_QUIET_S";
-/// The shortest quiet the setting takes: under it, a pause in talk would
-/// pass for idle.
-pub const QUIET_LEAST: Duration = Duration::from_secs(60);
-/// The longest: past it, a lamp with any daytime talk would not run.
-pub const QUIET_MOST: Duration = Duration::from_secs(4 * 3_600);
 /// The privacy slide counts as open only when told so this recently.
 pub const OPEN_FRESH: Duration = Duration::from_secs(1);
 /// How often the thread looks whether it may work, with nothing in hand.
@@ -150,12 +140,9 @@ pub const MOST_PREPARE_BYTES: u64 = 80 * 1024;
 pub const MOST_REPLY_BYTES: usize = 60 * 1024;
 /// Days' request line at most (`pai_memory::protocol::MOST_LINE_BYTES`).
 pub const MOST_LINE_BYTES: usize = 64 * 1024;
-/// People and days waiting for a pass at most, and how many days back.
+/// People and days held for a pass at most, the oldest first: Days has the
+/// rest, and is asked again after each day read.
 pub const MOST_PENDING: usize = 32;
-/// Mirrored by `pai_memory::nightly::DAYS_BACK`, the days a forget marks
-/// for the night, and pinned equal by pai-memory's
-/// `tests/nightly_days_back.rs`.
-pub const DAYS_BACK: i64 = 3;
 /// How often a call in flight looks whether it must stop.
 const STOP_CHECK: Duration = Duration::from_millis(20);
 
@@ -202,17 +189,37 @@ pub fn chapters_from_environment() {
         CHAPTERS.store(true, Ordering::Relaxed);
     }
 }
-/// Speech, a line, or the slide closing: each moves it on.
+/// Speech or a line: each moves it on.
 static STIRS: AtomicU64 = AtomicU64::new(0);
-static LAST_STIR_US: AtomicU64 = AtomicU64::new(0);
+/// The slide closing: each time moves it on.
+static SHUTS: AtomicU64 = AtomicU64::new(0);
 static OPEN_AT_US: AtomicU64 = AtomicU64::new(0);
+/// Someone is speaking to the lamp or being answered.
+static TALKING: AtomicBool = AtomicBool::new(false);
 
-/// Someone spoke, or a line was handed on: the night stops at once and
-/// waits for its quiet ([`Bounds::quiet_for`]) again. Off, one load.
+/// Someone spoke, or a line was handed on: whoever the eyes know at the
+/// lamp has a day to read. Off, one load.
 pub fn stir() {
     if ON.load(Ordering::Relaxed) {
-        LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
         STIRS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether a person's turn is open now, from their first word to the end
+/// of the answer, as the voice's loop knows it at each pass: the night
+/// begins no call meanwhile. Off, one load.
+pub fn talk(open: bool) {
+    if ON.load(Ordering::Relaxed) {
+        TALKING.store(open, Ordering::Relaxed);
+    }
+}
+
+/// Held by the voice's loop: when it ends, however it ends, no turn is
+/// open any more.
+pub struct TalkEnds;
+impl Drop for TalkEnds {
+    fn drop(&mut self) {
+        talk(false);
     }
 }
 
@@ -225,19 +232,8 @@ pub fn privacy(open: bool) {
     if open {
         OPEN_AT_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     } else if OPEN_AT_US.swap(0, Ordering::Relaxed) != 0 {
-        STIRS.fetch_add(1, Ordering::Relaxed);
+        SHUTS.fetch_add(1, Ordering::Relaxed);
     }
-}
-
-/// The quiet for [`QUIET_ENVIRONMENT`]'s value: unset, [`QUIET_FOR`]; a
-/// whole number of seconds in [`QUIET_LEAST`]..=[`QUIET_MOST`], that; any
-/// other, `None`.
-pub fn quiet_of(value: Option<&str>) -> Option<Duration> {
-    let Some(value) = value else {
-        return Some(QUIET_FOR);
-    };
-    let quiet = Duration::from_secs(value.trim().parse().ok()?);
-    (QUIET_LEAST..=QUIET_MOST).contains(&quiet).then_some(quiet)
 }
 
 /// Whether a switch's value is `on`.
@@ -247,9 +243,12 @@ pub fn switched_on(value: Option<&str>) -> bool {
 
 /// What the lamp is doing, as the night reads it.
 pub trait Lamp: Send {
-    /// Moves on with every stir and every closing of the slide.
+    /// Moves on with every stir ([`stir`]).
     fn stirs(&self) -> u64;
-    fn quiet_for(&self) -> Duration;
+    /// Moves on with every closing of the slide.
+    fn shuts(&self) -> u64;
+    /// Someone is speaking to the lamp or being answered now ([`talk`]).
+    fn talking(&self) -> bool;
     /// The slide open, and told so within [`OPEN_FRESH`].
     fn open(&self) -> bool;
     /// The memory's id of the known person the eyes see at the lamp now.
@@ -260,15 +259,18 @@ pub trait Lamp: Send {
     }
 }
 
-/// The lamp as [`stir`] and [`privacy`] tell it, and the eyes' known answer.
+/// The lamp as [`stir`], [`talk`] and [`privacy`] tell it, and the eyes'
+/// known answer.
 pub struct Told;
 impl Lamp for Told {
     fn stirs(&self) -> u64 {
         STIRS.load(Ordering::Relaxed)
     }
-    fn quiet_for(&self) -> Duration {
-        let since = pai_ipc::monotonic_us().saturating_sub(LAST_STIR_US.load(Ordering::Relaxed));
-        Duration::from_micros(since)
+    fn shuts(&self) -> u64 {
+        SHUTS.load(Ordering::Relaxed)
+    }
+    fn talking(&self) -> bool {
+        TALKING.load(Ordering::Relaxed)
     }
     fn open(&self) -> bool {
         let at = OPEN_AT_US.load(Ordering::Relaxed);
@@ -565,7 +567,6 @@ pub struct Bounds {
     pub bytes: u64,
     pub tokens: u64,
     pub timeout: Duration,
-    pub quiet_for: Duration,
 }
 
 impl Default for Bounds {
@@ -575,7 +576,6 @@ impl Default for Bounds {
             bytes: NIGHT_BYTES,
             tokens: NIGHT_TOKENS,
             timeout: CALL_TIMEOUT,
-            quiet_for: QUIET_FOR,
         }
     }
 }
@@ -583,15 +583,16 @@ impl Default for Bounds {
 /// What one look did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Not the night, not quiet, or the slide closed: nothing asked.
-    Waiting,
+    /// The night may not work now, and why: nothing asked.
+    Waiting(Why),
     /// This night's calls, bytes or tokens are spent.
     Spent,
     /// Nobody heard on an earlier day is waiting.
     NoWork,
     /// Days had nothing of that person's day.
     Nothing,
-    /// Days refused the prepare, or gave no answer: that day is let go.
+    /// Days refused the prepare, or gave no answer: that day is set aside
+    /// until the next local day.
     Refused,
     /// The proposal was applied; Days' counts.
     Applied(Box<Counts>),
@@ -601,18 +602,32 @@ pub enum Step {
     /// A person's summary was applied: kept or not, and Days' drop reasons
     /// ([`summary::SUMMARY_REASONS`] only).
     Summary { kept: bool, reasons: String },
-    /// The proposal could not be read, or the call timed out: applied
-    /// empty, which closes the job with nothing kept.
+    /// A chapter's or a summary's proposal could not be read, or its call
+    /// timed out: applied empty, which closes the job with nothing kept.
     Emptied(Emptied),
+    /// A day's proposal could not be read, or its call timed out: nothing
+    /// applied, the day still unread and set aside until the next local day.
+    Unread(Emptied),
     /// The call timed out or its reply did not read, a first time for this
-    /// job ([`RETRY_ENVIRONMENT`]): nothing applied, asked once more after
-    /// the next quiet, as after [`Step::Stopped`].
+    /// job ([`RETRY_ENVIRONMENT`]): nothing applied, asked once more at a
+    /// later look, as after [`Step::Stopped`].
     Retrying(Emptied),
     /// Applied, but Days' answer was not read.
     Unanswered,
-    /// Someone spoke or the slide closed during the call: dropped, nothing
-    /// applied, asked again after the next quiet.
+    /// The slide closed during the call: dropped, nothing
+    /// applied, asked again at a later look.
     Stopped,
+}
+
+/// Why the night waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Not the lamp's night, without [`ANY_QUIET_ENVIRONMENT`].
+    Hours,
+    /// The privacy slide is closed, or nothing says it is open.
+    Slide,
+    /// Someone is speaking to the lamp or being answered.
+    Talking,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -646,15 +661,19 @@ pub struct Night<M, L, K> {
     /// A day's failed call asked once more ([`RETRY_ENVIRONMENT`]): off by
     /// default.
     pub retry_once: bool,
-    /// The jobs whose call failed once, each until it is applied or closed
-    /// empty (another job between them keeps it). In memory only: a restart loses it
-    /// (and the pending days with it), so a job may at most be tried afresh
-    /// after one, never in a loop.
+    /// The jobs whose call failed once, each until it is applied, set aside
+    /// or the local day turns (another job between them keeps it). In memory
+    /// only: a restart may try a job afresh, never in a loop.
     failed_once: BTreeSet<String>,
     /// [`ANY_QUIET_ENVIRONMENT`]: off by default.
     pub any_quiet: bool,
-    /// Days answered `nightly_pending` (or has no such op): not asked again.
-    rebuilt: bool,
+    /// Days is to be asked which days are unread (`nightly_pending`).
+    owed: bool,
+    /// Days not read today for a reason of their own, each until the next
+    /// local day: a call that failed, or a refusal.
+    aside: BTreeSet<(i64, String)>,
+    /// The wait last told in the journal, so each is told once.
+    said: Option<Step>,
     /// Nightly summaries ([`SUMMARY_ENVIRONMENT`]): off by default.
     pub summaries: bool,
     /// People with a day applied tonight, waiting for their summary, and
@@ -692,7 +711,9 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             retry_once: false,
             failed_once: BTreeSet::new(),
             any_quiet: false,
-            rebuilt: false,
+            owed: true,
+            aside: BTreeSet::new(),
+            said: None,
             summaries: false,
             due: BTreeSet::new(),
             summed: BTreeSet::new(),
@@ -715,8 +736,15 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         self.pending.len()
     }
 
-    fn may_work(&self) -> bool {
-        self.lamp.open() && self.lamp.quiet_for() >= self.bounds.quiet_for
+    /// Why no call may be made now; `None` when one may.
+    fn in_the_way(&self) -> Option<Why> {
+        if !self.lamp.open() {
+            Some(Why::Slide)
+        } else if self.lamp.talking() {
+            Some(Why::Talking)
+        } else {
+            None
+        }
     }
 
     /// `person` talked at `at_unix_ms`: their day waits for a pass. Only a
@@ -728,15 +756,20 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     fn note_day(&mut self, person: &str, day: i64) {
         if pai_msgs::known::is_person_id(person) {
             self.pending.insert((day, person.to_owned()));
-            if self.chapters {
-                self.weeks.insert((monday_of(day), person.to_owned()));
-            }
+            self.note_week(person, day);
+        }
+    }
+
+    /// The week of `person`'s local day `day` waits for its chapter.
+    pub fn note_week(&mut self, person: &str, day: i64) {
+        if self.chapters && pai_msgs::known::is_person_id(person) {
+            self.weeks.insert((monday_of(day), person.to_owned()));
         }
     }
 
     /// Who talked since the last look, as days to pass: the known person
-    /// at the lamp when the stirs moved on; only days within [`DAYS_BACK`],
-    /// at most [`MOST_PENDING`], the oldest let go first.
+    /// at the lamp when the stirs moved on; at most [`MOST_PENDING`], the
+    /// oldest kept.
     fn take_heard(&mut self, now: u64, today: i64) {
         let stirs = self.lamp.stirs();
         if stirs != self.seen_stirs {
@@ -745,10 +778,9 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 self.note(&person, now);
             }
         }
-        self.pending
-            .retain(|(day, _)| *day >= today - DAYS_BACK && *day <= today);
+        self.pending.retain(|(day, _)| *day <= today);
         while self.pending.len() > MOST_PENDING {
-            self.pending.pop_first();
+            self.pending.pop_last();
         }
         self.weeks
             .retain(|(monday, _)| *monday + 6 >= today - WEEKS_BACK && *monday <= today);
@@ -757,26 +789,24 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         }
     }
 
-    /// With [`ANY_QUIET_ENVIRONMENT`], at each look until Days answers:
-    /// Days' known persons' days not yet passed (`nightly_pending`) join
-    /// the list, so a restart loses no day. Only days within [`DAYS_BACK`].
-    /// No answer (Days not listening yet, at boot) leaves it owed for the
-    /// next look; `ok:true` or an older memory's `unknown_op` ends it, the
-    /// latter adding nothing. Off, Days is not asked.
+    /// With [`ANY_QUIET_ENVIRONMENT`], at the first look, when the local day
+    /// turns and after each day read: Days' days that are over and unread
+    /// (`nightly_pending`) join the list, each from the record it was read
+    /// to, but not one set aside today. No answer (Days not listening yet,
+    /// at boot) leaves it owed for the next look; `ok:true` or an older
+    /// memory's `unknown_op` ends it, the latter adding nothing. Off, Days
+    /// is not asked.
     pub fn rebuild(&mut self) {
-        if !self.any_quiet || self.rebuilt {
+        if !self.any_quiet || !self.owed {
             return;
         }
-        let Some(answer) = self
-            .memory
-            .pending(&json!({"op":"nightly_pending","days_back":DAYS_BACK}))
-        else {
+        let Some(answer) = self.memory.pending(&json!({"op":"nightly_pending"})) else {
             return;
         };
         if answer["ok"] != true && answer["error"] != "unknown_op" {
             return;
         }
-        self.rebuilt = true;
+        self.owed = false;
         let Some(listed) = answer["pending"]
             .as_array()
             .filter(|_| answer["ok"] == true)
@@ -791,14 +821,26 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             let (Some(person), Some(name)) = (item["person"].as_str(), item["day"].as_str()) else {
                 continue;
             };
-            if let Some(day) = (today - DAYS_BACK..=today).find(|day| day_name(*day) == name) {
-                self.note_day(person, day);
+            let Some(day) = pai_local_time::day_of(name).filter(|day| *day < today) else {
+                continue;
+            };
+            let key = (day, person.to_owned());
+            if self.aside.contains(&key) {
+                continue;
+            }
+            self.note_day(person, day);
+            if let Some(after) = item["after_id"].as_u64().filter(|after| *after > 0)
+                && self.pending.contains(&key)
+            {
+                self.after.insert(key, after);
             }
         }
-        (self.log)(&format!(
-            "nightly: {} person-days waiting from the memory",
-            self.pending.len() - before
-        ));
+        let added = self.pending.len() - before;
+        if added > 0 {
+            (self.log)(&format!(
+                "nightly: {added} person-days waiting from the memory"
+            ));
+        }
     }
 
     /// How many person-weeks wait for a chapter.
@@ -806,18 +848,40 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         self.weeks.len()
     }
 
-    /// The day `day` is done for `person`: its batches all applied, or let
-    /// go.
+    /// The day `day` is done for `person`: its batches all applied, or set
+    /// aside. Days is asked again what still waits.
     fn done(&mut self, day: i64, person: &str) {
         self.pending.remove(&(day, person.to_owned()));
         self.after.remove(&(day, person.to_owned()));
+        self.owed = true;
+    }
+
+    /// The day `day` is not read today for `person`: Days still has it
+    /// unread, and it is asked for again when the local day turns.
+    fn set_aside(&mut self, day: i64, person: &str) {
+        self.done(day, person);
+        self.aside.insert((day, person.to_owned()));
     }
 
     /// One look: at most one batch prepared, asked and applied.
     pub fn step(&mut self) -> Step {
-        self.rebuild();
         let now = (self.clock)();
         let today = self.local.day(now);
+        if today != self.night {
+            self.night = today;
+            (self.calls, self.bytes, self.tokens) = (0, 0, 0);
+            self.due.clear();
+            self.summed.clear();
+            self.failed_once.clear();
+            // What was set aside may be asked again.
+            if self.any_quiet {
+                self.aside.clear();
+            } else {
+                self.pending.append(&mut self.aside);
+            }
+            self.owed = true;
+        }
+        self.rebuild();
         self.take_heard(now, today);
         // With any_quiet, any hour: only days before today are passed.
         // HOOK (#9396, #9372): with PAI_DESK_OWNER_HOLD on, an any_quiet
@@ -826,22 +890,16 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         if !self.any_quiet
             && !(NIGHT_FROM_HOUR..NIGHT_UNTIL_HOUR).contains(&self.local.hour_of_day(now))
         {
-            return Step::Waiting;
+            return self.waits(Step::Waiting(Why::Hours), today);
         }
-        if today != self.night {
-            self.night = today;
-            (self.calls, self.bytes, self.tokens) = (0, 0, 0);
-            self.due.clear();
-            self.summed.clear();
-        }
-        if !self.may_work() {
-            return Step::Waiting;
+        if let Some(why) = self.in_the_way() {
+            return self.waits(Step::Waiting(why), today);
         }
         if self.calls >= self.bounds.calls
             || self.bytes >= self.bounds.bytes
             || self.tokens >= self.bounds.tokens
         {
-            return Step::Spent;
+            return self.waits(Step::Spent, today);
         }
         let owners = if self.summaries {
             self.lamp.owners()
@@ -856,7 +914,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         if self.owner_waits(today, &owners) && self.calls + 1 >= self.bounds.calls {
             return match owners.iter().find(|owner| self.due.contains(*owner)) {
                 Some(owner) => self.summary(owner, true),
-                None => Step::Spent,
+                None => self.waits(Step::Spent, today),
             };
         }
         let next = if owners.is_empty() {
@@ -877,11 +935,11 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 .cloned();
             return match week {
                 Some((monday, person)) if self.chapters => self.chapter(monday, &person),
-                _ => Step::NoWork,
+                _ => self.waits(Step::NoWork, today),
             };
         };
         let after_id = self.after.get(&(day, person.clone())).copied().unwrap_or(0);
-        let stirs = self.lamp.stirs();
+        let shuts = self.lamp.shuts();
         // Habits grow across nights for the owner only (#9425).
         let knowledge = self.switches.patterns && self.lamp.owners().contains(&person);
         let prepared = self
@@ -898,11 +956,16 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         let prepared = match prepared {
             Ok(Some(prepared)) => prepared,
             Ok(None) => {
+                // Nothing to read is no day to come back to; Days, asked,
+                // does not list it, and if it ever did it is not looped on.
                 self.done(day, &person);
+                if self.any_quiet {
+                    self.aside.insert((day, person));
+                }
                 return self.told(Step::Nothing);
             }
             Err(Refused) => {
-                self.done(day, &person);
+                self.set_aside(day, &person);
                 return self.told(Step::Refused);
             }
         };
@@ -911,31 +974,32 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             system.push_str(crate::nightly_prompt::KNOWLEDGE_RULE);
         }
         let input = crate::nightly_prompt::user(&prepared.input);
-        let (proposal, emptied) = match self.ask(&system, &input, stirs) {
+        let (proposal, emptied) = match self.ask(&system, &input, shuts) {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };
-        if let Some(why) = emptied
-            && self.retry_once
-            && self.failed_once.insert(prepared.job.clone())
-        {
-            // As an interrupted call: nothing applied, the day and its
-            // batch kept, and Days gives the same job back at the next look.
-            return self.told(Step::Retrying(why));
+        if let Some(why) = emptied {
+            // Nothing was read, so nothing is applied and the day stays
+            // unread: a call made is not a day read.
+            if self.retry_once && self.failed_once.insert(prepared.job.clone()) {
+                // As an interrupted call: the day and its batch kept, and
+                // Days gives the same job back at the next look.
+                return self.told(Step::Retrying(why));
+            }
+            self.set_aside(day, &person);
+            return self.told(Step::Unread(why));
         }
-        // Applied or closed empty: the job is no longer owed its retry.
+        // Applied: the job is no longer owed its retry.
         self.failed_once.remove(&prepared.job);
         let answer =
             self.memory
                 .apply(&apply_line(&person, &prepared.job, self.switches, proposal));
-        if self.summaries
-            && emptied.is_none()
-            && !self.summed.contains(&person)
-            && answer
-                .as_ref()
-                .and_then(Counts::of)
-                .is_some_and(|counts| counts.accepted_total() > 0)
-        {
+        let Some(counts) = answer.as_ref().and_then(Counts::of) else {
+            // Days knows whether it was applied: asked tomorrow if it was not.
+            self.set_aside(day, &person);
+            return self.told(Step::Unanswered);
+        };
+        if self.summaries && !self.summed.contains(&person) && counts.accepted_total() > 0 {
             self.due.insert(person.clone());
         }
         match prepared.more_after.filter(|after| *after > after_id) {
@@ -944,12 +1008,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             }
             None => self.done(day, &person),
         }
-        let step = match (emptied, answer.as_ref().and_then(Counts::of)) {
-            (Some(emptied), _) => Step::Emptied(emptied),
-            (None, Some(counts)) => Step::Applied(Box::new(counts)),
-            (None, None) => Step::Unanswered,
-        };
-        self.told(step)
+        self.told(Step::Applied(Box::new(counts)))
     }
 
     /// One model call within the night's bounds: the proposal read (empty
@@ -959,7 +1018,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         &mut self,
         system: &str,
         input: &str,
-        stirs: u64,
+        shuts: u64,
     ) -> Result<(Value, Option<Emptied>), Step> {
         let size = (system.len() + input.len()) as u64;
         let reserve = size / BYTES_A_TOKEN + REPLY_TOKENS;
@@ -967,11 +1026,11 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             || self.tokens + reserve > self.bounds.tokens
         {
             // Not asked: the job waits in Days, and the day for the next
-            // night (within DAYS_BACK).
+            // night.
             self.calls = self.bounds.calls;
             return Err(Step::Spent);
         }
-        if self.lamp.stirs() != stirs || !self.may_work() {
+        if self.lamp.shuts() != shuts || !self.lamp.open() {
             return Err(Step::Stopped);
         }
         self.calls += 1;
@@ -985,7 +1044,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                     biased;
                     done = &mut call => break Some(done),
                     () = tokio::time::sleep(STOP_CHECK) => {
-                        if lamp.stirs() != stirs || !lamp.open() {
+                        if lamp.shuts() != shuts || !lamp.open() {
                             // The call in flight is dropped with this
                             // future: cancelled.
                             break None;
@@ -1004,22 +1063,27 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 let (text, tokens) = reply.map_or((String::new(), None), |r| (r.text, r.tokens));
                 self.bytes += text.len() as u64;
                 self.tokens += tokens.unwrap_or(size + text.len() as u64);
-                if self.lamp.stirs() != stirs || !self.lamp.open() {
-                    return Err(Step::Stopped);
-                }
                 match proposal_of(&text) {
                     Some(proposal) => (proposal, None),
                     None => (json!({}), Some(Emptied::Unread)),
                 }
             }
         };
+        // Days answers one ask at a time, and the person's own go first:
+        // what was read is given to it once no turn is open.
+        while self.lamp.talking() && self.lamp.open() {
+            std::thread::sleep(STOP_CHECK);
+        }
+        if self.lamp.shuts() != shuts || !self.lamp.open() {
+            return Err(Step::Stopped);
+        }
         Ok((proposal, emptied))
     }
 
     /// A week's chapter for `person`: prepared, asked and applied once;
     /// the week is let go whatever came of it.
     fn chapter(&mut self, monday: i64, person: &str) -> Step {
-        let stirs = self.lamp.stirs();
+        let shuts = self.lamp.shuts();
         let line = json!({"op":"weekly_prepare","person":person,"week":day_name(monday)});
         let input = match self.memory.weekly(&line) {
             Some(answer) if answer["ok"] == true && answer["reason"] == "nothing" => {
@@ -1041,7 +1105,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         };
         let system = crate::nightly_prompt::chapter_system();
         let user = crate::nightly_prompt::chapter_user(&input);
-        let (proposal, emptied) = match self.ask(system, &user, stirs) {
+        let (proposal, emptied) = match self.ask(system, &user, shuts) {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };
@@ -1064,9 +1128,21 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         self.told(step)
     }
 
-    fn told(&self, step: Step) -> Step {
+    /// A look that did nothing, and why: told in the journal once, until
+    /// something else is. Why it may not work is told only while a day
+    /// before `today` waits.
+    fn waits(&mut self, step: Step, today: i64) -> Step {
+        let unread = self.pending.iter().any(|(day, _)| *day < today);
+        if self.said.as_ref() == Some(&step) || (matches!(step, Step::Waiting(_)) && !unread) {
+            return step;
+        }
+        self.told(step)
+    }
+
+    fn told(&mut self, step: Step) -> Step {
+        self.said = Some(step.clone());
         (self.log)(&format!(
-            "nightly: {}; tonight {} of {} calls, {} of {} bytes, {} of {} tokens, {} waiting",
+            "nightly: {}; tonight {} of {} calls, {} of {} bytes, {} of {} tokens, {} waiting, {} set aside until tomorrow",
             told(&step),
             self.calls,
             self.bounds.calls,
@@ -1074,7 +1150,8 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             self.bounds.bytes,
             self.tokens,
             self.bounds.tokens,
-            self.pending.len()
+            self.pending.len(),
+            self.aside.len()
         ));
         step
     }
@@ -1103,11 +1180,15 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
 /// person's id.
 fn told(step: &Step) -> String {
     match step {
-        Step::Waiting => "waiting".into(),
-        Step::Spent => "spent".into(),
-        Step::NoWork => "nobody waiting".into(),
+        Step::Waiting(Why::Hours) => "waiting: it is not night yet".into(),
+        Step::Waiting(Why::Slide) => "waiting: the privacy slide is closed".into(),
+        Step::Waiting(Why::Talking) => {
+            "waiting: someone is speaking to the lamp or being answered".into()
+        }
+        Step::Spent => "waiting for tomorrow: today's calls, bytes or tokens are spent".into(),
+        Step::NoWork => "no day over is left to read".into(),
         Step::Nothing => "nothing of that day".into(),
-        Step::Refused => "the memory refused the prepare; that day let go".into(),
+        Step::Refused => "the memory refused the prepare; that day set aside".into(),
         Step::Applied(counts) => format!("applied, {}", counts.told()),
         Step::Chapter { kept, reasons } => format!(
             "a week's chapter {}, reasons {reasons}",
@@ -1119,15 +1200,21 @@ fn told(step: &Step) -> String {
         ),
         Step::Emptied(Emptied::TimedOut) => "the model's call timed out; applied empty".into(),
         Step::Emptied(Emptied::Unread) => "the model's reply did not read; applied empty".into(),
+        Step::Unread(Emptied::TimedOut) => {
+            "the model's call timed out; the day stays unread".into()
+        }
+        Step::Unread(Emptied::Unread) => {
+            "the model's reply did not read; the day stays unread".into()
+        }
         Step::Retrying(Emptied::TimedOut) => {
-            "the model's call timed out; asked once more after the next quiet".into()
+            "the model's call timed out; asked once more at a later look".into()
         }
         Step::Retrying(Emptied::Unread) => {
-            "the model's reply did not read; asked once more after the next quiet".into()
+            "the model's reply did not read; asked once more at a later look".into()
         }
         Step::Unanswered => "applied; the memory's answer did not read".into(),
         Step::Stopped => {
-            "stopped: someone spoke or the slide closed; the call dropped, nothing applied".into()
+            "stopped: the privacy slide closed; the call dropped, nothing applied".into()
         }
     }
 }
@@ -1155,8 +1242,18 @@ pub fn proposal_of(text: &str) -> Option<Value> {
 /// From the voice's environment: with the switch, the memory's socket and
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
+/// Whether [`start_from_environment`] has started it in this process.
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn start_from_environment() {
     if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
+        return;
+    }
+    // Once per process: the coordinator asks at each conversation's start,
+    // and a head sleep and wake begins a new one. Each start left a thread
+    // and its relay client behind, sockets and all (the PM's 19:28 on
+    // #11876: 68 wakes, the voice out of open files).
+    if !crate::once::first(&STARTED) {
         return;
     }
     let said = |why: &str| eprintln!("pai-voice: nightly off: {why}");
@@ -1177,16 +1274,6 @@ pub fn start_from_environment() {
     let chapters = switched_on(pai_env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
     let retry_once = switched_on(pai_env::var(RETRY_ENVIRONMENT).ok().as_deref());
     let any_quiet = switched_on(pai_env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
-    let value = pai_env::var(QUIET_ENVIRONMENT).ok();
-    let quiet = quiet_of(value.as_deref()).unwrap_or_else(|| {
-        eprintln!(
-            "pai-voice: {QUIET_ENVIRONMENT}={value:?} is not a whole number of s from {} to {}; the nightly waits {} s",
-            QUIET_LEAST.as_secs(),
-            QUIET_MOST.as_secs(),
-            QUIET_FOR.as_secs()
-        );
-        QUIET_FOR
-    });
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
     let summaries = switched_on(pai_env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
@@ -1197,7 +1284,7 @@ pub fn start_from_environment() {
         Switches::from_environment(),
         (chapters, summaries),
         retry_once,
-        (any_quiet, quiet),
+        any_quiet,
     );
 }
 
@@ -1239,9 +1326,8 @@ fn start(
     switches: Switches,
     (chapters, summaries): (bool, bool),
     retry_once: bool,
-    (any_quiet, quiet): (bool, Duration),
+    any_quiet: bool,
 ) {
-    LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let mut night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
         Ok(night) => night,
@@ -1265,21 +1351,18 @@ fn start(
             "pai-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call (settle)"
         );
     }
-    night.bounds.quiet_for = quiet;
     let spawned = std::thread::Builder::new()
         .name("pai-voice-nightly".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) if any_quiet => eprintln!(
-            "pai-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY, PAI_NIGHTLY_ANY_QUIET, PAI_MEMORY_NIGHTLY_QUIET_S)",
-            quiet.as_secs(),
+            "pai-voice: nightly on: every day over and unread, the oldest first, whenever nobody is talking and the slide is open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY, PAI_NIGHTLY_ANY_QUIET)",
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },
         ),
         Ok(_) => eprintln!(
-            "pai-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY, PAI_MEMORY_NIGHTLY_QUIET_S)",
-            quiet.as_secs(),
+            "pai-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, whenever nobody is talking and the slide is open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY)",
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },

@@ -301,9 +301,10 @@ pub struct Shared {
     /// How an app's live context line reaches the voice (`apps/context`,
     /// [`crate::app_context::start`]): none until the bus side is started.
     context_sink: Mutex<Option<crate::app_context::Sink>>,
-    /// Memory's forget socket, for a removed app's facts
-    /// ([`crate::app_facts_forget::SOCKET`] unless a test says another).
-    forget_socket: Mutex<PathBuf>,
+    /// How a removed app's facts are asked of memory
+    /// ([`crate::app_facts_forget::on_bus`] once the bus is given; until
+    /// then [`crate::app_facts_forget::no_bus`], and every mark stays).
+    forgetter: Mutex<crate::app_facts_forget::Ask>,
     /// The kick of the thread that forgets removed apps' facts
     /// ([`crate::app_facts_forget::start`]): none until it is started.
     facts_forget: Mutex<Option<std::sync::mpsc::Sender<()>>>,
@@ -596,7 +597,7 @@ impl Shared {
             called_sink: Mutex::new(None),
             remember_on: Mutex::new(|| false),
             context_sink: Mutex::new(None),
-            forget_socket: Mutex::new(PathBuf::from(crate::app_facts_forget::SOCKET)),
+            forgetter: Mutex::new(crate::app_facts_forget::no_bus()),
             facts_forget: Mutex::new(None),
             private: Mutex::new(None),
             changes: Mutex::new(None),
@@ -1004,7 +1005,7 @@ impl Shared {
                 called_sink: Mutex::new(None),
                 remember_on: Mutex::new(|| false),
                 context_sink: Mutex::new(None),
-                forget_socket: Mutex::new(PathBuf::from(crate::app_facts_forget::SOCKET)),
+                forgetter: Mutex::new(crate::app_facts_forget::no_bus()),
                 facts_forget: Mutex::new(None),
                 private: Mutex::new(None),
                 changes: Mutex::new(None),
@@ -1253,19 +1254,6 @@ impl Shared {
                     }
                     // The kind alone: never what was said.
                     self.journal_events(&sent, &event["ev"], now);
-                }
-                Out::Suspend(part, why) => {
-                    let changes = self
-                        .door
-                        .lock()
-                        .expect("door")
-                        .leases()
-                        .suspend(part, why, now);
-                    self.tell(changes);
-                }
-                Out::Resume => {
-                    let changes = self.door.lock().expect("door").leases().resume(now);
-                    self.tell(changes);
                 }
                 Out::Lose(part, why) => {
                     let changes = self
@@ -1539,18 +1527,19 @@ impl Shared {
         self.tell_called(called);
     }
 
-    /// Where memory's forget socket is, for a test.
-    pub fn set_forget_socket(&self, socket: PathBuf) {
-        *self.forget_socket.lock().expect("forget_socket") = socket;
+    /// How a removed app's facts are asked of memory: the bus's, or a
+    /// test's.
+    pub fn set_forgetter(&self, ask: crate::app_facts_forget::Ask) {
+        *self.forgetter.lock().expect("forgetter") = ask;
     }
 
     /// Starts the thread that forgets removed apps' facts, with the pending
     /// marks in `state` (`--state-dir`): those left by a restart are tried at
     /// once.
     pub fn start_facts_forget(&self, state: PathBuf, every: Duration) {
-        let socket = self.forget_socket.lock().expect("forget_socket").clone();
+        let ask = self.forgetter.lock().expect("forgetter").clone();
         *self.facts_forget.lock().expect("facts_forget") =
-            crate::app_facts_forget::start(state, socket, every);
+            crate::app_facts_forget::start(state, ask, every);
     }
 
     /// How an app's context line is told to the voice (`apps/context`).
@@ -4360,7 +4349,7 @@ mod tests {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(Some(&state));
         *shared.task_yes.lock().unwrap() = Some(state.clone());
         let socket = state.join("f.sock");
-        shared.set_forget_socket(socket.clone());
+        shared.set_forgetter(crate::app_facts_forget::on_socket(socket.clone()));
         shared.set_remember_on(|| false);
         let refused = forget_app_op(
             &shared,

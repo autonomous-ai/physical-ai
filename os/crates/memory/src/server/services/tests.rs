@@ -6,7 +6,7 @@ use serde_json::json;
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
+    os::unix::{fs::DirBuilderExt, net::UnixStream},
     path::PathBuf,
     thread,
 };
@@ -85,10 +85,21 @@ fn each_unit_has_only_its_own_operations() {
     );
 }
 
+/// The tests that run a whole server over a Days store take turns: opening
+/// a store is the slow part of their first call, and two at once on a busy
+/// machine pushed one first call past its wait (Reviewer 4 on #11841).
+fn one_store_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static STORES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    STORES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 // The same bus, server loop, SQLite Days and socket protocol used in the
 // application. Only the kernel's unit name is supplied on a non-systemd host.
 #[test]
 fn writes_replay_once_and_both_transports_invalidate_recall() {
+    let _turn = one_store_at_a_time();
     let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
@@ -133,9 +144,25 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
             .unwrap();
         logs
     });
+    // Memory serves once its store is open, which on a busy machine took
+    // longer than one call's wait (it timed out at the base too, #11841).
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
     let mut remember = client(&bus, Operation::Remember);
     let mut recall = client(&bus, Operation::Recall);
     let mut forget = client(&bus, Operation::Forget);
+    // #10709's A42: a person's name goes to `pai-skills` alone; this test's
+    // callers are all the voice's, so it is refused, with nothing said.
+    let mut person = client(&bus, Operation::Person);
+    assert!(
+        person
+            .call("name1", &pai_msgs::memory_person::ask_owner(), WAIT)
+            .is_err()
+    );
     let keep = json!({"person":PERSON,"text":"private apricot","at_unix_ms":NOW});
     let read = json!({"person":PERSON,"query":"private"});
     assert_eq!(
@@ -240,4 +267,1277 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     );
     stop.stop();
     assert!(!worker.join().unwrap().join("\n").contains("private"));
+}
+
+/// The mind recalls, keeps what it is asked to keep and journals the lines it
+/// answers (Brain v3: the talk has no other writer), and has only one thing
+/// of the room's forgotten (contract 0.105).
+#[test]
+fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
+    assert!(
+        Operation::Recall
+            .line(Some(MIND.unit), json!({"query":"tea"}))
+            .is_ok()
+    );
+    for (body, op) in [
+        (json!({"text":"x"}), "remember"),
+        (json!({"op":"remember","text":"x"}), "remember"),
+        (json!({"op":"append","heard":"h","said":"s"}), "append"),
+    ] {
+        let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
+        let line: Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(line["op"], op);
+    }
+    for body in [
+        json!({"op":"recall","query":"tea"}),
+        json!({"op":"forget_all"}),
+        json!({"op":"kept"}),
+    ] {
+        assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
+    }
+    let about = json!({"op":"forget_about","about":[["tea"]]});
+    assert!(
+        Operation::Forget
+            .line(Some(MIND.unit), about.clone())
+            .is_ok()
+    );
+    for unit in [VOICE.unit, CLOUD.unit, CONTROL.unit, LEARN.unit] {
+        assert!(Operation::Forget.line(Some(unit), about.clone()).is_err());
+    }
+    for body in [json!({"op":"forget_all"}), json!({"op":"forget","id":1})] {
+        assert!(Operation::Forget.line(Some(MIND.unit), body).is_err());
+    }
+    for op in [Operation::Recall, Operation::Remember, Operation::Forget] {
+        let (_, _, callers) = op.descriptor();
+        assert!(callers.contains(&MIND));
+    }
+}
+
+/// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
+/// as a host that builds this has no `pai`.
+fn rooted(allowed: &[Writer]) -> Vec<Writer> {
+    let root = |writer: &Writer| match *writer == MIND || *writer == ACT {
+        true => Writer::new(writer.unit, "root"),
+        false => *writer,
+    };
+    allowed.iter().map(root).collect()
+}
+
+/// What the mind journals is recalled by its words, each entry said as the
+/// room's (`speaker: "unknown"`) when no person is named, and as the person's
+/// own (`"this"`) when one is: through the application's server loop, Days store
+/// and bus, the mind as the caller.
+#[test]
+fn the_minds_lines_are_recalled_and_say_whose_they_are() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmm{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let mut recall = client(&bus, Operation::Recall);
+    let heard = "I'm Sam, and my dog is called Biscuit";
+    let line = json!({"op":"append","at_unix_ms":NOW - 60_000,"heard":heard,"said":"Hello Sam!"});
+    assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
+    let keep = json!({"person":PERSON,"at_unix_ms":NOW - 1_000,"text":"takes tea with honey"});
+    assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
+    let room = recall
+        .call("read1", &json!({"query":"dog called"}), WAIT)
+        .unwrap();
+    let entries = room["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["speaker"], "unknown");
+    assert_eq!(entries[0]["kind"], "exchange");
+    assert_eq!(entries[0]["heard"], heard);
+    let theirs = recall
+        .call("read2", &json!({"person":PERSON,"query":"tea"}), WAIT)
+        .unwrap();
+    let entries = theirs["entries"].as_array().unwrap();
+    assert!(!entries.is_empty());
+    assert!(entries.iter().all(|entry| entry["speaker"] == "this"));
+    assert!(theirs.to_string().contains("tea with honey"));
+    // A person's own is never the room's, nor the room's theirs.
+    assert_eq!(
+        recall.call("read3", &json!({"query":"tea"}), WAIT).unwrap()["entries"],
+        json!([])
+    );
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// Recall ahead of the turn, through the application's own server loop,
+/// Days store, socket and bus: a line the voice places on the one known
+/// person alone in view is recalled at once and said ready on
+/// `memory/ahead` with no words; the mind's `memory/recall` with that line
+/// takes what was kept, and nothing else does; a forget drops it, and so
+/// does another person at the lamp.
+#[test]
+fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
+    use crate::ahead::{self, MemoryAhead, State};
+    use pai_msgs::{Called, HearingLine};
+    use std::sync::{Arc, Mutex};
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut said = bus
+        .subscribe_typed(ahead::TOPIC, "observer", ahead::TYPE)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    server
+        .recalling_ahead(&bus_root, ahead::Clock::Host)
+        .unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let kept = socket(
+        &path,
+        json!({"op":"remember","person":PERSON,"text":"likes green tea","at_unix_ms":NOW}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    let mut recall = client(&bus, Operation::Recall);
+    let ahead = |line: &str| json!({"ahead": line});
+    assert_eq!(
+        recall
+            .call("early", &ahead("l-1"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+
+    // The world view counts one person in view, and known, at slot 0, said
+    // every 100 ms as pai-world says it (a message lasts 3 s, and a busy
+    // runner can pass one over), until the test ends.
+    let mut world = bus
+        .publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            "lamp_world",
+        )
+        .unwrap();
+    let world_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let world_said = {
+        let world_on = Arc::clone(&world_on);
+        thread::spawn(move || {
+            while world_on.load(std::sync::atomic::Ordering::SeqCst) {
+                world
+                    .publish_json(
+                        pai_ipc::monotonic_us(),
+                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
+                    )
+                    .unwrap();
+                thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    // The eyes know that person at the lamp, until `at_lamp` changes; every
+    // ask is kept to look at.
+    let at_lamp = Arc::new(Mutex::new(Some(PERSON.to_owned())));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let _eyes = {
+        let (at_lamp, asked) = (Arc::clone(&at_lamp), Arc::clone(&asked));
+        pai_ipc::eyes_who::fake_eyes_by(&bus_root, "pai-memory.service", usize::MAX, move |body| {
+            asked.lock().unwrap().push(body.clone());
+            let who = at_lamp.lock().unwrap().clone();
+            Some(who.map_or(
+                json!({"known": false}),
+                |id| json!({"name": "Generated Person", "id": id, "names_rev": 1, "rev": 1}),
+            ))
+        })
+    };
+
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut line = |id: &str, who: Option<u8>| {
+        voice
+            .publish_json(
+                pai_ipc::monotonic_us(),
+                &HearingLine {
+                    line: id.into(),
+                    r#final: false,
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    who,
+                    face: None,
+                    faced: false,
+                    start_us: 1,
+                    words: None,
+                    sound: None,
+                    opened: None,
+                    care: false,
+                },
+            )
+            .unwrap();
+    };
+    // The voice says the line again while the person speaks; so does this,
+    // until memory has said what is awaited (a busy machine can pass one
+    // over). Never waits forever.
+    fn until_said(
+        said: &mut pai_bus::Subscriber,
+        line: &mut dyn FnMut(&str, Option<u8>),
+        id: &str,
+        who: Option<u8>,
+        done: &dyn Fn(&MemoryAhead) -> bool,
+    ) -> MemoryAhead {
+        let deadline = std::time::Instant::now() + 4 * WAIT;
+        let mut seen: Vec<MemoryAhead> = Vec::new();
+        let mut placed = std::time::Instant::now();
+        loop {
+            // Memory asks the eyes once per placement: when they answered too late (a busy
+            // machine), the voice takes the placement back and places the line again. Not
+            // sooner than memory can have answered, or a placement is left over for later.
+            if who.is_some()
+                && placed.elapsed() > Duration::from_secs(1)
+                && seen
+                    .last()
+                    .is_some_and(|last| last.line.as_deref() == Some(id) && !last.known)
+            {
+                line(id, None);
+                thread::sleep(Duration::from_millis(50));
+                placed = std::time::Instant::now();
+            }
+            line(id, who);
+            while let Some(message) = said.recv(Duration::from_millis(100)).unwrap() {
+                assert!(!String::from_utf8_lossy(&message.payload).contains("tea"));
+                let ahead: MemoryAhead = message.parse().unwrap();
+                if done(&ahead) {
+                    return ahead;
+                }
+                seen.push(ahead);
+            }
+            assert!(std::time::Instant::now() < deadline, "not said: {seen:?}");
+        }
+    }
+    // A line the voice places on nobody (someone off camera speaks while the
+    // known person sits there): nothing is recalled, and the eyes are not
+    // asked.
+    let unplaced = until_said(&mut said, &mut line, "l-3", None, &|ahead| {
+        ahead.line.as_deref() == Some("l-3")
+    });
+    assert_eq!((unplaced.known, unplaced.state), (false, State::None));
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(
+        recall
+            .call("off", &ahead("l-3"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+
+    // A line placed on the known person alone in view.
+    let ready = until_said(&mut said, &mut line, "l-4", Some(0), &|ahead| {
+        ahead.line.as_deref() == Some("l-4") && ahead.state == State::Ready
+    });
+    assert_eq!(ready.line.as_deref(), Some("l-4"));
+    assert!(ready.known && ready.entries >= 1, "{ready:?}");
+    // From the line opening to the recall kept: what the mind no longer waits.
+    eprintln!("recall ahead took {:?} ms", ready.took_ms);
+    let answer = recall.call("mind1", &ahead("l-4"), WAIT).unwrap();
+    assert_eq!(answer["ahead"], "l-4");
+    assert!(
+        answer["entries"].to_string().contains("likes green tea"),
+        "{answer}"
+    );
+    // Asked only as `{"known":true}`.
+    assert!(
+        asked
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|body| *body == json!({"known": true}))
+    );
+    // Another line's id, or the newest line, gets nothing.
+    for wrong in [ahead("l-3"), json!({"ahead": true})] {
+        assert_eq!(
+            recall.call("wrong", &wrong, WAIT).unwrap_err().to_string(),
+            "none",
+            "{wrong}"
+        );
+    }
+    // A caller naming that person gets it too; one naming another known
+    // person's turn gets nothing.
+    let theirs = recall
+        .call("voice1", &json!({"ahead": "l-4", "person": PERSON}), WAIT)
+        .unwrap();
+    assert_eq!(theirs["ahead"], "l-4");
+    assert_eq!(
+        recall
+            .call(
+                "other1",
+                &json!({"ahead": "l-4", "person": "p-fedcba9876543210"}),
+                WAIT
+            )
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+    // The mind's own words recall still goes to the store.
+    let found = recall
+        .call("mind2", &json!({"person":PERSON,"query":"tea"}), WAIT)
+        .unwrap();
+    assert!(
+        found["entries"].to_string().contains("green tea"),
+        "{found}"
+    );
+    // A forget drops what was kept.
+    let gone = socket(&path, json!({"op":"forget_all"}));
+    assert_eq!(gone["ok"], true, "{gone}");
+    assert_eq!(
+        recall
+            .call("mind3", &ahead("l-4"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+
+    // Kept again for the next line; then the person leaves and another
+    // known person sits down within the same line: what was kept goes.
+    let kept = socket(
+        &path,
+        json!({"op":"remember","person":PERSON,"text":"likes green tea","at_unix_ms":NOW}),
+    );
+    assert_eq!(kept["ok"], true, "{kept}");
+    until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
+        ahead.line.as_deref() == Some("l-5") && ahead.state == State::Ready
+    });
+    assert!(recall.call("mind4", &ahead("l-5"), WAIT).is_ok());
+    *at_lamp.lock().unwrap() = Some("p-fedcba9876543210".to_owned());
+    // The world view still shows one known person there: the eyes alone
+    // tell that it is someone else.
+    let dropped = until_said(&mut said, &mut line, "l-5", Some(0), &|ahead| {
+        ahead.line.as_deref() == Some("l-5") && ahead.state == State::None
+    });
+    assert!(!dropped.known, "{dropped:?}");
+    assert_eq!(
+        recall
+            .call("mind5", &ahead("l-5"), WAIT)
+            .unwrap_err()
+            .to_string(),
+        "none"
+    );
+    world_on.store(false, std::sync::atomic::Ordering::SeqCst);
+    world_said.join().unwrap();
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// #10709's A42: the owner's name is read from memory's credential at each
+/// ask, a fit name or none, and `memory/person` names `pai-skills` alone.
+#[test]
+fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
+    let root = PathBuf::from(format!("/tmp/lmp{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let (name, ty, callers) = Operation::Person.descriptor();
+    assert_eq!(
+        (name, ty),
+        (
+            pai_msgs::memory_person::SERVICE,
+            pai_msgs::memory_person::TYPE
+        )
+    );
+    assert_eq!(callers.len(), 1);
+    assert_eq!(callers[0].unit, "pai-skills.service");
+    let server = Server::bind(&scratch.0.join("m")).unwrap();
+    assert_eq!(
+        server.owner_person(),
+        pai_msgs::memory_person::Person::default()
+    );
+    let file = scratch.0.join("owner");
+    let server = server.owner_file(file.clone());
+    assert_eq!(server.owner_person().name, None, "no file yet");
+    fs::write(&file, "Mai\n").unwrap();
+    assert_eq!(server.owner_person().name.as_deref(), Some("Mai"));
+    fs::write(&file, "\n").unwrap();
+    assert_eq!(server.owner_person().name, None, "setup's blank fallback");
+    fs::write(&file, "Mai\nAn\n").unwrap();
+    assert_eq!(server.owner_person().name, None, "two lines");
+}
+
+/// Piece 13: `memory/page` answers the stream (`pai-thought`) alone, from
+/// the pages, and a note `pai-act` hands over is on today's page when the
+/// stream next asks for it.
+#[test]
+fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
+    let _turn = one_store_at_a_time();
+    // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
+    // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
+    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
+        let root = PathBuf::from(format!(
+            "/tmp/lmg{}{}{}",
+            std::process::id(),
+            u8::from(answered),
+            uid
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let scratch = Scratch(root);
+        let path = scratch.0.join("m");
+        let bus_root = scratch.0.join("b");
+        let bus = Bus::new(&bus_root).unwrap();
+        let store_dir = scratch.0.join("store");
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&store_dir)
+            .unwrap();
+        let mut server = Server::bind(&path).unwrap();
+        server
+            .bind_with(|op| {
+                let (name, ty, allowed) = op.descriptor();
+                let unit = if op == Operation::Note {
+                    ACT.unit
+                } else {
+                    unit
+                };
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid,
+                    unit: Some(unit.into()),
+                };
+                service::Server::bind_private_for_test(
+                    &bus,
+                    name,
+                    ty,
+                    "memory",
+                    &rooted(allowed),
+                    caller,
+                )
+            })
+            .unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let stop = server.stopper();
+        let options = Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let worker = thread::spawn(move || {
+            let mut store = Days::open(options, NOW).unwrap();
+            server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        let deadline = std::time::Instant::now() + 4 * WAIT;
+        while !scratch.0.join("ready").exists() {
+            assert!(!worker.is_finished(), "memory ended before it was ready");
+            assert!(std::time::Instant::now() < deadline, "memory never ready");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let mut page = client(&bus, Operation::Page);
+        let today = json!({"page": "today"});
+        if answered {
+            let mut note = client(&bus, Operation::Note);
+            let ask = json!({"id": "s-1-0", "cause": "s-1", "what": "the window is open"});
+            assert_eq!(note.call("n1", &ask, WAIT).unwrap(), json!({"taken": true}));
+            let answer = page.call("p1", &today, WAIT).unwrap();
+            let text = answer["text"].as_str().unwrap_or_default();
+            assert!(text.contains(" the window is open\n"), "{text:?}");
+            assert_eq!(answer["page"], "today");
+            assert!(answer["day"].as_str().is_some_and(|day| day.len() == 10));
+            // A bad ask is refused; no page yet is an empty text.
+            assert!(
+                page.call("bad", &json!({"page": "tomorrow"}), WAIT)
+                    .is_err()
+            );
+            let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
+            assert_eq!(place["text"], "");
+        } else {
+            // Anyone but the stream is refused, with nothing said.
+            assert!(page.call("v1", &today, WAIT).is_err());
+        }
+        stop.stop();
+        worker.join().unwrap();
+    }
+    let (_, _, callers) = Operation::Page.descriptor();
+    assert_eq!(callers, &[THOUGHT, MIND, LEARN]);
+}
+
+/// `pai-learn` (contract 0.100) reads the talk that's new, writes its list as the `learned`
+/// page and reads it back, and does nothing else: through the application's server loop, Days
+/// store and bus, `pai-learn` as the caller.
+#[test]
+fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lml{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(LEARN.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    server.keeping_pages(pages);
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // Two lines of the room's, as the mind journals them (here by the socket).
+    for (n, heard) in ["I'm Sam", "My dog is called Biscuit"].iter().enumerate() {
+        let line = json!({"op":"append","at_unix_ms":NOW - 60_000 + n as u64,"heard":heard,"said":"Nice!"});
+        assert_eq!(socket(&path, line)["ok"], true);
+    }
+    let mut recall = client(&bus, Operation::Recall);
+    let mut remember = client(&bus, Operation::Remember);
+    let mut page = client(&bus, Operation::Page);
+    let new = recall
+        .call(
+            "a1",
+            &json!({"op":"exchanges_after","after":0,"limit":10}),
+            WAIT,
+        )
+        .unwrap();
+    let exchanges = new["exchanges"].as_array().unwrap();
+    assert_eq!(exchanges.len(), 2, "{new}");
+    assert_eq!(exchanges[0]["heard"], "I'm Sam");
+    let after = exchanges[0]["id"].as_u64().unwrap();
+    let newer = recall
+        .call("a2", &json!({"op":"exchanges_after","after":after}), WAIT)
+        .unwrap();
+    assert_eq!(newer["exchanges"].as_array().unwrap().len(), 1);
+    // Its list, written whole and read back.
+    let mark = |remember: &mut service::Client, id: &str| {
+        remember
+            .call(id, &json!({"op":"learned","begin":true}), WAIT)
+            .unwrap()["from"]
+            .as_u64()
+            .unwrap()
+    };
+    let from = mark(&mut remember, "b1");
+    let entries = ["The person is called Sam.", "Has a dog called Biscuit."];
+    let list = json!({"op":"learned","from":from,"list":entries});
+    assert_eq!(
+        remember.call("l1", &list, WAIT).unwrap(),
+        json!({"ok":true,"kept":2})
+    );
+    let learned = page.call("p1", &json!({"page":"learned"}), WAIT).unwrap();
+    assert_eq!(
+        learned["text"],
+        "# What the lamp has learned\n\n- The person is called Sam.\n- Has a dog called Biscuit.\n"
+    );
+    let issued = recall
+        .call("i1", &json!({"op":"history_issued"}), WAIT)
+        .unwrap();
+    assert_eq!(issued["issued"]["everyone"], exchanges[1]["id"], "{issued}");
+    // A forget that finds nothing leaves the list and its mark.
+    let none = socket(&path, json!({"op":"forget","id":9_999}));
+    assert_eq!(none["removed"], 0, "{none}");
+    assert_eq!(mark(&mut remember, "b2"), from);
+    // A forget of one thing takes the list, and a list begun before it is never kept.
+    let one = socket(&path, json!({"op":"forget_last"}));
+    assert_eq!(one["ok"], true, "{one}");
+    let text = |page: &mut service::Client, id: &str| {
+        page.call(id, &json!({"page":"learned"}), WAIT).unwrap()["text"].clone()
+    };
+    assert_eq!(text(&mut page, "p2"), "");
+    let late = remember.call("l2", &list, WAIT).unwrap_err();
+    assert!(late.to_string().contains("forgotten"), "{late}");
+    assert_eq!(text(&mut page, "p3"), "");
+    let from = mark(&mut remember, "b3");
+    let list = json!({"op":"learned","from":from,"list":entries});
+    assert!(remember.call("l3", &list, WAIT).is_ok());
+    // So does a forget of any one person.
+    let person = socket(
+        &path,
+        json!({"op":"forget_person","person":"p-0123456789abcdef"}),
+    );
+    assert_eq!(person["ok"], true, "{person}");
+    assert_eq!(text(&mut page, "p4"), "");
+    assert!(remember.call("l4", &list, WAIT).is_err());
+    // Nothing else: no search, no other write, no forget, no list of another shape.
+    for (n, body) in [
+        json!({"query":"dog"}),
+        json!({"op":"recall","query":"dog"}),
+        json!({"op":"kept"}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(recall.call(&format!("r{n}"), body, WAIT).is_err(), "{body}");
+    }
+    for (n, body) in [
+        json!({"text":"x"}),
+        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
+        json!({"op":"learned","list":["Sam"]}),
+        json!({"op":"learned","begin":false}),
+        json!({"op":"learned","from":from,"list":"Sam"}),
+        json!({"op":"learned","from":from,"list":[1]}),
+        json!({"op":"learned","from":from,"list":[],"person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            remember.call(&format!("w{n}"), body, WAIT).is_err(),
+            "{body}"
+        );
+    }
+    let (_, _, callers) = Operation::Forget.descriptor();
+    assert!(!callers.contains(&LEARN));
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// A note the stream keeps reaches memory from `pai-act`, the one writer of each part's request
+/// (the Dec 22 build, piece I): onto today's page, or the owner's when it is about them. A note
+/// that isn't one line is a bad request, and with no pages kept it is answered `none`.
+#[test]
+fn a_note_from_the_action_layer_is_on_its_page() {
+    let root = PathBuf::from(format!("/tmp/lmn{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let at = 1_791_892_800_000;
+    let day = json!({"id": "s-7-2", "cause": "s-7", "what": "the window is open"});
+    let about = json!({"id": "s-7-3", "cause": "s-7", "what": "likes tea black", "about": "owner"});
+    for ask in [&day, &about] {
+        assert_eq!(
+            take_note(ask, Some(&pages), at),
+            Ok(json!({"taken": true})),
+            "{ask}"
+        );
+    }
+    let read = |dir: &str| -> String {
+        fs::read_dir(store_dir.join(crate::pages::DIR).join(dir))
+            .unwrap()
+            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect()
+    };
+    let days = read("days");
+    assert!(days.contains(" the window is open\n"), "{days:?}");
+    assert!(
+        !days.contains("likes tea"),
+        "a note about him stays off the day's page"
+    );
+    assert!(read("people").contains("likes tea black"));
+    let bad = json!({"id": "s-7-4", "cause": "s-7", "what": "two\nlines"});
+    assert_eq!(
+        take_note(&bad, Some(&pages), at),
+        Err("bad_request".to_owned())
+    );
+    assert_eq!(
+        take_note(&day, None, at),
+        Ok(json!({"taken": false, "why": "none"}))
+    );
+}
+
+/// `memory/note` names `pai-act` alone: the stream itself, which writes the step, is refused, so
+/// a note reaches a page only through the action layer.
+#[test]
+fn only_the_action_layer_may_write_a_note() {
+    let _turn = one_store_at_a_time();
+    let (name, ty, callers) = Operation::Note.descriptor();
+    assert_eq!(
+        (name, ty),
+        (pai_msgs::memory_note::SERVICE, pai_msgs::memory_note::TYPE)
+    );
+    assert_eq!(callers, &[ACT]);
+    let root = PathBuf::from(format!("/tmp/lmo{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut note = client(&bus, Operation::Note);
+    let ask = json!({"id": "s-7-2", "cause": "s-7", "what": "the window is open"});
+    assert!(note.call("t1", &ask, WAIT).is_err());
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// "Forget about the party" (contract 0.105): from the mind alone, what the room kept and said
+/// with all of the words goes, and the pages' lines about it; the rest stays, a known person's
+/// own things too; and `pai-learn` can't bring it back with a list it was already making.
+#[test]
+fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmf{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let unit = if op == Operation::Remember {
+                LEARN
+            } else {
+                MIND
+            };
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    // Today's page is read on the real clock.
+    let today = crate::pages::now_unix_ms();
+    for note in [
+        "They talked of the recheck party.",
+        "They sat with a coffee.",
+    ] {
+        assert!(pages.note(today, note).unwrap());
+    }
+    let pages_dir = pages.root().to_owned();
+    server.keeping_pages(pages);
+    let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    for (n, line) in [
+        json!({"op":"append","heard":"The recheck party is on Friday","said":"Fun!"}),
+        json!({"op":"append","heard":"I'm at a party tonight","said":"Enjoy it."}),
+        json!({"op":"append","person":PERSON,"heard":"My recheck party plan","said":"Ok."}),
+        json!({"op":"remember","text":"The recheck parties need a cake."}),
+        json!({"op":"remember","text":"The dog is called Biscuit."}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut line = line;
+        line["at_unix_ms"] = (NOW - 60_000 + n as u64).into();
+        assert_eq!(socket(&path, line)["ok"], true);
+    }
+    let mut forget = client(&bus, Operation::Forget);
+    let watch = |topic, ty| {
+        Bus::new(scratch.0.join("b"))
+            .unwrap()
+            .subscribe_typed(topic, "watch", ty)
+            .unwrap()
+    };
+    let mut one = watch(
+        pai_msgs::MemoryForgotOne::TOPIC,
+        pai_msgs::MemoryForgotOne::TYPE,
+    );
+    let mut all = watch(MemoryForgot::TOPIC, MemoryForgot::TYPE);
+    // Nothing but the one ask, in its one shape.
+    for (n, body) in [
+        json!({"op":"forget_all"}),
+        json!({"op":"forget","id":1}),
+        json!({"op":"forget_person","person":PERSON}),
+        json!({"op":"forget_about","about":[]}),
+        json!({"op":"forget_about","about":[[]]}),
+        json!({"op":"forget_about","about":[[" "]]}),
+        json!({"op":"forget_about","about":[["party"]],"person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(forget.call(&format!("n{n}"), body, WAIT).is_err(), "{body}");
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let begin = json!({"op":"learned","begin":true});
+    let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
+    let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    let mut page = client(&bus, Operation::Page);
+    let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
+    assert!(before.to_string().contains("recheck"), "{before}");
+    // The line, the kept thing and the day's note.
+    assert_eq!(
+        forget.call("f1", &ask, WAIT).unwrap(),
+        json!({"ok":true,"removed":3})
+    );
+    assert_eq!(forget.call("f2", &ask, WAIT).unwrap()["removed"], 0);
+    // Told once for each that was done, found or not, never for a refused one, and never what it
+    // was about; `memory/forgot` isn't said (contract 0.108).
+    for _ in 0..2 {
+        let told = one.recv(WAIT).unwrap().expect("memory/forgot_one is said");
+        assert_eq!(told.parse::<Value>().unwrap(), json!({}));
+    }
+    assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
+    assert!(all.recv(Duration::ZERO).unwrap().is_none());
+    let mut recall = client(&bus, Operation::Recall);
+    let found = recall
+        .call("r1", &json!({"query":"recheck party"}), WAIT)
+        .unwrap()
+        .to_string();
+    assert!(!found.contains("echeck"), "{found}");
+    assert!(found.contains("a party tonight"), "{found}");
+    let theirs = socket(
+        &path,
+        json!({"op":"recall","person":PERSON,"query":"recheck party"}),
+    );
+    assert!(
+        theirs.to_string().contains("My recheck party plan"),
+        "{theirs}"
+    );
+    // Under the same id too: the answer from before the forget isn't given again.
+    let today = page.call("p1", &json!({"page":"today"}), WAIT).unwrap()["text"].to_string();
+    assert!(
+        today.contains("coffee") && !today.contains("recheck"),
+        "{today}"
+    );
+    // A list begun before it was forgotten is refused.
+    let list = json!({"op":"learned","from":from,"list":["Plans a recheck party."]});
+    let late = remember.call("l1", &list, WAIT).unwrap_err();
+    assert!(late.to_string().contains("forgotten"), "{late}");
+    // One thing asked over the socket, as the voice does, is told the same way; a refused one isn't.
+    let theirs = |person| json!({"op":"exchanges_forget","person":person,"about":[["recheck"]]});
+    assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
+    assert_eq!(socket(&path, theirs(json!(PERSON)))["ok"], true);
+    assert!(one.recv(WAIT).unwrap().is_some());
+    assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
+    assert!(all.recv(Duration::ZERO).unwrap().is_none());
+    // The pages' mark moves with each (contract 0.115), also when memory had none of it, for a
+    // part that was down then; not for a refused one.
+    let mark = || std::fs::read_to_string(pages_dir.join("forgot")).unwrap();
+    let had = mark();
+    let none = socket(&path, theirs(json!(PERSON)));
+    assert_eq!((&none["ok"], &none["removed"]), (&json!(true), &json!(0)));
+    let moved = mark();
+    assert_ne!(moved, had);
+    assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
+    assert_eq!(mark(), moved);
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
+/// and told as a line of the `moments` page. It writes nothing else.
+#[test]
+fn the_stream_has_a_moment_kept_with_its_picture() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmk{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let kept_in = store_dir.join("Pages/moments");
+    server.keeping_pages(pages);
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let ask =
+        json!({"op":"moment","at_unix_ms":NOW,"feeling":"happy","text":"A birthday\nA cake."});
+    let mut jpeg = vec![0xff, 0xd8, 0xff];
+    jpeg.resize(200_000, 7);
+    let (answer, _) = remember
+        .call_attached("m1", &ask, Some(&jpeg), 0, WAIT)
+        .unwrap();
+    assert_eq!(answer, json!({"ok":true}));
+    assert_eq!(fs::read(kept_in.join(format!("{NOW}.jpg"))).unwrap(), jpeg);
+    let mut page = client(&bus, Operation::Page);
+    let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
+    let told = told["text"].as_str().unwrap();
+    assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
+    // The stream's own hand-over (`pai_thought::moment::hand`), as `pai-thought` sends it.
+    let ready = pai_thought::moment::Ready {
+        id: "s-7".into(),
+        moment: pai_msgs::memory_moment::Moment {
+            op: pai_msgs::memory_moment::OP.into(),
+            at_unix_ms: NOW + 1_000,
+            feeling: Some(pai_msgs::FeltKind::Happy),
+            text: "She got the job\nShe holds a letter up.".into(),
+        },
+        jpeg: jpeg.clone(),
+    };
+    assert_eq!(pai_thought::moment::hand(&mut remember, &ready), Ok(()));
+    let file = kept_in.join(format!("{}.jpg", NOW + 1_000));
+    assert_eq!(fs::read(file).unwrap(), jpeg);
+    let told = page.call("p2", &json!({"page":"moments"}), WAIT).unwrap();
+    let told = told["text"].as_str().unwrap();
+    assert!(told.ends_with("She got the job (felt happy)\n"), "{told}");
+    // No picture, another write, or a field of its own: refused.
+    assert!(remember.call("m2", &ask, WAIT).is_err());
+    for (n, body) in [
+        json!({"op":"remember","text":"x"}),
+        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
+        json!({"op":"learned","begin":true}),
+        json!({"op":"moment","at_unix_ms":NOW,"text":"x","person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            remember
+                .call_attached(&format!("w{n}"), body, Some(&jpeg), 0, WAIT)
+                .is_err(),
+            "{body}"
+        );
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// `memory/record` (contract 0.124): a row handed over as the three programs do it
+/// (`pai_ipc::day_record`) is on the day's record under its writer's name, a forget by any way takes
+/// it all, and nobody but the three may write one.
+#[test]
+fn a_row_handed_over_is_kept_until_a_forget() {
+    let _turn = one_store_at_a_time();
+    let (_, _, callers) = Operation::Record.descriptor();
+    assert_eq!(callers, &[THOUGHT, MIND, ACT]);
+    let root = PathBuf::from(format!("/tmp/lmd{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let record = crate::day_record::DayRecord::open(&store_dir, |_| {}).unwrap();
+    server.keeping_record(record);
+    let stop = server.stopper();
+    let kept_in = store_dir.join(crate::day_record::DIR);
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let kept = || -> Vec<Value> {
+        fs::read_dir(&kept_in)
+            .unwrap()
+            .flat_map(|file| {
+                let text = fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                text.lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .collect::<Vec<Value>>()
+            })
+            .collect()
+    };
+    let hand = pai_ipc::day_record::DayRecord::open(&bus, "mind", |_| {}).unwrap();
+    // Longer than a bus message, as a whole prompt can be.
+    let prompt = "what time is it ".repeat(8_000);
+    let words = json!({"messages": [prompt]});
+    let about = hand.about("d-1");
+    about.row("asked", 7, json!({"cause_id": "line-7"}), words, Vec::new());
+    let until = std::time::Instant::now() + WAIT;
+    while kept().is_empty() && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let rows = kept();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (&rows[0]["id"], &rows[0]["by"]),
+        (&json!("d-1"), &json!("talker"))
+    );
+    assert_eq!(rows[0]["words"]["messages"][0], prompt);
+    // Nothing in the store is about it, and the record goes all the same.
+    let mut forget = client(&bus, Operation::Forget);
+    let ask = json!({"op": "forget_about", "about": [["party"]]});
+    forget.call("f1", &ask, WAIT).unwrap();
+    assert!(kept().is_empty());
+    let mut bare = client(&bus, Operation::Record);
+    assert!(bare.call("r1", &json!({}), WAIT).is_err(), "no row");
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// The night's tidy writes a person's routines through `memory/routines`, from `pai-tasks` alone
+/// ("Routines"): the section is written whole, lines not in the form are a bad request, and the
+/// service names `pai-tasks` alone.
+#[test]
+fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
+    let root = PathBuf::from(format!("/tmp/lmr{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let forgets = pages.forgets();
+    let ask = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"], "forgets": forgets});
+    assert_eq!(
+        take_routines(&ask, Some(&pages)),
+        Ok(json!({"taken": true}))
+    );
+    let page = fs::read_to_string(
+        store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md"),
+    )
+    .unwrap();
+    assert_eq!(pai_msgs::routines::of_page(&page).len(), 2, "{page}");
+    let prose =
+        json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"], "forgets": forgets});
+    assert_eq!(
+        take_routines(&prose, Some(&pages)),
+        Err("bad_request".to_owned())
+    );
+    assert_eq!(
+        take_routines(&ask, None),
+        Ok(json!({"taken": false, "why": "none"}))
+    );
+    // The tidy's read on the same service: the person's page, with its routines, and no day yet.
+    let read = read_for_tidy(&json!({"who": "owner", "days": 14}), Some(&pages)).unwrap();
+    let read: pai_msgs::routines::Pages = serde_json::from_value(read).unwrap();
+    assert!(
+        read.person.contains("- 09:30 mon-fri: coffee"),
+        "{}",
+        read.person
+    );
+    assert!(read.days.is_empty());
+    for bad in [
+        json!({"who": "owner", "days": 0}),
+        json!({"who": "owner", "days": 15}),
+        json!({"who": "../owner", "days": 14}),
+        json!({"who": "owner", "days": 14, "more": 1}),
+    ] {
+        assert_eq!(
+            read_for_tidy(&bad, Some(&pages)),
+            Err("bad_request".to_owned()),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        read_for_tidy(&json!({"who": "owner", "days": 14}), None),
+        Err("none".to_owned())
+    );
+    // A forget between the tidy's read and its write: the write is refused, and the page the
+    // person had forgotten is not made again (Reviewer 1 on #12638).
+    let before = read.forgets;
+    pages.forget_person("owner").unwrap();
+    let late = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee"], "forgets": before});
+    assert_eq!(
+        take_routines(&late, Some(&pages)),
+        Ok(json!({"taken": false, "why": "forgotten"}))
+    );
+    assert!(
+        !store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md")
+            .exists()
+    );
+    let missing = json!({"who": "owner", "routines": []});
+    assert_eq!(
+        take_routines(&missing, Some(&pages)),
+        Err("bad_request".to_owned())
+    );
+    let (name, ty, callers) = Operation::Routines.descriptor();
+    assert_eq!(
+        (name, ty),
+        (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
+    );
+    assert_eq!(callers, &[TASKS]);
 }

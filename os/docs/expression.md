@@ -68,6 +68,33 @@ not random: a catalogue without an `alive` part plans exactly as before.
 nod and no rest clip. `--catalogue FILE` replaces it at startup after
 validation. Postures, offset bounds, face levels, freshness, clip weights,
 triggers, states, delays, cooldowns and keyframes are data.
+
+**The product's listening posture is large enough to be seen** (Builder 4,
+23 Dec, the PM's 17:34 plan, C3): a lift of 0.09 rad (5.2°) and a tilt of
+0.06 rad (3.4°), was 0.05 and 0.02. The head's servos hold a small proportional gain (pitch 32,
+roll 16, "How the head follows" in [body.md](body.md)), so they stop well short
+of a small goal. In the product owner's desk session (23 Dec 17:31, build
+`9f3ad8988b`), a head-pitch goal moved under 3° was followed at least halfway
+9 to 33% of the time, 3 to 4.5° about 86% of the time down, and 4.5° or more
+every time. The old 0.05 rad lift reached the servo as a 2 to 2.4° goal, and
+in most of his listening turns the head didn't move at all. It's the same
+lesson as the tap's look up (#8635: 0.035 wasn't noticed, now 0.06). The lift
+stays under thinking's 0.12, so listening and thinking still differ, and
+the tilt stays under the roll limit, 0.065.
+
+**The product's spoken nod is large enough to be seen too** (Builder 4, 23 Dec,
+the PM's 20:15: its body stays still while it talks): 0.085 rad (4.9°) down,
+was 0.075, over the same 450 ms, the most the alive catalogue's head-pitch
+limit (0.085) lets the two catalogues share. The head's pull grows with how far it has to
+go, so a small step crawls. In the 17:31 session, a head-pitch step of 3 to
+4.5° down was half done after 320 to 400 ms and nine-tenths after 400 to 480;
+one of 4.5 to 7° was half done after about 160 ms and nine-tenths after about
+320. A 4.3° nod held for 450 ms was asked back up about halfway down; a 4.9°
+one is in the quicker band. A film
+from the iMac of one spoken reply on the lamp's build at 23 Dec 20:58 (24 s
+at 6 fps) showed the head within 2 px for the whole reply. The body scales
+the nod by the energy level (1.2 at level 3) and Expression's reach still
+cuts it at the head-pitch limit, 0.13.
 A clip using an existing trigger can be added without changing the engine.
 A new evidence source requires a new typed input and engine rule. There are
 at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
@@ -162,7 +189,8 @@ with other layers; these are calculated trajectory bounds, not measurements.
 **Current Body boundary.** Body ignores Expression offsets when settled at
 rest unless started with `--rest-glance on`, as the product's body unit is:
 then a lamp at rest takes the head's offsets, up to 50 counts of pitch and
-25 of roll, and never turns the base (`REST_GLANCE_REACH`). It also has a separate optional idle author. This task
+25 of roll, and, while it stands, the base's turn, up to 70
+(`body::rest_reach`; a folded lamp's base is never turned). It also has a separate optional idle author. This task
 therefore supplies a rest plan, not resting motion on the lamp. First must
 choose one author, decide how an eligible rest request reaches the final
 writer, and preserve Body's local safety and privacy rules. See
@@ -213,6 +241,63 @@ catalogue's own sudden clip is never played, and a file without a bounded
 ## The glance at a remark (#4175)
 
 A remark on `voice/remarked` no longer triggers motion. The normal sudden sound response is unchanged.
+## The feeling in the head (Brain v3)
+
+What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
+[brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
+`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), for 90 s after a step last named it. Expression takes it from `world/state`'s `signals.felt`, and shows it only from a
+fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
+
+| Felt | Head, in radians (minus is up) | Comes in over |
+|---|---:|---:|
+| `excited` | −0.1 | 1.5 s |
+| `surprised` | −0.1 | 0.6 s |
+| `happy`, `amused`, `playful` | −0.085 | 1.5 s |
+| `curious`, `confused` | 0 | |
+| `shy` | 0.085 | 1.5 s |
+| `sad` | 0.095 | 3 s |
+| `scared` | 0.11 | 0.6 s |
+| `sleepy` | 0.125 | 4.5 s |
+
+All of it is `feeling::look`. A feeling changes the lamp's height and nothing else here: no sway, tilt or
+bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on under it,
+as deep as ever.
+
+- **Standing at its full height the head has no room to lift** (Builder 4's finding on #12464, 23 Dec), so
+  there a glad lamp looks as a calm one here. Lowering always shows.
+- It comes in eased, and goes over 2 s when the hold ends. A new feeling starts only
+  once the old one has gone, so the head is never happy and sad at once.
+- It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
+  work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
+- **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
+  with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
+  still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
+  another is named meanwhile (`curious` and `confused` hold no height, so they make way at once, at rest too): on the main test lamp its own movement cut two of its own answers (the
+  PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
+  two seconds of every answer. A behaviour of the catalogue still takes the head, as below.
+- Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
+  takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
+  authored. It comes back slowly, from nothing, after.
+- A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
+- While it shows, `expression/state`'s behaviours name it, as `happy in the head`.
+- The sizes stay inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet
+  looked at on a lamp: that is the lamp check for this piece.
+
+The head's servos turn 652 counts a radian, so a glad head is 55 to 65 counts taller and a heavy one 55 to
+82 lower, under a breath of 20
+(`alive_engine::every_feeling_changes_the_lamps_height_and_not_its_breath`).
+
+The feelings are this large because the head's servos stop short of small goals: on the main test lamp
+(23 Dec 2026) steps under 3° were followed at least half way 9 to 33% of the time, and 4.5° (51 counts)
+or more every time. So each that lifts or lowers the head does it by 4.5° or more (`feeling::SEEN`).
+
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time,
+coming in and never going while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
+`the_feeling_gives_the_head_back_while_the_lamp_thinks` and
+`the_feeling_holds_the_head_still_while_the_lamp_speaks` and
+`a_feeling_named_while_the_lamp_speaks_shows_with_its_words`, through the planner beside the same lamp
+feeling nothing.
+
 ## Optional idle layer, sleep and waking
 
 Task 36 (#714), in [alive.md](alive.md): with an `alive` part in the
@@ -227,15 +312,18 @@ close and still); late at night with
 nobody seen for 15 minutes it bows into a slow breath that no sound or talk
 breaks; its name, a touch, a reminder coming due or its own answer wake it
 with a 2.7 s stretch. Asleep, no clip begins and the voice's posture gives
-way to the sleeping pose. It reads two more topics, `controls/gesture` and
-`schedule/due`, and a local time of day the service makes itself from
+way to the sleeping pose. It reads two more signals, `press` and
+`due`, and a local time of day the service makes itself from
 `--zone system` or `--utc-offset-minutes`, one of which `serve` requires of
 a catalogue with sleep (`docs/alive.md`; #820).
-With `serve --head-touch` it also reads the head's `controls/touch` and
-`controls/touch_state` from `--touch` Controls: a hand kept on the head is
+With `serve --head-touch` it also takes the head's `touch` and `held`,
+from `--touch` Controls: a hand kept on the head is
 leaned into, a three-second hold puts it to sleep, a tap wakes it
 ([alive.md](alive.md), "The head"; #711). With it, where the voice says
-`voice/mute`, sleep follows the voice's mute with the reason `sleep`.
+its `mute`, sleep follows the voice's mute with the reason `sleep`.
+**The drift is PARKED (#12872): off on every lamp (`alive.rs`, `DRIFTS`), whatever its catalogue says,
+since an updated lamp keeps the `drift` its install wrote. At rest the breath alone moves the head.**
+What follows is how it ran, and runs in its parked tests.
 No drift begins within 30 s of the body seen moving (`BODY_QUIET_US`): a
 shift at rest of the body's own (`docs/body.md`) and a drift are one layer
 and never land back to back. With the body's presence
@@ -248,10 +336,8 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and where Mood runs, the
-phase of the lamp's one breath in `mood/state`, which the service reads
-four times a second from the bus it already has; no switch of its own, and
-with no fresh mood nothing changes (#1670,
+The breath is the ring's: the boot clock over 5.2 s, and with a fresh
+`mood/state` the phase it keeps, which the service reads four times a second (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -487,27 +573,40 @@ legacy observation age; it does not convert transcripts into audio timing.
 | Topic / type | Publisher and required meaning |
 |---|---|
 | `voice/timing` / `VoiceTiming` | Voice: heartbeat every 100 ms; current state, input readiness, voice session, turn and request. `Scheduled` includes the first committed sample time within 2 s; `Interrupted`, `Cancelled` and `Finished` retire that turn's audio |
-| `voice/activity` / `PersonActivity` | Voice: actual admitted human activity edges and heartbeats at least every 100 ms, under the same session/turn/request. A pause requires a preceding true activity observation |
 | `voice/playout` / `VoicePlayout` | Voice: non-overlapping committed speaker intervals, at most 200 ms each and at most 2 s ahead, with a normalized level. Revisions/cancellation must retire old scheduled intervals |
 | `voice/progress` / `VoiceProgress` | Opt-in replacement for `voice/timing`: the same timing fields, plus positive `audio_generation` and durable `held` state; Latest, 100 ms heartbeat, 500 ms lifespan |
 | `voice/sound` / `VoiceSound` | Opt-in replacement for `voice/playout`: the same interval fields plus matching positive `audio_generation`; Event, 20 ms declaration, 200 ms lifespan |
-| `voice/state`, `voice/heard`, `voice/said` | Existing Voice context; none can establish playback timing or safe listening readiness |
-| `humans/faces/tracked` | Eyes: largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
+| `voice/state` | Existing Voice context; it cannot establish playback timing or safe listening readiness |
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
-| `room/state` | Voice: fresh quiet evidence permits optional nods, sway, unsolicited gaze and rest; unknown, busy or expired evidence suppresses them. A held turn's reactive face target is the gaze exception |
-| `name/heard` | Name listener: contextual evidence only, never proof of admission or readiness |
-| `ears/sudden` / `SuddenSound` | Ears ([ears.md](ears.md)): a short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
-| `controls/gesture` / `ControlGesture` | Controls: with an `alive` part, an enabled tap or stroke wakes a sleeping lamp ([alive.md](alive.md)); a long press does not |
-| `schedule/due` / `ScheduleDue` | Schedule: with an `alive` part, a notice newly due wakes a sleeping lamp, once for each delivery |
 | The local time of day (not a topic) | `serve --zone system` or `--utc-offset-minutes N` itself, at start and every minute; `import` with either, from a recording's wall clock. Only sleep reads it |
-| `controls/touch`, `controls/touch_state` | Only with `serve --head-touch`: the head's Stroke, Hold and Tap, and whether that hand is still there (#711) |
-| `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
-| `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
+| `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second, for the lamp's own rhythm alone: the breath and the liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
+| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway, unsolicited gaze and rest, and whose unknown, busy or expired state suppresses them (a held turn's reactive face target is the gaze exception); `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
+| `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
+
+**Every sense comes out of `world/state`'s `signals`** (contract 0.149, `world_in.rs`), since 24 December 2026.
+Expression subscribes to no sense itself; what stays direct is the actors' own reports (the voice's and the joints).
+`pai-world` keeps what happened until the next and says the picture at every change, so each is given to the engine once:
+
+| In `signals` | For |
+|---|---|
+| `faces` | The largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
+| `turn` | The person's turn ([below](#the-persons-turn-hearingturn-brain-v3)): given with every picture while the line is open, and once as it ends |
+| `name`, once `sure` | Contextual evidence only, never proof of admission or readiness; its first sign is `pai-attention`'s |
+| `sudden` | A short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
+| `press` | With an `alive` part, an enabled tap or stroke wakes a sleeping lamp ([alive.md](alive.md)); a long press does not |
+| `due` | With an `alive` part, a notice newly due wakes a sleeping lamp, once for each delivery |
+| `touch`, `held` | Only with `serve --head-touch`: the head's Stroke, Hold and Tap, and whether that hand is still there (#711) |
+| `mute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late ([alive.md](alive.md), "The head"; #711) |
+| `own_light` | The person's lasting on/color/level setting. No light request is emitted before a valid setting is known |
+| `asleep`, `felt` | By which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), and the feeling the head shows |
+
+What goes on (an open line, the hands, the mute) is given again every 100 ms from the newest picture, for as long as
+that holds (`Service::go_on`): `pai-world` says an unchanged picture only once a second, and the engine lets a hand or
+a line go within half a second of its last word. What the first picture holds happened before this program began, and
+wakes nothing. With no `pai-world` the lamp nods at nobody's pause, and wakes for no name and no touch.
 
 The existing `voice/state` does not carry the private BodyLink's pre-audio
 speaking state or duplex-yield mapping, so it cannot substitute for the
@@ -517,6 +616,30 @@ accepted frames and queue observation. The coordinator labels the first write
 “ALSA accepted; acoustic onset unmeasured”, and the playout the voice
 publishes keeps that distinction: it is dated from the device's own count of
 what is queued, never from a microphone.
+
+### The person's turn (`hearing/turn`, Brain v3)
+
+Brain v3 replaces `voice/activity` with the voice's turn (`pai_msgs::HearingTurn`,
+[brain-v3-contract.md](brain-v3-contract.md)): `{line, state, since_us}`, said every 100 ms while a line
+is open and once as it ends, kept 500 ms. pai-world's bridge says it from today's `voice/activity` until
+the voice says it itself ([world.md](world.md)), and `voice/activity` is no longer one of Expression's inputs.
+Expression takes the turn from `world/state`'s `signals.turn` (`world_in.rs`) and reads it as the person's activity in the voice's current turn
+(`Engine::activity_of_turn`), through the same rules as `voice/activity`:
+
+- `speaking` and `resumed` are speech: they cancel the voice's behaviours, a carried nod included.
+- `pausing` and `ended` are not: after speech in the same turn they start the pause the nod waits on,
+  dated from `since_us` (no earlier than the voice's phase, no later than the turn was said), so the nod
+  waits on the person's real pause and not on when it was said.
+- The session, turn and request are the voice's timing's, as every activity's must be; with no voice
+  timing yet, the turn is refused as an activity would be.
+- Once the voice has said a turn, `voice/activity` is passed over for the rest of the run, so the two
+  sources can never make a pause between them.
+
+A replay recording's `hearing/turn` lines import as `turn` inputs, and an older recording's
+`voice/activity` lines still import as activity. Tests:
+`engine::the_turn_nods_at_its_pause_and_resumed_speech_cancels_the_nod_as_activity_does` (the same
+conversation and the same nod as the activity's test), `a_paused_turn_dates_the_pause_from_when_it_began`
+and `once_the_voice_says_the_turn_its_activity_is_passed_over`.
 
 ### Held turns: the protocol First must publish
 
@@ -596,8 +719,8 @@ as speech ends, the following of played sound and the rest are quiet-room
 behaviours by the catalogue and did not come in a busy room, as written.
 Its refusals since its start: four, one stale at start and three of
 person activity while no listening input was kept. Not yet seen: any of
-the quiet-room behaviours on the lamp, the light taking its requests (the
-ring does not read `expression/light` yet), and how it looks.
+the quiet-room behaviours on the lamp, the light taking its requests (no
+program draws Expression's light), and how it looks.
 
 Since 14:36 it reads lamp-4ace's own copy of the rest catalogue,
 `deploy/lamp-4ace/expression-rest-lamp-4ace.json`, the same in every
@@ -668,8 +791,7 @@ from the task 18 host implementation:
   resume), the voice goes on saying "speaking", and says `Interrupted`
   only when the turn is given up. The voice's own ring and body show
   listening from the first moment of a yield, as they did before; a
-  consumer of `expression/light` and `expression/body` inside the voice or
-  the body must let that local knowledge win. The new progress/sound pair
+  consumer of `expression/body` in the body, or of its light later, must let that local knowledge win. The new progress/sound pair
   above supplies the missing "paused, may resume" contract, and this
   publisher sends it.
 - **The turn that cuts the lamp off begins in the same moment.** On the lamp
@@ -694,8 +816,11 @@ from the task 18 host implementation:
   switched on, an input it lacks. What it notes about one turn, such as an
   answer that came at short notice so that the look back was shortened, is
   said in the report's message and in `expression/state`, and the lamp is
-  well. It also says in its journal which input it refused and why, for
-  the first five and then ever more seldom.
+  well. It also says in its journal which input it refused, on which topic,
+  and why, for the first five and then at each power of two (`refused an
+  input on camera/faces (64 so far): input observation is future or stale
+  at arrival`). The topic says whether a face or the world view at an
+  arrival was among them; the count alone doesn't.
 - **What a turn waits for in its ordinary course is not a warning**
   (`waits_within_a_turn` in `runtime.rs`). The report reads Ok, "planning;
   this turn waits for ...", when all that is missing is one of: scheduled
@@ -781,6 +906,24 @@ Merely starting Expression does not make an old quiet-room observation
 fresh. The lasting light setting is the persistent
 exception.
 
+### On a virtual lamp's scene
+
+`pai-expression serve --clock-file FILE --boot-id ID` runs on a scene's clock
+(`pai-sim scene-clock`, the contract's "On a scene's clock"). Everything it
+reads and says follows the scene: the arrival, faces and presence its light
+answers come stamped on the scene's clock and boot, and a reader on the host's
+clock alone drops them as another boot's. It steps on the scene's monotonic
+and wall clocks both, since an input's age is judged by its wall stamp. The
+light's asks (`light/request`, the feeling's glow and the first answer to
+a person) stay on the host's clock and boot, their stamp and `until_us` taken
+over with the same time left, because `pai-light` reads `light/request` on the
+host's clock and refuses a claim on another. The body is the host's too: its
+`body/joint_states` are read and aged on the host's clock, and
+`expression/body` goes out on it, its lease and gaze taken over the same way.
+`pai-sim` gives it the pair on a
+scene (`SCENE_CLOCK_PARTS`). A skill's rest request on the host's clock isn't
+taken over yet. A lamp has no scene, and nothing changes there.
+
 ## Output contract and First's integration
 
 These are new topics. `light/command` remains the existing `Light` setting
@@ -789,13 +932,13 @@ channel and does not change type or ownership.
 | Topic / type | Subscriber and action |
 |---|---|
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
-| `expression/light` / `ExpressionLight` | Meant for Voice's ring owner, which does not read it yet (above): draw the face and brightness multiplier using the included persistent `Light` setting; preserve off and explicit settings |
+| `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), for its `light/request` to `pai-light` once there is one |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |
 | `diagnostics` / `Diagnostic` | Health: readiness, accepted/refused input, transport losses/errors and measured host service-loop time |
 
-Both actuator requests carry the boot clock, Expression process session,
+An actuator request carries the boot clock, Expression process session,
 Voice session/turn/request, sequence, issue/apply time and expiry. A lease is
 at most 200 ms and is renewed on a 20 ms planner step. At the final output
 boundary, Body and Voice must validate the message, boot identity, producer
@@ -810,11 +953,38 @@ expression request, not permission to override a stop or safety inhibit.
 
 While the keeper has paused the lamp (`robot/pause`, read as the body reads
 it, at most once a second; [keeper.md](keeper.md), "Named states and the
-pause"), the service publishes neither `expression/body` nor
-`expression/light`, and the returned and recorded output has neither.
+pause"), the service doesn't publish `expression/body`, and the returned and
+recorded output has no body and no light.
 The planner still takes its inputs and says its state, and what it sent
 before runs out with its lease. Nothing kept on the topic, or a bus it
 cannot reach, is not paused.
+
+**Held by the gate (Brain v3).** The service takes what the gate holds from
+`world/state`'s `hold` ([the contract](brain-v3-contract.md)), in the step
+that takes the message in:
+
+- **`own`** (the lamp asleep, `mood/state`): nothing the lamp would start
+  itself begins. No glance at a sudden sound (the sound is let go, and the
+  hold ending brings no late glance), no rest clip, and no drift in the idle
+  layer. What is under way ends as it would. The breath goes on, as a
+  sleeping creature's does. A tap, a hand on the head and a person's turn
+  are a person's, and are answered as before.
+- **`move`**: the same for the lamp's own moves alone (no glance, rest clip
+  or drift begins, and the feeling in the head gives the head back, as it is
+  an own move too). **`light`**: no rest clip of its own begins (a rest clip
+  lights as well as moves); a glance still does. **`all`**: as `own`.
+  **`speak`**: nothing, as Expression does not speak.
+- Expression asks each of these of `GateHold::holds(ActFor::Own, output)`,
+  never weighing the scopes itself (#11791's whole read, point 1). Before
+  that, `move` and `light` dropped every `expression/body` or
+  `expression/light`, a tap's look up and a hand's lean among them, which are
+  a person's and never held. Now the requests go on under every hold, as
+  under `own`: the breath and the turn's signs. A scope this lamp does not
+  know holds nothing.
+
+A hold that has lapsed is gone from `world/state`, as `pai-world` reads the
+gate. A `world/state` older than 3 s, or not said by `pai-world`, holds
+nothing. A lamp without the gate is held as before. Each change is said once in the journal: `the gate holds its own moves, its own light`.
 
 The planner publishes light before body, but the bus promises no cross-topic
 ordering. Compare requested apply times and actual ring/joint observations;
@@ -1117,17 +1287,11 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-The live service takes generic skill-owned rest requests. While pai-skills claims the night
-(`expression/sleep_claim`, fresh for 180 s), Skills chooses routine timing
-and Expression stops its automatic night/absence sleep decision; with no
-fresh claim it sleeps by its own schedule, the fallback for one release
-(#940, [alive.md](alive.md#night-sleep-is-a-skill)); it is on in the
-product's `pai-expression.service`. The claimed skill's
-rest (`night-sleep`) is held as the built-in sleep is, through the voice
-listening, a new voice turn, a privacy mute or a held body, and the first
-face out of the night wakes it; every other skill's rest keeps the gate
-below. The existing renderer, name/touch/reminder/conversation reflexes,
-manual sleep and privacy behavior remain. `--enable` still independently
+The live service takes generic skill-owned rest requests, each held to the gate
+below. When the lamp sleeps by itself is the sleep rule's (`mood/state`'s
+`asleep`, [alive.md](alive.md#one-sleep-rule)). The existing
+renderer, name/touch/reminder/conversation reflexes, manual sleep and
+privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint
 interface. See [Bedtime and Morning](bedtime-morning.md) for the disabled
 core skill and its pending lamp comparison.
@@ -1172,8 +1336,7 @@ lease expiry or pause cancels it. A request-stream gap detected when the next
 valid request arrives also cancels it; silence or malformed traffic is bounded
 by the existing lease rather than a separate stream-gap notification. A failed retained privacy read also closes this gate: it refuses a new
 ordinary rest and cancels one in flight. A later valid open read allows a
-new episode; reopening alone does not revive the cancelled one. The claimed
-night-sleep exception remains unchanged. A successful read with no privacy
+new episode; reopening alone does not revive the cancelled one. A successful read with no privacy
 publisher retains the compatibility behavior of a lamp without this route.
 A routine cannot release hand
 or privacy sleep. Existing Body fold, pause, range and motor guards remain
@@ -1183,11 +1346,8 @@ When Expression ends an active rest itself, its journal says why once:
 `pai-expression: ended a skill's rest: <why>`, the first shut gate (the
 voice listening or in a turn, privacy, a pause, a held body, a stale voice),
 a changed Voice turn, a stronger reflex, rest no longer allowed, or the
-lease running out. The night's sleep (#940) is the exception to a lease
-running out: it is held down for 10 s past it (`SLEEP_HOLD_US`), and a
-newer episode or a new session's first rest of the claimed skill takes it
-over with no release; with no taker, the built-in sleep keeps it in place
-while its own conditions hold ([alive.md](alive.md#night-sleep-is-a-skill)).
+lease running out. Let go while Mood says
+the lamp sleeps, the head stays down ([alive.md](alive.md#one-sleep-rule)).
 A `cancel` the skill then sends for that already ended
 episode is a no-op: it is accepted with a `cancelled` receipt (unless
 another skill's rest is active, whose receipt is kept) and resumes nothing.
@@ -1238,10 +1398,9 @@ after publication can still expire an input. The test neither retries a step
 nor refreshes an input until the desired output appears.
 
 With `PAI_UNPLUG=on`, a matching fresh body Ready produces the resting face
-and `asleep` behaviour. Expression acknowledges its publication, or, with no
-light of its own to send (a cancelled voice turn, no fresh voice timing), that
-it presents asleep and asks nothing of the body; the active
+and `asleep` behaviour. Expression acknowledges that it presents asleep and
+asks nothing of the body; the active
 voice ring worker separately acknowledges an actual permitted asleep-frame
 write. The skill requires both, plus Body's live proof. This opt-in path does
-not make ordinary `expression/light` a general ring input or change privacy.
+not make Expression's planned light a ring input or change privacy.
 See [preparing to unplug](unplug.md).

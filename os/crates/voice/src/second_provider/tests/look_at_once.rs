@@ -118,6 +118,7 @@ fn look_turn(request: u64) -> ProviderInput {
         quoted: false,
         news: false,
         look_of: None,
+        typed: false,
     }
 }
 
@@ -526,6 +527,7 @@ async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
         quoted: false,
         news: false,
         look_of: Some(1),
+        typed: false,
     });
     let went = turn_went(&mut engine).await;
     assert_eq!(went.words(), ["It's a red mug."], "{went:?}");

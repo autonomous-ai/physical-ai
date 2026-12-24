@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const STEP: Duration = Duration::from_millis(2);
+pub(crate) const STEP: Duration = Duration::from_millis(2);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Phase {

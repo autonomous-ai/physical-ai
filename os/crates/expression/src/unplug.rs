@@ -70,10 +70,10 @@ impl Unplug {
         if crate::runtime::privacy_muted_in(privacy) {
             return None;
         }
-        // With no light of its own to send (a voice turn cancelled, or no
-        // fresh voice timing), Expression still asks nothing of the body and
-        // the ring draws asleep itself: lamp-52e6 on 2026-10-20 never
-        // acknowledged a Ready body while it waited for one (#1699).
+        // With no light planned (a voice turn cancelled, or no fresh voice
+        // timing), Expression still asks nothing of the body and the ring
+        // draws asleep itself: lamp-52e6 on 2026-10-20 never acknowledged a
+        // Ready body while it waited for one (#1699).
         if let Some(light) = output.light.as_mut() {
             light.face = ExpressionFace::Resting;
             light.brightness = if light.setting.on { self.resting } else { 0.0 };
@@ -82,8 +82,8 @@ impl Unplug {
         Some(request.request)
     }
 
-    /// Called only after the light publication succeeded, or when there was
-    /// no light to publish; never in shadow.
+    /// Expression asks nothing more of the body. The ring draws asleep and
+    /// says so itself (`ring/unplug_state`). Never in shadow.
     pub(crate) fn acknowledge(&mut self, at_us: u64, request: &str) -> io::Result<Published> {
         self.acknowledgement.publish_json(
             at_us,

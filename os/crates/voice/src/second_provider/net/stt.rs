@@ -2,7 +2,7 @@
 //! Deepgram or through the Autonomous proxy, as V1's
 //! `hal/drivers/voice/stt/{deepgram,autonomous}.py` do with `nova-3-general`.
 use super::{CONNECT, Error, Result, openai_base, tls};
-use crate::second_config::{SecondConfig, Stt};
+use crate::second_config::{SecondConfig, Stt, SttModel};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::{
@@ -90,24 +90,30 @@ fn query<'a>(
     query
 }
 
-/// The websocket URL: the Autonomous proxy at `proxy`, else Deepgram.
+/// The websocket URL: the Autonomous proxy at `proxy`, its `model`'s
+/// socket, else Deepgram.
 pub(crate) fn url(
     proxy: Option<&str>,
+    model: SttModel,
     language: Option<&str>,
     key_terms: &[String],
     fillers: bool,
 ) -> Result<reqwest::Url> {
-    secure(built_url(proxy, language, key_terms, fillers)?)
+    secure(built_url(proxy, model, language, key_terms, fillers)?)
 }
 
-/// The socket's URL with the route's own query, before it is checked.
+/// The socket's URL with the route's own query, before it is checked. The
+/// query is the same for either model: Parakeet's socket takes Deepgram's
+/// parameters and answers in Deepgram's shape (hear-m2 on #12464, with the
+/// bench's Deepgram arm unchanged on it).
 fn built_url(
     proxy: Option<&str>,
+    model: SttModel,
     language: Option<&str>,
     key_terms: &[String],
     fillers: bool,
 ) -> Result<reqwest::Url> {
-    let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
+    let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), |proxy| proxied(proxy, model));
     reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
         .map_err(|_| Error::Url)
 }
@@ -199,13 +205,45 @@ fn search_decimal(value: f64) -> String {
     decimal
 }
 
-/// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
-/// the query's `model` on to Deepgram.
-fn proxied(base_url: &str) -> String {
+/// The Autonomous proxy's speech-to-text socket at `base_url` for `model`:
+/// Nova's passes the query's `model` on to Deepgram; Parakeet's runs on our
+/// own GPUs (the PM's 12:23 on #12464).
+fn proxied(base_url: &str, model: SttModel) -> String {
     let base = openai_base(base_url)
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
-    format!("{base}/ws/audio/transcriptions")
+    match model {
+        SttModel::Nova | SttModel::Split => format!("{base}/ws/audio/transcriptions"),
+        SttModel::Parakeet => format!("{base}/ws/parakeet/audio/transcriptions"),
+    }
+}
+
+/// The model the route runs: the chosen one through the relay; Deepgram's
+/// own address has Nova alone.
+fn model_for(config: &SecondConfig, through_relay: bool) -> SttModel {
+    match config.stt_model {
+        // The split chooses per line (`SecondConfig::stt_model` set to the line's model); a
+        // socket opened for no line in particular is Nova's.
+        SttModel::Split => SttModel::Nova,
+        model if through_relay => model,
+        _ => SttModel::Nova,
+    }
+}
+
+/// Once a process: which model its speech to text runs, and through what.
+fn tell_model(model: SttModel, through_relay: bool) {
+    static TOLD: OnceLock<()> = OnceLock::new();
+    if TOLD.set(()).is_ok() {
+        let through = if through_relay {
+            "the relay"
+        } else {
+            "Deepgram, the person's own key"
+        };
+        eprintln!(
+            "pai-voice second: speech to text: {} through {through}",
+            model.name()
+        );
+    }
 }
 
 /// `url` when it is a secure websocket; a plain one only in tests, or to a
@@ -314,6 +352,35 @@ pub(crate) fn confidence(text: &str) -> Option<f32> {
     (0.0..=1.0)
         .contains(&confidence)
         .then_some(confidence as f32)
+}
+
+/// How far speech to text has listened, by one result of a line still open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Listened {
+    /// Where in the audio the result ends, in seconds.
+    pub through: f64,
+    /// Where its last word begins; none for a result with no words.
+    pub word_at: Option<f64>,
+}
+
+/// Where the last word of a `Results` message begins, in seconds: the end of
+/// the result when it has words and no times for them, so they are never taken
+/// for words from before it.
+fn last_word_at(text: &str) -> Option<f64> {
+    let message = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let best = &message["channel"]["alternatives"][0];
+    if best["transcript"]
+        .as_str()
+        .is_none_or(|words| words.trim().is_empty())
+    {
+        return None;
+    }
+    best["words"]
+        .as_array()
+        .and_then(|words| words.last())
+        .and_then(|word| word["start"].as_f64())
+        .or_else(|| Some(message["start"].as_f64()? + message["duration"].as_f64()?))
+        .or(Some(f64::INFINITY))
 }
 
 /// One `Results` message: the best alternative's words (empty for
@@ -739,6 +806,8 @@ pub struct SttStream {
     /// Beside each of `words`, sent just before it: whether the result was
     /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
     finals: Option<mpsc::UnboundedReceiver<(bool, f64)>>,
+    /// Every result, with words or none ([`Self::take_listened`]).
+    listened: Option<mpsc::UnboundedReceiver<Listened>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
     /// The words a line has before they are final, until taken
@@ -891,9 +960,18 @@ impl SttStream {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
+        let model = model_for(config, proxy.is_some());
+        tell_model(model, proxy.is_some());
         let key_terms = super::key_terms::with_current_catalog(terms).await;
+        super::key_terms::tell_count(&key_terms);
         Self::open(
-            url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
+            url(
+                proxy,
+                model,
+                config.stt_language.as_deref(),
+                &key_terms,
+                fillers,
+            )?,
             key.expose(),
         )
         .await
@@ -969,6 +1047,7 @@ impl SttStream {
         let words_at = Arc::new(OnceLock::new());
         let (said, words) = mpsc::unbounded_channel();
         let (final_of, finals) = mpsc::unbounded_channel();
+        let (listened_to, listened) = mpsc::unbounded_channel();
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
@@ -983,6 +1062,7 @@ impl SttStream {
                 said,
                 early: early_words,
                 finals: final_of,
+                listened: listened_to,
             },
             Arc::clone(&replies),
             Arc::clone(&quiet_end),
@@ -994,6 +1074,7 @@ impl SttStream {
             words_at,
             words: Some(words),
             finals: Some(finals),
+            listened: Some(listened),
             replies,
             early: Some(early),
             quiet_end,
@@ -1015,6 +1096,12 @@ impl SttStream {
     /// seconds. For one taker (#2939).
     pub fn take_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         self.finals.take()
+    }
+
+    /// How far each result has listened, those with no words too, for one
+    /// taker: what tells a sound with no words from one not heard yet.
+    pub fn take_listened(&mut self) -> Option<mpsc::UnboundedReceiver<Listened>> {
+        self.listened.take()
     }
 
     /// The words the line has before they are final ([`Early`]), for one
@@ -1170,7 +1257,13 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
             .await;
     let (address, (asking, ask)) = (
-        url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
+        url(
+            proxy,
+            model_for(config, proxy.is_some()),
+            config.stt_language.as_deref(),
+            &key_terms,
+            false,
+        )?,
         ("Finalize", r#"{"type":"Finalize"}"#),
     );
     let counts = Replies::for_url(&address);
@@ -1286,6 +1379,7 @@ struct NovaOutputs {
     said: mpsc::UnboundedSender<String>,
     early: mpsc::UnboundedSender<Early>,
     finals: mpsc::UnboundedSender<(bool, f64)>,
+    listened: mpsc::UnboundedSender<Listened>,
 }
 
 async fn run<S>(
@@ -1296,6 +1390,7 @@ async fn run<S>(
         said,
         early,
         finals,
+        listened,
     }: NovaOutputs,
     replies: Arc<Replies>,
     quiet_end: Arc<AtomicBool>,
@@ -1540,6 +1635,10 @@ where
                         } else {
                             &replies.with_words
                         });
+                        let _ = listened.send(Listened {
+                            through: words.end,
+                            word_at: last_word_at(&text),
+                        });
                         if !words.transcript.is_empty() {
                             let _ = words_at.set(Instant::now());
                             let _ = finals.send((words.is_final, words.end));
@@ -1650,7 +1749,15 @@ where
                                 // more came for it on lamp-52e6 ("Hang" for
                                 // "Hang on.", #828). `CloseStream` flushes
                                 // the rest and closes; its words are waited
-                                // for.
+                                // for. The journal has how many there were
+                                // before it, so what the wait brought is known
+                                // (hear-m2 on #12831, 24 Dec: 75 of 370 lines
+                                // waited 1.3 s here).
+                                at_end.push_str(&format!(
+                                    ", {} words before the wait, sound to {} ms",
+                                    transcript.words().0.split_whitespace().count(),
+                                    (sound.to * 1000.0).round() as i64
+                                ));
                                 closing = true;
                                 write
                                     .send(close_stream())
@@ -1666,32 +1773,29 @@ where
                         replies.count(&replies.other);
                     }
                 }
-                Some(Ok(Message::Close(frame))) => {
-                    replies.end(frame.map_or_else(
-                        || "was closed by the service, with no code".to_owned(),
-                        |frame| {
-                            format!(
-                                "was closed by the service, code {} {:?}",
-                                u16::from(frame.code),
-                                frame.reason.as_str()
-                            )
-                        },
-                    ));
-                    return if finalize_by.is_some() {
-                        let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
-                        Ok(ending(&transcript, &at_end, Some(answered), from))
-                    } else {
-                        Err(Error::Transport("speech-to-text stream"))
-                    };
-                }
-                None => {
-                    replies.end("ended with no close".to_owned());
-                    return if finalize_by.is_some() {
-                        let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
-                        Ok(ending(&transcript, &at_end, Some(answered), from))
-                    } else {
-                        Err(Error::Transport("speech-to-text stream"))
-                    };
+                ended @ (None | Some(Ok(Message::Close(_)))) => {
+                    replies.end(match ended {
+                        Some(Ok(Message::Close(Some(frame)))) => format!(
+                            "was closed by the service, code {} {:?}",
+                            u16::from(frame.code),
+                            frame.reason.as_str()
+                        ),
+                        Some(_) => "was closed by the service, with no code".to_owned(),
+                        None => "ended with no close".to_owned(),
+                    });
+                    if finalize_by.is_none() {
+                        return Err(Error::Transport("speech-to-text stream"));
+                    }
+                    let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
+                    let (words, told) = ending(&transcript, &at_end, Some(answered), from);
+                    // Closed before it answered, with no result that had words: what was said is not
+                    // known,
+                    // which is no silence (hear-m2 on #12831, 24 Dec: 4 lines got no sign from
+                    // the lamp).
+                    if !closing && replies.with_words.load(Ordering::Relaxed) == 0 {
+                        return Err(Error::Transport("speech-to-text stream"));
+                    }
+                    return Ok((words, told));
                 }
                 Some(Ok(Message::Binary(_))) => replies.count(&replies.other),
                 Some(Ok(_)) => {}
@@ -1759,9 +1863,65 @@ mod tests {
         }
     }
 
+    /// Parakeet is the relay's own socket with the same query as Nova's;
+    /// Deepgram's own address stays Deepgram's whatever is chosen.
+    /// Where a result's last word begins: by its own time, else where the
+    /// result ends; none for a result with no words.
+    #[test]
+    fn a_results_last_word_has_its_place_in_the_sound() {
+        let result = |best: &str| {
+            format!(
+                r#"{{"type":"Results","start":1.5,"duration":0.5,"channel":{{"alternatives":[{best}]}}}}"#
+            )
+        };
+        for (best, expected) in [
+            (r#"{"transcript":""}"#, None),
+            (r#"{"transcript":"a story"}"#, Some(2.0)),
+            (
+                r#"{"transcript":"a story","words":[{"start":1.6},{"start":1.8}]}"#,
+                Some(1.8),
+            ),
+        ] {
+            assert_eq!(last_word_at(&result(best)), expected, "{best}");
+        }
+    }
+
+    #[test]
+    fn parakeet_is_the_relays_parakeet_socket_with_novas_query() {
+        let relay = "https://relay.example.invalid/api/v1/ai/v1";
+        let terms = ["Coffee".to_owned()];
+        let nova = built_url(Some(relay), SttModel::Nova, Some("en"), &terms, false).unwrap();
+        let parakeet =
+            built_url(Some(relay), SttModel::Parakeet, Some("en"), &terms, false).unwrap();
+        assert_eq!(nova.path(), "/api/v1/ai/v1/ws/audio/transcriptions");
+        assert_eq!(
+            parakeet.path(),
+            "/api/v1/ai/v1/ws/parakeet/audio/transcriptions"
+        );
+        assert_eq!(parakeet.scheme(), "wss");
+        assert_eq!(nova.query(), parakeet.query());
+        let pairs: Vec<_> = parakeet
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        for (name, value) in [
+            ("encoding", "linear16"),
+            ("sample_rate", "16000"),
+            ("channels", "1"),
+            ("endpointing", "300"),
+        ] {
+            assert!(
+                pairs.contains(&(name.into(), value.into())),
+                "{name} in {parakeet}"
+            );
+        }
+        let direct = built_url(None, SttModel::Parakeet, None, &[], false).unwrap();
+        assert!(direct.as_str().starts_with(DEEPGRAM), "{direct}");
+    }
+
     #[test]
     fn ordinary_lines_do_not_request_phrase_search() {
-        let none = built_url(None, None, &[], false).unwrap();
+        let none = built_url(None, SttModel::Nova, None, &[], false).unwrap();
         assert!(!none.query_pairs().any(|(name, _)| name == "search"));
     }
 
@@ -1891,7 +2051,7 @@ mod tests {
     /// does not (the first build of this check refused the query).
     #[test]
     fn a_plain_socket_passes_only_to_a_loopback_address_with_the_switch_on() {
-        let built = |proxy: &str| built_url(Some(proxy), None, &[], false).unwrap();
+        let built = |proxy: &str| built_url(Some(proxy), SttModel::Nova, None, &[], false).unwrap();
         for local in ["http://127.0.0.1:7733", "http://[::1]:7733"] {
             let url = built(local);
             assert_eq!(url.scheme(), "ws", "{url}");
@@ -1919,6 +2079,7 @@ mod tests {
     fn the_proxy_url_is_v1s() {
         let url = url(
             Some("https://campaign-api.autonomous.ai/api/v1/ai/"),
+            SttModel::Nova,
             None,
             &[],
             false,
@@ -1938,7 +2099,9 @@ mod tests {
     fn the_units_key_terms_follow_the_name() {
         let terms = ["Hanoi".to_owned(), "Ho Chi Minh City".to_owned()];
         assert_eq!(
-            url(None, None, &terms, false).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &terms, false)
+                .unwrap()
+                .as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{QUERY}&keyterm=Hanoi&keyterm=Ho+Chi+Minh+City"
             )
@@ -1951,14 +2114,16 @@ mod tests {
     #[test]
     fn fillers_are_asked_for_only_with_the_unfinished_wait() {
         assert_eq!(
-            url(None, None, &[], true).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &[], true).unwrap().as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{}",
                 QUERY.replace("&keyterm=Lamp", "&filler_words=true&keyterm=Lamp")
             )
         );
         assert_eq!(
-            url(None, None, &[], false).unwrap().as_str(),
+            url(None, SttModel::Nova, None, &[], false)
+                .unwrap()
+                .as_str(),
             format!("wss://api.deepgram.com/v1/listen?{QUERY}")
         );
     }
@@ -1966,7 +2131,9 @@ mod tests {
     #[test]
     fn deepgram_is_called_directly_in_the_language_asked() {
         assert_eq!(
-            url(None, Some("vi"), &[], false).unwrap().as_str(),
+            url(None, SttModel::Nova, Some("vi"), &[], false)
+                .unwrap()
+                .as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{}",
                 QUERY.replace("language=en", "language=vi")
@@ -2192,6 +2359,7 @@ mod tests {
         };
         url(
             Some(base_url),
+            SttModel::Nova,
             config.stt_language.as_deref(),
             &super::super::key_terms::listening(&config.stt_key_terms),
             false,
@@ -2206,7 +2374,7 @@ mod tests {
     #[test]
     fn a_service_that_is_not_a_websocket_is_refused() {
         assert_eq!(
-            url(Some("ftp://example.com"), None, &[], false).unwrap_err(),
+            url(Some("ftp://example.com"), SttModel::Nova, None, &[], false).unwrap_err(),
             Error::Url
         );
     }
@@ -2973,6 +3141,10 @@ mod tests {
         let (words, at_end, took) = finish_sounding(40, 10, ANSWERED).await;
         assert_eq!(words, "hello lamp from close");
         assert_eq!(took, Duration::from_millis(800));
+        assert!(
+            at_end.contains(", 2 words before the wait, sound to 800 ms"),
+            "{at_end}"
+        );
         assert!(at_end.ends_with(", words from=close_stream"), "{at_end}");
         // Sound to within one block of the answer's end: taken; one block
         // more is a word left.
@@ -3212,6 +3384,45 @@ mod tests {
             !at_end.contains("hey") && !at_end.contains("lamp"),
             "{at_end}"
         );
+    }
+
+    /// hear-m2 on #12831, 24 Dec: the service accepted a stream and closed it with 1011 just after
+    /// the line's end, before any answer. The words are not known, so the line fails as one whose
+    /// stream breaks while it is open does; it is not a line with none.
+    #[tokio::test(start_paused = true)]
+    async fn a_close_before_any_answer_is_a_failure_and_not_silence() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        // Words on the way, then an empty final that takes their place.
+        const SAID: &str = r#"{"type":"Results","is_final":false,"start":0.0,"duration":0.5,"channel":{"alternatives":[{"transcript":"when is lunch"}]}}"#;
+        const EMPTY: &str = r#"{"type":"Results","is_final":true,"speech_final":false,"start":0.0,"duration":0.5,"channel":{"alternatives":[{"transcript":""}]}}"#;
+        let ended = async |told: &'static [&'static str]| {
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let server = tokio::spawn(async move {
+                let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+                let mut told = told.iter();
+                while let Some(Ok(message)) = socket.next().await {
+                    if matches!(&message, Message::Text(text) if text.contains("Finalize")) {
+                        let _ = socket.close(None).await;
+                        break;
+                    }
+                    if let Some(result) = told.next() {
+                        socket.send(Message::text(*result)).await.unwrap();
+                    }
+                }
+            });
+            let stream =
+                SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            for _ in 0..50 {
+                stream.send(&[0; 320]).unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let ended = stream.finish_told(true).await;
+            server.abort();
+            ended.map(|(words, _)| words)
+        };
+        assert!(matches!(ended(&[]).await, Err(Error::Transport(_))));
+        // The line's task still has those words, and tells them as its own: no failure.
+        assert_eq!(ended(&[SAID, EMPTY]).await.unwrap(), "");
     }
 
     /// #1712: a line whose only words came in an interim result, its
@@ -3675,7 +3886,7 @@ mod tests {
         assert!(
             at_end.ends_with(
                 "of 1000 ms sent, pending=interim 600 ms after the last final, last final none, \
-                 finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
+                 1 words before the wait, sound to 1000 ms, finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
             ),
             "{at_end}"
         );
@@ -3852,7 +4063,7 @@ mod tests {
     #[test]
     fn the_owners_language_is_the_streams() {
         let asked = |language: Option<&str>| {
-            let url = url(None, language, &[], false).unwrap();
+            let url = url(None, SttModel::Nova, language, &[], false).unwrap();
             url.query_pairs()
                 .find(|(name, _)| name == "language")
                 .map(|(_, value)| value.into_owned())
@@ -3862,7 +4073,7 @@ mod tests {
             let language = crate::language::Language::parse(code).unwrap().unwrap();
             assert_eq!(asked(Some(language.stt())).as_deref(), Some(code));
             assert!(
-                url(None, Some(code), &[], false)
+                url(None, SttModel::Nova, Some(code), &[], false)
                     .unwrap()
                     .as_str()
                     .contains("model=nova-3-general")

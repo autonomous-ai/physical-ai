@@ -78,6 +78,17 @@ Inspect unfamiliar sources first. Room code can use the simulator connection
 and the checker runs Python with your permissions. To open a trusted external
 source in place, run `pai env open ./shared/my-room --trust`.
 
+## `monitor` · Watch a robot think
+
+Opens Robot Monitor: the last 10 minutes of a robot's thought as a strip of moments, and one of
+them open, with what it had, what it made of it, and what came of it. It is for people who work on
+the robot's own programs: it runs from a PhysicalAI checkout and reads the robot over your SSH
+login. Ctrl-C ends it. [monitor/README.md](../../monitor/README.md) says what it reads.
+
+```sh
+pai monitor lamp-1a2b
+```
+
 ## Topics and services
 
 ```sh

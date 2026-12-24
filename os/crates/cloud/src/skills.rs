@@ -14,11 +14,17 @@
 //! lacks, `not on this lamp: skills.list` (`docs/cloud.md`, "The skills
 //! page").
 //!
-//! The skills are read where `pai-skills` reads them, its folder
-//! (`/var/lib/pai/skills`, the product unit's `--dir`), with its own
-//! loader ([`pai_skills::load_each`]), so the page says what `pai-skills
-//! list` says: no new socket, topic or copy of the schema.
-use pai_skills::{Permissions, SkillKind};
+//! The skills are asked of `pai-skills` on its private `skills/catalog`
+//! (#10709, [`pai_skills::catalog`]): its folder (`/var/lib/pai/skills`,
+//! the product unit's `--dir`) and the pushed folder beside it, each loaded
+//! by its own loader under its own unit's switches, so the page says what
+//! the running `pai-skills` loads and never loads a folder itself. With
+//! `pai-skills` not answering, the page says the skills can't be read now.
+use pai_skills::Permissions;
+pub use pai_skills::catalog::{
+    ADDED_FILE, DESCRIPTION_MOST, Group, MADE_HERE, PushedBy, TITLE_MOST, WHY_MOST, WRITTEN_IN,
+};
+pub(crate) use pai_skills::catalog::{cut, one_line};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
@@ -34,29 +40,6 @@ pub const VERSION: u64 = 1;
 /// The most skills one reply lists; the rest are counted in `left_out`, so
 /// a reply stays one small MQTT message.
 pub const MOST_SKILLS: usize = 64;
-/// The most bytes of a title, a description and a reason a skill does not
-/// load, each cut at a character's edge.
-pub const TITLE_MOST: usize = 80;
-pub const DESCRIPTION_MOST: usize = 1_024;
-pub const WHY_MOST: usize = 300;
-/// The most bytes read of a `SKILL.md` or a `skill.toml`, and of the off file.
-const FILE_MOST: u64 = 64 * 1_024;
-
-/// What a person makes on this lamp by talking to it says so in its
-/// `SKILL.md` front matter, `made: here`: an owner's skill, its own group
-/// ("Made on this lamp", the first builder's 17:21). Only an installable
-/// skill can be one; a core skill that says it is still core.
-pub const MADE_HERE: &str = "here";
-
-/// `SKILL.md` front matter `added: file` beside `made: here`: a skill added
-/// from a file in the app (`crate::upload`), listed `"uploaded": true`.
-pub const ADDED_FILE: &str = "file";
-
-/// What a skill written in the app in its person's own words says beside
-/// `made: here` (`pai_voice::made_skill::WRITTEN_MARK`, `written: app`):
-/// shown as written there, never as one from the Store.
-pub const WRITTEN_IN: &str = "app";
-
 /// The privacy switch's line, beside what a camera or microphone skill may
 /// use (the first builder's 17:21: "since that's what a person will ask").
 pub const PRIVACY: &str = "the privacy switch stops it";
@@ -100,14 +83,22 @@ pub fn on_from_environment() -> bool {
 }
 
 /// Where the skills are read.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Places {
-    /// `pai-skills`' folder, core and installable skills side by side.
+    /// `pai-skills`' folder, core and installable skills side by side,
+    /// with the pushed folder beside it ([`pushed_dir`]): only a skill's own
+    /// files are read there, for `skills.files` and Share, in the one of
+    /// the two its `skills/catalog` group says ([`located`]); which skills
+    /// there are is never read from it.
     pub folder: PathBuf,
-    /// The skills a person turned off by voice or in the app, a name a
-    /// line, kept by `pai-skills --state-dir` (#1886, #2815); a snooze is
-    /// kept only in its memory, so it is never known here.
-    pub off: PathBuf,
+    /// The bus `pai-skills` is asked on (#10709): on `skills/catalog` for
+    /// every skill folder as it loads them ([`catalog`]), and on
+    /// `skills/state` for what its `--state-dir` keeps: the skills a person
+    /// turned off by voice or in the app (#1886, #2815), and the owner's
+    /// camera and seen_more yeses. A snooze is kept only in its memory, so
+    /// it is never known here. None asks nothing, and none of them is
+    /// known.
+    pub state: Option<PathBuf>,
     /// The manage helper's socket, root's, which removes a skill for the
     /// page ([`pai_skills::package::MANAGE_SOCKET`]): `pai-cloud` never
     /// writes the folder itself.
@@ -126,13 +117,15 @@ pub struct Places {
     /// `can` names `skills.seen_more` and a row that names the topic
     /// carries `seen_more_allowed`; off, the page is as before.
     pub seen_more: bool,
-    /// The owner's desk-noticing yes's file
-    /// ([`pai_skills::DESK_NOTICING_YES`]): while it stands, the four seen
+    /// The lamp's yeses on `consent/state`, from the voice's service alone
+    /// ([`pai_msgs::ConsentFollow`], [`follow_consent`]), as `pai-skills`
+    /// takes them: while the owner's desk-noticing yes stands, the four seen
     /// reactions ([`pai_skills::SEEN_PRODUCT`], core) carry
-    /// `seen_more_allowed` true, as `pai-skills` gives them the topic
-    /// (the owner's call, 23 Nov on #7668). Read only with
-    /// [`Places::seen_more`] on.
-    pub desk_noticing: PathBuf,
+    /// `seen_more_allowed` true, as `pai-skills` gives them the topic (the
+    /// owner's call, 23 Nov on #7668). Read only with [`Places::seen_more`]
+    /// on; the consent folder is never read for it. None heard, run out or
+    /// a no is no ([`Places::product`]'s, until [`follow_consent`]).
+    pub consent: pai_msgs::ConsentFollow,
     /// `pai-services`' admin socket, asked once a list which services are
     /// linked, for each row's `needs_link` and the [`NEEDS_LINK_KIND`]
     /// event; none in a test that names no socket.
@@ -142,21 +135,51 @@ pub struct Places {
 }
 
 impl Places {
-    /// The product's: the unit's `--dir`, and its `--state-dir`'s off file
-    /// (`deploy/product/pai-skills.service`, the folder #1732 shares).
-    pub fn product() -> Self {
+    /// The product's: the unit's `--dir` (`deploy/product/pai-skills.service`,
+    /// the folder #1732 shares), and `bus` for its `--state-dir`.
+    pub fn product(bus: Option<&pai_bus::Bus>) -> Self {
         let folder = PathBuf::from("/var/lib/pai/skills");
         Self {
             store: store_on_from_environment(&folder),
             folder,
-            off: "/var/lib/pai-skills-state/off".into(),
+            state: bus.map(|bus| bus.root().to_path_buf()),
             manage: pai_skills::package::MANAGE_SOCKET.into(),
             addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: pai_env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
-            desk_noticing: pai_skills::DESK_NOTICING_YES.into(),
+            consent: Default::default(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
             parts: Default::default(),
         }
+    }
+}
+
+/// pai-cloud's subscriber's name on `consent/state`.
+pub const CONSENT_SUBSCRIBER: &str = "cloud_consent";
+
+/// [`Places::consent`] on `bus`, with [`Places::seen_more`] on alone (the
+/// page reads it only then): a follower of its own on a thread, as
+/// `pai-skills` starts its own, which subscribes again after 1 s, then
+/// twice as long each time, at most 30 s, while the topic can't be read.
+/// No bus is every yes no for good: `pai_bus::Bus::new` does no I/O and
+/// fails only on a root that is not an absolute path, which no retry
+/// changes, so it is said once.
+pub fn follow_consent(places: &mut Places, bus: Option<&pai_bus::Bus>) {
+    if !places.seen_more {
+        return;
+    }
+    let Some(bus) = bus else {
+        eprintln!(
+            "pai-cloud: no bus: {} is not followed, the skills page shows the four seen reactions not allowed",
+            pai_msgs::ConsentState::TOPIC
+        );
+        return;
+    };
+    match pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER) {
+        Ok(follow) => places.consent = follow,
+        Err(error) => eprintln!(
+            "pai-cloud: {} can't be heard ({error}): the skills page shows the four seen reactions not allowed",
+            pai_msgs::ConsentState::TOPIC
+        ),
     }
 }
 
@@ -279,24 +302,6 @@ pub fn note_made(told: &Value) {
 
 /// What the page says of an add-on while add-ons are off on this lamp.
 pub const ADDONS_OFF: &str = "add-ons are off on this lamp";
-
-/// A skill's group on the page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Group {
-    /// Comes with the lamp, always installed, never removed.
-    Core,
-    /// Put on by its owner, from a folder or a package.
-    Installed,
-    /// Made on this lamp by its person ([`MADE_HERE`]).
-    MadeHere,
-    /// Pushed from a paired computer (`lamp skill push`) or the developer
-    /// kit (`lm skill push`), in the pushed folder beside the lamp's own: its
-    /// `.pushed.json` says so. Not turned off from the page, and removed
-    /// from it only when the kit pushed it; `camera_allowed` is the owner's
-    /// yes to its seeing the picture.
-    Pushed,
-}
 
 /// One thing a skill may use: a name the app keys on, and its line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -522,7 +527,7 @@ pub struct Listed {
     /// When it can be turned off: true when it is off (in the off file, or
     /// shipped off and not turned on), false when it is not (it may be
     /// snoozed until the morning, which is not kept where this reads);
-    /// null otherwise, or when the off file can't be read.
+    /// null otherwise, or when the off file can't be read (`skills/state`).
     pub off: Option<bool>,
     /// When it asks the camera's picture: true when it may see it (a core
     /// skill, or one the owner said yes to, `skills.camera`, kept in
@@ -537,7 +542,7 @@ pub struct Listed {
     /// can't be read (#6543). A core skill too needs the yes, but the four
     /// seen reactions ([`pai_skills::SEEN_PRODUCT`], core), which the
     /// owner's desk-noticing yes covers while it stands
-    /// ([`Places::desk_noticing`]). Left out otherwise, so the page is as
+    /// ([`Places::consent`]). Left out otherwise, so the page is as
     /// before with the switch off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen_more_allowed: Option<bool>,
@@ -573,52 +578,35 @@ pub struct Listed {
     pub pushed_by: Option<PushedBy>,
 }
 
-/// The computer that pushed a skill ([`Listed::pushed_by`]), or an app
-/// (`crate::apps`, the row's `pushed_by`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct PushedBy {
-    /// Its name at pairing, at most 64 bytes.
-    pub computer: String,
-    /// Its id, `c_` and hex, as the door lists it.
-    pub client: String,
-}
+/// What the page says when `pai-skills` can't tell which skills there are:
+/// not answering `skills/catalog`, or its folder can't be read.
+pub const UNREAD: &str = "the lamp's skills can't be read now";
 
 /// `skills.list`'s reply: `{"version", "skills", "left_out"}`, the skills
 /// by group (core, installed, made here) and by name in each.
 pub fn list(places: &Places) -> Result<Value, String> {
-    fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let off = read_off(&places.off);
-    let camera = read_off(&places.off.with_file_name(pai_skills::CAMERA_FILE));
-    let mut rows: Vec<Listed> = pai_skills::load_each(&places.folder)
-        .into_iter()
-        .map(|(folder, loaded)| {
-            let mut listed = row(&folder, loaded, off.as_ref(), places.addons, &places.parts);
-            listed.camera_allowed = listed
-                .may_use
-                .iter()
-                .any(|used| used.name == "camera")
-                .then(|| {
-                    listed.group == Group::Core
-                        || camera
-                            .as_ref()
-                            .is_some_and(|yes| yes.contains(&listed.name))
-                });
-            listed
-        })
-        .collect();
-    // The skills a computer pushed, in their own group (never a name the
-    // lamp's own folder already has: a push never takes its place).
-    for listed in pushed_rows(places, off.as_ref()) {
-        if !rows.iter().any(|other| other.name == listed.name) {
-            rows.push(listed);
+    let entries = catalog(places.state.as_deref()).ok_or(UNREAD)?;
+    let pai_skills::kept::Read {
+        off,
+        camera,
+        seen_more,
+    } = kept(places);
+    let mut rows: Vec<Listed> = Vec::new();
+    for entry in entries {
+        // The skills a computer pushed, in their own group (never a name the
+        // lamp's own folder already has: a push never takes its place).
+        if entry.group == Group::Pushed && rows.iter().any(|other| other.name == entry.name) {
+            continue;
         }
+        rows.push(row(entry, off.as_ref(), camera.as_ref(), places));
     }
     // The owner's seen_more yes, only with the switch on (#6543), and the
     // desk-noticing yes's cover of the four seen reactions, as pai-skills
-    // reads both (the owner's call, 23 Nov on #7668).
+    // reads both, the yes on `consent/state` (the owner's call, 23 Nov on
+    // #7668).
     if places.seen_more {
-        let yes = read_off(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE));
-        let desk = pai_skills::desk_noticing_yes(&places.desk_noticing);
+        let yes = seen_more;
+        let desk = places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
         for listed in &mut rows {
             let covered = desk
                 && listed.group == Group::Core
@@ -654,72 +642,43 @@ pub(crate) fn pushed_dir(places: &Places) -> PathBuf {
 }
 
 /// The folder of the skill `name` and its group, as the page lists it
-/// ([`list`]'s rows: the lamp's own folder first, then the pushed folder,
-/// never a name the lamp's own folder already has); none when no skill has
-/// the name. The one place a name becomes a folder for the reads that take
-/// one (`skills.files`, `crate::skill_files`), so they and the page cannot
+/// (`skills/catalog`'s entries: the lamp's own folder first, then the
+/// pushed folder, never a name the lamp's own folder already has); none
+/// when no skill has the name, [`UNREAD`] when `pai-skills` can't say. The
+/// one place a name becomes a folder for the reads that take one
+/// (`skills.files`, `crate::skill_files`), so they and the page cannot
 /// disagree.
-pub(crate) fn located(places: &Places, name: &str) -> Option<(PathBuf, Group)> {
-    if let Some((folder, loaded)) = pai_skills::load_each(&places.folder)
-        .into_iter()
-        .find(|(folder, _)| folder.file_name().is_some_and(|file| file == name))
-    {
-        // A real folder only, as a pushed row is: a link in the lamp's
-        // folder is no skill here, and is never read through (#8629).
-        if !fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
-            return None;
-        }
-        let group = row(&folder, loaded, None, places.addons, &places.parts).group;
-        return Some((folder, group));
+pub(crate) fn located(places: &Places, name: &str) -> Result<Option<(PathBuf, Group)>, String> {
+    let entries = catalog(places.state.as_deref()).ok_or(UNREAD)?;
+    let Some(entry) = entries.into_iter().find(|entry| entry.name == name) else {
+        return Ok(None);
+    };
+    let folder = match entry.group {
+        Group::Pushed => pushed_dir(places),
+        _ => places.folder.clone(),
     }
-    pushed_rows(places, None)
-        .into_iter()
-        .find(|row| row.name == name)
-        .map(|row| (pushed_dir(places).join(name), row.group))
+    .join(name);
+    // A real folder only, as a pushed row is: a link in the lamp's folder
+    // is no skill here, and is never read through (#8629).
+    Ok(fs::symlink_metadata(&folder)
+        .is_ok_and(|meta| meta.is_dir())
+        .then_some((folder, entry.group)))
 }
 
 /// The rows of the skills a computer pushed, as the page lists them and as
-/// `skills.share` judges them (one test for both, so the row and Share
-/// cannot disagree): each a real folder holding `.pushed.json`, never a
-/// link; `camera_allowed` is the owner's yes when it asks the picture.
-pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Vec<Listed> {
-    let dev = pushed_dir(places);
-    if !fs::symlink_metadata(&dev).is_ok_and(|dev| dev.is_dir()) {
-        return Vec::new();
-    }
-    let yes = pai_skills::package::picture_yes(&dev);
-    pai_skills::load_each(&dev)
+/// `skills.share` judges them (one row for both, so the row and Share
+/// cannot disagree): `skills/catalog`'s, each a real folder holding
+/// `.pushed.json`, never a link; [`UNREAD`] when `pai-skills` can't say.
+pub(crate) fn pushed_rows(
+    places: &Places,
+    off: Option<&BTreeSet<String>>,
+) -> Result<Vec<Listed>, String> {
+    Ok(catalog(places.state.as_deref())
+        .ok_or(UNREAD)?
         .into_iter()
-        .filter_map(|(folder, loaded)| {
-            // The folder first: a link is no pushed skill, and its
-            // `.pushed.json` is never read through it.
-            if !fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
-                return None;
-            }
-            let from = pai_skills::package::pushed_from(&folder)?;
-            Some((folder, loaded, from))
-        })
-        .map(|(folder, loaded, from)| {
-            let mut listed = row(&folder, loaded, off, places.addons, &places.parts);
-            listed.pushed_by = Some(PushedBy {
-                computer: cut(&from.computer, 64),
-                client: cut(&from.client, 64),
-            });
-            listed.group = Group::Pushed;
-            // A computer's push is removed from that computer; one the
-            // developer kit pushed, from the page too (the manage helper's
-            // `remove` takes it off the pushed folder).
-            listed.can_remove = from.client == pai_skills::package::KIT_CLIENT;
-            listed.can_turn_off = false;
-            listed.sha256 = None;
-            listed.camera_allowed = listed
-                .may_use
-                .iter()
-                .any(|used| used.name == "camera")
-                .then(|| yes.contains(&listed.name));
-            listed
-        })
-        .collect()
+        .filter(|entry| entry.group == Group::Pushed)
+        .map(|entry| row(entry, off, None, places))
+        .collect())
 }
 
 /// What `skills.remove` says of a `name` that is not a skill's: the name
@@ -745,38 +704,36 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
-    fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let Some((folder, loaded)) = pai_skills::load_each(&places.folder)
+    let entry = catalog(places.state.as_deref())
+        .ok_or(UNREAD)?
         .into_iter()
-        .find(|(folder, _)| folder.file_name() == Some(std::ffi::OsStr::new(name)))
-    else {
-        // A skill the developer kit pushed, in the pushed folder, as its
-        // row says it may be removed ([`pushed_rows`]): the helper takes
-        // it off there. Never a computer's push, which its computer removes.
-        let pushed = pushed_dir(places).join(name);
-        if fs::symlink_metadata(&pushed).is_ok_and(|meta| meta.is_dir())
-            && pai_skills::package::kit_pushed(&pushed)
-        {
-            return changed(
-                places,
-                "skills.remove",
-                &json!({ "remove": name }),
-                ASK_TIMEOUT,
-            );
-        }
-        return Err(format!("no skill {name} on this lamp"));
-    };
-    if row(&folder, loaded, None, places.addons, &places.parts).group == Group::Core {
-        return Err(format!(
+        .find(|entry| entry.name == name);
+    match entry.map(|entry| (entry.group, entry.pushed_by)) {
+        None => Err(format!("no skill {name} on this lamp")),
+        Some((Group::Core, _)) => Err(format!(
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
-        ));
+        )),
+        // From a newer pai-skills, a group this build doesn't know.
+        Some((Group::Unknown, _)) => Err(format!(
+            "{name} can't be removed from the app on this lamp yet"
+        )),
+        // A skill in the pushed folder only when the developer kit pushed
+        // it, as its row says it may be removed ([`row`]): the helper takes
+        // it off there. Never a computer's push, which its computer removes.
+        Some((Group::Pushed, from))
+            if from
+                .as_ref()
+                .is_none_or(|from| from.client != pai_skills::package::KIT_CLIENT) =>
+        {
+            Err(format!("no skill {name} on this lamp"))
+        }
+        Some(_) => changed(
+            places,
+            "skills.remove",
+            &json!({ "remove": name }),
+            ASK_TIMEOUT,
+        ),
     }
-    changed(
-        places,
-        "skills.remove",
-        &json!({ "remove": name }),
-        ASK_TIMEOUT,
-    )
 }
 
 /// `skills.off {"name"}` and `skills.on {"name"}` (#2815): a skill turned
@@ -822,12 +779,10 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
         .ok_or("allow must be true or false")?;
     let way = if allow { "camera" } else { "camera_off" };
     let mut page = changed(places, "skills.camera", &json!({ way: name }), ASK_TIMEOUT)?;
-    // What the helper kept, read back from its one file, so a yes given
+    // What the helper kept, read back from pai-skills, so a yes given
     // before the install reads back with no row for it (#4099); null only
-    // when the file can't be read now.
-    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::CAMERA_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    // when it can't be read now.
+    let kept = kept(places).camera.map(|yes| yes.contains(name));
     page["camera"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -858,9 +813,7 @@ pub fn seen_more(places: &Places, data: &Value) -> Result<Value, String> {
         &json!({ way: name }),
         ASK_TIMEOUT,
     )?;
-    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    let kept = kept(places).seen_more.map(|yes| yes.contains(name));
     page["seen_more"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -1032,168 +985,139 @@ pub fn forget_counts(socket: &Path) -> bool {
     }
 }
 
-/// A folder as the page shows it, loaded or not.
+/// A skill as the page shows it, from `pai-skills`' `entry`, the skills
+/// turned off (`off`) and the owner's camera yeses (`camera`), each none
+/// when not known.
 fn row(
-    folder: &Path,
-    loaded: Result<pai_skills::Skill, String>,
+    entry: pai_skills::catalog::Entry,
     off: Option<&BTreeSet<String>>,
-    addons: bool,
-    parts: &pai_skills::Parts,
+    camera: Option<&BTreeSet<String>>,
+    places: &Places,
 ) -> Listed {
-    let name = folder
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let card = read_small(&folder.join("SKILL.md")).unwrap_or_default();
-    let toml = read_small(&folder.join("skill.toml"))
-        .and_then(|text| text.parse::<toml::Table>().ok())
-        .unwrap_or_default();
-    // Shipped off and not turned on: off as the page shows it.
-    let mut disabled = false;
-    let (kind, version, permissions, description, why) = match loaded {
-        Ok(skill) => {
-            disabled = !skill.enabled;
-            (
-                skill.kind,
-                skill.version,
-                skill.permissions,
-                skill.description,
-                // Not loaded on a lamp that lacks a part it needs (#9668).
-                parts
-                    .missing(&skill.needs)
-                    .map(|part| format!("needs {part}")),
-            )
-        }
-        // What a folder that does not load says of itself, read on its own,
-        // as `pai-skills list` does.
-        Err(why) => (
-            SkillKind::read(toml.get("kind").and_then(toml::Value::as_str)).unwrap_or_default(),
-            toml.get("version")
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned),
-            toml.get("permissions")
-                .cloned()
-                .and_then(|table| table.try_into::<Permissions>().ok())
-                // Its format is the file's, not the table's: a format 2
-                // `look` is presence even when the skill doesn't load.
-                .map(|mut permissions| {
-                    permissions.format_2 =
-                        toml.get("format").and_then(toml::Value::as_integer) == Some(2);
-                    permissions
-                })
-                .unwrap_or_default(),
-            front_field(&card, "description").unwrap_or_default(),
-            Some(cut(&one_line(&why), WHY_MOST)),
-        ),
-    };
-    // An add-on that loads is still not run without the switch: said so.
-    let why = why.or_else(|| (kind == SkillKind::Addon && !addons).then(|| ADDONS_OFF.to_owned()));
-    let loads = why.is_none();
-    let group = match kind {
-        SkillKind::Core => Group::Core,
-        SkillKind::Installable if front_field(&card, "made").as_deref() == Some(MADE_HERE) => {
-            Group::MadeHere
-        }
-        // A partner's add-on is put on and taken off as an installed skill is:
-        // the app's groups stay as they are (docs/addons.md).
-        SkillKind::Installable | SkillKind::Addon => Group::Installed,
-    };
-    let can_turn_off = loads && pai_skills::package::cannot_turn_off(&name, &permissions).is_none();
-    let uploaded =
-        group == Group::MadeHere && front_field(&card, "added").as_deref() == Some(ADDED_FILE);
-    let written =
-        group == Group::MadeHere && front_field(&card, "written").as_deref() == Some(WRITTEN_IN);
-    Listed {
-        title: heading(&card).unwrap_or_else(|| name.clone()),
-        description: cut(&description, DESCRIPTION_MOST),
+    let pai_skills::catalog::Entry {
+        name,
+        title,
+        description,
         group,
-        version: version.map(|version| cut(&version, 32)),
-        sha256: pai_skills::package::installed_from(folder).map(|installed| installed.sha256),
-        can_remove: kind != SkillKind::Core,
-        can_turn_off,
-        off: can_turn_off
-            .then(|| off.map(|off| disabled || off.contains(&name)))
+        addon,
+        version,
+        sha256,
+        enabled,
+        why,
+        needs,
+        mut permissions,
+        format_2,
+        uploaded,
+        written,
+        pushed_by,
+        picture_yes,
+        source: _,
+    } = entry;
+    permissions.format_2 = format_2;
+    // Not loaded on a lamp that lacks a part it needs (#9668), and an
+    // add-on that loads is still not run without the switch: said so.
+    let why = why
+        .or_else(|| {
+            places
+                .parts
+                .missing(&needs)
+                .map(|part| format!("needs {part}"))
+        })
+        .or_else(|| (addon && !places.addons).then(|| ADDONS_OFF.to_owned()));
+    let loads = why.is_none();
+    let pushed = group == Group::Pushed;
+    let turns_off = loads && pai_skills::package::cannot_turn_off(&name, &permissions).is_none();
+    let may_use = may_use(&permissions);
+    let camera_allowed = may_use.iter().any(|used| used.name == "camera").then(|| {
+        if pushed {
+            picture_yes
+        } else {
+            group == Group::Core || camera.is_some_and(|yes| yes.contains(&name))
+        }
+    });
+    Listed {
+        title,
+        description,
+        group,
+        version,
+        sha256,
+        // A computer's push is removed from that computer; one the
+        // developer kit pushed, from the page too (the manage helper's
+        // `remove` takes it off the pushed folder).
+        can_remove: match group {
+            Group::Pushed => pushed_by
+                .as_ref()
+                .is_some_and(|from| from.client == pai_skills::package::KIT_CLIENT),
+            // A group this build doesn't know is not removed from the app.
+            Group::Core | Group::Unknown => false,
+            Group::Installed | Group::MadeHere => true,
+        },
+        // A pushed skill is not turned off from the page, though it is off
+        // as any other is (Share reads it).
+        can_turn_off: turns_off && !pushed,
+        // Shipped off and not turned on: off as the page shows it.
+        off: turns_off
+            .then(|| off.map(|off| !enabled || off.contains(&name)))
             .flatten(),
-        camera_allowed: None,
+        camera_allowed,
         seen_more_allowed: None,
         loads,
         why,
-        may_use: may_use(&permissions),
+        may_use,
         uploaded,
         written,
         services: permissions.services.keys().cloned().collect(),
         needs_link: None,
-        pushed_by: None,
+        pushed_by,
         name,
     }
 }
 
-/// A file of at most [`FILE_MOST`] bytes, or nothing.
-fn read_small(path: &Path) -> Option<String> {
-    let mut text = String::new();
-    fs::File::open(path)
-        .ok()?
-        .take(FILE_MOST)
-        .read_to_string(&mut text)
-        .ok()?;
-    Some(text)
+/// Every skill folder on the lamp as `pai-skills` loads it, asked on
+/// `skills/catalog` (#10709, [`pai_skills::catalog`]); none when it did not
+/// answer or can't read its folder.
+pub(crate) fn catalog(root: Option<&Path>) -> Option<Vec<pai_skills::catalog::Entry>> {
+    use pai_skills::catalog::{SKILLS_CATALOG, SKILLS_CATALOG_SERVER, SKILLS_CATALOG_TYPE};
+    private_client(
+        root,
+        SKILLS_CATALOG,
+        SKILLS_CATALOG_TYPE,
+        SKILLS_CATALOG_SERVER,
+    )
+    .as_mut()
+    .and_then(pai_skills::catalog::list)
 }
 
-/// The off file's names; an empty set when there is none (nothing is off),
-/// and nothing when it can't be read.
-pub(crate) fn read_off(path: &Path) -> Option<BTreeSet<String>> {
-    match fs::metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(BTreeSet::new()),
-        Err(_) => None,
-        Ok(_) => read_small(path).map(|text| {
-            text.lines()
-                .map(str::trim)
-                .filter(|line| pai_skills::package::skill_name_ok(line))
-                .map(str::to_owned)
-                .collect()
-        }),
-    }
+/// What `pai-skills` keeps of the skills turned off and the owner's yeses,
+/// asked on `skills/state` (#10709, [`pai_skills::kept`]): each none when it
+/// can't be read, or `pai-skills` did not answer.
+pub(crate) fn kept(places: &Places) -> pai_skills::kept::Read {
+    state_client(places.state.as_deref())
+        .as_mut()
+        .and_then(pai_skills::kept::read)
+        .unwrap_or_default()
 }
 
-/// A field of `SKILL.md`'s front matter, as `pai-skills` reads its name
-/// and description.
-fn front_field(card: &str, key: &str) -> Option<String> {
-    let front = card.strip_prefix("---\n")?.split_once("\n---")?.0;
-    front
-        .lines()
-        .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
+/// The private caller on `skills/state` on the bus at `root` ([`private_client`]).
+pub(crate) fn state_client(root: Option<&Path>) -> Option<pai_bus::service::Client> {
+    use pai_skills::kept::{SKILLS_STATE, SKILLS_STATE_SERVER, SKILLS_STATE_TYPE};
+    private_client(root, SKILLS_STATE, SKILLS_STATE_TYPE, SKILLS_STATE_SERVER)
 }
 
-/// `SKILL.md`'s first `# ` heading after its front matter.
-fn heading(card: &str) -> Option<String> {
-    let body = card
-        .strip_prefix("---\n")
-        .and_then(|rest| rest.split_once("\n---"))
-        .map_or(card, |(_, body)| body);
-    body.lines()
-        .find_map(|line| line.strip_prefix("# "))
-        .map(str::trim)
-        .filter(|title| !title.is_empty())
-        .map(|title| cut(title, TITLE_MOST))
-}
-
-/// `text` on one line: each run of white space one space.
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// `text` cut to at most `most` bytes, at a character's edge.
-pub(crate) fn cut(text: &str, most: usize) -> String {
-    if text.len() <= most {
-        return text.to_owned();
-    }
-    let mut end = most;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].to_owned()
+/// A private caller of pai-skills' service `name` on the bus at `root`;
+/// none without one. Where the lamp's user `pai` is (every lamp), only
+/// `servers`' answer is taken, as the kernel names it, as pai-choice asks
+/// `skills/run`. The virtual lamp's container and a test machine have no
+/// such user, and off Linux no kernel names a server: there it is a private
+/// call to the one server bound (`pai_ipc::private_call`).
+fn private_client(
+    root: Option<&Path>,
+    name: &str,
+    type_name: &str,
+    servers: &'static [pai_bus::service::Writer],
+) -> Option<pai_bus::service::Client> {
+    let bus = pai_bus::Bus::new(root?).ok()?;
+    pai_ipc::private_call::client(&bus, name, type_name, "cloud", servers).ok()
 }
 
 #[cfg(test)]
@@ -1210,31 +1134,151 @@ pub mod tests {
         )];
         for (day, text) in kept {
             let places = places(&format!("kept-off-{day}"));
-            fs::write(&places.off, text).unwrap();
+            fs::write(off_file(&places), text).unwrap();
             assert_eq!(
-                read_off(&places.off),
+                super::kept(&places).off,
                 Some(BTreeSet::from(["sip".to_owned()])),
                 "{day}"
             );
         }
     }
 
-    /// A skills folder of its own, and an off file beside it.
+    /// A skills folder of its own, the pushed folder and pai-skills' state
+    /// folder beside it, answered on `skills/catalog` and `skills/state` on
+    /// a bus of its own ([`served`]).
     pub fn places(name: &str) -> Places {
         let root = PathBuf::from(format!("/tmp/lcsk-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("skills")).unwrap();
+        fs::create_dir_all(root.join("bus")).unwrap();
+        served(&root.join("bus"), &root);
         Places {
             folder: root.join("skills"),
-            off: root.join("off"),
+            state: Some(root.join("bus")),
             manage: root.join("m.sock"),
             store: true,
             addons: false,
             seen_more: false,
-            desk_noticing: root.join("seen-activity.json"),
+            consent: Default::default(),
             link: None,
             parts: Default::default(),
         }
+    }
+
+    /// `follow_consent` subscribes to `consent/state` as `cloud_consent`
+    /// only with the seen_more switch on and a bus; with the switch off, or
+    /// no bus, nothing is subscribed and the desk-noticing yes is no.
+    #[test]
+    fn the_consent_follow_starts_only_with_the_seen_more_switch_and_a_bus() {
+        let root = PathBuf::from(format!("/tmp/lcsf-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let listening = || {
+            bus.subscribers(pai_msgs::ConsentState::TOPIC)
+                .map(|subscribers| {
+                    subscribers
+                        .iter()
+                        .filter(|one| one.listening && one.socket.starts_with(CONSENT_SUBSCRIBER))
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        let desk = |places: &Places| places.consent.allowed(pai_msgs::consent::SEEN_ACTIVITY);
+        let mut off = places("follow-off");
+        follow_consent(&mut off, Some(&bus));
+        assert_eq!(listening(), 0, "switch off: not followed");
+        assert!(!desk(&off));
+        let mut none = Places {
+            seen_more: true,
+            ..places("follow-none")
+        };
+        follow_consent(&mut none, None);
+        assert_eq!(listening(), 0, "no bus: not followed");
+        assert!(!desk(&none));
+        let mut on = Places {
+            seen_more: true,
+            ..places("follow-on")
+        };
+        follow_consent(&mut on, Some(&bus));
+        assert_eq!(
+            listening(),
+            1,
+            "switch on: followed as {CONSENT_SUBSCRIBER}"
+        );
+        assert!(!desk(&on), "nothing said yet: no");
+        drop(on);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The off file in `places`' state folder, where pai-skills keeps it:
+    /// beside the skills folder.
+    pub fn off_file(places: &Places) -> PathBuf {
+        places.folder.with_file_name(pai_skills::OFF_FILE)
+    }
+
+    /// pai-skills' `skills/state` on `bus`, answered from `state` as the
+    /// product's, and its `skills/catalog`, from `state`'s `skills` and
+    /// `skills-dev` ([`served_catalog`]).
+    pub fn served(bus: &Path, state: &Path) {
+        served_state(bus, state);
+        served_catalog(bus, state);
+    }
+
+    /// pai-skills' `skills/state` on `bus` alone, answered from `state`.
+    pub fn served_state(bus: &Path, state: &Path) {
+        let server = bound(
+            bus,
+            pai_skills::kept::SKILLS_STATE,
+            pai_skills::kept::SKILLS_STATE_TYPE,
+        );
+        pai_skills::kept::serve(server, state.to_path_buf()).unwrap();
+    }
+
+    /// pai-skills' `skills/catalog` on `bus` alone, answered from `root`'s
+    /// `skills` and `skills-dev` as the product's, under the made skills'
+    /// switches this test's thread set (each a thread's own in a test, as
+    /// pai-skills' unit sets them for the product): as
+    /// `pai_skills::catalog::serve`, on a thread that has them too.
+    pub fn served_catalog(bus: &Path, root: &Path) {
+        use pai_skills::catalog::{SKILLS_CATALOG, SKILLS_CATALOG_TYPE};
+        let mut server = bound(bus, SKILLS_CATALOG, SKILLS_CATALOG_TYPE);
+        let (folder, dev) = (root.join("skills"), root.join("skills-dev"));
+        let (made, asks) = (
+            pai_skills::task::made_on(),
+            pai_voice::made_skill::asks_on(),
+        );
+        std::thread::spawn(move || {
+            pai_skills::task::set_made_here(Some(made));
+            pai_voice::made_skill::set_asks_here(Some(asks));
+            loop {
+                if let Ok(Some(request)) = server.recv(std::time::Duration::from_millis(500)) {
+                    let (answer, bytes) =
+                        pai_skills::catalog::answer(&folder, Some(&dev), &request.body);
+                    let _ = server.reply_attached(request, answer, bytes.as_deref());
+                }
+            }
+        });
+    }
+
+    /// pai-skills' private service `name` on `bus`, its caller named as
+    /// `pai-cloud.service` in the kernel's place (root here: `pai` is no
+    /// user on a test machine).
+    fn bound(bus: &Path, name: &str, type_name: &str) -> pai_bus::service::Server {
+        use pai_bus::service::{Caller, Server, Writer};
+        let bus = pai_bus::Bus::new(bus).unwrap();
+        Server::bind_private_for_test(
+            &bus,
+            name,
+            type_name,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap()
     }
 
     /// The manage helper on `places.manage`, a real Unix socket on a short
@@ -1252,8 +1296,8 @@ pub mod tests {
         let _ = fs::remove_file(&places.manage);
         let listener = std::os::unix::net::UnixListener::bind(&places.manage).unwrap();
         let folder = places.folder.clone();
-        // Where the running program keeps `off`, the off file's folder.
-        let state = places.off.parent().unwrap().to_path_buf();
+        // Where the running program keeps `off`, beside the skills folder.
+        let state = places.folder.parent().unwrap().to_path_buf();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let _ = pai_skills::package::asked(
@@ -1298,6 +1342,39 @@ pub mod tests {
             .as_array()
             .unwrap()
             .to_owned()
+    }
+
+    /// #10709: the page knows what pai-skills keeps only from its answer on
+    /// `skills/state`, never from the folder: with pai-skills answering,
+    /// its off and camera yes are on the row; with a bus that serves only
+    /// `skills/catalog`, the same files beside the skills folder say
+    /// nothing, and both are unknown.
+    #[test]
+    fn what_pai_skills_keeps_is_read_from_its_answer_never_its_folder() {
+        let mut places = places("state-asked");
+        skill(
+            &places,
+            "peek",
+            "Peek",
+            "",
+            "kind = \"installable\"\n[permissions]\ncamera = true\nbody = true",
+        );
+        fs::write(off_file(&places), "peek\n").unwrap();
+        fs::write(
+            places.folder.with_file_name(pai_skills::CAMERA_FILE),
+            "peek\n",
+        )
+        .unwrap();
+        let row = |places: &Places| {
+            let row = listed(places).remove(0);
+            (row["off"].clone(), row["camera_allowed"].clone())
+        };
+        assert_eq!(row(&places), (json!(true), json!(true)));
+        let catalog_only = places.folder.with_file_name("catalog-bus");
+        fs::create_dir_all(&catalog_only).unwrap();
+        served_catalog(&catalog_only, places.folder.parent().unwrap());
+        places.state = Some(catalog_only);
+        assert_eq!(row(&places), (Value::Null, json!(false)));
     }
 
     #[test]
@@ -1957,30 +2034,26 @@ pub mod tests {
         );
         // As it will be once a `[stop]` loads: a loaded skill in the folder
         // whose `skill.toml` has one.
-        let loaded = pai_skills::load(&places.folder.join("plain")).unwrap();
-        let folder = places.folder.join("sip");
-        fs::write(&places.off, "sip\nnot a name\n").unwrap();
-        let off = read_off(&places.off);
+        let loaded = pai_skills::catalog::entries(&places.folder, None)
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.name == "plain")
+            .map(|entry| pai_skills::catalog::Entry {
+                name: "sip".to_owned(),
+                ..entry
+            })
+            .unwrap();
+        fs::write(off_file(&places), "sip\nnot a name\n").unwrap();
+        let off = kept(&places).off;
         assert_eq!(off, Some(["sip".to_owned()].into()));
-        let stopped = row(
-            &folder,
-            Ok(loaded.clone()),
-            off.as_ref(),
-            false,
-            &places.parts,
-        );
+        let stopped = row(loaded.clone(), off.as_ref(), None, &places);
         assert_eq!((stopped.can_turn_off, stopped.off), (true, Some(true)));
-        let none = read_off(&places.off.with_file_name("none"));
+        fs::remove_file(off_file(&places)).unwrap();
+        let none = kept(&places).off;
         assert_eq!(none, Some(BTreeSet::new()));
-        let on = row(
-            &folder,
-            Ok(loaded.clone()),
-            none.as_ref(),
-            false,
-            &places.parts,
-        );
+        let on = row(loaded.clone(), none.as_ref(), None, &places);
         assert_eq!((on.can_turn_off, on.off), (true, Some(false)));
-        let unknown = row(&folder, Ok(loaded), None, false, &places.parts);
+        let unknown = row(loaded, None, None, &places);
         assert_eq!((unknown.can_turn_off, unknown.off), (true, None));
     }
 
@@ -2006,13 +2079,30 @@ pub mod tests {
         assert_eq!(cut("éé", 3), "é");
     }
 
+    /// pai-skills can't read its folder, or doesn't answer `skills/catalog`
+    /// (an older one, or none running): the page says it can't read the
+    /// skills, never an empty lamp; a remove and a file read say the same.
     #[test]
     fn a_skills_folder_that_cannot_be_read_is_said_plainly() {
         let mut places = places("none");
-        places.folder = places.folder.join("missing");
+        skill(&places, "dance", "Dance", "", "kind = \"core\"");
+        assert_eq!(names(&list(&places).unwrap()), ["dance"]);
+        fs::remove_dir_all(&places.folder).unwrap();
+        assert_eq!(list(&places), Err(UNREAD.to_owned()));
+        // A bus with no `skills/catalog` served: the folder is there, and
+        // still never read here.
+        skill(&places, "dance", "Dance", "", "kind = \"core\"");
+        let unserved = places.folder.with_file_name("unserved-bus");
+        fs::create_dir_all(&unserved).unwrap();
+        places.state = Some(unserved);
+        assert_eq!(list(&places), Err(UNREAD.to_owned()));
         assert_eq!(
-            list(&places),
-            Err("the lamp's skills can't be read now".to_owned())
+            remove(&places, &json!({"name": "dance"})),
+            Err(UNREAD.to_owned())
+        );
+        assert_eq!(
+            crate::skill_files::files(&places, &json!({"name": "dance"})),
+            Err(UNREAD.to_owned())
         );
     }
 
@@ -2100,12 +2190,12 @@ pub mod tests {
     #[test]
     fn a_skill_is_turned_off_and_on_and_one_of_the_lamp_itself_is_refused() {
         let places = three("turn");
-        // lampOS's own night sleep, granted the core `sleep`.
-        let sleep = places.folder.join("night-sleep");
-        fs::create_dir_all(&sleep).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
+        // lampOS's own startle, granted the core `startle`.
+        let startle = places.folder.join("startle");
+        fs::create_dir_all(&startle).unwrap();
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/startle");
         for file in ["skill.toml", "SKILL.md"] {
-            fs::copy(repo.join(file), sleep.join(file)).unwrap();
+            fs::copy(repo.join(file), startle.join(file)).unwrap();
         }
         let row = |reply: &Value, name: &str| {
             let row = reply["skills"]
@@ -2121,18 +2211,18 @@ pub mod tests {
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(true)));
         assert_eq!(row(&reply, "dance"), (json!(true), json!(false)));
-        assert_eq!(fs::read_to_string(&places.off).unwrap(), "tutor\n");
+        assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "tutor\n");
         let reply = turn(&places, &json!({"name": "tutor"}), false).unwrap();
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(false)));
-        assert_eq!(row(&reply, "night-sleep"), (json!(false), Value::Null));
+        assert_eq!(row(&reply, "startle"), (json!(false), Value::Null));
         assert_eq!(
-            turn(&places, &json!({"name": "night-sleep"}), true),
+            turn(&places, &json!({"name": "startle"}), true),
             Err(
-                "night-sleep is part of how the lamp itself works, so it can't be turned off"
+                "startle is part of how the lamp itself works, so it can't be turned off"
                     .to_owned()
             )
         );
-        assert_eq!(fs::read_to_string(&places.off).unwrap(), "");
+        assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "");
         assert_eq!(
             turn(&places, &json!({"name": "../tutor"}), true),
             Err(NOT_A_NAME.to_owned())
@@ -2199,7 +2289,7 @@ pub mod tests {
         );
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(allowed(&reply, "eyes"), json!(true));
-        let kept = places.off.with_file_name(pai_skills::CAMERA_FILE);
+        let kept = places.folder.with_file_name(pai_skills::CAMERA_FILE);
         assert_eq!(fs::read_to_string(&kept).unwrap(), "eyes\n");
         let reply = camera(&places, &json!({"name": "eyes", "allow": false})).unwrap();
         assert_eq!(allowed(&reply, "eyes"), json!(false));
@@ -2408,7 +2498,7 @@ pub mod tests {
         let _ = fs::remove_file(&places.manage);
         let listener = std::os::unix::net::UnixListener::bind(&places.manage).unwrap();
         let folder = places.folder.clone();
-        let state = places.off.parent().unwrap().to_path_buf();
+        let state = places.folder.parent().unwrap().to_path_buf();
         let push = places.folder.with_file_name("push");
         let key = places.folder.with_file_name("key.pub");
         let pushed = dev.clone();

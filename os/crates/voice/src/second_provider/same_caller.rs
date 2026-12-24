@@ -24,6 +24,8 @@ pub const LENGTH_SHADOW_MS: u64 = 600;
 
 /// How far back the lamp's own motion and sound are kept for each line.
 pub const BEFORE: Duration = Duration::from_secs(15);
+/// The name `voice/sound` is taken under here.
+const OWN_SOUND_NAME: &str = "second_own_sound";
 /// How often the lamp's own motion and sound are read.
 const EVERY: Duration = Duration::from_millis(100);
 /// A joint turning at least this fast, in radians a second, is moving.
@@ -107,7 +109,8 @@ impl Gate {
 
     /// Read the lamp's own motion (`body/joint_states`) and sound
     /// (`voice/sound`) from now on, on a thread of its own that ends with
-    /// the gate.
+    /// the gate. The sound is an event, of which the bus keeps no last
+    /// value, so it is subscribed to; the joints' state is looked up.
     pub fn read_own_acts(&mut self, root: &Path) {
         if self.readings.is_some() {
             return;
@@ -120,7 +123,18 @@ impl Gate {
         let started = std::thread::Builder::new()
             .name("second-own-acts".into())
             .spawn(move || {
+                let mut sounds = None;
+                let mut sounded_at_ms = None;
                 loop {
+                    if sounds.is_none() {
+                        sounds = bus
+                            .subscribe_typed(
+                                pai_msgs::VoiceSound::TOPIC,
+                                OWN_SOUND_NAME,
+                                pai_msgs::VoiceSound::TYPE,
+                            )
+                            .ok();
+                    }
                     std::thread::sleep(EVERY);
                     let now_us = monotonic_us();
                     let now_ms = unix_ms(SystemTime::now());
@@ -136,13 +150,13 @@ impl Gate {
                                 .iter()
                                 .any(|speed| speed.abs() >= MOVING_RAD_S)
                         });
-                    let sounding = bus
-                        .latest(pai_msgs::VoiceSound::TOPIC)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|message| {
-                            now_ms.saturating_sub(message.header.at_unix_ms) <= SOUND_FRESH_MS
-                        });
+                    while let Some(Ok(Some(message))) =
+                        sounds.as_mut().map(|sounds| sounds.recv(Duration::ZERO))
+                    {
+                        sounded_at_ms = Some(message.header.at_unix_ms);
+                    }
+                    let sounding = sounded_at_ms
+                        .is_some_and(|at_ms| now_ms.saturating_sub(at_ms) <= SOUND_FRESH_MS);
                     let Some(readings) = kept.upgrade() else {
                         return;
                     };
@@ -365,6 +379,40 @@ mod tests {
                 sounded_ago_ms: Some(2_000),
             }
         );
+    }
+
+    /// On a real bus, which keeps no last value of `voice/sound`: the
+    /// lamp's own sound is read while it plays.
+    #[test]
+    fn the_lamps_own_sound_is_read_off_the_bus() {
+        let root = std::path::PathBuf::from(format!("/tmp/ownsound{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut gate = Gate::default();
+        gate.read_own_acts(&root);
+        let mut sound = bus
+            .publisher_declared(
+                pai_msgs::VoiceSound::TOPIC,
+                &pai_msgs::VoiceSound::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            // Only that one came is read, never what it says.
+            sound
+                .publish_json(monotonic_us(), &serde_json::json!({}))
+                .unwrap();
+            let acts = gate.own_acts(monotonic_us()).unwrap();
+            if acts.sounding_ms > 0 {
+                assert_eq!(acts.moving_ms, 0);
+                break;
+            }
+            assert!(std::time::Instant::now() < until, "its sound was not read");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

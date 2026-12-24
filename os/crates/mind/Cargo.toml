@@ -1,0 +1,56 @@
+[package]
+name = "pai-mind"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Brain v3's mind (docs/brain-v3.md, piece 6; docs/brain-v3-contract.md, `mind/hear`): a line
+# in, the world view and memory read, one fast-model call, the answer out clause by clause, its
+# decision published. The model is asked as the voice's second route asks it, from the same settings
+# file, by a small streamed chat client of its own (no dependency on pai-voice).
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+# The voice's way of reading `PAI_TASKS_TARGET`.
+pai-env = { path = "../pai-env" }
+# pai-actions' catalog of settings, as a library: no other program's file is read.
+pai-actions = { path = "../actions" }
+# The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is
+# set: both already built for pai-actions and pai-world, so no new package.
+pai-local-time = { path = "../local-time" }
+pai-ipc = { path = "../ipc" }
+# The process's user for the settings' owner check, and O_NOFOLLOW: the version and features
+# pai-bus builds, so no new package.
+rustix = { version = "1.1", features = ["fs", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+# The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new
+# package.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
+[features]
+# `BusTasks::named_for_test` for another crate's test (pai-sim's tasks stand-in, played against the
+# mind's own client): pai-bus's seam, which names a reply's sender in the kernel's place.
+test-seam = ["pai-bus/test-seam"]
+
+[dev-dependencies]
+tempfile = "3"
+# The day's record handed to a test in memory's place (`DayRecord::for_test`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a
+# stand-in pai-tasks' replies named as `pai-tasks.service`'s.
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# The scripted model, for the program test on the scene's clock, the first words' time and the tasks'
+# answers (tests only).
+pai-model-standin = { path = "../model-standin" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-mind"
+path = "src/main.rs"

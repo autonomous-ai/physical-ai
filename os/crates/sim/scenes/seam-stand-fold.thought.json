@@ -1,0 +1,9 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {"when": "the last one you saw was 3 min ago", "again": true, "status": 503},
+    {"when": "the last one you saw was 4 min ago", "again": true, "status": 503},
+    {"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": "seeing: the desk\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: a knock\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- body: stand"},
+    {"again": true, "first_ms": 300, "every_ms": 5, "say": "seeing: the desk\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
+  ]
+}

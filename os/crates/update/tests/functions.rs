@@ -654,8 +654,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // opening, `remember::recall_tool`, beside the span and `history`),
     // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,297 (with #10680's calm-down and timed-light make
-    // text). Restoring skill questions (#10529) removes the 93-byte
+    // make_skill's 2,772 (with #10680's calm-down and timed-light make
+    // text, and its watch-mark text in `STANDING_TOLD`: a mark that may
+    // have lost its spoken scale checked against the live price, 475
+    // bytes). Restoring skill questions (#10529) removes the 93-byte
     // immediate-action instruction and adds 23 bytes to explain script
     // consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
     // (#10046), which the Live provider worker never receives. See
@@ -669,7 +671,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         [
             format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-            format!("{} (2297 bytes described)", pai_voice::made_skill::MAKE),
+            format!("{} (2772 bytes described)", pai_voice::made_skill::MAKE),
         ],
     );
     assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 3, "{declared:?}");
@@ -724,59 +726,4 @@ fn a_standing_ask_told_make_skill_is_past_live_alone() {
     assert!(!declared.iter().any(|told| told == make), "{declared:?}");
     assert!(chat.iter().any(|told| told == make), "{chat:?}");
     assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
-}
-
-/// Read the actual generic unit through the voice's flag parser and
-/// declaration path, in a child so no test shares its environment.
-#[test]
-fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() {
-    const CHILD: &str = "PAI_TEST_GENERIC_CLOCK";
-    const TEST: &str = "the_generic_voice_declares_the_clock_and_receives_time_and_session_context";
-    if std::env::var_os(CHILD).is_some() {
-        let flags = pai_voice::tools::arguments_from_environment();
-        let (settings, rest) = pai_voice::tools::take(&flags).unwrap();
-        assert!(rest.is_empty(), "{rest:?}");
-        assert!(settings.decline && settings.clock && settings.places);
-        let declared = pai_voice::tools::declared(&settings);
-        let clock = declared
-            .iter()
-            .find(|tool| tool.name == pai_voice::tools::THE_TIME)
-            .expect("the generic voice offers no clock function");
-        assert!(clock.parameters.as_ref().unwrap()["properties"]["place"].is_object());
-        assert_eq!(
-            pai_voice::tools::route(&settings, pai_voice::tools::THE_TIME),
-            pai_voice::tools::Route::Clock
-        );
-        // The real opening-note path either names the local time or says
-        // the kernel clock is unset; neither needs a product-only file.
-        let note = pai_voice::local_time::told_here(settings.clock, settings.places)
-            .expect("the generic voice has no time context");
-        assert!(note.contains("The time"), "{note}");
-        let kernel = std::env::var(pai_voice::local_time::KERNEL_CLOCK_ENVIRONMENT).unwrap();
-        assert!(pai_voice::local_time::unset(Some(&kernel), Some(false)));
-        let session = pai_voice::session_fact::arguments_from_environment();
-        let (enabled, rest) = pai_voice::session_fact::take(&session);
-        assert!(enabled && rest.is_empty());
-        assert!(pai_gemini::wire::encode_context(pai_voice::session_fact::FACT).is_ok());
-        return;
-    }
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    command.args([TEST, "--exact", "--nocapture", "--test-threads=1"]);
-    for (name, _) in std::env::vars_os() {
-        let key = name.to_string_lossy();
-        if key.starts_with("PAI_") || key.starts_with("LAMP_") {
-            command.env_remove(name);
-        }
-    }
-    for (name, value) in voice_environment(include_str!("../../../deploy/units/pai-voice.service"))
-    {
-        command.env(name, value);
-    }
-    let output = command.env(CHILD, "1").output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
 }

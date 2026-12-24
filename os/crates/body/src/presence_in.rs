@@ -1,74 +1,92 @@
-//! Whether someone is at the lamp, for a standing lamp to stay up while
-//! they are (#7301): `room/presence` (`pai_msgs::RoomPresence`, said by
-//! pai-eyes, `docs/presence.md`), a face seen or a voice said to the lamp
-//! within 20 s, or nobody for how long.
+//! Whether someone is at the lamp, for the head to turn to who comes, and for a standing lamp to
+//! stay up while they are there (#7301): `world/state`'s `here`, the one place that says so
+//! (`docs/world.md`). A face lost for under a minute is no leaving there, so whoever bends down
+//! and comes up again is not met twice.
 //!
-//! Read only with presence, from the topic's kept value at
-//! most once a second. Someone is there while the eyes say so, and for
-//! [`GRACE_S`] after: someone reading face down is not seen. A value past
-//! its life (`RoomPresence::LASTS`), from the future, past its own life on
-//! the bus or not valid is nobody: with the camera closed nothing is said,
-//! and the lamp folds as it does today.
+//! Read only with presence, from the topic's kept value at most ten times a second
+//! ([`LOOK_EVERY`]). A value past its life ([`WorldState::LASTS`]), from the future, past its own
+//! life on the bus or with no `here` isn't known: no arrival, and nobody to stay up for. On a
+//! virtual lamp's scene, a value stamped on the scene's clock is judged by that clock
+//! ([`PresenceIn::on_scene`]).
 
 use pai_bus::{Bus, Message};
-use pai_msgs::RoomPresence;
+use pai_msgs::{WorldHere, WorldState};
 use std::time::{Duration, Instant};
 
-pub const TOPIC: &str = RoomPresence::TOPIC;
-const LOOK_EVERY: Duration = Duration::from_secs(1);
-/// Nobody seen or heard for less than this is still someone there: a
-/// person reading or writing face down for a minute or two.
-/// ponytail: one number for every desk; per-person timing if a ROW shows
-/// lamps folding over someone still working.
-pub const GRACE_S: u32 = 120;
+pub const TOPIC: &str = WorldState::TOPIC;
+/// Ten times a second: `world/state` is said at once when `here` changes, and an arrival turns
+/// the head within a second of it ([`PresenceIn::someone`], `gaze::ARRIVAL_US`). One file read
+/// each.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
 
-/// Whether `message`, read at `now_us` (this boot's monotonic clock), says
-/// someone is at the lamp or was within [`GRACE_S`].
-pub fn present_in(message: &Message, now_us: u64) -> bool {
-    if message.expired
-        || message.header.at_us > now_us
-        || now_us - message.header.at_us > RoomPresence::LASTS.as_micros() as u64
-    {
-        return false;
-    }
-    message
-        .parse::<RoomPresence>()
-        .ok()
-        .filter(|said| said.check().is_ok())
-        .is_some_and(|said| said.someone || said.nobody_s < GRACE_S)
+/// The one part of `world/state` read here: the rest is passed over, not kept.
+#[derive(serde::Deserialize)]
+struct Here {
+    here: Option<WorldHere>,
 }
 
-/// The body's end of `room/presence`.
+/// What `message`, read at `now_us`, says of someone at the lamp while it is fresh; `None` when it
+/// is not known. An arrival is a fresh `false` becoming `true`.
+pub fn someone_in(message: &Message, now_us: u64) -> Option<bool> {
+    if message.expired
+        || message.header.at_us > now_us
+        || now_us - message.header.at_us > WorldState::LASTS.as_micros() as u64
+    {
+        return None;
+    }
+    let said = message.parse::<Here>().ok()?;
+    said.here.map(|here| here.someone)
+}
+
+/// The body's end of `world/state`'s `here`.
 pub struct PresenceIn {
     bus: Bus,
+    /// On a virtual lamp's scene, the bus on its clock ([`Self::on_scene`]).
+    scene: Option<Bus>,
     looked: Option<Instant>,
-    present: bool,
+    someone: Option<bool>,
 }
 
 impl PresenceIn {
     pub fn on(bus: Bus) -> Self {
         Self {
             bus,
+            scene: None,
             looked: None,
-            present: false,
+            someone: None,
         }
     }
 
-    /// Whether someone is at the lamp, as last read. Never waits longer
-    /// than a file read.
-    pub fn present(&mut self) -> bool {
+    /// On a scene, `pai-world` stamps on the scene's clock: a value stamped on that clock is
+    /// judged by it, and any other by the host's, so an arrival in a scene is seen. A real lamp
+    /// has one clock and no scene.
+    pub fn on_scene(mut self, scene: Option<Bus>) -> Self {
+        self.scene = scene;
+        self
+    }
+
+    /// Whether someone is at the lamp, fresh, as last read ([`someone_in`]); `None` when it is not
+    /// known. Never waits longer than a file read.
+    pub fn someone(&mut self) -> Option<bool> {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
-            let now_us = pai_ipc::monotonic_us();
-            self.present = self
-                .bus
-                .latest(TOPIC)
-                .ok()
-                .flatten()
-                .is_some_and(|message| present_in(&message, now_us));
+            let mut now_us = pai_ipc::monotonic_us();
+            let mut said = self.bus.latest(TOPIC).ok().flatten();
+            if let Some(scene) = &self.scene
+                && let Some(message) = said.as_mut()
+                && message.header.clock.is_some()
+                && message.header.clock.as_deref() == scene.this_boot()
+            {
+                let now = scene.now();
+                message.expired = message.header.expired_by(&now);
+                now_us = now.monotonic_us;
+            }
+            self.someone = said
+                .as_ref()
+                .and_then(|message| someone_in(message, now_us));
         }
-        self.present
+        self.someone
     }
 }
 
@@ -76,54 +94,83 @@ impl PresenceIn {
 mod tests {
     use super::*;
     use pai_bus::Kind;
+    use serde_json::{Value, json};
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// The last message said on a real bus, `value` at `at_us`.
-    fn said(at_us: u64, value: serde_json::Value) -> Message {
+    fn folder(name: &str) -> PathBuf {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
-            "lamp-body-presence-{}-{}",
+            "lamp-body-presence-{name}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn here(someone: bool) -> Value {
+        json!({"people_in_view": 0, "here": {"someone": someone, "since_us": 1}, "seq": 7})
+    }
+
+    /// The last message said on a real bus, `value` at `at_us`.
+    fn said(at_us: u64, value: Value) -> Message {
+        let root = folder("said");
         let bus = Bus::new(&root).unwrap();
-        let mut out = bus.publisher(TOPIC, Kind::Latest, "eyes").unwrap();
+        let mut out = bus.publisher(TOPIC, Kind::Latest, "world").unwrap();
         out.publish_json(at_us, &value).unwrap();
         let message = bus.latest(TOPIC).unwrap().unwrap();
         let _ = std::fs::remove_dir_all(root);
         message
     }
 
-    /// Someone, or nobody for under two minutes, said within the value's
-    /// life is someone there; nobody for longer, an old value, one from the
-    /// future and one that does not read are not.
+    /// Someone or nobody, as the world says it within its life; an old value, one from the future
+    /// and one that doesn't say it are not known, never nobody: a world that begins again is no
+    /// arrival.
     #[test]
-    fn someone_or_nobody_lately_said_freshly_is_present() {
+    fn someone_is_there_while_the_world_says_so() {
         let at = 10_000_000;
-        let lasts = RoomPresence::LASTS.as_micros() as u64;
-        let someone = serde_json::json!({"someone": true, "nobody_s": 0, "by": "face"});
-        assert!(present_in(&said(at, someone.clone()), at));
-        assert!(present_in(&said(at, someone.clone()), at + lasts));
-        let nobody = |seconds: u32| serde_json::json!({"someone": false, "nobody_s": seconds});
-        assert!(present_in(&said(at, nobody(GRACE_S - 1)), at));
+        let lasts = WorldState::LASTS.as_micros() as u64;
+        assert_eq!(someone_in(&said(at, here(true)), at), Some(true));
+        assert_eq!(someone_in(&said(at, here(true)), at + lasts), Some(true));
+        assert_eq!(someone_in(&said(at, here(false)), at), Some(false));
         for (message, now, label) in [
-            (said(at, nobody(GRACE_S)), at, "nobody for two minutes"),
-            (said(at, someone.clone()), at + lasts + 1, "old"),
-            (said(at, someone.clone()), at - 1, "future"),
-            (
-                said(at, serde_json::json!({"someone": true, "nobody_s": 5})),
-                at,
-                "not valid",
-            ),
-            (
-                said(at, serde_json::json!({"level": 1})),
-                at,
-                "not presence",
-            ),
+            (said(at, here(true)), at + lasts + 1, "old"),
+            (said(at, here(true)), at - 1, "future"),
+            (said(at, json!({"people_in_view": 1})), at, "not said"),
+            (said(at, json!({"here": {"by": "face"}})), at, "not valid"),
         ] {
-            assert!(!present_in(&message, now), "{label}");
+            assert_eq!(someone_in(&message, now), None, "{label}");
         }
+    }
+
+    /// On a scene, an arrival the world says on its clock is read as one, and the same value is
+    /// not fresh by the host's clock; a value on the host's clock is still judged by the host's.
+    #[test]
+    fn on_a_scene_a_world_stamped_on_its_clock_is_judged_by_it() {
+        let root = folder("scene");
+        let host = Bus::new(&root).unwrap();
+        // A scene a few seconds in, far behind the host's clock.
+        let scene_now = 4_000_000;
+        let scene = Bus::new(&root)
+            .unwrap()
+            .clocks(|| 1_000, move || scene_now)
+            .boot_id(Some("scene-presence-test"));
+        assert!(pai_ipc::monotonic_us() > scene_now + WorldState::LASTS.as_micros() as u64);
+        let mut out = scene.publisher(TOPIC, Kind::Latest, "world").unwrap();
+        assert!(out.stamp_monotonic_clock());
+        out.publish_json(scene_now - 100_000, &here(true)).unwrap();
+        assert_eq!(PresenceIn::on(host.clone()).someone(), None);
+        let mut on_scene = PresenceIn::on(host.clone()).on_scene(Some(scene.clone()));
+        assert_eq!(on_scene.someone(), Some(true));
+        let mut out = host.publisher(TOPIC, Kind::Latest, "world").unwrap();
+        // This boot's clock where the bus knows the boot (a lamp), else the wall's.
+        out.stamp_monotonic_clock();
+        out.publish_json(pai_ipc::monotonic_us(), &here(true))
+            .unwrap();
+        let mut on_scene = PresenceIn::on(host).on_scene(Some(scene));
+        assert_eq!(on_scene.someone(), Some(true));
+        let _ = std::fs::remove_dir_all(root);
     }
 }

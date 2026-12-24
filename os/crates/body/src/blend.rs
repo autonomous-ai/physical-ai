@@ -171,13 +171,22 @@ pub fn register(clip: &Clip, hand_over_at_ms: u32) {
         .insert(clip.frames.as_ptr() as usize, hand_over_at_ms);
 }
 
-/// Where `clip`'s way home begins, if it said.
+/// Where `clip`'s way home begins, if it said. The one built-in clip with
+/// such a point is the named lean (`clips::LEAN_HANDS_OVER`), at a share of
+/// its own length, so it holds at whatever pace it is played: the look that
+/// follows a lean is laid over its way back.
 pub fn hand_over_at(clip: &Clip) -> Option<Duration> {
-    HAND_OVERS
+    let registered = HAND_OVERS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&(clip.frames.as_ptr() as usize))
-        .map(|ms| Duration::from_millis(u64::from(*ms)))
+        .map(|ms| Duration::from_millis(u64::from(*ms)));
+    registered.or_else(|| {
+        (clip.name == crate::clips::LEAN.name).then(|| {
+            let (at, of) = crate::clips::LEAN_HANDS_OVER;
+            Duration::from_micros(clip.duration_us() * at / of)
+        })
+    })
 }
 
 /// The dances a long dance plays twice, and how long before each one's end
@@ -302,10 +311,17 @@ pub(crate) fn set_test_look_ticks(most: usize) {
     TEST_LOOK_TICKS.with(|set| set.set(most));
 }
 
+/// A test's cap unless it sets its own: none in practice, so a slice ends by [`SLICE_TICKS`] alone and
+/// a busy machine never moves a step (with 24 copies at once on a loaded Mac,
+/// `a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture` ended a step late 5 times of
+/// 192). The tests of the cap itself set [`SLICE_TIME`] or nothing.
+#[cfg(test)]
+const UNTIMED: Duration = Duration::from_secs(3_600);
+
 #[cfg(test)]
 thread_local! {
     static TEST_LOOK_TICKS: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
-    static TEST_SLICE_TIME: std::cell::Cell<Duration> = const { std::cell::Cell::new(SLICE_TIME) };
+    static TEST_SLICE_TIME: std::cell::Cell<Duration> = const { std::cell::Cell::new(UNTIMED) };
 }
 
 /// A clip at each tick of the body, nothing past its end: worked out once,
@@ -1231,6 +1247,8 @@ mod tests {
         };
         let (mut costs, mut news, mut walks, mut relooks, mut last) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // Measured as the lamp runs it, the cap on.
+        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
         for _ in 0..20 {
             let started = std::time::Instant::now();
             let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
@@ -1267,6 +1285,7 @@ mod tests {
                 }
             }
         }
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         for group in [&news, &walks, &last, &relooks] {
             costs.extend(group.iter().copied());
         }
@@ -1349,7 +1368,7 @@ mod tests {
         );
         let carry = Carry::none();
         assert!(relook.walk(&carry, &table, &framed).is_none() && relook.next <= 2);
-        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         assert_eq!(capped.is_ok(), whole.is_ok(), "{capped:?} {whole:?}");
     }
 
@@ -1382,6 +1401,7 @@ mod tests {
     fn a_slice_stops_when_its_time_is_spent() {
         // On any clock a slice ends by the time cap or its ticks: never past
         // SLICE_TICKS, and a slow one is carried on, not lost.
+        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
         let play = play(nod(), 50);
         let framed = frame(BASE, REACH);
         let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
@@ -1393,6 +1413,7 @@ mod tests {
             }
             assert!(steps < 400);
         };
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         assert!(done.is_ok());
     }
 }

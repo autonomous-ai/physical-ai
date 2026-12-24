@@ -172,7 +172,7 @@ the lamp. Then, on purpose: twelve busy loops for forty seconds on its
 eight cores ended the service four times in those forty seconds. With the
 unit given round-robin real-time scheduling at a modest priority
 (`CPUSchedulingPolicy=rr`, `CPUSchedulingPriority=20`, which its workers
-inherit; see [`deploy/lamp-4ace/pai-voice.service`](../deploy/lamp-4ace/pai-voice.service)),
+inherit; see [`deploy/product/pai-voice.service`](../deploy/product/pai-voice.service)),
 the same forty seconds ended it not once, and the body and the eyes ran
 through it. The processor reached 92 to 95 degrees C in twenty seconds of
 that load either way, which is its own limit on what else this lamp can be
@@ -302,7 +302,7 @@ leases. So some loop was held past that. Log lines are not it (above), and
 the session trace is written by its own thread.
 
 The coordinator's loop and the ring, speaker, capture, camera and provider
-workers' loops each time their passes (`crates/voice/src/stalls.rs`), and so
+workers' loops each time their passes (`crates/ipc/src/stalls.rs`), and so
 does the muted wait: its looks as `wait`, and each of its gate's checks as
 `wait-<check>` (#4332), where a `gap` line is the rest of the wait. One
 line is written, never on stderr, to `stalls-<role>.log` in

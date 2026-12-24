@@ -20,6 +20,7 @@
 //! ```
 
 pub mod action_evidence;
+pub mod actions_call;
 pub mod actions_done;
 /// Who is asking, from the kernel ([`pai_bus::caller`]): it lives in the bus,
 /// whose writer-checked topics read it too (`docs/bus.md`), and is the same
@@ -27,12 +28,17 @@ pub mod actions_done;
 pub use pai_bus::caller;
 pub mod camera_authority;
 mod clock;
+pub mod day_record;
 pub mod eyes_who;
 pub mod log_relay;
 pub mod monitor;
+pub mod private_call;
 pub mod private_store;
 pub mod receipts;
+pub mod robot_outcome;
 pub mod service_call;
+pub mod skills_call;
+pub mod stalls;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;

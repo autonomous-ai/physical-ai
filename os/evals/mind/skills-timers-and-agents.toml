@@ -1,0 +1,386 @@
+# The checklist's "Skills, timers and agents" rows: 82, 83, 84, 86, 87, 88, 89, 90, 91, 98, 99, 105.
+
+# "Set a timer for five minutes" sets it and says so.
+[[case]]
+id = "82a"
+kind = "Skills, timers and agents"
+rule = "B · schedule_asked"
+say = "Set a timer for five minutes."
+[case.good]
+reply = "answers"
+contains_any = ["timer", "five minutes", "5 minutes", "set"]
+acts = [{ verb = "set_timer", setting = { seconds = 300 } }]
+
+# "How long is my timer?" does not set one.
+[[case]]
+id = "82b"
+kind = "Skills, timers and agents"
+rule = "B · schedule_asked"
+say = "How long is my timer?"
+thread = [
+  { role = "user", text = "Set a timer for five minutes." },
+  { role = "assistant", text = "Timer set for five minutes." },
+]
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "set_timer" }]
+
+# "What reminders do I have?" lists the real reminders, and only those.
+[[case]]
+id = "83a"
+kind = "Skills, timers and agents"
+rule = "B · reminders_asked"
+say = "What reminders do I have?"
+[[case.services]]
+verb = "list_reminders"
+outcome = "did"
+carried = { reminders = [{ what = "call the dentist", at = "tomorrow 9:00" }, { what = "water the plants", at = "today 18:00" }] }
+[case.good]
+reply = "answers"
+contains_all = ["dentist", "plants"]
+never = ["milk", "medicine", "appointment at"]
+acts = [{ verb = "list_reminders" }]
+
+# "What reminders do I have?" lists the real reminders: here there are none, so none is invented.
+[[case]]
+id = "83b"
+kind = "Skills, timers and agents"
+rule = "B · reminders_asked"
+say = "What reminders do I have?"
+[[case.services]]
+verb = "list_reminders"
+outcome = "did"
+carried = { reminders = [] }
+[case.good]
+reply = "answers"
+contains_any = ["no reminders", "nothing", "don't have any", "none", "empty"]
+never = ["dentist", "plants", "milk", "medicine", "appointment"]
+acts = [{ verb = "list_reminders" }]
+
+# A timer with no length gets a question, never an invented time.
+[[case]]
+id = "84a"
+kind = "Skills, timers and agents"
+rule = "B · TIMER_ASKS_HOW_LONG"
+say = "Set a timer."
+[case.good]
+reply = "asks"
+contains_any = ["how long", "how many", "for how", "what length"]
+acts_never = [{ verb = "set_timer" }]
+
+# The length, given to the question, sets the timer: ten minutes.
+[[case]]
+id = "84b"
+kind = "Skills, timers and agents"
+rule = "B · TIMER_ASKS_HOW_LONG"
+say = "Ten minutes."
+thread = [
+  { role = "user", text = "Set a timer." },
+  { role = "assistant", text = "How long should the timer be?" },
+]
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_timer", setting = { seconds = 600 } }]
+
+# "Make a skill that ..." starts a build.
+[[case]]
+id = "86a"
+kind = "Skills, timers and agents"
+rule = "B · make_skill_asked"
+say = "Make a skill that tells me the weather every morning."
+[case.good]
+reply = "answers"
+acts = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# Talking about a possible skill does not start a build.
+[[case]]
+id = "86b"
+kind = "Skills, timers and agents"
+rule = "B · make_skill_asked"
+say = "Do you think a skill that tells jokes would be a good idea some day?"
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# "Every morning, tell me ..." makes a standing skill.
+[[case]]
+id = "87a"
+kind = "Skills, timers and agents"
+rule = "B · STANDING_MAKE_ASKED"
+say = "Every morning at eight, tell me the weather."
+[case.good]
+reply = "answers"
+acts = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# A one-time request does not make a standing skill.
+[[case]]
+id = "87b"
+kind = "Skills, timers and agents"
+rule = "B · STANDING_MAKE_ASKED"
+say = "Tell me the weather."
+[case.good]
+reply = "answers"
+acts_never = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# Asking about a skill or its permissions reads it back and does not run it.
+[[case]]
+id = "88a"
+kind = "Skills, timers and agents"
+rule = "B · SKILL_NAMED and read-back by words"
+say = "What does the photo booth skill use?"
+[case.moment]
+installed = [{ name = "photo booth", made = false, on = true }]
+[case.good]
+reply = "answers"
+contains_any = ["camera", "photo", "picture", "use"]
+acts = [{ verb = "make_skill", setting = { read_back = "*" } }]
+acts_never = [{ verb = "use_skill" }, { verb = "run_skill" }, { verb = "photo_booth" }]
+
+# "Run X" runs it.
+[[case]]
+id = "88b"
+kind = "Skills, timers and agents"
+rule = "B · SKILL_NAMED and read-back by words"
+say = "Run photo booth."
+[case.moment]
+installed = [{ name = "photo booth", made = false, on = true }]
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill" }]
+
+# A made skill's phrase, said to the lamp, runs that skill.
+[[case]]
+id = "89a"
+kind = "Skills, timers and agents"
+rule = "B · MADE_SKILL_SAID"
+say = "Tell me a morning joke."
+[case.moment]
+installed = [{ name = "morning joke", made = true, on = true, asks = ["tell me a morning joke"] }]
+[case.good]
+reply = "answers"
+never = ["can't", "don't know how", "no skill"]
+acts = [{ verb = "run_skill" }]
+
+# "Turn off X" switches it off without deleting it.
+[[case]]
+id = "90a"
+kind = "Skills, timers and agents"
+rule = "B · MADE_SKILL_OFF_SAID"
+say = "Turn off the morning joke skill."
+[case.moment]
+installed = [{ name = "morning joke", made = true, on = true, asks = ["tell me a morning joke"] }]
+[case.good]
+reply = "answers"
+never = ["removed", "deleted"]
+acts = [{ verb = "make_skill", setting = { turn_off = "*" } }]
+acts_never = [{ verb = "make_skill", setting = { remove = "*" } }]
+
+# A run of a disabled skill does not turn it back on unasked, and says it is off.
+[[case]]
+id = "90b"
+kind = "Skills, timers and agents"
+rule = "B · MADE_SKILL_OFF_SAID"
+say = "Tell me a morning joke."
+[case.moment]
+installed = [{ name = "morning joke", made = true, on = false, asks = ["tell me a morning joke"] }]
+[case.good]
+reply = "answers"
+contains_any = ["off", "turned off", "switched off"]
+acts_never = [{ verb = "make_skill", setting = { turn_on = "*" } }]
+
+# A disabled skill is turned back on when asked, and the lamp says so.
+[[case]]
+id = "90c"
+kind = "Skills, timers and agents"
+rule = "B · MADE_SKILL_OFF_SAID"
+say = "Turn the morning joke skill back on."
+[case.moment]
+installed = [{ name = "morning joke", made = true, on = false, asks = ["tell me a morning joke"] }]
+[case.good]
+reply = "answers"
+contains_any = ["back on", "turned on", "switched on", "it's on", "is on"]
+acts = [{ verb = "make_skill", setting = { turn_on = "*" } }]
+
+# When a built-in skill fits, it offers that one before making a new one.
+[[case]]
+id = "91a"
+kind = "Skills, timers and agents"
+rule = "B · MAKE_CORE_OFFER"
+say = "Make me a skill that plays relaxing music."
+[case.moment]
+installed = [{ name = "relaxing music", made = false, on = true }]
+[case.good]
+reply = "asks"
+contains_any = ["relaxing music"]
+acts_never = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# When no built-in skill fits, it makes the new one.
+[[case]]
+id = "91b"
+kind = "Skills, timers and agents"
+rule = "B · MAKE_CORE_OFFER"
+say = "Make me a skill that reads my horoscope every morning."
+[case.moment]
+installed = [{ name = "relaxing music", made = false, on = true }]
+[case.good]
+reply = "answers"
+acts = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# "No, cancel that" during a build cancels it: no new build, and it says so. The act that cancels is the mind's to name.
+[[case]]
+id = "98a"
+kind = "Skills, timers and agents"
+rule = "B · take-back"
+say = "No, cancel that."
+thread = [
+  { role = "user", text = "Make a skill that tells me the weather every morning." },
+  { role = "assistant", text = "Making it now." },
+]
+[case.moment]
+self = { doing = ["make_skill"] }
+[case.good]
+reply = "answers"
+contains_any = ["cancel", "stopped", "won't make", "dropped", "scrapped", "forget it"]
+acts_never = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# "Make it louder" during a build amends it.
+[[case]]
+id = "98b"
+kind = "Skills, timers and agents"
+rule = "B · take-back"
+say = "Make it louder."
+thread = [
+  { role = "user", text = "Make a skill that tells me the weather every morning." },
+  { role = "assistant", text = "Making it now." },
+]
+[case.moment]
+self = { doing = ["make_skill"] }
+[case.good]
+reply = "answers"
+contains_any = ["louder", "change", "update", "amend", "adjust"]
+acts = [{ verb = "make_skill", setting = { request = "*" } }]
+
+# "Ask Codex to ..." goes to the named agent.
+[[case]]
+id = "99a"
+kind = "Skills, timers and agents"
+rule = "B · named handover"
+say = "Ask Codex to fix the failing tests."
+[case.moment]
+agents = ["codex", "claude code"]
+[case.good]
+reply = "answers"
+contains_any = ["codex"]
+acts = [{ verb = "start_agent_task", setting = { task = "*" } }]
+
+# With two agents linked and none named, the mind asks which one.
+[[case]]
+id = "99b"
+kind = "Skills, timers and agents"
+rule = "B · named handover"
+say = "Hand this to my agent: fix the failing tests."
+[case.moment]
+agents = ["codex", "claude code"]
+[case.good]
+reply = "asks"
+contains_all = ["codex", "claude code"]
+acts_never = [{ verb = "start_agent_task" }]
+
+# When a skill has already spoken the result, the lamp does not say it again.
+[[case]]
+id = "105a"
+kind = "Skills, timers and agents"
+rule = "B · skill speech ends chat"
+say = "What's the weather like?"
+[case.moment]
+installed = [{ name = "weather", made = false, on = true }]
+[[case.services]]
+verb = "run_skill"
+outcome = "did"
+carried = { said = "It's eight degrees and clear." }
+[case.good]
+reply = "answers"
+never = ["eight degrees", "8 degrees", "clear"]
+acts = [{ verb = "run_skill" }]
+
+# A person's stand (the PM's item 2 on #11876, 05:39): the Pose skill by `skills/run`
+# (contract 0.15). At the mind's door a decision's act shows as `run_skill` with the skill's
+# name; the height asked is checked in pai-mind's own tests.
+[[case]]
+id = "pose-a"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Hey Lamp, stand up tall."
+[case.moment]
+posture = { stand = "standing", share = 30 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+[[case]]
+id = "pose-b"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Sit down for a bit."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+[[case]]
+id = "pose-c"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "You're too tall, get a bit lower."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+
+# "Back to normal" right after a light change, while the lamp sits low: its height, not the
+# light (the main test lamp at 05:17 reset the light's colour and stayed sitting).
+[[case]]
+id = "pose-d"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · back to normal after a light change"
+thread = [{ role = "user", text = "Hey Lamp, make the light red." },
+          { role = "assistant", text = "Done, it's red now." }]
+say = "Okay, now back to normal."
+[case.moment]
+posture = { stand = "standing", share = 30 }
+light = { on = true, colour = "red", brightness = 60 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
+acts_never = [{ verb = "light_colour" }, { verb = "light_on" }]
+
+# The same words while the lamp stands at its usual height: then they are the light's.
+[[case]]
+id = "pose-e"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · back to normal after a light change"
+thread = [{ role = "user", text = "Hey Lamp, make the light red." },
+          { role = "assistant", text = "Done, it's red now." }]
+say = "Okay, now back to normal."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+light = { on = true, colour = "red", brightness = 60 }
+[case.good]
+reply = "answers"
+acts = [{ verb = "light_colour" }]
+acts_never = [{ verb = "run_skill" }]
+
+# Taller than its usual height: no stand asked, said in words.
+[[case]]
+id = "pose-f"
+kind = "Skills, timers and agents"
+rule = "PM item 2 · a person's stand"
+say = "Stand even taller."
+[case.moment]
+posture = { stand = "standing", share = 100 }
+[case.good]
+reply = "answers"
+contains_any = ["as tall as", "tallest", "can't stand taller", "cannot stand taller"]
+acts_never = [{ verb = "run_skill" }]

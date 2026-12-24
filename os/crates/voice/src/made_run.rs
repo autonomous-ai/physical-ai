@@ -19,7 +19,7 @@
 //! - **Exactly a trigger's bounds.** One that is not on, whose writes wait
 //!   for the owner's yes (`services::skill_writes_approved`), or whose task
 //!   waits for its yes (`skill_task_yes::asks_by`), is said so and nothing
-//!   runs. Otherwise pai-skills is asked, on its call socket's `run` op
+//!   runs. Otherwise pai-skills is asked, on its `skills/call`'s `run` op
 //!   ([`OP`], the voice's alone), to run it once now as its trigger would
 //!   (`pai_skills::Engine::run_now`): a task's runs in 24 hours
 //!   (`PER_SKILL`, `ALL_SKILLS`), one at a time, a read's once a day, a
@@ -42,7 +42,7 @@ use std::path::Path;
 /// name as heard, given alone.
 pub const RUN: &str = "run";
 
-/// pai-skills' call socket op that runs a made skill now:
+/// pai-skills' `skills/call` op that runs a made skill now:
 /// `{"op":"run","skill":NAME}`, answered `{"ok":true,"result":{"ran":NAME}}`
 /// or `{"ok":false,"error":WHY}`.
 pub const OP: &str = "run";
@@ -124,7 +124,7 @@ pub(crate) fn ran_now(skill: &str, at: std::time::Instant) {
     ran_here(skill, at);
 }
 
-/// pai-skills' call socket op that ends the run under way:
+/// pai-skills' `skills/call` op that ends the run under way:
 /// `{"op":"cancel","skill":"<name>"}` for the skill the voice asked to
 /// run, never another's (the Reviewer-lead's P2 on #8535), answered `{"stopped": NAME|null, "ms": N|null}` (or
 /// that inside `{"ok":true,"result":...}`): the skill it stopped and how
@@ -248,6 +248,12 @@ pub fn quiet_stop_taken(
     with_under_way(|record| record.quiet_stop(text, named, facing, now))
 }
 
+/// The run under way at `now`, taken as stopped: a stop was said while the
+/// lamp was quiet (`pai-call`'s verdict).
+pub fn run_stopped(now: std::time::Instant) -> Option<String> {
+    with_under_way(|record| record.stopped(now)).map(|(skill, _)| skill)
+}
+
 /// Words that soften a stop and say nothing else: "okay, stop", "please
 /// stop", "stop now".
 const STOP_SOFT: &[&str] = &[
@@ -322,7 +328,7 @@ pub fn stopped_of(answer: &Value, elapsed_ms: u64) -> Option<(String, u64)> {
     Some((skill.to_owned(), told["ms"].as_u64().unwrap_or(elapsed_ms)))
 }
 
-/// Ask pai-skills, on its call socket in `folder`, to stop the run under
+/// Ask pai-skills, on its `skills/call` (`folder`'s), to stop the run under
 /// way ([`CANCEL_OP`]), on a thread of its own, so the stop that asks it
 /// waits for nothing: the stop's own reply cut is made before and without
 /// it. `skill` and `started` are the voice's record of the run; `why` says
@@ -334,13 +340,13 @@ pub fn cancel_run(
     started: std::time::Instant,
     why: &'static str,
 ) -> Option<std::thread::JoinHandle<Option<(String, u64)>>> {
-    let socket = folder.join(crate::tools::CALL_SOCKET);
+    let folder = folder.to_path_buf();
     let spawned = std::thread::Builder::new()
         .name("pai-voice-run-stop".into())
         .spawn(move || {
             eprintln!("pai-voice: {why}: the run of {skill} under way is asked to stop (#8475)");
-            let answer = crate::tools::exchange(
-                &socket,
+            let answer = crate::tools::ask_skills(
+                &folder,
                 &json!({ "op": CANCEL_OP, "skill": skill }),
                 crate::tools::ASK_DEADLINE,
             );
@@ -370,7 +376,7 @@ pub fn cancel_run(
 
 /// A stop (the button's, or a spoken one) with this process's run under
 /// way at `now`: that run taken as stopped and pai-skills asked to stop
-/// it, on pai-skills' call socket in `folder` ([`cancel_run`]). None when
+/// it, on pai-skills' `skills/call` ([`cancel_run`]). None when
 /// no run is under way.
 pub fn stop_under_way(
     folder: &Path,
@@ -910,7 +916,7 @@ pub fn two_skills(on: &str, run: &str) -> Value {
     })
 }
 
-/// The made skill `name` run now by pai-skills, on its call socket in
+/// The made skill `name` run now by pai-skills, on its `skills/call` for
 /// `folder` ([`OP`]): whether its run speaks its own words (`says`), or why
 /// not, in its words, or [`NOT_ANSWERED`]. The voice marks named asks.
 /// `just_made`: the owner's newest
@@ -930,12 +936,8 @@ pub fn ran_by(
     if let Some(made) = just_made {
         line[crate::tools::JUST_MADE] = json!(made);
     }
-    let answer = crate::tools::exchange(
-        &folder.join(crate::tools::CALL_SOCKET),
-        &line,
-        crate::tools::ASK_DEADLINE,
-    )
-    .ok_or(NOT_ANSWERED)?;
+    let answer =
+        crate::tools::ask_skills(folder, &line, crate::tools::ASK_DEADLINE).ok_or(NOT_ANSWERED)?;
     match answer.get("ok").and_then(Value::as_bool) {
         Some(true) => Ok(answer["result"]["says"] == true),
         _ => Err(answer

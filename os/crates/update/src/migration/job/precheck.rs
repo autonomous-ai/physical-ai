@@ -701,8 +701,14 @@ mod tests {
     #[test]
     fn real_21233_product_dropins_pass_shipped_or_changed() {
         let dropins = || {
+            // Not Brain v3's new parts, which the 21233 image never had
+            // (`catalog::BRAIN_V3_ADDED`).
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
+                .filter(|unit| {
+                    !crate::migration::catalog::BRAIN_V3_ADDED
+                        .contains(&unit.replacen("pai-", "lamp-", 1).as_str())
+                })
                 .map(|unit| {
                     (
                         format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),
@@ -710,6 +716,22 @@ mod tests {
                     )
                 })
                 .collect();
+            // The add-ons' judge is retired (`catalog::RETIRED`) and no build
+            // carries it now, but every 21233 lamp has its drop-in.
+            all.push((
+                "lamp-addons.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // So is the old decision model (`catalog::RETIRED`).
+            all.push((
+                "lamp-policy.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // And the mood, `pai-thought`'s now.
+            all.push((
+                "lamp-mood.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
             all.push((
                 "lamp-skills-manage@.service.d/store.conf".into(),
                 fs::read("tests/fixtures/21233/store.conf.fixture").unwrap(),

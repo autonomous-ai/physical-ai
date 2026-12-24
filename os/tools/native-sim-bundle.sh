@@ -14,7 +14,7 @@ trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || tru
 
 mkdir "$work/$name"
 for part in pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon pai-ears pai-name pai-tasks \
-  pai-schedule pai-expression pai-controls; do
+  pai-schedule pai-expression pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-call pai-learn pai-act; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
@@ -49,7 +49,7 @@ pack() {
 }
 platform=${name#lamp-sim-}
 pack voice "$platform" pai-voice pai-same-voice
-pack full "$platform" pai-memory pai-policy
+pack full "$platform" pai-memory
 
 # The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)
 mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"

@@ -27,6 +27,12 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
         "update",
         "its stable_writes test pins pai-eyes.service, whose comment names the topic",
     ),
+    (
+        "world",
+        "the one new reader (Brain v3 contract 0.5, the vision owner's rule on #10529): \
+         sets world/state's open only, while fresh and the seen-activity yes holds, and \
+         passes the kind on world/doing, which stays on the lamp, for pai-mind alone",
+    ),
 ];
 
 /// Files outside the crates that may name it, and why.

@@ -1,4 +1,4 @@
-use pai_voice::{config::ProviderConfig, process::parse_boot, transport::WorkerChannels};
+use pai_voice::{process::parse_boot, transport::WorkerChannels};
 use std::{io, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -138,6 +138,15 @@ fn run() -> Result<()> {
         .into());
     }
     match args.as_slice() {
+        // type JSON: a line typed on the lamp itself, `{"text":…}`, handed to
+        // the running voice (`typed_line`, the PM's 15:14 on #12464). One JSON
+        // line out: taken, with its line and request, or refused with why.
+        [command, json] if command == "type" => {
+            println!(
+                "{}",
+                pai_voice::typed_line::ask(Path::new(pai_voice::typed_line::SOCKET), json)
+            );
+        }
         // How often a short sound got an answer, from the lamp's own
         // records (#800): one line a short turn, then counts. Reads only;
         // what was heard is printed as kinds, never as words.
@@ -230,35 +239,6 @@ fn run() -> Result<()> {
                 println!("{line}");
             }
         },
-        // The same with one JPEG beside the note: the lamp taking a look.
-        [command,path,flag,picture,note] if command=="provider-check" && flag=="--look" => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            let jpeg=std::fs::read(picture)?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let input=connection.input();
-                let request=pai_gemini::RequestId::new(1)?;
-                input.try_written(request,note,Some(&jpeg))?;
-                let asked=pai_ipc::monotonic_us();
-                let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(15);
-                loop {
-                    match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
-                        Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"look_tried","picture_bytes":jpeg.len(),"ended":ended,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_sent":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
         // A whole turn with a written note in place of speech, to see what the
         // service makes of one. Nothing is captured and nothing is played.
         // Where each of the lamp's turns spent its time, from its own
@@ -273,376 +253,9 @@ fn run() -> Result<()> {
             for turn in &turns { println!("{}",turn.row()); }
             println!("{}",summary(&turns));
         },
-        // Where a turn with a function call spends its time (#799): the
-        // fixed requests of `tool_turns::SCRIPT`, ROUNDS times, each on a
-        // connection of its own, told of the voice's own functions and the
-        // agent tasks' as on the lamp. Every call is answered at once by a
-        // stand-in: nothing reaches the tasks part or anything else, and
-        // nothing is captured or played. One line a request, then medians.
-        // `--thinking TOKENS` sets the thinking budget for this run only, to
-        // compare with the one in CONFIG.
-        [command,path,flag,rounds,rest @ ..] if command=="provider-check" && (flag=="--tool-turns" || flag=="--hand-overs") && matches!(rest.len(),0|2) => {
-            use pai_voice::tool_turns::{HAND_OVERS,PAUSE,SCRIPT,Timeline,failed,next_pause,stand_in,summary_of};
-            // --hand-overs: the requests of #854 instead, asked of Claude Code or of the lamp.
-            let script=if flag=="--hand-overs" { HAND_OVERS } else { SCRIPT };
-            let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
-            let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
-            // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
-            let place=pai_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:pai_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
-            // With the switch, each session is told after the persona what a lamp's would be (#854).
-            let note=pai_voice::agent_tasks::session_note(&place).unwrap_or_default();
-            // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
-            let light=pai_actions::catalog(false,true).into_iter().map(|function|pai_gemini::Tool{name:function.name.into(),description:function.description.into(),parameters:function.parameters,silent:false});
-            let (tools,note,computer)=if flag=="--hand-overs" {
-                // #6547: declared as the lamp's own are, from its environment (its actions,
-                // skills, clock, use_skill), with its own target, so each request's route can
-                // be scored; nothing that writes or asks a socket. PAI_HAND_OVERS_COMPUTER=ENGINE
-                // (`claude`, `codex`) adds one paired computer whose agent runs ENGINE.
-                let (mut settings,_)=pai_voice::tools::take(&pai_voice::tools::arguments_from_environment())?;
-                let place=settings.tasks.take().unwrap_or(place);
-                let engine=pai_env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
-                let place=pai_voice::agent_tasks::Place{who:engine.is_some(),..place};
-                settings=pai_voice::tools::Settings{decline:true,memory:None,who:None,mark:None,onboarding:None,tasks:Some(place.clone()),..settings};
-                // The tasks' functions as with the lamp's own target, each in its place, so the bound is the lamp's.
-                let (tasks,computer)=pai_voice::agent_tasks::tools_on_the_lamp(&place,engine.as_deref());
-                let mut tools:Vec<pai_gemini::Tool>=pai_voice::tools::declared(&settings).into_iter().map(|tool|tasks.iter().find(|task|task.name==tool.name).cloned().unwrap_or(tool)).collect();
-                let light:Vec<pai_gemini::Tool>=light.filter(|tool|!tools.iter().any(|known|known.name==tool.name)).collect();
-                tools.extend(light);
-                let after=pai_voice::session_tools::told_after(&tools,&settings).unwrap_or_default();
-                let note=format!("{}{after}",pai_voice::agent_tasks::session_note(&place).unwrap_or_default());
-                (tools,note,computer)
-            } else {
-                (pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()}).into_iter().chain(light).chain(pai_voice::agent_tasks::tools(&place)).collect(),note,"")
-            };
-            let mut results=Vec::new();
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                // One session after another, never two at once, with a pause
-                // between them that grows after each that could not be opened.
-                let mut pause=PAUSE;
-                let mut first=true;
-                for round in 0..rounds {
-                    for scripted in script {
-                        if !first { tokio::time::sleep(pause).await; }
-                        first=false;
-                        let mut config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(tools.clone())?;
-                        if !note.is_empty() { let written=config.instruction_text().to_owned(); config=config.instruction(&format!("{written}{note}"))?; }
-                        if let Some(tokens)=thinking { config=config.thinking_budget(tokens)?; }
-                        let mut connection=match pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await {
-                            Ok(connection)=>connection,
-                            Err(error)=>{
-                                let row=failed(scripted,round,"connect",&error.to_string());
-                                println!("{row}");
-                                results.push(row);
-                                pause=next_pause(pause,true);
-                                continue;
-                            }
-                        };
-                        pause=next_pause(pause,false);
-                        let input=connection.input();
-                        let mut timeline=Timeline{computer,..Timeline::default()};
-                        let mut broke=None;
-                        for (index,line) in scripted.lines.iter().enumerate() {
-                            // Only the last line is timed; those before it set the scene.
-                            let timed=index+1==scripted.lines.len();
-                            if let Err(error)=input.try_written(pai_gemini::RequestId::new(index as u64+1)?,line,None) {
-                                broke=Some(error.to_string());
-                                break;
-                            }
-                            let asked=pai_ipc::monotonic_us();
-                            let since=||pai_ipc::monotonic_us().saturating_sub(asked);
-                            let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(14);
-                            loop {
-                                match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                                    Ok(Some(Event::ToolCall{call,..})) => {
-                                        if timed { timeline.call(&call.name,&call.args,since()); }
-                                        let answer=stand_in(&call.name,&call.args,true);
-                                        if input.try_tool_response(&call.id,&call.name,&answer).is_ok() && timed { timeline.answered(since()); }
-                                    }
-                                    Ok(Some(Event::Audio{pcm,..})) => if timed { timeline.audio(pcm.len(),since()); },
-                                    Ok(Some(Event::OutputTranscript{text,..})) => if timed { timeline.said(&text); },
-                                    Ok(Some(Event::TurnComplete{..})) => { if timed { timeline.ended("turn_complete",since()); } break; }
-                                    Ok(Some(Event::Unanswered{..})) => { if timed { timeline.ended("unanswered",since()); } break; }
-                                    Ok(Some(_)) => {}
-                                    Ok(None) => { timeline.ended("connection_ended",since()); break; }
-                                    Err(_) => { timeline.ended("timeout",since()); break; }
-                                }
-                            }
-                        }
-                        let row=match broke {
-                            Some(error)=>failed(scripted,round,"write",&error),
-                            None=>timeline.result(scripted,round),
-                        };
-                        println!("{row}");
-                        results.push(row);
-                        connection.shutdown();
-                    }
-                }
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-            let mut summary=summary_of(&results,script);
-            summary["asked_switch"]=serde_json::json!(true);
-            summary["thinking_budget"]=serde_json::json!(thinking.map_or("as in CONFIG".to_owned(),|tokens|tokens.to_string()));
-            summary["lead_in"]=serde_json::json!(true);
-            println!("{summary}");
-            // #6547: the routes as a table, a line a request, then the totals by class.
-            print!("{}",pai_voice::tool_turns::table(&summary,script));
-        },
-        // A written request to a session that was told of two functions:
-        // the voice's own way of saying a thing was not for it, and one of
-        // the kind the executive will offer. Does the service take the
-        // declarations, which does the model call for which words, what
-        // does it say after the answer, and how long does each step take?
-        // Every call is answered as done. Nothing is captured or played,
-        // and nothing on the lamp is changed.
-        [command,path,flag,then,note] if command=="provider-check" && flag=="--tools" && then=="--written" => {
-            let own=pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()});
-            let colour=pai_gemini::Tool{name:"light_colour".into(),description:"Set the colour of your own light when you are asked to.".into(),parameters:Some(serde_json::json!({"type":"object","properties":{"colour":{"type":"string","enum":["white","warm","red","green","blue","purple"]}},"required":["colour"]})),silent:false};
-            // PAI_PROBE_PLAIN set: the voice's own function is declared as an ordinary one, to compare.
-            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=pai_env::var_os("PAI_PROBE_PLAIN").is_none();tool}).collect();
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(own.into_iter().chain([colour]).collect())?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let started=pai_ipc::monotonic_us();
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let setup_us=pai_ipc::monotonic_us()-started;
-                let input=connection.input();
-                input.try_written(pai_gemini::RequestId::new(1)?,note,None)?;
-                let asked=pai_ipc::monotonic_us();
-                let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
-                let mut calls=Vec::new();
-                // The order of what came, with the time of each, audio once.
-                let mut order=Vec::new();
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(14);
-                loop {
-                    let event=tokio::time::timeout_at(deadline,connection.next_event()).await;
-                    let at_ms=(pai_ipc::monotonic_us()-asked)/1000;
-                    let kind=match &event {
-                        Ok(Some(Event::ToolCall{..}))=>Some("call"),
-                        Ok(Some(Event::ToolCallsCancelled{..}))=>Some("calls_withdrawn"),
-                        Ok(Some(Event::Audio{..})) if first.is_none()=>Some("first_audio"),
-                        Ok(Some(Event::GenerationComplete{..}))=>Some("generation_complete"),
-                        Ok(Some(Event::TurnComplete{..}))=>Some("turn_complete"),
-                        Ok(Some(Event::Unanswered{..}))=>Some("unanswered"),
-                        Ok(Some(Event::Discarded{..}))=>Some("discarded"),
-                        Ok(Some(Event::WaitingForInput{..}))=>Some("waiting_for_input"),
-                        _=>None,
-                    };
-                    if let Some(kind)=kind { order.push(format!("{kind}@{at_ms}")); }
-                    match event {
-                        Ok(Some(Event::ToolCall{call,..})) => {
-                            let answer=if call.name==pai_voice::tools::NOT_FOR_ME { pai_voice::tools::declined() } else { serde_json::json!({"done":true}) };
-                            let sent=input.try_tool_response(&call.id,&call.name,&answer).is_ok();
-                            calls.push(serde_json::json!({"name":call.name,"args":call.args,"after_us":pai_ipc::monotonic_us()-asked,"audio_samples_before":samples,"answer_sent":sent}));
-                        }
-                        Ok(Some(Event::ToolCallsCancelled{ids,..})) => calls.push(serde_json::json!({"withdrawn":ids.len()})),
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
-                        Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"tools_tried","setup_us":setup_us,"ended":ended,"ended_after_us":pai_ipc::monotonic_us()-asked,"order":order,"calls":calls,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_sent":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
-        [command,path,flag,note] if command=="provider-check" && (flag=="--note" || flag=="--written") => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let started=pai_ipc::monotonic_us();
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let setup_us=pai_ipc::monotonic_us()-started;
-                let input=connection.input();
-                let request=pai_gemini::RequestId::new(1)?;
-                if flag=="--written" {
-                    input.try_written(request,note,None)?;
-                } else {
-                    input.try_start(request)?;
-                    input.try_note(request,note)?;
-                    input.try_end(request)?;
-                }
-                let asked=pai_ipc::monotonic_us();
-                let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
-                loop {
-                    match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
-                        Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"note_tried","form":flag,"setup_us":setup_us,"ended":ended,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_sent":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
-        // A note for the model beside a request's sound, as the worker gives
-        // one when the lamp's name is heard: a recorded question is sent as if
-        // heard (16 kHz, one channel, 16-bit little-endian, no header), the
-        // note is offered half a second in, and the request ends. Whether the
-        // link takes a note in that place, and what is answered. Nothing is
-        // captured or played.
-        [command,path,flag,note,sound] if command=="provider-check" && flag=="--note-in-speech" => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            let samples:Vec<i16>=std::fs::read(sound)?.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0],pair[1]])).collect();
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let input=connection.input();
-                let request=pai_gemini::RequestId::new(1)?;
-                input.try_start(request)?;
-                let mut noted=false;
-                for (sequence,block) in samples.chunks(pai_gemini::MAX_INPUT_SAMPLES).enumerate() {
-                    input.try_audio(request,sequence as u64,std::time::Instant::now(),block)?;
-                    if !noted && sequence>=25 {
-                        input.try_note(request,note)?;
-                        noted=true;
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                }
-                if !noted {
-                    input.try_note(request,note)?;
-                }
-                input.try_end(request)?;
-                let asked=pai_ipc::monotonic_us();
-                let (mut heard,mut said,mut audio,mut first,mut ended)=(String::new(),String::new(),0usize,None,"timeout");
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
-                loop {
-                    match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); audio+=pcm.len(); }
-                        Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                        Ok(Some(Event::UncorrelatedInputTranscript{text,..})) => heard.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"note_in_speech_tried","sound_ms":samples.len()/16,"ended":ended,"heard":heard,"first_audio_us":first,"audio_samples":audio,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_played":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
-        // Something told to the service that it should not answer, then a
-        // second of near-silence sent as if heard, then a written request: does
-        // a session take sound after such a fact, and still answer afterwards?
-        // Nothing is captured or played.
-        [command,path,flag,context,then,note] if command=="provider-check" && flag=="--context" && then=="--then-sound-and-written" => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let input=connection.input();
-                input.try_context(context)?;
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                let heard=pai_gemini::RequestId::new(1)?;
-                input.try_start(heard)?;
-                let mut noise=0x2545_f491u32;
-                for sequence in 0..50u64 {
-                    let block:Vec<i16>=(0..pai_gemini::MAX_INPUT_SAMPLES).map(|_| { noise=noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); ((noise>>24) as i16)-128 }).collect();
-                    input.try_audio(heard,sequence,std::time::Instant::now(),&block)?;
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                }
-                input.try_end(heard)?;
-                let (mut sound_ended,mut sound_said,mut sound_samples)=("timeout",String::new(),0usize);
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(8);
-                loop {
-                    match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => sound_samples+=pcm.len(),
-                        Ok(Some(Event::OutputTranscript{text,..})) => sound_said.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { sound_ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { sound_ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { sound_ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                let state_after_sound=format!("{:?}",connection.state());
-                let (mut said,mut samples,mut ended)=(String::new(),0usize,"not_tried");
-                if sound_ended!="connection_ended" {
-                    ended="timeout";
-                    input.try_written(pai_gemini::RequestId::new(2)?,note,None)?;
-                    let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
-                    loop {
-                        match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                            Ok(Some(Event::Audio{pcm,..})) => samples+=pcm.len(),
-                            Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                            Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                            Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                            Ok(Some(_)) => {}
-                            Ok(None) => { ended="connection_ended"; break; }
-                            Err(_) => break,
-                        }
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"context_then_sound_tried","sound_ended":sound_ended,"sound_said":sound_said,"sound_audio_samples":sound_samples,"state_after_sound":state_after_sound,"written_ended":ended,"written_said":said,"written_audio_samples":samples,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_played":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
-        // Something told to the service that it should not answer, and then a
-        // written request that it should: whether the first is taken in, and
-        // whether anything comes back for it. Nothing is captured or played.
-        [command,path,flag,context,then,note] if command=="provider-check" && flag=="--context" && then=="--written" => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use pai_gemini::Event;
-                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                let input=connection.input();
-                input.try_context(context)?;
-                // Three seconds for anything to come back for the context alone.
-                let (mut back_samples,mut back_said)=(0usize,String::new());
-                let quiet_until=tokio::time::Instant::now()+std::time::Duration::from_secs(3);
-                while let Ok(Some(event))=tokio::time::timeout_at(quiet_until,connection.next_event()).await {
-                    match event {
-                        Event::Audio{pcm,..} => back_samples+=pcm.len(),
-                        Event::OutputTranscript{text,..} => back_said.push_str(&text),
-                        _ => {}
-                    }
-                }
-                input.try_written(pai_gemini::RequestId::new(1)?,note,None)?;
-                let asked=pai_ipc::monotonic_us();
-                let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
-                let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
-                loop {
-                    match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
-                        Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
-                        Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
-                        Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
-                        Ok(Some(_)) => {}
-                        Ok(None) => { ended="connection_ended"; break; }
-                        Err(_) => break,
-                    }
-                }
-                println!("{}",serde_json::json!({"status":"context_tried","after_context_audio_samples":back_samples,"after_context_said":back_said,"ended":ended,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_played":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
         [command, config, wav] if command == "stt-check" => {
             pai_voice::stop_words::stt_check(Path::new(config), Path::new(wav))?;
         }
-        [command,path] if command=="provider-check" => {
-            let config=ProviderConfig::load(Path::new(path))?.into_session()?;
-            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                let started=pai_ipc::monotonic_us();
-                let connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
-                println!("{}",serde_json::json!({"status":"setup_complete","setup_us":pai_ipc::monotonic_us()-started,"microphone_opened":false,"audio_sent":false}));
-                connection.shutdown();
-                Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-            })?;
-        },
         #[cfg(target_os = "linux")]
         [command, config, seconds, output] if command == "camera-inspect" => {
             pai_voice::camera_inspect::run(Path::new(config), seconds.parse()?, Path::new(output))?;
@@ -699,28 +312,14 @@ fn run() -> Result<()> {
                 pai_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
-        [command, role, dir, parent, worker, extra, flags @ ..] if command == "worker" && role == "provider" => {
-            let parent = parse_boot(parent)?;
-            let worker = parse_boot(worker)?;
-            let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
-            channels.connect(Path::new(dir), role, true)?;
-            match role.as_str() {
-                "provider" => {
-                    let (continuation, files, visual) = pai_voice::provider_worker::parse_flags(Path::new(dir), flags)?;
-                    let visual = visual.map(|source| (source, worker));
-                    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(pai_voice::provider_worker::run_with_continuation(channels,parent,Path::new(extra),pai_voice::provider_worker::Reporting::Coordinated,visual,continuation,files))?;
-                },
-                _ => return Err(io::Error::other("unknown worker role").into()),
-            }
-        }
-        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--wait-cue] [--down-line] [--only-voice] [--gemini-chat] [--gemini-speech] [the provider worker's flags but --keep-link]
+        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--wait-cue] [--down-line] [--only-voice] [--deepseek-chat | --agent-chat] [--gemini-speech] [the flags `provider_worker::parse_flags` takes]
         [command, role, dir, parent, worker, provider_config, second_config, flags @ ..] if command == "worker" && role == "second" => {
             let (route, flags) = pai_voice::second_provider::worker::RouteFlags::take(flags);
-            let (_, files, _) = pai_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
+            let (files, _) = pai_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
-            // The only voice takes its input late, as the Live worker does.
+            // The only voice takes its input late.
             if route.only_voice {
                 channels = channels.taking_late_input();
             }
@@ -913,7 +512,7 @@ fn run() -> Result<()> {
             }
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
+            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref(), pai_voice::ring_link::capture_barrier())?;
         }
         // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests] [--output-caps]
         #[cfg(target_os = "linux")]
@@ -951,6 +550,7 @@ fn run() -> Result<()> {
                     light_requests,
                     light_keep,
                     output_caps,
+                    capture_barrier: pai_voice::ring_link::capture_barrier(),
                 },
             )?;
         }
@@ -995,12 +595,12 @@ fn run() -> Result<()> {
                 #[cfg(target_os="linux")]
                 "privacy"=>pai_voice::physical_privacy::run(channels)?,
                 #[cfg(target_os="linux")]
-                "ring"=>pai_voice::ring_worker::run(channels,parent)?,
+                "ring"=>pai_voice::ring_worker::run(channels,parent,pai_voice::ring_link::capture_barrier())?,
                 "probe"=>probe(channels)?,
                 _=>return Err(io::Error::other("worker is not integrated yet").into()),
             }
         },
-        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: pai-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [directed options except --diagnostics] | camera-inspect PRIVATE_CAMERA_CONFIG.json SECONDS NEW_REPORT.json | provider-check PRIVATE_CONFIG.json | directed PRIVATE_CONFIG.json SECONDS NEW_OUTPUT [--controls-stop] [--controls-mute ABS_PRIVATE_RECORD] [--controls-bus-root ABS_PATH] [--camera-config ABS_PATH] [--motor-worker ABS_PATH --motor-config ABS_PATH] [--head-qualification-plan ABS_PATH --head-qualification-channel ABS_PRIVATE_DIR] [--failure-notice-dir ABS_PATH --failure-notice-language TAG] [--diagnostics] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--echo-reference as-given|steady] [--respeaker-stream cancelled|linear|chip] [--provider-continuation off|kept-start] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] [--end-silence-ms 300..2000] [--early-end-ms 100..1000, with --provider-continuation kept-start] | directed-fixture REPLY.wav SHA256 SECONDS NEW_OUTPUT --diagnostics [--fixture-at-ms 1..60000, below SECONDS x 1000, diagnostic only: start the fixture that many ms after listening_ready, with no admitted turn] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] | worker ROLE DIR CONTROLLER_BOOT WORKER_BOOT").into()),
+        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: pai-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [directed options except --diagnostics] | camera-inspect PRIVATE_CAMERA_CONFIG.json SECONDS NEW_REPORT.json | directed PRIVATE_CONFIG.json SECONDS NEW_OUTPUT [--controls-stop] [--controls-mute ABS_PRIVATE_RECORD] [--controls-bus-root ABS_PATH] [--camera-config ABS_PATH] [--motor-worker ABS_PATH --motor-config ABS_PATH] [--head-qualification-plan ABS_PATH --head-qualification-channel ABS_PRIVATE_DIR] [--failure-notice-dir ABS_PATH --failure-notice-language TAG] [--diagnostics] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--echo-reference as-given|steady] [--respeaker-stream cancelled|linear|chip] [--provider-continuation off|kept-start] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] [--end-silence-ms 300..2000] [--early-end-ms 100..1000, with --provider-continuation kept-start] | directed-fixture REPLY.wav SHA256 SECONDS NEW_OUTPUT --diagnostics [--fixture-at-ms 1..60000, below SECONDS x 1000, diagnostic only: start the fixture that many ms after listening_ready, with no admitted turn] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] | worker ROLE DIR CONTROLLER_BOOT WORKER_BOOT").into()),
     }
     Ok(())
 }

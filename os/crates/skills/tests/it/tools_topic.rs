@@ -34,7 +34,6 @@ fn the_tools_file_is_said_at_the_start_and_an_old_holds_file_removed() {
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env_clear()
             .env("PAI_SKILLS_ANY_ASKER", "on")
-            .env("PAI_SKILLS_ASK", "skip")
             .env("PAI_SKILLS_DAILY_FILE", root.join("state/daily.json"))
             .arg("--trust-clock")
             .args(["--zone", "UTC", "--boot-id", "tools-host"])

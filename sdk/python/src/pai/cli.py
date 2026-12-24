@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
-from . import client, robots, terminal
+from . import client, monitor, robots, terminal
 from ._version import DISTRIBUTION, __version__, install_line
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout
 
@@ -126,7 +126,7 @@ def _streams(args: argparse.Namespace) -> bool:
     finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "topic" and args.verb == "sub":
         return not args.once and args.count is None
-    return args.command == "mcp" or (args.command == "topic" and args.verb == "hz") or (args.command == "program" and args.verb == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("mcp", "monitor") or (args.command == "topic" and args.verb == "hz") or (args.command == "program" and args.verb == "logs" and (args.follow or args.seconds is not None))
 
 
 # A command someone guesses that pai has none of, and the line that does it.
@@ -305,6 +305,11 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--no-wait", action="store_true",
         help="return before the robot confirms a body/mood gesture or move",
     )
+    watch = command("monitor", _monitor, "open Robot Monitor, to see each moment of a robot's thought (from a PhysicalAI checkout)")
+    watch.add_argument("name", nargs="?", metavar="ROBOT", help="the robot's own name, as its label says, or a real robot from pai robot ls")
+    watch.add_argument("--no-open", action="store_true", help="print its address only")
+    watch.add_argument("--port", type=_port, default=None, help="its port on this computer (default 8770)")
+    watch.add_argument("--ssh", metavar="COMMAND", help="the whole ssh command to the robot, its last word the host")
     say = command("say", _say, "have the robot say a sentence: pai say 'Time for a walk'")
     say.add_argument("text", nargs="+", help="text for the robot to say aloud")
     say.add_argument(
@@ -974,7 +979,7 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("only scene, play, people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_brain, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1027,6 +1032,8 @@ def _sim(args: argparse.Namespace) -> int:
         comedy = Stage(bridge, local_voice())
     else:
         comedy = None
+    if args.brain_demo:
+        sim_brain.Feed(bridge, player).start()
     browser = sim_browser.install(bridge, relay, comedy=comedy)
     sim_senses.camera(bridge, card=not args.fast)
     if not args.fast:
@@ -1214,7 +1221,7 @@ def _sim_background(args: argparse.Namespace) -> int:
                 print("Stopping your virtual lamp... done" if ended else "No virtual lamp is running.")
             return OK
         options = [] if args.port is None else ["--port", str(args.port)]
-        options += ["--fast"] * args.fast + ["--drop"] * args.drop
+        options += ["--fast"] * args.fast + ["--drop"] * args.drop + ["--brain-demo"] * args.brain_demo
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         if args.programs_by:
@@ -1275,6 +1282,24 @@ def _robot_line(address: str) -> str:
     if os.name == "nt":
         return "$env:ROBOT = '" + address.replace("'", "''") + "'"
     return f"export ROBOT={address}"
+
+
+def _monitor(args: argparse.Namespace) -> int:
+    if args.name and args.target and args.name != args.target:
+        raise _Usage("name one robot: pai monitor lamp-1a2b")
+    given = args.name or args.target
+    robot = monitor.name(given or "")
+    if not _LAMP_NAME.fullmatch(robot):  # a name of the person's own, or none: the robot saved under it
+        saved = robots.read() or {"robots": {}, "current": None}
+        host = saved["robots"].get(given or saved["current"], {}).get("host", "")
+        robot = monitor.name(host)
+        if not _LAMP_NAME.fullmatch(robot):
+            raise _Usage("name a real robot, as its label says: pai monitor lamp-1a2b")
+    script = monitor.server(Path.cwd())
+    if script is None:
+        raise _Usage("Robot Monitor runs from a PhysicalAI checkout, and this folder is in none: "
+                     f"{monitor.CLONE} && cd physical-ai && pai monitor {robot}")
+    return monitor.run(script, robot, args.port, args.ssh, not args.no_open)
 
 
 def _mcp(args: argparse.Namespace) -> int:

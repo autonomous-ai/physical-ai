@@ -153,6 +153,7 @@ class Bridge:
         self.refuse_subscribe: dict[str, int] = {}  # --refuse-subscribe: topic -> refusals left
         self.late_capacity: dict[str, int] = {}  # --late-capacity: topic -> late refusals left
         self.late_by = 6.0
+        self.brain = None  # --brain-demo: the Brain v3 story's feed
         self.own_origin_only = False  # --own-origin-only: no loopback page either, only its own
         self.hold_until = 0.0  # --hold-page: till then (monotonic), browsers' WebSockets refused, page requests held
         self.camera_age = 0.0
@@ -175,7 +176,6 @@ class Bridge:
             ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
             ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
             ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
-            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
@@ -346,6 +346,32 @@ class Bridge:
     def t(self) -> float:
         return time.monotonic() - self.started
 
+    def brain_demo(self) -> None:
+        """--brain-demo: the Brain v3 story the simulator plays with --brain-demo (sdk/python/src/pai/sim_brain.py, loaded from there
+        so there is one story), on this bridge: skills/impulses, policy/decisions, mind/decision, robot/outcome, and
+        world/state with self, here and turn beside this bridge's own fields."""
+        import importlib.util
+
+        source = Path(__file__).resolve().parents[3] / "python" / "src" / "pai" / "sim_brain.py"
+        spec = importlib.util.spec_from_file_location("sim_brain", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        bridge = self
+
+        class Here:  # the bridge the story's Feed plays on, as this one says it
+            def __init__(self) -> None:
+                self.kept: dict = {}
+
+            def add_topic(self, topic: str, schema: str = "json", **_: object) -> None:
+                bridge.channel(topic, schema)
+
+            def emit(self, topic: str, message: object, keep: bool = False) -> None:
+                if keep:
+                    self.kept[topic] = message
+                bridge.publish(topic, message, keep=keep)
+
+        self.brain = module.Feed(Here(), clock=time.monotonic)
+
     def joints(self, _: int) -> None:
         t = self.t()
         now, soon = radians_at(t), radians_at(t + 0.001)
@@ -457,8 +483,16 @@ class Bridge:
             self.publish("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if away < 0 else {"someone": False, "nobody_s": int(away)})
 
         def world(n: int) -> None:
-            self.publish("world/state", {"person": {"present": True, "facing": n % 6 < 4, "distance_m": round(0.7 + 0.1 * math.sin(self.t() / 3), 2)},
-                                         "voice": self.voice, "light": self.colour})
+            own = {"person": {"present": True, "facing": n % 6 < 4, "distance_m": round(0.7 + 0.1 * math.sin(self.t() / 3), 2)},
+                   "voice": self.voice, "light": self.colour}
+            if self.brain is None:
+                self.publish("world/state", own)
+            else:  # the story's feed says world/state itself, with these fields beside its own
+                self.brain.bridge.kept["world/state"] = own
+
+        def brain(_: int) -> None:
+            if self.brain is not None:
+                self.brain.step()
 
         def level(_: int) -> None:
             # As the reference says it (pai_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
@@ -494,9 +528,6 @@ class Bridge:
             speech = round(0.5 + 0.4 * math.sin(self.t() / 4), 2)
             self.publish("ears/classes", {"classes": [{"class": "speech", "score": speech}, {"class": "typing", "score": round(1 - speech, 2)}]})
 
-        def did(n: int) -> None:
-            self.publish("lamp/did", {"what": "shift" if n % 2 else "turn_to_call", "outcome": "done", "at_us": int(self.t() * 1e6)})
-
         def voice(_: int) -> None:
             self.publish("voice/state", {"state": self.voice})
 
@@ -504,7 +535,7 @@ class Bridge:
             self.publish("voice/privacy", {"private": False, "n": n})
 
         return [(1.0, air), (0.5, presence), (1.0, world), (0.1, level), (0.2, faces), (1.0, diagnostics), (3.0, gesture), (2.0, health),
-                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice), (1 / 92, privacy)]
+                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
 
 
 def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:
@@ -554,6 +585,7 @@ async def main() -> None:
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
+    ask.add_argument("--brain-demo", action="store_true", help="play the scripted Brain v3 story the simulator plays with --brain-demo (self, here, turn, impulses, decisions, outcomes)")
     ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
     ask.add_argument("--without-service", action="append", default=[], help="a service this bridge never has (again for more)")
     ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")
@@ -574,6 +606,8 @@ async def main() -> None:
         bridge.held_light = (colour, int(level))
     bridge.camera_age = args.camera_age
     bridge.drawn = not args.no_drawn
+    if args.brain_demo:
+        bridge.brain_demo()
     bridge.services = {sid: name for sid, name in bridge.services.items() if name not in args.without_service}
     bridge.refuse_subscribe = {topic: 2 for topic in args.refuse_subscribe}
     bridge.late_capacity = {topic: 1 for topic in args.late_capacity}

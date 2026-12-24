@@ -55,7 +55,7 @@ def test_info_says_what_a_name_is_with_no_lamp(capsys, monkeypatch, name):
 def test_info_of_a_name_the_reference_hasnt_says_what_is_close(capsys):
     code, _, err = run_cli(capsys, "topic", "info", "voice/sai")
     assert code == 1 and "no topic or service named voice/sai" in err and "voice/say" in err
-    code, out, _ = run_cli(capsys, "topic", "info", "lamp/did", "--json")  # stays on the robot: not in the reference
+    code, out, _ = run_cli(capsys, "topic", "info", "robot/did", "--json")  # retired from the SDK: not in the reference
     assert code == 1 and json.loads(out)["exit"] == 1
 
 

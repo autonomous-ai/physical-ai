@@ -367,7 +367,8 @@ instead of ALSA:
 - A block the bus refuses is counted, its sequence still spent, and logged on
   the first and every hundredth ("pai-voice speaker: the bus refused a block").
 - `PAI_BUS_ROOT` is passed to the speaker worker as it is to the capture
-  worker, as an absolute path only.
+  worker, as an absolute path only (and to the provider and second workers,
+  which call the skills on `skills/call`, #10709).
 - Cutting a say (`discard`) loses at most the 40 ms already published; the
   subscriber's own queue is not told.
 - Between answers the speaker's clock writes one zero block every 10 ms tick

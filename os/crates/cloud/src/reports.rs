@@ -114,16 +114,18 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// The units a report may name: the product's `lamp-*.service` files
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
-    "pai-addons.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
     "pai-apps-manage@.service",
     "pai-apps-start.service",
+    "pai-attention.service",
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
+    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -131,24 +133,29 @@ pub const UNITS: &[&str] = &[
     "pai-expression.service",
     "pai-eyes-camera-helper.service",
     "pai-eyes.service",
+    "pai-gate.service",
     "pai-health.service",
     "pai-keeper-restart@.service",
+    "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
-    "pai-policy.service",
+    "pai-posture.service",
     "pai-records.service",
     "pai-region.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -157,6 +164,7 @@ pub const UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
@@ -2340,6 +2348,7 @@ pub struct Lamp {
 impl Lamp {
     pub fn new(bus: Option<pai_bus::Bus>) -> Self {
         Self {
+            skills: Some(skills::Places::product(bus.as_ref())),
             bus,
             systemctl: "/usr/bin/systemctl".into(),
             systemctl_within: SYSTEMCTL_WITHIN,
@@ -2348,7 +2357,6 @@ impl Lamp {
             requests_refused: false,
             state: None,
             units_read: None,
-            skills: Some(skills::Places::product()),
             turn_times: None,
             running: None,
         }
@@ -3760,7 +3768,13 @@ pub(crate) mod tests {
             .kept
             .skills
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .manage
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         reports
             .kept
             .skills
@@ -3838,10 +3852,10 @@ pub(crate) mod tests {
             "",
             "[permissions]\nbody = true",
         );
-        fs::write(&page.off, "alice-s3cret\n").unwrap();
-        let runs_file = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
+        fs::write(crate::skills::tests::off_file(&page), "alice-s3cret\n").unwrap();
+        let runs_file = page.folder.with_file_name(pai_skills::usage::RUNS_FILE);
         fs::write(&runs_file, runs.to_string()).unwrap();
-        let voice = page.off.with_file_name("v.sock");
+        let voice = page.folder.with_file_name("v.sock");
         let _ = fs::remove_file(&voice);
         let listener = std::os::unix::net::UnixListener::bind(&voice).unwrap();
         std::thread::spawn(move || {
@@ -3865,9 +3879,7 @@ pub(crate) mod tests {
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
-            folder: page.folder,
-            off: page.off,
-            runs: runs_file,
+            state: page.state,
             voice,
             manage: page.manage,
             addons: false,
@@ -3911,7 +3923,13 @@ pub(crate) mod tests {
         let skill_places = planted_skills("canary", &runs_file(5, 3));
         let first = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_400, &first);
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .manage
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         let second = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_340, &second);
         let mut seen = planted();

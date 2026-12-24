@@ -1,0 +1,18 @@
+# Company lean (Brain v3): the lamp wants company and leans a little toward
+# the desk, once. Mood decides it wants to and raises the impulse
+# (docs/mood.md, "The lamp's own impulse for company"), the choice finds the
+# moment, and asks for this skill by name on `skills/run`. So there is no
+# trigger, tool, [ask] or [[while]] here: when it may happen is theirs.
+# The move is the body's own lean while it speaks (45 and 60 counts of the
+# shoulder and the elbow, about four and five degrees), eased in over 1.5 s,
+# held 1.5 s and eased back.
+needs = ["eyes", "body"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+body = true
+core = ["own_move"]
+
+[[do]]
+body = { move = "company-lean" }

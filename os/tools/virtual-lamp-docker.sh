@@ -143,7 +143,9 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # so only the first start fetches it. Not with a relay key (the real voice speaks) or on a silent run (PAI_SIM_SPEAKER=silent, nobody listening).
 phonon=yes; if [ -s "$folder/keys/voice-keys.toml" ]; then phonon=no; fi
 speakerarg=()
-if [ "${PAI_SIM_SPEAKER-${LAMP_SIM_SPEAKER-}}" = silent ]; then
+# A computer marked silent (~/.lampsim/silent, an office machine beside real lamps) is silent unless the run sets PAI_SIM_SPEAKER.
+if [ "${PAI_SIM_SPEAKER-${LAMP_SIM_SPEAKER-}}" = silent ] \
+  || { [ -z "${PAI_SIM_SPEAKER+x}" ] && [ -e "$HOME/.lampsim/silent" ]; }; then
   phonon=no
   speakerarg=(-e PAI_SIM_SPEAKER=silent -e LAMP_SIM_SPEAKER=silent)
 fi

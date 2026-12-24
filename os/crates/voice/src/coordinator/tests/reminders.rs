@@ -179,14 +179,7 @@ fn a_tool_s_look_stands_in_a_turn_that_called_a_linked_service() {
     record_tool_look(true, 5, Some(5), None, &mut wanted, &mut trace).unwrap();
     let asked = wanted;
     assert_eq!(asked.map(|(turn, _)| turn), Some(5));
-    service_called(
-        &mut service_turn,
-        &mut wanted,
-        Some((5, 1, true)),
-        5,
-        &mut trace,
-    )
-    .unwrap();
+    service_called(&mut service_turn, &mut wanted, Some((5, 1)), 5, &mut trace).unwrap();
     assert_eq!(wanted, asked);
     assert_eq!(service_turn, Some(5));
     assert!(!trace.iter().any(|row| row["kind"] == "look_dropped"));
@@ -477,7 +470,6 @@ fn reminder_waits_for_promised_look_after_final_pcm_and_delayed_provider_termina
     let previous = test.reply.as_ref().unwrap().owner;
     let mut opening = None;
     let mut wanted = None;
-    let mut second_look = crate::second_look::SecondLook::default();
     record_look_intent(
         true,
         Some(previous.turn()),
@@ -525,14 +517,7 @@ fn reminder_waits_for_promised_look_after_final_pcm_and_delayed_provider_termina
     assert!(fixture.parent().offer(monotonic_us()).is_some());
 
     assert!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &test.reply,
-            wanted,
-            &mut second_look,
-            monotonic_us(),
-        )
-        .is_none(),
+        idle_reminder_offer(fixture.parent(), &test.reply, wanted, monotonic_us()).is_none(),
         "the promised camera action owns the next opportunity"
     );
     assert!(test.snapshot.owner().is_none());
@@ -544,125 +529,9 @@ fn reminder_waits_for_promised_look_after_final_pcm_and_delayed_provider_termina
     assert!(matches!(queue.front(), Some(ProviderInput::Written {
         request, text, look: true, ..
     }) if *request == following.turn() && text == crate::speak_up::LOOK_NOTE));
-    assert!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &test.reply,
-            wanted,
-            &mut second_look,
-            monotonic_us(),
-        )
-        .is_none()
-    );
+    assert!(idle_reminder_offer(fixture.parent(), &test.reply, wanted, monotonic_us()).is_none());
     assert_eq!(
         fixture.parent().offer(monotonic_us()).unwrap().token,
-        offer.token
-    );
-    assert_eq!(fixture.settle_parent(), 0);
-    assert!(fixture.ack_requests().is_empty());
-}
-
-#[test]
-fn reminder_waits_for_named_request_second_look_before_its_window_can_expire() {
-    // On the scenario clock, as its sibling that renews the same heartbeat
-    // (`reminder_waits_for_promised_look_after_final_pcm_and_delayed_provider_terminal`)
-    // is: the one input heartbeat (`renew_input_evidence`) lasts the owner's
-    // whole input lease, `MAX_INPUT_LEASE_US` (1 s), of stepped time. On the
-    // host's clock a stall of over 1 s before the follow-up's completion
-    // revoked the turn, so that completion said `StaleOwner` (#1569).
-    let clock = crate::scenario_clock::Scope::enter(Duration::from_secs(24)).unwrap();
-    clock.set_pump(|_| Ok(())).unwrap();
-    let mut fixture = RoundtripFixture::new();
-    let mut test = Test::new();
-    test.reply.as_mut().unwrap().reminder = None;
-    let previous = test.reply.as_ref().unwrap().owner;
-    let mut second_look = crate::second_look::SecondLook::default();
-    let began = monotonic_us();
-    second_look.name_heard(began, 1.0);
-    second_look.request_began(previous.turn(), began);
-    second_look.speech_ended(previous.turn(), monotonic_us());
-    let offer = fixture.offer();
-    test.renew_input_evidence();
-    test.provider_complete();
-    assert!(!test.reply.as_ref().unwrap().had_audio);
-    assert!(test.finish_if_settled());
-    test.trace.receipts.completed(previous).unwrap();
-    let finished = monotonic_us();
-    assert_eq!(
-        second_look.finished(previous.turn(), true, finished),
-        Some(1.0)
-    );
-    second_look.heard_on(1);
-    assert!(test.snapshot.listening_ready(now()));
-    assert!(test.mask.available(monotonic_us()));
-    assert!(fixture.parent().offer(monotonic_us()).is_some());
-
-    assert!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &test.reply,
-            None,
-            &mut second_look,
-            monotonic_us(),
-        )
-        .is_none(),
-        "a reminder cannot spend the unanswered call's second-look window"
-    );
-    assert_eq!(second_look.due(monotonic_us()), Some(previous.turn()));
-    assert!(second_look.is_for(1));
-    second_look.taken();
-    let queue = test.followup(crate::second_look::NOTE, false, "lamp_looks_again");
-    let following = test.reply.as_ref().unwrap().owner;
-    assert_ne!(following, previous);
-    assert_eq!(queue.len(), 1);
-    assert!(matches!(queue.front(), Some(ProviderInput::Written {
-        request, text, look: false, ..
-    }) if *request == following.turn() && text == crate::second_look::NOTE));
-    assert_eq!(
-        second_look.due(finished + crate::second_look::WAIT_US + 1),
-        None
-    );
-    assert!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &test.reply,
-            None,
-            &mut second_look,
-            monotonic_us(),
-        )
-        .is_none()
-    );
-    // Once the owed follow-up actually finishes, the same prepared reminder
-    // can be considered again; deferral does not consume it or strand it.
-    test.reply
-        .as_mut()
-        .unwrap()
-        .cloud
-        .submitted(queue.front().unwrap())
-        .unwrap();
-    observe_provider_output(
-        &mut CloudAvailability::default(),
-        &mut test.reply,
-        &ProviderOutput::Started {
-            request: following.turn(),
-            session: 1,
-            waiting_for_barrier: false,
-        },
-    )
-    .unwrap();
-    test.provider_complete();
-    assert!(test.finish_if_settled());
-    test.trace.receipts.completed(following).unwrap();
-    assert_eq!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &test.reply,
-            None,
-            &mut second_look,
-            monotonic_us(),
-        )
-        .unwrap()
-        .token,
         offer.token
     );
     assert_eq!(fixture.settle_parent(), 0);
@@ -1701,15 +1570,8 @@ fn on_unmute_the_owed_reminder_is_offered_to_the_first_turn() {
     let offer = fixture.offer();
     let _ = muted_with_a_due_reminder(&mut fixture, 4, |fixture, _| fixture.tick());
     fixture.tick();
-    let mut second_look = crate::second_look::SecondLook::default();
-    let first = idle_reminder_offer(
-        fixture.parent(),
-        &None,
-        None,
-        &mut second_look,
-        monotonic_us(),
-    )
-    .expect("the owed reminder is offered to the first turn after unmute");
+    let first = idle_reminder_offer(fixture.parent(), &None, None, monotonic_us())
+        .expect("the owed reminder is offered to the first turn after unmute");
     assert_eq!(first.token, offer.token);
     assert_eq!(first.text, offer.text);
     assert!(fixture.received().is_empty());
@@ -1785,17 +1647,7 @@ fn a_reminder_cancelled_while_muted_is_never_said() {
     assert!(!fixture.pending());
     fixture.settle_parent();
     fixture.tick();
-    let mut second_look = crate::second_look::SecondLook::default();
-    assert!(
-        idle_reminder_offer(
-            fixture.parent(),
-            &None,
-            None,
-            &mut second_look,
-            monotonic_us()
-        )
-        .is_none()
-    );
+    assert!(idle_reminder_offer(fixture.parent(), &None, None, monotonic_us()).is_none());
     assert!(
         !fixture
             .received()
@@ -2040,8 +1892,8 @@ fn four_overdue_reminders_as_the_microphones_open_mid_talk_are_one_line_at_a_pau
     // The person is talking: it waits, and begins at a pause.
     let mut pause = TalkPause::default();
     let talked = monotonic_us();
-    assert!(!pause.may_begin(&offer, Some(talked), talked + 1_000_000));
-    assert!(pause.may_begin(&offer, Some(talked), talked + TALK_PAUSE_US));
+    assert!(!pause.may_begin(&offer, Some(talked), None, talked + 1_000_000));
+    assert!(pause.may_begin(&offer, Some(talked), None, talked + TALK_PAUSE_US));
     let given = commit_owed(&mut fixture, offer.clone());
     let ProviderInput::Reminder {
         text,
@@ -2237,13 +2089,17 @@ impl Test {
         self.snapshot = commit_offline_ring(
             &mut self.owner,
             &mut self.reply,
-            clip,
+            (clip, "You have a reminder.".into()),
             PlayoutStart::default(),
             &mut self.trace,
             |state| speaker.publish_speaker_snapshot(state),
         )
         .unwrap();
         let current = self.reply.as_mut().unwrap();
+        assert_eq!(
+            current.notice.own_line(),
+            Some((pai_msgs::OwnLine::Reminder, "You have a reminder."))
+        );
         let (receipt, probe) =
             receipt_for_test(current.owner, self.snapshot.microphone_generation(), 1);
         current.reminder = Some(receipt);

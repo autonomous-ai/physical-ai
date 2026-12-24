@@ -1,26 +1,46 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
-//! merged into one snapshot of the moment, `world/state`. It decides nothing
-//! and moves nothing. Every input is read for counts, times and states only:
-//! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+//! merged into one snapshot of the moment, `world/state`, and each change in
+//! it, `world/events`. It decides nothing and moves nothing. Neither has a name or a picture. What
+//! was said by a person or the lamp is in `world/state`'s `happened` alone ([`happened`], contract
+//! 0.149), which stays on the lamp: the newest entries, until a forget or newer ones take them out. No word reaches the journal, a
+//! diagnostic or a file kept.
+mod changes;
+pub mod contract;
+mod happened;
+pub mod known;
+pub mod outcome;
 pub mod read;
+pub mod replay;
+mod signals;
+mod view;
+
+pub use changes::{GONE_US, HELD_US, SLOW_US};
+pub use view::{
+    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
+    same_view, wire,
+};
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
 /// `pai-world` stopped it at its start (#9161).
-pub const PUBLISHER: &str = "lamp_world";
+pub const PUBLISHER: &str = pai_msgs::WorldState::SOURCE;
 /// The bus name it reads every sense's topic under.
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
-pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
+pub const PUBLISHERS: [&str; 2] = [PUBLISHER, OUTCOMES];
+/// The bus name the bridge's `robot/outcome` is published under
+/// ([`outcome`]): pai-world reads that topic from every actor, and passes
+/// over what it published itself, which it took in as it made it.
+pub const OUTCOMES: &str = "world_outcomes";
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
-    TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
+    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
+    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -45,10 +65,11 @@ pub const SLIDE_US: u64 = 1_000_000;
 pub const ANSWER_WAIT_US: u64 = 10_000_000;
 /// A reminder due this recently makes the lamp's next words a reminder.
 pub const DUE_US: u64 = 60_000_000;
-/// A hello this recently makes the lamp's next words a greeting.
-pub const HELLO_US: u64 = 10_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
+/// The lamp's own sound is still in the room this long after its words:
+/// `pai-ears`' own half second, in which nothing is sudden.
+pub const OWN_VOICE_TAIL_US: u64 = 500_000;
 /// The voice says its state on each change and once a second
 /// (`VoiceState::declaration`): a state not said again in three periods is
 /// not known, and a voice last said to be speaking is not speaking still.
@@ -63,8 +84,13 @@ pub const MUTE_US: u64 = 3_000_000;
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// When it gave its first view.
+    begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
+    /// The recognised person's level, while recognised.
+    familiar_level: Option<pai_msgs::FamiliarLevel>,
+    known_face: Option<known::KnownFace>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -92,12 +118,19 @@ pub struct World {
     mute: Option<(u64, bool)>,
     tasks_running: u16,
     due_at: Option<u64>,
-    hello_at: Option<u64>,
+    /// Brain v3's added parts of the moment ([`view`]).
+    grown: view::Grown,
+    signals: signals::Signals,
 }
 
 impl World {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Which start of the eyes' publisher the next look came from.
+    pub fn eyes_boot(&mut self, boot: &str) {
+        self.grown.eyes_boot(boot);
     }
 
     /// The faces in view: how many, and how many turned to the lamp.
@@ -109,6 +142,7 @@ impl World {
             .filter(|face| face.facing == Some(true))
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
+        self.grown.faces(faces, at_us);
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -119,6 +153,12 @@ impl World {
     /// Whether the eyes recognise the person at the lamp: a level, never who.
     pub fn familiar(&mut self, familiar: &HumanFamiliar, at_us: u64) {
         self.familiar = Some((at_us, familiar.level.is_some()));
+        self.familiar_level = familiar.level;
+    }
+
+    /// Whose face the eyes know in view, by memory's id; none, nobody's ([`known`]).
+    pub fn known_face(&mut self, known: Option<known::KnownFace>) {
+        self.known_face = known;
     }
 
     /// Nobody at the lamp for a while clears who was talking to whom.
@@ -127,6 +167,7 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
+        self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
     pub fn room(&mut self, room: &RoomState, at_us: u64) {
@@ -144,12 +185,14 @@ impl World {
     }
 
     /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry.
+    /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.grown.called(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
+        self.grown.outcomes.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
         if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
         {
@@ -162,6 +205,8 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
+        self.grown.outcomes.voice_gone(at_us);
+        self.signals.voice_gone();
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
@@ -195,6 +240,7 @@ impl World {
     /// The lamp answered `request`: said to the lamp, when the voice says
     /// no verdicts of its own.
     pub fn said(&mut self, speech: &Speech, at_us: u64) {
+        self.grown.outcomes.said(speech, at_us);
         if let Some(request) = speech.request {
             let before = self.pending.len();
             self.pending.retain(|(_, pending)| *pending != request);
@@ -214,13 +260,17 @@ impl World {
     /// A line the lamp says (`voice/line`): a reply when it has played to
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
+        self.grown.outcomes.line(line, at_us);
+        self.grown.happened.said(line, at_us);
+        // It only says that the care line followed the answer before it.
+        if line.own == Some(pai_msgs::OwnLine::Care) {
+            return;
+        }
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
             && line.request.is_some()
         {
             SpokeKind::Answer
-        } else if line.by == LineBy::Lamp && self.within(self.hello_at, HELLO_US, at_us) {
-            SpokeKind::Greeting
         } else if line.request.is_none() && self.within(self.due_at, DUE_US, at_us) {
             SpokeKind::Reminder
         } else {
@@ -278,18 +328,40 @@ impl World {
         }
     }
 
-    /// The voice's hello on someone's arrival.
-    pub fn arrival(&mut self, at_us: u64) {
-        self.hello_at = Some(at_us);
+    /// The ears' speech score in a fresh window: someone talking. A window
+    /// with the lamp's own voice in it is the lamp, not someone: told as
+    /// news, its own words would make it think and speak again.
+    pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
+        if let SoundClasses::Scored {
+            scores,
+            own_voice,
+            window,
+            styles,
+            ..
+        } = sound
+        {
+            if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
+                self.speech_score_at = Some(at_us);
+            }
+            // Laughter and music too ([`view`]).
+            let length = window.end_us.saturating_sub(window.start_us);
+            let quiet = self.lamp_quiet_through(length, at_us);
+            self.laughter(scores.laughter, *own_voice, quiet, at_us);
+            self.music(scores.music, styles, *own_voice, quiet, at_us);
+        }
     }
 
-    /// The ears' speech score in a fresh window: someone talking.
-    pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
-        if let SoundClasses::Scored { scores, .. } = sound
-            && scores.speech >= SPEECH_SCORE
-        {
-            self.speech_score_at = Some(at_us);
-        }
+    /// The lamp said nothing through a window `length_us` long that ended
+    /// by `at_us`, as far as this world knows: the voice's fresh state isn't
+    /// speaking, and its newest words ended at least [`OWN_VOICE_TAIL_US`]
+    /// before the window began. `pai-ears` marks a window the lamp spoke
+    /// into as its own, and any other as not known (`classes.rs`), so this
+    /// is what tells a quiet lamp.
+    fn lamp_quiet_through(&self, length_us: u64, at_us: u64) -> bool {
+        let began = at_us.saturating_sub(length_us + OWN_VOICE_TAIL_US);
+        self.voice.is_some_and(|(said, voice)| {
+            voice != Voice::Speaking && at_us.saturating_sub(said) <= VOICE_STATE_US
+        }) && self.words_end_at.is_none_or(|end| end < began)
     }
 
     /// The moment, as of `now_us` on the lamp's monotonic clock, with the

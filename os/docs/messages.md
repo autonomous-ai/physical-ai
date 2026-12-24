@@ -65,10 +65,10 @@ never be joined.
 ## Who answers: the voice, in text
 
 With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
-workers, after `--misheard-hum` and `--holding-answer`, and the second route's worker answers
+workers, after `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
-config (`PAI_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
-only voice. Without that config, nothing takes `chat/in`, and `pai-cloud`
+config (`PAI_VOICE_SECOND_CONFIG`). Without that config the voice does not start,
+so nothing takes `chat/in`, and `pai-cloud`
 refuses each text at once. The coordinator's journal says so once: `PAI_MESSAGES=on, but texts need the second route
 (PAI_VOICE_SECOND_CONFIG), which is not set: each text is refused`.
 
@@ -122,7 +122,7 @@ owner. The requested-audio switch does not change this boundary.
     so are the yes and no to being named (#1997): "Faces
     are kept and forgotten only when the person asks at the lamp, in
     person." This is so for every request not heard at the lamp, a request
-    the lamp wrote itself too, as marks are (`tools::run_call`).
+    the lamp wrote itself too, as marks are (`tools::run_call_routed`).
   - **The room's things:** the light, the volume, timers and skills that
     don't move the lamp run as a spoken line's do, the owner's to ask for
     from the app.

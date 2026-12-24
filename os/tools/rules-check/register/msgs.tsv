@@ -1,0 +1,25 @@
+msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
+msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
+msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
+msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
+msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
+msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
+msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
+msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
+msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
+msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
+msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
+msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
+msgs/known.rs MEMORY_FOLDERS	plumbing	the memory's own folders in its store, so the updater takes none for a person
+msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
+msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
+msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
+msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
+msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
+msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said

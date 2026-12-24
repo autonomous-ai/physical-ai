@@ -1,0 +1,428 @@
+//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
+//! `gate/senses` and `gate/hold`, on change and once a second, and
+//! `gate/stop` once for each person's stop, those a model found in the words
+//! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
+//! `docs/brain-v3-contract.md`). It only closes: it has no camera,
+//! microphone, speaker or motor of its own. It runs until SIGTERM or
+//! SIGINT, and then says that it stops on purpose.
+use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
+use pai_gate::Gate;
+use pai_msgs::{
+    CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest, GateHold,
+    GateSenses, GateStop, Level, MoodState, TouchEvent, VoiceMute,
+};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+/// The name pai-gate gives the bus, as publisher and as reader.
+const NAME: &str = "gate";
+/// The part's name in its `diagnostics` reports.
+const HEALTH_NAME: &str = "gate";
+const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--state-dir ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --state-dir   where a person's mute is kept (contract 0.19); without it the mute is\n\
+                the voice's alone, and the gate reads none\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
+                desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
+                stamps, its judging of others' and its own time are the file's\n\
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
+/// Nothing waiting: rest this long before looking again. The slide's
+/// reading comes ten times a second.
+const REST: Duration = Duration::from_millis(20);
+/// The most messages taken from one topic before looking at the other.
+const MOST_AT_ONCE: usize = 64;
+/// Both topics are said again this often, and pai-gate says how it is.
+const EVERY_US: u64 = 1_000_000;
+
+/// What was read since it started.
+#[derive(Debug, Default)]
+struct Counts {
+    received: u64,
+    unreadable: u64,
+    failing: u64,
+}
+
+/// Takes what is waiting on `subscriber`, without waiting, and gives each
+/// message to `feed`, which says whether it could be read.
+fn take(
+    subscriber: &mut Subscriber,
+    counts: &mut Counts,
+    mut feed: impl FnMut(&Message) -> bool,
+) -> bool {
+    let mut any = false;
+    for _ in 0..MOST_AT_ONCE {
+        match subscriber.recv(Duration::ZERO) {
+            Ok(Some(message)) => {
+                any = true;
+                if feed(&message) {
+                    counts.received += 1;
+                } else {
+                    counts.unreadable += 1;
+                }
+            }
+            Ok(None) => break,
+            Err(_) => {
+                counts.failing += 1;
+                break;
+            }
+        }
+    }
+    any
+}
+
+/// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
+struct Clock {
+    file: PathBuf,
+    boot: String,
+}
+
+/// The clock file read at each use, its last good reading kept: a file gone
+/// or half there mid-run (the scene's folder removed) holds the time where it
+/// was, never sends it back to nothing (as `pai-posture`).
+struct Reading {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    fn read(file: &Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+/// Who may ask for a stop: the two models that answer a line
+/// ([`GateAskStopRequest::CALLERS`]), and off a lamp, where no kernel or no
+/// unit names a caller (a Mac, the virtual lamp's container), this process's
+/// own user, as `act/ask` takes its own.
+fn callers() -> Vec<Writer> {
+    let mut callers = GateAskStopRequest::CALLERS.to_vec();
+    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
+    if service::GUESSES_SAME_USER_CALLERS || container {
+        callers.push(Writer::same_user());
+    }
+    callers
+}
+
+fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::Result<()> {
+    let mut bus = Bus::new(root)?;
+    // On the host's clock, as every ask is, also where the scene has another.
+    let mut asks = service::Server::bind_private(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        NAME,
+        &callers(),
+    )?;
+    // This process's time: the host's monotonic clock, or the file's.
+    let clock_now: Box<dyn Fn() -> u64> = match &clock {
+        None => Box::new(monotonic_us),
+        Some(clock) => {
+            let Some(first) = Reading::read(&clock.file) else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                        clock.file.display()
+                    ),
+                ));
+            };
+            let reading = Arc::new(Reading {
+                file: clock.file.clone(),
+                last: Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+            bus = bus
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(&clock.boot));
+            Box::new(move || reading.now().0)
+        }
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
+    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
+    // A stop said acts on every motor: taken from `pai-call` alone.
+    let mut verdicts = bus.subscribe_from(
+        CallVerdict::TOPIC,
+        NAME,
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )?;
+    // A hand on the lamp ends the quiet after a stop.
+    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
+    let mut senses_out =
+        bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
+    let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
+    let mut stop_out = bus.publisher_declared(GateStop::TOPIC, &GateStop::declaration(), NAME)?;
+    let mut diagnostics =
+        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    if clock.is_some() {
+        // Its stamps are that clock's, so a reader on it judges them by it,
+        // and the scene's checks see one clock (`one-clock`).
+        senses_out.stamp_monotonic_clock();
+        hold_out.stamp_monotonic_clock();
+        stop_out.stamp_monotonic_clock();
+        diagnostics.stamp_monotonic_clock();
+    }
+    let mut gate = Gate::new();
+    // A person's mute, read before the gate first says anything (contract
+    // 0.19). With no state folder (the virtual lamp), none: its stand-in
+    // voice keeps no mute. With one, the gate follows `voice/mute` until the
+    // controls move out of the voice (0.27): each change, never the second's
+    // republish, shuts the senses at once and is then kept on disk.
+    let mut following = None;
+    let mut follow = pai_gate::mute::Follow::from(None);
+    match &state {
+        Some(dir) => {
+            // The voice's record as systemd hands it over (`LoadCredential`), else
+            // where it lies (a developer's machine): carried into the gate's
+            // folder once, as the gate's own user, then read with it until then.
+            let voice = std::env::var_os("CREDENTIALS_DIRECTORY")
+                .map(|dir| PathBuf::from(dir).join(pai_gate::mute::VOICE_CREDENTIAL))
+                .unwrap_or_else(|| PathBuf::from(pai_gate::mute::VOICE_RECORD));
+            match pai_gate::mute::carry_over(dir, &voice) {
+                Ok(true) => eprintln!("pai-gate: the voice's mute record carried over"),
+                Ok(false) => {}
+                // Read from the voice's record itself, then: never open.
+                Err(error) => eprintln!("pai-gate: the carry-over failed: {error}"),
+            }
+            let mute = pai_gate::mute::load(dir, &voice);
+            eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
+            gate.muted(mute);
+            follow = pai_gate::mute::Follow::from(pai_gate::mute::read(dir));
+            following = Some(bus.subscribe_from(
+                VoiceMute::TOPIC,
+                NAME,
+                VoiceMute::TYPE,
+                pai_gate::mute::VOICE,
+            )?);
+        }
+        None => {
+            eprintln!("pai-gate: no --state-dir: no mute is kept here");
+            gate.muted(pai_gate::Mute::Open);
+        }
+    }
+    let mut counts = Counts::default();
+    let mut said: Option<(GateSenses, GateHold, u64)> = None;
+    let mut trouble_said = 0;
+    eprintln!(
+        "pai-gate: started, gate/senses and gate/hold said on change and once a second, gate/stop on each stop"
+    );
+    // A stop is said the moment it is read, before anything else this pass.
+    let mut say_stop = |stop: Option<GateStop>, now: u64| {
+        if let Some(stop) = stop.filter(|stop| stop.check().is_ok()) {
+            eprintln!("pai-gate: a person's stop ({:?}, {})", stop.by, stop.id);
+            let _ = stop_out.publish_json(now, &stop);
+        }
+    };
+    while !stop.load(Ordering::Relaxed) {
+        // Each input is timed by when it is read, on this process's clock
+        // (the host's, or the scene's): a publisher's stamp may be on
+        // another clock, and a state arrives within milliseconds of being
+        // said.
+        let mut any = take(&mut controls, &mut counts, |message| {
+            match message.parse::<ControlsState>() {
+                Ok(state) if state.check().is_ok() => {
+                    let now = clock_now();
+                    say_stop(gate.controls(&state, now), now);
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut rest, &mut counts, |message| {
+            match message.parse::<MoodState>() {
+                Ok(state)
+                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
+                {
+                    gate.rest(&state, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut verdicts, &mut counts, |message| {
+            match message.parse::<CallVerdict>() {
+                Ok(verdict) if verdict.check().is_ok() => {
+                    let now = clock_now();
+                    say_stop(gate.verdict(&verdict, now), now);
+                    true
+                }
+                _ => false,
+            }
+        });
+        while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
+            any = true;
+            let now = clock_now();
+            let ask = serde_json::from_value::<GateAskStopRequest>(call.body.clone())
+                .ok()
+                .filter(|ask| ask.check().is_ok() && ask.said_us <= now);
+            let answer = match ask {
+                Some(ask) => {
+                    let stop = gate.ask_stop(&ask, now);
+                    let said = stop.is_some();
+                    say_stop(stop, now);
+                    serde_json::to_value(GateAskStopReply { said }).map_err(|_| "failed".into())
+                }
+                None => Err("bad_request".into()),
+            };
+            if let Err(error) = asks.reply(call, answer) {
+                eprintln!("pai-gate: an ask to stop not answered: {error}");
+            }
+        }
+        any |= take(&mut touches, &mut counts, |message| {
+            match message.parse::<TouchEvent>() {
+                Ok(touch) => {
+                    gate.touched(&touch, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        if let Some(voice) = following.as_mut() {
+            any |= take(voice, &mut counts, |message| {
+                match message.parse::<VoiceMute>() {
+                    Ok(said) if said.check().is_ok() => {
+                        if let Some(mute) = follow.said(&said, wall_ms()) {
+                            eprintln!("pai-gate: voice/mute changed: {mute:?}, kept next");
+                            // Shut (or opened) at once; kept once said.
+                            gate.muted(mute);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            });
+        }
+        let now = clock_now();
+        let senses = gate.senses(now);
+        let hold = gate.hold(now);
+        let due = match &said {
+            None => true,
+            Some((was_senses, was_hold, at)) => {
+                *was_senses != senses || *was_hold != hold || now.saturating_sub(*at) >= EVERY_US
+            }
+        };
+        if due {
+            let changed = said
+                .as_ref()
+                .is_none_or(|(was_senses, was_hold, _)| *was_senses != senses || *was_hold != hold);
+            if changed {
+                eprintln!(
+                    "pai-gate: senses {}, hold [{}]{}",
+                    match (&senses.open, &senses.why) {
+                        (true, _) => "open".to_owned(),
+                        (false, why) => format!("shut ({})", why.as_deref().unwrap_or("")),
+                    },
+                    hold.scopes.join(", "),
+                    hold.why
+                        .as_deref()
+                        .map(|why| format!(" ({why})"))
+                        .unwrap_or_default()
+                );
+            }
+            if senses.check().is_ok() {
+                let _ = senses_out.publish_json(now, &senses);
+            }
+            if hold.check().is_ok() {
+                let _ = hold_out.publish_json(now, &hold);
+            }
+            let trouble = counts.unreadable + counts.failing;
+            let diagnostic = if trouble > trouble_said {
+                Diagnostic::new(Level::Warn, HEALTH_NAME, "a message could not be read")
+            } else {
+                Diagnostic::ok(HEALTH_NAME)
+            }
+            .with("received", counts.received)
+            .with("unreadable", counts.unreadable)
+            .with("failing", counts.failing);
+            trouble_said = trouble;
+            let _ = diagnostics.publish_json(now, &diagnostic);
+            said = Some((senses, hold, now));
+        }
+        // The change said, now kept: synced before the gate takes it as kept.
+        // A failed write is tried again next pass, the senses as said.
+        if let Some(dir) = state.as_deref()
+            && let Err(error) = follow.keep_in(dir)
+        {
+            eprintln!("pai-gate: the mute can't be kept yet: {error}");
+        }
+        if !any {
+            thread::sleep(REST);
+        }
+    }
+    // Stopped on purpose: pai-health forgets the part rather than count its
+    // silence as a part that stopped working.
+    let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
+    eprintln!("pai-gate: stopped on purpose");
+    Ok(())
+}
+
+/// Milliseconds since 1970, for a record's `at_ms`.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
+
+fn main() -> ExitCode {
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot, mut state) = (None, None, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
+            ("--state-dir", Some(value)) => state = Some(PathBuf::from(value)),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if !root.is_absolute() {
+        eprintln!("pai-gate: --bus-root must be absolute\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    if state
+        .as_deref()
+        .is_some_and(|state: &Path| !state.is_absolute())
+    {
+        eprintln!("pai-gate: --state-dir must be absolute\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    let clock = match (clock_file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some(Clock { file, boot }),
+        _ => {
+            eprintln!("pai-gate: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(root, state, clock) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-gate: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,43 @@
+# lampOS thought (the Dec 22 build, piece 2; docs/thought.md): the stream, one conversation with the
+# model kept open all day. It reads world/state, world/events and hearing/line, steps
+# at once on a change and on the clock while awake, and says each step's record on thought/step. It
+# has no servo, camera, microphone or speaker of its own. A product unit since ruling 1 of
+# 23 Dec 2026 (the updater installs every unit in deploy/product).
+[Unit]
+Description=lampOS thought (pai-thought)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-world.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Root, as the mind: it reads the second route's settings and its key in /etc/pai/voice (0600 root),
+# the relay's credential the mind uses.
+User=root
+Slice=pai-parts.slice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/thought/current/pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json --seen-dir /var/lib/pai-thought
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-thought
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+# The day's descriptions of what it saw, kept for one day (docs/thought.md): root's alone.
+StateDirectory=pai-thought
+StateDirectoryMode=0700
+ReadOnlyPaths=/etc/pai/voice
+ProtectHome=yes
+PrivateTmp=yes
+# The model's address alone: it listens on nothing.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=pai.target

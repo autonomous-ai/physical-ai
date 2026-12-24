@@ -3,6 +3,7 @@ name: lampOS robots beyond the lamp
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
     branches: [main]
     paths:
       - '.github/workflows/lampos-virtual-robot.yml'

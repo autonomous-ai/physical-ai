@@ -12,7 +12,7 @@ use std::{
         fs::{PermissionsExt, symlink},
         net::UnixStream,
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::{
         Arc, Mutex, PoisonError, RwLock, RwLockReadGuard,
@@ -87,6 +87,14 @@ impl Running {
         Self::in_zone("Etc/UTC")
     }
     fn in_zone(zone: &str) -> Self {
+        Self::in_zone_on(zone, None)
+    }
+    /// With a scene's clock for the topics: its file is made in the test's
+    /// folder by `clock`, given that folder.
+    fn on_scene_clock(clock: impl Fn(&Path) -> PathBuf) -> Self {
+        Self::in_zone_on("Etc/UTC", Some(&clock))
+    }
+    fn in_zone_on(zone: &str, scene: Option<&dyn Fn(&Path) -> PathBuf>) -> Self {
         let root = tempfile::Builder::new()
             .prefix("sch-")
             .tempdir_in("/private/tmp")
@@ -104,6 +112,9 @@ impl Running {
             // reads it waits a fraction of a second (#1806).
             report_every: Duration::from_millis(50),
             request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
+            topics_clock: scene.map(|make| {
+                pai_schedule::scene::SceneClock::attach(&make(root.path()), SCENE_BOOT).unwrap()
+            }),
         };
         let clock = Injected(Arc::new(Mutex::new(sample(0))));
         let stop = Arc::new(AtomicBool::new(false));
@@ -192,6 +203,47 @@ fn wait_for(s: &Running, predicate: impl Fn(&Value) -> bool) -> Value {
         thread::sleep(Duration::from_millis(5));
     }
 }
+/// The virtual lamp's scene clock's boot (`pai_sim::scene::BOOT_ID`).
+const SCENE_BOOT: &str = "pai-sim-scene";
+/// A scene clock an hour ahead of the host's monotonic one, and eight hours
+/// ahead on the wall, as the `reminder` scene made at 10:00 and played at
+/// 02:00 was: the scene's clock is never the host's.
+const SCENE_AHEAD_US: u64 = 3_600_000_000;
+const SCENE_WALL_AHEAD_MS: u64 = 8 * 3_600_000;
+
+fn scene_clock_file(dir: &Path) -> PathBuf {
+    let file = dir.join("scene-clock");
+    let wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+        + SCENE_WALL_AHEAD_MS;
+    std::fs::write(
+        &file,
+        format!("{} {wall_ms}\n", pai_bus::monotonic_us() + SCENE_AHEAD_US),
+    )
+    .unwrap();
+    file
+}
+
+/// A bus at `root` on the scene clock in `file`, as a scene's readers are.
+fn scene_bus(root: &Path, file: &Path) -> Bus {
+    let read = |file: PathBuf| {
+        move || {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let mut words = text.split_whitespace();
+            let monotonic: u64 = words.next().unwrap().parse().unwrap();
+            let wall: u64 = words.next().unwrap().parse().unwrap();
+            (monotonic, wall)
+        }
+    };
+    let (wall, monotonic) = (read(file.to_owned()), read(file.to_owned()));
+    Bus::new(root)
+        .unwrap()
+        .clocks(move || wall().1, move || monotonic().0)
+        .boot_id(Some(SCENE_BOOT))
+}
+
 fn receive_due(bus: &Bus, predicate: impl Fn(&ScheduleDue) -> bool) -> ScheduleDue {
     let mut subscriber = bus
         .subscribe_typed(ScheduleDue::TOPIC, "schedule_test", ScheduleDue::TYPE)
@@ -231,6 +283,7 @@ fn disabled_service_never_reads_clock_or_creates_any_path() {
         run_for: None,
         report_every: Duration::from_millis(50),
         request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
+        topics_clock: None,
     };
     serve(config, Unreadable, Arc::new(AtomicBool::new(false))).unwrap();
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
@@ -771,4 +824,68 @@ fn killed_process_reopens_the_same_store_and_recovers_its_stale_socket() {
         ask(&s.config.socket, &json!({"op":"status"})).unwrap()["items"],
         1
     );
+}
+
+/// On a scene's clock (the virtual lamp's `pai-sim scene-clock`), every reader
+/// of `schedule/due` runs on that clock: the schedule's topic is stamped on it
+/// and its boot, so a reader there takes it fresh, and a due reminder raises
+/// its owed impulse (`reminder`, the acceptance's scene 3). The store and the
+/// calls stay on the host's.
+#[test]
+fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
+    let s = Running::on_scene_clock(scene_clock_file);
+    let file = s.root.path().join("scene-clock");
+    let bus = scene_bus(&s.config.bus_root, &file);
+    let mut subscriber = bus
+        .subscribe_typed(ScheduleDue::TOPIC, "scene_reader", ScheduleDue::TYPE)
+        .unwrap();
+    let start = Instant::now();
+    let message = loop {
+        if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap()
+            && !message.expired
+        {
+            break message;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(4),
+            "no fresh schedule/due on the scene's clock"
+        );
+    };
+    // Judged by the scene's wall clock, as the schedule stamps no monotonic
+    // one: the scene's, not the host's eight hours before it.
+    let host_wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let scene_wall_ms = host_wall_ms + SCENE_WALL_AHEAD_MS;
+    assert!(message.header.at_unix_ms.abs_diff(scene_wall_ms) < 60_000);
+    assert!(message.header.at_us >= pai_bus::monotonic_us() + SCENE_AHEAD_US / 2);
+    let state: ScheduleDue = message.parse().unwrap();
+    state.check().unwrap();
+    assert!(state.ready);
+    // Its calls stay on the host's: a reminder is set as on a lamp.
+    s.set(60);
+}
+
+/// Without the scene's clock (the virtual lamp before this), the schedule's
+/// topic is stamped on the host's wall clock, hours behind a scene's: a reader
+/// on the scene's clock never takes it fresh, and a due reminder raises
+/// nothing (the `reminder` scene's missing owed impulse, World on #11876).
+#[test]
+fn on_the_host_s_clock_schedule_due_is_never_fresh_for_a_scene_s_reader() {
+    let s = Running::new();
+    let file = scene_clock_file(s.root.path());
+    let bus = scene_bus(&s.config.bus_root, &file);
+    let mut subscriber = bus
+        .subscribe_typed(ScheduleDue::TOPIC, "scene_reader", ScheduleDue::TYPE)
+        .unwrap();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(600) {
+        if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
+            assert!(
+                message.expired,
+                "a host-stamped schedule/due was fresh on a scene's clock"
+            );
+        }
+    }
 }

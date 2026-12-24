@@ -1,0 +1,16 @@
+voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
+voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
+voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
+voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts
+voice/second_provider/net/pcm_tts.rs HEYGEN_MINUTE	plumbing	the span of the service's own limit
+voice/second_provider/net/pcm_tts.rs HEYGEN_PER_MINUTE	plumbing	the service's own limit of requests
+voice/second_provider/net/pcm_tts.rs IN_FLIGHT	plumbing	the service's own limit of requests at once
+voice/second_provider/net/pcm_tts.rs LIMIT_RETRY	plumbing	the wait before asking again after such a limit
+voice/second_provider/net/pcm_tts.rs LIMIT_WAIT	plumbing	the longest wait on such a limit before the lamp's own voice says it
+voice/second_provider/net/pcm_tts.rs PIECE_MOST_BYTES	plumbing	memory's bound for one piece of sound
+voice/second_provider/net/pcm_tts.rs WARM_BYTES	plumbing	the most read of an answer that only warms the connection
+voice/second_provider/net/tts.rs REFUSED_BY_GRADIUM	plumbing	a code for which service refused
+voice/second_provider/net/tts.rs REFUSED_BY_HEYGEN	plumbing	a code for which service refused
+voice/second_provider/net/tts.rs REFUSED_BY_NONE	plumbing	a code for which service refused
+voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait for that service's first sound
+voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message

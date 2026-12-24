@@ -166,11 +166,12 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     request,
                     session: 1,
                     privacy_generation: 1,
-                    text: crate::say::quoted_turn(line),
+                    text: crate::say::agent_turn(line),
                     look: false,
                     quoted: true,
                     news: false,
                     look_of: None,
+                    typed: false,
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
                 Input::Look => engine.submit(ProviderInput::Written {
@@ -184,6 +185,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 }),
             }
             turn_within(&mut engine, Duration::from_secs(10)).await

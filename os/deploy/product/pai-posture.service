@@ -1,0 +1,36 @@
+# lampOS posture: where the lamp's own body is, from the joints' angles on body/joint_states and the
+# body's folded and stand poses on body/limits, said on the bus as body/posture for pai-world
+# (docs/brain-v3.md, docs/brain-v3-contract.md). A detector: it reads two topics and publishes one,
+# with no servo, camera, microphone or speaker of its own.
+[Unit]
+Description=lampOS posture (pai-posture)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-body.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/posture/current/pai-posture --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-posture
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

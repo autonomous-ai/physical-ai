@@ -1,0 +1,723 @@
+//! The light's first answer to a person (the Dec 22 design: "the first
+//! second belongs to the body"; #11876, piece 11). Someone comes to the lamp,
+//! or turns to it and looks at it, and the ring lifts a little at once,
+//! before the head turns and long before anything is said. It is the light a
+//! person sees answer them, so it is quick (the ring's own quick ease: no
+//! `fade_ms`, which the contract keeps for fades of a second or more) and
+//! small (one level up, or one step warmer at the top), and it goes back by
+//! itself when its claim runs out.
+//!
+//! **An arrival** is `world/state`'s `here.someone` turning from a fresh `false`
+//! to `true`. The world keeps someone here until presence has said nobody for
+//! a minute, so a person at the desk is not met again when they look up from
+//! the page or come back from the next room. `pai-body`'s turn to the person
+//! goes by the same `here`, so light and head answer the same arrival. With
+//! `here` not known (stale, or never said) there is no arrival.
+//!
+//! **A look** is a person turning back to the lamp: a face that looks at it
+//! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
+//! face in view). Someone who sits facing the lamp is answered once, never
+//! again while they keep looking. After each lift (an arrival's too) a look
+//! waits a rest that doubles while they stay, [`LOOK_REST_US`], then twice
+//! that and so on up to [`LOOK_REST_MOST_US`], and starts again when they
+//! leave: a pet looks up when it first meets your eyes, then less, not at
+//! every glance up from the page (rule 8).
+//!
+//! What it never does: show over a light the person put out, show while the
+//! gate holds the lamp's own light, or show late what it couldn't show then.
+//!
+//! Like the glow it is a pure function of the clock and its inputs, stepped
+//! in the planner's tick, and asks on `light/request` at [`Priority::Idle`]
+//! under its own source, so a turn, a skill or a person's light wins over
+//! it, and the glow's renewals neither cut it nor are cut by it.
+use pai_msgs::{Claim, Faces, Light, LightRequest, Priority};
+
+/// The asker's name in its claim: its own, not the glow's, as the ring keeps
+/// one request per asker (`light/src/requests.rs`).
+pub const SOURCE: &str = "expression-notice";
+/// An arrival's lift holds this long, then the person's light comes back.
+pub const ARRIVAL_US: u64 = 1_500_000;
+/// A look's lift holds this long.
+pub const LOOK_US: u64 = 1_000_000;
+/// A face turned to the lamp this long is a look, not a face passing by.
+pub const LOOKED_US: u64 = 600_000;
+/// A look follows at least this long of looking elsewhere: a turn back to
+/// the lamp, not a glance away and back.
+pub const AWAY_US: u64 = 4_000_000;
+/// After a stay's first lift, a look is answered again only this long after;
+/// each lift after doubles it.
+pub const LOOK_REST_US: u64 = 20_000_000;
+/// The longest the rest grows to while a person stays.
+pub const LOOK_REST_MOST_US: u64 = 300_000_000;
+/// Faces older than this say nothing about now: the eyes report every 250
+/// to 600 ms (`docs/eyes.md`).
+pub const FACES_STALE_US: u64 = 1_500_000;
+
+/// A lift's own id, so the ring tells its one `robot/outcome` (`who: light`,
+/// `did` with how long it took, contract 0.23 and 0.28): the measure of the
+/// first second, on a lamp and on the virtual lamp alike. Unique across
+/// restarts: the boot's clock id, then the monotonic time it was asked at.
+fn ask_id(clock_id: &str, now_us: u64) -> String {
+    let boot: String = clock_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    format!("notice-{boot}-{now_us}")
+}
+
+/// The light the ring rests in while nobody has set one: on, warm, at its
+/// lowest (`ring_loop::ring_face::Lit::first`, `ring_light::first`, and the
+/// virtual lamp's `ring::rest`). A lamp nobody has touched since it started,
+/// and the virtual lamp, where nobody has set a light, lift from it.
+fn at_first() -> Light {
+    Light {
+        on: true,
+        colour: "warm".to_owned(),
+        level: 1,
+    }
+}
+
+/// What the ring is asked, if anything, over the person's light.
+pub fn lifted(person: &Light) -> Option<Light> {
+    if !person.on {
+        return None;
+    }
+    if person.level < Light::BRIGHTEST {
+        return Some(Light {
+            level: person.level + 1,
+            ..person.clone()
+        });
+    }
+    // At its brightest: white goes one step warmer, as the glow's does; a
+    // colour the person chose has no lift.
+    (person.colour == "white").then(|| Light {
+        colour: "warm".to_owned(),
+        ..person.clone()
+    })
+}
+
+/// Whether a face looks at the lamp: its eyes, where they were read, or else
+/// its head turned to it. Unknown is no look.
+fn looks(face: &pai_msgs::Face) -> bool {
+    face.looking.or(face.facing).unwrap_or(false)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    Arrival,
+    Look,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Notice {
+    /// Presence as last known: `None` while not known.
+    someone: Option<bool>,
+    /// Since when a face has looked at the lamp without a break.
+    looking_since: Option<u64>,
+    /// Since when no face has looked at the lamp, in fresh faces.
+    away_since: Option<u64>,
+    /// The look under way came after [`AWAY_US`] away, and is not answered.
+    turned_back: bool,
+    /// When the last lift was due (shown or not).
+    lifted_at: Option<u64>,
+    /// Lifts due in this stay, since presence last said nobody.
+    lifts: u32,
+    /// The lift asked now, until its end: asked once, never renewed.
+    lit_until: Option<u64>,
+}
+
+impl Notice {
+    /// The request to publish at `now_us`, if one is due. `someone` is
+    /// presence now (`None` not known); `faces` is the newest, with when it
+    /// was read; `confident` is the least a detection must be to count;
+    /// `may` is false while the lamp's own light is held or nothing may be
+    /// asked.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(
+        &mut self,
+        now_us: u64,
+        clock_id: &str,
+        someone: Option<bool>,
+        faces: Option<(u64, &Faces)>,
+        confident: f32,
+        may: bool,
+        person: Option<&Light>,
+    ) -> Option<(Why, LightRequest)> {
+        let arrived = someone == Some(true) && self.someone == Some(false);
+        self.someone = someone;
+        if someone == Some(false) {
+            // They left: the next stay's looks start from the shortest rest.
+            self.lifts = 0;
+        }
+        let fresh = faces.filter(|(at, _)| now_us.saturating_sub(*at) <= FACES_STALE_US);
+        let looking = fresh.is_some_and(|(_, faces)| {
+            faces
+                .faces
+                .iter()
+                .any(|face| face.confidence >= confident && looks(face))
+        });
+        if looking {
+            if self.looking_since.is_none() {
+                self.looking_since = Some(now_us);
+                self.turned_back = self
+                    .away_since
+                    .is_some_and(|since| now_us.saturating_sub(since) >= AWAY_US);
+            }
+            self.away_since = None;
+        } else if fresh.is_some() {
+            self.looking_since = None;
+            self.turned_back = false;
+            self.away_since.get_or_insert(now_us);
+        }
+        if self.lit_until.is_some_and(|until| now_us < until) {
+            return None;
+        }
+        self.lit_until = None;
+        let look_due = self.turned_back
+            && self
+                .looking_since
+                .is_some_and(|since| now_us.saturating_sub(since) >= LOOKED_US);
+        let rest = LOOK_REST_US
+            .saturating_mul(1 << self.lifts.saturating_sub(1).min(8))
+            .min(LOOK_REST_MOST_US);
+        let rested = self
+            .lifted_at
+            .is_none_or(|at| now_us.saturating_sub(at) >= rest);
+        if look_due && !rested {
+            // Too soon after the last lift: this look is passed over, never
+            // answered later while it lasts.
+            self.turned_back = false;
+        }
+        let looked = look_due && rested;
+        let (why, lasts) = if arrived {
+            (Why::Arrival, ARRIVAL_US)
+        } else if looked {
+            (Why::Look, LOOK_US)
+        } else {
+            return None;
+        };
+        // Seen now, it is spent whether or not it could be shown: it is never
+        // shown late, and the look under way has had its answer.
+        self.turned_back = false;
+        self.lifted_at = Some(now_us);
+        self.lifts = self.lifts.saturating_add(1);
+        if !may {
+            return None;
+        }
+        // The person's light, or, before anyone set one, the light a new
+        // lamp's ring rests in.
+        let first = at_first();
+        let light = lifted(person.unwrap_or(&first))?;
+        self.lit_until = Some(now_us + lasts);
+        Some((
+            why,
+            LightRequest {
+                claim: Claim {
+                    source: SOURCE.to_owned(),
+                    priority: Priority::Idle,
+                    clock_id: clock_id.to_owned(),
+                    until_us: now_us + lasts,
+                },
+                light,
+                pattern: None,
+                fade_ms: None,
+                pixels: None,
+                id: Some(ask_id(clock_id, now_us)),
+                cause: None,
+            },
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::Face;
+
+    const MS: u64 = 1_000;
+    const S: u64 = 1_000_000;
+
+    fn face(looking: Option<bool>, facing: Option<bool>) -> Face {
+        let mut face: Face = serde_json::from_str(
+            r#"{"id":"f1","xmin":0.4,"ymin":0.3,"xmax":0.6,"ymax":0.6,"confidence":0.9}"#,
+        )
+        .unwrap();
+        face.looking = looking;
+        face.facing = facing;
+        face
+    }
+
+    fn seen(faces: Vec<Face>) -> Faces {
+        Faces { faces }
+    }
+
+    fn white(level: u8) -> Light {
+        Light::new(true, "white", level).unwrap()
+    }
+
+    /// Steps of 20 ms over `[from, to)`, presence said as `someone`, the eyes
+    /// reporting `faces` every 250 ms: each ask, with when it was made.
+    #[allow(clippy::too_many_arguments)]
+    fn run(
+        notice: &mut Notice,
+        from: u64,
+        to: u64,
+        someone: Option<bool>,
+        faces: &Faces,
+        may: bool,
+        person: &Light,
+    ) -> Vec<(u64, Why, LightRequest)> {
+        let mut read_at = from;
+        (from..to)
+            .step_by(20_000)
+            .filter_map(|now| {
+                if now >= read_at + 250 * MS {
+                    read_at = now;
+                }
+                notice
+                    .step(
+                        now,
+                        "boot",
+                        someone,
+                        Some((read_at, faces)),
+                        0.5,
+                        may,
+                        Some(person),
+                    )
+                    .map(|(why, ask)| (now, why, ask))
+            })
+            .collect()
+    }
+
+    /// Someone comes to the lamp: the ring lifts one level in the tick
+    /// presence says so, with the ring's own quick ease, for a moment, and
+    /// only once while they stay. Each ask is one the ring takes.
+    #[test]
+    fn an_arrival_lifts_the_light_at_once_and_once() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let nobody = seen(vec![]);
+        assert!(run(&mut notice, 0, 5 * S, Some(false), &nobody, true, &person).is_empty());
+        let one = seen(vec![face(None, None)]);
+        let asks = run(&mut notice, 5 * S, 60 * S, Some(true), &one, true, &person);
+        assert_eq!(asks.len(), 1, "{asks:?}");
+        let (at, why, ask) = &asks[0];
+        assert_eq!((*at, *why), (5 * S, Why::Arrival));
+        ask.check().unwrap();
+        assert_eq!(ask.light, white(4));
+        assert_eq!(ask.fade_ms, None);
+        assert_eq!(ask.claim.until_us, 5 * S + ARRIVAL_US);
+        assert_eq!(ask.claim.priority, Priority::Idle);
+        assert_eq!(ask.claim.source, SOURCE);
+        // With an id, so the ring tells its outcome; a new one each lift.
+        assert_eq!(ask.id.as_deref(), Some("notice-boot-5000000"));
+        assert_eq!(
+            ask_id("3f2a9c1e-77b0-4d1a-9e2f-0c1d2e3f4a5b", 7),
+            "notice-3f2a9c1e-7"
+        );
+        // Its own asker, never the glow's: the ring keeps one request per
+        // asker, so the two would cut each other.
+        assert_ne!(SOURCE, crate::glow::SOURCE);
+    }
+
+    /// Presence holds a reader whose face drops: a face that comes and goes
+    /// while presence stays is no arrival. Presence not known is none either;
+    /// one who leaves and comes back is met again.
+    #[test]
+    fn only_presence_rising_is_an_arrival() {
+        let mut notice = Notice::default();
+        let person = white(2);
+        let one = seen(vec![face(None, None)]);
+        let nobody = seen(vec![]);
+        // Already there at the first word: no arrival.
+        assert!(run(&mut notice, 0, S, Some(true), &one, true, &person).is_empty());
+        // The face drops for 15 s while presence holds them, and comes back.
+        assert!(run(&mut notice, S, 16 * S, Some(true), &nobody, true, &person).is_empty());
+        assert!(run(&mut notice, 16 * S, 17 * S, Some(true), &one, true, &person).is_empty());
+        // Not known, then someone: no arrival.
+        assert!(run(&mut notice, 17 * S, 20 * S, None, &nobody, true, &person).is_empty());
+        assert!(run(&mut notice, 20 * S, 21 * S, Some(true), &one, true, &person).is_empty());
+        // They leave and come back.
+        assert!(
+            run(
+                &mut notice,
+                21 * S,
+                40 * S,
+                Some(false),
+                &nobody,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        let back = run(&mut notice, 40 * S, 41 * S, Some(true), &one, true, &person);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].1, Why::Arrival);
+    }
+
+    /// A person already there who turns back to the lamp gets the light
+    /// after a moment's look; one who keeps looking is answered once; a turn
+    /// back after looking away is answered again, at most once in
+    /// `LOOK_REST_US`.
+    #[test]
+    fn a_turn_back_to_the_lamp_gets_the_light() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let away = seen(vec![face(Some(false), Some(false))]);
+        let looking = seen(vec![face(Some(true), Some(false))]);
+        // There before presence was first said, looking elsewhere: nothing.
+        assert!(run(&mut notice, 0, 10 * S, Some(true), &away, true, &person).is_empty());
+        let asks = run(
+            &mut notice,
+            10 * S,
+            300 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(asks.len(), 1, "{asks:?}");
+        let (at, why, ask) = &asks[0];
+        assert_eq!(*why, Why::Look);
+        assert!(*at >= 10 * S + LOOKED_US && *at <= 10 * S + LOOKED_US + 300 * MS);
+        assert_eq!(ask.claim.until_us, at + LOOK_US);
+        // A glance away and back is no turn back.
+        assert!(
+            run(
+                &mut notice,
+                300 * S,
+                302 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        assert!(
+            run(
+                &mut notice,
+                302 * S,
+                320 * S,
+                Some(true),
+                &looking,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        // Looking elsewhere for a while, then back: answered again.
+        assert!(
+            run(
+                &mut notice,
+                320 * S,
+                330 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        let again = run(
+            &mut notice,
+            330 * S,
+            340 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(again.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+        // Another turn back soon after: not within LOOK_REST_US of the last,
+        // and not later in that same look either.
+        assert!(
+            run(
+                &mut notice,
+                340 * S,
+                345 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        assert!(
+            run(
+                &mut notice,
+                345 * S,
+                400 * S,
+                Some(true),
+                &looking,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        // A head turned to the lamp counts where the eyes weren't read.
+        let mut notice = Notice::default();
+        let facing = seen(vec![face(None, Some(true))]);
+        run(&mut notice, 0, 10 * S, Some(true), &away, true, &person);
+        let asks = run(
+            &mut notice,
+            10 * S,
+            20 * S,
+            Some(true),
+            &facing,
+            true,
+            &person,
+        );
+        assert_eq!(asks.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+    }
+
+    /// Someone at work, face down over the page, glancing up every 30 s for
+    /// 10 minutes: answered a few times at first, then rarely, as the rest
+    /// doubles (20 s, 40, 80, 160, then 300); never 20 times. Back after
+    /// leaving, the rest starts short again.
+    #[test]
+    fn glances_up_from_work_are_answered_less_and_less() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let nobody = seen(vec![]);
+        let looking = seen(vec![face(Some(true), None)]);
+        let mut lifts = Vec::new();
+        for n in 0..20 {
+            let at = n * 30 * S;
+            run(
+                &mut notice,
+                at,
+                at + 28 * S,
+                Some(true),
+                &nobody,
+                true,
+                &person,
+            );
+            lifts.extend(run(
+                &mut notice,
+                at + 28 * S,
+                at + 30 * S,
+                Some(true),
+                &looking,
+                true,
+                &person,
+            ));
+        }
+        let times: Vec<u64> = lifts.iter().map(|(at, _, _)| at / S).collect();
+        assert_eq!(times.len(), 5, "{times:?}");
+        assert!(lifts.iter().all(|(_, why, _)| *why == Why::Look));
+        for pair in times.windows(2) {
+            assert!(pair[1] - pair[0] >= 20, "{times:?}");
+        }
+        // They leave and come back: met, and their first look back after
+        // 20 s answered again.
+        run(
+            &mut notice,
+            600 * S,
+            640 * S,
+            Some(false),
+            &nobody,
+            true,
+            &person,
+        );
+        let back = run(
+            &mut notice,
+            640 * S,
+            650 * S,
+            Some(true),
+            &nobody,
+            true,
+            &person,
+        );
+        assert_eq!(back.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Arrival]);
+        run(
+            &mut notice,
+            650 * S,
+            668 * S,
+            Some(true),
+            &nobody,
+            true,
+            &person,
+        );
+        let look = run(
+            &mut notice,
+            668 * S,
+            670 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(look.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+    }
+
+    /// The virtual lamp's `first-look`: they arrive, sit, look away and look
+    /// back 25 s after the arrival. The arrival lifts, and so does the look.
+    #[test]
+    fn an_arrival_then_a_look_back_each_get_the_light() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let nobody = seen(vec![]);
+        let looking = seen(vec![face(Some(true), None)]);
+        let away = seen(vec![face(Some(false), None)]);
+        run(&mut notice, 0, 5 * S, Some(false), &nobody, true, &person);
+        let came = run(
+            &mut notice,
+            5 * S,
+            15 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(came.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Arrival]);
+        assert!(
+            run(
+                &mut notice,
+                15 * S,
+                30 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        let back = run(
+            &mut notice,
+            30 * S,
+            45 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert_eq!(back[0].1, Why::Look);
+        assert!(back[0].0 <= 30 * S + LOOKED_US + 300 * MS);
+    }
+
+    /// A glance that doesn't stay is no look.
+    #[test]
+    fn a_passing_glance_is_no_look() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let away = seen(vec![face(Some(false), None)]);
+        let looking = seen(vec![face(Some(true), None)]);
+        run(&mut notice, 0, 10 * S, Some(true), &away, true, &person);
+        for start in [10, 12, 14] {
+            let at = start * S;
+            let glance = run(
+                &mut notice,
+                at,
+                at + 400 * MS,
+                Some(true),
+                &looking,
+                true,
+                &person,
+            );
+            assert!(glance.is_empty());
+            let after = run(
+                &mut notice,
+                at + 400 * MS,
+                at + 2 * S,
+                Some(true),
+                &away,
+                true,
+                &person,
+            );
+            assert!(after.is_empty());
+        }
+    }
+
+    /// Never over a light they put out, never while held, never late.
+    #[test]
+    fn it_keeps_the_persons_light_and_the_gate() {
+        let one = seen(vec![face(Some(true), None)]);
+        let nobody = seen(vec![]);
+        let off = Light {
+            on: false,
+            ..white(3)
+        };
+        let mut notice = Notice::default();
+        run(&mut notice, 0, S, Some(false), &nobody, true, &off);
+        assert!(run(&mut notice, S, 70 * S, Some(true), &one, true, &off).is_empty());
+        let mut notice = Notice::default();
+        run(&mut notice, 0, S, Some(false), &nobody, false, &white(3));
+        assert!(run(&mut notice, S, 30 * S, Some(true), &one, false, &white(3)).is_empty());
+        // Let go of the hold with them still there: nothing shown late.
+        assert!(
+            run(
+                &mut notice,
+                30 * S,
+                90 * S,
+                Some(true),
+                &one,
+                true,
+                &white(3)
+            )
+            .is_empty()
+        );
+        // Stale faces say nothing: no look once they've aged.
+        let mut notice = Notice::default();
+        for now in (0..10 * S).step_by(20_000) {
+            let shown = notice.step(
+                now,
+                "boot",
+                Some(true),
+                Some((0, &one)),
+                0.5,
+                true,
+                Some(&white(3)),
+            );
+            assert!(now < 2 * S || shown.is_none());
+        }
+        // A detection under the bar is no look.
+        let mut weak = face(Some(true), None);
+        weak.confidence = 0.2;
+        let mut notice = Notice::default();
+        let weak = seen(vec![weak]);
+        assert!(run(&mut notice, 0, 10 * S, Some(true), &weak, true, &white(3)).is_empty());
+    }
+
+    /// Before anyone set a light, the lift is over the ring's first light:
+    /// warm, one level up from its lowest.
+    #[test]
+    fn with_no_light_set_it_lifts_the_rings_first_light() {
+        let mut notice = Notice::default();
+        let one = seen(vec![face(None, None)]);
+        assert!(
+            notice
+                .step(0, "boot", Some(false), None, 0.5, true, None)
+                .is_none()
+        );
+        let (why, ask) = notice
+            .step(
+                20_000,
+                "boot",
+                Some(true),
+                Some((20_000, &one)),
+                0.5,
+                true,
+                None,
+            )
+            .unwrap();
+        assert_eq!(why, Why::Arrival);
+        assert_eq!(ask.light, Light::new(true, "warm", 2).unwrap());
+        ask.check().unwrap();
+    }
+
+    /// One level up; at the top white goes warm, a chosen colour stays.
+    #[test]
+    fn the_lift_is_one_step() {
+        for level in 1..Light::BRIGHTEST {
+            assert_eq!(lifted(&white(level)), Some(white(level + 1)));
+        }
+        let top = white(Light::BRIGHTEST);
+        assert_eq!(lifted(&top).unwrap().colour, "warm");
+        assert_eq!(lifted(&top).unwrap().level, Light::BRIGHTEST);
+        let blue = Light::new(true, "blue", Light::BRIGHTEST).unwrap();
+        assert_eq!(lifted(&blue), None);
+    }
+}

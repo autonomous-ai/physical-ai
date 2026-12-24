@@ -21,7 +21,6 @@ pub enum Command {
     Directed,
     DirectedFixture,
     CameraInspect,
-    ProviderCheck,
     ScheduleConsumer,
     Worker,
     ShortTurns,
@@ -45,6 +44,10 @@ pub enum Command {
     /// What the second route's chat says to a cut-in told its note
     /// (`pai-voice probe-cut-in`, #3997): counts only, run by hand.
     ProbeCutIn,
+    /// A line typed on the lamp itself, handed to the running voice
+    /// (`pai-voice type '{"text":…}'`, the voice's `typed_line`): run as root
+    /// by the page Inside the lamp over its SSH session.
+    Type,
 }
 
 impl Command {
@@ -53,7 +56,6 @@ impl Command {
         Command::Directed,
         Command::DirectedFixture,
         Command::CameraInspect,
-        Command::ProviderCheck,
         Command::ScheduleConsumer,
         Command::Worker,
         Command::ShortTurns,
@@ -66,6 +68,7 @@ impl Command {
         Command::ProbeTools,
         Command::ProbeReminders,
         Command::ProbeCutIn,
+        Command::Type,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -74,7 +77,6 @@ impl Command {
             Command::Directed => "directed",
             Command::DirectedFixture => "directed-fixture",
             Command::CameraInspect => "camera-inspect",
-            Command::ProviderCheck => "provider-check",
             Command::ScheduleConsumer => "schedule-consumer",
             Command::Worker => "worker",
             Command::ShortTurns => "short-turns",
@@ -87,6 +89,7 @@ impl Command {
             Command::ProbeTools => "probe-tools",
             Command::ProbeReminders => "probe-reminders",
             Command::ProbeCutIn => "probe-cut-in",
+            Command::Type => "type",
         }
     }
 

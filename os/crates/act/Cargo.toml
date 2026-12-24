@@ -1,0 +1,36 @@
+[package]
+name = "pai-act"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The shared action layer (the Curious Lamp, 23 Dec 2026): the lamp's own
+# minds say what they want done on `act/request`, and `pai-act` gives each
+# device one turn at a time by one fixed rank, as the one writer of what they
+# ask the parts. It decides nothing about meaning. It needs only the bus.
+
+[lib]
+name = "pai_act"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pai-act"
+path = "src/main.rs"
+
+[dependencies]
+pai-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+serde.workspace = true
+serde_json.workspace = true
+signal-hook = "0.4"
+
+[dev-dependencies]
+# A test names a writer itself (`subscribe_from_naming`), with the bus's test seam only.
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# The day's record handed to a test in memory's place (`DayRecord::for_test`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+
+[lints]
+workspace = true

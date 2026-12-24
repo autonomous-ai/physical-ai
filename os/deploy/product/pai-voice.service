@@ -111,10 +111,13 @@ Environment=PAI_HEALTH_FACTS=on
 Environment=PAI_RING_EYE=strong
 Environment=PAI_SHORT_SOUNDS=quiet-room-checked
 Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
-# The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
+# The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key.
 Environment=PAI_VOICE_ROUTE=second
 Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
-Environment=PAI_SECOND_CHAT=deepseek
+# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md): the voice hands it
+# over the bus's private ask `mind/hear` and speaks the mind's words. It has no answer of its own.
+Environment=PAI_SECOND_CHAT=agent
+Environment=PAI_SECOND_AGENT_URL=bus:mind/hear
 Environment=PAI_SECOND_SEARCH=deepseek
 Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (PAI_OWN_KEYS) (#2978, #1934); no PAI_SECOND_DEEPSEEK_BASE_URL here (#2882).
@@ -178,8 +181,8 @@ Environment=PAI_TIME_PLACES=on
 Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_SESSION_FACT=on
 # A heard request answered only "One moment." or "Let me check." with nothing called is asked once to go on
-# (holding-answer.md, #4711), on Live and the second route alike: the coordinator passes `--holding-answer` to its
-# provider and second workers. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
+# (holding-answer.md, #4711): the coordinator passes `--holding-answer` to its
+# second worker. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
 Environment=PAI_HOLDING_ANSWER=on
 Environment=PAI_NAMES=checked
 # A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs PAI_NAMES=checked.
@@ -196,9 +199,6 @@ Environment=PAI_LIGHT_REQUESTS=on
 # Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
 # to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
 Environment=PAI_OUTPUT_CAPS=on
-# A silent service costs no connection and no line waiting on it: the provider file's unset
-# waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
-Environment=PAI_PROVIDER_PATIENCE=on
 Environment=PAI_START_OFFLINE=on
 # PAI_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
 # its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
@@ -428,7 +428,7 @@ Environment=PAI_MEMORY_PROFILE=on
 # route (#9389); Leo's call, 3 Dec. Needs a pai-memory from the same build, which a product install ships. Its row
 # in docs/switches.md.
 Environment=PAI_MEMORY_NOTE_RICH=on
-# The nightly pass, 03:00-06:00 (docs/memory.md, "The nightly pass"); needs pai-memory's --memory-days.
+# The nightly pass, each day over and unread (docs/memory.md, "The nightly pass"); needs pai-memory's --memory-days.
 Environment=PAI_MEMORY_NIGHTLY=on
 Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on
 Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on
@@ -459,10 +459,7 @@ Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
-# PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
-Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
-# (#9933) and a same-build pai-memory.
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on
@@ -487,9 +484,9 @@ Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
 # The camera's grant to the eyes, said on the bus (pai_msgs::CameraPermit; the eyes take it from this
 # service as root alone, #10152). Set: this voice is given eyes. Until #10152 the eyes' permit socket's path.
 Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit
-# Set (any value), this voice asks the eyes on the bus, eyes/who and eyes/known (#10152); the socket's path is
-# no longer used. The line stays one build, as pai-eyes' --who-socket does (docs/updates.md).
-Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
+# Set (any value), this voice asks the eyes on the bus, eyes/who and eyes/known (#10152): it names the service, as
+# the permit's line names its topic. Until #10152 the eyes' who socket's path; they bind no socket now (docs/updates.md).
+Environment=PAI_EYES_WHO_SOCKET=eyes/who
 # PAI_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=PAI_PHOTO_FACES=on
 # The name typed at setup (pai-setup writes it; a reset and the owner's own "forget everything" wipe it,

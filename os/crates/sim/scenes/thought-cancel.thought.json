@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing",
+      "when": "back"
+    },
+    {
+      "when": ": arrived",
+      "first_ms": 8000,
+      "every_ms": 10,
+      "say": "seeing: he arrived\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: slow record\nthought: slow record\nhabits: nothing\naction selection: slow record\nlearning: nothing\nactions:\n- light: dim"
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

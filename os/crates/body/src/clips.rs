@@ -274,6 +274,202 @@ pub const CALLED: Clip = Clip {
     ],
 };
 
+/// A look at a thing on that side, asked by its name with no level: far
+/// enough for someone in the room to see where the lamp looks (about 18
+/// degrees of the base, 9 of the head down; a glance's five read as nothing
+/// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
+/// a picture of it. The base's farthest is under a turn to a face's 240, at its
+/// pace. A standing head has no room above it, so the arm makes the look up
+/// ([`up`]).
+pub(crate) static LOOKS_AT: [Clip; 4] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &look_at(2, -200),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &look_at(2, 200),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &look_at(0, 100),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &up(),
+    },
+];
+
+/// The look `name` asks for: at a thing ([`LOOKS_AT`]), or, at level 1, a
+/// glance that way ([`LOOKS`]).
+pub(crate) fn look(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    let named = |clip: &&Clip| clip.name == name;
+    let at = LOOKS_AT.iter().find(named).filter(|_| level != Some(1));
+    at.or_else(|| LOOKS.iter().find(named))
+}
+
+/// Claimed looks turn once, linger briefly and return to the current pose.
+/// Keep them out of ALL so socket gestures and idle shifts stay unchanged.
+pub(crate) static LOOKS: [Clip; 4] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &glance(2, -60),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &glance(2, 60),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &glance(0, -40),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &glance(0, 40),
+    },
+];
+
+/// A small lean toward the person (`body/move`'s `lean`, contract 0.39): the
+/// shoulder and the elbow go the way the lamp leans while it speaks
+/// (`body::LEAN`, about four and five degrees, the way V1's nod takes them as
+/// the head dips), eased in over 0.8 s, held a second and eased back over one,
+/// with the head left as it is. The arm alone, as a person leans in to hear
+/// or to say something: no head nod and no turn, which are other moves. At
+/// most 120 counts a second, against the pose's 300. Not one of [`ALL`]:
+/// only asked by name.
+pub(crate) static LEAN: Clip = Clip {
+    name: "lean",
+    step_ms: 100,
+    frames: &lean(),
+};
+
+/// `body/move`'s `stand` and `fold` (contract 0.119): not clips to play, but the arm's own way up
+/// or down, asked as any move is and over once the lamp is there ([`is_posture`]).
+pub(crate) static STAND: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::STAND,
+    step_ms: 100,
+    frames: &[[0; 5]; 2],
+};
+/// See [`STAND`].
+pub(crate) static FOLD: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::FOLD,
+    ..STAND
+};
+
+/// `body/move`'s `shift` (contract 0.148): not a move of its own joints. As it begins, the lamp
+/// leaves the posture it sits in and then settles into another ([`crate::rest::Rest::leave`]). It is
+/// over once the old one is left, so the head is free while the lamp settles.
+pub(crate) static SHIFT: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::SHIFT,
+    step_ms: 100,
+    frames: &[[0; 5]; 22],
+};
+
+/// The one of [`STAND`] and [`FOLD`] with this name.
+pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
+    [&STAND, &FOLD].into_iter().find(|clip| clip.name == name)
+}
+
+/// Whether it is [`STAND`] or [`FOLD`] itself, not a sent move of that name.
+pub(crate) fn is_posture(clip: &'static Clip) -> bool {
+    std::ptr::eq(clip, &STAND) || std::ptr::eq(clip, &FOLD)
+}
+
+/// The lean's frame from which a newer move may take over
+/// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
+/// lean played at another pace hands over at the same share of it.
+pub(crate) const LEAN_HANDS_OVER: (u64, u64) = (4, 29);
+/// How many body steps after it begins a lean asked through `body/move` is
+/// said done (`claims`), as it is all the way in (its seventh frame, 0.7 s):
+/// the step's next move then follows it over the lean's way back, not after
+/// it (the head and the arm are other joints). Past the hand-over point at
+/// any pace a lean is played at, so the move that follows is taken.
+pub(crate) const LEAN_IN_STEPS: u64 = 35;
+
+const fn lean() -> [[i16; 5]; 29] {
+    const EASE: [i16; 29] = [
+        0, 6, 20, 40, 60, 78, 92, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 97, 90,
+        80, 68, 55, 42, 30, 19, 10, 4, 0,
+    ];
+    let mut frames = [[0i16; 5]; 29];
+    let mut index = 0;
+    while index < 29 {
+        frames[index][3] = -45 * EASE[index] / 100;
+        frames[index][4] = -60 * EASE[index] / 100;
+        index += 1;
+    }
+    frames
+}
+
+const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {
+    let mut frames = [[0; 5]; 13];
+    let ease = [0, 1, 4, 6, 8, 8, 8];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 8;
+        frames[12 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// Out over 0.6 s, there for 1.2, back over 0.6.
+const fn look_at(axis: usize, reach: i16) -> [[i16; 5]; 25] {
+    let mut frames = [[0; 5]; 25];
+    let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10, 10, 10, 10, 10];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 10;
+        frames[24 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// A look up: the elbow opens, which tilts the camera up and lifts the head,
+/// while the shoulder comes forward under it, so the lamp stretches up and
+/// does not lean back. By the lamp's own geometry (`aim::camera`) that is
+/// about 8 degrees from the stand with no help from the head, and the head
+/// adds what little it has. Out over 0.8 s, there for 1.2, back over 0.8:
+/// the arm carries the head, so it takes a little longer than a turn.
+const fn up() -> [[i16; 5]; 29] {
+    const EASE: [i16; 9] = [0, 4, 15, 32, 50, 68, 85, 96, 100];
+    let mut frames = [[0i16; 5]; 29];
+    let mut i = 0;
+    while i < 15 {
+        let ease = if i < EASE.len() { EASE[i] } else { 100 };
+        frames[i] = [
+            -40 * ease / 100,
+            0,
+            0,
+            45 * ease / 100,
+            (140 * ease as i32 / 100) as i16,
+        ];
+        frames[28 - i] = frames[i];
+        i += 1;
+    }
+    frames
+}
+
+/// A look at the face in view (`look_at_face`): every frame nothing, for as
+/// long as a look holds the head. The turn itself is the gaze's
+/// ([`crate::gaze::Gaze::look_to`]), which goes there and stays. Drawn as a
+/// move out and back it was made beside the gaze's own turn to the same face,
+/// so the head went past them and swung back, at every look asked.
+pub(crate) static FACE_LOOK: Clip = Clip {
+    name: "look_at_face",
+    step_ms: 100,
+    frames: &[[0; 5]; 17],
+};
+
 /// Small moves of the head alone for a lamp at rest to shift by now and
 /// then (`crate::idle`): eased out over a second, held a second, eased back.
 /// Inside the reach of a glance at rest (`body::REST_GLANCE_REACH`, about
@@ -353,6 +549,12 @@ pub fn named(name: &str) -> Option<&'static Clip> {
     ALL.into_iter().find(|clip| clip.name == name)
 }
 
+/// v1's clip of this name played only by its v1 name on `body/move` (`V1_ONLY`, `crate::v1_moves`),
+/// never a mood-socket gesture.
+pub fn v1_only(name: &str) -> Option<&'static Clip> {
+    V1_ONLY.into_iter().find(|clip| clip.name == name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,8 +567,8 @@ mod tests {
     #[test]
     fn every_clip_begins_and_ends_at_nothing_and_stays_inside_its_speed_and_size() {
         assert!(ALL.len() >= 4);
-        for clip in ALL {
-            assert_eq!(named(clip.name), Some(clip));
+        for clip in ALL.into_iter().chain(V1_ONLY) {
+            assert_eq!(named(clip.name).or_else(|| v1_only(clip.name)), Some(clip));
             assert!(
                 clip.frames.len() >= 2 && clip.step_ms >= 40,
                 "{}",

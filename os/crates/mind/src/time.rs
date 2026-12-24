@@ -1,0 +1,311 @@
+//! The lamp's local time and date in the model's call, as today's voice tells its second route
+//! (`voice/src/local_time.rs`, `told_asked`): the time exactly, the date, and the words a person
+//! says it in, read as the line is asked. The model answers "what time is it?" from it, with no
+//! round for a tool. The zone is the lamp's own (`pai_local_time`, the system's, followed as it
+//! changes); a clock the kernel says is not set gives no time, and the model is told so.
+use pai_local_time::{LocalTime, civil};
+
+/// What the model is told when the lamp's clock has not been set: the voice's own words.
+pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
+
+/// 1970-01-01 was a Thursday.
+const DAYS: [&str; 7] = [
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const NUMBERS: [&str; 13] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve",
+];
+
+/// The time paragraph for a line asked at `unix_ms` in `zone`.
+pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
+    let minute_of_day = i64::from(zone.minute_of_day(unix_ms));
+    let days = zone.day(unix_ms);
+    let (year, month, day) = civil(days);
+    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
+    let part = match hour {
+        5..=11 => "in the morning",
+        12..=16 => "in the afternoon",
+        17..=20 => "in the evening",
+        _ => "at night",
+    };
+    let weekday = DAYS[days.rem_euclid(7) as usize];
+    let month = MONTHS[month - 1];
+    let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
+    format!(
+        "\n\nThe time\nIt is {hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        aloud(hour, minute)
+    )
+}
+
+/// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
+/// timers and reminders are counted from when they are due, never guessed. A moment's call has no
+/// tools, so it never carries this (Pipeline's P2 on #11984).
+pub const REMINDERS_FIRST: &str = " For their own timers or reminders, call list_reminders first and count from when it says each is due.";
+
+/// The time paragraph for a line's call: [`REMINDERS_FIRST`] added when the call offers
+/// `list_reminders` and the paragraph tells a time.
+pub fn for_a_line(told: String, reminders: bool) -> String {
+    if reminders && told != TOLD_UNSET {
+        told + REMINDERS_FIRST
+    } else {
+        told
+    }
+}
+
+/// The time paragraph now: the system's zone, and this process's wall clock
+/// ([`crate::clock::wall_ms`], the scene's on the virtual lamp's scene clock). [`TOLD_UNSET`]
+/// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
+/// zone can't be read. Blocking: it reads the zone's files.
+pub fn told_now() -> Option<String> {
+    let synced = if crate::clock::other() {
+        None
+    } else {
+        pai_ipc::clock_synced()
+    };
+    told_when(
+        synced,
+        &LocalTime::zone("system").ok()?,
+        crate::clock::wall_ms()?,
+    )
+}
+
+/// [`told_now`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
+fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<String> {
+    if synced == Some(false) {
+        return Some(TOLD_UNSET.to_owned());
+    }
+    Some(told(zone, unix_ms))
+}
+
+/// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
+/// the host's clock is not set and the mind runs on it, or the zone can't be read. Blocking: it
+/// reads the zone's files.
+pub fn zone_now() -> Option<(LocalTime, u64)> {
+    if !crate::clock::other() && pai_ipc::clock_synced() == Some(false) {
+        return None;
+    }
+    Some((LocalTime::zone("system").ok()?, crate::clock::wall_ms()?))
+}
+
+/// The day a line was said at `at_ms`, the day before it and the day after it, by date
+/// arithmetic in `zone`: "Thursday 17 December (the day before was Wednesday 16 December; the
+/// day after was Friday 18 December)", each with its year when not this one. So a time said in
+/// the line ("yesterday", "tomorrow") reads from the day it was said, never from today. A day
+/// after today (a clock set back) is today, and a line said today says no day after: its
+/// "tomorrow" has not come.
+pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
+    let today = zone.day(now_ms);
+    let day = zone.day(at_ms).min(today);
+    let named = |day: i64| {
+        let (year, month, date) = civil(day);
+        let named = format!(
+            "{} {date} {}",
+            DAYS[day.rem_euclid(7) as usize],
+            MONTHS[month - 1]
+        );
+        if year == civil(today).0 {
+            named
+        } else {
+            format!("{named} {year}")
+        }
+    };
+    let after = if day < today {
+        format!("; the day after was {}", named(day + 1))
+    } else {
+        String::new()
+    };
+    format!(
+        "{} (the day before was {}{after})",
+        named(day),
+        named(day - 1)
+    )
+}
+
+/// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
+fn aloud(hour: i64, minute: i64) -> String {
+    let next = hour % 12 + 1;
+    let hour_word = NUMBERS[hour as usize];
+    match minute {
+        0 => format!("{hour_word} o'clock"),
+        5 | 10 | 15 | 20 | 25 | 30 => format!("{} past {hour_word}", minute_words(minute)),
+        35 | 40 | 45 | 50 | 55 => format!(
+            "{} to {}",
+            minute_words(60 - minute),
+            NUMBERS[next as usize]
+        ),
+        1..=9 => format!("{hour_word} oh {}", NUMBERS[minute as usize]),
+        _ => format!("{hour_word} {}", minute_words(minute)),
+    }
+}
+
+/// A minute from 1 to 59 as it is read off a clock: "five", "eleven", "forty-two".
+fn minute_words(minute: i64) -> String {
+    const TENS: [&str; 6] = ["", "", "twenty", "thirty", "forty", "fifty"];
+    match minute {
+        0..=12 => NUMBERS[minute as usize].to_owned(),
+        13..=19 => [
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+        ][(minute - 13) as usize]
+            .to_owned(),
+        _ if minute % 10 == 0 => TENS[(minute / 10) as usize].to_owned(),
+        _ => format!(
+            "{}-{}",
+            TENS[(minute / 10) as usize],
+            NUMBERS[(minute % 10) as usize]
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_is_told_exactly_with_the_date_and_how_it_is_said() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        // 2026-12-20 12:32 UTC: 7:32 in the evening in Ho Chi Minh City.
+        let told = told(&zone, 1_797_769_920_000);
+        assert!(
+            told.starts_with(
+                "\n\nThe time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: \
+                 seven thirty-two in the evening. Your clock read this as you were asked"
+            ),
+            "{told}"
+        );
+        // Midnight there, the next day.
+        let midnight = told_at(&zone, 1_797_786_000_000);
+        assert!(midnight.contains("It is 12:00 at night, Monday 21 December 2026. Said aloud: twelve o'clock at night."), "{midnight}");
+        // The same instant in another zone is that zone's own time and day.
+        let london = LocalTime::zone("Europe/London").unwrap();
+        assert!(
+            told_at(&london, 1_797_769_920_000)
+                .contains("It is 12:32 in the afternoon, Sunday 20 December 2026.")
+        );
+    }
+
+    /// On the scene's clock the mind is told the scene's wall time (Reviewer 4 on #11984), and
+    /// the host's unset clock doesn't matter there; on the host's, an unset clock gives no time.
+    #[test]
+    fn the_time_is_the_clock_the_mind_runs_on() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        let scene = told_when(None, &zone, 1_797_769_920_000).unwrap();
+        assert!(scene.contains("It is 7:32 in the evening, Sunday 20 December 2026."));
+        assert_eq!(
+            told_when(Some(false), &zone, 1_797_769_920_000).as_deref(),
+            Some(TOLD_UNSET)
+        );
+        assert_eq!(told_when(Some(true), &zone, 1_797_769_920_000), Some(scene));
+    }
+
+    #[test]
+    fn a_lines_call_counts_reminders_only_when_it_can_list_them() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        let plain = told(&zone, 1_797_769_920_000);
+        assert!(!plain.contains("list_reminders"));
+        assert!(plain.ends_with("answer from it."));
+        assert_eq!(for_a_line(plain.clone(), false), plain);
+        assert_eq!(
+            for_a_line(plain.clone(), true),
+            plain.clone() + REMINDERS_FIRST
+        );
+        assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
+    }
+
+    /// A said day names the day before and the day after it, across a month's and a year's
+    /// end, in the lamp's zone; a day after today is today, and today's says no day after.
+    #[test]
+    fn a_said_day_names_the_day_before_and_after_it() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        // Now: 2026-12-20 12:32 UTC, Sunday 20 December 2026 there.
+        const NOW: u64 = 1_797_769_920_000;
+        const DAY: u64 = 86_400_000;
+        assert_eq!(
+            said_day(&zone, NOW, NOW - 3 * DAY),
+            "Thursday 17 December (the day before was Wednesday 16 December; the day after was \
+             Friday 18 December)"
+        );
+        // 2026-11-30 17:30 UTC is 00:30 on Tuesday 1 December there.
+        assert_eq!(
+            said_day(&zone, NOW, 1_796_059_800_000),
+            "Tuesday 1 December (the day before was Monday 30 November; the day after was \
+             Wednesday 2 December)"
+        );
+        // 2026-11-30 03:00 UTC, Monday 30 November there: the day after across a month's end.
+        assert_eq!(
+            said_day(&zone, NOW, 1_796_007_600_000),
+            "Monday 30 November (the day before was Sunday 29 November; the day after was \
+             Tuesday 1 December)"
+        );
+        // 2025-12-31 03:00 UTC, Wednesday 31 December 2025 there: across a year's end.
+        assert_eq!(
+            said_day(&zone, NOW, 1_767_150_000_000),
+            "Wednesday 31 December 2025 (the day before was Tuesday 30 December 2025; the day \
+             after was Thursday 1 January)"
+        );
+        // 2026-01-01 03:00 UTC, Thursday 1 January there.
+        assert_eq!(
+            said_day(&zone, NOW, 1_767_236_400_000),
+            "Thursday 1 January (the day before was Wednesday 31 December 2025; the day after \
+             was Friday 2 January)"
+        );
+        assert_eq!(
+            said_day(&zone, NOW, NOW + 2 * DAY),
+            "Sunday 20 December (the day before was Saturday 19 December)"
+        );
+        // Said today: no day after, as its "tomorrow" has not come.
+        assert_eq!(
+            said_day(&zone, NOW, NOW),
+            "Sunday 20 December (the day before was Saturday 19 December)"
+        );
+        // Said yesterday: its day after is today.
+        assert_eq!(
+            said_day(&zone, NOW, NOW - DAY),
+            "Saturday 19 December (the day before was Friday 18 December; the day after was \
+             Sunday 20 December)"
+        );
+    }
+
+    fn told_at(zone: &LocalTime, unix_ms: u64) -> String {
+        told(zone, unix_ms)
+    }
+
+    #[test]
+    fn a_time_is_said_as_a_person_reads_a_clock() {
+        assert_eq!(aloud(3, 10), "ten past three");
+        assert_eq!(aloud(3, 25), "twenty-five past three");
+        assert_eq!(aloud(3, 45), "fifteen to four");
+        assert_eq!(aloud(12, 55), "five to one");
+        assert_eq!(aloud(9, 5), "five past nine");
+        assert_eq!(aloud(9, 7), "nine oh seven");
+        assert_eq!(aloud(11, 14), "eleven fourteen");
+        assert_eq!(aloud(6, 23), "six twenty-three");
+        assert_eq!(aloud(12, 0), "twelve o'clock");
+    }
+}

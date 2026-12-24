@@ -50,12 +50,13 @@
 //! character file says what each means for who is being spoken to; here
 //! only the room is described.
 //!
-//! Off unless the service's environment says `on`. Not yet heard on a lamp.
+//! Off: the coordinator passes no flag. `PAI_ROOM_FACTS` is no longer read; under the
+//! simple call it was set aside, and the mind reads the room from the world view.
 use std::{collections::VecDeque, sync::Mutex};
 
-/// Where the coordinator reads whether the room is told. `on` only.
-pub const ENVIRONMENT: &str = "PAI_ROOM_FACTS";
-/// The provider worker's flag for it.
+/// The provider worker's flag for it. The coordinator no longer passes it:
+/// with the simple call (`PAI_SIMPLE_CALL=on`, the product's) the room was
+/// never told, and the mind reads the room from the world view (#12081).
 pub const FLAG: &str = "--room-facts";
 /// The provider worker's flag for it, right after [`FLAG`].
 pub const CUT_INS_FLAG: &str = "--cut-ins-not-talk";
@@ -807,19 +808,6 @@ const KEPT_EVERY_US: u64 = 30_000_000;
 const GAP_COUNTED_US: u64 = 30_000_000;
 /// Where Linux keeps this boot's id.
 pub const MACHINE_BOOT_FILE: &str = "/proc/sys/kernel/random/boot_id";
-
-/// Provider flags for room facts and cut-ins.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
 
 #[cfg(test)]
 fn cut_ins_arguments(value: Option<&str>) -> Vec<String> {
@@ -1847,10 +1835,8 @@ mod tests {
             ] {
                 assert!(!lower.contains(word), "{word}");
             }
-            assert!(pai_gemini::wire::encode_context(fact).is_ok());
+            assert!(pai_gemini::wire::note_fits(fact));
         }
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        assert!(arguments(Some("1")).is_empty() && arguments(None).is_empty());
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
@@ -2312,7 +2298,7 @@ mod tests {
         assert_eq!(line(&mut room, 2, 315, NOT_SPOKEN_TO, true), Left::Held);
         assert_eq!(room.at(317 * S), Room::Quiet);
         let mut room = quiet(true);
-        let misheard = crate::not_speech::OTHER_SCRIPT;
+        let misheard = "heard mostly in another script than the conversation's";
         assert_eq!(line(&mut room, 1, 310, misheard, true), Left::Held);
         assert_eq!(line(&mut room, 2, 315, misheard, true), Left::Held);
         assert_eq!(room.at(317 * S), Room::Quiet);

@@ -63,7 +63,8 @@ Two fixes were agreed on #8386 the same evening:
   (`crate::use_skill`), whose `skill` names one of them, and the skills'
   lines go under "Your skills" in the instruction (4,096 bytes at most,
   `SECTION_MOST_BYTES`). `use_skill::translate` makes the call the skill's
-  own, and `pai-skills` answers it on `call.sock`, within `ASK_DEADLINE`
+  own, and `pai-skills` answers it on the skills' private `skills/call`
+  (`call.sock` stays for the audio ops, pai-tasks and Hermes), within `ASK_DEADLINE`
   (1.5 s).
 - **The link's own bounds** (`pai_gemini::Tool::validate`): a name is a
   lower-case letter then up to 47 of `a-z`, `0-9` and `_`; a description is 1
@@ -78,8 +79,7 @@ Two fixes were agreed on #8386 the same evening:
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
 - **The voice and pai-control already talk about apps on the bus:**
-  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/remember` and
-  `apps/remembered`; `apps/context` ([apps.md](apps.md#the-app-socket)).
+  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/context` ([apps.md](apps.md#the-app-socket)).
 - **A slow tool already runs off the turn:** the desk and bottle reads go
   through pai-cloud on the bus and wait up to 5 s
   (`devices_tools::ANSWER_WITHIN`).
@@ -160,6 +160,18 @@ runs the same ones, and the voice runs the link's own again at each read):
   only for the tool's own fields ("Gym Coach will book a class on {date}.
   Shall I?"). It is the only app-written text Lamp ever speaks, and only as
   that read-back. See "Rules" below.
+
+## The mind: the same tools, once it answers
+
+`pai-mind` offers a running app's tools too, on every line it answers
+(`crates/mind/src/app_tools.rs`; [mind.md](mind.md), "What it asks"). Held as
+below: the same names, checks, frame, bound (1,536 bytes), 5 s wait, `phrases`
+rule and `tools` in a result, and no `outside` tool. Different: there is no
+section in the notes, only each function's own description; a turn is not
+narrowed after a result, since the round that words a result is given no
+function and later lines are not told it; and nothing depends on whose turn it
+is, on the care hold, or on the lamp being private (while it is, no line is
+heard). pai-control doesn't check that last one either.
 
 ## The voice: a section of their own, beside the skills'
 

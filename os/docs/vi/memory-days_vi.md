@@ -158,8 +158,8 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
-câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
-cùng bước kiểm tra trong `tools::run_call_with_scope`, trong phạm vi của họ
+câu đồng ý đó và lệnh quên của tuyến Live (đã gỡ ngày 23/12) đi qua
+cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
 ## Nhật ký dừng sau một lệnh quên, rồi chạy lại
@@ -455,16 +455,22 @@ Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ ké
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
-`remember::hits_within()` (60 ms trừ khi có `PAI_MEMORY_HITS_WITHIN_MS`): với
-`PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
-tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
-đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
-là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006); trước đây mô
-hình không được báo gì và có thể hiểu lần bị cắt là "không tìm thấy". Lần cắt
-riêng của phần tìm theo nghĩa (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) vẫn trả
-các kết quả theo từ, nên không phải câu trả lời rỗng, và giữ nguyên. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
-dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+nào. Từ #10529, các lần tìm của một lượt kết thúc khi ký ức trả lời hoặc
+tại `CUE_AFTER` (1,5 s) trên đồng hồ duy nhất của lượt tính từ lời nói, trong
+3 s của vòng 1 khi không có tiếng chờ, không có giới hạn riêng (trước đó lần
+tìm bị cắt ở `remember::hits_within()`, 60 ms trong mã và 400 ms trong unit
+sản phẩm, `PAI_MEMORY_HITS_WITHIN_MS`, còn phần tìm theo nghĩa ở 250 ms,
+`PAI_MEMORY_HITS_MEANING_MS`). Thời gian kéo cộng vào lúc chờ của lượt trong
+mốc đó. Lần tìm chưa trả lời đến lúc đó bị bỏ: lượt đó không kể dòng nào của
+người đó, chỉ những điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên
+điều không được kể chưa chắc là không có, hãy gọi recall
+(`remember::HITS_SLOW_NOTE`, #11006); danh sách đã nhớ bị bỏ một mình cũng
+báo vậy. Vòng 1 giữ phần còn lại của cùng đồng hồ (đến 8,5 s khi có tiếng chờ,
+tiếng chờ phát một lần ở 1,5 s trong lúc tìm; đến 3 s khi không có, 5 s ở
+Trung Quốc đại lục, `CN_BEGIN_WITHIN`). Trường
+hợp xấu nhất, ký ức không trả lời, tốn 1,5 s, và mô hình được bảo gọi recall
+trong thời gian còn lại. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+dòng) đo +66 ms p90 mỗi lần tìm, nằm gọn trong mốc 1,5 s (trước #10529 nó vượt giới hạn 60 ms); p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
@@ -566,6 +572,12 @@ Voice báo câu trả lời là `partial` (chưa đủ) khi phần của ngườ
 phòng có `more`; với memory cũ không có `more`, khi hai phần cộng lại đủ sáu kết
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
+
+## Điều đã kể xếp trước điều đã hỏi (`told_first`)
+
+`pai-mind` gửi `"told_first":true` trong mọi `recall`: khi tìm theo từ, các lượt mà câu nghe được
+kết thúc bằng "?" đứng sau mọi kết quả khớp khác, để một câu hỏi được hỏi nhiều lần không tự chiếm hết
+phần gợi lại của chính nó. Các mục, `limit` và `max_bytes` không đổi. Không có trường này thì như trước.
 
 ## Lời sửa mới hơn xếp trước (`newer_first`)
 
@@ -722,8 +734,14 @@ một ngày mới (memory.md, "Habits over nights"), và sau 90 ngày không dù
 thích nên không lặp lại ở đây.
 Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
 mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
-chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
-lệnh và không bao giờ nói ra là đã nhận thấy. Không có trường này, ghi chú
+chúng sau các quy tắc của người đó (`remember::habits_note`): khi chủ nhân
+mở lời vào đúng lúc trong ngày mà một thói quen thuộc về (thức dậy, đi làm
+về, buổi tối, giờ ngủ), mô hình mời đúng một thói quen đó bằng một câu hỏi
+hay gợi ý ngắn; khi họ nhờ một việc (một skill), làm việc đó trước và có
+thể thêm một gợi ý ngắn. Chỉ mời một lần trong một cuộc nói, không chung một câu trả lời
+với chuyện cũ khác của họ, bỏ qua nếu họ từ chối; không bao giờ là mệnh lệnh, không bao giờ liệt kê, và không bao giờ
+nói ra là đã nhận thấy. Mô hình tự chọn từ lời nói và giờ trong ngày, không
+có danh sách từ nào định tuyến. Không có trường này, ghi chú
 giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad_request`).
 Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
 note".
@@ -1217,16 +1235,15 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   khi quên hết. Không gì ghi nó xuống đĩa, vào mạch chuyện, nhật ký hay trí
   nhớ.
 - **Nhật ký** ghi thao tác, id của người và số lượng, không bao giờ một lời.
-- **Không có công tắc ở đây.** Bên ghi là `apps.remember` ở cửa (C166,
-  [apps.md](../apps.md), "What an app tells Lamp's memory"), sau công tắc
-  riêng `PAI_APP_REMEMBER` trong pai-control, tắt trong sản phẩm cho đến khi
-  corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12). pai-control kiểm tra quyền của app, lời của nó
-  (`app_fact::tidy`), công tắc riêng tư và giới hạn ba lần một phút, rồi báo
-  cho voice trên `apps/remember`; voice thử các id trí nhớ của chủ, id của
-  khuôn mặt trước, mỗi id qua `app_fact::whose`, chuyển sang id kế khi gặp
-  `not_known`, và gửi `remember_app_fact` với nguồn `app:<name>`. Khi gỡ một
-  app, pai-control gửi `forget_app_facts` cho nguồn của nó trên forget socket
-  (`--forget-socket`, nhận nó cạnh `forget_person`), giữ một dấu chờ và thử lại
+- **Hiện không phần nào trên đèn ghi một dòng như vậy.** pai-control từ chối mọi
+  `apps.remember` của app ([apps.md](../apps.md), "What an app tells Lamp's
+  memory"), và voice không còn chờ trên `apps/remember`: không phần nào phục vụ
+  chủ đề này hay `apps/remembered`. Nếu sau này app lại được thêm ký ức, đường
+  đi là một lời gọi tới pai-memory với app là bên gọi có tên, không qua voice.
+  Khi gỡ một
+  app, pai-control gửi `forget_app_facts` cho nguồn của nó bằng một lời gọi trên
+  `memory/forget` của bus (chỉ nhận `pai-control.service` cho việc này; trước
+  mục tiêu dữ liệu chương trình qua bus là forget socket), giữ một dấu chờ và thử lại
   mỗi 30 giây cho đến khi trí nhớ trả lời `ok`. `apps.context` ở cửa đã được
   xây ([apps.md](../apps.md)): kiểm cùng quyền và công tắc, lời (`tidy`, tối đa
   120), `for_ms` (1 ms đến 10 phút), công tắc riêng tư và một dòng mỗi giây, rồi
@@ -1258,7 +1275,7 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     (first builder, 11:14 trên #8072). Ngoài phòng riêng, chỉ khi phạm vi của
     lượt là một người quen đang trong tầm nhìn (cổng mà các ghi chú bên cạnh
     dùng, không bao giờ là của phòng hay của khoảng hở) và là một trong các id
-    trí nhớ của chủ (`app_remember::owners_face_first`): lượt của khách hay
+    trí nhớ của chủ (`known_faces::owners_face_first`): lượt của khách hay
     của phòng không bao giờ nghe dòng app của chủ.
   - **Quên hết sẽ xoá chúng** (`app_context::forget_with_everything`, nơi
     `forget_everything` chạy trong `tools.rs`), và một `forget` nghe được
@@ -1628,8 +1645,8 @@ cuộc trò chuyện này», khiến mô hình không hỏi phần đầu của 
 chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể giao việc
 (có khai báo tasks part), mô tả `recall` còn nói chuyện gì đã xảy ra với
 việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
-cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
-quả mà không lệnh gọi nào đưa ra
+cuộc trò chuyện này đã kể về những việc khác, trừ khi một dòng được đưa (một
+episode đã kể của họ) nói rõ kết quả, và không bao giờ đoán kết quả
 (`remember::RECALL_TASKS_TOLD`, #10672). Trong ROW của #10703 trên Alex
 ngày 19/12, các câu trả lời không gọi `recall`, phần lớn là giữa cuộc trò
 chuyện sau khi đã kể các việc khác, đã kể những kết quả mà chúng chưa đọc.
@@ -1640,7 +1657,17 @@ hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm
-được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Một câu
+được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Trước
+khi kể một việc từ cuộc trò chuyện trước đã ra sao, chẳng hạn việc đã giao,
+nó cũng gọi `recall`, trừ khi một dòng được đưa đã nói rõ, và không bao giờ
+đoán (#10672: trong ROW agent-task OpenClaw trên Jade ngày 24/12, 7 trong
+11 câu trượt kể kết quả của một việc cũ mà không gọi gì, trong khi bộ nhớ
+giữ đúng kết quả; quy tắc trước chỉ đòi `recall` trước câu «không biết»;
+#10672 comment 8005727667, memory-builder
+`kit-agenttasks-pai/out-at2-261224-002304-361f`). Chưa đo trên đèn. Ghi chú
+trước các dòng đã kể cũng vậy: khi không dòng nào nói rõ câu trả lời, gọi
+`recall` trước khi kể chuyện gì đã xảy ra hay việc gì đã ra sao, không chỉ
+trước khi nói «không nhớ»; câu trả lời khác không hỏi gì trước. Một câu
 đùa, một sự thật, giờ giấc hay chuyện phiếm không hỏi gì trước, nên một lượt
 bình thường không có vòng `recall` trước âm thanh đầu tiên. Đó là lời cho mô
 hình, không phải một bảo đảm; memory vẫn chỉ tìm trong phạm vi của người hỏi.
@@ -1682,7 +1709,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa đến hết vòng 1 trên đồng hồ của lượt, #10529; sau một vòng có công cụ thì giới hạn vòng đầu tính từ lúc bắt đầu tìm; lần tìm bị bỏ ở đó được báo là ký ức tìm chậm); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1691,7 +1718,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
+1.000 ms, đọc bởi `dont_know::recall_within_from`; hàm đọc `recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi mốc của cách tìm nhanh, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2054,7 +2081,7 @@ công tắc ấy tắt, và khi đó không có ngoại lệ:
 một lệnh quên trên câu như vậy, của họ vì chỉ có mặt họ trong
 khung hình hoặc được gọi tên muộn trên một câu nhận là của căn phòng
 (`ScopeLease::reached_by_one_face`), không được hỏi tới ký ức nào, của họ hay
-của căn phòng (`tools::run_call_with_scope`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
+của căn phòng (`tools::run_call_routed`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
 quên nêu điều gì (`about`) hoặc điều nào (`source_id`) được trả lời
 `ONE_FACE_NAMED_FORGET`, nên đèn nói sẽ quên điều đó khi thấy họ nói, và nhờ
 họ nhìn vào đèn rồi nói lại (#5627, từ lần đọc #5608 của Thirteen: trước đó nó
@@ -2621,7 +2648,15 @@ Các dòng được kể của lượt giữ thứ hạng lần tìm của ký �
 thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
 không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
 đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
-mức 6 chiếm chỗ trước).
+mức 6 chiếm chỗ trước). Trong lần tìm của chính người hỏi, một episode còn hiệu
+lực của họ (một observation do lượt chạy ban đêm tạo, `nightly.kind` "episode")
+cũng được kể như vậy, khi chung một chữ, «noticed about them»: episode riêng tư
+được đánh dấu là của riêng họ, episode chứa bí mật thì không bao giờ; lần tìm
+của căn phòng không kể episode nào (#10672: một việc giao cho agent cũ hơn số
+ngày được giữ chỉ còn trong episode của đêm đó, và mô hình chỉ biết khi nó gọi
+`recall`; test `remember::tests::their_own_episode_is_told_and_the_rooms_is_not`).
+Episode vốn đã nằm trong câu trả lời của lần tìm, trong cùng giới hạn 20 mục và
+8.192 byte, nên không lấy chỗ của dòng nào khác.
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 
@@ -2689,15 +2724,18 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
-- `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
-  những người đã biết có lượt trao đổi mà đêm đọc (`heard` không rỗng, hoặc
-  tin việc của agent, `nightly::NIGHT_READS`, #10672) trong hôm nay hoặc `days_back` ngày
-  trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
-  `nightly_nights`), ngày mới nhất trước, tối đa 32. Chỉ id và ngày, không
-  bao giờ kèm chữ. Voice hỏi từ lần nhìn đầu tiên của luồng đêm, với
-  `PAI_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
-  trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
-  một trong 32 chỗ.
+- `nightly_pending {}` (#9396): chỉ đọc; trả `pending:[{person,day,after_id}]`,
+  những ngày trước hôm nay, dù đã bao lâu, mà một người đã biết có lượt trao
+  đổi đêm đọc được (`heard` không rỗng, hoặc tin việc của agent,
+  `nightly::NIGHT_READS`, #10672; không phải lượt nằm trong dấu quên) và chưa
+  lần áp dụng nào đọc tới, ngày cũ nhất trước, tối đa 32. `after_id` là bản
+  ghi cuối đã đọc của ngày đó (`nightly_read`), 0 khi chưa đọc: lần
+  `nightly_prepare` sau đi tiếp từ đó, nên ngày đọc dở trước khi khởi động
+  lại vẫn được đọc nốt. Chỉ id và ngày, không bao giờ kèm chữ. Voice hỏi, với
+  `PAI_NIGHTLY_ANY_QUIET=on`, ở lần nhìn đầu tiên của luồng đêm, khi sang
+  ngày mới và sau mỗi ngày đọc xong; memory cũ trả `unknown_op`. Ngày do bản
+  trước `nightly_read` đọc được coi là đã đọc khi có dòng `nightly_nights`
+  hoặc một mục của đêm đó.
 - `append_linked {…, category, asks}` (#10672): `category` `agent_task`
   (`pai_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
@@ -2779,7 +2817,15 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 Quyền riêng tư (`private_kind`): không giữ sức khoẻ, thuốc men, tiền bạc hay
 chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn đều là điều người
 đó đã nhờ đèn ghi nhớ (hoặc mục dựa trên điều đó); một điều đã giữ lẫn giữa các
-trao đổi là chưa đủ. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
+trao đổi là chưa đủ. Một ngoại lệ (#10672, quyết định của chủ ngày 20/12): chủ
+đề và tóm tắt của một episode được nhắc những điều đó khi mọi bản ghi nó bao
+gồm là điều đã giữ hoặc việc chính người đó giao cho agent của họ
+(`nightly::own_task`: tin báo của việc, `agent_task` kèm `agent_asks`, hoặc
+lượt trao đổi họ giao việc, trong phạm vi riêng của một người đã biết, không
+có dòng `speakers` nào ghi tên người khác; tin báo mà người đó đáp lại bằng lời
+về sức khoẻ hay tiền bạc thì không tính). Cảm xúc của episode và mọi loại
+mục khác vẫn chỉ theo điều đã giữ; chuyện trong phòng, lời nghe lỏm và lời của
+người khác không bao giờ là việc giao cho agent. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
 (`nightly::private`), là lớp chặn dự phòng sau lời nhắc; một cách diễn đạt
 khác có thể lọt. Dòng `relationship` chỉ gồm tên và quan hệ, tối đa 8 từ;
 không có loại `worry`.
@@ -2787,7 +2833,8 @@ không có loại `worry`.
 Lưu trữ: mỗi mục là một hàng `entries` (`kind='observation'`, `category` là
 loại của nó), nên tìm kiếm, nguồn, thay thế, quên và xoá an toàn như các
 quan sát; trường riêng nằm trong `nightly_items`, công việc trong
-`nightly_jobs`, hạn mức của đêm trong `nightly_nights`, tạo `IF NOT EXISTS`,
+`nightly_jobs`, hạn mức của đêm trong `nightly_nights`, đã đọc mỗi ngày tới đâu trong
+`nightly_read` (cả hai giữ lâu bằng lượt trao đổi của ngày), tạo `IF NOT EXISTS`,
 `user_version` vẫn là 1. Mục không hết hạn theo 30 ngày của lượt trao đổi;
 fact và dòng hồ sơ chỉ hết hạn theo ngày kết thúc của nó (ahead, plan,
 `valid_until`). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
@@ -2874,20 +2921,17 @@ khác) vẫn không có gì để khớp. Vì vậy mọi lần quên của mộ
 không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). Mỗi người, mỗi
 ngày địa phương một hàng `nightly_forgets(person, day, at_unix_ms)`, giờ của
 lần quên mới nhất, tạo `IF NOT EXISTS`, `user_version` vẫn là 1. Mỗi lần
-quên đánh dấu hôm nay và `DAYS_BACK` (3) ngày trước đó, cùng một thời điểm:
-voice chỉ chạy lượt cho một ngày vào đêm sau và giữ ngày đó chờ tối đa 3
-ngày, nên lần quên lúc 00:10 vẫn tới được câu nói lúc 23:40, và lần quên
-trước một lượt chạy muộn vẫn tới ngày của nó (P2 của Thirteen trên #5345).
-`nightly::DAYS_BACK` của bộ nhớ sao lại hằng số cùng tên của voice;
-`tests/nightly_days_back.rs` hỏng khi hai số khác nhau. Ngày xa hơn không
-được đánh dấu: lượt của nó đã chạy hoặc sẽ không chạy.
+quên đánh dấu hôm nay và mọi ngày trước đó của người ấy còn giữ lượt trao
+đổi, cùng một thời điểm: một ngày chờ lượt của nó cho tới khi được đọc, nên
+lần quên lúc 00:10 vẫn tới được câu nói lúc 23:40, và lần quên nhiều tuần sau
+vẫn tới ngày chưa đọc (P2 của Thirteen trên #5345).
 `nightly_prepare` bỏ qua các lượt trao đổi của người đó trong ngày đã đánh dấu nói trước
 dấu cộng `FORGET_TURN_MS` (60 giây): chính câu yêu cầu quên cũng là lượt
 trao đổi của ngày ("quên điều tôi nói về chị tôi" nhắc lại chủ đề), nên
 cũng bị bỏ qua (ý của Heron trên #5333). Lượt nói sau đó vẫn được đọc. Điều
 đã giữ không bị bỏ qua. Quên trong lúc lượt đang chạy cũng vậy: khi áp
 dụng, lượt trao đổi đó bị bỏ `forgotten` cùng mọi mục dẫn tới nó. Lượt nói
-của người khác, và của ngày ngoài khoảng đó, giữ nguyên. Độ trễ: voice gửi
+của người khác giữ nguyên. Độ trễ: voice gửi
 `forget_mark` sau `forget {about}` trong 1,5 giây của lệnh, nhưng ít nhất
 250 ms (`FORGET_MARK_WITHIN`) khi lệnh quên đã dùng hết, nên trường hợp xấu
 nhất của lượt khoảng 1,75 giây trên socket cục bộ. `forget_all` và `forget_person`
@@ -2899,14 +2943,19 @@ phiên. Không có gì được nói ra hay hiển thị.
 
 `PAI_MEMORY_NIGHTLY`, cùng `PAI_MEMORY_NIGHTLY_PATTERNS` và
 `PAI_MEMORY_NIGHTLY_FEELINGS`, bật trong unit voice của bản sản phẩm từ 5/11,
-theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 06:00 giờ địa
-phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
-mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
-những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
-có số đếm. Thời gian yên lặng đặt được bằng `PAI_MEMORY_NIGHTLY_QUIET_S`
-(số giây nguyên từ 60 đến 14400; Leo, 3/12: một lượt thử trên đèn chứng minh
-lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
-được báo một lần và giữ 20 phút.
+theo quyết định của người phụ trách trí nhớ. Mỗi ngày đã qua mà chưa ai đọc,
+dù đã bao lâu, của mỗi người đã biết được gửi qua relay tới mô hình một lần
+nữa, ngày cũ nhất trước, và Days giữ những gì qua được kiểm tra, từng mục
+một. Lượt đêm chạy bên cạnh các câu trả lời, không bao giờ cản chúng, nên
+không chờ yên lặng: nó chỉ không bắt đầu khi có người đang nói với đèn hoặc
+đang được trả lời, khi công tắc riêng tư đóng, hoặc khi đã hết ngân sách của ngày
+(16 lần gọi, 1 MiB, 200 nghìn token). Lần gọi đã bắt đầu thì chỉ công tắc
+riêng tư mới dừng được; những gì nó đọc được đưa cho Days khi không còn ai
+đang được trả lời. Trong lúc còn ngày chờ, nhật ký nói nó
+đang chờ và vì sao, mỗi lần đổi lý do một dòng. Một ngày chỉ được coi là đã
+đọc khi đọc được câu trả lời của mô hình: lần gọi hỏng thì không áp dụng gì,
+và ngày đó được hỏi lại vào ngày hôm sau. Không nói hay hiện gì; nhật ký chỉ
+có số đếm.
 
 ## Tìm theo nghĩa (`semantic`, `PAI_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
@@ -2988,14 +3037,16 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`PAI_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
-  `HITS_WITHIN` 60 ms của chúng (mặc định trong mã; sản phẩm đặt 400 ms, và gợi ý
-  vẫn không bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
-- **Gợi ý một lượt, có giới hạn (`PAI_MEMORY_HITS_MEANING`, #9771; unit
+  giới hạn 60 ms của lượt khi đó. Khi tắt, mọi yêu cầu như trước.
+- **Gợi ý một lượt, gộp (`PAI_MEMORY_HITS_MEANING`, #9771; unit
   pai-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
-  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
-  (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
-  phòng thì không. Khi
+  biết trong gợi ý một lượt gửi thêm `"fused":true`; lần tìm của căn phòng
+  thì không. Từ #10529 nó không gửi `"meaning_within_ms"` (trước đó
+  `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): phần tìm theo nghĩa được chờ trọn
+  vẹn, và các lần tìm của lượt kết thúc tại `CUE_AFTER` trên đồng hồ của lượt
+  (ở trên). Trí nhớ vẫn nhận `"meaning_within_ms":N` từ một giọng nói cũ hơn,
+  như sau. Khi
   recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
@@ -3010,8 +3061,8 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   the sentence meaning question của giọng nói).** Một `search` gộp có
   thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
   thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
-  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
-  giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
+  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`,
+  từ một giọng nói cũ hơn) giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
   Một trí nhớ cũ hơn từ chối trường này (`bad_request`,
   `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
   có nó.
@@ -3090,7 +3141,8 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   bị), `grounded` (dưới một
   phần ba từ nội dung có trong các mục được dẫn: mô hình tóm tắt, không thêm
   gì), `private_kind` (kiểm tra từ sức khoẻ và tiền bạc của lượt ban đêm,
-  trừ khi mọi mục được dẫn dựa trên một điều được giữ), `full`, `done`.
+  trừ khi mọi mục được dẫn dựa trên một điều được giữ, hoặc là một episode
+  chỉ dựa trên điều được giữ và việc chính người đó giao cho agent), `full`, `done`.
 - **Lưu** như một quan sát `entries` (`category='chapter'`, ngày là Chủ nhật
   của tuần) với dòng `nightly_items` (`kind='chapter'`, hết hạn 90 ngày sau
   Chủ nhật) và các cạnh `sources` tới mọi mục việc đã đưa, được dẫn hay
@@ -3560,6 +3612,7 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
+| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

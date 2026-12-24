@@ -59,6 +59,9 @@ fn reply(text: &str, request: u64) -> SaidLine {
         request: Some(request),
         cut: false,
         scope: None,
+        ask: None,
+        own: None,
+        answers: None,
     }
 }
 
@@ -71,6 +74,9 @@ fn fixed(text: &str) -> SaidLine {
         request: None,
         cut: false,
         scope: None,
+        ask: None,
+        own: None,
+        answers: None,
     }
 }
 
@@ -458,6 +464,24 @@ fn a_voice_that_stops_while_speaking_does_not_keep_the_window() {
     assert!(!minute.conversation_open, "{minute:?}");
     assert_eq!(minute.window_left_ms, 0);
     assert_eq!(minute.lamp_last_spoke_ms_ago, Some(60_000));
+}
+
+#[test]
+fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
+    for state in [pai_msgs::TurnState::Speaking, pai_msgs::TurnState::Ended] {
+        let mut world = World::new();
+        let turn = pai_msgs::HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: T0,
+            request: None,
+            words: None,
+        };
+        world.signals.turn(&turn, T0);
+        assert_eq!(world.signals.at(T0, T0).turn, Some(turn));
+        world.voice_gone(T0);
+        assert_eq!(world.signals.at(T0, T0).turn, None);
+    }
 }
 
 /// The voice gone (the bus's notice) or begun again (a new publisher's

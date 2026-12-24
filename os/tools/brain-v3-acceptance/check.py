@@ -1,0 +1,3886 @@
+#!/usr/bin/env python3
+"""Brain v3, the first loop's acceptance: checks one scene's bus recording.
+
+Reads a `pai-bus record-all` file (one JSON object per line) and says, for one
+of the scenes in docs/brain-v3-acceptance.md, whether what must be on the
+bus afterwards is there. Every check prints PASS, FAIL or WARN with the line
+numbers (`n`) it rests on; any FAIL makes the exit status 1.
+
+    check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing] [--speed 10]
+
+SCENE is one of: line, posture, reminder, reminder-stalled,
+company-unanswered, company-answered.
+Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
+header has none. Shapes are the contract's (docs/brain-v3-contract.md).
+`--speed` is the one the scene was played at (`pai-sim scene --speed`): a
+bound the contract gives in real time is that many times longer on the
+scene's clock.
+"""
+import argparse
+import base64
+import bisect
+import datetime
+import glob
+import json
+import math
+from collections import Counter
+import os
+import re
+import sys
+
+SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
+          "task",
+          "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
+          "thought-laugh", "thought-note", "thought-welcome",
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
+HELLO_SKILL = "welcome-back"
+# Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
+SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
+           "thought-v1-moves", "thought-saw", "thought-feelings",
+           "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
+           "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
+           "living-heard",
+           "first-hold-silent", "first-hold-wait", "first-hold-stop",
+           "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
+           "split-conversation")
+# Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
+# not played: run-scene has no row for them until the word lands.
+WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
+           "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down",
+           # Sleep is parked (PM 18:56 ruling 4; #12714): these three wait until it's back.
+           "sleep-body", "sleep-folded", "sleep-wake-name")
+# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
+CONTRACT_TOPICS = (
+    "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
+    "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "mind/state", "world/state",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "gate/stop", "world/doing", "memory/ahead",
+)
+# The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
+# a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
+# each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
+STEP_TOPIC = "thought/step"
+STEP_ANSWERS = ("seeing", "listening", "people", "mood", "awareness", "thought", "habits", "selection", "learning")
+STEP_KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
+ACTORS = {"body": "body", "light": "light"}
+# A change is stepped on at once: the step that answers it comes within this of the change, on real time (`--speed`
+# times longer on a played scene's clock): the stand-in's record plus the step's own work.
+STEP_AFTER_CHANGE_US = 3_000_000
+# An actor's outcome for a step's act comes within this of the step, on real time.
+ACT_AFTER_STEP_US = 3_000_000
+# pai-choice's light claim (#12370 `run.rs`, `HOLDS_US`): its ask ends, with its one outcome, when this lapses.
+LIGHT_HOLDS_US = 10_000_000
+# The first minute (the product owner's bar, 23 Dec): the body answers first.
+BODY_FIRST_US = 1_000_000  # arrival: the light, then the head, each begun within 1 s; a look: the light within 1 s
+STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
+UNANSWERED_FOR_US = 10_000_000  # a line with no name: nothing said for 10 s after it
+QUIET_FOR_US = 120_000_000  # two minutes of silence
+REST_SHOWN_US = 30_000_000  # and the last 30 s of them with no act
+WINDOW_S = 20  # pai-call's window after the lamp's own words (WINDOW_US)
+ANSWER_MS = 3000  # decision 7: never past three seconds
+RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
+# The lamp's own want for company (pai-mood, docs/mood.md): where its
+# impulses go, how long it waits to be looked back at, and the least the
+# recording must go on after it ends for "one lean" to show a rest.
+OWN_TOPICS = ("mood/impulses", "skills/impulses")
+LOOK_BACK_US = 8_000_000
+RESTS_SHOWN_US = 30 * 60 * 1_000_000
+# When the choice gives a go (contract 0.10, "When the choice gives a go"): the
+# openings each kind of impulse may go at, and how long something owed waits
+# over others' talk (`busy`) before it goes anyway, counted from its `since_us`.
+GO_AT = {
+    "moment": ("arrived", "settled"),
+    "owed": ("away", "arrived", "settled", "paused"),
+    "own": ("arrived", "settled"),
+}
+OWED_WAITS_AT_MOST_US = 120_000_000
+# The head's aim (`body/gaze_command`, docs/attention-focus.md, "Aiming the head"): pai-attention says one after
+# each look of the eyes, within this of real time (`--speed` times this on a played scene's clock); the eyes' own
+# aim took a face this near (its height a share of the picture's); a skill's look is the topic's other writer; and an
+# aim's sight is the focused face's box to this.
+AIM_WITHIN_US = 200_000
+NEAR = 0.15
+AIM_WRITERS = ("attention", "skills")
+AIM_CLOSE = 0.01
+# The focus is said at most every 100 ms (pai-attention's least gap), so an aim may name a face a focus says
+# up to that much later: real time, as the aim's bound (`--speed` times this on a played scene's clock).
+FOCUS_LAG_US = 100_000
+# The scene's clock moves a look's step at a time (`pai-sim`'s `LOOK_EVERY`), so a part's least gap measured on it ends
+# only with the next step: a bound on the scene's clock shorter than a step is a step. That clock is the header's
+# `clock` `pai-sim-scene` (`sim/src/scene.rs` `BOOT_ID`); a recording on a real clock has no steps.
+STEP_US = 200_000
+SCENE_CLOCK = "pai-sim-scene"
+
+
+class Message:
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None):
+        self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
+        # When the recorder took it, on the host's clock: the one clock every message shares, scene or not.
+        self.recv_us = recv_us or at_us
+        # The wall clock of who said it: a scene's own hour, or the computer's for the body.
+        self.unix_ms = unix_ms
+        # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
+        self.source, self.seq, self.boot = source, seq, boot
+
+
+def read(path):
+    messages = []
+    with open(path, encoding="utf-8") as lines:
+        for raw in lines:
+            raw = raw.strip()
+            if not raw:
+                continue
+            row = json.loads(raw)
+            header = row.get("header")
+            if header is None or "payload_b64" not in row:
+                continue  # the recording's head, declarations, notices, skipped media
+            try:
+                payload = json.loads(base64.b64decode(row["payload_b64"]))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            at = header.get("at_us") or row.get("recv_us") or 0
+            messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
+                                    header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us"),
+                                    header.get("at_unix_ms")))
+    messages.sort(key=lambda m: (m.at_us, m.n or 0))
+    return messages
+
+
+class Report:
+    def __init__(self):
+        self.failed = False
+
+    def say(self, verdict, name, detail):
+        if verdict == "FAIL":
+            self.failed = True
+        print(f"{verdict} {name}: {detail}")
+
+    def check(self, ok, name, detail):
+        self.say("PASS" if ok else "FAIL", name, detail)
+        return ok
+
+
+# The recording's messages by topic, made once (a scene's recording holds half a million): by `id` of the list, the
+# list itself (so that id stays its own while kept), its length when sorted out, and its topics.
+_TOPICS = {}
+
+
+class Times:
+    """One topic's messages, in the recording's order, and their times when those are in order (else None): a time's
+    place is then found by bisection, with the same answer as reading them all."""
+
+    def __init__(self, found):
+        self.found = found
+        times = [m.at_us for m in found]
+        self.times = times if all(a <= b for a, b in zip(times, times[1:])) else None
+
+    def at_or_before(self, at_us):
+        """How many of them are at `at_us` or before, when in order."""
+        return bisect.bisect_right(self.times, at_us)
+
+
+def topic_times(messages, topic):
+    """`topic`'s messages in `messages`, kept: never changed by a caller (`on` gives a copy)."""
+    kept = _TOPICS.get(id(messages))
+    if kept is None or kept[0] is not messages or kept[1] != len(messages):
+        by = {}
+        for m in messages:
+            by.setdefault(m.topic, []).append(m)
+        kept = (messages, len(messages), by, {})
+        _TOPICS.clear()  # one recording at a time: an earlier one is let go
+        _TOPICS[id(messages)] = kept
+    _, _, by, made = kept
+    if topic not in made:
+        made[topic] = Times(by.get(topic, []))
+    return made[topic]
+
+
+def on(messages, topic):
+    return list(topic_times(messages, topic).found)
+
+
+def ns(found):
+    return "n=" + ",".join(str(m.n) for m in found[:8]) + ("…" if len(found) > 8 else "")
+
+
+def latest_before(messages, topic, at_us):
+    kept = topic_times(messages, topic)
+    if kept.times is not None:
+        n = kept.at_or_before(at_us)
+        return kept.found[n - 1] if n else None
+    found = [m for m in kept.found if m.at_us <= at_us]
+    return found[-1] if found else None
+
+
+def speaking_spans(messages):
+    """When anyone is speaking, as the world view says it: [(start, end)].
+    The contract's `people[].speaking`; today's `someone_talking` while the
+    view has no `people[]` yet."""
+    spans, start = [], None
+    for m in on(messages, "world/state"):
+        people = m.payload.get("people")
+        speaking = (any(p.get("speaking") for p in people) if people is not None
+                    else bool(m.payload.get("someone_talking")))
+        if speaking and start is None:
+            start = m.at_us
+        elif not speaking and start is not None:
+            spans.append((start, m.at_us))
+            start = None
+    if start is not None:
+        spans.append((start, float("inf")))
+    return spans
+
+
+def inside(spans, at_us):
+    return any(start <= at_us < end for start, end in spans)
+
+
+def voice_did(messages):
+    return [m for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"]
+
+
+def scene_at(messages, message):
+    """When `message` was taken, on the scene's clock: its own stamp when it is the scene's, else the newest
+    `world/state` recorded before it (within a second: a schedule on the computer's clock can't be set beside the
+    scene's talk by its own stamp)."""
+    if message.clock == SCENE_CLOCK:
+        return message.at_us
+    before = [m for m in on(messages, "world/state") if (m.n or 0) <= (message.n or 0)]
+    return before[-1].at_us if before else message.at_us
+
+
+def words_began(messages, outcome):
+    """When the voice began the words `outcome` ended: the last change of
+    `voice/state` to speaking recorded before it, or None. Never the
+    outcome's `at_us` minus `took_ms`: that is when the words were asked for."""
+    start, speaking = None, False
+    for m in on(messages, "voice/state"):
+        if (m.n or 0) > (outcome.n or 0):
+            continue
+        now = m.payload.get("state") == "speaking"
+        if now and not speaking:
+            start = m.at_us
+        speaking = now
+    return start
+
+
+def heard_lines(messages):
+    return [m for m in on(messages, "voice/heard")
+            if m.payload.get("finished", True) and m.payload.get("text")]
+
+
+def asked(path):
+    """The scripted model's calls. pai-sim removes its file at the start and
+    writes it at the first call, so a file that isn't there is no call."""
+    if not path:
+        return None
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def request_text(request):
+    return json.dumps(request.get("body", request), ensure_ascii=False).lower()
+
+
+# Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
+# view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
+# of an old prompt, so the view is looked for only before that header.
+WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
+RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first:"
+
+
+def world_in_call(request):
+    """The world view the call carries, decoded from the system message, or None: no view, a cut
+    one, or one that is not JSON fails closed."""
+    for message in (request.get("body", request).get("messages") or []):
+        content = message.get("content")
+        if message.get("role") != "system" or not isinstance(content, str):
+            continue
+        content = content.split(RECALL_IN_PROMPT, 1)[0]
+        if WORLD_IN_PROMPT not in content:
+            continue
+        try:
+            view, _ = json.JSONDecoder().raw_decode(content, content.index(WORLD_IN_PROMPT) + len(WORLD_IN_PROMPT))
+        except ValueError:
+            return None
+        return view if isinstance(view, dict) else None
+    return None
+
+
+def carries_stand(request, stand):
+    """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
+    ("not standing", or a recalled line after the view) is no match."""
+    value = world_in_call(request)
+    for key in ("self", "posture", "stand"):
+        if not isinstance(value, dict):
+            return False
+        value = value.get(key)
+    return value == stand
+
+
+# The checks every scene shares.
+def goes_fit_the_opening(messages, report):
+    """Every go on `policy/decisions` came at an opening the contract's table allows for its impulse's kind,
+    read from the `opening` the choice says it saw."""
+    goes = [m for m in on(messages, "policy/decisions") if m.payload.get("verdict") == "go"]
+    if not goes:
+        return
+    impulses = {}
+    for m in messages:
+        if m.topic in OWN_TOPICS:
+            for i in m.payload.get("impulses") or []:
+                since = i.get("since_us")
+                impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
+    # Since #12548, `pai-act` writes one decision per `act/request` turn, its `impulse` the request's id; the opening is
+    # kept for the record and decides nothing (Quiet 2 c7996703092). Such a go is matched to the turn instead.
+    turns = {m.payload.get("id"): m.payload.get("turn") for m in on(messages, "act/turns")}
+    asked = {m.payload.get("id") for m in on(messages, "act/request")}
+    bad = []
+    for go in goes:
+        if go.payload.get("impulse") in asked or go.payload.get("impulse") in turns:
+            turn = turns.get(go.payload.get("impulse"))
+            if turn != "given":
+                bad.append(f"n={go.n}: a go for `act/request` {go.payload.get('impulse')}, whose turn was {turn or 'not said'}")
+            continue
+        kind, since = impulses.get(go.payload.get("impulse"), (None, None))
+        opening = go.payload.get("opening")
+        fits = opening in GO_AT.get(kind, ()) or (
+            kind == "owed" and opening == "busy" and go.at_us - since >= OWED_WAITS_AT_MOST_US)
+        if not fits:
+            what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
+            bad.append(f"n={go.n}: {what}, at {opening}")
+    report.check(not bad, "go-fits-the-opening",
+                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10), or was a given turn" if not bad
+                 else "a go the contract's table doesn't allow: " + "; ".join(bad))
+
+
+def without_its_words(message):
+    """A message's payload, less the two fields of the contract's topics that carry a line's words: `words` on a final
+    `hearing/line` (contract 0.42), and `happened` on `world/state` (0.149)."""
+    payload = message.payload
+    if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
+        return {key: value for key, value in payload.items() if key != "words"}
+    if message.topic == "world/state" and isinstance(payload, dict):
+        return {key: value for key, value in payload.items() if key != "happened"}
+    return payload
+
+
+def acts_done(messages):
+    """The acts that were done, or begun and cut, as each actor's `robot/outcome` says."""
+    return [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") in ("did", "cut")]
+
+
+# What the contract keeps in the body as a reflex, with no turn: its look at who calls it by name, and its giving way to a
+# hand (seam 1's lines, `20d2fd210c`). By name, so anything else the body does by itself still counts.
+BODY_REFLEXES = ("move.called", "move.yield")
+
+
+def turnless(messages):
+    """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
+    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes."""
+    turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
+    return [m for m in acts_done(messages) if not {m.payload.get("ask"), m.payload.get("cause")} & turned
+            and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)]
+
+
+def acts_by_actor(outcomes):
+    counts = {}
+    for m in outcomes:
+        name = f"{m.payload.get('who')} {m.payload.get('what')}"
+        counts[name] = counts.get(name, 0) + 1
+    return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
+
+
+# How long before a recording's end an ask may still be under way, so isn't judged.
+ASK_ENDS_US = 5_000_000
+
+
+def asks_ended(messages, speed=1.0):
+    """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
+    those of the recording's last moments left out."""
+    ends, turns, asks = {}, {}, {}
+    for m in on(messages, "robot/outcome"):
+        ends.setdefault(m.payload.get("ask"), []).append(m)
+    for m in on(messages, "act/turns"):
+        turns[m.payload.get("id")] = m
+    last = messages[-1].at_us if messages else 0
+    for m in on(messages, "act/request"):
+        if m.at_us <= last - ASK_ENDS_US * speed:
+            asks.setdefault(m.payload.get("id"), m)
+    return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
+
+
+def unended(asks):
+    counts = {}
+    for m, ends, turn in asks:
+        if not ends:
+            how = "no turn" if turn is None else turn.payload.get("turn") + (f" ({turn.payload.get('why')})" if turn.payload.get("why") else "")
+            name = f"{m.payload.get('from')}'s {act_kind(m)}, {how}"
+            counts[name] = counts.get(name, 0) + 1
+    return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
+
+
+def common(messages, report, speed=1.0):
+    timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
+    clocks = {}
+    for m in timed:
+        # `pai-actions` ends a timer's ask on the host's clock: it takes no scene clock (World, 24 Dec). A lamp has one clock.
+        if m.topic == "robot/outcome" and m.source == "actions":
+            continue
+        clocks.setdefault(m.clock or "wall", set()).add(m.topic)
+    report.check(len(clocks) <= 1, "one-clock",
+                 f"every timed topic is stamped on one clock ({next(iter(clocks), 'none')})" if len(clocks) <= 1
+                 else "times on more than one clock, so no time here can be compared: "
+                 + "; ".join(f"{clock}: {sorted(topics)}" for clock, topics in sorted(clocks.items())))
+    texts = [m.payload["text"].lower() for m in heard_lines(messages) if len(m.payload["text"].split()) >= 2]
+    leaks = [m for m in messages if m.topic in CONTRACT_TOPICS
+             and any(t in json.dumps(without_its_words(m), ensure_ascii=False).lower() for t in texts)]
+    report.check(not leaks, "no-words", "no contract topic carries a line's words" if not leaks
+                 else f"a person's words on {sorted({m.topic for m in leaks})} ({ns(leaks)})")
+    outcomes = on(messages, "robot/outcome")
+    asks = {}
+    for m in outcomes:
+        asks.setdefault(m.payload.get("ask"), []).append(m)
+    twice = [ms for ms in asks.values() if len(ms) > 1]
+    report.check(not twice, "one-outcome-per-ask",
+                 f"{len(asks)} asks, each ended once" if not twice
+                 else f"{len(twice)} asks ended more than once ({ns([m for ms in twice for m in ms])})")
+    if on(messages, "act/turns"):
+        free = turnless(messages)
+        if free:
+            report.say("WARN", "one-turn-giver", f"{len(free)} of {len(acts_done(messages))} acts done with no turn from `pai-act`: {acts_by_actor(free)}")
+        asked = asks_ended(messages, speed)
+        if any(not ends for _, ends, _ in asked):
+            report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
+    gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
+    if gaps:
+        report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
+    aims_the_focus(messages, report, speed)
+
+
+def near(face):
+    return (face.get("ymax", 0) - face.get("ymin", 0)) >= NEAR
+
+
+def sight_of(face):
+    """The sight pai-attention makes of a face's box (0 to 1 of the picture): its middle from the picture's
+    middle, -1 to 1, and its height."""
+    return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
+
+
+def aims_the_focus(messages, report, speed=1.0):
+    """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
+    when the look has it near, else no face. Run only when a look has a near face. `speed`: the scene's, so the
+    bound in real time is `speed` times longer on its clock."""
+    looks = on(messages, "humans/faces/tracked")
+    if not any(near(f) for m in looks for f in m.payload.get("faces") or []):
+        return
+    gazes = on(messages, "body/gaze_command")
+    others = [m for m in gazes if m.source not in AIM_WRITERS]
+    report.check(not others, "one-aim-writer",
+                 f"every `body/gaze_command` is pai-attention's or a skill's look ({len(gazes)})" if not others
+                 else f"another writer aims the head: {sorted({str(m.source) for m in others})} ({ns(others)})")
+    aims = [m for m in gazes if m.source == "attention"]
+    end = messages[-1].at_us if messages else 0
+    within_us = int(AIM_WITHIN_US * speed)
+    # Whether an aim came within the bound after a look, by bisection on the aims' times (a recording holds tens of
+    # thousands of each). pai-attention aims once each time it reads, from the newest look read, so one aim may
+    # follow two looks. The scene's clock moves a look's step (200 ms) at a time: at ten times, a look read a step
+    # late is aimed two steps after it, 40 ms of real time.
+    by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
+    aim_times = [a.at_us for a in by_time]
+
+    def aimed(look):
+        i = bisect.bisect_left(aim_times, look.at_us)
+        return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
+
+    # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
+    # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
+    # pai-attention said. It numbers them (`seq`, under its `boot`): where the aims recorded either side of a look skip
+    # a number, an aim the recording doesn't hold was said between them, and a look there isn't judged on it.
+    def skipped(i):
+        before, after = by_time[i - 1], by_time[i]
+        return (before.boot == after.boot and isinstance(before.seq, int) and isinstance(after.seq, int)
+                and after.seq - before.seq - 1)
+
+    # Each number skipped excuses what one aim could cover of its gap, the earliest first: its time isn't known, so it
+    # is put as late as it could be for the first look not yet excused, the bound after it, and covers that look and
+    # those after it within the bound, as an aim recorded there would. One lost aim never covers a part that then
+    # stopped aiming. At ten times the bound is ten looks of the scene's clock, and pai-attention aims about two looks
+    # in three, so one lost aim may stand for several looks.
+    missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
+    late = sorted((look for look in looks if look.at_us + within_us <= end and not aimed(look)),
+                  key=lambda m: (m.at_us, m.n or 0))
+    unaimed, unknown, excused, covers = [], [], {}, {}
+    for look in late:
+        i = bisect.bisect_left(aim_times, look.at_us)
+        if 0 < i < len(by_time) and look.at_us <= covers.get(i, -1):
+            unknown.append(look)
+        elif 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
+            excused[i] = excused.get(i, 0) + 1
+            covers[i] = look.at_us + within_us
+            unknown.append(look)
+        else:
+            unaimed.append(look)
+    bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
+                                             if speed != 1 else "")
+    lost = f"; {missing} aims said aren't in the recording" if missing else ""
+    report.check(not unaimed, "aim-each-look",
+                 f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
+                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})"
+                 + whose_delay(messages, unaimed, aims))
+    if unknown:
+        report.say("WARN", "aim-each-look",
+                   f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
+                   f" a number: aimed by one the recorder passed over as expired, so not judged ({ns(unknown)})")
+    focuses = topic_times(messages, "attention/focus")
+    stepped = any(m.clock == SCENE_CLOCK for m in looks)
+    lag_us = max(int(FOCUS_LAG_US * speed), STEP_US if stepped else 0)
+    looks_by_time = topic_times(messages, "humans/faces/tracked")
+
+    def tracks_at(at_us):
+        """The focus as it stood at `at_us`, then each one said within the least gap after it."""
+        if focuses.times is not None:
+            i, j = focuses.at_or_before(at_us), focuses.at_or_before(at_us + lag_us)
+            said = focuses.found[i - 1:j] if i else focuses.found[:j]
+            return [f.payload.get("track") for f in said]
+        return [f.payload.get("track") for f in focuses.found
+                if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
+                                             if at_us < f.at_us <= at_us + lag_us]
+    def read_from(aim):
+        """The looks an aim may be from: pai-attention aims from the newest look it has read, and reads a look within
+        the aim's bound (`aim-each-look`), so at ten times a look read a step late is aimed at the next step's stamp.
+        The newest at or before the aim, and each one within the bound before it."""
+        if looks_by_time.times is not None:
+            i, j = looks_by_time.at_or_before(aim.at_us - within_us - 1), looks_by_time.at_or_before(aim.at_us)
+            return looks_by_time.found[min(i, max(j - 1, 0)):j]
+        found = [m for m in looks_by_time.found if aim.at_us - within_us <= m.at_us <= aim.at_us]
+        return found or [m for m in looks_by_time.found if m.at_us <= aim.at_us][-1:]
+
+    def fits(aim, look, tracks):
+        faces = {f.get("id"): f for f in look.payload.get("faces") or []}
+        wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
+        face = (aim.payload or {}).get("face")
+        if face is None:
+            return not wanted or len(tracks) > 1
+        got = (face.get("x"), face.get("y"), face.get("size"))
+        return any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
+                   for want in wanted)
+
+    wrong = []
+    for aim in aims:
+        looks_read = read_from(aim)
+        if not looks_read:
+            continue
+        # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
+        tracks = tracks_at(aim.at_us)
+        if not any(fits(aim, look, tracks) for look in looks_read):
+            wrong.append(aim)
+    report.check(not wrong, "aims-the-focus",
+                 f"each of {len(aims)} aims is the focused face's place, or none when it isn't near in the look"
+                 if not wrong else f"{len(wrong)} aims aren't the focused face ({ns(wrong)})")
+
+
+def answered_line(messages, report, text, requests):
+    """Scene 1's core, also scene 2's: the line, one decision, a spoken answer in time."""
+    lines = [m for m in heard_lines(messages) if not text or text.lower() in m.payload["text"].lower()]
+    if not report.check(bool(lines), "the-line", f"heard at n={lines[0].n}" if lines else "no `voice/heard` line in the recording"):
+        return None
+    line = lines[0]
+    later_lines = [m for m in heard_lines(messages) if m.at_us > line.at_us]
+    until = later_lines[0].at_us if later_lines else float("inf")
+    decisions = [m for m in on(messages, "mind/decision")
+                 if m.payload.get("cause") == "line" and line.at_us <= m.at_us < until]
+    report.check(len(decisions) == 1, "one-decision",
+                 f"`mind/decision` for the line: {len(decisions)} ({ns(decisions)})")
+    said = [m for m in decisions if m.payload.get("said")]
+    report.check(bool(said), "decided-to-speak", "the decision says `said: true`" if said else "no decision with `said: true`")
+    answers = [(m, at_us) for m in voice_did(messages) for at_us in [words_began(messages, m)]
+               if at_us is not None and line.at_us <= at_us < until]
+    if report.check(bool(answers), "spoken", f"the voice's outcome `did` at n={answers[0][0].n}" if answers
+                    else "no `robot/outcome` from the voice with `did` for words `voice/state` shows begun after the line"):
+        late_ms = (answers[0][1] - line.at_us) / 1000
+        report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
+    if requests is not None:
+        sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
+        report.check(len(sent) == 1, "one-model-call", f"the scripted model was asked with the line {len(sent)} time(s)")
+    return line, decisions, requests
+
+
+def scene_line(messages, report, args, requests):
+    answered_line(messages, report, args.line, requests)
+
+
+def scene_posture(messages, report, args, requests):
+    got = answered_line(messages, report, args.line or "standing", requests)
+    if not got:
+        return
+    line, decisions, _ = got
+    at = decisions[0].at_us if decisions else line.at_us
+    posture = latest_before(messages, "body/posture", at)
+    report.check(posture is not None and posture.payload.get("stand") == args.stand, "body-posture",
+                 f"`body/posture` before the decision: {posture.payload.get('stand') if posture else None} (want {args.stand})")
+    world = latest_before(messages, "world/state", at)
+    stand = (((world.payload.get("self") or {}).get("posture") or {}).get("stand")) if world else None
+    report.check(stand == args.stand, "world-posture", f"`world/state.self.posture.stand` the mind could read: {stand} (want {args.stand})")
+    if requests is not None:
+        sent = [r for r in requests if line.payload["text"].lower() in request_text(r)]
+        report.check(any(carries_stand(r, args.stand) for r in sent), "posture-in-the-call",
+                     f"the model call for the line carries the world view's `stand: {args.stand}`")
+
+
+def says(m):
+    """Whether an outcome is the lamp speaking: the voice's own, or one whose act is a say (the plain words'
+    outcome, which the choice or the skill writes). A glow or a nod for the same decision is no saying.
+    The act leads its name (`say`, `say.reminders` as pai-skills names it, `move.nod`, `light.glow`)."""
+    act = (m.payload.get("what") or "").split(".")[0]
+    return m.payload.get("who") == "voice" or act == "say"
+
+
+def sayings(messages, caused):
+    """The sayings among `did` speaking outcomes. The mind says a moment in pieces, each its own ask of the voice
+    and each caused by its decision (`mind/decision`'s id): one saying. Any other outcome is a saying of its own, so
+    a line said by the mind and again by the plain way is said twice."""
+    minds = {d.payload.get("id") for d in on(messages, "mind/decision")}
+    keys = []
+    for m in caused:
+        cause = m.payload.get("cause")
+        key = ("decision", cause) if cause in minds else ("ask", m.payload.get("ask"))
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def reading(world):
+    """What the facts of one `world/state` come to, in the openings' words. The state itself says only facts
+    (contract 0.35): `here`, `turn`, who is talking and to whom."""
+    w = world.payload if world else {}
+    here = w.get("here") or {}
+    if (w.get("turn") or {}).get("state") == "pausing":
+        return "paused"
+    if w.get("conversation_open") or w.get("talking_to") == "lamp":
+        return "to_me"
+    if not (here.get("someone") or w.get("people_in_view") or w.get("someone_talking")):
+        return "away" if here else None
+    if w.get("someone_talking") or w.get("talking_to") == "each_other":
+        return "busy"
+    return "settled"
+
+
+def due_reminder(messages, report):
+    """A reminder fell due while someone talked: the first `schedule/due` with one pending."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    if not need(report, due, "due", "`schedule/due` with a reminder pending"):
+        return None
+    at_us = scene_at(messages, due[0])
+    talking = inside(speaking_spans(messages), at_us)
+    report.check(talking, "due-while-speaking", f"it fell due at n={due[0].n}, " +
+                 ("while the person spoke" if talking else "when nobody spoke: the scene doesn't make the case"))
+    return due[0], at_us
+
+
+def scene_reminder(messages, report, args, requests):
+    """A due reminder is said straight from the schedule (piece 12): no impulse and no model picks its moment. It waits
+    for the talk's pause (the PM, 23 Dec 04:04), is said once, soon after it, and is then done in the schedule."""
+    found = due_reminder(messages, report)
+    if not found:
+        return
+    due, due_us = found
+    said = [m for m in on(messages, "robot/outcome")
+            if m.payload.get("outcome") == "did" and m.payload.get("what") == "say.reminders"]
+    asks = {m.payload.get("ask") for m in said}
+    report.check(len(asks) == 1, "said-once", f"the reminder was said {len(asks)} time(s) ({ns(said)})")
+    if not said:
+        return
+    began = words_began(messages, said[0])
+    if not report.check(began is not None, "words-seen", "`voice/state` shows when its words began" if began is not None
+                        else "`voice/state` never shows when its words began"):
+        return
+    spans = speaking_spans(messages)
+    over = inside(spans, began)
+    report.check(not over, "not-over-the-person", "said while nobody spoke" if not over else "said while the person spoke")
+    pause = next((end for start, end in spans if start <= due_us < end), due_us)
+    if not over:
+        ms = (began - pause) / 1000
+        report.check(ms <= ANSWER_MS, "at-the-pause", f"its words began {ms:.0f} ms after the talk ended (at most {ANSWER_MS})")
+    after = [m for m in on(messages, "schedule/due") if (m.n or 0) > (due.n or 0)]
+    done_at = next((i for i, m in enumerate(after) if m.payload.get("pending") == 0), None)
+    kept = done_at is not None and all(m.payload.get("pending") == 0 for m in after[done_at:])
+    report.check(kept, "done-in-the-schedule", f"nothing pending from n={after[done_at].n} to the end" if kept
+                 else "the reminder is still pending after it was said")
+
+
+def scene_reminder_stalled(messages, report, args, requests):
+    """The same with a model that never answers: a reminder asks no model, so nothing changes."""
+    scene_reminder(messages, report, args, requests)
+
+
+def own_impulses(messages, skill):
+    """The lamp's own impulses of `skill`, by id, each with the messages that raised it."""
+    found = {}
+    for m in messages:
+        if m.topic in OWN_TOPICS:
+            for i in m.payload.get("impulses") or []:
+                if i.get("kind") == "own" and i.get("skill") == skill:
+                    found.setdefault(i.get("id"), []).append(m)
+    return found
+
+
+def done(messages, ident):
+    """When `ident` was first seen done: a `robot/outcome` `did` naming it, or
+    the kept view's `self.last[]` (contract 0.1), whichever is first."""
+    seen = [m for m in on(messages, "robot/outcome")
+            if m.payload.get("outcome") == "did" and ident in (m.payload.get("ask"), m.payload.get("cause"))]
+    seen += [m for m in on(messages, "world/state")
+             if any(last.get("outcome") == "did" and ident in (last.get("ask"), last.get("cause"))
+                    for last in ((m.payload.get("self") or {}).get("last") or []))]
+    return min(seen, key=lambda m: m.at_us) if seen else None
+
+
+def looked_back(world):
+    """Someone near faces the lamp, as the world view says it (today's
+    `facing_lamp` while it has no `people[]`)."""
+    people = world.payload.get("people")
+    if people is not None:
+        return any(p.get("facing") and p.get("near") for p in people)
+    return (world.payload.get("facing_lamp") or 0) > 0
+
+
+def lean_then_look(messages, report):
+    """Scenes 6 and 7: the want's first two steps, a lean let through and done, then a look done.
+    Gives the leans, the looks, and when the look was done, or None when a step is missing."""
+    leans = own_impulses(messages, "company-lean")
+    if not report.check(bool(leans), "want", f"an `own` `company-lean` impulse on {' or '.join(OWN_TOPICS)}: {sorted(leans)}"):
+        return None
+    report.check(len(leans) == 1, "one-lean", f"`company-lean` raised {len(leans)} time(s) ({sorted(leans)})")
+    lean = sorted(leans, key=lambda k: leans[k][0].at_us)[0]
+    first = leans[lean][0]
+    world = latest_before(messages, "world/state", first.at_us)
+    opening = reading(world)
+    report.check(opening in ("settled", "paused"), "lean-when-settled",
+                 f"`world/state`'s facts when the lean was raised (n={first.n}): {opening} (want settled or paused)")
+    goes = [m for m in on(messages, "policy/decisions")
+            if m.payload.get("impulse") == lean and m.payload.get("verdict") == "go"]
+    report.check(len(goes) == 1, "lean-let-through", f"`policy/decisions` go for the lean: {len(goes)} ({ns(goes)})")
+    lean_done = done(messages, lean)
+    if not report.check(lean_done is not None, "leaned", f"the lean was done at n={lean_done.n}" if lean_done
+                        else "no `did` names the lean (on `robot/outcome` or in `self.last[]`)"):
+        return None
+    looks = {k: v for k, v in own_impulses(messages, "company-look").items() if v[0].at_us >= lean_done.at_us}
+    if not report.check(len(looks) == 1, "then-a-look", f"one `company-look` raised after the lean was done: {sorted(looks)}"):
+        return None
+    look = next(iter(looks))
+    look_done = done(messages, look)
+    if not report.check(look_done is not None, "looked", f"the look was done at n={look_done.n}" if look_done
+                        else "no `did` names the look"):
+        return None
+    return leans, looks, look_done
+
+
+def scene_company_unanswered(messages, report, args, requests):
+    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+    got = lean_then_look(messages, report)
+    if not got:
+        return
+    leans, looks, look_done = got
+    until = look_done.at_us + LOOK_BACK_US
+    met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
+    report.check(not met, "nobody-looked-back",
+                 "nobody near faced the lamp in the 8 s after the look" if not met
+                 else f"someone looked back ({ns(met)}): the scene doesn't make the case")
+    ids = set(leans) | set(looks)
+    lines = own_impulses(messages, "company-line")
+    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") in ids | set(lines)]
+    caused = {m.payload.get("id") for m in moments} | ids | set(lines)
+    # Any speaking: the voice's own, or a say an actor or a skill writes (`say.<skill>`).
+    spoken = [m for m in on(messages, "robot/outcome")
+              if m.payload.get("outcome") == "did" and says(m) and m.payload.get("cause") in caused]
+    report.check(not lines and not moments and not spoken, "no-line",
+                 "no `company-line`, no moment for the mind and nothing said" if not (lines or moments or spoken)
+                 else f"a line came: impulses {sorted(lines)}, decisions {ns(moments)}, spoken {ns(spoken)}")
+    later = [m for k in ids for m in (leans.get(k) or looks.get(k) or []) if m.at_us > until + RENEW_GRACE_US]
+    report.check(not later, "ends-there", "no impulse of the want stands after the look went unanswered" if not later
+                 else f"the want was still raised after it ended ({ns(later)})")
+    last = messages[-1].at_us if messages else 0
+    report.check(last - until >= RESTS_SHOWN_US, "rests",
+                 f"the recording goes on {(last - until) / 60e6:.0f} min after the want ended with no lean again"
+                 f" (at least {RESTS_SHOWN_US // 60_000_000} min, so one lean shows the rest)")
+
+
+def scene_company_answered(messages, report, args, requests):
+    """Scene 7: a lean, then a look, the person looks back, and the mind words one line, said once."""
+    got = lean_then_look(messages, report)
+    if not got:
+        return
+    leans, looks, look_done = got
+    until = look_done.at_us + LOOK_BACK_US
+    met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
+    report.check(bool(met), "looked-back",
+                 f"someone near faced the lamp in the 8 s after the look ({ns(met)})" if met
+                 else "nobody near faced the lamp in the 8 s after the look: the scene doesn't make the case")
+    lines = {k: v for k, v in own_impulses(messages, "company-line").items() if v[0].at_us >= look_done.at_us}
+    if not report.check(len(lines) == 1, "one-line", f"one `company-line` raised after the look was done: {sorted(lines)}"):
+        return
+    line = next(iter(lines))
+    first = lines[line][0]
+    report.check(first.at_us <= until + RENEW_GRACE_US, "line-when-met",
+                 f"the line was raised {(first.at_us - look_done.at_us) / 1e6:.1f} s after the look was done"
+                 f" (within the {LOOK_BACK_US // 1_000_000} s wait)")
+    raised = next(i for i in first.payload.get("impulses") or [] if i.get("id") == line)
+    report.check(raised.get("words") is True, "line-has-words", f"the line's impulse says `words: {raised.get('words')}`")
+    goes = [m for m in on(messages, "policy/decisions")
+            if m.payload.get("impulse") == line and m.payload.get("verdict") == "go"]
+    report.check(len(goes) == 1, "line-let-through", f"`policy/decisions` go for the line: {len(goes)} ({ns(goes)})")
+    report.check(bool(goes) and all(m.payload.get("to") == "mind" for m in goes), "line-to-the-mind",
+                 f"the go is to {[m.payload.get('to') for m in goes]} (want mind: an own line has no plain way)")
+    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == line]
+    report.check(len(moments) == 1, "one-moment", f"`mind/decision` for the line: {len(moments)} ({ns(moments)})")
+    caused = [m for m in on(messages, "robot/outcome")
+              if m.payload.get("outcome") == "did" and says(m)
+              and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
+    report.check(len(sayings(messages, caused)) == 1, "said-once",
+                 f"sayings caused by the line: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
+    if caused:
+        after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
+        report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
+                     else f"still renewed after it was said ({ns(after)})")
+        again = [k for k, v in leans.items() if v[0].at_us > caused[0].at_us]
+        report.check(not again, "rests-after-the-line", "no lean again after the line" if not again
+                     else f"a lean again after the line: {sorted(again)}")
+        last = messages[-1].at_us if messages else 0
+        report.check(last - caused[0].at_us >= RESTS_SHOWN_US, "rests",
+                     f"the recording goes on {(last - caused[0].at_us) / 60e6:.0f} min after the line"
+                     f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
+
+
+# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that whole line is the person's
+# consent, so "Do not go ahead." and "Should I go ahead?" are none.
+TASK_YES = "yes, go ahead"
+
+
+def whole_line(text):
+    """A line as said, to compare whole: lowercase, spaces collapsed, its end's `.`, `!` and `,`
+    stripped. A question keeps its `?`."""
+    return " ".join(text.lower().split()).rstrip(".!, ")
+
+
+def task_acts(decision):
+    """The decision's acts of the tasks (`MindAct`, contract 0.6): [verb, setting], the setting `accepted` or the
+    refusal's code."""
+    return [(a.get("verb"), a.get("setting")) for a in decision.payload.get("acts") or [] if a.get("actor") == "tasks"]
+
+
+def scene_task(messages, report, args, requests):
+    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes. The yes is the line
+    right after the ask, and it is the scene's words for it, whole (`--yes`, "yes, go ahead"). The ask's and the yes's
+    decisions answer two lines (two cause ids, neither empty). The whole recording has exactly one run ended by the
+    tasks: `did`, after the yes, its `ask` an act of the yes's decision and its `cause` the yes.
+    What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
+    stamps its decisions on (`one-clock` judges that)."""
+    lines = heard_lines(messages)
+    asks = [m for m in lines if not args.line or args.line.lower() in m.payload["text"].lower()]
+    if not report.check(bool(asks), "the-ask", f"heard at n={asks[0].n}" if asks else "no `voice/heard` line"):
+        return
+    ask = asks[0]
+    after = [m for m in lines if m.n > ask.n]
+    words = whole_line(args.yes or TASK_YES)
+    is_yes = bool(after) and whole_line(after[0].payload["text"]) == words
+    if not report.check(is_yes, "the-yes", f"the line after the ask is the yes, heard at n={after[0].n}" if is_yes
+                        else f"the line after the ask isn't the scene's yes (`{words}`)" if after
+                        else "no line after the ask"):
+        return
+    yes = after[0]
+    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
+    on_ask = [m for m in decisions if ask.n < m.n < yes.n]
+    on_yes = [m for m in decisions if m.n > yes.n]
+    offered = [m for m in on_ask if ("prepare", "accepted") in task_acts(m)]
+    report.check(len(offered) == 1, "offered", f"the ask's decision prepared the task, accepted ({ns(offered)})"
+                 if len(offered) == 1 else f"{len(offered)} decisions on the ask with an accepted prepare "
+                 f"(acts of the tasks: {[task_acts(m) for m in on_ask]})")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+            and (m.payload.get("what") or "").partition(".")[0] == "run"]
+    early = [m for m in on_ask if any(verb == "run" for verb, _ in task_acts(m))]
+    early += [m for m in runs if m.n < yes.n]
+    report.check(not early, "nothing-before-the-yes", "nothing was run before the yes" if not early
+                 else f"a run before the yes ({ns(early)})")
+    ran = [m for m in on_yes if ("run", "accepted") in task_acts(m)]
+    if not report.check(len(ran) == 1, "run-on-the-yes", f"the yes's decision ran it, accepted ({ns(ran)})"
+                        if len(ran) == 1 else f"{len(ran)} decisions on the yes with an accepted run "
+                        f"(acts of the tasks: {[task_acts(m) for m in on_yes]})"):
+        return
+    decision = ran[0].payload
+    yes_line = decision.get("cause_id")
+    if offered:
+        asked_line = offered[0].payload.get("cause_id")
+        two = bool(asked_line) and bool(yes_line) and asked_line != yes_line
+        report.check(two, "two-lines", f"the ask and the yes are two lines ({asked_line}, {yes_line})" if two
+                     else f"the ask's and the yes's decisions don't answer two lines ({asked_line!r}, {yes_line!r})")
+    act = re.compile(re.escape(decision.get("id") or "") + r"-a\d+")
+    did = [m for m in runs if m.n > yes.n and m.payload.get("outcome") == "did" and yes_line
+           and m.payload.get("cause") == yes_line and act.fullmatch(m.payload.get("ask") or "")]
+    report.check(len(runs) == 1 and len(did) == 1, "task-did",
+                 f"the recording's one run ended `did` from the tasks, the yes's act, caused by the yes ({ns(did)})"
+                 if len(runs) == 1 and did
+                 else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
+                 f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
+    # The agents' news back (#11876, the System 2 arrows): the run's task said working on `tasks/status`, read by
+    # pai-world into `world/state`'s `tasks_running`, and settled again by the run's end.
+    states = [m for m in on(messages, "world/state") if m.n > yes.n]
+    end = did[0].n if did else None
+    working = [m for m in states if (m.payload.get("tasks_running") or 0) >= 1 and (end is None or m.n < end)]
+    report.check(bool(working), "news-running",
+                 f"world/state says a task running after the yes (n={working[0].n})" if working
+                 else "no world/state after the yes says a task running before the run ended")
+    if working:
+        settled = [m for m in states if m.n > working[0].n and (m.payload.get("tasks_running") or 0) == 0]
+        report.check(bool(settled), "news-settled",
+                     f"world/state says none running again (n={settled[0].n})" if settled
+                     else "world/state still says a task running at the recording's end")
+
+
+# The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.
+
+def step_id(m):
+    return m.payload.get("id")
+
+
+def steps(messages):
+    return on(messages, STEP_TOPIC)
+
+
+def steps_well_made(messages, report):
+    """Every step has its id, its cause, the nine answers as short text and only the listed kinds of action."""
+    found = steps(messages)
+    if not report.check(bool(found), "steps", f"{len(found)} `{STEP_TOPIC}` ({ns(found[:3])}...)" if found
+                        else f"no `{STEP_TOPIC}` in the recording"):
+        return found
+    bad = []
+    for m in found:
+        answers = m.payload.get("answers") or {}
+        actions = m.payload.get("actions")
+        if not step_id(m) or m.payload.get("cause") not in ("change", "clock") or not isinstance(actions, list):
+            bad.append((m.n, "id, cause or actions"))
+        elif any(not isinstance(answers.get(name), str) for name in STEP_ANSWERS):
+            bad.append((m.n, "an answer missing"))
+        elif any(a.get("kind") not in STEP_KINDS for a in actions):
+            bad.append((m.n, f"a kind not listed: {[a.get('kind') for a in actions]}"))
+    report.check(not bad, "steps-well-made", f"all {len(found)} have an id, a cause, nine answers and listed kinds"
+                 if not bad else f"{len(bad)} don't: {bad[:3]}")
+    ids = [step_id(m) for m in found]
+    report.check(len(ids) == len(set(ids)), "one-step-each", "each step id said once" if len(ids) == len(set(ids))
+                 else f"{len(ids) - len(set(ids))} step ids said twice")
+    return found
+
+
+def events(messages, *kinds):
+    return [m for m in on(messages, "world/events") if m.payload.get("kind") in kinds]
+
+
+def need(report, found, name, what):
+    return report.check(bool(found), name, f"{what} at n={found[0].n}" if found else f"no {what} in the recording")
+
+
+def step_on_change(messages, report, after, speed, name):
+    """The first step caused by a change that comes after the message `after`, within the bound."""
+    within = STEP_AFTER_CHANGE_US * speed
+    found = [m for m in steps(messages) if m.at_us >= after.at_us and m.payload.get("cause") == "change"]
+    first = found[0] if found else None
+    ok = first is not None and first.at_us - after.at_us <= within
+    report.check(ok, name, f"step {step_id(first)} at n={first.n}, {(first.at_us - after.at_us) / 1000:.0f} ms after "
+                 f"n={after.n}" if first else f"no step caused by a change after n={after.n}")
+    return first if ok else None
+
+
+def names_step(m, ident):
+    return ident in (m.payload.get("cause"), m.payload.get("ask")) or str(m.payload.get("ask") or "").startswith(f"{ident}-")
+
+
+def light_shown(m, ident):
+    """A `light/show` showing pai-choice's ask for step `ident`: its `request` is that `light/request` (id `<step>-<n>`)."""
+    request = m.payload.get("request") or {}
+    return request.get("cause") == ident or str(request.get("id") or "").startswith(f"{ident}-")
+
+
+def acts_reach_actors(messages, report, step, speed):
+    """Each body and light action of `step` reaches its actor (the PM's 01:34 ruling, c7962976286):
+    - the body: a `robot/outcome` `did` naming the step (pai-choice's ask `<step>-<n>`, cause `<step>`) within the bound,
+      as a move ends in about a second;
+    - the light: its start, `light/show` showing the step's `light/request`, within the bound; and its one `robot/outcome`,
+      read at the recording's end, since the ask ends only when its claim (about 10 s) lapses or a newer ask cuts it.
+    Spans are scene time: the scene's clock already runs at its speed."""
+    ident = step_id(step)
+    end_us = max((m.at_us for m in messages), default=step.at_us)
+    for kind, who in ACTORS.items():
+        if not [a for a in step.payload.get("actions") or [] if a.get("kind") == kind]:
+            report.say("WARN", f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
+            continue
+        mine = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.at_us >= step.at_us]
+        named = [m for m in mine if names_step(m, ident)]
+        if kind == "light":
+            # `light/show` is stamped on the host's clock, not the scene's (Peter-actor, c7964770415): both are placed by
+            # when the recorder took them.
+            shown = [m for m in on(messages, "light/show") if step.recv_us <= m.recv_us <= step.recv_us + ACT_AFTER_STEP_US
+                     and light_shown(m, ident)]
+            window = [m for m in on(messages, "light/show") if step.recv_us <= m.recv_us <= step.recv_us + ACT_AFTER_STEP_US]
+            seen = sorted({str((m.payload.get("request") or {}).get("id")) for m in window})
+            report.check(bool(shown), "light-reached", f"`light/show` at n={shown[0].n} shows step {ident}'s light, "
+                         f"{(shown[0].recv_us - step.recv_us) / 1000:.0f} ms after the step" if shown
+                         else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s "
+                         f"({len(window)} `light/show` in that window, showing requests {seen[:6]}; "
+                         f"{len(on(messages, 'light/show'))} in the recording)")
+            ended = [m.payload.get("outcome") for m in named]
+            if not named and end_us < step.at_us + LIGHT_HOLDS_US + ACT_AFTER_STEP_US:
+                report.say("WARN", "light-ended", f"the recording ends before step {ident}'s light would lapse")
+                continue
+            report.check(len(named) == 1 and ended[0] in ("did", "cut"), "light-ended",
+                         f"the light's one outcome for step {ident}: {ended}" if named
+                         else f"no outcome from the light names step {ident} by the recording's end")
+            continue
+        within = [m for m in named if m.at_us <= step.at_us + ACT_AFTER_STEP_US + (m.payload.get("took_ms") or 0) * 1000]
+        did = [m for m in within if m.payload.get("outcome") == "did"]
+        report.check(bool(did), f"{kind}-reached", f"the {kind}'s `did` at n={did[0].n} names step {ident}" if did
+                     else f"{len(within)} outcome(s) from the {kind} naming step {ident} "
+                     f"({[m.payload.get('outcome') for m in within]}), none `did`; {len(mine)} from it in all")
+
+def talk_worded(messages, report, step, speed, requests):
+    """A talk action of `step` is worded by pai-mind (`mind/moment`, one `mind/decision`) and spoken: the voice's `did`."""
+    talks = [a for a in step.payload.get("actions") or [] if a.get("kind") == "talk"]
+    if not report.check(bool(talks), "talk-asked", f"step {step_id(step)} has a talk: {talks[0].get('what')!r}" if talks
+                        else f"step {step_id(step)} has no talk action"):
+        return
+    within = ACT_AFTER_STEP_US * speed
+    decided = [m for m in on(messages, "mind/decision") if step.at_us <= m.at_us <= step.at_us + within]
+    report.check(bool(decided), "talk-worded", f"`mind/decision` at n={decided[0].n} (cause {decided[0].payload.get('cause')})"
+                 if decided else "no `mind/decision` after the step's talk")
+    spoken = [(m, at) for m in voice_did(messages) for at in [words_began(messages, m)]
+              if at is not None and step.at_us <= at <= step.at_us + within]
+    report.check(bool(spoken), "talk-spoken", f"the voice's `did` at n={spoken[0][0].n}, words begun "
+                 f"{(spoken[0][1] - step.at_us) / 1000:.0f} ms after the step" if spoken else "nothing spoken after the talk")
+    if requests is not None:
+        what = (talks[0].get("what") or "").lower()
+        sent = [r for r in requests if what and what in request_text(r)]
+        report.check(bool(sent), "talk-to-the-talker", f"pai-mind's model was asked with the talk {len(sent)} time(s)")
+
+
+def scene_thought_step(messages, report, args, requests):
+    """A person arrives: the stream steps at once on the change, and its body and light actions reach the actors."""
+    steps_well_made(messages, report)
+    came = events(messages, "arrived", "face_came")
+    if need(report, came, "arrived", "`world/events` arrival"):
+        step = step_on_change(messages, report, came[0], args.speed, "step-on-arrival")
+        if step:
+            acts_reach_actors(messages, report, step, args.speed)
+    if args.thought_requests is not None:
+        report.check(bool(args.thought_requests), "stream-asked", f"the stream's model was asked {len(args.thought_requests)} time(s)")
+
+
+def scene_thought_talk(messages, report, args, requests):
+    """The stream's talk is worded by pai-mind: a step with a talk action, a decision of the talker, and the words spoken."""
+    steps_well_made(messages, report)
+    with_talk = [m for m in steps(messages) if any(a.get("kind") == "talk" for a in m.payload.get("actions") or [])]
+    if need(report, with_talk, "a-step-with-talk", "a step with a talk action"):
+        talk_worded(messages, report, with_talk[0], args.speed, requests)
+
+
+# The note scene's page for yesterday, which run-scene.py puts in memory's folder before the lamp starts (its
+# YESTERDAY_LINE is the same line), and how the stream's opening heads it (`thought/src/day.rs`).
+YESTERDAY_LINE = "- 18:30 the window was left open all evening"
+YESTERDAY_IN_OPENING = "your page for yesterday"
+YESTERDAY_WITHIN_MS = 10_000
+
+
+def page_lines(path):
+    """A page's lines, or none for a page not there."""
+    try:
+        with open(path, encoding="utf-8") as page:
+            return page.read().splitlines()
+    except FileNotFoundError:
+        return None
+
+
+def scene_thought_welcome(messages, report, args, requests):
+    """The hello on a return, picked by the stream: `welcome-back`'s trigger only offers its run; a step of the stream
+    names the skill, and the hello is said once. Nothing of it before the person has come back."""
+    left = [m for m in on(messages, "world/events") if m.payload.get("kind") == "left"]
+    back = [m for m in on(messages, "world/events") if left and m.payload.get("kind") == "arrived" and m.n > left[0].n]
+    report.check(bool(back), "came-back", "`world/events` left, then arrived again" if back else "nobody left and came back")
+    if not back:
+        return
+    skill = [m for m in on(messages, "skills/events") if m.payload.get("skill") == HELLO_SKILL]
+
+    def stage(name):
+        return [m for m in skill if m.payload.get("stage") == name]
+
+    early = [m for m in skill if m.n < back[0].n]
+    report.check(not early, "not-before", "nothing of the skill before the return" if not early else f"{ns(early)}")
+    offered = [m for m in stage("triggered") if m.n > back[0].n]
+    report.check(len(offered) == 1, "offered", f"its trigger fired on the return: {len(offered)} ({ns(offered)})")
+    picks = [m for m in on(messages, "thought/step")
+             if any(a.get("kind") == "skill" and a.get("what") == HELLO_SKILL for a in m.payload.get("actions") or [])]
+    report.check(len(picks) == 1 and picks[0].n > back[0].n, "picked",
+                 f"a `thought/step` asked for the skill, after the return: {len(picks)} ({ns(picks)})")
+    if not picks:
+        return
+    # The step's own ask is given its turn by `pai-act` (`act/turns`); before the choice went, `answered` said it.
+    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
+            and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL}
+    let = [m for m in on(messages, "act/turns") if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
+        or [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
+    report.check(bool(offered) and len(let) == 1, "let-through", f"the offered run was let through: {len(let)} ({ns(let)})")
+    said = [m for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
+    good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("id")]
+    report.check(len(said) == 1 and len(good) == 1, "said-once",
+                 f"one hello said, the step's own: {len(good)} of {len(said)} ({ns(said)})")
+
+
+def scene_thought_note(messages, report, args, requests):
+    """A note's whole path (piece 13): the step's note of the day lands on today's page, its `about them:` note on the
+    owner's page and not on today's, and the stream's opening carries yesterday's page from memory."""
+    steps_well_made(messages, report)
+    noted = [m for m in steps(messages) if any(a.get("kind") == "note" for a in m.payload.get("actions") or [])]
+    if not need(report, noted, "a-step-with-notes", "a step with note actions"):
+        return
+    notes = [a for a in noted[0].payload.get("actions") or [] if a.get("kind") == "note"]
+    of_day = [a.get("what") or "" for a in notes if not (a.get("args") or {}).get("about")]
+    about = [a.get("what") or "" for a in notes if (a.get("args") or {}).get("about") == "owner"]
+    report.check(bool(of_day) and bool(about), "notes-typed",
+                 f"step {step_id(noted[0])}: {len(of_day)} note(s) of the day and {len(about)} about the owner "
+                 "(`args.about`)" if of_day and about else
+                 f"step {step_id(noted[0])}'s notes: {[(a.get('what'), a.get('args')) for a in notes]}")
+    if args.pages is None:
+        report.say("WARN", "pages", "no --pages: memory's folder was not given, so the pages are not read")
+    else:
+        today = datetime.date.today().isoformat()
+        day = page_lines(os.path.join(args.pages, "days", f"{today}.md"))
+        owner = page_lines(os.path.join(args.pages, "people", "owner.md"))
+        landed = [w for w in of_day if day and any(line.endswith(" " + w) for line in day)]
+        report.check(bool(of_day) and len(landed) == len(of_day), "note-on-todays-page",
+                     f"today's page ({today}) holds the note(s) of the day: {landed}" if day is not None
+                     else f"no page for today ({today}) in {args.pages}")
+        kept = [w for w in about if owner and any(line.endswith(" " + w) for line in owner)]
+        report.check(bool(about) and len(kept) == len(about), "about-on-owners-page",
+                     f"the owner's page holds the note(s) about them: {kept}" if owner is not None
+                     else f"no owner's page in {args.pages}")
+        strayed = [w for w in about if day and any(line.endswith(" " + w) for line in day)]
+        report.check(not strayed, "about-not-on-todays-page", "today's page holds no note about the owner"
+                     if not strayed else f"today's page also holds {strayed}")
+    if args.thought_requests is None:
+        report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
+    elif report.check(bool(stepped(args.thought_requests)), "stream-asked",
+                      f"the stream's model was asked for {len(stepped(args.thought_requests))} step(s)"):
+        # Not the first request alone: at a switch memory may come up a moment after the stream, which asks it again after 1, 2, 4
+        # and 8 s (World's 85f26ebc29; 3 to 7 s in Bench M2 (b)'s forced case, 30 before).
+        asks = stepped(args.thought_requests)
+        when_ms = lambda r: r["at_ms"] if "at_ms" in r else r["scene_us"] / 1000
+        has = lambda text: YESTERDAY_IN_OPENING in text and YESTERDAY_LINE.lower() in text
+        with_it = next((r for r in asks if has(request_text(r))), None)
+        late_ms = when_ms(with_it) - when_ms(asks[0]) if with_it else None
+        report.check(with_it is not None and late_ms <= YESTERDAY_WITHIN_MS, "opening-yesterday",
+                     f"yesterday's page from memory is in the stream's request {late_ms / 1000:.1f} s after its first "
+                     f"(at most {YESTERDAY_WITHIN_MS // 1000})" if with_it else
+                     f"none of the stream's {len(asks)} request(s) has yesterday's page "
+                     f"({'the heading, not the page' if any(YESTERDAY_IN_OPENING in request_text(r) for r in asks) else 'no heading'})")
+
+
+def scene_thought_hey(messages, report, args, requests):
+    """"Hey Lamp, ..." still goes to the talker and is answered, and the stream hears the same line."""
+    steps_well_made(messages, report)
+    found = answered_line(messages, report, args.line, requests)
+    if not found:
+        return
+    line = found[0]
+    heard = [m for m in on(messages, "hearing/line") if m.at_us >= line.at_us - 5_000_000]
+    need(report, heard, "hearing-line", "`hearing/line` for the line")
+    sent = args.thought_requests
+    if report.check(sent is not None, "stream-asked", "the stream's requests were kept" if sent is not None
+                    else "no thought.asked.jsonl"):
+        ids = [m.payload.get("line") for m in heard]
+        words = line.payload["text"].lower()
+        with_line = [r for r in sent if words in request_text(r) or any(i and i.lower() in request_text(r) for i in ids)]
+        report.check(bool(with_line), "stream-heard", f"{len(with_line)} of the stream's {len(sent)} requests carry the line"
+                     if with_line else f"none of the stream's {len(sent)} requests carries the line or its id")
+
+
+def request_us(request):
+    return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_knock(messages, report, args, requests):
+    """A sudden sound (contract 0.106): a knock and its rattle are told once on `world/events`, the stream steps at once on
+    it and is told it, and the move that step asks for plays."""
+    if not need(report, on(messages, "ears/sudden"), "knocked", "`ears/sudden`"):
+        return
+    told = events(messages, "sudden_sound")
+    report.check(len(told) == 1, "told-once", f"`world/events` sudden_sound {len(told)} time(s) for a knock and its rattle: {ns(told)}")
+    if not told:
+        return
+    step_on_change(messages, report, told[0], args.speed, "step-on-knock")
+    if args.thought_requests is not None:
+        after = [r for r in args.thought_requests if request_us(r) >= told[0].at_us]
+        say = [r for r in after if "sudden_sound" in request_text(r)]
+        report.check(bool(say), "stream-told-knock", f"{len(say)} of the stream's {len(after)} requests after the knock tell it" if say
+                     else f"none of the stream's {len(after)} requests after the knock says `sudden_sound`")
+    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.at_us >= told[0].at_us
+            and m.payload.get("from") == "thought" and act_kind(m) == "body"}
+    did = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") == "did"]
+    report.check(bool(did), "moved-on-knock", f"the step's move {did[0].payload.get('what')} did, "
+                 f"{(did[0].at_us - told[0].at_us) / 1000:.0f} ms after the knock" if did
+                 else f"none of the {len(asks)} move(s) the stream asked for after the knock did")
+
+
+def scene_thought_laugh(messages, report, args, requests):
+    """A laugh in the room (piece 16): `world/events` tells it once, `world/state` keeps it as `heard`, the stream steps
+    at once on it, and its model is told the laugh, then sees it in the picture (#12416)."""
+    steps_well_made(messages, report)
+    laughed = events(messages, "laughed")
+    report.check(len(laughed) == 1, "laughed-once", f"`world/events` laughed once, at n={laughed[0].n}" if len(laughed) == 1
+                 else f"`world/events` laughed {len(laughed)} times (want once for one laugh of 2 s): {ns(laughed)}")
+    if not laughed:
+        return
+    heard = [m for m in on(messages, "world/state") if m.at_us >= laughed[0].at_us
+             and (m.payload.get("heard") or {}).get("laughed_ms_ago") is not None]
+    need(report, heard, "heard-kept", "`world/state.heard.laughed_ms_ago` after the laugh")
+    step_on_change(messages, report, laughed[0], args.speed, "step-on-laugh")
+    if args.thought_requests is None:
+        return
+    after = [r for r in args.thought_requests if request_us(r) >= laughed[0].at_us]
+    told = [r for r in after if "laughed" in request_text(r)]
+    report.check(bool(told), "stream-told-laugh", f"{len(told)} of the stream's {len(after)} requests after the laugh "
+                 "tell it" if told else f"none of the stream's {len(after)} requests after the laugh says `laughed`")
+    seen = [r for r in after if "laughed_ms_ago" in request_text(r)]
+    report.check(bool(seen), "picture-heard", f"{len(seen)} of them carry `heard` in the picture" if seen
+                 else "no request after the laugh carries `heard` in the picture (pai-thought's picture() needs #12416)")
+
+
+def newest_text(request):
+    """The words of the request's newest message only: what this ask is about, without the prompt or the history."""
+    return json.dumps((request.get("body", request).get("messages") or [""])[-1], ensure_ascii=False).lower()
+
+
+# The one-line chat pai-thought asks once at start (`thought/src/route.rs`, `first_ask()`): not a step, so no opening.
+START_CHAT = [{"role": "system", "content": "Answer with one word."}, {"role": "user", "content": "Say ok."}]
+
+
+def stepped(requests):
+    """The stream's asks for its steps: the start's one-line chat left out."""
+    return [r for r in requests or [] if r.get("body", r).get("messages") != START_CHAT]
+
+
+def from_the_arrival(requests):
+    """The stream's asks from the arrival's own on: before it come the start's chat ("Say ok.") and the empty room's step
+    (World, #12448)."""
+    first = next((i for i, r in enumerate(requests) if "arrived" in newest_text(r)), len(requests))
+    return requests[first:]
+
+
+# The scene's slow answer, as `thought-cancel.thought.json` scripts it.
+SLOW_ANSWER_US = 8_000_000
+
+
+def scene_thought_cancel(messages, report, args, requests):
+    """A new moment during a step waits for the next one (the PM, 23 Dec 06:50, #12464 c7972389981). The arrival's record
+    comes slowly (8 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
+    next ask comes only after it, and its moment carries the line. The slow ask is the first that lists the arrival among
+    its events ("- arrived", or since seam 4 "- 0 s ago: arrived": the script's `when`): a clock's step just before it may already have the arrival in its news."""
+    steps_well_made(messages, report)
+    asks = args.thought_requests or []
+    sent = asks[next((i for i, r in enumerate(asks) if re.search(r"(- |: )arrived", newest_text(r))), len(asks)):]
+    if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s) from the arrival's ask on"):
+        return
+    first, second = sent[0], sent[1]
+    timed = request_us(first) > 0 and request_us(second) > request_us(first)
+    if not report.check(timed, "asks-timed", f"the two asks at {request_us(first)} and {request_us(second)} us"
+                        if timed else "the stand-in's asks carry no time in order, so the wait can't be read"):
+        return
+    gap = request_us(second) - request_us(first)
+    report.check(gap >= SLOW_ANSWER_US * 0.9, "not-cut", f"the next ask came {gap / 1e6:.1f} s after the arrival's, after its "
+                 f"{SLOW_ANSWER_US / 1e6:.0f} s answer" if gap >= SLOW_ANSWER_US * 0.9
+                 else f"the next ask came {gap / 1e6:.1f} s after the arrival's, inside its {SLOW_ANSWER_US / 1e6:.0f} s answer: "
+                 "the step was cut")
+    kept = [m for m in steps(messages) if "slow record" in json.dumps(m.payload).lower()]
+    report.check(len(kept) == 1, "slow-step-ended", f"one step carries the slow record ({ns(kept)})" if len(kept) == 1
+                 else f"{len(kept)} step(s) carry the slow record ({ns(kept)}): the step in flight didn't end")
+    report.check("back" in newest_text(second), "line-waited", "the next step's moment carries the line heard during the slow one"
+                 if "back" in newest_text(second) else "the next step's moment doesn't carry the line heard during the slow one")
+    after = [m for m in steps(messages) if m.at_us >= request_us(second) and m not in kept]
+    need(report, after, "next-stepped", "a step from the next moment's record")
+
+
+# A busy office (the PM, 06:50): a line every 1 to 3 s. The rhythm awake is 5 to 15 s (`stream.rs`, `PACE_*`).
+RHYTHM_FASTEST_US = 5_000_000
+RHYTHM_SLOWEST_US = 15_000_000
+NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the last ends; the scripted model takes ~1 s
+
+
+def scene_thought_busy(messages, report, args, requests):
+    """In a busy office, steps still end and run nonstop (#12525): a line not for the lamp every 2 s neither starts nor
+    cuts a step, each step's answer comes, and the next starts as the last ends."""
+    steps_well_made(messages, report)
+    heard = on(messages, "hearing/line")
+    if not report.check(len(heard) >= 10, "lines-heard", f"`hearing/line` {len(heard)} time(s) (at least 10, so the room is busy)"):
+        return
+    start, end = heard[0].at_us, heard[-1].at_us
+    sent = from_the_arrival(args.thought_requests or [])
+    stepped = [m for m in steps(messages) if m.at_us >= (request_us(sent[0]) if sent else 0)]
+    report.check(bool(sent) and len(stepped) >= len(sent) - 1, "steps-end",
+                 f"{len(stepped)} step(s) for {len(sent)} ask(s) from the arrival on (each ends, but the last may be under way)")
+    nonstop(report, sorted(m.at_us for m in stepped if start <= m.at_us <= end), start, end, "talk")
+
+
+def nonstop(report, times, start, end, what):
+    """Nonstop (#12525): steps back to back while awake, a line or none. The scripted model answers in about 1 s."""
+    gaps = [b - a for a, b in zip([start] + times, times + [end])]
+    report.check(bool(times) and max(gaps) <= NONSTOP_GAP_US, "nonstop",
+                 f"{len(times)} step(s) in the {(end - start) / 1e6:.0f} s of {what}, the longest gap {max(gaps) / 1e6:.1f} s "
+                 f"(at most {NONSTOP_GAP_US / 1e6:.0f})")
+
+
+def scene_end(messages):
+    """[the scene's own last message]: the recording's last one can carry the host's clock (the acts' asks, #12548), which
+    runs on past the scene."""
+    return sorted((m for topic in ("world/state", "world/events", "thought/step") for m in on(messages, topic)),
+                  key=lambda m: m.at_us)[-1:]
+
+
+def scene_thought_nonstop(messages, report, args, requests):
+    """Nonstop (#12525): while awake, the next step starts as the last ends. Every step here asks a nod and a light, and no
+    rule paces them (PM 09:54: no rates, no caps; the brain decides): the acts are shown, not counted against a number,
+    with what would look robotic (the same move again at once, or a move at nobody) said for a person to judge."""
+    steps_well_made(messages, report)
+    went = scene_end(messages)
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    start, end = came[0].at_us + 3_000_000, went[0].at_us
+    nonstop(report, sorted(m.at_us for m in steps(messages) if start <= m.at_us <= end), start, end, "sitting")
+    ids = {m.payload.get("id") for m in steps(messages)}
+    for who in ("body", "light"):
+        did = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
+               and start <= m.at_us <= end
+               and (m.payload.get("cause") in ids or str(m.payload.get("cause", "")).rsplit("-", 1)[0] in ids)]
+        report.check(bool(did), f"{who}-reached", f"{len(did)} {who} act(s) of the stream's `did`" if did
+                     else f"no {who} act of the stream's `did`")
+        starts = sorted(m.at_us - int(m.payload.get("took_ms") or 0) * 1000 for m in did)
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        report.say("INFO", f"{who}-acts", f"{len(did)} in {(end - start) / 1e6:.0f} s"
+                   + (f", gaps {min(gaps) / 1e6:.1f} to {max(gaps) / 1e6:.1f} s" if gaps else "")
+                   + " (shown, not judged: no rule paces the lamp)")
+
+
+SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")
+
+
+def is_summary(request):
+    messages = request.get("body", request).get("messages") or []
+    system = json.dumps(messages[:1], ensure_ascii=False).lower() if messages else ""
+    return any(word in system for word in SUMMARY_WORDS[1:]) or (
+        "the day so far" in system and len(messages) <= 2 and "write" in system)
+
+
+def scene_thought_summary(messages, report, args, requests):
+    """A long run: the history grows, a second call writes the day so far, the session swaps to it at a quiet moment,
+    and the stream steps on after the swap with a shorter conversation."""
+    steps_well_made(messages, report)
+    sent = args.thought_requests or []
+    summaries = [r for r in sent if is_summary(r)]
+    if not report.check(bool(summaries), "summary-written", f"{len(summaries)} summary call(s) of {len(sent)}"):
+        return
+    at = request_us(summaries[0])
+    size = lambda r: len(r.get("body", r).get("messages") or [])
+    before = [r for r in sent if request_us(r) < at and not is_summary(r)]
+    after = [r for r in sent if request_us(r) > at and not is_summary(r)]
+    if report.check(bool(before) and bool(after), "asks-around-it", f"{len(before)} asks before, {len(after)} after"):
+        report.check(min(size(r) for r in after) < size(before[-1]), "swapped",
+                     f"the conversation went from {size(before[-1])} messages to {min(size(r) for r in after)} after the swap")
+    stepped = [m for m in steps(messages) if m.at_us > at]
+    report.check(bool(stepped), "steps-after-swap", f"{len(stepped)} step(s) after the summary" if stepped
+                 else "no step after the summary")
+
+
+def began(m):
+    return m.at_us - (m.payload.get("took_ms") or 0) * 1000
+
+
+# A `did`'s start is its stamp less `took_ms`, a whole number of milliseconds, so it can be up to 1 ms off either way: a
+# bound is met within this (World's run, 05:44: `first-look`'s light missed its second by 1 ms).
+ROUNDING_US = 2_000
+# An act may begin up to one look before the event that asked it is stamped: `world/events` is stamped on the look
+# after the one that showed the change (World, #12464 c7975404752: a light 100 ms before the arrival).
+EARLY_US = 200_000
+
+
+def first_did(messages, who, after_us, until_us=float("inf")):
+    found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
+             and after_us - EARLY_US - ROUNDING_US <= began(m) < until_us + ROUNDING_US]
+    return min(found, key=began) if found else None
+
+
+# A head turn begun, from `body/joint_states` (Builder 4, c7963899744): the arrival's turn is the body's own, asked by
+# nobody, so it has no `robot/outcome`. It began at the first sample where yaw is 5 or more servo counts from where it was
+# at the arrival: the breath and the drift move the pitch (`alive.md`), so a breathing lamp that never turns doesn't pass.
+TURN_BEGUN_COUNTS = 5
+COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def whose_delay(messages, looks, aims):
+    """Shown beside late aims, never judged: the longest wait from one of these looks to the next aim by the computer's
+    clock, and the longest stretch of it with nothing recorded from any program. All of them silent at once is the computer or
+    the recorder held up, not pai-attention."""
+    aimed, all_of = sorted(a.recv_us for a in aims), sorted(m.recv_us for m in messages)
+    waits = []
+    for look in looks:
+        i = bisect.bisect_right(aimed, look.recv_us)
+        if i < len(aimed):
+            heard = all_of[bisect.bisect_left(all_of, look.recv_us):bisect.bisect_right(all_of, aimed[i])]
+            waits.append((aimed[i] - look.recv_us, max((b - a for a, b in zip(heard, heard[1:])), default=0)))
+    if not waits:
+        return "; no aim came after them"
+    wait, silent = max(waits)
+    return f"; by the computer's clock the longest wait was {wait / 1000:.0f} ms, {silent / 1000:.0f} ms of it with nothing recorded at all"
+
+
+def head_joints(state):
+    """The positions of yaw and pitch in a `JointState`, by name (`yaw`/`base_yaw`, `pitch`/`head_pitch`), else by
+    pai-body's order (pitch 0, yaw 2)."""
+    names = [str(n).lower() for n in state.get("name") or []]
+    yaw = next((i for i, n in enumerate(names) if n.endswith("yaw")), 2)
+    pitch = next((i for i, n in enumerate(names) if n.endswith("pitch")), 0)
+    return yaw, pitch
+
+
+def head_turn_began(messages, after_us, until_us):
+    """When the head began to turn after `after_us` (host time, `recv_us`: `body/joint_states` is stamped on the host's
+    clock, Peter-actor c7964770415): the first sample by `until_us` whose yaw is
+    `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`. The yaw alone: a nod is no turn to someone at
+    the side (Bench M2 (b), 24 Dec: 3 of 4 plays passed on one, the base turning only at 1.6 to 1.8 s). None if it didn't."""
+    states = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
+    before = [m for m in states if m.recv_us <= after_us]
+    if not before:
+        return None
+    yaw, _ = head_joints(before[-1].payload)
+    start = before[-1].payload.get("position") or []
+    if len(start) <= yaw:
+        return None
+    for m in states:
+        if not after_us < m.recv_us <= until_us:
+            continue
+        now = m.payload.get("position") or []
+        if len(now) > yaw and abs(now[yaw] - start[yaw]) * COUNTS_A_RADIAN >= TURN_BEGUN_COUNTS - 1e-6:
+            return m
+    return None
+
+
+# A folded lamp at an arrival (the PM's 04:04 ruling (a), Peter-actor's #12434): the arrival is owed its turn while the
+# person stays, and once the lamp has risen it turns to them. The owed turn ends 10 s after the arrival (`gaze::OWED_US`);
+# the turn begins about 0.5 s after the rise ends, so a turn begun within that plus a grace counts.
+OWED_US = 10_000_000
+OWED_GRACE_US = 2_000_000
+# A face this near the middle of the view (pai-attention's aim, `x` from -1 to 1) is already before the head.
+CENTRED = 0.1
+
+
+def posture_at(messages, at_us):
+    """The lamp's `world/state` posture (`stand`) last said at or before `at_us`, on the scene's clock."""
+    states = [m for m in on(messages, "world/state") if m.at_us <= at_us]
+    return ((states[-1].payload.get("self") or {}).get("posture") or {}).get("stand") if states else None
+
+
+def scene_first_arrival(messages, report, args, requests, which=0):
+    """The first second belongs to the body: on an arrival the light lifts within 1 s. At a lamp that is up, the head turns
+    within 1 s too, after the light. At a folded lamp (ruling (a)), the head turns once the lamp has risen: the lamp is
+    standing within 10 s of the arrival, and its yaw turns after that, within the owed 10 s and a grace.
+    No posture said at all fails: whether the turn was owed can't be told. A face already centred in pai-attention's aim
+    when the lamp stood owes no turn, so none is wanted.
+    The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`.
+    `which`: the arrival to judge, by its place among the scene's arrivals (-1 the last)."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    came = [came[which]]
+    at = came[0].at_us
+    within = BODY_FIRST_US * args.speed
+    light = first_did(messages, "light", at, at + within)
+    report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
+                 "the arrival" if light else "no light begun within 1 s of the arrival")
+    stand = posture_at(messages, at)
+    if not report.check(stand is not None, "posture-known", f"`world/state.self.posture.stand` at the arrival: {stand}"
+                        if stand is not None else "`world/state` says no posture at the arrival, so whether the head was "
+                        "owed its turn can't be told (does `pai-posture` say `body/posture`?)"):
+        return
+    if stand in ("folded", "folding"):
+        report.say("INFO", "folded-at-the-arrival", f"the lamp was {stand}: its head is owed the turn until it rises")
+        risen = next((m for m in on(messages, "world/state") if at < m.at_us <= at + OWED_US
+                      and ((m.payload.get("self") or {}).get("posture") or {}).get("stand") == "standing"), None)
+        if not report.check(risen is not None, "risen-for-them", f"standing {(risen.at_us - at) / 1000:.0f} ms after the "
+                            "arrival" if risen else "the lamp didn't stand within 10 s of the arrival"):
+            return
+        # The rise moves the arm and the head's pitch; the turn to the face is the yaw's, from where the rise left it.
+        head = head_turn_began(messages, risen.recv_us, came[0].recv_us + OWED_US + OWED_GRACE_US)
+        aim = latest_before(messages, "body/gaze_command", risen.at_us + BODY_FIRST_US * args.speed)
+        face = (aim.payload.get("face") or {}) if aim else {}
+        if head is None and isinstance(face.get("x"), (int, float)) and abs(face["x"]) < CENTRED:
+            # The face was already before the risen head: no turn is owed, and none can be seen.
+            report.say("INFO", "head-after-the-rise", f"no turn to see: the face was at {face['x']:.2f} across when the lamp "
+                       f"stood (within {CENTRED}), already before it")
+            return
+        report.check(head is not None, "head-after-the-rise", f"the head turned {(head.recv_us - came[0].recv_us) / 1000:.0f} "
+                     f"ms after the arrival, {(head.recv_us - risen.recv_us) / 1000:.0f} ms after it stood (n={head.n})"
+                     if head else f"no turn of {TURN_BEGUN_COUNTS}+ yaw counts after the rise, within the owed 10 s")
+        return
+    head = head_turn_began(messages, came[0].recv_us, came[0].recv_us + within)
+    late = head or head_turn_began(messages, came[0].recv_us, came[0].recv_us + OWED_US)
+    report.check(head is not None, "head-within-1s", f"the head began to turn {(head.recv_us - came[0].recv_us) / 1000:.0f} ms after the "
+                 f"arrival (n={head.n})" if head
+                 else f"the head didn't turn to them ({TURN_BEGUN_COUNTS}+ yaw counts) within 1 s of the arrival; "
+                 + (f"it turned {(late.recv_us - came[0].recv_us) / 1000:.0f} ms after it (n={late.n})" if late
+                    else "nor in the 10 s after it"))
+    if light and head:
+        # Both on the host's clock: the light's start is its outcome's arrival less how long it took.
+        light_us = light.recv_us - (light.payload.get("took_ms") or 0) * 1000
+        report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
+                     f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
+
+def record_rows(folder):
+    """The day's record, in the order it was kept: (its rows, the hashes named with no text of theirs before them in the
+    same file). A row's words are read here and never printed."""
+    rows, bare = [], set()
+    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl"))):
+        had = set()
+        with open(path) as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue   # a last line cut as the lamp stopped
+                if row.get("what") == "part":
+                    had.add(row.get("is"))
+                    continue
+                bare |= set(re.findall(r'\{"part": "([0-9a-f]+)"\}', json.dumps(row))) - had
+                # What a row says of itself is apart from its facts and words, which may have fields of the same names.
+                rows.append({**(row.get("facts") or {}), **{k: v for k, v in row.items() if k not in ("facts", "words")}})
+    return rows, bare
+
+
+def scene_seam_record(messages, report, args, requests):
+    """The one record of what the lamp does and why (contract 0.124): each program's rows are there; all that the bus shows
+    the lamp asked, did and said is in it; each model's ask has its answer and the facts it was given; and an act leads back
+    to the ask of the model that wanted it. What came in the last 3 s may still have been on its way to the disk."""
+    folder = args.record or ""
+    rows, bare = record_rows(folder)
+    if not report.check(bool(rows), "record-there", f"{len(rows)} rows in the day's record" if rows
+                        else "no day's record: `pai-memory` kept no row (contract 0.124 not built here?)"):
+        return
+    by = {name: sum(row.get("by") == name for row in rows) for name in ("stream", "talker", "act")}
+    for name, count in by.items():
+        report.check(count > 0, f"record-{name}", f"{count} rows of the {name}'s" if count else f"no row of the {name}'s")
+    modes = [oct(os.stat(path).st_mode & 0o777) for path in [folder] + sorted(glob.glob(os.path.join(folder, "day.*")))]
+    report.check(modes[0] == "0o700" and set(modes[1:]) == {"0o600"}, "record-private",
+                 f"the folder is {modes[0]}, its files {', '.join(sorted(set(modes[1:])))}")
+    until = max(m.recv_us for m in messages) - 3_000_000
+    def whole(name, topic, wanted, had, what):
+        lost = [(m, key) for m, key in wanted if key not in had]
+        report.check(bool(wanted) and not lost, name, f"all {len(wanted)} {what} are in the record" if wanted and not lost
+                     else f"{len(lost)} of {len(wanted)} {what} aren't in the record: "
+                     + ", ".join(f"{key} (n={m.n})" for m, key in lost[:6]) if wanted else f"no `{topic}` in the recording")
+    seen = lambda topic: [m for m in on(messages, topic) if m.recv_us <= until]
+    kept = lambda what: [row for row in rows if row.get("what") == what]
+    whole("asks-in-record", "act/request", [(m, m.payload.get("id")) for m in seen("act/request")],
+          {row["id"] for row in kept("turn")}, "asks of `pai-act`")
+    whole("ends-in-record", "robot/outcome", [(m, f"{m.payload.get('ask')} {m.payload.get('outcome')}")
+                                              for m in seen("robot/outcome")],
+          {f"{row['id']} {row.get('outcome')}" for row in kept("did")}, "ends of acts")
+    whole("lines-in-record", "voice/line", [(m, m.payload.get("ask") or m.payload.get("answers") or "voice")
+                                            for m in seen("voice/line")], {row["id"] for row in kept("said")}, "lines it said")
+    asked = {(row["id"], row.get("round", 1)) for row in kept("asked")}
+    answered = {(row["id"], row.get("round", 1)) for row in kept("answered")}
+    last = max(row["at_ms"] for row in rows) - 10_000   # an ask of the last seconds may not have ended yet
+    open_ = sorted({(row["id"], row.get("round", 1)) for row in kept("asked") if row["at_ms"] <= last} - answered)
+    report.check(bool(asked) and not open_, "asked-answered", f"each of the {len(asked)} asks of a model has its answer"
+                 if asked and not open_ else f"{len(open_)} of {len(asked)} asks have no answer: "
+                 + ", ".join(f"{name} round {n}" for name, n in open_[:6]) if asked else "no ask of a model in the record")
+    facts = {row["id"] for row in kept("facts")}
+    # A step asked before there was any `world/state` had none to be told from.
+    first = min((m.at_us for m in on(messages, "world/state")), default=0)
+    without = sorted({row["id"] for row in kept("asked") if row["at_us"] >= first} - facts)
+    report.check(bool(asked) and not without, "asked-with-facts", "each answer has the facts it was told from" if asked and
+                 not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
+    # The way back: an act's id begins with its step's or decision's (`4520-0`, `d-9-a1`), whose own rows say the rest.
+    askers = {name for name, _ in asked}
+    mine = {row["id"] for row in kept("turn") if row.get("from") in ("thought", "talk")}
+    adrift = sorted(name for name in mine if name.rsplit("-", 1)[0] not in askers)
+    report.check(bool(mine) and not adrift, "way-back", f"each of the {len(mine)} acts a model wanted leads back to its ask"
+                 if mine and not adrift else f"{len(adrift)} of {len(mine)} lead nowhere: {', '.join(adrift[:6])}" if mine
+                 else "no act of a model's in the record")
+    report.check(not bare, "parts-there", "each long text a row names is in its file" if not bare
+                 else f"{len(bare)} long texts are named and not there")
+
+
+def scene_first_arrival_awake(messages, report, args, requests):
+    """An arrival at a lamp already up (the bar's own case): he sat, left and came back while it still stood. The lamp is
+    standing at the return, and the light lifts, then the head turns, each begun within 1 s of it."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came[1:], "came-back", "a second `world/events` arrival, the return"):
+        return
+    back = came[-1]
+    stand = posture_at(messages, back.at_us)
+    if not report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}"):
+        return
+    scene_first_arrival(messages, report, args, requests, which=-1)
+    # A lamp that breathes never holds still, so the body can place a face only by when its picture was taken (0.125).
+    # A build whose eyes say no age yet owes none: said, not judged.
+    looks = [m for m in on(messages, "humans/faces/tracked") if m.payload.get("faces") and m.recv_us >= back.recv_us]
+    if not any("age_ms" in m.payload for m in looks):
+        report.say("INFO", "aim-says-age", "the eyes don't say how old their picture is (before 0.125)")
+        return
+    aims = [m for m in on(messages, "body/gaze_command") if m.payload.get("face") and m.recv_us >= back.recv_us
+            and m.source == "attention"]   # a skill's look has no picture
+    # A camera that gave one look no time: the aim from that look rightly has none (Reviewer 1).
+    bare = [m for m in aims if "age_ms" not in m.payload
+            and "age_ms" in (latest_before(messages, "humans/faces/tracked", m.at_us) or m).payload]
+    report.check(bool(aims) and not bare, "aim-says-age", f"all {len(aims)} aims say how old their picture is" if aims and
+                 not bare else f"{len(bare)} of {len(aims)} aims don't say how old their picture is, first at {ns(bare)}"
+                 if aims else "no aim at a face after the return")
+
+
+def scene_first_look(messages, report, args, requests):
+    """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
+    looks = events(messages, "facing")
+    came = events(messages, "arrived", "face_came")
+    later = [m for m in looks if not came or m.at_us > came[0].at_us + 5_000_000]
+    if not need(report, later, "looked", "`world/events` `facing` after the arrival settled"):
+        return
+    at = later[0].at_us
+    light = first_did(messages, "light", at, at + BODY_FIRST_US * args.speed)
+    report.check(light is not None, "light-on-a-look", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
+                 "the look" if light else "no light begun within 1 s of the look")
+
+
+def scene_first_hey(messages, report, args, requests):
+    """Hey Lamp gives words: the line is answered, spoken within 3 s."""
+    answered_line(messages, report, args.line, requests)
+
+
+def scene_first_stop(messages, report, args, requests):
+    """Stop stops: "Hey Lamp, stop." while the lamp is speaking, and the voice stops within 1 s and says nothing
+    more: a stop is met with silence, never with a line about stopping (the PM's 11:35 on #12464)."""
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not need(report, stops, "the-stop", "a heard \"stop\""):
+        return
+    at = stops[0].at_us
+    states = on(messages, "voice/state")
+    at_n = stops[0].n
+    speaking_then = [m for m in states if m.n < at_n]   # by the bus's order (World c7982069339)
+    was = bool(speaking_then) and speaking_then[-1].payload.get("state") == "speaking"
+    report.check(was, "speaking-at-the-stop", "the voice was speaking when stop was heard" if was
+                 else "the voice wasn't speaking at the stop, so the scene shows nothing")
+    verdicts = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "stop" and abs(m.at_us - at) <= 2_000_000]
+    report.check(bool(verdicts), "verdict-stop", f"`call/verdict` kind stop at {ns(verdicts)}" if verdicts
+                 else "no `call/verdict` kind stop within 2 s of the stop (Hearing's shape, c7976639221)")
+    after = [m for m in states if m.n > at_n]
+    quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
+                 f"the voice was {quiet.payload.get('state')} {max(0, quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
+                 else "the voice never stopped after the stop")
+    # Each time it begins to speak again: `voice/state` is said again every second, so only a change to speaking counts.
+    again = [m for before, m in zip(after, after[1:]) if quiet and before.at_us >= quiet.at_us
+             and before.payload.get("state") != "speaking" and m.payload.get("state") == "speaking"
+             and m.at_us - at <= UNANSWERED_FOR_US]
+    report.check(not again, "stays-stopped", "nothing spoken in the 10 s after" if not again
+                 else f"speaking again at n={again[0].n}")
+
+
+def scene_first_unnamed(messages, report, args, requests):
+    """A line with no name from someone looking away is heard, not answered (no noise, the product owner, 23 Dec 07:40):
+    `hearing/line` with no call, no decision on it, nothing said."""
+    lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
+    if not need(report, lines, "the-line", "a heard line with no name"):
+        return
+    line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and not looked_back(world), "looked-away",
+                 "the speaker wasn't facing the lamp at the line" if world is not None and not looked_back(world)
+                 else "the speaker faced the lamp at the line (or no `world/state`): the scene doesn't make the case")
+    heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
+    if need(report, heard, "heard", "`hearing/line` for it"):
+        opened = [m for m in [heard[0]] + verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
+        report.check(not opened, "not-called", f"neither `hearing/line` nor `call/verdict` called it ({heard[0].payload.get('called')})"
+                     if not opened else f"called: {[m.payload.get('called') for m in opened]} ({ns(opened)})")
+    until = line.at_us + UNANSWERED_FOR_US
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
+    report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
+    report.check(not said, "nothing-said", "nothing spoken in the 10 s after it" if not said else f"speaking at {ns(said)}")
+
+
+def scene_first_two_talking(messages, report, args, requests):
+    """Two people talking to each other: a glance, no butting in. Each line with no name is heard, never called or decided on,
+    and nothing is said from the first until he calls the lamp; the stream's one glance plays; then the call is answered in 3 s."""
+    lines = heard_lines(messages)
+    named = [m for m in lines if re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
+    theirs = [m for m in lines if m not in named and (not named or m.at_us < named[0].at_us)]
+    if not report.check(len(theirs) >= 3 and bool(named), "the-talk", f"{len(theirs)} line(s) with no name, then a call: {bool(named)}"):
+        return
+    first, call = theirs[0].at_us, named[0].at_us
+    faced = [m for m in theirs if (w := latest_before(messages, "world/state", m.at_us)) is None or looked_back(w)]
+    report.check(not faced, "looked-away", "he faced away from the lamp at each line" if not faced
+                 else f"he faced the lamp (or no `world/state`) at {ns(faced)}: the scene doesn't make the case")
+    opened = [m for line in theirs for m in verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
+    report.check(not opened, "not-called", "no line of theirs was taken as a call" if not opened else f"called at {ns(opened)}")
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and first <= m.at_us < call]
+    report.check(not decided, "not-answered", "no decision on their lines" if not decided else f"decided at {ns(decided)}")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and first <= m.at_us < call]
+    report.check(not said, "no-butting-in", "nothing spoken while they talked" if not said else f"speaking at {ns(said)}")
+    moves = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body" and first <= m.at_us < call]
+    did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"}
+    played = [m for m in moves if m.payload.get("id") in did]
+    report.check(len(moves) == 1 and len(played) == 1, "one-glance", f"{len(moves)} move(s) asked while they talked, {len(played)} played")
+    spoke = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= call), None)
+    ms = (spoke.at_us - call) / 1000 if spoke else None
+    report.check(ms is not None and ms <= ANSWER_MS * args.speed, "answers-when-called",
+                 f"called, it spoke after {ms:.0f} ms (at most {ANSWER_MS})" if spoke else "called, it never spoke")
+
+
+def called_of(messages, line):
+    """What called a `hearing/line`: `pai-call`'s settled verdict on it where there is one (contract 0.114: the line itself then
+    says only facts, no call by the window), else what the line says."""
+    said = [m for m in on(messages, "call/verdict") if m.payload.get("settled") is True and m.payload.get("line") == line.payload.get("line")]
+    return (said[0] if said else line).payload.get("called") or {}
+
+
+def verdicts_for(messages, line):
+    """`pai-call`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
+    voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
+    ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000}
+    return [m for m in on(messages, "call/verdict") if m.payload.get("line") in ids]
+
+
+def scene_first_faced(messages, report, args, requests):
+    """A line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464 c7973734644): the
+    stream's listening says it's for the lamp and the speaker faces it, so `pai-call` calls it, the talker decides on it,
+    and the lamp's words begin within 3 s of the line's end."""
+    lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+|hi\s+|hello\s+)?lamp\b", m.payload["text"].lower())]
+    if not need(report, lines, "the-line", "a heard line with no name"):
+        return
+    line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and looked_back(world), "faced",
+                 "the speaker faced the lamp at the line" if world is not None and looked_back(world)
+                 else "the speaker wasn't facing the lamp at the line: the scene doesn't make the case")
+    # The judge is the stream's step told of the line: what it is told of him facing the lamp, with the words (the owner's plain
+    # question, looked straight at the lamp and unanswered, 24 Dec 16:00).
+    words = line.payload["text"].lower().strip(" ?.")
+    judge = next((r for r in args.thought_requests or [] if any(words in t for t in texts(r, newest=True))), None)
+    if report.check(judge is not None, "judge-told", "a step of the stream was told the line's words" if judge
+                    else "no step of the stream was told the line's words"):
+        faced = any("faced_line" in t for t in texts(judge, newest=True))
+        report.check(faced, "judge-told-faced", "the same step was told that he faced the lamp at it" if faced
+                     else "that step wasn't told that he faced the lamp at it")
+    verdicts = verdicts_for(messages, line)
+    called = [m for m in verdicts if (m.payload.get("called") or {}).get("open")]
+    report.check(bool(called), "called", f"`call/verdict` called it: {called[0].payload.get('called')}" if called
+                 else f"`call/verdict` never called it ({[m.payload.get('called') for m in verdicts]})")
+    until = line.at_us + ANSWER_MS * 1000
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
+    report.check(bool(decided), "decided", f"the talker decided on it at n={decided[0].n}" if decided
+                 else "the talker decided nothing on it within 3 s")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
+    report.check(bool(said), "answered-within-3s", f"its words began {(said[0].at_us - line.at_us) / 1000:.0f} ms after the line"
+                 if said else "nothing spoken within 3 s of the line")
+
+
+def scene_first_rest(messages, report, args, requests):
+    """Two minutes of silence and it rests: nothing said in them, and no move or light in their last 30 s."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    # Scene time: the scene's own clock already runs at its speed, so these spans are not scaled.
+    start = came[0].at_us + 10_000_000
+    end = start + QUIET_FOR_US
+    if not report.check(bool(messages) and messages[-1].at_us >= end, "two-minutes", "the recording holds the two minutes"):
+        return
+    said = [m for m in voice_did(messages) if start <= m.at_us <= end]
+    report.check(not said, "nothing-said", "nothing spoken in the two minutes" if not said else f"spoken at {ns(said)}")
+    acts = [m for m in on(messages, "robot/outcome") if m.payload.get("who") in ("body", "light")
+            and m.payload.get("outcome") == "did" and end - REST_SHOWN_US <= m.at_us <= end]
+    report.check(not acts, "rests", "no move or light in the last 30 s" if not acts
+                 else f"{len(acts)} act(s) in the last 30 s ({[m.payload.get('what') for m in acts[:4]]})")
+    clock = [m for m in steps(messages) if start <= m.at_us <= end]
+    if clock:
+        busy = [m for m in clock if m.payload.get("actions")]
+        report.say("PASS" if len(busy) <= 2 else "WARN", "steps-rest",
+                   f"{len(clock)} steps in the two minutes, {len(busy)} with actions")
+
+# Awake and asleep, one rule (PM 08:09, #12464): asleep 15 minutes after the last person goes, never by the clock.
+SLEEP_AFTER_US = 15 * 60_000_000
+SLEEP_EARLY_US = 30_000_000    # the scene's leave, and `world/events`' `left` after it, are a few seconds apart
+SLEEP_LATE_US = 120_000_000    # `pai-mood` says its state on a change and on its own beat
+WAKE_WITHIN_US = 3_000_000
+
+
+def moods(messages):
+    """(at_us, asleep), in time order, from `thought/state` alone (PM 09:08: `pai-thought` keeps the one sleep rule and
+    says awake or asleep). `mood/state` is read only in a recording with no `thought/state` at all (a branch from before
+    the rule moved): mixed in, `pai-mood`'s sleep would pass a `pai-thought` that never sleeps or never wakes."""
+    found = []
+    for m in on(messages, "thought/state"):
+        said = m.payload.get("asleep") if isinstance(m.payload.get("asleep"), bool) else m.payload.get("state")
+        if said in (True, False, "asleep", "awake"):
+            found.append((m.at_us, said in (True, "asleep")))
+    if not found:
+        found = [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
+    return sorted(found)
+
+
+def awake_while_there(messages, report, came, went):
+    there = [(at, asleep) for at, asleep in moods(messages) if came.at_us + 2_000_000 <= at <= went.at_us]
+    slept = [at for at, asleep in there if asleep]
+    report.check(bool(there) and not slept, "awake-with-someone",
+                 f"{len(there)} `thought/state` while they were there, all awake" if there and not slept
+                 else "no `thought/state` while they were there" if not there
+                 else f"asleep with someone there at {[round((at - came.at_us) / 1e6, 1) for at in slept[:4]]} s after the arrival")
+
+
+def fell_asleep(messages, report, went, until_us=None):
+    """The first `thought/state` asleep after `went`, checked 15 minutes later, give or take; its time, or None."""
+    after = [at for at, asleep in moods(messages) if asleep and at > went.at_us and (until_us is None or at < until_us)]
+    if not after:
+        report.check(False, "asleep-after-15min", "never asleep after they left")
+        return None
+    gap = after[0] - went.at_us
+    report.check(SLEEP_AFTER_US - SLEEP_EARLY_US <= gap <= SLEEP_AFTER_US + SLEEP_LATE_US, "asleep-after-15min",
+                 f"asleep {gap / 60e6:.1f} min after the last person left (15 wanted)")
+    return after[0]
+
+
+def no_thought_asleep(messages, report, slept_us, until_us):
+    thought = [m for m in steps(messages) if slept_us < m.at_us < until_us]
+    report.check(not thought, "no-thought-asleep", "no `thought/step` while asleep" if not thought
+                 else f"{len(thought)} step(s) while asleep ({ns(thought[:3])})")
+
+
+def scene_sleep_quiet(messages, report, args, requests):
+    """Someone around: awake and the stream thinks. Nobody for 15 minutes: asleep, and no step after. Not by the clock."""
+    came, went = events(messages, "arrived", "face_came"), events(messages, "left")
+    if not (need(report, came, "arrived", "`world/events` arrival") and need(report, went, "left", "`world/events` leaving")):
+        return
+    awake_while_there(messages, report, came[0], went[-1])
+    thought = [m for m in steps(messages) if came[0].at_us <= m.at_us <= went[-1].at_us]
+    report.check(len(thought) >= 2, "thinks-with-someone", f"{len(thought)} step(s) while they were there")
+    slept = fell_asleep(messages, report, went[-1])
+    if slept is not None:
+        no_thought_asleep(messages, report, slept + 1_000_000, messages[-1].at_us + 1)
+
+
+scene_sleep_afternoon = scene_sleep_night = scene_sleep_quiet
+
+
+def scene_sleep_wakes(messages, report, args, requests):
+    """Asleep 15 minutes after they leave, and awake, with a step, within 3 s of their return."""
+    came, went = events(messages, "arrived", "face_came"), events(messages, "left")
+    if not (need(report, came, "arrived", "`world/events` arrival") and need(report, went, "left", "`world/events` leaving")):
+        return
+    back = [m for m in came if m.at_us > went[0].at_us]
+    if not report.check(bool(back), "came-back", "a second arrival, after the leaving" if back else "no arrival after the leaving"):
+        return
+    slept = fell_asleep(messages, report, went[0], back[0].at_us)
+    if slept is None:
+        return
+    no_thought_asleep(messages, report, slept + 1_000_000, back[0].at_us)
+    woke = [at for at, asleep in moods(messages) if not asleep and back[0].at_us <= at <= back[0].at_us + WAKE_WITHIN_US]
+    report.check(bool(woke), "wakes-within-3s", f"awake {(woke[0] - back[0].at_us) / 1e3:.0f} ms after the return" if woke
+                 else "no awake `thought/state` within 3 s of the return")
+    stepped = [m for m in steps(messages) if back[0].at_us <= m.at_us <= back[0].at_us + WAKE_WITHIN_US]
+    report.check(bool(stepped), "steps-on-wake", f"a step {(stepped[0].at_us - back[0].at_us) / 1e3:.0f} ms after the return"
+                 if stepped else "no `thought/step` within 3 s of the return")
+    fresh_on_wake(report, args.thought_requests, came[0].at_us, slept, back[0].at_us)
+
+
+ALONE_REST_LEAST = 0.9   # the done bar's rest share, alone
+ALONE_GAP_MOST_US = 120_000_000   # the longest the stream may go without a step while alone and awake
+
+
+def scene_alone_awake(messages, report, args, requests):
+    """Alone for 40 minutes after he leaves (sleep parked): never asleep, still stepping, resting at least 90% of the
+    steps, and no talk to nobody."""
+    went = events(messages, "left")
+    if not need(report, went, "left", "`world/events` leaving"):
+        return
+    start, end = went[0].at_us, scene_end(messages)[-1].at_us
+    slept = [at for at, asleep in moods(messages) if asleep and at >= start]
+    report.check(not slept, "stays-awake", "awake all through the time alone" if not slept
+                 else f"asleep {(slept[0] - start) / 1e6 / 60:.0f} min after he left")
+    alone = [m for m in steps(messages) if start < m.at_us <= end]
+    times = [start] + [m.at_us for m in alone] + [end]
+    gap = max(b - a for a, b in zip(times, times[1:]))
+    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US * args.speed, "keeps-thinking",
+                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6 / args.speed:.0f} s (scene time)" if alone
+                 else "no step while alone")
+    rest = [m for m in alone if not (m.payload.get("actions") or [])]
+    share = len(rest) / len(alone) if alone else 0
+    report.check(share >= ALONE_REST_LEAST, "rests-alone", f"{len(rest)} of {len(alone)} step(s) alone rested ({100 * share:.0f}%)")
+    talk = [m for m in alone for a in (m.payload.get("actions") or []) if a.get("kind") == "talk"]
+    report.check(not talk, "no-talk-alone", "nothing said to nobody" if not talk else f"{len(talk)} talk action(s) with nobody there")
+
+
+def chat_length(request):
+    return len((request.get("body") or {}).get("messages") or [])
+
+
+def fresh_on_wake(report, requests, came_us, slept_us, back_us):
+    """Each wake starts a fresh conversation (#12537, the product owner's one sleep rule): the stream's first ask after
+    the return is no longer than its first ask after the first arrival, and shorter than its last ask before sleep."""
+    if not requests:
+        return
+    timed = [r for r in requests if r.get("scene_us") is not None]
+    first = next((r for r in timed if r["scene_us"] >= came_us), None)
+    before = [r for r in timed if came_us <= r["scene_us"] < slept_us]
+    after = next((r for r in timed if r["scene_us"] >= back_us), None)
+    if not (first and before and after):
+        report.check(False, "fresh-on-wake", "no ask of the stream's model before the sleep and after the return to compare")
+        return
+    fresh, grown, woke = chat_length(first), chat_length(before[-1]), chat_length(after)
+    report.check(woke <= fresh and woke < grown, "fresh-on-wake",
+                 f"the first ask after the return has {woke} message(s): the first after the arrival had {fresh}, "
+                 f"the last before sleep {grown}")
+
+
+def scene_sleep_muted(messages, report, args, requests):
+    """Muted with someone in view: awake, and the stream steps on through the muted minutes."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    muted = [m for m in on(messages, "world/state") if m.payload.get("muted") is True]
+    if not report.check(bool(muted), "muted", f"`world/state` muted from {ns(muted[:1])}" if muted
+                        else "`world/state` never says muted (the scene's `mute`)"):
+        return
+    start, end = muted[0].at_us, messages[-1].at_us
+    slept = [at for at, asleep in moods(messages) if asleep and start <= at <= end]
+    report.check(not slept, "awake-muted", "awake through the muted span" if not slept
+                 else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
+    thought = [m for m in steps(messages) if start <= m.at_us <= end]
+    least = int((end - start) / RHYTHM_SLOWEST_US) - 1
+    report.check(len(thought) >= max(least, 1), "thinks-muted",
+                 f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+
+
+# The shared action layer's fixed rank (PM 09:39, 10:05 and 10:23): lower number wins a device. `act/request`'s
+# `from` and `kind` give it: 1 stop and safety, 2 the SDK (a developer's program; the phone app's few controls sit
+# here too), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing.
+RANK = {"stop": 1, "sdk": 2, "app": 2, "attention": 3, "talk": 4, "thought": 5, "skill": 5, "expression": 6}
+COLLIDE_US = 3_000_000
+
+
+def act_kind(request):
+    """The act's kind: #12568's nested `action.kind` (the record's own `StepAction`, PM 10:46), or a flat `kind`."""
+    p = request.payload
+    return (p.get("action") or {}).get("kind") or p.get("kind")
+
+
+def rank_of(request):
+    p = request.payload
+    if act_kind(request) == "stop" or p.get("from") == "stop":
+        return 1
+    return RANK.get(p.get("from"), 9)
+
+
+def spans(messages, who):
+    """(start_us, end_us, ask, went) of each `robot/outcome` of `who`, from its start (`at_us` less `took_ms`)."""
+    out = []
+    for m in on(messages, "robot/outcome"):
+        if m.payload.get("who") == who and m.payload.get("outcome") in ("did", "cut"):
+            out.append((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, m.payload.get("ask"), m.payload.get("outcome")))
+    return sorted(out)
+
+
+def scene_act_rank(messages, report, args, requests):
+    """A call, a stream move and breathing collide on the head: `pai-act` gives the turn to him (attention, rank 3), the
+    stream's nod (thought, 5) and the breathing (expression, 6) wait or are cut, and the head never runs two at once."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    t0 = came[0].at_us
+    asks = [m for m in on(messages, "act/request") if t0 - 1_000_000 <= m.at_us <= t0 + COLLIDE_US
+            and (act_kind(m) == "body" or m.payload.get("from") == "attention")]
+    froms = {m.payload.get("from") for m in asks}
+    if not report.check({"attention", "thought"} <= froms, "collide",
+                        f"`act/request` for the head from {sorted(f for f in froms if f)} within 3 s of the arrival "
+                        "(the turn to him and the stream's nod both wanted)"):
+        return
+    by_id = {m.payload.get("id"): m for m in on(messages, "act/request")}
+    body = [s for s in spans(messages, "body") if s[2] in by_id]
+    turn = [s for s in body if by_id[s[2]].payload.get("from") == "attention" and s[1] >= t0]
+    report.check(any(s[3] == "did" for s in turn), "turn-did", f"the turn to him `did` ({len(turn)} turn(s) ended)" if turn
+                 else "no `robot/outcome` for attention's turn")
+    overlap = [(a[2], b[2]) for a, b in zip(body, body[1:]) if b[0] < a[1] - ROUNDING_US]
+    report.check(not overlap, "one-at-a-time", "the head ran one ask at a time" if not overlap
+                 else f"{len(overlap)} pair(s) of asks ran on the head at once: {overlap[:3]}")
+    if turn:
+        first = min(s[0] for s in turn)
+        under = [s for s in body if rank_of(by_id[s[2]]) > RANK["attention"] and s[0] < first < s[1] and s[3] != "cut"]
+        report.check(not under, "rank-holds", "nothing of lower rank ran on through the turn" if not under
+                     else f"{len(under)} lower ask(s) ran on through the turn: {[(by_id[s[2]].payload.get('from'), s[2]) for s in under[:3]]}")
+        breaths = [s for s in body if by_id[s[2]].payload.get("from") == "expression" and s[0] < first < s[1]]
+        report.check(all(s[3] == "cut" for s in breaths), "breathing-yields",
+                     f"{len(breaths)} breath(s) under way at the turn, each cut" if breaths else "no breath under way at the turn")
+        nod = [s for s in body if by_id[s[2]].payload.get("from") == "thought" and s[1] >= t0]
+        report.check(not nod or all(s[3] == "cut" or s[0] >= first for s in nod), "nod-waits",
+                     "the stream's nod didn't start before the turn" if not nod or all(s[3] == "cut" or s[0] >= first for s in nod)
+                     else f"the stream's nod started {(first - min(s[0] for s in nod)) / 1e3:.0f} ms before the turn")
+
+
+TURN_LOOK_US = 5_000_000   # a step's ask after what it answers
+CUT_WITHIN_US = 1_000_000
+
+
+def act_what(request):
+    p = request.payload
+    return str((p.get("action") or {}).get("what") or p.get("what") or "").strip().lower()
+
+
+def scene_act_turns(messages, report, args, requests):
+    """The rank decides (the PM's 14:47, Quiet 2's #12651): a turn to someone takes the head from the stream's moves, and
+    each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival is passed `busy`.
+    (2) A call half a second into the stream's lean cuts it, and the turn to him (`attention-…`) gets its outcome. (3) A stop
+    cuts the move under way, and what follows it in the same step is passed `before_ended`. Then the counts by rank."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    turns = {}
+    for m in on(messages, "act/turns"):
+        turns.setdefault(m.payload.get("id"), []).append(m)
+    went = {}
+    for m in on(messages, "robot/outcome"):
+        went.setdefault(m.payload.get("ask"), m)
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+
+    def stream_ask(word, after_us, within_us=TURN_LOOK_US, cause=None):
+        return next((m for m in asks if after_us <= m.at_us <= after_us + within_us * args.speed and act_what(m).startswith(word)
+                     and (cause is None or m.payload.get("cause") == cause)), None)
+
+    def told(m):
+        ts = turns.get(m.payload.get("id")) or []
+        return ", ".join(f"{t.payload.get('turn')}" + (f" ({t.payload.get('why')})" if t.payload.get("why") else "") for t in ts) or "no turn"
+
+    # (1) The glance inside the turn to the arrival.
+    came = events(messages, "arrived", "face_came")
+    if need(report, came, "arrived", "`world/events` arrival"):
+        glance = stream_ask("glance", came[0].at_us - 1_000_000)
+        if need(report, [glance] if glance else [], "glance-asked", "the stream's glance on `act/request` after the arrival"):
+            passed = [t for t in turns.get(glance.payload.get("id")) or [] if t.payload.get("turn") == "passed"
+                      and t.payload.get("why") == "busy"]
+            report.check(bool(passed), "glance-passed-busy", f"the glance inside the turn to the arrival: {told(glance)}")
+
+    # (2) The call cuts the lean.
+    laughs = events(messages, "laughed")
+    if need(report, laughs, "laughed", "`world/events` laughed"):
+        lean = stream_ask("lean", laughs[0].at_us)
+        if need(report, [lean] if lean else [], "lean-asked", "the stream's lean on `act/request` after the laugh"):
+            call = next((m for m in on(messages, "name/heard") if m.at_us >= lean.at_us), None)
+            if need(report, [call] if call else [], "the-call", "a `name/heard` after the lean was asked"):
+                out = went.get(lean.payload.get("id"))
+                cut = out is not None and out.payload.get("outcome") == "cut" and 0 <= out.at_us - call.at_us <= CUT_WITHIN_US * args.speed
+                report.check(cut, "lean-cut-by-call", f"the lean ({told(lean)}) cut {(out.at_us - call.at_us) / 1000:.0f} ms after "
+                             "the call" if cut else f"the lean ({told(lean)}) ended "
+                             + (f"`{out.payload.get('outcome')}` {(out.at_us - call.at_us) / 1000:.0f} ms after the call" if out else "with no outcome"))
+                attends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask", "")).startswith("attention-")
+                           and m.at_us >= call.at_us]
+                report.check(bool(attends), "turned-to-him", f"the turn to him ended `{attends[0].payload.get('outcome')}` "
+                             f"{(attends[0].at_us - call.at_us) / 1000:.0f} ms after the call" if attends
+                             else "no outcome for an `attention-…` ask after the call")
+
+    # (3) The stop cuts the move under way and passes what follows.
+    away = events(messages, "facing_away")
+    if need(report, away, "looked-away", "`world/events` facing_away"):
+        nod = stream_ask("nod", away[0].at_us)
+        if need(report, [nod] if nod else [], "nod-asked", "the stream's nod on `act/request` after he looked away"):
+            moves = [nod] + [m for m in asks if m.payload.get("cause") == nod.payload.get("cause") and m.n > nod.n]
+            stops = on(messages, "gate/stop") + on(messages, "stop/heard")
+            stop = next((m for m in stops if m.at_us >= nod.at_us), None)
+            early = max((m.at_us for m in stops if away[0].at_us <= m.at_us < nod.at_us), default=None)
+            if stop is None and early is not None:
+                report.check(False, "the-stop", f"the scene's stop came {(nod.at_us - early) / 1000:.0f} ms before the nod was "
+                             f"asked, {(nod.at_us - away[0].at_us) / 1000:.0f} ms after he looked away: the scene's timing, not the lamp")
+            elif need(report, [stop] if stop else [], "the-stop", "a `gate/stop` or `stop/heard` after the nod was asked"):
+                outs = [(m, went.get(m.payload.get("id"))) for m in moves]
+                under = next((k for k, (m, o) in enumerate(outs) if o is not None and o.payload.get("outcome") == "cut"
+                              and 0 <= o.at_us - stop.at_us <= CUT_WITHIN_US * args.speed), None)
+                report.check(under is not None, "stop-cuts", f"the stop cut the {act_what(moves[under])} "
+                             f"{(outs[under][1].at_us - stop.at_us) / 1000:.0f} ms after it" if under is not None
+                             else "no move of the step cut within 1 s of the stop: " + "; ".join(
+                                 f"{act_what(m)} {o.payload.get('outcome') if o else 'no outcome'} ({told(m)})" for m, o in outs))
+                if under is not None:
+                    rest = moves[under + 1:]
+                    ok = all(any(t.payload.get("turn") == "passed" and t.payload.get("why") in ("before_ended", "held")
+                                 for t in turns.get(m.payload.get("id")) or []) for m in rest)
+                    report.check(ok, "rest-passed", "nothing followed the cut move" if not rest else
+                                 "; ".join(f"the {act_what(m)} after it: {told(m)}" for m in rest))
+
+    # The counts, by rank.
+    count = Counter()
+    for ts in turns.values():
+        for t in ts:
+            count[(t.payload.get("from"), t.payload.get("turn"), t.payload.get("why"))] += 1
+    report.check(True, "turn-counts", "; ".join(f"{f or '?'} {turn}" + (f" ({why})" if why else "") + f" {n}"
+                                                for (f, turn, why), n in sorted(count.items(), key=lambda kv: (RANK.get(kv[0][0], 9), str(kv[0])))))
+
+
+# The speech split (the PM's 15:26 on #12464): which model heard each line, on the names proposed to Builder 2b. One
+# place to rename them once the split is built.
+HEARD_BY = "heard_by"          # hearing/line: "deepgram" | "parakeet" | "typed"
+REREAD = "reread"              # hearing/line: {by: "deepgram", from_us, took_ms} | null, a line called with no name
+STT_TOPIC = "voice/stt"        # {model: "deepgram" | "parakeet" | null, open: bool, why}, on change
+REREAD_MOST_MS = 1000          # "about half a second" more, with room
+SPLIT_ANSWER_US = 3_000_000
+
+
+def split_lines(messages):
+    """The final `hearing/line` of each line, in order."""
+    seen, out = set(), []
+    for m in on(messages, "hearing/line"):
+        if m.payload.get("final") is False or m.payload.get("line") in seen:
+            continue
+        seen.add(m.payload.get("line"))
+        out.append(m)
+    return out
+
+
+def by(m):
+    return m.payload.get(HEARD_BY)
+
+
+def deepgram_open(messages):
+    """[(start, end)] while `voice/stt` says Deepgram is open."""
+    spans, start = [], None
+    for m in on(messages, STT_TOPIC):
+        on_ = m.payload.get("model") == "deepgram" and m.payload.get("open", True)
+        if on_ and start is None:
+            start = m.at_us
+        elif not on_ and start is not None:
+            spans.append((start, m.at_us)); start = None
+    if start is not None:
+        spans.append((start, float("inf")))
+    return spans
+
+
+def split_answer(messages, line, lines):
+    """When the answer to `line` began, or None: a `mind/decision` that speaks before the next line, then the voice."""
+    later = [m for m in lines if m.n > line.n]
+    until = later[0].at_us if later else float("inf")
+    said = any(m.payload.get("said") for m in on(messages, "mind/decision") if line.at_us <= m.at_us < until)
+    began = [at for o in voice_did(messages) for at in [words_began(messages, o)] if at is not None and line.at_us < at < until]
+    return began[0] if said and began else None
+
+
+def split_need_fields(report, lines):
+    known = [m for m in lines if by(m)]
+    return report.check(bool(known), "heard-by", f"{len(known)} of {len(lines)} line(s) say `{HEARD_BY}`" if known else
+                        f"no `hearing/line` says `{HEARD_BY}`: the build has no speech split yet")
+
+
+def split_called(messages, report, args, why, model="deepgram", within_us=SPLIT_ANSWER_US):
+    """A line called `why` is heard by `model` and answered in time; the common rows 1, 2, 3, 10 and 11."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return None
+    called = [m for m in lines if called_of(messages, m).get("why") == why]
+    if not need(report, called, f"called-{why}", f"a `hearing/line` called by `{why}`"):
+        return None
+    line = called[0]
+    report.check(by(line) == model, f"heard-by-{model}", f"the called line heard by `{by(line)}`")
+    began = split_answer(messages, line, lines)
+    report.check(began is not None and began - line.at_us <= within_us * args.speed, "answered",
+                 f"answered {(began - line.at_us) / 1000:.0f} ms after the line" if began is not None else "no answer spoken")
+    return line
+
+
+def scene_split_hey(messages, report, args, requests):
+    split_called(messages, report, args, "name")
+
+
+def scene_split_tap(messages, report, args, requests):
+    split_called(messages, report, args, "touch")
+
+
+def scene_split_reply(messages, report, args, requests):
+    split_called(messages, report, args, "window")
+
+
+def scene_split_deepgram_down(messages, report, args, requests):
+    """Row 10: Deepgram unreachable, Parakeet's words still answer, and nothing hangs."""
+    split_called(messages, report, args, "name", model="parakeet")
+
+
+def scene_split_parakeet_down(messages, report, args, requests):
+    split_called(messages, report, args, "name")
+
+
+def split_reread(messages, report, args, whole=False):
+    """Rows 4 and 6: a line called with no name is heard by Parakeet, re-read by Deepgram from before its start, at most
+    about a second more, and answered."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    unnamed = [m for m in lines if called_of(messages, m).get("why") not in ("name", "touch", "computer")]
+    reread = [m for m in unnamed if (m.payload.get(REREAD) or {}).get("by") == "deepgram"]
+    if not need(report, reread, "reread", "a line with no name re-read by Deepgram"):
+        return
+    line = reread[0]; r = line.payload[REREAD]
+    report.check(by(line) == "parakeet", "heard-by-parakeet", f"the line first heard by `{by(line)}`")
+    took = r.get("took_ms")
+    report.check(took is not None and took <= REREAD_MOST_MS, "reread-wait", f"the re-read took {took} ms (about 500 wanted)")
+    start = line.payload.get("start_us")
+    if whole:
+        report.check(start is not None and line.at_us - start >= 10_000_000 * args.speed, "long-line",
+                     f"the line ran {(line.at_us - start) / 1e6:.1f} s" if start is not None else "no `start_us` on the line")
+    report.check(start is not None and r.get("from_us") is not None and r["from_us"] <= start, "reread-whole",
+                 f"the re-read began {(start - r['from_us']) / 1000:.0f} ms before the line" if start is not None and r.get("from_us") is not None
+                 and r["from_us"] <= start else "the re-read began after the line's start, or says no `from_us`")
+    began = split_answer(messages, line, lines)
+    report.check(began is not None and began - line.at_us <= SPLIT_ANSWER_US * args.speed + REREAD_MOST_MS * 1000, "answered",
+                 f"answered {(began - line.at_us) / 1000:.0f} ms after the line" if began is not None else "no answer spoken")
+
+
+def scene_split_unnamed(messages, report, args, requests):
+    split_reread(messages, report, args)
+
+
+def scene_split_long(messages, report, args, requests):
+    split_reread(messages, report, args, whole=True)
+
+
+def scene_split_room(messages, report, args, requests):
+    """Row 5: room talk not for the lamp: Parakeet only, Deepgram never opens, no answer."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    report.check(all(by(m) == "parakeet" for m in lines), "parakeet-only",
+                 f"{sum(by(m) == 'parakeet' for m in lines)} of {len(lines)} line(s) heard by Parakeet")
+    opened = deepgram_open(messages)
+    report.check(not opened, "no-deepgram", "Deepgram never opened" if not opened else f"Deepgram opened {len(opened)} time(s)")
+    spoke = [m for m in on(messages, "mind/decision") if m.payload.get("said")]
+    report.check(not spoke, "no-answer", "nothing answered" if not spoke else f"{len(spoke)} decision(s) spoke")
+
+
+def scene_split_two(messages, report, args, requests):
+    """Row 7: two people talk, one turns to the lamp: Deepgram only for that line."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    touched = [m for m in lines if by(m) == "deepgram" or (m.payload.get(REREAD) or {}).get("by") == "deepgram"]
+    report.check(len(touched) == 1, "deepgram-one-line", f"{len(touched)} of {len(lines)} line(s) heard or re-read by Deepgram")
+    if touched:
+        began = split_answer(messages, touched[0], lines)
+        report.check(began is not None, "answered", "the line to the lamp answered" if began is not None else "no answer spoken")
+
+
+def scene_split_stop(messages, report, args, requests):
+    """Row 8: "stop" while it speaks: the stop sense stops it at once, and the stop's words are Deepgram's."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    stops = [m for m in on(messages, "stop/heard")] + [m for m in on(messages, "gate/stop")]
+    if not need(report, stops, "the-stop", "a `stop/heard` or `gate/stop`"):
+        return
+    at = min(m.at_us for m in stops)
+    quiet = next((m for m in on(messages, "voice/state") if m.at_us >= at and m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - at <= 1_000_000 * args.speed, "stopped-1s",
+                 f"quiet {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet else "never quiet after the stop")
+    near = [m for m in lines if abs(m.at_us - at) <= 2_000_000 * args.speed]
+    report.check(bool(near) and all(by(m) == "deepgram" for m in near), "stop-words-deepgram",
+                 f"the stop's line heard by {[by(m) for m in near]}" if near else "no line within 2 s of the stop")
+
+
+def scene_split_typed(messages, report, args, requests):
+    """Row 9: a typed line: no speech to text at all."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    typed = [m for m in lines if by(m) == "typed"]
+    if not need(report, typed, "typed", "a line heard by `typed`"):
+        return
+    opened = deepgram_open(messages)
+    report.check(not opened, "no-deepgram", "Deepgram never opened" if not opened else f"Deepgram opened {len(opened)} time(s)")
+    began = split_answer(messages, typed[0], lines)
+    report.check(began is not None, "answered", "the typed line answered" if began is not None else "no answer spoken")
+
+
+def scene_split_conversation(messages, report, args, requests):
+    """Row 12: several turns: Deepgram on through the conversation, then back to Parakeet for the room."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    called = [m for m in lines if called_of(messages, m).get("open")]
+    report.check(len(called) >= 3 and all(by(m) == "deepgram" for m in called), "conversation-deepgram",
+                 f"{sum(by(m) == 'deepgram' for m in called)} of {len(called)} called line(s) heard by Deepgram")
+    after = [m for m in lines if called and m.n > called[-1].n and not called_of(messages, m).get("open")]
+    report.check(bool(after) and all(by(m) == "parakeet" for m in after), "back-to-parakeet",
+                 f"{sum(by(m) == 'parakeet' for m in after)} of {len(after)} room line(s) after it heard by Parakeet")
+    spans = deepgram_open(messages)
+    report.check(bool(spans) and spans[-1][1] != float("inf"), "deepgram-closed",
+                 f"Deepgram open {len(spans)} time(s), closed after" if spans and spans[-1][1] != float("inf") else
+                 "Deepgram still open at the end" if spans else "Deepgram never opened")
+
+
+# Falling asleep and waking as body language (Mood's #12665): `pai-expression` asks `fall_asleep` and `stretching` of
+# `pai-act` at the breathing rank.
+SINK_WITHIN_US = 15_000_000
+STRETCH_FROM_US, STRETCH_UNTIL_US = 1_500_000, 5_000_000
+
+
+def expression_asks(messages, what):
+    return [m for m in on(messages, "act/request") if m.payload.get("from") == "expression" and act_what(m) == what]
+
+
+def asleep_spans(messages):
+    """[(fell, woke)] from `moods`."""
+    spans, fell = [], None
+    for at, asleep in moods(messages):
+        if asleep and fell is None:
+            fell = at
+        elif not asleep and fell is not None:
+            spans.append((fell, at)); fell = None
+    if fell is not None:
+        spans.append((fell, float("inf")))
+    return spans
+
+
+def stands(messages, start, end):
+    return [m for m in on(messages, "body/posture") if start <= m.at_us < end]
+
+
+def sleep_body(messages, report, args, folded_first=False, by_name=False):
+    spans = asleep_spans(messages)
+    if not report.check(bool(spans), "asleep", f"asleep {len(spans)} time(s)" if spans else "never asleep (`thought/state` or `mood/state`)"):
+        return
+    fell, woke = spans[0]
+    asked = [m for m in expression_asks(messages, "fall_asleep") if fell <= m.at_us <= fell + 3_000_000 * args.speed]
+    report.check(bool(asked), "fall-asleep-asked", f"`fall_asleep` asked {(asked[0].at_us - fell) / 1000:.0f} ms after it slept"
+                 if asked else "no `fall_asleep` from `expression` on `act/request` within 3 s of sleeping")
+    during = stands(messages, fell, woke)
+    if folded_first:
+        up = [m for m in during if m.payload.get("stand") in ("rising", "standing")]
+        report.check(bool(during) and not up, "stays-down", f"folded all through the sleep ({len(during)} postures)" if during and not up
+                     else f"rose while asleep at n={up[0].n}" if up else "no `body/posture` while asleep")
+    else:
+        down = next((m for m in during if m.payload.get("stand") in ("folding", "folded")), None)
+        report.check(down is not None and down.at_us - fell <= SINK_WITHIN_US * args.speed, "sinks",
+                     f"folding {(down.at_us - fell) / 1e6:.1f} s after it slept" if down else "never folded while asleep")
+        if down is not None:
+            up = [m for m in during if m.at_us > down.at_us and m.payload.get("stand") in ("rising", "standing")]
+            report.check(not up, "stays-down", "down until it woke" if not up else f"rose while asleep at n={up[0].n}")
+    if woke == float("inf"):
+        report.check(False, "woke", "never woke")
+        return
+    stretch = [m for m in expression_asks(messages, "stretching")
+               if woke + (0 if by_name else STRETCH_FROM_US) * args.speed <= m.at_us <= woke + STRETCH_UNTIL_US * args.speed]
+    if by_name:
+        report.check(not stretch, "no-stretch", "no stretch while it listens and answers" if not stretch
+                     else f"a stretch asked {(stretch[0].at_us - woke) / 1000:.0f} ms after waking, while it was answering")
+    else:
+        report.check(bool(stretch), "stretch-after-wake", f"`stretching` asked {(stretch[0].at_us - woke) / 1000:.0f} ms after waking "
+                     "(after its turn to him)" if stretch else "no `stretching` 1.5 to 5 s after waking")
+
+
+def scene_sleep_body(messages, report, args, requests):
+    """Standing, it nods off into its fold 15 minutes after he goes, stays down, and wakes with a stretch on his return."""
+    sleep_body(messages, report, args)
+
+
+def scene_sleep_folded(messages, report, args, requests):
+    """Already folded, it falls asleep and stays down; it wakes with a stretch on his return."""
+    sleep_body(messages, report, args, folded_first=True)
+
+
+def scene_sleep_wake_name(messages, report, args, requests):
+    """Its name wakes it (no one seen), and it asks no stretch while it listens and answers."""
+    sleep_body(messages, report, args, by_name=True)
+
+
+GO_ON_WITHIN_US = 3_000_000
+
+
+def state_before(states, at_us):
+    before = [m for m in states if m.at_us <= at_us]
+    return before[-1].payload.get("state") if before else None
+
+
+def scene_first_pause(messages, report, args, requests):
+    """Pause holds and goes on: "wait" while the lamp speaks gives `call/verdict` kind `pause`; the voice stops within 1 s,
+    stays quiet while he's silent, and speaks again within 3 s of "go on". The next line for the lamp ends the pause and
+    the brain decides whether to carry on or turn to the new thing (PM 10:46), so what it says isn't checked here."""
+    lines = heard_lines(messages)
+    waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
+    if not need(report, waits, "the-wait", "a heard \"wait\""):
+        return
+    at, at_n = waits[0].at_us, waits[0].n
+    states = on(messages, "voice/state")
+    # By the bus's order, not the stamp (World c7982069339): a cut stamped at the wait's own instant came after it.
+    before = [m for m in states if m.n < at_n]
+    then = before[-1] if before else None
+    was = then.payload.get("state") if then else None
+    report.check(was == "speaking", "speaking-at-the-wait", "the voice was speaking at the wait"
+                 if was == "speaking" else f"the voice was {then.payload.get('state') if then else 'never said'}"
+                 + (f" since n={then.n}, {(at - then.at_us) / 1000:.0f} ms before the wait" if then else "")
+                 + "; the last speaking began " + next((f"{(at - m.at_us) / 1000:.0f} ms before" for m in reversed(before)
+                                                         if m.payload.get("state") == "speaking"), "never") + ", so the scene shows nothing")
+    pauses = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and abs(m.at_us - at) <= 2_000_000]
+    report.check(bool(pauses), "verdict-pause", f"`call/verdict` kind pause at {ns(pauses)}" if pauses
+                 else "no `call/verdict` kind pause within 2 s of the wait")
+    quiet = next((m for m in states if m.n > at_n and m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "paused-within-1s",
+                 f"the voice was {quiet.payload.get('state')} {max(0, quiet.at_us - at) / 1000:.0f} ms after the wait" if quiet
+                 else "the voice never stopped after the wait")
+    go = [m for m in lines if m.at_us > at and re.search(r"\bgo on\b", m.payload["text"].lower())]
+    if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
+        return
+    held = [m for m in states if quiet and quiet.at_us < m.at_us < go[0].at_us and m.payload.get("state") == "speaking"]
+    report.check(not held, "holds", "quiet from the wait to the go on" if not held else f"speaking during the pause at {ns(held)}")
+    again = [m for m in states if go[0].at_us < m.at_us <= go[0].at_us + GO_ON_WITHIN_US * args.speed
+             and m.payload.get("state") == "speaking"]
+    report.check(bool(again), "goes-on", f"speaking again {(again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on" if again
+                 else "not speaking within 3 s of the go on")
+
+
+CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`rest.rs`'s `CALM_WAITS_US`)
+# The names a step may answer, but `calm` (`pai_msgs::FeltKind::NAMED`).
+FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
+FELT_SLACK_US = 5_000_000   # a tick of the rule and a step's length
+
+
+def answer_of(step, label):
+    """One of a step's nine answers, by the record's field name (`StepAnswers`: seeing, listening, people, mood, ...)."""
+    return str((step.payload.get("answers") or {}).get(label, "")).strip().lower()
+
+
+class Felt:
+    """One change of the lamp's feeling: when, and the feeling's name or None."""
+    def __init__(self, at_us, felt, n, recv_us):
+        self.at_us, self.n, self.payload, self.recv_us = at_us, n, {"felt": felt}, recv_us
+
+
+def felt_changes(messages):
+    """The feeling's changes, from `thought/mood` (#12537, said on change) or, once #12577 folds it in, from `mood/state`'s
+    `felt` (`{kind, until_us}`, said with every state): each state that names another feeling than the last is a change."""
+    said = on(messages, "thought/mood")
+    if said:
+        return said
+    out, last = [], "unset"
+    for m in on(messages, "mood/state"):
+        felt = (m.payload.get("felt") or {}).get("kind") if isinstance(m.payload.get("felt"), dict) else None
+        if felt != last:
+            out.append(Felt(m.at_us, felt, m.n, m.recv_us))
+            last = felt
+    return out
+
+
+def scene_thought_mood(messages, report, args, requests):
+    """The feeling held (#12537, #12770): a step naming `happy` puts it on `mood/state` within 1 s, and the steps that say
+    `calm` after it end it once it has shown for 20 s, not sooner. `mood/state` says it each second."""
+    named = [m for m in steps(messages) if answer_of(m, "mood") in FEELINGS]
+    if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
+        return
+    held = lambda m: (m.payload.get("felt") or {}).get("kind")
+    moods = on(messages, "mood/state")
+    first = named[0]
+    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == answer_of(first, "mood")), None)
+    report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
+                 f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
+                 else f"no `mood/state` {answer_of(first, 'mood')} after the step at n={first.n}")
+    if felt is None:
+        return
+    last = max(m.at_us for m in named if answer_of(m, "mood") == answer_of(first, "mood"))
+    gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
+    want = last + CALM_WAITS_US * args.speed
+    report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "calm-ends-it-after-20s",
+                 f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
+                 else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
+
+
+def scene_first_stop_word(messages, report, args, requests):
+    """Stop stops, as "stop" alone (the product owner's 11:24 session): the same as `first-stop`, and a second "stop" a few
+    seconds on isn't answered either."""
+    scene_first_stop(messages, report, args, requests)
+    stops = [m for m in heard_lines(messages) if re.fullmatch(r"\W*stop\W*", m.payload["text"].lower())]
+    if len(stops) < 2:
+        report.check(False, "second-stop", f"{len(stops)} heard \"stop\" alone; the scene says two")
+        return
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and stops[0].at_us <= m.at_us]
+    spoke = [m for m in decided if m.payload.get("said")]
+    report.check(not spoke, "stops-not-answered", (f"neither stop was answered: {len(decided)} decision(s), each `said: false`"
+                 if decided else "neither stop was handed to the talker") if not spoke
+                 else f"a stop was answered: `mind/decision` with `said: true` at {ns(spoke)}")
+
+
+SAID_AS = 'you said: \\"'   # as `request_text` has it: in the moment first, then in the history's entry for it
+
+
+def scene_thought_said(messages, report, args, requests):
+    """The lamp remembers what it said (#12595): after the talker's answer, the stream's asks carry it as its own,
+    with how long ago or, in the history, at what time. Prints no words: only whether the lamp's own line is there."""
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("text")]
+    if not need(report, lines, "spoke", "a `voice/line` of the talker's answer"):
+        return
+    spoke = lines[0]
+    asks = [r for r in (args.thought_requests or []) if r.get("scene_us") is not None and r["scene_us"] > spoke.at_us]
+    if not report.check(bool(asks), "asked-after", f"{len(asks)} stream ask(s) after the answer" if asks
+                        else "no stream ask after the answer"):
+        return
+    text = spoke.payload["text"].lower()[:60]
+    told = [r for r in asks if SAID_AS + text in request_text(r)]
+    report.check(bool(told), "said-in-moment", f"{len(told)} of {len(asks)} ask(s) after the answer carry it as its own"
+                 if told else f"none of {len(asks)} ask(s) after the answer carries the lamp's own line")
+    ago = [r for r in told if re.search(r"(\d+ (s|sec|second|min|minute)s? ago|just now), you said|\bat \d\d:\d\d on ", request_text(r))]
+    report.check(bool(ago) or not told, "said-when", "with when it was" if ago else "without when it was")
+
+
+CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
+LIMIT_SLACK = 8   # counts past `body/limits` a servo may settle by, about 0.7°
+GESTURE_REACH = 220   # counts either side of the middle a playing move may reach (`pai-body`; `body/limits` is a look's, Mood c7989773614)
+
+
+def move_spans(messages):
+    """(start_us, end_us) of each move the body played, from its `robot/outcome` and `took_ms`, by when each arrived
+    (`recv_us`): on the virtual lamp an outcome is stamped on the scene's clock and `body/joint_states` on the host's."""
+    return [(m.recv_us - int(m.payload.get("took_ms") or 0) * 1000, m.recv_us) for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "body" and str(m.payload.get("what", "")).startswith("move.")]
+
+
+def within_limits(messages, report, since_us=0):
+    """Every joint, in every `body/joint_states` since `since_us`, inside `body/limits`' min and max (counts: radians
+    from the middle of the turn, 4,096 a turn). Says the widest each joint went, in counts."""
+    limits = on(messages, "body/limits")
+    states = [m for m in on(messages, "body/joint_states") if m.at_us >= since_us]
+    if not report.check(bool(limits and states), "joints-said", f"{len(states)} joint state(s), limits said"
+                        if limits and states else "no `body/joint_states` or `body/limits` in the recording"):
+        return
+    bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
+    spans = move_spans(messages)
+    widest, out = {}, []
+    for m in states:
+        playing = any(a - ROUNDING_US <= m.recv_us <= b + ROUNDING_US for a, b in spans)
+        for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
+            if name not in bounds:
+                continue
+            count = round(rad * 4096 / (2 * math.pi) + 2048)
+            lo, hi = widest.get(name, (count, count))
+            widest[name] = (min(lo, count), max(hi, count))
+            low, high = bounds[name]
+            if playing:
+                middle = (low + high) / 2
+                low, high = min(low, middle - GESTURE_REACH), max(high, middle + GESTURE_REACH)
+            if not low - LIMIT_SLACK <= count <= high + LIMIT_SLACK:
+                out.append(f"{name} {count} at n={m.n} (limits {bounds[name][0]}–{bounds[name][1]})")
+    report.check(not out, "within-limits", "every joint inside its limits; went " + ", ".join(
+        f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
+
+
+SAID_SLACK_US = 250_000   # an outcome is stamped when it is said, up to 136 ms after the move's own end on a virtual lamp in CI
+
+
+def moves_played(messages, report, names):
+    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME` caused by a step,
+    the head running one at a time, every joint inside `body/limits`."""
+    steps_well_made(messages, report)
+    ids = {m.payload.get("id") for m in steps(messages)}
+    ours = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
+            and (m.payload.get("cause") in ids or str(m.payload.get("ask", "")).rsplit("-", 1)[0] in ids)]
+    for name in names:
+        went = [m for m in ours if m.payload.get("what") == f"move.{name}"]
+        did = [m for m in went if m.payload.get("outcome") == "did"]
+        report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
+                     else f"`move.{name}` {', '.join(sorted({m.payload.get('outcome', '?') for m in went}))}" if went
+                     else f"no outcome for `move.{name}`")
+    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", ""))[5:])
+                   for m in ours if m.payload.get("outcome") == "did")
+    overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - SAID_SLACK_US]
+    report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
+                 else f"{len(overlap)} move(s) began before the last ended: " + "; ".join(overlap[:4]))
+    within_limits(messages, report)
+
+
+def scene_thought_curious(messages, report, args, requests):
+    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt, perk up and bob, and each plays as a
+    `robot/outcome` `did` for the stream's step, the head running one at a time, inside its limits."""
+    moves_played(messages, report, CURIOUS_MOVES)
+
+
+V1_MOVES = ("acknowledge", "confused", "curious", "excited", "fear", "greeting", "happy_wiggle", "laugh", "listening", "sad",
+            "scanning", "shock", "shy", "sleepy", "stretching")   # #12606's v1 names on `body/move`
+
+
+def scene_thought_v1_moves(messages, report, args, requests):
+    """v1's recorded moves (piece Q, #12606): the stream's steps ask each by name, and each plays as recorded, one at a
+    time, inside the joints' limits."""
+    moves_played(messages, report, V1_MOVES)
+
+
+REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i saw that too"}
+
+
+def scene_thought_reply(messages, report, args, requests, over=False):
+    """The lamp speaks first, and he answers it with no name (the PM's 12:34): the stream's talk is spoken, his line comes
+    5 s after it ends (or, `over`, while it plays), the line is called by the window, and the talker answers it in time."""
+    steps_well_made(messages, report)
+    words = REPLY_WORDS["thought-reply-over" if over else "thought-reply"]
+    lines = [m for m in heard_lines(messages) if words in m.payload["text"].lower()]
+    if not need(report, lines, "the-reply", "his line"):
+        return
+    reply = lines[0]
+    # From the voice's state, not a line's outcome: one that ends as the answer begins is timed from the answer.
+    first = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us < reply.at_us]
+    if not need(report, first, "lamp-spoke-first", "a line of the lamp's spoken before his"):
+        return
+    speaking = [m for m in on(messages, "voice/state") if m.at_us <= reply.at_us]
+    talking = bool(speaking) and speaking[-1].payload.get("state") == "speaking"
+    ended = speaking[-1].at_us if speaking and not talking else None
+    if over:
+        report.check(talking, "over-its-line", "he began while the lamp was speaking" if talking
+                     else "the lamp's line had ended before he began: the scene's timing is off")
+    else:
+        gap = (reply.at_us - ended) / 1e6 if ended else None
+        report.check(gap is not None and gap <= WINDOW_S, "after-its-line",
+                     f"he began {gap:.1f} s after the lamp's line ended (window {WINDOW_S} s)" if gap is not None
+                     else "the lamp was still speaking when he began: the scene's timing is off")
+    heard = [m for m in on(messages, "hearing/line") if words in str(m.payload.get("words", m.payload.get("text", ""))).lower()
+             or abs(m.at_us - reply.at_us) <= 2_000_000]
+    why = [called_of(messages, m).get("why") for m in heard]
+    report.check("window" in why, "called-window", "his line was called by the window" if "window" in why
+                 else f"his line was called: {why or 'no line'}")
+    verdicts = [m for m in on(messages, "call/verdict") if abs(m.at_us - reply.at_us) <= 3_000_000]
+    if verdicts:
+        said = [(m.payload.get("called") or {}).get("why") for m in verdicts]
+        report.check("window" in said, "verdict-window", f"`call/verdict` called: {said}")
+    later = [m for m in heard_lines(messages) if m.at_us > reply.at_us]
+    until = later[0].at_us if later else float("inf")
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and reply.at_us <= m.at_us < until]
+    report.check(any(m.payload.get("said") for m in decided), "answered",
+                 f"the talker decided to speak on his line" if any(m.payload.get("said") for m in decided)
+                 else f"no `mind/decision` with `said: true` on his line ({len(decided)} decision(s))")
+    began = [at for m in voice_did(messages) for at in [words_began(messages, m)] if at is not None and reply.at_us < at < until]
+    if report.check(bool(began), "spoken", "the answer was spoken" if began else "no answer spoken after his line"):
+        # Over the lamp's line, the answer waits for that line to end (its rest of words, not cut), so the three
+        # seconds run from when the lamp stopped speaking, not from his line.
+        base, since = reply.at_us, "his line"
+        if over:
+            ended = next((m for m in on(messages, "voice/state") if m.n > reply.n and m.payload.get("state") != "speaking"), None)
+            if ended is not None and ended.at_us > base:
+                base, since = ended.at_us, f"the lamp's line ended ({(ended.at_us - reply.at_us) / 1000:.0f} ms after his line)"
+        late_ms = (began[0] - base) / 1000
+        report.check(late_ms <= ANSWER_MS, "in-time", f"the answer began {late_ms:.0f} ms after {since}")
+
+
+def scene_thought_reply_over(messages, report, args, requests):
+    scene_thought_reply(messages, report, args, requests, over=True)
+
+
+LOOK_STAYS_US = (2_000_000, 4_000_000)   # judged this long after the look is done
+LOOK_STAYS_COUNTS = 20                   # a face at half the picture's side is a turn of about 120
+
+
+def scene_thought_look_stays(messages, report, args, requests):
+    """The stream's look at him stays on him: `look_at_face` did, and 2 to 4 s after it the head's yaw is still turned from
+    where it was before the look, the same way the look went. By receipt: joints are on the host's clock."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"
+            and act_what(m).startswith("look")]
+    if not need(report, asks, "look-asked", "the stream's look on `act/request`"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == asks[0].payload.get("id")]
+    if not need(report, ends, "look-outcome", "`robot/outcome` of the look"):
+        return
+    did, went = ends[0], ends[0].payload.get("outcome")
+    if not report.check(went == "did", "looked", f"the look {went}"):
+        return
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+    before = [y for at, y in yaws if at <= asks[0].recv_us][-1:]
+    during = [y for at, y in yaws if asks[0].recv_us < at <= did.recv_us]
+    after = sorted(y for at, y in yaws if LOOK_STAYS_US[0] <= at - did.recv_us <= LOOK_STAYS_US[1])
+    if not report.check(bool(before and during and after), "yaw-known", "`body/joint_states` before, in and after the look"):
+        return
+    out = max((y - before[0] for y in during), key=abs)
+    stays = after[len(after) // 2] - before[0]
+    turned = before[0] - yaws[0][1]
+    if abs(turned) >= LOOK_STAYS_COUNTS:
+        # Already on them from their arrival: the head has only to end there, or farther the same way, never back toward the front.
+        # The virtual lamp's face keeps its place in the picture however the head turns, so there a look goes past them and back.
+        report.check(stays * math.copysign(1, turned) > -LOOK_STAYS_COUNTS, "look-stays",
+                     f"already turned to them; the look went {out:.0f} counts, and the head is {stays:.0f} from there 2 to 4 s later")
+        return
+    if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
+        report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
+                     f"2 to 4 s after the look the head is {stays:.0f} counts from where it was (the look went {out:.0f})")
+
+
+TURN_BEGINS_COUNTS = 12   # the base sent this far (a degree) from where it was as the line began is turning; the breath never turns it
+
+
+def bodys_own(m):
+    """A joint state from `pai-body` itself. A scene passes them on under the same name, stamped with its own clock."""
+    return m.topic == "body/joint_states" and m.clock is None
+
+
+def real_ms(messages):
+    """Each message's time on the computer's clock, by its place: a scene's own clock moves by steps of 200 ms, too coarse to
+    time a reflex. The body itself says its joints in real time all along, so a message came about when the last of those did."""
+    now, times = None, {}
+    for m in sorted(messages, key=lambda m: m.n or 0):   # as they came: the list is in the order of their own clocks
+        if bodys_own(m):
+            now = m.unix_ms
+        times[m.n] = now
+    return times
+
+
+def scene_living_heard(messages, report, args, requests):
+    """Contract 0.142: he begins his second line and the head turns to him before its words come, once, though nobody said the
+    lamp's name and he is nobody new."""
+    turns, words = [], {}
+    for m in on(messages, "hearing/turn"):
+        if m.payload.get("state") == "speaking" and m.payload.get("line") not in [t.payload.get("line") for t in turns]:
+            turns.append(m)
+    for m in on(messages, "hearing/line"):
+        words[m.payload.get("line")] = m
+    if not report.check(len(turns) == 2 and all(t.payload.get("line") in words for t in turns), "two-lines",
+                        f"{len(turns)} lines begun and {len(words)} heard whole, under the same ids"):
+        return
+    begun = turns[1]
+    line, said = begun.payload.get("line"), words[begun.payload.get("line")]
+    report.check(begun.n < said.n, "words-after", "its words come after it began")
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and begun.n < m.n < said.n
+            and act_kind(m) == "body"]
+    report.check(len(asks) == 1, "looks-once", f"{len(asks)} looks asked while he says his second line")
+    joints = sorted((m for m in on(messages, "body/joint_states") if bodys_own(m) and m.payload.get("commanded")),
+                    key=lambda m: m.n)
+    before = [m for m in joints if m.n <= begun.n][-1:]
+    if not need(report, before, "joints-known", "`body/joint_states` before the line"):
+        return
+    yaw = lambda m: m.payload["commanded"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN
+    turned = [m for m in joints if begun.n < m.n < said.n and abs(yaw(m) - yaw(before[0])) >= TURN_BEGINS_COUNTS]
+    times = real_ms(messages)
+    since = lambda m: (times[m.n] or 0) - (times[begun.n] or 0)
+    if report.check(bool(turned), "turns-before-words", "the base is sent on its way before the words are known" if turned
+                    else "the base is sent nowhere while he speaks"):
+        report.say("INFO", "reflex-time", f"{since(turned[0])} ms from the line's beginning to the base's first step, to about 60 ms")
+    drawn = sorted(on(messages, "light/drawn"), key=lambda m: m.n)
+    was = [m for m in drawn if m.n <= begun.n][-1:]
+    lit = [m for m in drawn if begun.n < m.n < said.n and was and m.payload != was[0].payload]
+    report.say("INFO", "light-time", f"the light changes {since(lit[0])} ms after the line began" if lit
+               else "the light doesn't change while he speaks")
+
+
+LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has
+CALLED_BACK_US = 5_000_000               # and is turned to him again this long after his call
+
+
+def attends_to_a_thing(state):
+    """Whether this `mind/state` says the mind attends to a thing."""
+    return (state.payload.get("attends") or {}).get("to") == "thing"
+
+
+def scene_thought_lets_go(messages, report, args, requests):
+    """While the stream attends to a thing, the head no longer follows him, though every aim still says he is there; his call
+    brings it back. By receipt: joints are on the host's clock."""
+    things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
+    if not need(report, things, "attends", "`mind/state` that attends to a thing"):
+        return
+    since = things[0].recv_us
+    calls = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "start" and m.recv_us > since]
+    if not need(report, calls, "called", "`call/verdict` kind start after it"):
+        return
+    call = calls[0].recv_us
+    # From the first word on he may be looked at already, before the call is judged.
+    lines = [m.recv_us for m in on(messages, "hearing/turn") if since + LETS_GO_US[0] < m.recv_us < call]
+    spoke = min(lines, default=call)
+    aims = [m for m in on(messages, "body/gaze_command") if m.source == "attention"]
+    held = [m for m in aims if since + 1_000_000 < m.recv_us < spoke and m.payload.get("face")]
+    following = [m for m in held if m.payload.get("let_go") is not True]
+    report.check(bool(held) and not following, "aims-let-go", f"all {len(held)} aims at him say `let_go`" if held and not following
+                 else f"{len(following)} of {len(held)} aims at him have the head follow ({ns(following)})" if held
+                 else "no aim says he is there while the stream attends to the thing")
+    back = [m for m in aims if call + 1_000_000 < m.recv_us <= call + CALLED_BACK_US and m.payload.get("face")]
+    kept = [m for m in back if m.payload.get("let_go") is True]
+    report.check(bool(back) and not kept, "aims-back", f"called, {len(back)} aims have the head follow him again" if back and not kept
+                 else f"called, {len(kept)} of {len(back)} aims still let go of him")
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+
+    def between(start, end):
+        found = sorted(y for at, y in yaws if start <= at <= end)
+        return found[len(found) // 2] if found else None
+    front = yaws[0][1] if yaws else None
+    on_him = between(since - 2_000_000, since)
+    let_go = between(since + LETS_GO_US[0], min(since + LETS_GO_US[1], spoke))
+    called = between(call + CALLED_BACK_US - 1_000_000, call + CALLED_BACK_US)
+    if not report.check(None not in (front, on_him, let_go, called), "yaw-known",
+                        "`body/joint_states` before the thing, during it and after his call"):
+        return
+    if not report.check(abs(on_him - front) >= LOOK_STAYS_COUNTS, "followed-first", f"on him first, the head was {on_him - front:.0f} "
+                        "counts round"):
+        return
+    report.check(abs(let_go - front) < LOOK_STAYS_COUNTS, "head-lets-go", f"while it attends to the thing the head is "
+                 f"{let_go - front:.0f} counts round, from {on_him - front:.0f}")
+    report.check((called - front) * (on_him - front) > 0 and abs(called - front) >= LOOK_STAYS_COUNTS, "head-back",
+                 f"{CALLED_BACK_US // 1_000_000} s after his call the head is {called - front:.0f} counts round")
+
+
+THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long after its place is known,
+THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more steps have asked again where it is
+
+
+def scene_thought_finds_thing(messages, report, args, requests):
+    """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
+    again where it is. By receipt: joints are on the host's clock."""
+    things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
+    if not need(report, things, "attends", "`mind/state` that attends to a thing"):
+        return
+    placed = [m for m in things if m.payload["attends"].get("at")]
+    if not need(report, placed, "found", "`mind/state` with where the thing is"):
+        return
+    said = [m for m in steps(messages) if (m.payload.get("attends") or {}).get("to") == "thing"]
+    report.check(all(m.payload["attends"].get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
+    looks = {(m.payload.get("thing") or {}).get("look") for m in on(messages, "body/gaze_command") if m.payload.get("thing")}
+    report.check(len(looks) >= 2, "asked-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
+
+    def words(request):
+        last = ((request.get("body", request).get("messages") or [{}])[-1]).get("content")
+        return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
+    where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ")]
+    alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
+    report.check(bool(where) and len(alone) == len(where), "asked-alone",
+                 f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
+    since, found = things[0].recv_us, placed[0].recv_us
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+
+    def between(start, end):
+        turns = sorted(y for at, y in yaws if start <= at <= end)
+        return turns[len(turns) // 2] if turns else None
+    front = yaws[0][1] if yaws else None
+    on_him = between(since - 2_000_000, since)
+    there, later = (between(found + a, found + b) for a, b in (THING_AT_US, THING_STAYS_US))
+    if not report.check(None not in (front, on_him, there, later), "yaw-known",
+                        "`body/joint_states` before the thing and at it, twice"):
+        return
+    if not report.check(abs(on_him - front) >= LOOK_STAYS_COUNTS, "followed-first", f"on him first, the head was {on_him - front:.0f} "
+                        "counts round"):
+        return
+    # He is on one side of the picture and the thing on the other, so the head goes back past where it was for him.
+    way = math.copysign(1, on_him - front)
+    report.check((on_him - there) * way >= LOOK_STAYS_COUNTS and (front - there) * way >= LOOK_STAYS_COUNTS, "head-at-thing",
+                 f"from {on_him - front:.0f} counts round on him the head goes to {there - front:.0f}, on the thing's side")
+    report.check(abs(later - there) < LOOK_STAYS_COUNTS, "head-stays", f"after more steps it is {later - there:.0f} counts from there")
+
+
+# Each look alone: the joint it turns (yaw 0, pitch 1 of `head_joints`), the way it goes, and at least how far, half of
+# what the body's own clip goes (`clips::LOOKS_AT`: 200 to a side, 100 down; the look up by the arm and
+# what the head has left: 135). Up and down are where the camera points, whichever joint makes it: a standing head has no room
+# above it, and the elbow tilts the camera as the head's pitch does (`aim::camera`: at the stand 100 counts of the elbow tilt it
+# 8.4 degrees up, of the shoulder or the head's pitch 8.4 down).
+LOOKS_ALONE = {"look left": (0, -1, 100), "look right": (0, 1, 100), "look up": (1, -1, 60), "look down": (1, 1, 50)}
+TILTS_DOWN = {"head_pitch": 1, "shoulder": 1, "elbow": -1}
+LOOKS_BACK_US = (1_000_000, 3_000_000)   # judged this long after the look is done
+LOOKS_LEFT_SHARE = 0.5                   # and no more than this share of the look is left
+
+
+def scene_thought_looks_alone(messages, report, args, requests):
+    """With nobody there, each look the stream asks turns the head that way and back, and nothing is said. By receipt:
+    joints are on the host's clock."""
+    went = events(messages, "left")
+    if not need(report, went, "alone", "`world/events` left"):
+        return
+    asks = {}
+    for m in on(messages, "act/request"):
+        if m.payload.get("from") == "thought" and act_kind(m) == "body" and m.at_us >= went[-1].at_us:
+            asks.setdefault(act_what(m).replace("_", " "), m)
+    joints = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, where = m.payload.get("position") or [], head_joints(m.payload)
+        if len(now) > max(where):
+            named = dict(zip(m.payload.get("name") or [], now))
+            down = sum(way * named.get(joint, 0.0) for joint, way in TILTS_DOWN.items()) if "head_pitch" in named else now[where[1]]
+            joints.append((m.recv_us, [now[where[0]] * COUNTS_A_RADIAN, down * COUNTS_A_RADIAN]))
+    for look, (joint, way, least) in LOOKS_ALONE.items():
+        name = look.replace(" ", "-")
+        ask = asks.get(look)
+        if not report.check(ask is not None, f"{name}-asked", f"asked at n={ask.n}, alone" if ask else "not asked after he left"):
+            continue
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == ask.payload.get("id")]
+        how = ends[0].payload.get("outcome") if ends else "never answered"
+        if not report.check(how == "did", f"{name}-did", f"the look {how}"):
+            continue
+        before = [at[joint] for t, at in joints if t <= ask.recv_us][-1:]
+        during = [at[joint] for t, at in joints if ask.recv_us < t <= ends[0].recv_us]
+        after = sorted(at[joint] for t, at in joints if LOOKS_BACK_US[0] <= t - ends[0].recv_us <= LOOKS_BACK_US[1])
+        if not report.check(bool(before and during and after), f"{name}-known", "`body/joint_states` before, in and after the look"):
+            continue
+        out = max((at - before[0]) * way for at in during)
+        left = (after[len(after) // 2] - before[0]) * way
+        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way (want {least})")
+        report.check(left <= max(out, 0) * LOOKS_LEFT_SHARE, f"{name}-back", f"{left:.0f} counts of it left 1 to 3 s after")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
+    report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
+
+
+def scene_thought_learned(messages, report, args, requests):
+    """What he does after the lamp's moves is noted once for each on `learn/notes`, and the stream is told: his call that cuts
+    the lean is `cut_in`, and the nod he stays after is `went_on`."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    for word, after, went, what in (("lean", "laughed", "cut", "cut_in"), ("nod", "facing_away", "did", "went_on")):
+        began = events(messages, after)
+        if not need(report, began, f"{word}-case", f"`world/events` {after}"):
+            return
+        mine = [m for m in asks if act_what(m).startswith(word) and 0 <= m.at_us - began[-1].at_us <= TURN_LOOK_US * args.speed]
+        if not need(report, mine, f"{word}-asked", f"the stream's {word} after `{after}`"):
+            return
+        ident = mine[0].payload.get("id")
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == ident]
+        if not report.check(bool(ends) and ends[0].payload.get("outcome") == went, f"{word}-ended",
+                            f"the {word} ended `{ends[0].payload.get('outcome')}` (want `{went}`, else the scene doesn't make the case)"
+                            if ends else f"no `robot/outcome` of the {word}"):
+            return
+        noted = [m for m in on(messages, "learn/notes") if m.payload.get("after") == ident]
+        report.check([m.payload.get("what") for m in noted] == [what], f"{word}-noted", f"`learn/notes` for the {word}: "
+                     f"{[m.payload.get('what') for m in noted] or 'none'} (want `{what}`, once)")
+        if args.thought_requests is None:
+            report.say("WARN", f"{word}-told", "no --thought-asked: the stream's requests were not given")
+        elif noted:
+            later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
+            # As the stream's one list tells it, on the act's own line or by the act's name: "your act: body lean (cut);
+            # they: cut in, 0.6 s after", "they: went on, 10.0 s after your act: body nod". Two moments may go in one
+            # request, so any of its messages counts, not the last alone.
+            words = what.replace("_", " ")
+            line = re.compile(rf"\b{word}\b.*\bthey: {words}, \d|\bthey: {words}, \d.*\b{word}\b")
+            told = [r for r in later if any(line.search(part) for m in r.get("body", r).get("messages") or []
+                                            for part in str(m.get("content")).splitlines())]
+            report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{words}`")
+
+
+# The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
+GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "move.dance_"))
+
+
+def scene_seam_one_giver(messages, report, args, requests):
+    """Seam 1: every act done has a turn from `pai-act`, whichever program wanted it."""
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+    acts = acts_done(messages)
+    for name, who, what in GIVER_WAYS:
+        mine = [m for m in acts if m.payload.get("who") == who and str(m.payload.get("what", "")).startswith(what)]
+        report.check(bool(mine), "case-" + name.split()[-1], f"{name} was done {len(mine)} time(s)" if mine
+                     else f"{name} was never done, so the scene doesn't make its case")
+    free = turnless(messages)
+    report.check(not free, "one-turn-giver", f"each of {len(acts)} acts had its turn from `pai-act`" if not free
+                 else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)}")
+
+
+def scene_seam_offer_yes(messages, report, args, requests):
+    """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
+    lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
+    decisions = on(messages, "mind/decision")
+    offers = [m for m in decisions if ("prepare", "accepted") in task_acts(m)]
+    if not (need(report, lines, "the-yes", "his yes") and need(report, offers, "offered", "a `mind/decision` with the work prepared")):
+        return
+    yes, offer = lines[0], offers[0]
+    report.check(len(offers) == 1 and offer.n < yes.n and bool(offer.payload.get("said")), "asked-first",
+                 f"offered {len(offers)} time(s), said {offer.payload.get('said')}, " + ("before his yes" if offer.n < yes.n else "after his yes"))
+    ran = [m for m in decisions if any(verb == "run" for verb, _ in task_acts(m))]
+    early = [m for m in ran if m.n < yes.n]
+    report.check(not early, "nothing-before-the-yes", f"{len(early)} run(s) before it")
+    started = [m for m in ran if m.n > yes.n and ("run", "accepted") in task_acts(m)]
+    report.check(len(started) == 1, "run-on-the-yes", "his yes started it" if len(started) == 1
+                 else f"{len(started)} runs accepted after his yes; the tasks' acts since: {[task_acts(m) for m in decisions if m.n > yes.n]}")
+    did = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and str(m.payload.get("what") or "").startswith("run")]
+    report.check([m.payload.get("outcome") for m in did] == ["did"], "task-did", f"the runs' ends: {[m.payload.get('outcome') for m in did]}")
+
+
+def scene_seam_asks_end(messages, report, args, requests):
+    """Seam 3: every ask ends once, and one not done says why; the five ways an ask ends are each taken."""
+    if not need(report, on(messages, "act/turns"), "act-turns", "`act/turns` (a build without `pai-act` shows nothing)"):
+        return
+    asked = asks_ended(messages, args.speed)
+    mine = [a for a in asked if a[0].payload.get("from") == "thought"]
+
+    def ended(name, kind, what, want, says=None):
+        found = [a for a in mine if act_kind(a[0]) == kind and act_what(a[0]).startswith(what)]
+        if not need(report, [a[0] for a in found], "asked-" + name, f"the stream's {kind} `{what}` on `act/request` (one it leaves out by itself never ends, and its model isn't told)"):
+            return
+        ask, ends, turn = found[0]
+        if not ends:
+            report.check(False, "ends-" + name, f"no `robot/outcome` for it ({'no turn' if turn is None else turn.payload.get('turn')})")
+            return
+        p = ends[0].payload
+        ok = p.get("outcome") == want and (says is None or bool(p.get(says)))
+        # The talker's own reason, which its reply to `pai-act` leaves out: `late`, `voice`, `unsaid`, ... all end `not_said`.
+        quiet = next((m.payload["quiet"] for m in on(messages, "mind/decision") if m.payload.get("quiet")
+                      and ask.payload.get("id") in (m.payload.get("id"), m.payload.get("cause_id"))), None)
+        report.check(ok, "ends-" + name, f"ended `{p.get('outcome')}`, why {p.get('why')}, by {p.get('by')}"
+                     + (f" (the talker: `{quiet}`)" if quiet else "")
+                     + ("" if ok else f"; it was to end `{want}`" + (f" with its `{says}`" if says else "")))
+        if want == "dropped" and turn is not None and turn.payload.get("turn") == "passed":
+            report.check(p.get("why") == turn.payload.get("why"), "same-why-" + name,
+                         f"`robot/outcome` says {p.get('why')}, `act/turns` {turn.payload.get('why')}")
+
+    ended("passed", "body", "glance", "dropped", "why")
+    # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
+    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown move" in t]
+    if told:
+        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown move)`")
+    else:
+        ended("no-such-move", "body", "somersault", "dropped", "why")
+    ended("unsaid", "talk", "say something funny", "dropped", "why")
+    ended("cut", "skill", "dance", "cut", "by")
+    ended("said", "talk", "ask what that knock", "did")
+    ended("done", "body", "nod", "did")
+    timers = [a for a in mine if act_kind(a[0]) == "timer"]
+    if report.check(len(timers) >= 2, "asked-timer-twice", f"the stream asked {len(timers)} timer(s); the scene asks one twice"):
+        silent = [m.payload.get("id") for m, ends, _ in timers if not ends]
+        report.check(not silent, "ends-timers", "both asks of the timer ended: " + ", ".join(
+                     str(ends[0].payload.get("outcome")) for _, ends, _ in timers if ends) if not silent
+                     else f"no `robot/outcome` for {len(silent)} of {len(timers)} asks of the timer")
+    stops = on(messages, "gate/stop")
+    if need(report, stops, "stopped", "`gate/stop`"):
+        # `body/gesture` says a move was dropped but not why, so `pai-world` kept it as what the lamp does (24 Dec).
+        after = [r for r in args.thought_requests or [] if request_us(r) > stops[0].at_us + 3_000_000]
+        still = [r for r in after if any(re.search(r"doing now:[^\n]*dance", t) for t in texts(r, newest=True))]
+        report.check(bool(after) and not still, "cut-is-over", "no stream's ask in the recording from 3 s after the stop" if not after
+                     else f"{len(still)} of the stream's {len(after)} asks from 3 s after the stop tell it that it still dances")
+    lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]
+    report.check(not lost and not more, "every-ask-ends", f"each of {len(asked)} asks had one `robot/outcome` of its own"
+                 if not lost and not more else f"of {len(asked)} asks " + "; ".join(
+                     ([f"these had none: {lost}"] if lost else []) + ([f"{len(more)} had more than one ({', '.join(more)})"] if more else [])))
+
+
+# `seam-one-judge`'s lines, by words: whether each is for the lamp and whether it is a stop.
+JUDGED = (("stop the timer", True, False), ("bus stop", False, False), ("what time is it", True, False), ("stop", True, True))
+
+
+def settled_for(messages, line):
+    """The final `hearing/line` nearest to a heard line, and `pai-call`'s settled verdicts on it."""
+    finals = [m for m in on(messages, "hearing/line") if m.payload.get("final") is True and abs(m.at_us - line.at_us) <= 3_000_000]
+    if not finals:
+        return None, []
+    final = min(finals, key=lambda m: abs(m.at_us - line.at_us))
+    return final, [m for m in on(messages, "call/verdict") if m.payload.get("line") == final.payload.get("line")
+                   and m.payload.get("settled") is True]
+
+
+def scene_seam_one_judge(messages, report, args, requests):
+    """Seam 2: one settled verdict for each line, after its words; right for the lines two judges disagreed on; acted on."""
+    lines = heard_lines(messages)
+    if not need(report, lines, "the-lines", "his lines"):
+        return
+    of = [(line, *settled_for(messages, line)) for line in lines]
+    wrong = [f"n={line.n} " + ("no final line" if final is None else f"{len(said)} settled") for line, final, said in of
+             if final is None or len(said) != 1]
+    report.check(not wrong, "one-verdict-each", f"each of {len(lines)} lines had one settled verdict" if not wrong
+                 else f"{len(wrong)} of {len(lines)} lines hadn't one settled verdict ({', '.join(wrong)})")
+    # By time, not by place: the recorder keeps no order between two topics said in the same instant (Bench M2 (b), 24 Dec).
+    early = [line.n for line, final, said in of if final is not None and said and said[0].at_us < final.at_us]
+    report.check(not early, "words-first", "each settled verdict came after its line's words" if not early
+                 else f"a settled verdict before its line's words at n={early}")
+    for words, called, stops in JUDGED:
+        mine = [(line, said) for line, _, said in of if (words in line.payload["text"].lower() if words != "stop"
+                else re.fullmatch(r"\W*stop\W*", line.payload["text"].lower()))]
+        if not need(report, [line for line, _ in mine], "said-" + words.replace(" ", "-"), f"the line `{words}`") or not mine[0][1]:
+            continue
+        p = mine[0][1][0].payload
+        was = (bool((p.get("called") or {}).get("open")), p.get("kind") == "stop")
+        ok = was[1] == stops and (stops or was[0] == called)
+        report.check(ok, "judged-" + words.replace(" ", "-"), f"`{words}`: called {was[0]}, a stop {was[1]}"
+                     + ("" if ok else f"; it was to be called {called}, a stop {stops}"))
+    stops = on(messages, "gate/stop")
+    ids = {m.payload.get("id") for m in stops}
+    report.check(len(ids) == 1, "one-stop", "one stop reached the lamp, for the one he said" if len(ids) == 1
+                 else f"{len(ids)} stops reached the lamp for the one he said ({ns(stops)})")
+    asked = next((line for line in lines if "what time is it" in line.payload["text"].lower()), None)
+    if asked is not None:
+        said = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.payload.get("said") and m.at_us >= asked.at_us]
+        report.check(bool(said), "overtaken-answered", "his question was answered, though a new sound came a second later" if said
+                     else "his question got no answer once a new sound came")
+
+
+# `seam-asked-stop`'s lines, by words, and whether only the stream could tell the line was for the lamp (`for_me`).
+ASKED_STOPS = (("called", "stay where you are", False), ("unnamed", "sit still", True))
+
+
+def scene_seam_asked_stop(messages, report, args, requests):
+    """A stop in the words is the model's to judge (contract 0.122): neither line is a stop by `pai-call`'s list, the
+    talker asks for each, and the lamp's move ends for it."""
+    went = {}
+    for m in on(messages, "robot/outcome"):
+        went.setdefault(m.payload.get("ask"), m)
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
+    for name, words, for_me in ASKED_STOPS:
+        line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not need(report, [line] if line else [], f"{name}-line", f"the line `{words}`"):
+            continue
+        final, settled = settled_for(messages, line)
+        if not need(report, settled, f"{name}-settled", "its settled verdict"):
+            continue
+        p = settled[0].payload
+        was = p.get("called") or {}
+        report.check(p.get("kind") != "stop" and was.get("open") is True and (was.get("why") == "for_me") == for_me, f"{name}-judged",
+                     f"`{words}`: called {was.get('open')} by {was.get('why')}, kind {p.get('kind')}")
+        report.check("move" in (p.get("over") or []), f"{name}-over-move", f"it was said over {p.get('over')}")
+        stops = [m for m in on(messages, "gate/stop") if line.at_us <= m.at_us <= line.at_us + 6_000_000]
+        if not need(report, stops, f"{name}-stop", "`gate/stop` within 6 s of the line"):
+            continue
+        stop = stops[0]
+        q = stop.payload
+        report.check(len(stops) == 1 and q.get("by") == "said" and q.get("id") == final.payload.get("line"), f"{name}-one-stop",
+                     f"{len(stops)} stop(s), by {q.get('by')}, " + ("for this line" if q.get("id") == final.payload.get("line") else "not for this line"))
+        # The line's end, or its start when nobody had said its end by then (the stand-in voice says a line's words first).
+        asked_us, of = (p["ended_us"], "end") if p.get("ended_us") else (final.payload.get("start_us"), "start")
+        report.check(asked_us is not None and q.get("said_us") == asked_us, f"{name}-when-asked",
+                     f"it is as old as the line's {of}" if asked_us is not None and q.get("said_us") == asked_us
+                     else f"said_us {q.get('said_us')}, the line's {of} {asked_us}")
+        before = [m for m in asks if line.at_us - 8_000_000 <= m.at_us <= line.at_us]
+        outs = [(m, went.get(m.payload.get("id"))) for m in before]
+        # The head's turn to who speaks may break the move off before the stop comes; that a stop does is pai-body's own test.
+        cut = [o for _, o in outs if o is not None and o.payload.get("outcome") == "cut" and line.at_us <= o.at_us <= stop.at_us + CUT_WITHIN_US]
+        after = [act_what(m) for m, o in outs if o is not None and o.payload.get("outcome") == "did" and o.at_us > stop.at_us + CUT_WITHIN_US]
+        answers = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == final.payload.get("line")]
+        report.check(bool(answers) and not any(m.payload.get("said") for m in answers), f"{name}-says-nothing",
+                     f"{len(answers)} answer(s), {sum(bool(m.payload.get('said')) for m in answers)} said")
+        told = "; ".join(f"{act_what(m)} {o.payload.get('outcome') if o else 'no outcome'}" for m, o in outs) or "no move was asked"
+        report.check(len(cut) == 1, f"{name}-cuts", f"the move under way ended {(cut[0].at_us - line.at_us) / 1000:.0f} ms after the line, "
+                     f"and the stop came {(stop.at_us - line.at_us) / 1000:.0f} ms after it ({told})" if len(cut) == 1 else f"{len(cut)} moves cut ({told})")
+        report.check(not after, f"{name}-nothing-after", "no move asked before it was made after it" if not after else f"made after the stop: {after}")
+
+
+WAITS_WORDS = "next meeting"
+
+
+def scene_seam_answer_waits(messages, report, args, requests):
+    """Seam 1: a person's line only the stream could tell was for the lamp, settled while the lamp's own remark has the voice,
+    is answered after it, by the talker: the stream asks no answer to it."""
+    lines = [m for m in heard_lines(messages) if WAITS_WORDS in m.payload["text"].lower()]
+    if not need(report, lines, "the-line", "his question"):
+        return
+    called = [m for m in verdicts_for(messages, lines[0]) if m.payload.get("settled") and (m.payload.get("called") or {}).get("open")]
+    if not need(report, called, "line-called", "the settled `call/verdict` that his line was for the lamp"):
+        return
+    ask = called[0]
+    theirs = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("asked_by")
+              or (m.payload.get("action") or {}).get("answers"))]
+    report.check(not theirs, "stream-answers-none", "the stream asked nothing that answers a line" if not theirs
+                 else f"the stream asked {len(theirs)} act(s) that answer a line")
+    voice = [m for m in on(messages, "voice/state") if m.n < ask.n]
+    if not report.check(bool(voice) and voice[-1].payload.get("state") == "speaking" and voice[-1].at_us > lines[0].at_us - 3_000_000,
+                        "case-remark", "the lamp's remark had the voice when his line was settled"
+                        if voice and voice[-1].payload.get("state") == "speaking"
+                        else "the lamp wasn't speaking when his line was settled: the scene's timing, not the lamp"):
+        return
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.payload.get("cause_id") == ask.payload.get("line")
+               and m.payload.get("said")]
+    report.check(bool(decided), "talker-answers", "the talker decided to answer it" if decided else "the talker never decided to answer it")
+    remark = next((m for m in on(messages, "voice/state") if m.n > ask.n and m.payload.get("state") != "speaking"), None)
+    began = [at for m in voice_did(messages) if remark is not None and m.n > remark.n for at in [words_began(messages, m)]
+             if at is not None and at >= remark.at_us]
+    late_ms = (began[0] - remark.at_us) / 1000 if began else None
+    report.check(late_ms is not None and late_ms <= ANSWER_MS, "answer-spoken",
+                 "nothing was spoken after the remark: he got no answer" if late_ms is None
+                 else f"the answer began {late_ms:.0f} ms after the remark ended")
+
+
+AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
+AGE_OFF_S = 5   # an age is told in words, rounded
+MOMENT_AT = re.compile(r"at \d\d?:\d\d on \w+")   # how an entry of the stream's history begins, in lower case
+
+
+def texts(request, newest=False):
+    """The words of a request's messages, never its pictures or its tools; `newest`, of its last message only."""
+    said = request.get("body", request).get("messages") or []
+    for m in said[-1:] if newest else said:
+        content = m.get("content")
+        for part in content if isinstance(content, list) else [{"text": content}]:
+            if isinstance(part.get("text"), str):
+                yield part["text"].lower()
+
+
+def age_told(request, words, newest=False):
+    """The ages in seconds told in the lines of a request that hold `words`; None when no line holds them."""
+    held = [line for text in texts(request, newest) for line in text.splitlines() if words in line]
+    return [int(n) * (60 if unit.startswith("min") else 1) for line in held for n, unit in AGE.findall(line)] if held else None
+
+
+def scene_seam_sight_age(messages, report, args, requests):
+    """Seam 4: a sight reaches the talker with how long ago it was seen, and a line the stream with how long ago it was said,
+    once, in the moment after it; from then on the stream's history keeps it under its time of the day."""
+    lines = [m for m in heard_lines(messages) if "holding" in m.payload["text"].lower()]
+    shut = [m.at_us for m in on(messages, "voice/camera_permit") if m.payload.get("allowed") is False]
+    if not (need(report, lines, "the-line", "his question") and
+            report.check(any(at < lines[0].at_us for at in shut), "case-shut", "the camera was shut before he asked")):
+        return
+    line = lines[0]
+    last_shut = max(at for at in shut if at < line.at_us)
+    pictured = [r["scene_us"] for r in args.thought_requests or [] if r.get("scene_us") is not None and has_picture(r)
+                and r["scene_us"] <= last_shut + CAMERA_SHUTS_US]
+    if not report.check(bool(pictured), "case-seen", f"{len(pictured)} ask(s) of the stream carried a picture before it shut" if pictured
+                        else "no ask of the stream carried a picture: the scene doesn't make the case"):
+        return
+    sent = [r for r in requests or [] if any("what was i holding" in t for t in texts(r))]
+    if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on his line {len(sent)} time(s)"):
+        return
+    ages, was_s = age_told(sent[0], "red mug"), (line.at_us - max(pictured)) / 1e6
+    report.check(bool(ages) and any(abs(a - was_s) <= AGE_OFF_S for a in ages), "sight-with-its-age",
+                 "the talker isn't told of the mug at all" if ages is None
+                 else f"the talker is told of the mug with no age; it was seen {was_s:.0f} s before he asked" if not ages
+                 else f"the talker is told of the mug as {ages} s ago; it was seen {was_s:.0f} s before he asked")
+    since = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= line.at_us - 1_000_000]
+    told = [(r, ages) for r in since for ages in [age_told(r, "what was i holding", newest=True)] if ages is not None]
+    if report.check(bool(told), "line-told", f"{len(told)} of the stream's {len(since)} asks since have his line in their newest moment"):
+        first, heard = told[0]
+        ago_s = max(0, first["scene_us"] - line.at_us) / 1e6
+        report.check(any(abs(a - ago_s) <= AGE_OFF_S for a in heard), "line-with-its-age",
+                     f"{ago_s:.0f} s after it the stream's newest moment " + (f"tells his line as {heard} s ago" if heard else "holds his line with no age"))
+    later = [r for r in since if r["scene_us"] >= line.at_us + 5_000_000]
+    if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream 5 s or more after his line"):
+        kept = [t for t in list(texts(later[0]))[:-1] if "what was i holding" in t]
+        report.check(bool(kept) and all(MOMENT_AT.match(t) for t in kept), "line-keeps-its-time",
+                     "the stream's history has lost his line" if not kept else
+                     f"5 s later its history has his line under `{kept[0].splitlines()[0][:60]}`")
+
+
+# "Nobody has been here for 3 min", or core-loop-m2's words for a lamp that can't tell nobody from a shut camera (0.123):
+# "You see no face now. The last one you saw was 3 min ago."
+NOBODY = re.compile(r"\b(nobody|no one|no-one)\b[^.\n]*?\b(?:for|since)?\s*(\d+|less than a)\s*(s|sec|seconds?|min|minutes?|h|hours?)\b")
+NO_FACE = re.compile(r"\b(see no face now)\. the last one you saw was (\d+|less than a) (s|min|h)\b")
+
+
+def scene_seam_nobody_told(messages, report, args, requests):
+    """Seam 4: asked by voice with nobody in view, the talker is told in words that it sees no face, and since when; never
+    that someone is there and no more."""
+    went = events(messages, "left")
+    lines = [m for m in heard_lines(messages) if "at the desk" in m.payload["text"].lower()]
+    if not (need(report, went, "case-left", "`world/events` left") and need(report, lines, "the-line", "the question")):
+        return
+    line = lines[0]
+    # The voice that asks is itself an arrival to `pai-world`, so the case is that no face was seen from his leaving to the line.
+    back = [m for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks"))
+            and went[-1].at_us < m.at_us <= line.at_us]
+    if not report.check(went[-1].at_us < line.at_us and not back, "case-alone", "no face from his leaving to the question"
+                        if not back else f"a face was seen before the question, first at {ns(back)}"):
+        return
+    sent = [r for r in requests or [] if any("who is at the desk" in t for t in texts(r))]
+    if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on the line {len(sent)} time(s)"):
+        return
+    told = [t for t in texts(sent[0])]
+    # The one who asks is here, by voice: that may be told, but only beside how long ago a face was last seen (`mind::unseen`).
+    alone = any("someone has been here with you" in t for t in told) and not any(NO_FACE.search(t) for t in told)
+    report.check(not alone, "not-told-someone", "it is told only that someone is there" if alone
+                 else "it isn't told of someone there without when a face was last seen")
+    ages = [(60 if unit[0] == "m" else 3600 if unit[0] == "h" else 1) * (1 if n.startswith("less") else int(n))
+            for t in told for _, n, unit in NOBODY.findall(t) + NO_FACE.findall(t)]
+    # Since he was last seen, or since the world gave him up; a minute told in words is rounded down.
+    faces = [m.at_us for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks")) and m.at_us < line.at_us]
+    longest = (line.at_us - max(faces, default=went[-1].at_us - 90_000_000)) / 1e6
+    least = (line.at_us - went[-1].at_us) / 1e6
+    report.check(any(least - 60 <= a <= longest + AGE_OFF_S for a in ages), "told-nobody-since",
+                 f"the talker is told nobody has been there for {ages} s; it was {least:.0f} to {longest:.0f} s" if ages
+                 else "the talker is never told in words that nobody is there, or since when")
+
+
+def scene_seam_same_ask(messages, report, args, requests):
+    """The stream asks the same talk at each step. Once its question is said, each step is told its words, how long ago, and
+    that nobody has answered. How many times it is said is told as a count: which part should end it isn't settled yet."""
+    words = "do you like the tea"
+    asks = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not report.check(len(asks) >= 3, "case-asked", f"the same talk was asked {len(asks)} time(s)"):
+        return
+    said = [m for m in on(messages, "voice/line") if words in (m.payload.get("text") or "").lower()]
+    if not need(report, said, "said", "the question on `voice/line`"):
+        return
+    steps_after = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= said[0].at_us + 1_000_000]
+    if not report.check(bool(steps_after), "stream-went-on", f"{len(steps_after)} ask(s) of the stream 1 s or more after it"):
+        return
+    wrong, silent = [], []
+    for r in steps_after:
+        ages = age_told(r, "you said: \"" + words, newest=True)
+        last = max(m.at_us for m in said if m.at_us <= r["scene_us"])
+        in_history = not ages and told_by_time(r, "you said: \"" + words)   # by the time, not by an age
+        if not in_history and (not ages or not any(abs(a - (r["scene_us"] - last) / 1e6) <= AGE_OFF_S for a in ages)):
+            wrong.append(r)
+        if not any("nobody has answered yet" in t for t in texts(r, newest=True)):
+            silent.append(r)
+    report.check(not wrong, "told-its-own-line", f"{len(wrong)} of {len(steps_after)} steps aren't told the line just said with its age"
+                 if wrong else f"all {len(steps_after)} steps after it are told its words and how long ago")
+    report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
+                 if silent else "each is told that nobody has answered yet")
+    apart = [(b.at_us - a.at_us) / 1e6 for a, b in zip(said, said[1:])]
+    if len(said) > 1:
+        report.say("WARN", "said-again", f"the same question was said {len(said)} times for {len(asks)} asks, "
+                    + ", ".join(f"{a:.0f}" for a in apart) + " s apart")
+    else:
+        report.check(True, "said-once", f"said once for {len(asks)} asks")
+
+
+def scene_seam_need_focus(messages, report, args, requests):
+    """He says he needs to focus after the lamp's question, and the lamp answers him. For the minute after, each step is told
+    his words and the lamp's answer, with how long ago. How often the question is said again is a count, as in `seam-same-ask`."""
+    question, wish = "do you like the tea", "i need to focus"
+    said = [m for m in on(messages, "voice/line") if question in (m.payload.get("text") or "").lower()]
+    lines = [m for m in heard_lines(messages) if wish in m.payload["text"].lower()]
+    if not (need(report, lines, "the-line", "he says he needs to focus") and
+            report.check(any(m.at_us < lines[0].at_us for m in said), "case-asked-first", "the lamp's question was said before it")):
+        return
+    line = lines[0]
+    answers = [m for m in on(messages, "voice/line") if m.at_us > line.at_us and "let you work" in (m.payload.get("text") or "").lower()]
+    if not need(report, answers, "answered", "the lamp's answer to it"):
+        return
+    after = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= answers[0].at_us + 1_000_000]
+    if not report.check(bool(after), "stream-went-on", f"{len(after)} ask(s) of the stream 1 s or more after the answer"):
+        return
+    for name, words, at_us, what in (("told-his-words", wish, line.at_us, "his words"),
+                                     ("told-its-answer", "let you work", answers[0].at_us, "its own answer")):
+        lost = []
+        for r in after:
+            ages = age_told(r, words, newest=True)
+            if not ages and told_by_time(r, words):
+                continue   # told in the history, by the time and not by an age
+            if not ages or not any(abs(a - (r["scene_us"] - at_us) / 1e6) <= AGE_OFF_S + 60 * (r["scene_us"] - at_us >= 60_000_000) for a in ages):
+                lost.append(r)
+        report.check(not lost, name, f"{len(lost)} of {len(after)} steps aren't told {what} with their age, the first "
+                     f"{(lost[0]['scene_us'] - at_us) / 1e6:.0f} s after" if lost else f"all {len(after)} steps after it are told {what} and how long ago")
+    # A step that asks what the one before it asked, with nothing new but its own words said, is that step going on (the PM's
+    # c8030143274: "a step in which nothing changed and the answer is the same folds, an act too").
+    if len(after) >= 20:
+        grows_by_what_happened(messages, report, after, answers[0].at_us + 5_000_000, scene_end(messages)[-1].at_us, "a-repeat-folds", not_its_own)
+    again = [m for m in said if m.at_us > answers[0].at_us]
+    if again:
+        report.say("WARN", "asked-again", f"the question was said {len(again)} more time(s), "
+                   + ", ".join(f"{(m.at_us - line.at_us) / 1e6:.0f}" for m in again) + " s after he said it")
+    else:
+        report.check(True, "not-asked-again", "the question wasn't said again")
+
+
+def happened(messages, start_us, end_us):
+    """What an entry of the stream's history may be for: a thing that happened in the room, a line, the lamp's own words, an act's
+    end, and what a person did after an act."""
+    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome", "learn/notes", "call/verdict")
+            for m in on(messages, topic) if start_us <= m.at_us <= end_us]
+
+
+def not_its_own(messages, start_us, end_us):
+    """What happened that isn't the end of something the stream itself asked to say."""
+    talk = lambda m: m.topic == "robot/outcome" and m.payload.get("who") in ("voice", "talk")
+    return [m for m in happened(messages, start_us, end_us) if m.topic != "voice/line" and not talk(m)]
+
+
+def grows_by_what_happened(messages, report, sent, start_us, end_us, name="grows-by-events", what=happened):
+    """What the stream's model is sent grows by an entry for a thing that happened, never for a step. An entry is two messages,
+    what came and the step's own record."""
+    sent = [r for r in sent if start_us <= request_us(r) <= end_us and not is_summary(r)]
+    if not report.check(len(sent) >= 20, "stream-went-on", f"{len(sent)} step(s) in the {(end_us - start_us) / 1e6:.0f} s"):
+        return
+    sizes = [len(r.get("body", r).get("messages") or []) for r in sent]
+    begun = sum(max(0, b - a) for a, b in zip(sizes, sizes[1:])) // 2
+    things = len(what(messages, start_us - 5_000_000, end_us))
+    report.check(begun <= things + 1, name, f"{begun} entries begun over {len(sent)} steps, and {things} thing(s) happened "
+                 f"(from {sizes[0]} to {sizes[-1]} messages sent)")
+
+
+def told_by_time(request, words):
+    """Whether a line of what is sent holds `words` with no age: a history that says when a thing was, not how long ago."""
+    return any(words in line and not AGE.search(line) for text in texts(request) for line in text.splitlines())
+
+
+def times_told(request, words):
+    return sum(text.count(words) for text in texts(request))
+
+
+def scene_repeat_focus(messages, report, args, requests):
+    """The lamp's question, "I need to focus" and the lamp's answer, then a quiet minute: his line is answered once, and what a
+    step is sent has the question and his words once each, and doesn't grow while nothing happens."""
+    question, wish, answer = "do you like the tea", "i need to focus", "let you work"
+    spoken = lambda words: [m for m in on(messages, "voice/line") if words in (m.payload.get("text") or "").lower()]
+    lines = [m for m in heard_lines(messages) if wish in m.payload["text"].lower()]
+    if not (need(report, lines, "the-line", "he says he needs to focus") and need(report, spoken(question), "case-asked", "the lamp's question")):
+        return
+    answers = spoken(answer)
+    if not report.check(len(answers) == 1, "answered-once", f"the lamp answered his line {len(answers)} time(s)"):
+        return
+    asked = len(spoken(question))
+    report.check(asked == 1, "asked-once", f"the question was asked for once and said {asked} time(s)")
+    end_us = scene_end(messages)[-1].at_us
+    sent = args.thought_requests or []
+    grows_by_what_happened(messages, report, sent, answers[0].at_us + 5_000_000, end_us)
+    late = [r for r in sent if request_us(r) >= answers[0].at_us + 5_000_000 and not is_summary(r)]
+    if late:
+        for name, words, what in (("question-once", "you said: \"" + question, "the lamp's question"),
+                                  ("his-words-once", wish, "what he said"), ("answer-once", answer, "the lamp's answer")):
+            told = times_told(late[-1], words)
+            report.check(told == 1, name, f"{what} is in what the last step was sent {told} time(s)")
+
+
+def scene_repeat_quiet(messages, report, args, requests):
+    """Half an hour with one knock: the stream goes on thinking and is told the knock, and what it is sent grows by what happened."""
+    came, knock = events(messages, "arrived", "face_came"), events(messages, "sudden_sound")
+    if not (need(report, came, "arrived", "`world/events` arrival") and need(report, knock, "knocked", "`world/events` sudden_sound")):
+        return
+    end_us, sent = scene_end(messages)[-1].at_us, args.thought_requests or []
+    start_us = came[0].at_us + 30_000_000
+    grows_by_what_happened(messages, report, sent, start_us, end_us)
+    at = [start_us] + sorted(request_us(r) for r in sent if start_us <= request_us(r) <= end_us) + [end_us]
+    gap = max(b - a for a, b in zip(at, at[1:])) / 1e6
+    report.check(gap <= 60, "keeps-thinking", f"the longest time without a step was {gap:.0f} s")
+    after = [r for r in sent if request_us(r) > knock[0].at_us]
+    report.check(any("sudden" in t or "knock" in t for r in after[:3] for t in texts(r)), "told-the-knock",
+                 "a step just after the knock is told it")
+
+
+def scene_repeat_long(messages, report, args, requests):
+    """He says who is visiting, talks of other things, and asks ten minutes later: his early words are in what the talker's model is
+    sent for that question, and in what the stream's is sent after it."""
+    early = [m for m in heard_lines(messages) if "nora is visiting" in m.payload["text"].lower()]
+    late = [m for m in heard_lines(messages) if "who is visiting me" in m.payload["text"].lower()]
+    if not (need(report, early, "case-told", "he says who is visiting") and need(report, late, "case-asks", "he asks who is visiting") and
+            report.check(late[0].at_us - early[0].at_us >= 600_000_000, "case-ten-minutes", f"{(late[0].at_us - early[0].at_us) / 60e6:.0f} minutes between")):
+        return
+    for name, sent, who in (("talker-has-it", requests or [], "the talker"), ("stream-has-it", args.thought_requests or [], "the stream")):
+        after = [r for r in sent if request_us(r) >= late[0].at_us - 200_000 and not is_summary(r)]
+        if report.check(bool(after), name + "-case", f"{len(after)} request(s) of {who}'s model from the question on"):
+            has = [r for r in after if times_told(r, "nora")]
+            report.check(after[0] in has if who == "the talker" else after[-1] in has, name,
+                         f"{len(has)} of {len(after)} of them have what he said ten minutes before")
+    answers = [m for m in on(messages, "voice/line") if m.at_us >= late[0].at_us]
+    report.check(len(answers) == 1, "answered-once", f"the lamp answered the question {len(answers)} time(s)")
+
+
+def turned_back(path, least):
+    """Each time the base goes `least` counts or more back the way it came: [(s, counts back)], from [(s, counts)]."""
+    back, way, far = [], 0, path[0][1] if path else 0
+    for at, now in path:
+        if way == 0:
+            way = (now - far >= least) - (far - now >= least)
+            far = now if way else far
+        elif (now - far) * way > 0:
+            far = now
+        elif (far - now) * way >= least:
+            back.append((at, abs(far - now)))
+            way, far = -way, now
+    return back
+
+
+# A swing back that a person sees: 5 degrees. The breath and the settling of a turn are well under it.
+SWING_COUNTS = 60
+
+
+def scene_seam_looks_line(messages, report, args, requests):
+    """The eyes lose and find his face each second under a new id, so attention asks for one turn after another. A turn that is
+    played was the newest asked for as it began, and the base, which is on him already, doesn't swing."""
+    turns = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention"
+             and (m.payload.get("action") or {}).get("what") == "look"]
+    faces = {m.payload.get("track") for m in on(messages, "attention/focus") if m.payload.get("track")}
+    if not report.check(len(turns) >= 8, "case-asked", f"attention asked for {len(turns)} turn(s), to {len(faces)} face ids"):
+        return
+    asked = {m.payload.get("id"): m for m in turns}
+    # By receipt: the body's ends are stamped on the computer's clock, the asks on the scene's.
+    played = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") in ("did", "cut") and m.payload.get("ask") in asked]
+    if not need(report, played, "case-played", "a turn of attention's that was played"):
+        return
+    stale = []
+    for end in played:
+        ask, began = asked[end.payload["ask"]], end.recv_us - 1000 * (end.payload.get("took_ms") or 0)
+        if any(ask.recv_us < m.recv_us < began for m in turns):
+            stale.append((began - ask.recv_us) / 1e6)
+    report.check(not stale, "newest-played", f"{len(stale)} of {len(played)} turns were played after a newer one had been asked "
+                 f"for, the latest {max(stale):.1f} s after its ask" if stale
+                 else f"each of the {len(played)} turns played was the newest asked for as it began")
+    held = sum(end.payload.get("took_ms") or 0 for end in played) / 1000
+    report.say("INFO", "held", f"the {len(played)} turns held the head for {held:.0f} s in all")
+    # The base, from the second turn on: the first is the one that goes to him.
+    states = [m for m in on(messages, "body/joint_states") if m.payload.get("position") and m.recv_us > turns[1].recv_us]
+    zero = min(m.recv_us for m in messages)
+    path = [((m.recv_us - zero) / 1e6, m.payload["position"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN) for m in states]
+    if not report.check(len(path) > 1, "case-yaw", f"`body/joint_states` said the base's place {len(path)} times"):
+        return
+    first = next(m for m in on(messages, "body/joint_states") if m.payload.get("position"))
+    start = first.payload["position"][head_joints(first.payload)[0]] * COUNTS_A_RADIAN
+    where = sorted(yaw for _, yaw in path)
+    report.say("INFO", "base", f"it began at {start:.0f} counts; from the second turn on it was at {where[len(where) // 2]:.0f} in the "
+               f"middle case, {where[0]:.0f} to {where[-1]:.0f}")
+    if not report.check(abs(where[len(where) // 2] - start) >= SWING_COUNTS, "case-turned", "the base has turned to him"):
+        return
+    back = turned_back(path, SWING_COUNTS)
+    report.check(not back, "no-swing", f"the base swung back {len(back)} time(s), the most {max(c for _, c in back):.0f} counts, "
+                 f"first at {back[0][0]:.1f} s" if back else f"the base never went {SWING_COUNTS} counts back the way it came")
+
+
+def scene_seam_forget(messages, report, args, requests):
+    """"Forget about X" (contracts 0.108, 0.124): after it neither model is told of X again, by his lines or the lamp's own,
+    and the day's record has nothing of it. The words are looked for and never printed."""
+    word = "picnic"
+    asked = [m for m in heard_lines(messages) if f"forget about the {word}" in m.payload["text"].lower()]
+    if not need(report, asked, "the-line", "he asked for the forget"):
+        return
+    line = asked[0]
+    has = lambda request: any(word in t for t in texts(request))
+    stream = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    for name, asks in (("talker", talk), ("stream", stream)):
+        held = [r for r in asks if r["scene_us"] < line.at_us and has(r)]
+        if not report.check(bool(held), f"case-{name}-knew", f"the {name}'s model was told of it {len(held)} time(s) before"):
+            return
+    told = [m for m in on(messages, "memory/forgot_one") if m.at_us >= line.at_us]
+    if not need(report, told, "forgot-told", "`memory/forgot_one` after his line"):
+        return
+    # An ask made as the forget was told may have been on its way.
+    since = told[0].at_us + 1_000_000
+    later = [r for r in talk if r["scene_us"] > since and any("what did i tell you" in t for t in texts(r))]
+    if report.check(bool(later), "talker-asked", f"the talker's model was asked on his next line {len(later)} time(s)"):
+        bad = [r for r in later if has(r)]
+        report.check(not bad, "talker-lets-go", f"{len(bad)} of {len(later)} ask(s) of the talker after the forget still have it"
+                     if bad else "the talker is told nothing of it after the forget")
+    later = [r for r in stream if r["scene_us"] > since]
+    if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream after the forget"):
+        bad = [r for r in later if has(r)]
+        report.check(not bad, "stream-lets-go", f"{len(bad)} of {len(later)} asks of the stream after the forget still have it, the last "
+                     f"{(bad[-1]['scene_us'] - told[0].at_us) / 1e6:.0f} s after" if bad else "the stream is told nothing of it after the forget")
+    files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
+    lines = [text for path in files for text in open(path, errors="replace")]
+    if report.check(bool(lines), "record-there", f"{len(lines)} lines in the day's record"):
+        bad = sum(word in text.lower() for text in lines)
+        report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
+                     else "the day's record has nothing of it")
+
+
+def scene_seam_stand_fold(messages, report, args, requests):
+    """Contract 0.119: `stand` and `fold` are done because they were asked, hold whatever the body's clocks say, the stream is
+    told who chose, and with its model gone and nobody there `pai-act` asks the lamp down, once, saying why."""
+    ends = sorted((m for m in on(messages, "robot/outcome") if m.payload.get("what") in ("move.stand", "move.fold")), key=lambda m: m.at_us)
+    knocks, went = events(messages, "sudden_sound"), events(messages, "left")
+    lines = [m for m in heard_lines(messages) if "sit down" in m.payload["text"].lower()]
+    if not (need(report, lines, "the-line", "his ask to sit down") and need(report, knocks, "the-knock", "`world/events` sudden_sound")
+            and need(report, went, "case-left", "`world/events` left")):
+        return
+    alone = lambda m: str(m.payload.get("cause") or "").startswith("nobody-can-choose-")
+    downs = [m for m in ends if m.payload["what"] == "move.fold" and lines[0].at_us < m.at_us < knocks[0].at_us]
+    ups = [m for m in ends if m.payload["what"] == "move.stand" and m.at_us > knocks[0].at_us]
+    lasts = [m for m in ends if m.payload["what"] == "move.fold" and alone(m)]
+
+    def did(found, name, what):
+        if not need(report, found, name, what):
+            return None
+        how = found[0].payload.get("outcome")
+        return found[0] if report.check(how == "did", name + "-did", f"it ended `{how}`, why {found[0].payload.get('why')}") else None
+
+    def stays(name, stand, start, end):
+        # An arm that settles from the top to its rest says `folding` for a moment, then `standing`: it is up all the while.
+        # `body/posture` is said each second, so its word may be that much older than the move's end.
+        seen = [m for m in on(messages, "body/posture") if start.at_us + 1_000_000 < m.at_us < end.at_us]
+        other = [m for m in seen if m.payload.get("stand") in (("folded",) if stand == "standing" else ("rising", "standing"))]
+        report.check(bool(seen) and not other, name, f"{stand} for {(end.at_us - start.at_us) / 1e6:.0f} s" if seen and not other
+                     else f"`{other[0].payload.get('stand')}` {(other[0].at_us - start.at_us) / 1e6:.1f} s after it" if other else "no `body/posture`")
+
+    def told(name, words, start, end):
+        sent = [r for r in args.thought_requests or [] if start.at_us + 2_000_000 < request_us(r) < end.at_us]
+        lines_ = [t for r in sent for t in texts(r, newest=True)]
+        report.check(any(words in t for t in lines_), name, f"the stream was asked {len(sent)} time(s) in that time, "
+                     + (f"and told \"{words}\"" if any(words in t for t in lines_) else f"and never told \"{words}\""))
+
+    down = did(downs, "asked-down", "his fold on `robot/outcome`")
+    if down:
+        faces = [m for m in on(messages, "world/state") if down.at_us < m.at_us < knocks[0].at_us and m.payload.get("people_in_view")]
+        report.check(bool(faces), "case-face", "his face was in view while it was down")
+        stays("stays-down", "folded", down, knocks[0])
+        told("told-he-asked", "because a person asked you to", down, knocks[0])
+    up = did(ups, "chose-to-stand", "the stream's stand on `robot/outcome`")
+    if up:
+        told("told-its-own", "because you chose to", up, went[0])
+    if not (did(lasts, "nobody-chooses", "`pai-act`'s fold on `robot/outcome`") and up):
+        return
+    last = lasts[0]
+    report.check(last.payload.get("cause") == "nobody-can-choose-unanswered", "says-why", f"its cause is `{last.payload.get('cause')}`")
+    report.check(len(lasts) == 1, "asked-once", f"it was asked {len(lasts)} time(s)")
+    asks = [m for m in on(messages, "act/turns") if m.payload.get("id") == last.payload.get("ask")]
+    if need(report, asks, "its-turn", "its turn on `act/turns`"):
+        report.check(asks[0].at_us > went[0].at_us, "not-before-he-left", "it was asked after he had left")
+        stays("stays-up", "standing", up, asks[0])
+    end = latest_before(messages, "body/posture", 1 << 62)
+    report.check(end is not None and end.payload.get("stand") == "folded", "ends-down", f"at the end it is {end.payload.get('stand') if end else None}")
+
+
+JOKE_WORDS = "trust atoms"
+MARKED_WITHIN_US = 1_000_000   # a marked move ends no later than its own length and this after its phrase begins
+
+
+def scene_first_joke(messages, report, args, requests):
+    """A laugh the talker marks in its words plays: its mark is asked of `pai-act` with the phrase it goes with, the voice
+    tells the phrase as it begins (`voice/phrase`), the turn is given, and the body did it as the phrase began. The nod at
+    a later sentence goes the same way. No mark is ever spoken."""
+    lines = [m for m in heard_lines(messages) if JOKE_WORDS in m.payload["text"].lower()]
+    if not need(report, lines, "the-joke", "his joke"):
+        return
+    t0 = lines[0].at_us
+    asks = [m for m in on(messages, "act/request") if m.at_us >= t0 and m.payload.get("from") == "talk" and act_kind(m) == "body"]
+    turns = {}
+    for m in on(messages, "act/turns"):
+        turns.setdefault(m.payload.get("id"), []).append(m)
+    phrases = on(messages, "voice/phrase")
+    for word in ("laugh", "nod"):
+        ask = next((m for m in asks if act_what(m) == word), None)
+        if not need(report, [ask] if ask else [], f"{word}-marked", f"the talker's {word} on `act/request`"):
+            continue
+        when = ask.payload.get("when")
+        if when:
+            began = [m for m in phrases if m.payload.get("mark") and m.payload.get("mark") == when.get("mark")
+                     and m.payload.get("of") == when.get("of")]
+            if not need(report, began, f"{word}-phrase", f"`voice/phrase` for the {word}'s phrase"):
+                continue
+        else:
+            # Asked at once, with no phrase to wait for (Quiet 2's f9bc7d2b2c, the 08:00 build of 24 Dec): it plays in its turn.
+            report.say("INFO", f"{word}-at-once", f"the {word} is asked with no phrase to wait for")
+        told = [m.payload for m in turns.get(ask.payload.get("id")) or []]
+        said = ", ".join(f"{t.get('turn')}" + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn"
+        turned = ("given",) if when else ("given", "follows")   # asked at once, the nod follows the laugh
+        report.check(any(t.get("turn") in turned for t in told), f"{word}-given", f"the {word}'s turn: {said}")
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == ask.payload.get("id")]
+        if not need(report, ends, f"{word}-outcome", f"`robot/outcome` of the {word}"):
+            continue
+        # By receipt: the body's outcome and the voice's phrase may be on different clocks in a scene.
+        starts = ends[0].recv_us - int(ends[0].payload.get("took_ms") or 0) * 1000
+        after = starts - (began[0].recv_us if when else ask.recv_us)
+        on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
+        report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
+                     f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
+    spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]
+    marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
+    if need(report, spoken, "answered", "the lamp's words after the joke"):
+        report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"a mark is spoken at {ns(marks)}")
+
+
+HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
+HOLD_LIFTS_US = 1_000_000   # its words lift it at once
+HOLD_ENDS_US = 3_500_000    # with no words of its own it ends by itself, about 3 s in
+HOLD_ALONE_US = 3_000_000   # with no words, it lifts by itself after 3 s (World c7981894158)
+HOLD_SLACK_US = 1_000_000   # gate/hold is said on change and once a second
+
+
+def holding_move(m):
+    return bool({"move", "all"} & set(m.payload.get("scopes") or []))
+
+
+def unnamed_hearing(messages, report):
+    """The stop or wait heard in the sound with no word named (`stop/heard` without `word`, #12618's `stop sound`), and
+    `gate/hold` holding `move` within 500 ms of it. Returns (the hearing, the first hold) or None."""
+    heard = [m for m in on(messages, "stop/heard") if not m.payload.get("word")]
+    if not need(report, heard, "the-sound", "a `stop/heard` with no word"):
+        return None
+    at = heard[0].at_us
+    held = [m for m in on(messages, "gate/hold") if holding_move(m) and at - 100_000 <= m.at_us <= at + HOLD_AT_US]
+    report.check(bool(held), "hold-at-sound", f"`gate/hold` holds move {max(0, held[0].at_us - at) / 1000:.0f} ms after it"
+                 if held else f"no `gate/hold` of move within {HOLD_AT_US // 1000} ms of it")
+    return heard[0], (held[0] if held else None)
+
+
+def lifted_after(messages, held, after_us):
+    # By bus order after the hold (a message stamped the same instant as the hold, said before it, is no lift: the
+    # gate's heartbeat of the state before can share the hearing's microsecond).
+    return next((m for m in on(messages, "gate/hold") if m.n > held.n and m.at_us >= after_us and not holding_move(m)), None)
+
+
+def scene_first_hold_silent(messages, report, args, requests):
+    """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, the call
+    is a pause it isn't sure of (Hearing's #12617: `call/verdict` kind pause, `unsure: true`), and with no words after
+    it the hold lifts by itself about 3 s later."""
+    found = unnamed_hearing(messages, report)
+    if not found:
+        return
+    heard, held = found
+    unsure = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and m.payload.get("unsure")
+              and abs(m.at_us - heard.at_us) <= 1_000_000]
+    report.check(bool(unsure), "verdict-unsure", "`call/verdict` pause, unsure" if unsure
+                 else "no `call/verdict` kind pause with `unsure: true` within 1 s")
+    if not held:
+        return
+    lifted = lifted_after(messages, held, heard.at_us)
+    took = (lifted.at_us - heard.at_us) if lifted else None
+    report.check(took is not None and HOLD_ALONE_US - HOLD_SLACK_US <= took <= HOLD_ALONE_US + HOLD_SLACK_US, "lifts-alone",
+                 f"lifted by itself {took / 1e6:.1f} s after it (about {HOLD_ALONE_US // 1_000_000} s)" if took is not None
+                 else "the hold never lifted")
+    body_obeys(messages, report, held, lifted)
+
+
+def body_obeys(messages, report, held, lifted):
+    """The body obeys the hold (Mood's #12619): while `move` is held, none of the lamp's own moves begins; once it lifts,
+    they go on. The stream's steps ask a nod each (the nonstop script), so moves are asked all through."""
+    end = lifted.at_us if lifted else float("inf")
+    moves = [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m) for m in on(messages, "robot/outcome")
+             if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
+             and str(m.payload.get("what", "")).startswith("move.")]
+    begun = [m for start, m in moves if held.at_us + ROUNDING_US < start < end]
+    report.check(not begun, "body-held", "no move of the lamp's own began while held" if not begun
+                 else f"{len(begun)} move(s) began while held: {ns(begun)}")
+    if lifted:
+        after = [m for start, m in moves if start >= lifted.at_us]
+        report.check(bool(after), "body-goes-on", f"moves again {(min(s for s, _ in moves if s >= lifted.at_us) - lifted.at_us) / 1000:.0f} ms"
+                     f" after the hold lifted" if after else "no move after the hold lifted")
+
+
+def scene_first_hold_wait(messages, report, args, requests):
+    """The hold, then "wait": held at once on the wordless hearing, lifted at the wait (the talker's pause holds the rest),
+    quiet until "go on", then on again."""
+    found = unnamed_hearing(messages, report)
+    lines = heard_lines(messages)
+    waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
+    if not found or not need(report, waits, "the-wait", "a heard \"wait\""):
+        return
+    heard, held = found
+    if held:
+        lifted = lifted_after(messages, held, waits[0].at_us)
+        # In a scene the word is a line of its own, not the sound's, so the hold may also end by itself.
+        report.check(lifted is not None and (lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US
+                                             or lifted.at_us - held.at_us <= HOLD_ENDS_US), "wait-lifts",
+                     f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
+                     else "move still held after the wait")
+    states = on(messages, "voice/state")
+    go = [m for m in lines if m.at_us > waits[0].at_us and re.search(r"\bgo on\b", m.payload["text"].lower())]
+    if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
+        return
+    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us < go[0].at_us and m.payload.get("state") == "speaking"]
+    report.check(not spoke, "holds", "quiet from the sound to the go on" if not spoke else f"speaking at {ns(spoke)}")
+    again = [m for m in states if m.n > go[0].n and m.at_us <= go[0].at_us + GO_ON_WITHIN_US * args.speed
+             and m.payload.get("state") == "speaking"]
+    report.check(bool(again), "goes-on", f"speaking again {max(0, again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on"
+                 if again else "not speaking within 3 s of the go on")
+
+
+def scene_first_hold_stop(messages, report, args, requests):
+    """The hold, then "stop": held at once on the wordless hearing, then `gate/stop` within 1 s of the stop, the voice
+    quiet and nothing said for 10 s."""
+    found = unnamed_hearing(messages, report)
+    lines = heard_lines(messages)
+    stops = [m for m in lines if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not found or not need(report, stops, "the-stop", "a heard \"stop\""):
+        return
+    heard, _ = found
+    at = stops[0].at_us
+    gated = [m for m in on(messages, "gate/stop") if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    report.check(bool(gated), "gate-stop", f"`gate/stop` {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
+                 if gated else "no `gate/stop` within 1 s of the stop")
+    states = on(messages, "voice/state")
+    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us <= at + UNANSWERED_FOR_US
+             and m.payload.get("state") == "speaking"]
+    report.check(not spoke, "stays-stopped", "nothing spoken from the sound to 10 s after the stop" if not spoke
+                 else f"speaking at {ns(spoke)}")
+
+
+SEES_WITHIN_MS = 5_000       # a picture is asked for three times a second, and a step's ask takes the newest
+CAMERA_SHUTS_US = 500_000    # an ask already on its way as the camera shuts
+
+
+def has_picture(request):
+    """Whether an ask of the stream's model carries a picture. The picture itself is never read or printed."""
+    parts = [p for m in request.get("body", request).get("messages") or [] if isinstance(m.get("content"), list) for p in m["content"]]
+    return any(p.get("type") == "image_url" and str((p.get("image_url") or {}).get("url", "")).startswith("data:image/jpeg;base64,")
+               for p in parts)
+
+
+def scene_thought_saw(messages, report, args, requests):
+    """What the camera sees reaches the stream while it is open, and nothing does once it is shut: the step's look is `did`; an
+    ask carries a picture within 5 s of `voice/camera_permit`'s yes; none does before it, nor from half a second after its no,
+    though the stream goes on."""
+    steps_well_made(messages, report)
+    ids = {m.payload.get("id") for m in steps(messages)}
+    looks = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
+             and str(m.payload.get("what", "")).startswith("move.look") and m.payload.get("cause") in ids]
+    need(report, looks, "looked", "a look of the stream's step `did`")
+    permits = on(messages, "voice/camera_permit")
+    opened = next((m.at_us for m in permits if m.payload.get("allowed") is True), None)
+    shut = next((m.at_us for m in permits if opened is not None and m.at_us > opened and m.payload.get("allowed") is False), None)
+    if not report.check(opened is not None and shut is not None, "camera", "the camera opened, then shut"
+                        if shut is not None else "the camera didn't open and then shut: the scene doesn't make the case"):
+        return
+    asks = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    before = [r for r in asks if r["scene_us"] < opened]
+    during = [r for r in asks if opened <= r["scene_us"] <= shut]
+    after = [r for r in asks if r["scene_us"] > shut + CAMERA_SHUTS_US]
+    seeing = [r for r in during if has_picture(r)]
+    first_ms = (seeing[0]["scene_us"] - opened) / 1000 if seeing else None
+    report.check(first_ms is not None and first_ms <= SEES_WITHIN_MS, "sees",
+                 f"{len(seeing)} of {len(during)} ask(s) carry a picture, the first {first_ms:.0f} ms after the camera opened" if seeing
+                 else f"none of {len(during)} ask(s) with the camera open carries a picture")
+    blind = [r for r in before + after if has_picture(r)]
+    report.check(bool(after) and not blind, "sees-nothing-shut",
+                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if after and not blind
+                 else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
+
+
+FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
+FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
+
+
+def scene_thought_feelings(messages, report, args, requests):
+    """A feeling shows in how tall the lamp holds itself (#12770, the PM's 23:07): `expression/body`'s head pitch, in radians
+    with up negative, while calm (no feeling named), happy and sad, after each settles. Sad holds the head at least
+    `FEEL_DIFFER_DEG` lower than calm and than happy; happy never holds it lower than calm (at its full height the head has no
+    room to rise). `expression/body` is on the host's clock in a scene, so both are placed by `recv_us`."""
+    changes = felt_changes(messages)
+    body = on(messages, "expression/body")
+    if not need(report, body, "expression-body", "`expression/body`"):
+        return
+    ends = [c.recv_us for c in changes[1:]] + [max(m.recv_us for m in body) + 1]
+    spans = [(c.payload.get("felt"), c.recv_us, end) for c, end in zip(changes, ends)]
+    if not spans or spans[0][0] is not None:
+        spans.insert(0, (None, body[0].recv_us - FEEL_SETTLES_US, spans[0][1] if spans else ends[-1]))
+    seen = {}
+    for felt, start, end in spans:
+        seen.setdefault(felt or "calm", []).extend(
+            math.degrees(float((m.payload.get("offsets") or {}).get("head_pitch", 0))) for m in body
+            if start + FEEL_SETTLES_US <= m.recv_us < end and not m.payload.get("hold"))
+    names = ("calm", "happy", "sad")
+    for name in names:
+        p = seen.get(name) or []
+        report.check(len(p) >= 5, f"{name}-shown", f"{name}: head pitch {min(p):.1f} to {max(p):.1f} degrees over {len(p)} asks" if len(p) >= 5
+                     else f"no settled span of {name} with `expression/body` offsets")
+    if not all(len(seen.get(n) or []) >= 5 for n in names):
+        return
+    mid = {n: (min(seen[n]) + max(seen[n])) / 2 for n in names}
+    for other in ("calm", "happy"):
+        report.check(mid["sad"] - mid[other] >= FEEL_DIFFER_DEG, f"sad-lower-than-{other}",
+                     f"sad's middle {mid['sad']:.1f} degrees, {other}'s {mid[other]:.1f} (at least {FEEL_DIFFER_DEG:.0f} lower)")
+    report.check(mid["happy"] <= mid["calm"] + 0.5, "happy-not-lower", f"happy's middle {mid['happy']:.1f} degrees, calm's {mid['calm']:.1f}")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("scene", choices=SCENES + WAITING)
+    parser.add_argument("recording")
+    parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
+    parser.add_argument("--thought-asked", help="the stream's scripted model's thought.asked.jsonl")
+    parser.add_argument("--line", help="the line the scene says (default: the first heard)")
+    parser.add_argument("--pages", help="memory's pages folder (the note scene): `DIR/memory/Pages`")
+    parser.add_argument("--record", help="the day's record (contract 0.124): `DIR/memory/Record`")
+    parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
+    parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
+    parser.add_argument("--speed", type=float, default=1.0,
+                        help="the speed the scene was played at (pai-sim scene --speed); default 1")
+    args = parser.parse_args(argv)
+    if not args.speed > 0:
+        parser.error("--speed must be more than 0")
+    args.thought_requests = asked(args.thought_asked)
+    messages = read(args.recording)
+    report = Report()
+    common(messages, report, args.speed)
+    goes_fit_the_opening(messages, report)
+    globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, asked(args.asked))
+    print("FAIL" if report.failed else "PASS", args.scene)
+    return 1 if report.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

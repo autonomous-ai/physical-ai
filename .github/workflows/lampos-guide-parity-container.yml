@@ -37,6 +37,8 @@ on:
   workflow_run:  # the nightly, for what the paths miss (the lamp's own crates)
     workflows: ['lampOS virtual lamp image']
     types: [completed]
+  # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
+  # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
   workflow_dispatch:
 
 permissions:

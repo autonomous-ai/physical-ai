@@ -13,6 +13,16 @@ on:
       - 'os/Cargo.toml'
       - 'os/Cargo.lock'
       - '.github/workflows/lampos-cloud-provenance-pair.yml'
+  # Brain v3's branch after each merge; its drafts don't run it.
+  push:
+    branches: ['first/brain-v3']
+    paths:
+      - 'os/crates/cloud/tests/release_pair*'
+      - 'os/crates/cloud/tests/release_pair/**'
+      - 'os/crates/cloud/Cargo.toml'
+      - 'os/Cargo.toml'
+      - 'os/Cargo.lock'
+      - '.github/workflows/lampos-cloud-provenance-pair.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +30,7 @@ permissions:
 
 concurrency:
   group: lampos-cloud-provenance-pair-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   published-pair:

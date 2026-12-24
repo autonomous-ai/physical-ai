@@ -432,18 +432,27 @@ The same decision applies to the first, third and subsequent cut-ins.
 `duplex_summary` reports yields, commits and resumes. There is no
 reply-wide fallback, forgiveness timer or associated trace counter.
 
-**With `PAI_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
-from the first block heard over it.** A yield takes 7 blocks over the lamp
+**The reply is lowered from the first block heard over it (#5076; on in
+every duplex reply since 23 Dec, the Dec 22 build, with no switch).** A yield takes 7 blocks over the lamp
 (10 early in a reply), and until then the reply plays at full level, so
 the start of a word said over it is under the lamp's voice on every stage
 of the canceller: on lamp-52e6 on 5 Nov a played "Stop, Lamp." gave no
-words on `processed` and the lamp's story on `linear` and `raw`. With the
-switch, every reply chunk handed to the speaker while the onset run counts
+words on `processed` and the lamp's story on `linear` and `raw`. Every
+reply chunk handed to the speaker while the onset run counts
 (`Interruption::onset_run`) is ramped down to -12 dB (`ONSET_FADE_FLOOR`);
 a yield or a commit then stops the speaker as before, and a run that comes
 to nothing ramps the reply back up over five chunks, 50 ms
 (`ONSET_FADE_RISE_CHUNKS`). The fade is applied before the speaker worker
-writes, so the canceller's reference is what was played.
+writes, so the canceller's reference is what was played. The policy
+line `duplex_policy` gives `onset_fade` as its floor and rise.
+
+It was a switch, `PAI_ONSET_FADE`, removed in the 14 Dec cleanup
+([switch-decisions.md](cleanup-1214/switch-decisions.md)): on lamp-52e6 on
+5 Nov the fade raised how often a "Stop" was heard over the lamp (7 of 8
+against 1 of 4), but "Stop, Lamp." was then heard as a bare "Lamp." in 3 of
+12 faded stops and answered "Yes?", against 0 of 16 unfaded. That risk is
+measured on the main test lamp with the Dec 22 build; a guard for it waits
+for the Lead's ruling, since it would change what gets answered.
 
 **With `PAI_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has
@@ -466,7 +475,11 @@ the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
 **With `PAI_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
-busy as the answer began, sound alone ends nothing.** A television or two
+busy as the answer began, sound alone ends nothing.** (Removed in Brain v3:
+the coordinator had it wired off, `cut_in_over_bed = false`, and its side,
+`over_bed_holds` and `own_line_busy`, is gone; `pai-audio`'s
+`Interruption::over_bed` stays and is never set on. What follows is how it
+worked.) A television or two
 people talking are speech-like all the time, so once the lamp has yielded
 and its render has been quiet 30 blocks, the bed is `Clear` and commits at
 its sixth such block: no count of speech tells a bed from a person. With
@@ -1391,11 +1404,6 @@ functions:
 | `over_a_bed_of_talk_a_stop_word_still_ends_the_reply` | With the switch, the room busy: a stop word commits the yield at its next block |
 | `without_the_over_bed_switch_a_bed_of_talk_commits_as_before` | The switch off: the bed commits at its sixth block in the clear |
 | `with_the_over_bed_switch_a_quiet_room_still_commits_to_a_person` | With the switch, a quiet room: a person commits at the sixth block in the clear |
-| `the_over_bed_switch_without_stop_words_is_inert` | The switch on, stop words off or `heard`: a bed after a busy-room yield commits as off; the start line says why |
-| `after_two_busy_bed_resumes_a_stop_over_the_lamp_still_stops_the_answer` (`turn_taking.rs`) | A stop word still stops the reply after two busy-room pauses with the switch enabled |
-| `talk_over_a_room_busy_before_the_answer_resumes_it_with_the_switch` (`turn_taking.rs`) | The mask hands the switch and the busy room to its yields |
-| `over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | With the switch, the room busy: six blocks in the clear over a sounding answer make no yield and the mask passes them; held for the name 600 ms, then let go (`over_bed`); the name or a stop word in it, the switch off, or a room not busy: as before |
-| `the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in` (`coordinator/tests/turn_taking.rs`) | Two unanswered turns and a third displaced by the request: the answer's room is busy |
 | `a_short_overlap_commits_without_a_lookback_window` | One onset run followed by quiet commits. |
 | `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`pai-audio`, `tests/it/cut_in_7413`) | Stale onsets (`count_unknown_onsets`): lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
 | `an_overlap_ending_on_the_yield_passes_without_earlier_render_matches` | A short first-word cut-in passes at stillness. |

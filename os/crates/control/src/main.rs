@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
-//!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
+//!                    [--mood-socket PATH] [--say-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
@@ -20,9 +20,8 @@
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
-//! `--mood-socket`, the voice's `--say-socket`, the speaker's volume to
-//! pai-actions' `--actions-socket` (`/run/pai-actions/call.sock`) and the
-//! ring's light requests
+//! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
+//! (pai-actions' `actions/call`) and the ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -219,10 +218,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(clients_path),
     )
     .with_quiet_hours(session::Quiet::new(local_time))
-    .with_language_file(
-        pai_env::var_os("PAI_LANGUAGE_FILE")
-            .map_or_else(|| PathBuf::from(pai_control::language::PATH), PathBuf::from),
-    )
     .with_build(lamp_build);
     // Skill push: on with the manage helper's socket, the packages kept in
     // the state folder for it.
@@ -273,11 +268,27 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
-    let actions = option(arguments, "--actions-socket").map(PathBuf::from);
+    // The speaker's volume, asked of pai-actions on the bus's
+    // `actions/call`; a unit from before it still passes `--actions-socket`,
+    // taken and ignored.
+    if option(arguments, "--actions-socket").is_some() {
+        eprintln!(
+            "pai-control: --actions-socket is no longer used: the volume is asked on the bus's {}",
+            pai_control::parts::ACTIONS_SERVICE
+        );
+    }
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
         None => None,
     };
+    // The owner's language for the welcome's and the hello's `lamp`, from
+    // setup's kept `setup/language` (#10709's A41); with no bus, English.
+    if let Some(bus) = &bus {
+        door = door.with_language_bus(bus.clone());
+        // A skill push kept for the manage helper, said on
+        // `skills/push_kept` (#10709).
+        door = door.with_push_bus(bus.clone());
+    }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let light: Option<Box<dyn parts::LightOut>> = match &bus {
         Some(bus) => {
@@ -327,41 +338,24 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             }
         );
     }
-    // The camera and the microphone are never seen or heard without the
-    // ring's mark (`light/mark`): no mark on the bus, neither.
-    let ring_mark = match &bus {
-        Some(bus) => match bus.publisher_declared(
-            pai_msgs::RingMark::TOPIC,
-            &pai_msgs::RingMark::declaration(),
-            "control",
-        ) {
-            Ok(publisher) => Some(Arc::new(Mutex::new(publisher))),
-            Err(error) => {
-                eprintln!(
-                    "pai-control: no camera or microphone, since the ring's mark can't be asked: {error}"
-                );
-                None
-            }
-        },
-        None => None,
-    };
-    let marked = |kind: pai_msgs::MarkKind| {
-        ring_mark.clone().map(|publisher| {
-            pai_control::camera::mark_on(clock_id.clone(), kind, move |mark| {
-                if let Ok(mut publisher) = publisher.lock()
-                    && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), mark)
-                {
-                    eprintln!("pai-control: the ring's mark was not asked: {error}");
-                }
-            })
+    // No ring's mark is asked (the red dot removed, the product owner, 23 Dec,
+    // #12464): the camera, the microphone and the speaker go by the slide and
+    // the mute alone. The camera's use is still said where a virtual lamp's
+    // on-demand camera watches for it (`camera::WANTED_ENVIRONMENT`, set by
+    // pai-sim); the microphone's and the speaker's are said nowhere. With no
+    // bus there is none of them, as before.
+    let camera_wanted = pai_env::var_os(pai_control::camera::WANTED_ENVIRONMENT).map(PathBuf::from);
+    let marked = |camera: bool| {
+        bus.as_ref().map(|_| {
+            pai_control::camera::wanted_on(camera.then(|| camera_wanted.clone()).flatten())
         })
     };
-    let camera = camera.zip(marked(pai_msgs::MarkKind::Camera));
+    let camera = camera.zip(marked(true));
     // The microphone: the ears' `mic1/audio`, subscribed only while a
     // stream is on; shared only where they publish it (`PAI_BUS_AUDIO=on`).
     let hearing = bus
         .clone()
-        .zip(marked(pai_msgs::MarkKind::Microphone))
+        .zip(marked(false))
         .map(|(bus, marking)| (pai_control::microphone::on_bus(bus), marking));
     // The fast stream's frames go out once the server below has a way to
     // send them.
@@ -429,7 +423,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         }
     );
     // The speaker stream is off unless the owner switches it on, and needs the
-    // voice's say socket, the bus (`speaker/audio`) and the ring's mark: no
+    // voice's say socket and the bus (`speaker/audio`): no
     // unit sets it (docs/control.md, "The speaker").
     let speaker_switch = match option(arguments, "--speaker")
         .or_else(|| pai_env::var(SPEAKER_ENVIRONMENT).ok())
@@ -447,7 +441,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "the speaker stream is off (--speaker)"
         }
     );
-    let speaker = match (&bus, &say, marked(pai_msgs::MarkKind::Speaker)) {
+    let speaker = match (&bus, &say, marked(false)) {
         (Some(bus), Some(say), Some(marking)) => match pai_control::speaker::on_bus(bus) {
             Ok(publish) => {
                 let (private, muted) = pai_control::speaker::gates(Some(watching.clone()));
@@ -503,6 +497,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
+    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
+    // agent.task's `status` and `targets` asked on the bus, with one (#10152).
+    let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -518,8 +516,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             lamp = lamp.telling_motions(gestures);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
-        if let Some(actions) = actions {
-            lamp = lamp.volume_through(actions);
+        if let Some(bus) = &tasks_bus {
+            lamp = lamp.tasks_read_on_bus(bus);
+        }
+        if let Some(volume) = volume {
+            lamp = lamp.volume_through(volume);
         }
         if let Some(npu) = npu {
             eprintln!(
@@ -685,6 +686,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         // took back (piece 3b-2b), with a bus.
         // A removed app's facts in memory, forgotten until memory says so
         // (marks in --state-dir; those a restart left are tried at once).
+        // Asked on memory's `memory/forget` bus service (the bus program
+        // data goal); with no bus every mark stays until there is one.
+        if let Some(bus) = &bus {
+            shared.set_forgetter(pai_control::app_facts_forget::on_bus(bus.clone()));
+        }
         shared.start_facts_forget(state.clone(), pai_control::app_facts_forget::RETRY_EVERY);
         if let Some(bus) = &bus {
             pai_control::app_triggers::start(bus, shared.clone());

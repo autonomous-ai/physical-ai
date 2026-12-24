@@ -3,10 +3,10 @@ use crate::catalogue::{add, blend, clamp, ease};
 use crate::{Catalogue, Error, LEASE_US, Trigger};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
-    ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
+    ExpressionLease, ExpressionLight, ExpressionState, Faces, HandHeld, JointState, Light,
+    NameHeard, PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
-    VoiceTiming,
+    VoiceTiming, WorldView,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
@@ -25,8 +25,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// that is still running could come back, and `pai-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
-const STREAMS: usize = 21;
-const CONTEXT_BYTES: usize = 16 * 1024;
+const STREAMS: usize = 23;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
 /// observation time, so replay and a busy receiver cannot make old data fresh.
@@ -59,17 +58,17 @@ pub enum Input {
         stamp: ClockStamp,
         value: RoomState,
     },
+    /// Brain v3's one picture (`world/state`, `docs/brain-v3.md`'s
+    /// `pai-expression` row), where every sense comes from (`world_in.rs`):
+    /// the inputs below named by a sense's topic are out of it, or out of a
+    /// recording of that topic.
+    World {
+        stamp: ClockStamp,
+        value: Box<WorldView>,
+    },
     Light {
         stamp: ClockStamp,
         value: Light,
-    },
-    Heard {
-        stamp: ClockStamp,
-        value: Speech,
-    },
-    Said {
-        stamp: ClockStamp,
-        value: Speech,
     },
     Name {
         stamp: ClockStamp,
@@ -90,14 +89,6 @@ pub enum Input {
         stamp: ClockStamp,
         value: ScheduleDue,
     },
-    /// The local time of day, in minutes since local midnight, at `stamp`.
-    /// Not a bus topic: the live service makes it from the wall clock and
-    /// its local time (`--zone`, or `--utc-offset-minutes`; #820), and an
-    /// import from the recording's.
-    DayTime {
-        stamp: ClockStamp,
-        minute: u16,
-    },
     /// The head's requests from `--touch` Controls (`controls/touch`, #711):
     /// a hand kept there leans the lamp into it, a hold puts it to sleep, a
     /// tap wakes it. Only with `serve --head-touch`.
@@ -111,6 +102,12 @@ pub enum Input {
         stamp: ClockStamp,
         value: TouchState,
     },
+    /// The hands on the lamp now, as its one picture has them
+    /// (`WorldSignals::held`).
+    Held {
+        stamp: ClockStamp,
+        value: Vec<HandHeld>,
+    },
     /// The voice's mute and why (`voice/mute`, #711): while it says the lamp
     /// was put to sleep, it sleeps, and it wakes when the voice opens again.
     /// Only with `serve --head-touch`.
@@ -118,10 +115,14 @@ pub enum Input {
         stamp: ClockStamp,
         value: VoiceMute,
     },
+    /// The person's turn (`hearing/turn`, Brain v3): where the line they are
+    /// saying is. Once the voice says it, it is read in place of
+    /// `voice/activity` (`Engine::activity_of_turn`).
+    Turn {
+        stamp: ClockStamp,
+        value: pai_msgs::HearingTurn,
+    },
 }
-
-/// The name `Input::DayTime` goes by where a topic is asked for.
-pub const DAYTIME_TOPIC: &str = "expression/daytime";
 
 impl Input {
     pub fn stamp(&self) -> &ClockStamp {
@@ -135,18 +136,18 @@ impl Input {
             | Self::Joints { stamp, .. }
             | Self::Faces { stamp, .. }
             | Self::Room { stamp, .. }
+            | Self::World { stamp, .. }
             | Self::HeadDown { stamp, .. }
             | Self::Light { stamp, .. }
-            | Self::Heard { stamp, .. }
-            | Self::Said { stamp, .. }
             | Self::Name { stamp, .. }
             | Self::Sudden { stamp, .. }
             | Self::Touch { stamp, .. }
             | Self::Due { stamp, .. }
-            | Self::DayTime { stamp, .. }
             | Self::HeadTouch { stamp, .. }
             | Self::HeadHand { stamp, .. }
-            | Self::VoiceMute { stamp, .. } => stamp,
+            | Self::Held { stamp, .. }
+            | Self::VoiceMute { stamp, .. }
+            | Self::Turn { stamp, .. } => stamp,
         }
     }
 
@@ -162,17 +163,16 @@ impl Input {
             Self::Joints { .. } => JointState::TOPIC,
             Self::Faces { .. } => Faces::TOPIC,
             Self::Room { .. } => RoomState::TOPIC,
+            Self::World { .. } | Self::Held { .. } => WorldView::TOPIC,
             Self::Light { .. } => Light::TOPICS[0],
-            Self::Heard { .. } => Speech::TOPICS[0],
-            Self::Said { .. } => Speech::TOPICS[1],
             Self::Name { .. } => NameHeard::TOPIC,
             Self::Sudden { .. } => SuddenSound::TOPIC,
             Self::Touch { .. } => ControlGesture::TOPIC,
             Self::Due { .. } => ScheduleDue::TOPIC,
-            Self::DayTime { .. } => DAYTIME_TOPIC,
             Self::HeadTouch { .. } => TouchEvent::TOPIC,
             Self::HeadHand { .. } => TouchState::TOPIC,
             Self::VoiceMute { .. } => VoiceMute::TOPIC,
+            Self::Turn { .. } => pai_msgs::HearingTurn::TOPIC,
         }
     }
 
@@ -187,18 +187,17 @@ impl Input {
             Self::Faces { .. } => 6,
             Self::Room { .. } => 7,
             Self::Light { .. } => 8,
-            Self::Heard { .. } => 9,
-            Self::Said { .. } => 10,
             Self::Name { .. } => 11,
             Self::Progress(_) => 12,
             Self::Sound(_) => 13,
             Self::Sudden { .. } => 14,
             Self::Touch { .. } => 15,
             Self::Due { .. } => 16,
-            Self::DayTime { .. } => 17,
             Self::HeadTouch { .. } => 18,
-            Self::HeadHand { .. } => 19,
+            Self::HeadHand { .. } | Self::Held { .. } => 19,
             Self::VoiceMute { .. } => 20,
+            Self::Turn { .. } => 21,
+            Self::World { .. } => 22,
         }
     }
 
@@ -209,6 +208,8 @@ impl Input {
             Self::Voice(v) => v.check()?,
             Self::Progress(v) => v.check()?,
             Self::Activity(v) => v.check()?,
+            Self::Turn { value, .. } => value.check()?,
+            Self::World { value, .. } => value.check()?,
             Self::Playout(v) => v.check()?,
             Self::Sound(v) => v.check()?,
             Self::HeadDown { stamp, .. } => stamp.check()?,
@@ -261,21 +262,7 @@ impl Input {
             Self::HeadHand { value, .. } => value.check()?,
             Self::VoiceMute { value, .. } => value.check()?,
             Self::Due { value, .. } => value.check()?,
-            Self::DayTime { minute, .. } => {
-                if *minute >= 1_440 {
-                    return Err(Error("a minute of the day is 0..1439".into()));
-                }
-            }
-            Self::Heard { value, .. } | Self::Said { value, .. } => {
-                if value.text.len() > CONTEXT_BYTES
-                    || value.locale.as_ref().is_some_and(|v| v.len() > 64)
-                {
-                    return Err(Error(
-                        "speech context exceeds 16 KiB / 64-byte locale".into(),
-                    ));
-                }
-            }
-            Self::VoiceState { .. } | Self::Room { .. } => {}
+            Self::VoiceState { .. } | Self::Room { .. } | Self::Held { .. } => {}
         }
         Ok(())
     }
@@ -356,6 +343,8 @@ pub struct Engine {
     joints_at: Option<u64>,
     faces: Option<(ClockStamp, Faces)>,
     room: Option<(u64, Room)>,
+    /// The newest world view, and when it was seen.
+    world: Option<(u64, WorldView)>,
     light: Option<Light>,
     /// When the last `room/activity` was observed, and whether it said head
     /// down (held a few seconds); stale after `context_stale_us`.
@@ -363,17 +352,30 @@ pub struct Engine {
     rest_since: Option<u64>,
     legacy_voice: Option<VoiceState>,
     rejected: u64,
+    /// The voice has said the turn (`hearing/turn`): its activity is read
+    /// from there, and `voice/activity` is passed over.
+    turn_said: bool,
     /// The idle layer, sleep and waking, when the catalogue has them.
     life: Option<Life>,
+    /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
+    feeling: crate::feeling::Feeling,
+    /// Whether the ring may show it beside the head ([`Engine::may_glow`]).
+    may_glow: crate::glow::May,
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
+    /// The gate holds the lamp's own acts (`gate/hold`'s `own`, while it
+    /// sleeps): no glance at a sound and no rest clip begins, and the idle
+    /// layer starts no drift. What is under way ends as it would.
+    /// The gate holds the lamp's own acts that move (`GateHold::holds`):
+    /// no glance, drift or rest clip of its own begins.
+    own_moves_held: bool,
+    /// The gate holds the lamp's own acts that light: no rest clip of its
+    /// own begins (a rest clip lights as well as moves).
+    own_light_held: bool,
     /// The character's energy level (`pai_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
-    /// The skill that claims the night's sleep (#940), while its claim is
-    /// fresh: only with rest requests on.
-    sleep_claim: Option<String>,
 }
 
 /// One glance at a moment `heard` (a sudden sound), not yet
@@ -404,6 +406,12 @@ fn glance_once(
 }
 
 impl Engine {
+    /// The newest world view seen (`world/state`) and when, on the engine's
+    /// clock: none until `pai-world` has said one.
+    pub fn world(&self) -> Option<(u64, &WorldView)> {
+        self.world.as_ref().map(|(at, view)| (*at, view))
+    }
+
     pub fn new(
         catalogue: Catalogue,
         enabled: bool,
@@ -457,17 +465,22 @@ impl Engine {
             joints_at: None,
             faces: None,
             room: None,
+            world: None,
             light: None,
             head_down: None,
             rest_since: None,
             legacy_voice: None,
             rejected: 0,
+            turn_said: false,
             life,
+            feeling: crate::feeling::Feeling::default(),
+            may_glow: crate::glow::May::default(),
             routine: None,
             routine_paused: false,
             privacy_muted: false,
+            own_moves_held: false,
+            own_light_held: false,
             energy: 0,
-            sleep_claim: None,
         })
     }
 
@@ -504,50 +517,14 @@ impl Engine {
         self
     }
 
-    /// Opt into leased skill scheduling; the default keeps autonomous sleep.
+    /// Also take skills' leased rests. When the lamp sleeps is the sleep rule's alone
+    /// ([`Self::set_rule_asleep`]) either way.
     pub fn with_rest_requests(mut self) -> Self {
         if self.routine.is_some() {
             return self;
         }
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(alive::Scheduling::Skills, self.now.unwrap_or(0));
-        }
         self.routine = Some(rest::Rest::default());
         self
-    }
-
-    /// The skill's claim on the night's sleep (#940), fresh, or none. Only
-    /// with rest requests on: a claim gives the night to skills (`on` or
-    /// not: off is a person's choice that it not sleep), and the claimed
-    /// skill's rest is held as the built-in sleep is. With none, Expression
-    /// sleeps by its own schedule again.
-    ///
-    /// FALLBACK (#940, for one release): no claim, or a stale one, is a
-    /// pai-skills that is down or older than night-sleep, so the built-in
-    /// schedule runs as it did before skills held the night. The release
-    /// after removes it.
-    pub fn set_sleep_claim(&mut self, now_us: u64, claim: Option<&pai_msgs::ExpressionSleepClaim>) {
-        if self.routine.is_none() {
-            return;
-        }
-        let skill = claim.map(|claim| claim.skill.clone());
-        if skill.is_none()
-            && self.sleep_claim.is_some()
-            && let Some(routine) = &mut self.routine
-        {
-            routine.withdraw(now_us, "no skill claims the night any more", &mut self.life);
-        }
-        self.sleep_claim = skill;
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(
-                if claim.is_some() {
-                    alive::Scheduling::Skills
-                } else {
-                    alive::Scheduling::Autonomous
-                },
-                now_us,
-            );
-        }
     }
 
     fn routine_gate(&self, now_us: u64) -> rest::Gate {
@@ -581,8 +558,6 @@ impl Engine {
         rest::Gate {
             eligible: why_not.is_none(),
             why_not,
-            off: (!self.enabled || self.fault.is_some()).then_some("Expression is off or faulted"),
-            sleep: self.sleep_claim.clone(),
             owner: voice.map(|voice| rest::Owner {
                 session: voice.session_id.clone(),
                 turn: voice.turn,
@@ -880,6 +855,19 @@ impl Engine {
         }
     }
 
+    /// Whether the one sleep rule says the lamp sleeps (`world/state`'s
+    /// `asleep`), or `None` with none: the head sleeps and wakes by it.
+    pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
+        if let Some(life) = &mut self.life {
+            life.set_rule_asleep(asleep);
+        }
+    }
+
+    /// What the stream says the lamp feels (`world/state`): shown in the head while it holds (`feeling.rs`).
+    pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
+        self.feeling.set(felt);
+    }
+
     /// How lively the idle layer's moves are from the lamp's inner state, from
     /// -0.5 to 0.5 ([`pai_msgs::mood_liveliness`]), added to the catalogue's
     /// energy; `None`, the catalogue's alone (#1670).
@@ -906,17 +894,59 @@ impl Engine {
         }
     }
 
+    /// Whether the gate holds the lamp's own acts (`gate/hold`'s `own`,
+    /// Brain v3): nothing it would start itself begins. A tap, a hand and
+    /// a turn are a person's, and are answered as before.
+    pub fn set_own_held(&mut self, held: bool) {
+        self.set_own_held_by(held, held);
+    }
+
+    /// Whether the ring may show the feeling, as the last tick that asked the
+    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
+    /// says nothing.
+    pub fn may_glow(&self) -> crate::glow::May {
+        self.may_glow
+    }
+
+    /// The person's own light, `None` while it isn't known.
+    pub fn person_light(&self) -> Option<&Light> {
+        self.light.as_ref()
+    }
+
+    /// The newest faces, with when they were read, for the light's first
+    /// answer to a person (`notice.rs`).
+    pub fn faces_seen(&self) -> Option<(u64, &Faces)> {
+        self.faces
+            .as_ref()
+            .map(|(stamp, faces)| (stamp.at_us, faces))
+    }
+
+    /// The least a detection must be to be a face here.
+    pub fn face_confidence(&self) -> f32 {
+        self.catalogue.gaze.minimum_confidence
+    }
+
+    /// Whether this planner asks the body and the light, or only plans
+    /// beside them (shadow).
+    pub fn asks(&self) -> bool {
+        self.enabled
+    }
+
+    /// What the gate holds of the lamp's own acts, by output
+    /// (`GateHold::holds(ActFor::Own, ..)`, contract 0.9): its moves, and its
+    /// light. What a person does (a tap, a hand, a turn) is answered under
+    /// any hold, and nothing already asked of the body or the light is cut.
+    pub fn set_own_held_by(&mut self, moves: bool, light: bool) {
+        self.own_moves_held = moves;
+        self.own_light_held = light;
+        if let Some(life) = &mut self.life {
+            life.set_own_held(moves);
+        }
+    }
+
     /// Whether it is looking up at a tap on the head (#711).
     pub fn looking_up(&self) -> bool {
         self.life.as_ref().is_some_and(|life| life.looking_up())
-    }
-
-    /// Forget the time of day given so far: the clock is not set (#830).
-    /// Without it the alive layer knows no night.
-    pub fn forget_daytime(&mut self) {
-        if let Some(life) = &mut self.life {
-            life.forget_daytime();
-        }
     }
 
     pub fn ingest(&mut self, now_us: u64, input: Input) -> Result<(), Error> {
@@ -949,7 +979,7 @@ impl Engine {
             Input::Voice(_) | Input::Progress(_) | Input::VoiceState { .. } => {
                 self.catalogue.timing.voice_stale_us
             }
-            Input::Activity(_) => self.catalogue.timing.activity_stale_us,
+            Input::Activity(_) | Input::Turn { .. } => self.catalogue.timing.activity_stale_us,
             Input::Playout(_) | Input::Sound(_) => LEASE_US,
             Input::Joints { .. } => self.catalogue.timing.joints_stale_us,
             Input::Faces { .. } => self.catalogue.timing.faces_stale_us,
@@ -989,49 +1019,16 @@ impl Engine {
                 Some((progress.audio_generation, progress.held)),
             )?,
             Input::Activity(activity) => {
-                self.check_turn(&activity.session_id, activity.turn, activity.request, false)?;
-                let allowed = self.voice.as_ref().is_some_and(|v| {
-                    let retained_listening = v.state == Voice::Listening && v.accepting_input;
-                    let cancelling_carried_nod = v.state == Voice::Thinking
-                        && activity.speaking
-                        && self.catalogue.behaviours.iter().zip(&self.clips).any(
-                            |(clip, runtime)| {
-                                clip.trigger == Trigger::Pause
-                                    && clip.continue_in.contains(&Voice::Thinking)
-                                    && runtime.started.is_some()
-                            },
-                        );
-                    retained_listening || cancelling_carried_nod
-                });
-                if !allowed {
-                    return Err(Error(
-                        "person activity requires retained listening input or a carried finishing nod".into(),
-                    ));
+                // Once the voice says the turn (`hearing/turn`, Brain v3), it is the
+                // person's activity, and today's `voice/activity` is passed over.
+                if !self.turn_said {
+                    self.accept_activity(now_us, activity)?;
                 }
-                if activity.stamp.at_us < self.voice_since {
-                    return Err(Error(
-                        "person activity predates the current voice phase".into(),
-                    ));
-                }
-                if activity.speaking {
-                    if let Some(life) = &mut self.life {
-                        life.person_speech(now_us, activity.stamp.at_us);
-                    }
-                    self.has_speech = true;
-                    self.pause_since = None;
-                    // Speech stops what the lamp was doing for the voice; a
-                    // glance at a sudden sound is the room's and
-                    // finishes.
-                    for (behaviour, clip) in self.catalogue.behaviours.iter().zip(&mut self.clips) {
-                        if !behaviour.trigger.is_rooms() {
-                            clip.started = None;
-                        }
-                    }
-                } else if self.has_speech && self.activity.as_ref().is_some_and(|old| old.speaking)
-                {
-                    self.pause_since = Some(activity.stamp.at_us);
-                }
-                self.activity = Some(activity);
+            }
+            Input::Turn { stamp, value } => {
+                let activity = self.activity_of_turn(&stamp, &value)?;
+                self.accept_activity(now_us, activity)?;
+                self.turn_said = true;
             }
             Input::Playout(frame) => self.accept_playout(now_us, frame)?,
             Input::Sound(sound) => {
@@ -1076,12 +1073,16 @@ impl Engine {
                 self.faces = Some((stamp, value));
             }
             Input::Room { stamp, value } => self.room = Some((stamp.at_us, value.state)),
+            Input::World { stamp, value } => {
+                let due = value.signals.as_ref().and_then(|now| now.due.as_ref());
+                if let (Some(life), Some(due)) = (&mut self.life, due) {
+                    life.due_notice(due);
+                }
+                self.world = Some((stamp.at_us, *value));
+            }
             Input::Light { value, .. } => self.light = Some(value),
-            // These are context only. No word is invented as a pause, readiness,
-            // a timing cue or proof that anything has reached the loudspeaker.
             // A name may wake the alive layer; its optional speech check uses
             // accepted Activity, never transcript text or plain Listening.
-            Input::Heard { .. } | Input::Said { .. } => {}
             Input::Name { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.name(now_us, stamp.at_us, value.ago_ms);
@@ -1107,14 +1108,14 @@ impl Engine {
                     life.head_hand(stamp.at_us, &value);
                 }
             }
+            Input::Held { stamp, value } => {
+                if let Some(life) = &mut self.life {
+                    life.held(stamp.at_us, &value);
+                }
+            }
             Input::VoiceMute { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.voice_mute(stamp.at_us, &value);
-                }
-            }
-            Input::DayTime { stamp, minute } => {
-                if let Some(life) = &mut self.life {
-                    life.daytime(stamp.at_us, minute);
                 }
             }
             // Only a short one (a knock, a clap, something dropped) is a
@@ -1184,6 +1185,97 @@ impl Engine {
         let age = now_us.checked_sub(recent.end_us)?;
         let window = self.catalogue.timing.recent_playout_us;
         (age < window).then(|| recent.level * (1.0 - age as f32 / window as f32))
+    }
+
+    /// The person's activity in the voice's current turn: from `voice/activity`
+    /// as the voice says it today, or from `hearing/turn` once it says that
+    /// ([`Self::activity_of_turn`]). Speech cancels the voice's behaviours; a
+    /// false edge after speech in the same turn starts the pause a nod waits on.
+    fn accept_activity(&mut self, now_us: u64, activity: PersonActivity) -> Result<(), Error> {
+        self.check_turn(&activity.session_id, activity.turn, activity.request, false)?;
+        let allowed =
+            self.voice.as_ref().is_some_and(|v| {
+                let retained_listening = v.state == Voice::Listening && v.accepting_input;
+                let cancelling_carried_nod =
+                    v.state == Voice::Thinking
+                        && activity.speaking
+                        && self.catalogue.behaviours.iter().zip(&self.clips).any(
+                            |(clip, runtime)| {
+                                clip.trigger == Trigger::Pause
+                                    && clip.continue_in.contains(&Voice::Thinking)
+                                    && runtime.started.is_some()
+                            },
+                        );
+                retained_listening || cancelling_carried_nod
+            });
+        if !allowed {
+            return Err(Error(
+                "person activity requires retained listening input or a carried finishing nod"
+                    .into(),
+            ));
+        }
+        if activity.stamp.at_us < self.voice_since {
+            return Err(Error(
+                "person activity predates the current voice phase".into(),
+            ));
+        }
+        if activity.speaking {
+            if let Some(life) = &mut self.life {
+                life.person_speech(now_us, activity.stamp.at_us);
+            }
+            self.has_speech = true;
+            self.pause_since = None;
+            // Speech stops what the lamp was doing for the voice; a
+            // glance at a sudden sound is the room's and
+            // finishes.
+            for (behaviour, clip) in self.catalogue.behaviours.iter().zip(&mut self.clips) {
+                if !behaviour.trigger.is_rooms() {
+                    clip.started = None;
+                }
+            }
+        } else if self.has_speech && self.activity.as_ref().is_some_and(|old| old.speaking) {
+            self.pause_since = Some(activity.stamp.at_us);
+        }
+        self.activity = Some(activity);
+        Ok(())
+    }
+
+    /// `hearing/turn` (Brain v3, `pai_msgs::HearingTurn`) as the person's
+    /// activity in the voice's current turn, as `voice/activity` says it today:
+    /// speaking and resumed are speech; pausing and ended are not, the pause
+    /// dated from when it began (`since_us`, no earlier than the voice's
+    /// phase and no later than the turn was said), so a nod waits on the
+    /// person's real pause. The voice's session, turn and request are its
+    /// timing's, as every activity's must be.
+    fn activity_of_turn(
+        &self,
+        stamp: &ClockStamp,
+        turn: &pai_msgs::HearingTurn,
+    ) -> Result<PersonActivity, Error> {
+        let Some(voice) = &self.voice else {
+            return Err(Error("voice/timing has not established a session".into()));
+        };
+        let speaking = matches!(
+            turn.state,
+            pai_msgs::TurnState::Speaking | pai_msgs::TurnState::Resumed
+        );
+        let at_us = if speaking {
+            stamp.at_us
+        } else {
+            turn.since_us
+                .clamp(self.voice_since.min(stamp.at_us), stamp.at_us)
+        };
+        Ok(PersonActivity {
+            stamp: ClockStamp {
+                clock_id: stamp.clock_id.clone(),
+                at_us,
+                sequence: stamp.sequence,
+            },
+            session_id: voice.session_id.clone(),
+            turn: voice.turn,
+            request: voice.request,
+            speaking,
+        })
     }
 
     fn check_turn(&self, session: &str, turn: u64, request: u64, audio: bool) -> Result<(), Error> {
@@ -1651,6 +1743,7 @@ impl Engine {
             // The base tilt returns with the authored away layer.
             offsets = blend(self.catalogue.postures.speaking, offsets, return_scale);
         }
+        let before_clips = state.behaviours.len();
         for (index, clip) in self.catalogue.behaviours.iter().enumerate() {
             let clip_mode = if clip.trigger == Trigger::Playout {
                 body_mode
@@ -1737,6 +1830,8 @@ impl Engine {
                         runtime.last_completed = Some(started.saturating_add(clip.duration_us()));
                     }
                     if runtime.started.is_none()
+                        && !self.own_moves_held
+                        && !self.own_light_held
                         && self
                             .rest_since
                             .is_some_and(|since| now_us.saturating_sub(since) >= clip.delay_us)
@@ -1766,7 +1861,14 @@ impl Engine {
                 Trigger::Sudden => {
                     let runtime = &mut self.clips[index];
                     let seen = runtime.sudden_seen;
-                    if let Some(heard) = glance_once(runtime, seen, self.sudden_since, clip, now_us)
+                    if self.own_moves_held {
+                        // Held by the gate: the sound is let go, not
+                        // glanced at once the hold ends.
+                        if self.sudden_since.is_some() {
+                            runtime.sudden_seen = self.sudden_since;
+                        }
+                    } else if let Some(heard) =
+                        glance_once(runtime, seen, self.sudden_since, clip, now_us)
                     {
                         runtime.sudden_seen = Some(heard);
                     }
@@ -1796,6 +1898,41 @@ impl Engine {
             if weight > 0.0 {
                 state.behaviours.push(clip.name.clone());
             }
+        }
+        // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
+        // it rests or listens, awake, free and not cut in; it gives way to any
+        // behaviour of the catalogue shown this tick and never adds to one.
+        // The feeling is an own move of the head: a hold on the lamp's own
+        // moves (`GateHold::holds(Own, Move)`) gives the head back.
+        let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
+            && !asleep
+            && !held
+            && !concentrating
+            && joints_fresh
+            && self.interruption.is_none()
+            && !self.own_moves_held;
+        // While it speaks a feeling comes in and none goes (`feeling.rs`).
+        let speaking_free = mode == Voice::Speaking
+            && !asleep
+            && !held
+            && !concentrating
+            && joints_fresh
+            && self.interruption.is_none()
+            && !self.own_moves_held;
+        let behaviour = state.behaviours.len() > before_clips;
+        let (feeling, felt) = self
+            .feeling
+            .step(now_us, may_feel, behaviour, speaking_free);
+        offsets = add(offsets, feeling, 1.0);
+        // The ring shows it only with the head (`glow.rs`): it begins at
+        // rest as the head does, and goes on while the head may.
+        let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
+        self.may_glow = crate::glow::May {
+            begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
+            go_on,
+        };
+        if let Some(felt) = felt {
+            state.behaviours.push(felt.to_owned());
         }
         // The lamp's own speech in its head (#933), when the catalogue says
         // how: in any room, never while held, concentrating, asleep or cut in.

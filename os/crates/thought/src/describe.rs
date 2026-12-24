@@ -1,0 +1,437 @@
+//! What a picture shows, written down fully beside the thought (the PM's 23:49 on #12464, point
+//! 5): a call of its own to the stream's model, so no step waits for it. One runs at a time, and
+//! the model says itself whether anything changed since the picture it last wrote down, which it is
+//! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
+//! mistake in them would be read as something seen. What it writes is kept for the day by
+//! [`crate::seen::SeenDay`].
+use crate::record::labelled;
+use crate::stream::{Call, Frame, ago, with_pictures};
+use pai_mind::model::{Ask, Model};
+use serde_json::json;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// What the model is asked of a picture alone (`deploy/robots/lamp/thought/describe.md`).
+pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
+/// What it is asked of the picture last written down and the one of now.
+pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
+/// The least time between two descriptions' starts.
+pub const EVERY: Duration = Duration::from_secs(10);
+/// A description not whole in this long is let go.
+pub const WITHIN: Duration = Duration::from_secs(20);
+
+/// How a description ended.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Ended {
+    /// Written, for the picture taken at `at_ms` on the wall clock.
+    Written {
+        at_ms: u64,
+        text: String,
+    },
+    /// The picture taken at `at_ms` shows nothing else than the one last written down.
+    Same {
+        at_ms: u64,
+    },
+    Failed(String),
+}
+
+/// Never its words.
+impl std::fmt::Debug for Ended {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Written { at_ms, text } => write!(f, "Written({} bytes at {at_ms})", text.len()),
+            Self::Same { at_ms } => write!(f, "Same(at {at_ms})"),
+            Self::Failed(why) => write!(f, "Failed({why})"),
+        }
+    }
+}
+
+/// What the descriptions cost since last asked: for the journal, never their words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cost {
+    /// Asked of the model, one picture each.
+    pub asked: u32,
+    pub written: u32,
+    pub same: u32,
+    pub failed: u32,
+    /// The longest one that ended, from its ask to its end.
+    pub longest_ms: u64,
+}
+
+/// What a labelled answer says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    /// Absent when it said neither yes nor no.
+    pub changed: Option<bool>,
+    pub seen: Option<String>,
+}
+
+/// Reads the `changed:` and `seen:` lines that end the answer, as the stream's own records are
+/// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
+/// anything after them the answer has no such end, and nothing of it is read.
+pub fn read(answer: &str) -> Said {
+    let mut said = Said::default();
+    let lines = answer.lines().rev().map(str::trim);
+    for line in lines.filter(|line| !line.is_empty() && !line.starts_with("```")) {
+        match labelled(line) {
+            Some((label, rest)) if label == "seen" && said.seen.is_none() => {
+                said.seen = Some(rest.to_owned());
+            }
+            Some((label, rest)) if label == "changed" && said.changed.is_none() => {
+                let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
+                said.changed = match word {
+                    word if word.eq_ignore_ascii_case("yes") => Some(true),
+                    word if word.eq_ignore_ascii_case("no") => Some(false),
+                    _ => break,
+                };
+            }
+            _ => break,
+        }
+    }
+    said.seen = said.seen.filter(|seen| !seen.is_empty());
+    said
+}
+
+struct Running {
+    call: Call,
+    /// The picture it is asked about.
+    frame: Frame,
+    at_ms: u64,
+    asked: Instant,
+    /// Whether it was shown the one last written down beside it.
+    again: bool,
+}
+
+/// Describes the newest picture, one at a time.
+pub struct Describer {
+    model: Arc<dyn Model>,
+    running: Option<Running>,
+    cost: Cost,
+    began_us: Option<u64>,
+    /// The picture the last description is of, not the last one looked at: beside that one, a
+    /// scene that changes slowly would never be seen to change.
+    last: Option<Frame>,
+    /// [`WITHIN`], shorter in a test.
+    within: Duration,
+}
+
+impl Describer {
+    pub fn new(model: Arc<dyn Model>) -> Self {
+        Self {
+            model,
+            running: None,
+            cost: Cost::default(),
+            began_us: None,
+            last: None,
+            within: WITHIN,
+        }
+    }
+
+    /// A new picture, taken at `now_us` and `at_ms` on the wall clock: described if none is being
+    /// described and [`EVERY`] has passed. Whether it is.
+    pub fn show(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
+        let due = self
+            .began_us
+            .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
+        if self.running.is_some() || !due {
+            return false;
+        }
+        let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
+        let (prompt, content) = match &self.last {
+            Some(last) => (
+                AGAIN,
+                with_pictures(
+                    &format!(
+                        "Two pictures, the older one first. The one you last wrote down was taken \
+                         {}, the one you see now {}.",
+                        taken(last),
+                        taken(frame)
+                    ),
+                    &[&last.data_url(), &frame.data_url()],
+                ),
+            ),
+            None => (
+                PROMPT,
+                with_pictures("What you see now:", &[&frame.data_url()]),
+            ),
+        };
+        let ask = Ask {
+            messages: vec![
+                json!({"role": "system", "content": prompt.trim()}),
+                json!({"role": "user", "content": content}),
+            ],
+            tools: Vec::new(),
+        };
+        self.running = Some(Running {
+            call: Call::start(&self.model, ask, self.within),
+            frame: frame.clone(),
+            at_ms,
+            asked: Instant::now(),
+            again: self.last.is_some(),
+        });
+        self.cost.asked += 1;
+        self.began_us = Some(now_us);
+        true
+    }
+
+    /// The description under way, once it has ended.
+    pub fn taken(&mut self) -> Option<Ended> {
+        let answer = self.running.as_mut()?.call.taken()?;
+        let Running {
+            frame,
+            at_ms,
+            asked,
+            again,
+            ..
+        } = self.running.take()?;
+        let took = asked.elapsed();
+        let ended = match answer.map(|answer| read(&answer)) {
+            Err(why) => Ended::Failed(why),
+            // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
+            Ok(Said {
+                changed: Some(false),
+                ..
+            }) if again => Ended::Same { at_ms },
+            Ok(Said {
+                seen: Some(text), ..
+            }) => {
+                self.last = Some(frame);
+                Ended::Written { at_ms, text }
+            }
+            Ok(_) => Ended::Failed("no line that says what is seen".to_owned()),
+        };
+        match ended {
+            Ended::Written { .. } => self.cost.written += 1,
+            Ended::Same { .. } => self.cost.same += 1,
+            Ended::Failed(_) => self.cost.failed += 1,
+        }
+        self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
+        Some(ended)
+    }
+
+    /// What they cost since this was last asked.
+    pub fn take_cost(&mut self) -> Cost {
+        std::mem::take(&mut self.cost)
+    }
+
+    /// The camera closed, or something was forgotten: every picture goes, the one last written
+    /// down and the one under way, which began before it.
+    pub fn let_go(&mut self) {
+        self.running = None;
+        self.last = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_mind::model::Piece;
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+    use tokio::sync::mpsc;
+
+    /// A model that says each answer in turn, 40 ms after it is asked, and keeps what it was
+    /// asked; with none left it never answers.
+    #[derive(Default)]
+    struct Says {
+        answers: Mutex<VecDeque<&'static str>>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl Model for Says {
+        fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push(serde_json::to_string(&ask.messages).unwrap());
+            let answer = self.answers.lock().unwrap().pop_front();
+            let (tx, rx) = mpsc::channel(4);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                match answer {
+                    Some(answer) => {
+                        let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                        let _ = tx.send(Piece::Done).await;
+                    }
+                    None => tx.closed().await,
+                }
+            });
+            rx
+        }
+    }
+
+    const S: u64 = 1_000_000;
+
+    fn describer(answers: &[&'static str]) -> (Arc<Says>, Describer) {
+        let model = Arc::new(Says {
+            answers: Mutex::new(answers.iter().copied().collect()),
+            ..Says::default()
+        });
+        (Arc::clone(&model), Describer::new(model))
+    }
+
+    fn frame(at_us: u64, mark: u8) -> Frame {
+        Frame {
+            at_us,
+            jpeg: vec![0xff, 0xd8, mark],
+            changed_pct: None,
+            large: None,
+        }
+    }
+
+    async fn ended(describer: &mut Describer) -> Ended {
+        for _ in 0..200 {
+            if let Some(ended) = describer.taken() {
+                return ended;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("never ended");
+    }
+
+    fn written(at_ms: u64, text: &str) -> Ended {
+        Ended::Written {
+            at_ms,
+            text: text.to_owned(),
+        }
+    }
+
+    /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written
+    /// down, not the last one looked at, each with its age, and is never told its old words.
+    #[tokio::test]
+    async fn a_picture_is_told_beside_the_one_last_written_down() {
+        let (model, mut describer) = describer(&[
+            "seen: A man types. A red mug on the left.",
+            "changed: no\nseen:",
+            "changed: yes\nseen: He left.",
+        ]);
+        assert!(describer.show(&frame(0, 1), 0, 7));
+        assert!(
+            !describer.show(&frame(60 * S, 9), 60 * S, 8),
+            "one is under way"
+        );
+        assert_eq!(
+            ended(&mut describer).await,
+            written(7, "A man types. A red mug on the left.")
+        );
+        assert!(!describer.show(&frame(9 * S, 9), 9 * S, 9), "too soon");
+        assert!(describer.show(&frame(10 * S, 2), 10 * S, 10));
+        assert_eq!(ended(&mut describer).await, Ended::Same { at_ms: 10 });
+        assert!(describer.show(&frame(20 * S, 3), 21 * S, 20));
+        assert_eq!(ended(&mut describer).await, written(20, "He left."));
+        let asked = model.asked.lock().unwrap();
+        let shows = |at: usize, mark: u8| asked[at].contains(&frame(0, mark).data_url());
+        assert!(shows(0, 1) && !asked[0].contains("older"));
+        assert!(shows(1, 1) && shows(1, 2));
+        assert!(shows(2, 1) && !shows(2, 2) && shows(2, 3));
+        assert!(asked[2].contains("wrote down was taken 21 s ago, the one you see now 1 s ago"));
+        assert!(asked.iter().all(|asked| !asked.contains("red mug")));
+        let cost = describer.take_cost();
+        assert_eq!(
+            (cost.asked, cost.written, cost.same, cost.failed),
+            (3, 2, 1, 0)
+        );
+        assert!(cost.longest_ms >= 40, "{cost:?}");
+        assert_eq!(describer.take_cost(), Cost::default(), "counted once");
+    }
+
+    /// The model's working and its talk around an answer are no part of what it saw (the PM's
+    /// 12:31 on #12831: three of a lamp's own answers).
+    #[test]
+    fn only_the_labelled_lines_are_read() {
+        let said = |changed, seen: Option<&str>| Said {
+            changed,
+            seen: seen.map(str::to_owned),
+        };
+        for (answer, want) in [
+            (
+                "Thinking Process: The user wants me to act as a small robot lamp",
+                said(None, None),
+            ),
+            (
+                "Of course. Here is a description of the scene.\n**Changed:** Yes.\n**Seen:** A \
+                 mug: red.\n",
+                said(Some(true), Some("A mug: red.")),
+            ),
+            (
+                "Thinking Process:\nseen: a cat, or a coat?\nI look again.",
+                said(None, None),
+            ),
+            (
+                "seen: a cat, or a coat?\nIt is a coat.\nchanged: no\nseen:",
+                said(Some(false), None),
+            ),
+            (
+                "Okay, I've got it. The scene is the same.",
+                said(None, None),
+            ),
+            ("changed: no\nseen:", said(Some(false), None)),
+            (
+                "changed: maybe\nseen: \"a cat\"",
+                said(None, Some("\"a cat\"")),
+            ),
+            (
+                "seen: what the picture shows\nseen: a desk",
+                said(None, Some("a desk")),
+            ),
+        ] {
+            assert_eq!(read(answer), want, "{answer}");
+        }
+    }
+
+    /// With nothing before it, a picture can't be the same; a no beside words is still a no; and
+    /// an answer with no line for it is a failure, never a description.
+    #[tokio::test]
+    async fn what_counts_when_the_lines_disagree() {
+        let (_model, mut describer) = describer(&[
+            "changed: no\nseen: A desk.",
+            "changed: no\nseen: A desk, still.",
+            "The scene is the same as my last description.",
+            "seen: A cat.",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..4 {
+            assert!(describer.show(&frame(n * 10 * S, 1), n * 10 * S, n));
+            all.push(ended(&mut describer).await);
+        }
+        assert_eq!(all[0], written(0, "A desk."));
+        assert_eq!(all[1], Ended::Same { at_ms: 1 });
+        assert!(matches!(all[2], Ended::Failed(_)));
+        assert_eq!(all[3], written(3, "A cat."));
+    }
+
+    /// A closed camera or a forget lets go of the one under way and of the picture last written
+    /// down: the next is shown neither.
+    #[tokio::test]
+    async fn a_forget_leaves_nothing_of_what_was_seen() {
+        let (model, mut describer) = describer(&[
+            "seen: A letter.",
+            "seen: The letter again.",
+            "seen: A desk.",
+        ]);
+        describer.show(&frame(0, 1), 0, 1);
+        ended(&mut describer).await;
+        describer.show(&frame(10 * S, 2), 10 * S, 2);
+        // Asked, and not answered yet.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        describer.let_go();
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert_eq!(describer.taken(), None);
+        assert!(describer.show(&frame(20 * S, 3), 20 * S, 3));
+        assert_eq!(ended(&mut describer).await, written(3, "A desk."));
+        let asked = model.asked.lock().unwrap();
+        for old in [1, 2] {
+            assert!(!asked[2].contains(&frame(0, old).data_url()));
+        }
+    }
+
+    /// A model that never answers is let go after [`WITHIN`], and the next picture is described.
+    #[tokio::test]
+    async fn a_model_that_hangs_is_let_go() {
+        let (_model, mut describer) = describer(&[]);
+        describer.within = Duration::from_millis(50);
+        assert!(describer.show(&frame(0, 1), 0, 1));
+        assert!(matches!(ended(&mut describer).await, Ended::Failed(_)));
+        assert!(describer.show(&frame(30 * S, 1), 30 * S, 2));
+    }
+}

@@ -197,7 +197,8 @@ pub const VOICE_GET_KIND: &str = "voice.get";
 /// The chosen voice and character words kept in `dir` (the product's
 /// `/etc/pai/setup`, 0644, read as the language is), as `voice.get`
 /// answers them: `{"provider": "elevenlabs", "voice", "text", "energy"}`
-/// (`energy` 1 to 5, 1 when none is kept, #6893), `""` for
+/// (`energy` 1 to 5, `pai_msgs::Energy::DEFAULT_LEVEL` when none is kept,
+/// #6893), `""` for
 /// none kept and for a value that does not fit the rules, as the voice
 /// itself takes them (the default voice, no words).
 pub fn chosen_now(dir: &std::path::Path) -> Value {
@@ -252,7 +253,8 @@ fn rateable_words(dir: &std::path::Path) -> Option<String> {
 /// Says the energy kept in `dir` on `character/energy` (#6893), read again
 /// every [`ENERGY_LOOK`] and said when it changes or [`ENERGY_EVERY`] has
 /// passed, so a `character.set` or a reset is said within half a second
-/// (#7438). None kept, or one that does not read, is level 1. Inert
+/// (#7438). None kept, or one that does not read, is
+/// `Energy::DEFAULT_LEVEL`, 3. Inert
 /// data, so no switch: the body reads it only with its own. Without a bus,
 /// or a topic it can publish, it only waits. With a `rater`
 /// (#7314) a level not chosen in the app is
@@ -1712,13 +1714,14 @@ impl Changes {
 /// The languages the voice speaks (#4473), as setup writes them.
 pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// `system.info`'s `host.language` from `text` (setup's file): its code,
-/// else `en`, the voice's own reading of no file or one it doesn't know.
-pub fn language(text: &str) -> &'static str {
-    let code = text.lines().next().unwrap_or("").trim();
+/// `system.info`'s `host.language` from setup's kept `setup/language`
+/// (#10709's A41): its code, else `en`, the voice's own reading of no
+/// language or one it doesn't know.
+pub fn language(kept: Option<&pai_msgs::SetupLanguage>) -> &'static str {
+    let code = kept.and_then(|kept| kept.language.as_deref());
     LANGUAGES
         .into_iter()
-        .find(|known| *known == code)
+        .find(|known| Some(*known) == code)
         .unwrap_or("en")
 }
 
@@ -2358,16 +2361,21 @@ mod tests {
         assert!(pai_setup::change::CLOSE_LOCK_MOST < WAIT);
     }
 
-    /// #4473: `host.language` is the file's code, else `en`, the voice's
-    /// own reading; the codes are setup's.
+    /// #4473: `host.language` is setup's kept code, else `en`, the voice's
+    /// own reading; the codes are setup's (#10709's A41: from the bus).
     #[test]
     fn the_language_reads_as_its_code_else_english() {
         assert_eq!(LANGUAGES, pai_setup::serve::LANGUAGES);
+        assert_eq!(LANGUAGES, pai_msgs::SetupLanguage::CODES);
+        let kept = |code: Option<&str>| pai_msgs::SetupLanguage {
+            language: code.map(str::to_owned),
+        };
         for code in LANGUAGES {
-            assert_eq!(language(&format!("{code}\n")), code);
+            assert_eq!(language(Some(&kept(Some(code)))), code);
         }
-        for other in ["", "\n", "de", "JA", "ja-JP"] {
-            assert_eq!(language(other), "en", "{other:?}");
+        assert_eq!(language(None), "en", "none kept");
+        for other in [None, Some(""), Some("de"), Some("JA"), Some("ja-JP")] {
+            assert_eq!(language(Some(&kept(other))), "en", "{other:?}");
         }
     }
 
@@ -3564,13 +3572,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lamp-cloud-voice-get-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let defaults = json!({"provider": "elevenlabs", "voice": "", "text": "", "energy": 1});
+        let defaults = json!({"provider": "elevenlabs", "voice": "", "text": "", "energy": 3});
         assert_eq!(chosen_now(&dir), defaults);
         std::fs::write(dir.join("voice"), "Kanna\n").unwrap();
         std::fs::write(dir.join("character"), "calm and quiet\n").unwrap();
         assert_eq!(
             chosen_now(&dir),
-            json!({"provider": "elevenlabs", "voice": "Kanna", "text": "calm and quiet", "energy": 1})
+            json!({"provider": "elevenlabs", "voice": "Kanna", "text": "calm and quiet", "energy": 3})
         );
         // #6893: the energy kept with the words.
         std::fs::write(dir.join("energy"), "4\nchosen\n").unwrap();

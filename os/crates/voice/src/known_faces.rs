@@ -2109,13 +2109,6 @@ pub fn gives_another_name(said: &str, known: Option<&str>, faces: Option<usize>)
     faces == Some(1) && known.is_some_and(|known| gives_a_name(said) && !said_by_them(known, said))
 }
 
-/// What the model is told beside a request in which the person gave their
-/// name, with names checked: a name told is a name kept (the first builder,
-/// #705, 13:43: on 15 October the lamp only said it would remember).
-/// A condition, so that a match that was no name ("I'm Irish.") costs
-/// nothing (the reviewer on #1057).
-pub const NAME_TOLD_NOTE: &str = "If they have just told you their own name, call remember_my_face with it now, as they said it, or if they spelled it, as the name the letters make, written as a word. If you are not sure of it, say it back as a name and ask if you have it right; ask them to spell it only if they say it is wrong, and only once. Never only say that you will remember it. If what they said was not their name, do nothing about it.";
-
 /// What the model is told when the name is not in what they said: a
 /// spelling is asked for once ([`not_heard`]).
 const NOT_HEARD: &str = "You did not hear that name in what they said. Say the name back to them and ask them to spell it, then call this again with the name as they said it, or as the name their letters make, written as a word, never as letters.";
@@ -4396,6 +4389,24 @@ pub fn owner_snapshot() -> Option<OwnerSnapshot> {
         OwnerState::Known(owner) => Some(owner),
         OwnerState::Unknown | OwnerState::NoFace => None,
     }
+}
+
+/// The owner's memory ids, the face's first (the id the person's own memory
+/// is kept under once their face is), then the typed name's and any other
+/// (`person::owner_ids`), each once.
+pub fn owners_face_first() -> Vec<String> {
+    let face = owner_snapshot();
+    let mut ids: Vec<String> = face
+        .as_ref()
+        .and_then(|face| face.person.clone())
+        .into_iter()
+        .collect();
+    for id in crate::person::owner_ids_with_face(face.as_ref()) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 pub fn owner_state() -> OwnerState {
@@ -9107,10 +9118,6 @@ mod tests {
     /// letters nor a choice between the two. Pinned on the exact text.
     #[test]
     fn the_names_words_ask_for_a_spelling_once_and_say_a_name_back_as_a_word() {
-        assert_eq!(
-            NAME_TOLD_NOTE,
-            "If they have just told you their own name, call remember_my_face with it now, as they said it, or if they spelled it, as the name the letters make, written as a word. If you are not sure of it, say it back as a name and ask if you have it right; ask them to spell it only if they say it is wrong, and only once. Never only say that you will remember it. If what they said was not their name, do nothing about it."
-        );
         assert_eq!(
             NOT_HEARD,
             "You did not hear that name in what they said. Say the name back to them and ask them to spell it, then call this again with the name as they said it, or as the name their letters make, written as a word, never as letters."

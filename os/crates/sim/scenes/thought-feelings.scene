@@ -1,0 +1,7 @@
+# A feeling shows in how tall the lamp holds itself (Mood's #12770, the PM's 23:07): someone sits and works; the stream names
+# no feeling for about 40 s (calm), then happy for about 40 s, then sad. The lamp rests all along, its steps asking nothing, so
+# only the feeling moves the head: sad holds it lower than calm, happy as high or higher. Run it with `pai-sim run DIR --brain
+# --thought-script thought-feelings.thought.json`.
+0:05 arrive
+0:08 sit
+2:30 end

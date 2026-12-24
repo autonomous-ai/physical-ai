@@ -7,9 +7,8 @@ unit and user allowed to call, and the JSON body inside a service request.
 | Service | Stem | Caller | Body |
 |---|---|---|---|
 | eyes/who | EyesWho | pai-voice.service as root; pai-cloud, pai-skills and pai-bridge as pai; root by hand | any ask that was a who socket line, each from the parts that ask it |
-| eyes/known | EyesKnown | pai-voice.service as root; pai-skills as pai; root by hand | `{"known_wait":REV}` alone |
+| eyes/known | EyesKnown | pai-voice.service as root; pai-skills and pai-world as pai; root by hand | `{"known_wait":REV}` alone |
 | eyes/photo | EyesPhoto | pai-cloud.service as pai | `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`, `{"remember":NAME}` or `{"cancel":true}` (eyes.md, "A face from a photo") |
-| eyes/permit | EyesPermit | pai-voice.service as root | `{"camera":true}`, `{"camera":false}` or `{"allowed":false,"close_receipt":7}` |
 | npu/app | NpuApp | pai-control.service as pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` with the JPEG attached, or `{"op":"pose","client":"app","image":REF}` |
 | npu/look | NpuLook | pai-eyes.service as pai | a look's `faces`, `mesh` or `print` line, the gaze's `gaze` or `gaze_mesh` line, or the hands' `palm` or `hand` line, with its bytes attached, or `{"op":"faces","image":REF}` |
 | npu/asd | NpuAsd | pai-eyes.service as pai | Light-ASD's `asd_visual` or `asd_audio` line with its bytes attached |

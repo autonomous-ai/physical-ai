@@ -1,0 +1,10 @@
+# v1's recorded moves (piece Q, #12606, the PM's 12:28): someone sits, and the stream's steps ask each of v1's fifteen
+# moves by name in turn (`- body: happy wiggle`), one about every 14 s: a move is
+# answered after 7 s, then a quiet answer after 7 s, inside the 8 s the lamp waits for a model's first word (the first answer goes
+# to its start-up call). Each plays on the head as a
+# `robot/outcome` `did` for `move.NAME`, one at a time, every joint inside `body/limits`. Needs #12597's names in the
+# record and #12606's clips in the body. Run it with `pai-sim run DIR --brain --thought-script thought-v1-moves.thought.json`.
+# Two quiet answers come first: until `pai-act` has heard the gate, every move is passed over (`held`).
+0:05 arrive
+0:08 sit
+4:30 end

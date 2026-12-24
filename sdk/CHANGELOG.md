@@ -26,6 +26,21 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc15.dev0 · not released
+
+- `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
+- The simulator speaks with the lamp's new default voice.
+- Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
+  - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
+  - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
+  - `voice/remarked`: no lamp program publishes it.
+  - `voice/turn_accounting`: off in every unit.
+  - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
+  - `attention/addressed`: the voice stopped publishing it when `pai-policy`, its one reader, was removed (#11999). The simulator's rooms no longer say it either.
+  - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
+  - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
+  - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+
 ## 0.1.113rc14 · release candidate 14
 
 - Tell a bedtime story with real shadows: `pai env open shadow-story`.

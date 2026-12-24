@@ -38,8 +38,16 @@ words first" path.
 
 Issue #6893. One level, 1 to 5, kept with the character words, for the
 body's movement only: the voice and what it says do not change with it.
-**Level 1 is how the lamp always moved, and the default**: no level kept,
-one that does not read, or no `pai-cloud` is level 1.
+Level 1 is how the lamp always moved. **Level 3 is the default**
+(`pai_msgs::Energy::DEFAULT_LEVEL`): no level kept, or one that does not
+read, is level 3; only a body with no `pai-cloud` to tell it stays at level 1.
+Level 1 was the default until 23 Dec, when the night test found a lamp that
+sat still while it was spoken to: at level 1 a standing head does not tilt as
+it listens and the arm does not lean in, and the head's own listening lift
+was under what its servo shows. Level 3 tilts the standing head about 16
+degrees side to side as it listens and leans the arm in (`docs/body.md`, "How
+lively it moves"). An owner who wants it calm picks 1, or words such as
+"calm and quiet" give 1.
 
 The owner may pick it (`"energy"` in `character.set`, kept as `chosen`), and a
 pick always wins. **A picked level stays until the owner picks another or clears
@@ -161,7 +169,7 @@ voice", never the value) and left out: the default voice, or no words.
 Nothing is spoken about it and the voice starts as usual.
 
 Each start says the voice it speaks with, once, after the language's and the
-chosen voice are applied: `pai-voice: the voice speaks as Rachel` (the
+chosen voice are applied: `pai-voice: the voice speaks as Piper` (the
 chosen voice, the language's, or the default). A voice set in `second.json`
 by id is said as "a voice id from the configuration", never the id. This is
 how a tester tells the chosen voice from the default.
