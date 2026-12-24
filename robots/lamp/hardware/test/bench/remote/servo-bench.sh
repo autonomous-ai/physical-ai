@@ -1,6 +1,7 @@
 #!/bin/bash
 # servo-bench.sh ID MINUTES — on the lamp, as root, as the unit servo-bench (bench/servo-bench.sh starts it):
 # servo-stress.py with SERVO_STRESS_FULL=1,4,5 and every read logged. The hostname first: a wrong lamp is never moved.
+# HELD=1: servo-bench-loop.sh already keeps the lamp's body and updates off. CPU=0: without the processor load.
 ID=$1; MIN=$2; H=/home/orangepi
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 D=/var/lib/lamp-test/servo-bench/$(date +%Y%m%d-%H%M%S); mkdir -p "$D" && ln -sfn "$D" /var/lib/lamp-test/servo-bench/last
@@ -9,6 +10,7 @@ say() { echo "$(date '+%H:%M:%S') $*"; echo "$*" > /var/lib/lamp-test/servo-benc
 U=/etc/systemd/system; B=lamp-body; [ -f $U/pai.target ] && [ ! -L $U/pai.target ] && B=pai-body
 for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && { say "STOPPED: a lampOS update is under way ($f.json)"; exit 1; }; done
 systemctl is-active -q lamp-product-migration.service && { say "STOPPED: the rename is under way"; exit 1; }
+if [ "${HELD:-0}" != 1 ]; then
 upd=$(systemctl is-active lamp-update); systemctl stop lamp-update
 # the lamp's own body off by a condition on a hold file (a runtime mask does not work on lamps), so nothing starts it mid-run
 BF=/run/lamp-test/hold-body; BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf
@@ -16,10 +18,11 @@ mkdir -p "${BF%/*}" "${BH%/*}"; : > $BF; printf '[Unit]\nConditionPathExists=!%s
 back() { rm -f $BF "$BH"; systemctl daemon-reload; [ "$upd" = active ] && systemctl start lamp-update; }
 trap back EXIT
 systemctl stop $B; systemctl is-active -q $B && { say "STOPPED: $B did not stop"; exit 1; }
+fi
 echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2>/dev/null), $B stopped; SoC $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
 grep -h -E '^(HAT|SERVO_CAL|SERVO_FIRMWARE|SERVO_MAX_ACCEL|BODY_POSES)=' /var/lib/lamp-test/factory.env; cat /etc/lampOS/body/lamp.env | grep BODY_POSES
 say "RUNNING $MIN min"
-SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
+SERVO_STRESS_CPU=${CPU:-1} SERVO_STRESS_RING=${CPU:-1} SERVO_STRESS_FULL=1,4,5 SERVO_STRESS_CSV=$D/trace.csv BODY_V2=yes python3 $H/servo-stress.py "$MIN"; rc=$?
 tail -400 /var/lib/lamp-test/servo-stress.log > "$D/servo-stress.log"
 chmod -R a+rX /var/lib/lamp-test/servo-bench
 say "DONE exit $rc: $(grep -m1 'RECORD SERVO_STRESS=' "$D/run.log" | tail -1 | cut -c1-300)"

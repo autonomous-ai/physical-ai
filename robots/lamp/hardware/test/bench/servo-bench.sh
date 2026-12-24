@@ -1,12 +1,40 @@
 #!/bin/bash
 # servo-bench.sh ID IP [MINUTES=25] — the servo benchmark on one test lamp (README, "Servo benchmark"): yaw, roll and head
 # pitch over their whole range, shoulder and elbow as in the v2 stress, every read logged and copied to this Mac.
+#   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"
+#   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
+#   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
+#   servo-bench.sh ID IP pull    copies the logs here, the loop goes on
 ID=${1:?ID}; IP=${2:?IP}; MIN=${3:-25}; D=$(cd "$(dirname "$0")" && pwd); T=$D/../tools
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=8"
 on() { "$D/sshpass" -p orangepi ssh $O orangepi@"$IP" "$@"; }
 h=$(on hostname) || { echo "lamp-$ID does not answer at $IP"; exit 1; }
 [ "$h" = "lamp-$ID" ] || { echo "$IP is $h, not lamp-$ID: nothing done"; exit 1; }
-on 'systemctl is-active -q servo-bench factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
+root() { on "echo orangepi | sudo -S -p '' $*"; }
+B=/var/lib/lamp-test/servo-bench; R=~/.factory-lamp/records/lamp-$ID/servo-bench; mkdir -p "$R"
+pull() { on "cd $B && tar cz --exclude=trace.csv ." | tar xz -C "$R" 2>/dev/null; echo "logs: $R ($(tail -n +2 "$R/blocks.csv" 2>/dev/null | awk -F, '$3==1' | wc -l | tr -d ' ') blocks summed up)"; }
+case $MIN in
+loop)
+  on 'systemctl is-active -q servo-bench-loop && echo busy' | grep -q busy && { echo "the loop is already on"; exit 1; }
+  for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
+  root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
+  sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
+stop)
+  root "touch $B/stop"; on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
+  for i in $(seq 40); do s=$(on "cat $B/loop-status"); case $s in ENDED*|PROBLEM*) break ;; esac; sleep 3; done; echo "$s"; pull; exit ;;
+pull) pull; exit ;;
+watch)
+  last=; miss=0
+  while :; do
+    if s=$(on "cat $B/loop-status; systemctl is-active servo-bench-loop" 2>/dev/null) || [ -n "$s" ]; then
+      miss=0; a=$(tail -1 <<<"$s"); s=$(head -1 <<<"$s"); [ "$s" != "$last" ] && { echo "$(date '+%F %T') $s"; last=$s; }
+      case $s in ENDED*|PROBLEM*) pull; exit ;; esac
+      [ "$a" = active ] || { echo "the loop is not on any more (the last: $s)"; pull; exit 1; }
+    else miss=$((miss + 1)); [ $miss -ge 15 ] && { echo "lamp-$ID not reached for 15 min (the last: $last)"; exit 1; }; fi
+    sleep 60
+  done ;;
+esac
+on 'systemctl is-active -q servo-bench servo-bench-loop factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
 for f in "$T/servo-stress.py" "$D/remote/servo-bench.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
 on "echo orangepi | sudo -S -p '' systemd-run --unit=servo-bench --collect /bin/bash /home/orangepi/servo-bench.sh $ID $MIN" || exit 1
 last=; end=$(( $(date +%s) + MIN * 60 + 600 ))
@@ -15,5 +43,4 @@ while [ "$(date +%s)" -lt $end ]; do
   [ "$s" != "$last" ] && { echo "$(date +%T) $(tr '\n' ' ' <<<"$s" | cut -c1-420)"; last=$s; }
   grep -q -E '^(DONE|STOPPED)' <<<"$s" && break
 done
-R=~/.factory-lamp/records/lamp-$ID/servo-bench; mkdir -p "$R"
 on 'cd /var/lib/lamp-test/servo-bench && tar cz "$(readlink last | xargs basename)"' | tar xz -C "$R" && echo "logs: $R/$(ls -t "$R" | head -1)"
