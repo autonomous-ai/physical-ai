@@ -1760,6 +1760,27 @@ def same_ask_test():
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
 
 
+def need_focus_test():
+    both = '{a} s ago, they said to you: "i need to focus"\n{b} s ago, you said: "okay, i\'ll let you work."'
+    def run(told=both, again=(), asked=True, answered=True):
+        r = Recording().world(4.0)
+        if asked:
+            r.add(12.0, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.add(22.0, "voice/heard", {"text": "I need to focus"})
+        if answered:
+            r.add(23.0, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
+        for at in again:
+            r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.files = {"thought.jsonl": stream_asked([ask(at, told.format(a=int(at - 22), b=int(at - 23))) for at in (25.0, 50.0)])}
+        return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-need-focus: each step told both, passes", run(), 0, "PASS not-asked-again")
+    expect("seam-need-focus: asked again is told as a count", run(again=(40.0, 60.0)), 0, "WARN asked-again")
+    expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
+    expect("seam-need-focus: its answer lost fails", run(told='{a} s ago, they said to you: "i need to focus"'), 1, "FAIL told-its-answer")
+    expect("seam-need-focus: never answered fails", run(answered=False), 1, "FAIL answered")
+    expect("seam-need-focus: no question first is no case", run(asked=False), 1, "FAIL case-asked-first")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -1971,6 +1992,7 @@ def main():
     record_test()
     forget_test()
     same_ask_test()
+    need_focus_test()
     learned_test()
     note_test()
     first_minute_test()
