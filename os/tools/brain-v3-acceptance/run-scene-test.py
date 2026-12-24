@@ -138,10 +138,13 @@ class Table(unittest.TestCase):
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
-    def test_a_scene_that_sets_a_reminder_plays_at_an_hour_that_has_come(self):
-        last = {name for name, spec in runner.SCENES.items()
-                if runner.clock_option(os.path.join(runner.SCENE_FILES, spec["file"])) == "--at-last"}
-        self.assertEqual(last, {"reminder", "reminder-stalled"})
+    def test_every_scene_plays_at_an_hour_that_has_come(self):
+        # Between midnight and 10:00, today's 10:00 is ahead of real time, and seven topics went missing from every recording
+        # (the 08:00 build's run, 24 Dec 00:17 UTC).
+        with open(os.path.join(HERE, "run-scene.py"), encoding="utf-8") as source:
+            text = source.read()
+        self.assertIn('"--at-last", spec["at"]', text)
+        self.assertNotIn('"--at",', text)
 
     def test_the_build_always_carries_the_sim_paths_features(self):
         build, skills = runner.build_commands("/x/target/release")
@@ -206,7 +209,7 @@ class Runs(Bench):
         self.assertEqual(code, 0, out)
         folder = self.only_folder()
         self.assertEqual(slurp(os.path.join(folder, "clock-args")).split(),
-                         ["scene-clock", folder, "--at", "10:00"])
+                         ["scene-clock", folder, "--at-last", "10:00"])
         run = slurp(os.path.join(folder, "run-args")).split()
         self.assertEqual(run[:2], ["run", folder])
         self.assertTrue(any(part.startswith("--kit=") and part[6:].isdigit() for part in run), run)

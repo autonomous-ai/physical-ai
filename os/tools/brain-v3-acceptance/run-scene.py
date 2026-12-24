@@ -200,14 +200,6 @@ def build_commands(release_dir):
     return build, skills
 
 
-def clock_option(scene_file):
-    """How the scene's hour is put on its clock: `--at`, today's; for a scene that sets a reminder `--at-last`, today's or
-    yesterday's. The schedule stamps in real time, and on a scene ahead of it every `schedule/due` reads as hours old."""
-    with open(scene_file, encoding="utf-8") as lines:
-        reminds = any(line.split("#")[0].split()[1:2] == ["remind"] for line in lines)
-    return "--at-last" if reminds else "--at"
-
-
 def free_ports(count, host="127.0.0.1"):
     """`count` different loopback ports nothing holds now, found by asking the system, never fixed."""
     held = []
@@ -390,7 +382,9 @@ def run(arguments):
     say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {loads[0]:.1f}")
     try:
         sim = os.path.join(release_dir, "pai-sim")
-        made = subprocess.run([sim, "scene-clock", folder, clock_option(scene_file), spec["at"]], env=environment,
+        # The last time that hour came, never one still to come: on a scene ahead of real time, what the host's own programs stamp
+        # (`light/show`, `expression/body`, `schedule/due`) reads as hours old and the recorder drops it.
+        made = subprocess.run([sim, "scene-clock", folder, "--at-last", spec["at"]], env=environment,
                               capture_output=True, text=True)
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
