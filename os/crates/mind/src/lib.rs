@@ -408,7 +408,8 @@ pub trait Senses: Send + Sync + 'static {
     fn learned(&self) -> Vec<String> {
         Vec::new()
     }
-    /// The impulses standing now (`skills/impulses`, kept): none by default.
+    /// The impulses standing now: none on a lamp, as nothing says `skills/impulses` since the
+    /// stream picks when a skill runs. They go with `mind/moment`'s impulses.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
     }

@@ -71,7 +71,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `room/state` | – | `pai-voice` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
-| `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |

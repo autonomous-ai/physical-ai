@@ -38,7 +38,7 @@
 //!   Harness never made, though pai-tasks asked once more (#7092,
 //!   [`Unrun::NotMade`]), is not sent either, and the lamp tells the owner
 //!   once ([`NOT_SENT_LINE`]). Off, the write goes as above, unchanged.
-use crate::impulses::RunWent;
+use crate::own_runs::RunWent;
 use pai_msgs::Went;
 use pai_services::skill_writes;
 use serde::Deserialize;

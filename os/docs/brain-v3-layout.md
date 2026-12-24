@@ -163,7 +163,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 |---|---|---|
 | `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
 | `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, merged) took out the program, its unit, `mood/impulses`, the needs, `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
-| `skills/impulses` | `pai-skills` says it. `pai-choice`, which acted on it, is gone; `pai-world` (into its view) and `pai-mind` (for the words of the runs a moment names) still read it. **Open, Quiet 2 and Builder 3:** whether it goes, with those two reads, or stays | A, I |
+| `skills/impulses` | **Goes.** Nothing says it since the mind picks when a skill runs, and `pai-world` and `pai-mind` no longer read it. Its type goes with the impulses of `mind/moment` | A, I |
 
 ## New programs
 

@@ -785,8 +785,8 @@ const EDITED: &[(&str, &str, &str)] = &[
          # A41), so the app's first system.info as the lamp starts never says `en` for want of it.\n\
          After=network-online.target pai-actions.service pai-setup-language.service\n",
     ),
-    // Brain v3, the PM's 11:49 on #11876: what a skill starts by itself is
-    // raised as an impulse for the choice (pai-choice), so `PAI_SKILLS_ASK`
+    // Brain v3, the PM's 11:49 on #11876: a skill's own trigger only offers
+    // its run, and the mind asks for it (#12831), so `PAI_SKILLS_ASK`
     // and its comment go. A pai-skills from before reads the switch: under
     // this unit, without it, such an older binary asks the old Policy of
     // every skill it starts by itself, nothing answers `skills/ask`, and so
@@ -799,8 +799,8 @@ const EDITED: &[(&str, &str, &str)] = &[
          # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
          # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
          # about and refused, and nothing is done.\n",
-        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
-         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+        "# A skill's own trigger only offers its run: the mind asks for it by skills/run, or not (docs/skills.md,\n\
+         # \"The ask\"). A warning and a reminder the person set keep their own clock.\n",
     ),
     (
         "product/pai-skills.service",

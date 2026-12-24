@@ -42,12 +42,12 @@ pub mod did;
 pub mod gate;
 pub mod glow;
 pub mod holds;
-pub mod impulses;
 pub mod journal;
 pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod own_runs;
 pub mod package;
 pub mod product_env;
 pub mod relay_share;
@@ -364,7 +364,7 @@ struct SkillFile {
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
-    /// The skill's own line on how its impulses are worded (Brain v3,
+    /// The skill's own line on how what it says is worded (Brain v3,
     /// contract 0.7): what `skills/brief` gives the mind, one line of at
     /// most 300 bytes.
     brief: Option<String>,
@@ -5183,7 +5183,7 @@ fn manifest(
             .is_err() =>
         {
             return Err(format!(
-                "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
+                "brief is one line of 1 to {} bytes, what the mind is told of how to word what the skill says",
                 pai_msgs::SkillsBriefReply::BRIEF_MOST
             ));
         }
@@ -6512,8 +6512,8 @@ fn manifest(
         (None, _) => None,
     };
     // A skill with no brief whose one say is a note: the note is its brief,
-    // what the mind is told of how to word its impulse (Brain v3: a nudge
-    // the mind words at an opening), when it passes the brief's own check.
+    // what the mind is told of how to word it, when it passes the brief's
+    // own check.
     let brief = brief.or_else(|| note_brief(&steps));
     let mut skill = Skill {
         name,
@@ -7922,8 +7922,8 @@ pub struct Run {
     pub events: Vec<SkillEvent>,
     pub calls: Vec<Call>,
     /// What a skill starts by itself: its question (`{skill, act}`, with
-    /// the hello's `away_min` and `there_s`), which the program raises as an
-    /// impulse on `skills/impulses`. The calls wait for the choice's go.
+    /// the hello's `away_min` and `there_s`). The program offers the run to
+    /// the stream, and its calls wait for `skills/run`.
     /// None for what nobody weighs: a tool's run, an add-on.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
@@ -8386,9 +8386,8 @@ fn tell_the_journal(skills: &[Skill]) {
 
 impl Engine {
     /// The engine over `skills`. What a skill starts by itself is made with
-    /// its question ([`Run::ask`]): the program raises it as an impulse, and
-    /// the choice (pai-choice) lets it through or not (Brain v3, contract
-    /// 0.7). Nothing a skill starts is done unweighed.
+    /// its question ([`Run::ask`]): the program offers it, and the stream
+    /// asks for it by `skills/run` or not.
     pub fn new(skills: Vec<Skill>) -> Self {
         tell_the_journal(&skills);
         Self {
@@ -10542,12 +10541,6 @@ impl Engine {
             })
     }
 
-    /// The newest value of `topic` the engine holds, if any (Brain v3's
-    /// impulses read `schedule/due` from it).
-    pub fn newest(&self, topic: &str) -> Option<&Value> {
-        self.latest.get(topic).map(|(value, _, _)| value)
-    }
-
     /// A run asked of the Policy, when its answer comes: its calls made
     /// again at `now_us` (a look at where the face is now), if one of its
     /// triggers still holds on its topic's newest value that lasts and its
@@ -12566,7 +12559,7 @@ fn question(skill: &Skill) -> Value {
 
 /// A skill's one say, when it is a note of one line within the brief's
 /// bytes (`SkillsBriefReply::check`): what the mind is told of how to word
-/// its impulse. None for no say, two, or one the skill says in its own words.
+/// it. None for no say, two, or one the skill says in its own words.
 fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     let mut notes = steps.iter().filter_map(|(_, step)| match step {
         Step::Call(Call::Say(note)) => Some(note),
@@ -12586,13 +12579,11 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     .map(|()| note.clone())
 }
 
-/// The question of the hello (Welcome back): the one that stays a `moment`
-/// on `skills/impulses`, once an hour to each person.
+/// The question of a hello: a trigger with an arrival to greet.
 pub const HELLO: &str = "hello";
 
-/// A trigger held: the run is made with `question`, and the program raises
-/// it as an impulse for the choice, which lets it through or not (Brain v3,
-/// contract 0.7). An add-on is asked of nobody.
+/// A trigger held: the run is made with `question`, and the program offers
+/// it to the stream, which asks for it or not. An add-on is asked of nobody.
 fn decide(
     skill: &Skill,
     generation: Option<&Arc<()>>,
