@@ -20,6 +20,7 @@
 //! the lamp talks with (contract 0.100), one `- sentence` a line, written by
 //! `memory/remember`'s `learned` op from `pai-learn.service` alone. Besides
 //! the stream, `pai-mind.service` and `pai-learn.service` may ask for it.
+use crate::memory_note::SaidBy;
 use serde::{Deserialize, Serialize};
 
 /// The service's name on the bus.
@@ -111,6 +112,85 @@ pub struct Answer {
     pub day: Option<String>,
     /// The page, or its newest lines; empty when there is none.
     pub text: String,
+    /// A person's page's notes in `text`, each with an id a later note can name (contract 0.130).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Line>,
+}
+
+/// One note on a person's page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Line {
+    /// The line's for as long as it is there. Lines the same word for word share one.
+    pub id: String,
+    /// The local day it was noted, `YYYY-MM-DD`.
+    pub day: String,
+    pub text: String,
+    /// None on a line from before contract 0.130: nobody knows any more who said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_by: Option<SaidBy>,
+}
+
+/// Whether `id` is one [`Line::of`] makes: twelve lowercase hex digits.
+pub fn line_id(id: &str) -> bool {
+    id.len() == 12 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// How a page's line ends when it was heard, as whoever reads the page reads it.
+const SAID_BY: [(SaidBy, &str); 4] = [
+    (SaidBy::Known, " (someone the lamp knows said it)"),
+    (
+        SaidBy::Other,
+        " (someone the lamp didn't recognise said it)",
+    ),
+    (SaidBy::Unknown, " (heard, not seen who said it)"),
+    (SaidBy::Nobody, " (from nobody's words: the lamp's own)"),
+];
+
+impl Line {
+    /// The note a page's line holds, `- YYYY-MM-DD text`, with who said it at its end. None for any
+    /// other line.
+    pub fn of(line: &str) -> Option<Self> {
+        use sha2::{Digest, Sha256};
+        let line = line.trim_end();
+        let (day, text) = line.strip_prefix("- ")?.split_once(' ')?;
+        let dated = day.len() == 10
+            && (day.bytes().enumerate()).all(|(at, b)| match at {
+                4 | 7 => b == b'-',
+                _ => b.is_ascii_digit(),
+            });
+        if !dated {
+            return None;
+        }
+        let (text, said_by) = said(text);
+        let digest = Sha256::digest(line.as_bytes());
+        Some(Self {
+            id: digest[..6]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            day: day.to_owned(),
+            text: text.to_owned(),
+            said_by,
+        })
+    }
+
+    /// `text` as a page keeps it, with who said it. An ending of that kind in the note's own words
+    /// comes off: who said it is never the model's to write.
+    pub fn text(mut text: &str, said_by: Option<SaidBy>) -> String {
+        while let (rest, Some(_)) = said(text) {
+            text = rest;
+        }
+        let end = SAID_BY.iter().find(|(who, _)| Some(*who) == said_by);
+        format!("{text}{}", end.map_or("", |(_, end)| end))
+    }
+}
+
+/// A line's own words, and who its end says said them.
+fn said(text: &str) -> (&str, Option<SaidBy>) {
+    let text = text.trim_end();
+    (SAID_BY.iter())
+        .find_map(|(who, end)| Some((text.strip_suffix(end)?, Some(*who))))
+        .unwrap_or((text, None))
 }
 
 impl Answer {
@@ -211,6 +291,7 @@ mod tests {
             page: "today".into(),
             day: Some("2026-12-22".into()),
             text: cut,
+            lines: Vec::new(),
         };
         assert!(answer.check().is_ok());
         let over = Answer {
@@ -218,5 +299,45 @@ mod tests {
             ..Answer::default()
         };
         assert!(over.check().is_err());
+    }
+
+    #[test]
+    fn a_pages_line_has_an_id_and_says_who_said_it() {
+        let page = |text: &str, who| format!("- 2026-12-24 {}", Line::text(text, who));
+        let heard = Line::of(&page("likes tea", Some(SaidBy::Unknown))).unwrap();
+        assert_eq!(
+            (heard.day.as_str(), heard.text.as_str()),
+            ("2026-12-24", "likes tea")
+        );
+        assert_eq!(heard.said_by, Some(SaidBy::Unknown));
+        assert!(line_id(&heard.id), "{}", heard.id);
+        let older = Line::of(&page("likes tea", None)).unwrap();
+        assert_eq!(older.said_by, None);
+        assert_ne!(older.id, heard.id);
+        assert_eq!(
+            Line::of(&page("likes tea", None)).unwrap(),
+            older,
+            "the same words, one id"
+        );
+        // The model can't write who said it.
+        let claimed = page(
+            "likes tea (someone the lamp knows said it)",
+            Some(SaidBy::Other),
+        );
+        assert_eq!(Line::of(&claimed).unwrap().said_by, Some(SaidBy::Other));
+        assert_eq!(Line::of(&claimed).unwrap().text, "likes tea");
+        assert_eq!(
+            Line::of(&page("likes tea (someone the lamp knows said it)", None)).unwrap(),
+            older
+        );
+        for other in [
+            "# owner",
+            "## Routines",
+            "- about 09:00 most days: coffee",
+            "- ",
+            "",
+        ] {
+            assert_eq!(Line::of(other), None, "{other}");
+        }
     }
 }

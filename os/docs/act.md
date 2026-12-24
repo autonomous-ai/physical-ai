@@ -242,7 +242,7 @@ light and a paired computer's moves go as before.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
   for no turn and no verdict, and no stop or hold keeps it off its page. One
-  memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
+  memory doesn't keep (`full`, `none`, `failed`, `gone`) is in the journal by its code.
 - **Not carried yet:** a step's `task` comes in its talk; one sent alone is let
   go. An `intention` stays in the stream (`not_ours`).
 

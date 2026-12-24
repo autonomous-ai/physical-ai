@@ -88,8 +88,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the keeper, the talker's and `pai-act`'s rows in group 19; the stream's to come | in part |
 | 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | built: the eyes, the aim and the body; group 19 | yes |
 | 0.128 | a "stop" takes what somebody or something set going, never the lamp's own breath: `pai-call` reads `body/now` and `body/lease` in place of `moving` | stage 1, seam 2 | first-hey | built; group 19 | no |
+| 0.130 | a note says who said it, and can take the place of a line on a person's page | stage 1, seams 3 and 4 | Brain Loop, core-loop-m2 | the lines are being read; memory's half built | no |
 
-The next free number is 0.133 (0.126, 0.127 and 0.129 to 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.133 (0.126, 0.127, 0.129, 0.131 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 

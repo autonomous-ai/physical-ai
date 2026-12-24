@@ -581,7 +581,7 @@ mod tests;
 
 /// A `memory/note` ask from `pai-act` (piece I), onto the pages at `at_unix_ms`: today's page, or
 /// the person's page when it is `about` them. The answer is `{taken}`, or `{taken: false, why}`
-/// (`full`, `none`, `failed`); an ask that isn't a note is a bad request.
+/// (`full`, `none`, `failed`, `gone`); an ask that isn't a note is a bad request.
 pub(super) fn take_note(
     body: &Value,
     pages: Option<&crate::pages::Pages>,
@@ -600,15 +600,24 @@ pub(super) fn take_note(
         Some(pages) => {
             let text = note.what.trim();
             let written = match &note.about {
-                Some(who) => pages.note_about(who, at_unix_ms, text),
-                None => pages.note(at_unix_ms, text),
+                Some(who) if !note.in_place_of.is_empty() => {
+                    pages.note_in_place(who, at_unix_ms, text, note.said_by, &note.in_place_of)
+                }
+                Some(who) => pages
+                    .note_said(who, at_unix_ms, text, note.said_by)
+                    .map(Some),
+                None => pages.note(at_unix_ms, text).map(Some),
             };
             match written {
-                Ok(true) => Answer {
+                Ok(None) => Answer {
+                    taken: false,
+                    why: Some("gone".to_owned()),
+                },
+                Ok(Some(true)) => Answer {
                     taken: true,
                     why: None,
                 },
-                Ok(false) => Answer {
+                Ok(Some(false)) => Answer {
                     taken: false,
                     why: Some("full".to_owned()),
                 },

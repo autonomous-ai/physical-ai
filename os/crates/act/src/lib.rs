@@ -2525,6 +2525,59 @@ mod tests {
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
         act.read(8);
         assert_eq!(next(), None, "ended once");
+
+        // A remark the voice never said, for want of a gap: its turn ends as the voice lets it go,
+        // so a person's line has the voice at once (hear-m2's count of 24 Dec).
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(pai_msgs::GateHold {
+                scopes: vec![],
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, answers: Option<&str>| -> ActRequest {
+            serde_json::from_value(
+                json!({"id": id, "at_us": 9, "cause": "s", "from": "thought",
+                "action": {"kind": "talk", "what": "the rain", "answers": answers}}),
+            )
+            .unwrap()
+        };
+        let for_lamp = |_: &str| Some(true);
+        let given = |taken: &turns::Taken| matches!(taken, turns::Taken::Given(_));
+        assert!(given(&act.turns.request(
+            &asked("10-0", None),
+            &gate,
+            &for_lamp,
+            9
+        )));
+        act.talks.asked();
+        let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,
+            "says": ["d-5-s1"]});
+        mind.publish_json(9, &decided).unwrap();
+        answers_in
+            .send(Answer {
+                id: "10-0".to_owned(),
+                replied: Replied {
+                    worded: Some(Worded::Said(Some("d-5-s1".to_owned()))),
+                    ..Replied::taken()
+                },
+                talk: Some(talk("10-0")),
+            })
+            .unwrap();
+        act.read(9);
+        let line = asked("11-0", Some("line-7"));
+        assert!(!given(&act.turns.request(&line, &gate, &for_lamp, 10)));
+        let end = said("d-5-s1", Went::Dropped, None);
+        voice.publish_json(11, &end).unwrap();
+        act.read(11);
+        // It hears the talk's end on the bus, as every part does.
+        act.read(12);
+        let turn = act.turns.poll(&gate, &for_lamp, 12);
+        assert!(
+            matches!(&turn[..], [(Some(request), taken)] if request.id == "11-0" && given(taken)),
+            "{turn:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
