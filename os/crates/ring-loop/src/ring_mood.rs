@@ -51,7 +51,12 @@ impl RingMood {
     /// Mood's state on the bus under `root`, read by a thread of its own
     /// from now on.
     pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
+        Self::over(Bus::new(root)?)
+    }
+
+    /// [`Self::on`] a bus as it is given, whose clock says what is fresh: a
+    /// virtual lamp's scene has its own. [`Self::tick`] takes the same clock.
+    pub fn over(bus: Bus) -> io::Result<Self> {
         let found = Arc::new(Found::default());
         let reading = Arc::clone(&found);
         thread::Builder::new()
