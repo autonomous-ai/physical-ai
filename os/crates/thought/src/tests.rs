@@ -753,8 +753,8 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             own: true,
         }],
         did: vec![
-            asked("dropped, on_a_call, your ask"),
-            asked("dropped, on_a_call, your ask"),
+            asked("not done: on_a_call, your ask"),
+            asked("not done: on_a_call, your ask"),
         ],
         ..Fresh::default()
     };
@@ -2588,7 +2588,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             12_000_000,
             &format!("{}-0", step.id),
             "say",
-            "dropped, on_a_call, your ask",
+            "not done: on_a_call, your ask",
         )],
         ..Fresh::default()
     };
