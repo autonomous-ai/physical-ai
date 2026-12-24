@@ -135,11 +135,10 @@ Expression's (it publishes no light), so a lift there would
 show nowhere; a ring half is the ring worker's, after a lamp look at the
 head's. Tests in `night_sleep.rs`:
 `with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp`,
-`with_the_switch_a_line_not_said_to_the_lamp_does_not_wake_it`,
 `with_the_switch_its_own_answer_wakes_it`,
 `with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it` and
 `with_the_switch_a_tap_or_a_reminder_wakes_it`; with thinking waking it,
-the first two fail, and with a counted name waking it, the fourth. In
+the first fails, and with a counted name waking it, the third. In
 `alive.rs`:
 `with_the_switch_a_counted_name_stirs_within_half_a_second_and_does_not_wake`,
 `with_the_switch_a_name_with_no_answer_settles_back_and_the_sleep_is_unbroken`,
@@ -280,13 +279,9 @@ and wake together:
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still
 has them has them named in the journal as unread), the first face of the
-morning, and the `night-sleep` skill's hold on the night (#940).
-`pai-skills` still runs that skill, but no longer says
-`expression/sleep_claim`, and its rest is refused by name
-(`rest::NIGHT_SLEEP`, "when the lamp sleeps is the sleep rule's, not a skill's"), said
-once in the journal. So turning `night-sleep` off no longer keeps the lamp
-from sleeping. The skill itself, and the claim's type in `pai_msgs`, are to
-be taken out next.
+morning, and the `night-sleep` skill with its 15 minutes (#940). An update leaves
+its old folder on a lamp, and `pai-skills` passes over it. The claim's type in
+`pai_msgs` (`expression/sleep_claim`) is said and read by no program, and is to be taken out next.
 
 Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `no_word_from_mood_leaves_the_head_as_it_is`,
@@ -294,8 +289,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `it_does_not_bow_in_a_hand_or_a_turn`,
 `woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word`,
 `a_rest_let_go_while_mood_sleeps_stays_down`; over the bus,
-`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`; with
-pai-skills, `night_sleep.rs` `the_skills_clock_asks_and_the_head_stays_up`.
+`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`.
 
 ## The catalogue
 
