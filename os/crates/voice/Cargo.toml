@@ -132,6 +132,12 @@ test = true
 name = "stop_words_stt_replay"
 test = true
 
+# The first words of lines the ReSpeaker Lite holds, heard by their stream
+# (#12837): its checks run with `cargo test`; it hears only when named.
+[[example]]
+name = "lite_first_word_replay"
+test = true
+
 [[bin]]
 name = "pai-voice"
 path = "src/main.rs"
