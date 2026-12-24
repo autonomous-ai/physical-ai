@@ -19,7 +19,9 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// asks it to keep (`remember`) and journals each line it answers (`append`,
 /// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
 /// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
-/// person asks (`forget_about`, contract 0.105). No other forget.
+/// person asks (`forget_about`, contract 0.105). It also keeps what a person
+/// asks of the lamp from then on (`asked`) and takes one back (`asked_back`,
+/// `crate::asked`). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -108,6 +110,21 @@ impl Operation {
     // In particular a read cannot smuggle a write or bypass deduplication.
     pub(super) fn line(self, unit: Option<&str>, mut body: Value) -> Result<Vec<u8>, String> {
         let denied = || "not allowed".to_owned();
+        // What a person asked of the lamp from then on, and one of it taken back
+        // (`crate::asked`): the mind's alone, each in its one shape.
+        if unit == Some(MIND.unit) {
+            use pai_msgs::memory_asked::{KEEP, TAKE_BACK};
+            let own = match (self, body["op"].as_str()) {
+                (Self::Remember, Some(KEEP)) => Some(crate::asked::keep(&body)),
+                (Self::Forget, Some(TAKE_BACK)) => Some(crate::asked::take_back(&body)),
+                _ => None,
+            };
+            if let Some(own) = own {
+                return own
+                    .map(|line| line.to_string().into_bytes())
+                    .ok_or_else(denied);
+            }
+        }
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {

@@ -7,6 +7,7 @@
 //! travel on.
 pub mod ahead;
 pub mod app_facts;
+pub mod asked;
 pub mod chapters;
 pub mod day_record;
 pub mod days;
