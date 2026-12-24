@@ -524,6 +524,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
         words: None,
         sound: None,
         opened: None,
+        care: false,
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
     keep_placed(&said(&one, Some(0)));
@@ -1344,4 +1345,22 @@ fn a_typed_line_is_said_once_final_and_called_for_typed() {
     let mut named = line.clone();
     named.who = Some(1);
     assert!(named.check().is_err());
+}
+
+/// Words of self-harm say so on the line itself, heard or typed, so no reader
+/// of the words keeps them; any other line says nothing of it.
+#[test]
+fn a_line_of_self_harm_says_it_is_one() {
+    let mut hearing = Hearing::new("w");
+    hearing.activity(&activity(3, true, S), S);
+    hearing.words(3, "Whatever, I wish I was dead", 2 * S);
+    hearing.typed(3 * S, "I wish I was dead");
+    hearing.typed(4 * S, "what's the weather");
+    let (_, lines) = hearing.take();
+    let care: Vec<_> = lines
+        .iter()
+        .filter(|line| line.r#final)
+        .map(|line| line.care)
+        .collect();
+    assert_eq!(care, [true, true, false], "{lines:?}");
 }

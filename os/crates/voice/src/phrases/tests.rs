@@ -395,3 +395,31 @@ fn the_rest_of_a_cut_line_is_that_lines_alone() {
     assert_eq!(phrases.rest_of(7), None);
     assert_eq!(phrases.rest_of(9), None);
 }
+
+fn answering(phrases: &Phrases, request: u64, of: &str) {
+    let of = of.to_owned();
+    phrases.observe(&ProviderOutput::Answering { request, of });
+}
+
+/// The line answered is the reply in hand's, from when it is asked until it
+/// is over or cut, marks or none.
+#[test]
+fn the_line_answered_is_the_reply_in_hands() {
+    let phrases = Phrases::default();
+    assert_eq!(phrases.answering(Some(7)), None);
+    // Told before the coordinator has the turn as its reply.
+    answering(&phrases, 7, "line-7");
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(7)).as_deref(), Some("line-7"));
+    // Cut unheard: nobody is answered, at once.
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(8)), None);
+    // Said after all, in the next line's place.
+    answering(&phrases, 8, "line-7");
+    assert_eq!(phrases.answering(Some(8)).as_deref(), Some("line-7"));
+    // Numbers begin again after a mute: an old one is nobody's.
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(8)), None);
+    // Nothing of it is told on `voice/phrase`.
+    assert!(phrases.tick(Some(8), None, 1).is_empty());
+}

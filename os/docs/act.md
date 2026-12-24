@@ -111,6 +111,11 @@ light and a paired computer's moves go as before.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and the lamp's
   own new idea is passed over as `busy`.
+- **An answer the voice gives a person has the voice** for as long as
+  `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
+  the lamp's own remark is let go as `busy`, and an answer the stream asks for
+  waits. `act/now` shows it under the line's id. A voice that is gone answers
+  nobody.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. The body checks that against what really plays and
@@ -196,9 +201,12 @@ light and a paired computer's moves go as before.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was
     asked before, so it ends as its part says. A `note` has none: no actor
     plays it.
-  - A talk the talker answered and left unsaid: `dropped`, `not_said`, by
-    `voice` as `talk`. One it gave no answer for may still be said, so nothing
-    is told.
+  - A talk, by `voice` as `talk`. Left unsaid by the talker: `dropped`, with
+    its `why` (`late`, `superseded`, `voice`), or `not_said` when it names
+    none. Said: as the voice ends the `voice/say` ask the talker's answer
+    names (`say`), so one cut by a stop is `cut`, by the `person`. Words that
+    came in two parts end with the first. One it gave no answer for may still
+    be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
