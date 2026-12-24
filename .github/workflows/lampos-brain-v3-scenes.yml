@@ -321,6 +321,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-learned --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the same question asked at each step: what the model is told once it is said, and how often it is said"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-same-ask --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "forget: after 'forget about X' neither model nor the day's record has X"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-forget --root "$HOME/.lampsim" --no-build

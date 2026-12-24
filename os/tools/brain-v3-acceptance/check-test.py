@@ -939,7 +939,12 @@ def first_minute_test():
         if answered:
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
+        r.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
         return r
+    def faced(told):
+        r = unnamed(facing=True, called=True, answered=True)
+        r.files = {"judge.jsonl": stream_asked([ask(15.1, told)])}
+        return r.run("first-faced", "--thought-asked", "{dir}/judge.jsonl")
     def two_talking(facing=False, called=False, butts_in=False, glance="did", answer_s=48.5):
         r = Recording()
         r.add(12.5, "world/state", {"people": [{"track": 1, "speaking": True, "facing": facing, "near": True}], **facts("busy")})
@@ -969,14 +974,17 @@ def first_minute_test():
     expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
            "FAIL looked-away")
     expect("first-faced: facing, called and answered within 3 s, passes",
-           unnamed(facing=True, called=True, answered=True).run("first-faced"), 0, "PASS answered-within-3s")
-    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced"), 1, "FAIL called")
-    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced"), 1, "FAIL answered-within-3s")
-    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced"),
+           unnamed(facing=True, called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 0, "PASS answered-within-3s")
+    expect("first-faced: the judge told of the line and not that he faced it fails", faced("what time is my next meeting"), 1,
+           "FAIL judge-told-faced")
+    expect("first-faced: no step told of the line fails", faced("nothing new"), 1, "FAIL judge-told")
+    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL called")
+    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL answered-within-3s")
+    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"),
            1, "FAIL answered-within-3s")
     expect("first-unnamed: a call by the face on `call/verdict` fails", unnamed(called=True).run("first-unnamed"), 1,
            "FAIL not-called")
-    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced"), 1,
+    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1,
            "FAIL faced")
 
     def rest(act_s=None, said_s=None):
@@ -1729,6 +1737,29 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def same_ask_test():
+    told = '{ago} s ago, you said: "do you like the tea?" and nobody has answered yet'
+    def run(times=(10.0,), asks=5, after=told):
+        r = Recording().world(4.0)
+        for i in range(asks):
+            r.add(9.0 + i, "act/request", {"id": f"{i}-0", "from": "thought", "action": {"kind": "talk", "what": "ask him if he likes the tea"}},
+                  source="thought")
+        for at in times:
+            r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        steps = [ask(at, after.format(ago=int(at - max(t for t in times if t <= at)))) for at in (12.0, 20.0, 30.0)] if times else []
+        r.files = {"thought.jsonl": stream_asked(steps)}
+        return r.run("seam-same-ask", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-same-ask: said once, and each step told, passes", run(), 0, "PASS said-once")
+    expect("seam-same-ask: said three times is told as a count", run(times=(10.0, 18.0, 26.0)), 0, "WARN said-again")
+    expect("seam-same-ask: a step not told its own line fails", run(after="nobody has answered yet"), 1, "FAIL told-its-own-line")
+    expect("seam-same-ask: an age far off fails", run(after='90 s ago, you said: "do you like the tea?" nobody has answered yet'), 1,
+           "FAIL told-its-own-line")
+    expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
+           "FAIL told-unanswered")
+    expect("seam-same-ask: never said fails", run(times=()), 1, "FAIL said")
+    expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -1939,6 +1970,7 @@ def main():
     stand_test()
     record_test()
     forget_test()
+    same_ask_test()
     learned_test()
     note_test()
     first_minute_test()

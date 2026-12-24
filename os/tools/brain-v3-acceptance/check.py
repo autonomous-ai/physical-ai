@@ -40,7 +40,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-one-judge", "seam-stand-fold",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -1766,6 +1766,15 @@ def scene_first_faced(messages, report, args, requests):
     report.check(world is not None and looked_back(world), "faced",
                  "the speaker faced the lamp at the line" if world is not None and looked_back(world)
                  else "the speaker wasn't facing the lamp at the line: the scene doesn't make the case")
+    # The judge is the stream's step told of the line: what it is told of him facing the lamp, with the words (the owner's plain
+    # question, looked straight at the lamp and unanswered, 24 Dec 16:00).
+    words = line.payload["text"].lower().strip(" ?.")
+    judge = next((r for r in args.thought_requests or [] if any(words in t for t in texts(r, newest=True))), None)
+    if report.check(judge is not None, "judge-told", "a step of the stream was told the line's words" if judge
+                    else "no step of the stream was told the line's words"):
+        faced = any("faced_line" in t for t in texts(judge, newest=True))
+        report.check(faced, "judge-told-faced", "the same step was told that he faced the lamp at it" if faced
+                     else "that step wasn't told that he faced the lamp at it")
     verdicts = verdicts_for(messages, line)
     called = [m for m in verdicts if (m.payload.get("called") or {}).get("open")]
     report.check(bool(called), "called", f"`call/verdict` called it: {called[0].payload.get('called')}" if called
@@ -3025,6 +3034,39 @@ def scene_seam_nobody_told(messages, report, args, requests):
     report.check(any(least - 60 <= a <= longest + AGE_OFF_S for a in ages), "told-nobody-since",
                  f"the talker is told nobody has been there for {ages} s; it was {least:.0f} to {longest:.0f} s" if ages
                  else "the talker is never told in words that nobody is there, or since when")
+
+
+def scene_seam_same_ask(messages, report, args, requests):
+    """The stream asks the same talk at each step. Once its question is said, each step is told its words, how long ago, and
+    that nobody has answered. How many times it is said is told as a count: which part should end it isn't settled yet."""
+    words = "do you like the tea"
+    asks = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not report.check(len(asks) >= 3, "case-asked", f"the same talk was asked {len(asks)} time(s)"):
+        return
+    said = [m for m in on(messages, "voice/line") if words in (m.payload.get("text") or "").lower()]
+    if not need(report, said, "said", "the question on `voice/line`"):
+        return
+    steps_after = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= said[0].at_us + 1_000_000]
+    if not report.check(bool(steps_after), "stream-went-on", f"{len(steps_after)} ask(s) of the stream 1 s or more after it"):
+        return
+    wrong, silent = [], []
+    for r in steps_after:
+        ages = age_told(r, "you said: \"" + words, newest=True)
+        last = max(m.at_us for m in said if m.at_us <= r["scene_us"])
+        if not ages or not any(abs(a - (r["scene_us"] - last) / 1e6) <= AGE_OFF_S for a in ages):
+            wrong.append(r)
+        if not any("nobody has answered yet" in t for t in texts(r, newest=True)):
+            silent.append(r)
+    report.check(not wrong, "told-its-own-line", f"{len(wrong)} of {len(steps_after)} steps aren't told the line just said with its age"
+                 if wrong else f"all {len(steps_after)} steps after it are told its words and how long ago")
+    report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
+                 if silent else "each is told that nobody has answered yet")
+    apart = [(b.at_us - a.at_us) / 1e6 for a, b in zip(said, said[1:])]
+    if len(said) > 1:
+        report.say("WARN", "said-again", f"the same question was said {len(said)} times for {len(asks)} asks, "
+                    + ", ".join(f"{a:.0f}" for a in apart) + " s apart")
+    else:
+        report.check(True, "said-once", f"said once for {len(asks)} asks")
 
 
 def scene_seam_forget(messages, report, args, requests):
