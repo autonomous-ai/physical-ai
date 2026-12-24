@@ -163,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # About 32 and 29 minutes (run 51383604425's times); a new scene goes to the lighter, part 2.
+        # About 32 minutes each (run 51383604425's times, and the reminder's two scenes since).
         part: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -273,6 +273,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-knock --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the stream's look at someone stays on them"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-look-stays --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a joke: the laugh marked in the lamp's words plays as they begin"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-joke --root "$HOME/.lampsim" --no-build
@@ -328,6 +332,14 @@ jobs:
       - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a reminder due while someone talks waits for their pause, and is said once"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the same reminder with a model that never answers"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-stalled --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: which scenes failed (each scene's step says why; a scene waits on its PR until that lands)
         if: always()

@@ -90,6 +90,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
@@ -120,6 +121,8 @@ SCENES = {
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # A sudden sound reaches the stream (contract 0.106).
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
+    "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
+                               run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
