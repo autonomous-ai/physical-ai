@@ -167,6 +167,8 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
             taken["state"] = went.into();
             taken["why"] = outcome.why.as_deref().unwrap_or(went).into();
         }
+        // A turn receipt says only that pai-act queued or forwarded the request.
+        None if matches!(taken["state"].as_str(), Some("queued" | "given")) => {}
         None => taken["state"] = "started".into(),
     }
     taken
