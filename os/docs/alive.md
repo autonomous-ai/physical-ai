@@ -189,8 +189,10 @@ living lamp, #12872).
 | Warmth | | Warm over a white light, or white over a warm one |
 
 **Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
-feeling asks once, for 2 s: one level up, or white to warm. It never dims it,
-breathes in it or asks again while the feeling lasts. What the table says is for
+feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
+never dims it or breathes in it, and a feeling that follows another straight away
+doesn't lift it again. Over a low light a breath goes down to the person's own
+level, or one level where the ring is dimmed. What the table says is for
 a light at level 1 or 2, which the lamp may breathe in for as long as it feels
 so. At level 1 there is no room to breathe or dim.
 

@@ -61,18 +61,25 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         colour: colour.to_owned(),
         level,
     };
+    // Down to their own level, or one under what it glows at where that is no higher.
     let pattern = (own && level > 1).then(|| LightPattern {
         kind: PatternKind::Breathe,
         period_ms: Dials::along(felt.energy, BREATH_MS) as u32,
-        low: 1,
+        low: person.level.min(level - 1),
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
 }
 
 /// The ring eases into it over the time the head takes to come in, from the least a fade may be.
-fn fade_ms(felt: Dials) -> u32 {
+/// Over a light they work by it takes that least: one ask is all, and a slower ease would be let go
+/// before anybody saw it.
+fn fade_ms(felt: Dials, person: &Light) -> u32 {
+    let least = *LightRequest::FADE_MS.start();
+    if person.level > LOW {
+        return least;
+    }
     let in_ms = (crate::feeling::look(felt).in_us / 1_000) as u32;
-    in_ms.max(*LightRequest::FADE_MS.start())
+    in_ms.max(least)
 }
 
 /// What the planner allows the ring this tick.
@@ -102,6 +109,8 @@ pub struct Glow {
     /// The person changed their light while it glowed, or it had none to show:
     /// nothing more until another feeling.
     spent: bool,
+    /// It has lifted a light they work by, and has gone on feeling something since.
+    lifted: bool,
 }
 
 impl Glow {
@@ -119,6 +128,7 @@ impl Glow {
             self.felt = felt;
             self.lit = None;
             self.spent = false;
+            self.lifted &= felt.is_some();
         }
         let felt = felt.filter(|_| !self.spent)?;
         let person = person?;
@@ -126,7 +136,9 @@ impl Glow {
             if !(may.begin && may.go_on) {
                 return None;
             }
-            let Some((light, pattern)) = over(felt, person) else {
+            // In a lively talk one feeling follows another: their work light is lifted for the first.
+            let shown = over(felt, person).filter(|_| !(self.lifted && person.level > LOW));
+            let Some((light, pattern)) = shown else {
                 self.spent = true;
                 return None;
             };
@@ -153,6 +165,7 @@ impl Glow {
         lit.renew_us = now_us + RENEW_US;
         // Over a light they work by, this one ask is all.
         self.spent = person.level > LOW;
+        self.lifted |= self.spent;
         Some(LightRequest {
             claim: Claim {
                 source: SOURCE.to_owned(),
@@ -162,7 +175,7 @@ impl Glow {
             },
             light: lit.light.clone(),
             pattern: lit.pattern,
-            fade_ms: Some(fade_ms(felt)),
+            fade_ms: Some(fade_ms(felt, person)),
             pixels: None,
             id: None,
             cause: None,
@@ -252,6 +265,31 @@ mod tests {
         }
     }
 
+    /// Whatever shows over their work light is in well before it is let go, a slow feeling too; and a
+    /// low light breathes no further down than they set it, or one level where it is dimmed.
+    #[test]
+    fn a_glow_is_seen_and_breathes_by_no_more_than_it_rose() {
+        for (kind, name) in FeltKind::NAMED {
+            let asks = |level| {
+                let person = light("white", level);
+                run(&mut Glow::default(), 0, S, Some(kind.dials()), YES, &person)
+            };
+            for (_, ask) in asks(LOW + 1) {
+                assert!(
+                    u64::from(ask.fade_ms.unwrap()) * 2_000 <= HOLDS_US,
+                    "{name}"
+                );
+            }
+            for (_, ask) in asks(LOW) {
+                let deep = ask.pattern.map_or(0, |made| ask.light.level - made.low);
+                assert!(
+                    deep <= ask.light.level.abs_diff(LOW).max(1),
+                    "{name}: {deep}"
+                );
+            }
+        }
+    }
+
     /// Over their work light a glad lamp warms it once, and leaves it alone for as long as it goes on
     /// feeling so. A sad one leaves it alone altogether.
     #[test]
@@ -269,8 +307,13 @@ mod tests {
         assert_eq!(asks.len(), 1);
         assert_eq!(asks[0].1.light, light("warm", 5));
         assert_eq!(asks[0].1.claim.until_us, HOLDS_US);
+        // Another feeling straight after lifts it no more; one after a calm does.
+        let amused = Some(FeltKind::Amused.dials());
+        assert!(run(&mut glow, 60 * S, 70 * S, amused, YES, &work).is_empty());
+        assert!(run(&mut glow, 70 * S, 71 * S, None, YES, &work).is_empty());
+        assert_eq!(run(&mut glow, 71 * S, 80 * S, amused, YES, &work).len(), 1);
         let sad = Some(FeltKind::Sad.dials());
-        assert!(run(&mut glow, 60 * S, 90 * S, sad, YES, &work).is_empty());
+        assert!(run(&mut glow, 80 * S, 90 * S, sad, YES, &work).is_empty());
         assert_eq!(run(&mut Glow::default(), 0, S, sad, YES, &work), []);
     }
 
