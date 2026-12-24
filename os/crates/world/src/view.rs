@@ -796,14 +796,16 @@ impl World {
                 since_us: Some(at_us),
                 drawn: false,
             };
-            // The same light of the same ask, said again: since it began.
+            // The same light of the same asker, asked for again, also under a
+            // new id: since it began.
             if let Some((_, Some(was))) = &self.grown.light {
-                let began = WorldLight {
+                let same = WorldLight {
+                    ask: was.ask.clone(),
                     since_us: was.since_us,
                     ..asked.clone()
                 };
-                if began == *was {
-                    asked = began;
+                if same == *was {
+                    asked.since_us = was.since_us;
                 }
             }
             Some(asked)

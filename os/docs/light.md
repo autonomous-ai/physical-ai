@@ -108,8 +108,9 @@ nothing here.
 | `pai-light` stopped while it held | `cut`, or `dropped` if never shown | `stopped` | |
 
 - **Shown** is the voice's `light/reached`: 0.35 s of resting frames. A light
-  that held for less than that is `not_shown`. A renewal under the same `id`
-  with another light is shown only once that light is.
+  that held for less than that is `not_shown`. One `id` is one ask,
+  whatever lights it asks for in turn, as a skill's run does: once any of them
+  was shown, it was shown.
 - **`light/reached` names a source and a light, not an ask.** So a
   `light/reached` for an asker's earlier ask that comes in after it has
   asked again, with a new `id` and the same light, counts for the new ask:

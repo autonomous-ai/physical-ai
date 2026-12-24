@@ -352,4 +352,4 @@ The first loop runs on a test lamp beside today's programs, with no reboot, so:
 
 ## What must not be lost
 
-A person's line reaches the mind by a call. Something owed (a reminder, a timer, a task's news) is an impulse that its skill renews until it sees it was said: a `robot/outcome` whose `cause` is the impulse's id, or the same ids in the kept world view's `self.last`, whichever comes first. So a lost event never makes the lamp say it twice, or not at all. Events only tell readers sooner what the kept state already holds.
+A person's line reaches the mind by a call. Something owed (a reminder, a timer, a task's news) is an impulse that its skill renews until it sees it was said: a `robot/outcome` whose `cause` is the impulse's id, or the same ids in the kept world view's `self.last` or `self.passed`, whichever comes first. So a lost event never makes the lamp say it twice, or not at all. Events only tell readers sooner what the kept state already holds.
