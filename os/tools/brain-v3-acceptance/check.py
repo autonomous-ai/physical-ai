@@ -2712,6 +2712,12 @@ def scene_seam_asks_end(messages, report, args, requests):
     ended("cut", "skill", "dance", "cut", "by")
     ended("said", "talk", "ask what that knock", "did")
     ended("done", "body", "nod", "did")
+    timers = [a for a in mine if act_kind(a[0]) == "timer"]
+    if report.check(len(timers) >= 2, "asked-timer-twice", f"the stream asked {len(timers)} timer(s); the scene asks one twice"):
+        silent = [m.payload.get("id") for m, ends, _ in timers if not ends]
+        report.check(not silent, "ends-timers", "both asks of the timer ended: " + ", ".join(
+                     str(ends[0].payload.get("outcome")) for _, ends, _ in timers if ends) if not silent
+                     else f"no `robot/outcome` for {len(silent)} of {len(timers)} asks of the timer")
     lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]
     report.check(not lost and not more, "every-ask-ends", f"each of {len(asked)} asks had one `robot/outcome` of its own"
                  if not lost and not more else f"of {len(asked)} asks " + "; ".join(

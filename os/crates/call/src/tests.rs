@@ -1266,3 +1266,39 @@ fn one_name_opens_one_line() {
     let its = second(104 * S, 100 * S, 104 * S + 500 * MS, 105 * S);
     assert_eq!(its, Some((name, start, Some(0.95))));
 }
+
+/// "Hey Lamp" in the window's last moment, then the question as a line of its
+/// own, past the window: it goes on with the call (Reviewer 1, 24 Dec).
+#[test]
+fn a_name_in_the_window_carries_to_the_next_line() {
+    let next = |by_words: bool, stopped: bool| {
+        let mut call = Call::new();
+        call.said(Went::Did, 80 * S);
+        begun(&mut call, "l-1", 99 * S + 500 * MS);
+        let early = said(&mut call, 99 * S + 500 * MS);
+        assert_eq!(early, [("l-1".into(), true, None)], "by the window");
+        if !by_words {
+            call.heard(0.95, 99 * S + 600 * MS);
+        }
+        call.turn("l-1", TurnState::Ended, 100 * S + 200 * MS);
+        take(&mut call, 100 * S + 200 * MS);
+        if stopped {
+            call.acting(100 * S + 300 * MS);
+            begun(&mut call, "l-stop", 100 * S + 300 * MS);
+            call.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS);
+            take(&mut call, 100 * S + 400 * MS);
+            call.turn("l-stop", TurnState::Ended, 100 * S + 500 * MS);
+        }
+        if by_words {
+            words(&mut call, "l-1", "Hey Lamp.", 100 * S + 600 * MS);
+            take(&mut call, 100 * S + 600 * MS);
+        }
+        begun(&mut call, "l-2", 101 * S);
+        take(&mut call, 101 * S)
+            .iter()
+            .any(|verdict| verdict.line == "l-2" && verdict.called.open)
+    };
+    assert!(next(false, false), "by the sound");
+    assert!(next(true, false), "by the words");
+    assert!(!next(true, true), "a stop since ends the call");
+}
