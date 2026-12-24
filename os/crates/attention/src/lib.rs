@@ -40,8 +40,8 @@
 //! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
 //!
-//! **The stream may attend to something else** (`thought/attends`, contract
-//! 0.143): a thing, or nothing, lost in thought. Once it turns to that after
+//! **The stream may attend to something else** (`world/state`'s `mind`, contract
+//! 0.152): a thing, or nothing, lost in thought. Once it turns to that after
 //! someone became the focus, the head no longer follows them, until they call
 //! the lamp, speak, or a conversation opens, or the stream comes back to a
 //! person ([`Attention::attends`]). They stay the focus, and their face is still
@@ -63,6 +63,9 @@ use pai_msgs::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
+
+mod world_in;
+pub use world_in::WorldIn;
 
 /// The bus name pai-attention publishes under.
 pub const PUBLISHER: &str = "attention";
@@ -508,7 +511,7 @@ impl Attention {
         self.name_heard(now_us);
     }
 
-    /// What the stream attends to (`thought/attends`), read at `now_us`. Said
+    /// What the stream attends to (its word in `world/state`), read at `now_us`. Said
     /// again each second, it is the same turn of its attention for as long as
     /// the step that named it is the same.
     pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
@@ -553,6 +556,11 @@ impl Attention {
             },
             picture: said.seen_at_us,
         });
+    }
+
+    /// The stream attends to nothing it has named, or can't think.
+    pub fn attends_to_nothing(&mut self) {
+        self.attends = None;
     }
 
     /// The thing the head is to look at, while the stream attends to it and

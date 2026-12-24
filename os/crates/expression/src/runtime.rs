@@ -3,9 +3,9 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
-    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech, SuddenSound,
-    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
-    VoiceTiming,
+    Level, Light, NameHeard, PersonActivity, ScheduleDue, SuddenSound, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState,
+    WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 17] = [
+pub const INPUTS: [(&str, &str); 14] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
@@ -30,10 +30,7 @@ pub const INPUTS: [(&str, &str); 17] = [
     (JointState::TOPIC, JointState::TYPE),
     (Faces::TOPIC, Faces::TYPE),
     (VoiceState::TOPIC, VoiceState::TYPE),
-    (RoomState::TOPIC, RoomState::TYPE),
     (Light::TOPICS[0], Light::TYPE),
-    (Speech::TOPICS[0], Speech::TYPE),
-    (Speech::TOPICS[1], Speech::TYPE),
     (NameHeard::TOPIC, NameHeard::TYPE),
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
@@ -43,7 +40,7 @@ pub const INPUTS: [(&str, &str); 17] = [
     // voice says it itself, so `voice/activity` is no longer read here.
     (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
     // Brain v3: the one picture, from `pai-world` (`docs/brain-v3.md`).
-    (pai_msgs::WorldView::TOPIC, pai_msgs::WorldView::TYPE),
+    (WorldView::TOPIC, WorldView::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -82,7 +79,7 @@ fn read_privacy_muted(bus: &Bus) -> bool {
     }
 }
 
-/// What `gate/hold` holds of Expression (Brain v3, `docs/brain-v3-contract.md`),
+/// What the gate holds of Expression, as `world/state`'s `hold` tells it,
 /// asked of [`pai_msgs::GateHold::holds`] for the lamp's own acts, never
 /// weighed here (#11791's whole read, point 1). Only the lamp's own acts
 /// are held, each by its output; what a person does (a tap, a hand, a turn)
@@ -97,6 +94,19 @@ pub struct GateHeld {
 }
 
 impl GateHeld {
+    /// What `view` says is held; a scope this lamp doesn't know holds nothing.
+    pub fn of(view: &WorldView) -> Self {
+        use pai_msgs::{ActFor, Output};
+        let hold = pai_msgs::GateHold {
+            scopes: view.hold.iter().map(|hold| hold.scope.clone()).collect(),
+            why: None,
+        };
+        Self {
+            own_moves: hold.holds(ActFor::Own, Output::Move),
+            own_light: hold.holds(ActFor::Own, Output::Light),
+        }
+    }
+
     fn said(self) -> String {
         let held: Vec<&str> = [
             (self.own_moves, "its own moves"),
@@ -152,41 +162,6 @@ fn body_on_host(
     }
     (host, std::borrow::Cow::Owned(body))
 }
-
-/// How often `room/presence` is read for the notice: it is said every
-/// second and at once on a change (`RoomPresence::EVERY`).
-const PRESENCE_READ_US: u64 = 250_000;
-
-/// The name pai-gate publishes under (`gate/src/main.rs`).
-pub const GATE_SOURCE: &str = "gate";
-
-/// What the gate holds, from the last `gate/hold`: nothing when there is
-/// none, it has expired (the gate said nothing for 3 s, by the clock its
-/// header names), it can't be read, or another program said it. So read,
-/// as pai-world reads it, a lamp without the gate is held as it was before.
-pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
-    let Some(message) = message else {
-        return GateHeld::default();
-    };
-    if message.expired || message.header.source != GATE_SOURCE {
-        return GateHeld::default();
-    }
-    let Some(hold) = message
-        .parse::<pai_msgs::GateHold>()
-        .ok()
-        .filter(|hold| hold.check().is_ok())
-    else {
-        return GateHeld::default();
-    };
-    use pai_msgs::{ActFor, Output};
-    GateHeld {
-        own_moves: hold.holds(ActFor::Own, Output::Move),
-        own_light: hold.holds(ActFor::Own, Output::Light),
-    }
-}
-
-/// How often `gate/hold` is read: a hand on the head must stop the body soon.
-const GATE_READ_US: u64 = 100_000;
 
 /// How often the live service reads the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
@@ -319,6 +294,10 @@ pub fn input_from_message(
     if !persistent_setting && age_ms > limit_ms {
         return Err(invalid(format!("stale {topic}: {age_ms} ms")));
     }
+    // What it holds and who is here are the world's own to say.
+    if topic == WorldView::TOPIC && message.header.source != WorldState::SOURCE {
+        return Err(invalid(format!("{topic} not from the world")));
+    }
     let stamp = ClockStamp {
         clock_id: clock.to_owned(),
         // A persistent setting was loaded now; it is not an observation
@@ -348,23 +327,11 @@ pub fn input_from_message(
             stamp,
             value: message.parse()?,
         },
-        RoomState::TOPIC => Input::Room {
-            stamp,
-            value: message.parse()?,
-        },
-        pai_msgs::WorldView::TOPIC => Input::World {
+        WorldView::TOPIC => Input::World {
             stamp,
             value: Box::new(message.parse()?),
         },
         "light/command" => Input::Light {
-            stamp,
-            value: message.parse()?,
-        },
-        "voice/heard" => Input::Heard {
-            stamp,
-            value: message.parse()?,
-        },
-        "voice/said" => Input::Said {
             stamp,
             value: message.parse()?,
         },
@@ -604,16 +571,11 @@ pub struct Service {
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
     rest_refusal_said: Option<String>,
-    /// `gate/hold` (Brain v3): when it was last read, and what it holds.
-    gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
-    /// `room/presence` for the notice's arrivals: the bus, when it was last
-    /// read, and `someone` as then read (`None` not known).
-    presence: Option<(Bus, Option<u64>, Option<bool>)>,
     /// On a virtual lamp's scene, the host's monotonic clock: the service
     /// steps on the scene's time, but the light's claims stay on the host's
     /// clock and boot (the contract's "On a scene's clock"), so each ask's
@@ -695,10 +657,8 @@ impl Service {
             energy: None,
             rest: None,
             rest_refusal_said: None,
-            gate: None,
             glow: None,
             notice: crate::notice::Notice::default(),
-            presence: None,
             light_on_host: None,
             body_on_host: None,
             minute: None,
@@ -746,14 +706,6 @@ impl Service {
         Ok(self)
     }
 
-    /// Obey the gate (Brain v3, `gate/hold`): while it holds `own`, nothing
-    /// the lamp would start itself begins; `move` asks nothing of the body,
-    /// `light` nothing of the light, and `all` neither.
-    pub fn with_gate(mut self, bus: &Bus) -> Self {
-        self.gate = Some((bus.clone(), None));
-        self
-    }
-
     /// Show the feeling in the ring too, together with the head (Brain v3,
     /// the amygdala's row): asked on `light/request` at `idle`, so any other
     /// light asked for comes before it. Where the light can't be asked for,
@@ -766,7 +718,6 @@ impl Service {
         ) {
             Ok(asks) => {
                 self.glow = Some((asks, crate::glow::Glow::default()));
-                self.presence = Some((bus.clone(), None, None));
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
@@ -968,9 +919,15 @@ impl Service {
                     self.sequence,
                 );
                 let accepted = parsed.and_then(|value| {
-                    self.engine
-                        .ingest(received, value)
-                        .map_err(|error| invalid(error.to_string()))
+                    let inputs = match value {
+                        Input::World { stamp, value } => crate::world_in::inputs(stamp, *value),
+                        value => vec![value],
+                    };
+                    inputs.into_iter().try_for_each(|value| {
+                        self.engine
+                            .ingest(received, value)
+                            .map_err(|error| invalid(error.to_string()))
+                    })
                 });
                 match accepted {
                     Ok(()) => self.counts.accepted += 1,
@@ -1039,17 +996,21 @@ impl Service {
             self.engine.set_privacy_muted(read_privacy_muted(bus));
         }
         let at_us = now();
-        if let Some((bus, looked)) = self.gate.as_mut()
-            && looked.is_none_or(|at| at_us.saturating_sub(at) >= GATE_READ_US)
-        {
-            *looked = Some(at_us);
-            let held = gate_held_in(bus.latest(pai_msgs::GateHold::TOPIC).ok().flatten());
-            if held != self.held {
-                eprintln!("pai-expression: the gate holds {}", held.said());
-                self.held = held;
-            }
-            self.engine.set_own_held_by(held.own_moves, held.own_light);
+        // What the gate holds and who is here, as the world last told them. A
+        // world gone quiet holds nothing and knows of nobody, as with no
+        // `pai-world`.
+        let view = self
+            .engine
+            .world()
+            .filter(|(at, _)| Duration::from_micros(at_us.saturating_sub(*at)) <= WorldState::LASTS)
+            .map(|(_, view)| view);
+        let held = view.map(GateHeld::of).unwrap_or_default();
+        let someone = view.and_then(|view| view.here).map(|here| here.someone);
+        if held != self.held {
+            eprintln!("pai-expression: the gate holds {}", held.said());
+            self.held = held;
         }
+        self.engine.set_own_held_by(held.own_moves, held.own_light);
         // Paused by the keeper: no new request to the body or the light;
         // those already sent run out with their leases.
         let paused = self.pause.paused();
@@ -1104,17 +1065,6 @@ impl Service {
             // once, before the head turns (the Dec 22 design, #11876 piece
             // 11). Not paused, not while the gate holds the lamp's own light,
             // not in shadow, not as the lamp is put down to unplug.
-            if let Some((bus, looked, someone)) = self.presence.as_mut()
-                && looked.is_none_or(|at| at_us.saturating_sub(at) >= PRESENCE_READ_US)
-            {
-                *looked = Some(at_us);
-                *someone = bus
-                    .latest(pai_msgs::RoomPresence::TOPIC)
-                    .ok()
-                    .flatten()
-                    .and_then(|message| crate::notice::someone_in(&message, at_us));
-            }
-            let someone = self.presence.as_ref().and_then(|(_, _, someone)| *someone);
             let may =
                 !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
             if let Some((why, ask)) = self.notice.step(

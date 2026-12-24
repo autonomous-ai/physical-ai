@@ -15,8 +15,7 @@ no aim of their own.
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
 | `hearing/turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
-| `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
-| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
+| `world/state` | `conversation_open`, whether the lamp speaks now (`self.doing`), and what the stream attends to (`mind.attends`, 0.152; `thought/attends` until 24 December): a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
 ## The order
 
@@ -124,7 +123,7 @@ aim was:
   close, the picture cut at the chin, and the head stayed put with no face to
   follow. The focus is unchanged, since it is faces only.
 - **With `"thing":{"x","y","age_ms","look"}`** while the stream attends to a thing and
-  said where it is (`thought/attends`' `at`, 0.134): as a face's place, from the
+  said where it is (`mind.attends`' `at`, 0.134): as a face's place, from the
   picture's middle, with that picture's own age. `look` counts them: the same
   number is the same look said again. The head goes there and stays
   for as long as this is said. It ends as `let_go` does.

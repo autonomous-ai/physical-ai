@@ -4,7 +4,7 @@ use crate::{Catalogue, Error, LEASE_US, Trigger};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
     ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
+    PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
     VoiceTiming, WorldView,
 };
@@ -26,7 +26,6 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
 const STREAMS: usize = 23;
-const CONTEXT_BYTES: usize = 16 * 1024;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
 /// observation time, so replay and a busy receiver cannot make old data fresh.
@@ -69,14 +68,6 @@ pub enum Input {
     Light {
         stamp: ClockStamp,
         value: Light,
-    },
-    Heard {
-        stamp: ClockStamp,
-        value: Speech,
-    },
-    Said {
-        stamp: ClockStamp,
-        value: Speech,
     },
     Name {
         stamp: ClockStamp,
@@ -141,8 +132,6 @@ impl Input {
             | Self::World { stamp, .. }
             | Self::HeadDown { stamp, .. }
             | Self::Light { stamp, .. }
-            | Self::Heard { stamp, .. }
-            | Self::Said { stamp, .. }
             | Self::Name { stamp, .. }
             | Self::Sudden { stamp, .. }
             | Self::Touch { stamp, .. }
@@ -168,8 +157,6 @@ impl Input {
             Self::Room { .. } => RoomState::TOPIC,
             Self::World { .. } => WorldView::TOPIC,
             Self::Light { .. } => Light::TOPICS[0],
-            Self::Heard { .. } => Speech::TOPICS[0],
-            Self::Said { .. } => Speech::TOPICS[1],
             Self::Name { .. } => NameHeard::TOPIC,
             Self::Sudden { .. } => SuddenSound::TOPIC,
             Self::Touch { .. } => ControlGesture::TOPIC,
@@ -192,8 +179,6 @@ impl Input {
             Self::Faces { .. } => 6,
             Self::Room { .. } => 7,
             Self::Light { .. } => 8,
-            Self::Heard { .. } => 9,
-            Self::Said { .. } => 10,
             Self::Name { .. } => 11,
             Self::Progress(_) => 12,
             Self::Sound(_) => 13,
@@ -269,15 +254,6 @@ impl Input {
             Self::HeadHand { value, .. } => value.check()?,
             Self::VoiceMute { value, .. } => value.check()?,
             Self::Due { value, .. } => value.check()?,
-            Self::Heard { value, .. } | Self::Said { value, .. } => {
-                if value.text.len() > CONTEXT_BYTES
-                    || value.locale.as_ref().is_some_and(|v| v.len() > 64)
-                {
-                    return Err(Error(
-                        "speech context exceeds 16 KiB / 64-byte locale".into(),
-                    ));
-                }
-            }
             Self::VoiceState { .. } | Self::Room { .. } => {}
         }
         Ok(())
@@ -1091,11 +1067,8 @@ impl Engine {
             Input::Room { stamp, value } => self.room = Some((stamp.at_us, value.state)),
             Input::World { stamp, value } => self.world = Some((stamp.at_us, *value)),
             Input::Light { value, .. } => self.light = Some(value),
-            // These are context only. No word is invented as a pause, readiness,
-            // a timing cue or proof that anything has reached the loudspeaker.
             // A name may wake the alive layer; its optional speech check uses
             // accepted Activity, never transcript text or plain Listening.
-            Input::Heard { .. } | Input::Said { .. } => {}
             Input::Name { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.name(now_us, stamp.at_us, value.ago_ms);

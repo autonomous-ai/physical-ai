@@ -4,7 +4,7 @@ use pai_expression::{Catalogue, Engine, Input, LEAN, Output};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ControlIntent, ControlSource, Face, Faces, Gesture,
     JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
-    Speech, SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 use std::f64::consts::PI;
 use std::time::Instant;
@@ -1025,19 +1025,6 @@ fn a_gated_name_without_person_speech_stays_asleep_and_reports_once() {
     lamp.name_at(onset, 0);
     let paused = lamp.activity_at(lamp.now, false);
     lamp.send(Input::Activity(paused));
-    let text = Speech {
-        text: "Lamp, are you there?".into(),
-        finished: true,
-        locale: Some("en_GB".into()),
-        request: Some(lamp.turn * 10 + 1),
-    };
-    let stamp = lamp.stamp();
-    lamp.send(Input::Heard {
-        stamp,
-        value: text.clone(),
-    });
-    let stamp = lamp.stamp();
-    lamp.send(Input::Said { stamp, value: text });
     lamp.sudden();
     lamp.stay_asleep_until(onset + 2 * SECOND + 300_000 - 1);
     assert!(lamp.engine.take_sleep_name_notices().is_empty());
