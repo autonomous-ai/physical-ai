@@ -412,6 +412,7 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
     if let Some(act) = act.filter(|act| act.check().is_ok()) {
         view.now.chosen(&act);
+        view.now.waits(&act);
     }
     view
 }
